@@ -1,12 +1,13 @@
 # The project's guidelines ruleset (ADR-012 D3), written by `invariant init`
-# with invariant's default set (ADR-032): the four clean-architecture layers,
-# the five SOLID principles, the pattern rule, docs-first, and the two
-# judgement rules the docs mandate carries (ADR-018 D8, D9). The rules are the
+# with invariant's default set (ADR-032, ADR-033): the four clean-architecture
+# layers, the five SOLID principles, the pattern rule, docs-first, features
+# as plug-ins with the plug-in map, and the two judgement rules the docs
+# mandate carries (ADR-018 D8, D9). The rules are the
 # project's from here on: only the user excepts, loosens or rewords a rule
 # marked owner: user. The checklist, rules.rst and patterns.rst are generated
 # from this file and the catalogue beside it: edit them, then run
 # `invariant guidelines render`.
-version: 2
+version: 3
 catalogue: patterns.yaml
 sections:
   - id: layers
@@ -15,6 +16,8 @@ sections:
     title: SOLID principles
   - id: patterns
     title: Design patterns
+  - id: plugins
+    title: Plug-ins
   - id: docs
     title: Design records
 layers:
@@ -36,6 +39,39 @@ layers:
     - id: frameworks-drivers
       title: Frameworks & Drivers
       paths: []
+plugins:
+  # Every feature (a screen, a tool, a command, an in-screen feature) and
+  # every cross-cutting domain style is a plug-in named in map. Fill the keys
+  # as the project gains the structure: an empty map derives nothing, and
+  # each filled key turns part of plugins.features-are-plugins into a check.
+  owner: user
+  origin: {set: defaults, version: 2, digest: "000000000000"}
+  severity: blocker
+  evidence: imports          # imports | fitness | judgement
+  host:
+    composition_root: []     # globs: the only host code that imports a plug-in's entry
+    sdk:
+      surface: []            # globs: the only host code a plug-in imports
+      version: null          # the surface's semantic version, MAJOR.MINOR.PATCH
+      compat_test: null      # the selector of the surface's compatibility check
+    ports:
+      entitlements: []       # globs of the licence port
+      flags: []              # globs of an optional runtime-flag port
+    slots: []                # the host's extension points: [{id, title}]
+  kit:                       # named parts, globs relative to a plug-in's root
+    tests: {{tests}}
+  namespaces: []             # [{kind, in, key}]: settings, words, routes, data
+  separator: "."
+  registries:                # the project's own files listing the plug-ins
+    presence: {path: null, entry: null}
+    tiers: {path: null, entry: null}
+  capabilities: [network, storage, files, purchases, notifications, location, camera, microphone]
+  capability_surfaces: {}    # capability: [SDK globs that hand it out]
+  tiers: []                  # [{id, grants: [entitlement, ...]}]
+  build_profiles: []         # [{id, plugins, tier}]; all and none are implied
+  removal_test:
+    selector: null           # a test selector template naming {plugin} and {mode}
+  map: []                    # the plug-ins: [{id, title, root, paths, ...}]
 rules:
   - id: solid.single-responsibility
     section: solid
@@ -175,6 +211,39 @@ rules:
       injected abstraction rather than a constructor call or a lookup. The
       architecture overview names which component owns each abstraction.
     origin: {set: defaults, version: 1, digest: "000000000000"}
+  - id: plugins.features-are-plugins
+    section: plugins
+    title: Features are plug-ins
+    statement: |
+      Every feature a change adds or edits (a screen, a tool, a command, an
+      in-screen feature) and every cross-cutting domain style is a plug-in in
+      the ruleset's plugins map: it brings its own screens, settings, words,
+      entitlements and tests, reaches the host only through the SDK surface,
+      reaches another plug-in only through a declared requirement or a slot,
+      and can be removed without breaking the build or the tests.
+
+      Fix: move the feature's files under its own plug-in paths, register it
+      at the composition root and in the registries, and replace each direct
+      reference with a slot contribution or a declared requirement.
+    severity: blocker
+    owner: user
+    phases: [design, review, landing]
+    applies_to:
+{{sources}}
+    check:
+      kind: judgement
+      evidence: citation
+      scope: diff
+      not_applicable_when:
+        - id: no_executable_change
+          mechanical: {no_executable_change: true}
+    rationale: >
+      A feature that is a plug-in is added, sold by tier and removed as a
+      unit, and its removal is proven by a build without it. The plugins map
+      names each plug-in and what it needs; as the map is filled, the parts
+      of this rule an import graph, a registry or a test can see become
+      mechanical rules derived from it.
+    origin: {set: defaults, version: 2, digest: "000000000000"}
   - id: patterns.named-or-declined
     section: patterns
     title: A new abstraction names its pattern or says why none fits

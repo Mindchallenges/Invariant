@@ -45,9 +45,11 @@ def refs(root: Path, relative: str) -> list[Reference] | None:
 
 
 def targets(root: Path, relative: str) -> list[str]:
+    """The project files imported; an import from outside is ADR-033's
+    external form, which carries no target."""
     answer = refs(root, relative)
     assert answer is not None
-    return [ref.target for ref in answer]
+    return [ref.target for ref in answer if ref.package is None]
 
 
 @pytest.fixture
@@ -208,7 +210,9 @@ class TestAbsolute:
 
 
 class TestOutsideAndUnanswerable:
-    def test_an_import_outside_the_project_is_not_reported(self, src):
+    def test_an_import_outside_the_project_is_a_package_or_not_reported(self, src):
+        """The standard library is not reported; a third-party package is, in
+        the external form (ADR-033 D20)."""
         write(
             src,
             "src/app/ui/screen.py",
@@ -217,6 +221,7 @@ class TestOutsideAndUnanswerable:
         )
         answer = refs(src, "src/app/ui/screen.py")
         assert answer == [
+            Reference.external("yaml", 3, "import yaml.constructor"),
             Reference("src/app/core/store.py", 5, "import app.core.store"),
         ]
 
@@ -257,7 +262,9 @@ class TestOutsideAndUnanswerable:
         (tmp_path / "docs").mkdir()
         write(tmp_path, "docs/readme.md", "x\n")
         write(tmp_path, "a.py", "import docs.thing\n")
-        assert refs(tmp_path, "a.py") == []
+        assert refs(tmp_path, "a.py") == [
+            Reference.external("docs", 1, "import docs.thing"),
+        ]
 
 
 # -- every import counts ---------------------------------------------------------------------

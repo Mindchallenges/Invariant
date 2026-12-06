@@ -5,6 +5,7 @@ from __future__ import annotations
 import ast
 import io
 import re
+import sys
 import tokenize
 from collections.abc import Iterator, Sequence
 from pathlib import Path
@@ -59,10 +60,12 @@ class PythonAdapter(Adapter):
         import resolves by the file's package. An absolute one resolves
         against the roots the tree implies, the first ancestor of the file
         with no ``__init__.py`` and then the project root, and is the
-        project's when its first segment names a project package there. A
-        project import that does not resolve to a file makes the whole file
-        unanswerable, and so do a file that is not ``.py``, one that cannot be
-        read as UTF-8, and a syntax error.
+        project's when its first segment names a project package there. Any
+        other absolute import outside the standard library is a package's, in
+        :meth:`Reference.external`'s form named by that first segment
+        (ADR-033 D20). A project import that does not resolve to a file makes
+        the whole file unanswerable, and so do a file that is not ``.py``, one
+        that cannot be read as UTF-8, and a syntax error.
         """
         relative = Path(relative)
         if relative.suffix != ".py":
@@ -223,6 +226,15 @@ class PythonAdapter(Adapter):
             if (child / "__init__.py").is_file()
         ]
         return areas or super().source_areas(root, tracked)
+
+    def test_globs(self) -> tuple[str, ...]:
+        """:meth:`is_test_file`'s pytest conventions as globs: ``test_*.py`` and
+        ``*_test.py``, ``conftest.py``, and a ``tests`` or ``test`` directory,
+        each at the root or below it."""
+        return (
+            "test_*.py", "*/test_*.py", "*_test.py", "conftest.py", "*/conftest.py",
+            "tests", "*/tests", "test", "*/test",
+        )
 
     def is_test_file(self, path: Path) -> bool | None:
         """pytest's own discovery conventions, and nothing looser.
@@ -562,6 +574,10 @@ _Parts = tuple[str, ...]
 
 #: The line breaks ``ast`` counts lines by.
 _LINE_BREAK = re.compile(r"\r\n|\r|\n")
+#: The top-level names the interpreter ships: never a package's (ADR-033 D20).
+_STANDARD_LIBRARY = frozenset(sys.stdlib_module_names) | {"__future__"}
+#: What one import names: a project file's parts, or a package's name.
+_Named = _Parts | str
 
 
 def _python_references(
@@ -589,8 +605,17 @@ def _python_references(
             return None
         line = lines[node.lineno - 1]
         for target in dict.fromkeys(resolved):
-            found.append(Reference("/".join(target), node.lineno, line))
+            found.append(
+                Reference.external(target, node.lineno, line) if isinstance(target, str)
+                else Reference("/".join(target), node.lineno, line)
+            )
     return found
+
+
+def _package(name: str) -> list[str]:
+    """The package an import outside the project names, by its first segment,
+    or none for the standard library's."""
+    return [] if name in _STANDARD_LIBRARY else [name]
 
 
 def _import_roots(root: Path, folder: _Parts) -> list[_Parts]:
@@ -652,13 +677,15 @@ def _root_owning(root: Path, roots: list[_Parts], name: str) -> _Parts | None:
     return next((base for base in roots if _owns(root, base, name)), None)
 
 
-def _resolve_import(node: ast.Import, root: Path, roots: list[_Parts]) -> list[_Parts] | None:
-    """``import a.b.c``: the file of the module named in full, per alias."""
-    targets: list[_Parts] = []
+def _resolve_import(node: ast.Import, root: Path, roots: list[_Parts]) -> list[_Named] | None:
+    """``import a.b.c``: the file of the module named in full, per alias, or
+    the package of one outside the project."""
+    targets: list[_Named] = []
     for alias in node.names:
         segments = alias.name.split(".")
         base = _root_owning(root, roots, segments[0])
         if base is None:
+            targets += _package(segments[0])
             continue
         module = _walk(root, base, segments)
         if module is None or module[0] is None:
@@ -669,8 +696,9 @@ def _resolve_import(node: ast.Import, root: Path, roots: list[_Parts]) -> list[_
 
 def _resolve_from(
     node: ast.ImportFrom, root: Path, folder: _Parts, roots: list[_Parts]
-) -> list[_Parts] | None:
-    """``from m import n``: a submodule ``n``'s file, else ``m``'s own file."""
+) -> list[_Named] | None:
+    """``from m import n``: a submodule ``n``'s file, else ``m``'s own file;
+    the package of an ``m`` outside the project."""
     segments = node.module.split(".") if node.module else []
     if node.level:
         base = folder
@@ -681,13 +709,13 @@ def _resolve_from(
     else:
         owner = _root_owning(root, roots, segments[0])
         if owner is None:
-            return []
+            return _package(segments[0])
         base = owner
     module = _walk(root, base, segments)
     if module is None:
         return None
     file, package = module
-    targets: list[_Parts] = []
+    targets: list[_Named] = []
     for alias in node.names:
         target = None if package is None else _submodule(root, package, alias.name)
         target = target or file

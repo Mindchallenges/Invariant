@@ -339,6 +339,9 @@ class Adoption:
     layers: bool = False
     #: The map written maps no files: ``--layer`` fills it.
     unmapped: bool = False
+    #: The plugins block was written; its map names no plug-in until the
+    #: project fills it (ADR-033 increment 1).
+    plugins: bool = False
     standings: tuple[guidelines.DefaultStanding, ...] = ()
     updated: tuple[str, ...] = ()
     #: The manifest keys the CLI writes at the project's own level.
@@ -354,6 +357,18 @@ def _need_words(by: str, reason: str) -> None:
         raise EditRefused(
             "a ruling needs --by and --reason, each with some text",
             "name who rules and why",
+        )
+
+
+def _refuse_plugin_derived(rule: guidelines.Guideline, verb: str) -> None:
+    """A rule derived from the plugins map is the block's: the block carries
+    no exception of its rules yet, and their severity is its own
+    (DEC_ADR_033_I2)."""
+    if rule.plugin_rule is not None:
+        raise EditRefused(
+            f"{rule.id} is derived from the plugins map, so it is not {verb} on its own",
+            f"change the plugins block in the ruleset, or record today's findings: "
+            f"invariant guidelines baseline --record --rule {rule.id}",
         )
 
 
@@ -633,6 +648,7 @@ class GuidelinesDomain:
                 f"exception reaches",
                 f"invariant override {rule.check.rule} --reason '<why>'",
             )
+        _refuse_plugin_derived(rule, "excepted")
         spelled = project_relative(path)
         if spelled in (None, "."):
             raise EditRefused(
@@ -698,6 +714,7 @@ class GuidelinesDomain:
                     f"no guideline {target!r} in the ruleset",
                     "'invariant guidelines show' lists the guidelines",
                 )
+            _refuse_plugin_derived(found, "loosened")
             if found.layer is not None:
                 raise EditRefused(
                     f"{target} is derived from the layer map, whose severity every "
@@ -742,6 +759,7 @@ class GuidelinesDomain:
                 f"no guideline {rule_id!r} in the ruleset",
                 "'invariant guidelines show' lists the guidelines",
             )
+        _refuse_plugin_derived(rule, "retired")
         if rule.layer is not None:
             raise EditRefused(
                 f"{rule_id} is derived from the layer map, so it is not retired on its own",
@@ -879,7 +897,7 @@ class GuidelinesDomain:
             catalogue_rel=copied.catalogue_relpath if catalogue_new else None,
             catalogue_text=catalogue if catalogue_new else None,
             sections=merge.sections, rules=merge.rules, layers=merge.layers,
-            unmapped=merge.layers and not layers,
+            unmapped=merge.layers and not layers, plugins=merge.plugins,
             standings=standings, updated=tuple(update), settings=settings,
             baseline_rules=recorded,
         )
@@ -920,6 +938,7 @@ class GuidelinesDomain:
             rules=tuple(r.id for r in fresh.parsed.rules if r.layer is None),
             layers=fresh.parsed.layers is not None,
             unmapped=fresh.parsed.layers is not None and not mapped,
+            plugins=fresh.parsed.plugins is not None,
             settings={"guidelines": settings}, baseline_rules=None,
         )
 

@@ -16,6 +16,9 @@ ADR-032 — Every managed project's default guidelines carry the four clean-arch
      paused rule and a retired one) from the question increment 2's build
      raised, all on 2026-11-22. The decisions below carry the rulings out;
      no question is open.
+   - **Amended 2026-11-26 for BUG_169** by :need:`DEC_ADR_032_B169`: the
+     design snapshot is taken where the build begins, a state the lane
+     names with the ``build`` role, not where the design state is left.
    - **Date:** 2026-11-22
    - **Backlog:** IDEA_065. The factual baseline is
      :doc:`/audits/default-guidelines-gap-2026-11`.
@@ -1450,6 +1453,73 @@ As built
      renderer is dependency injection
      (``patterns.rst#enterprise.dependency-injection``): ``core/queue``
      cannot import a domain. No other abstraction is added.
+
+.. dec:: BUG_169: the design snapshot is taken where the build begins, at the first edge into a state with the build role
+   :id: DEC_ADR_032_B169
+   :status: accepted
+   :part_of: DEC_ADR_032
+   :amends: DEC_ADR_032_D6, DEC_ADR_032_I3
+   :affects: COMP_CORE_MACHINES, COMP_CORE_RULES, COMP_DOMAINS_PIPELINE, COMP_MACHINE_BUGFIX, COMP_MACHINE_SPEC_FIRST
+
+   BUG_169. :need:`DEC_ADR_032_I3` recorded the snapshot on the edge
+   leaving the ``design``-role state, and :need:`DEC_ADR_032_D6` names that
+   edge "the boundary" where the build begins. In ``tdd`` they are the same
+   edge: ``red`` is where the first code, the failing test, is written, and
+   a doc written there is written with the code. In ``bugfix`` they are not:
+   the design state is ``triaging``, the lane reads the docs and records
+   red against the proof in ``reproducing``, and the design documents
+   naturally land there, before any source edit and before ``fixing``.
+   Those documents were never counted, so every bugfix landing with a
+   structural change was refused at ``verifying`` and needed a force. The
+   ``spec-first`` lane had the same shape: its spec is written in
+   ``specified``, after the design state is left.
+
+   *The design pass's readings*, each the fix's:
+
+   - **The boundary is named, not inferred.** A lane whose build does not
+     begin on the edge out of design names the state it does begin in with
+     the ``build`` role (``core/machines.BUILD_ROLE``): ``bugfix``'s
+     ``fixing`` and ``spec-first``'s ``implementing``. A machine naming none
+     keeps the reading before this fix: every state with neither the
+     ``design`` nor the ``abandon`` role is a build state
+     (``core/machines.build_states``), so ``tdd`` (whose design exit is its
+     edge into ``red``, as ``tests/test_adr_032_docs_ahead.py`` pins: a doc
+     written beside source in ``red`` does not count), the docs lanes,
+     ``chore`` (no design state, N/A) and a project's own machines are
+     unchanged. The role adds no guidelines phase: a state with no role
+     ``core/guidelines.ROLE_PHASES`` knows already sees the build phases.
+   - **The build begins once.** ``PipelineDomain.advance`` records the
+     snapshot on the edge ``core/machines.begins_build`` names: into a build
+     state from a state that is not one, when no earlier history row entered
+     a build state. A retreat back into the build (``verifying -> fixing``,
+     ``reviewing -> refactor``) takes none, so a document written after the
+     build began is never counted by a later crossing. This replaces the
+     "Several snapshots" reading of :need:`DEC_ADR_032_I3`: a second design
+     pass before the build begins (``spec-first``'s ``specified ->
+     designing``) still counts, because the boundary is crossed after it;
+     one after it (a docs lane's ``reviewing -> drafting``) is judged on the
+     live snapshot below, as before.
+   - **What the gate judges.** ``docs.ahead_of_code`` reads only the
+     recorded snapshots taken on an edge into a build state. It adds the live
+     snapshot, the tree now, while the pipeline sits in a design state or
+     has not yet begun its build (a lane that goes from design, or from
+     before its build, straight to review). A pipeline whose build began
+     with no snapshot recorded there, one started before this fix such as
+     BUG_167's, whose only snapshot is its ``triaging -> reproducing`` exit,
+     is N/A, as :need:`DEC_ADR_032_I3` made a pipeline begun before the
+     snapshots existed: an unanswered question, and ``docs.updated`` still
+     owes the documents at the landing.
+   - **The known limit moves with it.** Source edited before the build
+     begins (in the design state or, in ``bugfix``, while reproducing) is
+     not judged by this gate; ``docs.design-before-code``, the reviewer's
+     judgement rule, covers it, as D6 says.
+   - **Unchanged.** What a design document is, the snapshot's shape and
+     ``source_changed``, the store leg, the notice (now printed by the
+     advance that begins the build), the gate's levels and where it rides.
+     ``store.docs_lock_released`` still holds the exit of the design state.
+   - **Patterns.** None added: ``build`` is a role, a data entry on the
+     machines the existing role injection already reads, so a new lane names
+     its build state without a code change (open/closed).
 
 Consequences
 ------------

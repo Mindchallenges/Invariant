@@ -377,8 +377,12 @@ liveness". In summary:
 What writes it
 ~~~~~~~~~~~~~~
 
-The host adapter turns each hook event into an ``AttentionSignal``. The CLI
-applies the signal through one guarded helper, ``_record_attention``.
+The host adapter turns each hook event into an ``AttentionSignal``, and,
+beside it, the event's evidence of background work that ended
+(``background-ended``, BUG_166). The CLI applies each through one guarded
+helper, ``_record_attention``, which looks its write up by the signal's op
+in one table (``_signal_writes``): a new signal is a new entry. The
+evidence is applied first.
 
 +------------------------+------------------------+-----------------------------+
 | Event                  | Signal                 | Effect on the record        |
@@ -439,6 +443,23 @@ applies the signal through one guarded helper, ``_record_attention``.
 |                        |                        | because the person has not  |
 |                        |                        | spoken.                     |
 +------------------------+------------------------+-----------------------------+
+| ``UserPromptSubmit``   | ``handed-back``        | Judged against the ledger   |
+| of an agent's          |                        | (BUG_164): a sender the     |
+| hand-back              |                        | ledger holds is closed as   |
+|                        |                        | ``background-done`` closes  |
+|                        |                        | it, and no prompt is        |
+|                        |                        | counted; any other sender   |
+|                        |                        | is written as ``prompt``.   |
++------------------------+------------------------+-----------------------------+
+| ``PostToolUse`` of a   | ``background-ended``,  | The entries it names that   |
+| ``TaskStop``; and      | beside the event's own | the ledger holds closed     |
+| ``PreToolUse``,        | signal and written     | (BUG_166). Nothing else     |
+| ``PostToolUse``,       | before it              | changes: it is not a turn.  |
+| ``Stop`` whose         |                        | Holding none of them, it    |
+| transcript shows a     |                        | writes nothing.             |
+| completion absorbed    |                        |                             |
+| into a running turn    |                        |                             |
++------------------------+------------------------+-----------------------------+
 | ``Stop``, on arrival   | ``turn-stopped``       | ``turn: ended``,            |
 |                        |                        | ``waiting`` cleared.        |
 |                        |                        | Written before the closeout |
@@ -485,13 +506,46 @@ quotes. These are Claude Code internals, not a contract: if the tags change,
 entries stop closing, and the ledger's lapse ("Mid-turn" below) bounds what
 that costs.
 
+**What a hand-back is** (BUG_164, :need:`DEC_ADR_007_B164`; BUG_167,
+:need:`DEC_ADR_007_B167`). Claude Code also delivers a finished background
+subagent's report as a user turn of its own. The prompt the
+``UserPromptSubmit`` hook receives is the text Claude Code enqueued: it
+starts, leading whitespace aside, with an
+``<agent-message from="<agent id>">`` element whose text starts
+"[Subagent hand-back]". The transcript renders that turn with a sentence
+before it ("Another Claude session sent a message:"), but the hook never
+receives the sentence, so a prompt that starts with it is the person's
+(BUG_167). The agent id is the one the launch answered with, so
+it is the ledger's key. The host adapter reads that form, and only at the
+start of the prompt, as it reads the task-notification, and says
+``handed-back`` with the sender; it cannot see the ledger, so it does not
+decide whose the turn is. ``oracle/attention`` does, in the one write: a
+sender its ledger holds is closed, the turn runs, and nothing is counted, as
+for a task-notification; any other sender (another Claude session, an id no
+launch opened) is the person's prompt, counted, with its receipt. A missing
+or malformed id, an agent-message that is not a hand-back, and the form
+quoted in a person's text are the person's prompt.
+
 **What the ledger misses.** A notification that arrives while a turn is
 already running is absorbed into that turn, and no hook fires for it. On
 this machine about half the notifications in recent transcripts arrived
-that way, so an entry often outlives its task. The reader therefore lets
-the ledger lapse after ``stuck_minutes`` without activity, and a verified
-Claude Code status answers for the commands: it reads ``shell`` exactly while
-a background shell runs.
+that way, so an entry often outlived its task. Since BUG_166
+(:need:`DEC_ADR_007_B166`) the host adapter reads those from the
+transcript: Claude Code writes an absorbed notice as a ``queue-operation``
+row removed with reason ``absorbed_mid_turn`` and a ``queued_command``
+attachment of the ``task-notification`` mode, just before the turn's next
+request. Each ``PreToolUse``, ``PostToolUse`` and ``Stop`` reads the
+transcript's tail (at most ``ENDED_TAIL_BYTES``, 512 KiB) for those rows,
+reads their blocks as the prompt-time reader reads a notice, and says
+``background-ended`` with the finished tasks. A notice that is only
+enqueued is not read, since it may yet arrive as a prompt. The same signal
+carries the task a ``TaskStop`` stopped, from its ``PostToolUse``
+response's ``task_id``: a stopped command used to stay in the ledger, as
+it sends no notice the main turn hears. What is still missed is a notice
+absorbed further back than the tail's budget since the last hook. The
+reader therefore still lets the ledger lapse after ``stuck_minutes``
+without activity, and a verified Claude Code status answers for the
+commands: it reads ``shell`` exactly while a background shell runs.
 
 A Stop writes twice. The host adapter's ``arrival_attention`` names what an
 event says before any work runs, and only a Stop says anything then: the turn
@@ -1161,11 +1215,11 @@ none. The ledger's agents still count under an ``idle`` status.
 .. mermaid::
 
    stateDiagram-v2
-       [*] --> busy: a prompt, or a task-notification turn
+       [*] --> busy: a prompt, or a task-notification or hand-back turn
        busy --> background: Stop, with a ledger entry open or Claude Code saying shell
        busy --> idle: Stop, nothing left running
-       background --> busy: a task-notification turn closes its entries, or a prompt
-       background --> idle: Claude Code says idle with no agent open, or the ledger lapses
+       background --> busy: a task-notification or hand-back turn closes its entries, or a prompt
+       background --> idle: Claude Code says idle with no agent open, the last entry closes without a turn (a stop, an absorbed notice), or the ledger lapses
        background --> stuck: shell, and quiet past stuck_minutes
        idle --> [*]: SessionEnd clears the ledger
 
@@ -3428,8 +3482,9 @@ passed over, and the hand-queued work behind them runs
 starts reproduce-first (:need:`DEC_ADR_027_D50`). A setting of ``off`` for a
 hand-queued head is ``idle``, and that head never falls through to the
 backlog. Then one at a time: any live session, or any live
-Claude window the scan knows of (``startsession.open_windows``), is ``wait``,
-naming the candidate it holds back; a session that reported ``done`` waits for
+Claude window the scan knows of (``startsession.open_windows``) other than a
+kept one (the ledger's ``kept``, passed over by host, :need:`DEC_ADR_031_D7`),
+is ``wait``, naming the candidate it holds back; a session that reported ``done`` waits for
 its teardown. Then the caps, which hold an ``auto`` start as a ``wait`` naming
 the ``limit``: the day's chained starts against ``oracle.chain.daily_cap``,
 the machine's live chains against ``chain.machine_cap``. Last,
@@ -3704,9 +3759,11 @@ no triage.
 Retry or Close adds the session to the ledger's ``released``; one at a time
 skips those sessions in the step and in ``oracle next``, so the next work
 starts beside the parked session, whose worktree is the user's to land or
-abandon. A live Claude window still holds its project.
-A chained session that landed is released too once the oracle closed its
-window on its consent ("A landed window asks to close", ruling 21).
+abandon. A live Claude window still holds its project, unless it is a landed
+chained window the ledger's ``kept`` names (:need:`DEC_ADR_031_D7`).
+A chained session that landed is released too once its landing ends: closed
+on its consent, ended itself, gone or kept ("A landed window asks to close",
+ruling 21, and "Finished sessions end their own window" below).
 
 The chain on the phone (IDEA_057, ADR-027 increment 3)
 ------------------------------------------------------
@@ -4045,13 +4102,16 @@ window may close, and closes it when the session consents
 a command, never text read from its transcript. A window the user typed in
 since the teardown is the user's, and is never asked or closed.
 
-**Becoming the fallback** (:need:`DEC_ADR_031`, proposed). If ADR-031 is
-approved and built, a chained session's final teardown ends its own window, and this ask
-is the fallback for a landed chained window that did not end itself (no
-closer on its host, the exit failed or was not scheduled, a session from
-before the record). The user's window and one left open then stop holding
-the project. Until then this section describes the oracle as built; see
-"Planned: finished sessions end their own window" below.
+**The fallback** (:need:`DEC_ADR_031_D9`, built in increment 2,
+:need:`DEC_ADR_031_I2`). A chained session's final teardown ends its own
+window, and this ask is the fallback for a landed chained window that did not
+end itself: its landing's ``exit`` was not ``scheduled`` (``kept_open``,
+``no_closer``, ``off``, ``not_chained``, or a session with no landing
+record), its closer's outcome was ``unread`` or ``failed``, or it was still
+``ending`` ``wait`` + 120 s after the landing. The user's window and one left
+open move to the ledger's ``kept`` and no longer hold the project; see
+"Finished sessions end their own window" below for ``ending``, ``ongoing``
+and ``kept``.
 
 +------------------+---------------------------------------+---------------------------+
 | Module           | Owns                                  | Never does                |
@@ -4082,7 +4142,15 @@ the project. Until then this section describes the oracle as built; see
 .. mermaid::
 
    stateDiagram-v2
-       [*] --> watching: the start is done (its session torn down, plan complete)
+       [*] --> ending: the start is done and its landing's exit is scheduled
+       [*] --> watching: the start is done, its exit not scheduled or no landing record
+       ending --> [*]: the window gone (after ended at once, else after 60 s): ended_itself
+       ending --> kept: users, or a prompt or a live session since the landing
+       ending --> ongoing: the closer's outcome is ongoing
+       ending --> watching: unread or failed, or no end by wait + 120 s
+       ongoing --> kept: its turn idle (why ongoing)
+       ongoing --> notified: the attention record cannot be read
+       ongoing --> [*]: the window gone: gone
        watching --> asking: quiet close_ask_after minutes (idle turn, no activity)
        asking --> asked: typed into its tab
        asking --> notified: no tab, a shell-only tab, no typer, typing failed
@@ -4094,17 +4162,17 @@ the project. Until then this section describes the oracle as built; see
        closing --> notified: the close failed
        notified --> consented: a late consent --close
        notified --> [*]: close-window (the user)
-       notified --> left_open: leave-open (the user)
-       watching --> users: a turn the user typed since the teardown
-       asked --> users: more prompts than the oracle's asks
+       notified --> kept: leave-open (the user; why left_open)
+       watching --> kept: a turn the user typed since the teardown (why users)
+       asked --> kept: more prompts than the oracle's asks (why users)
        watching --> notified: the attention record cannot be read
-       left_open --> [*]: the window closed
-       users --> [*]: the window closed
+       kept --> [*]: the window seen gone for 60 s (it held nothing meanwhile)
 
 **Finding the window** (:need:`DEC_ADR_027_D53`). By its launched name or pid,
 as a start is bound, on the orphan host row it becomes once its session is
 torn down. Seen gone for 60 s it ends as ``gone``. While it lives it holds the
-project as any live window does, so ``decide`` is unchanged; the settings of
+project as any live window does, so ``decide`` is unchanged, until it moves
+to ``kept``; the settings of
 the day (:need:`DEC_ADR_027_D60`, four ``oracle.chain.close_*`` numbers) are
 read once, when it lands.
 
@@ -4112,8 +4180,9 @@ read once, when it lands.
 the person's prompts (``prompts``) and stamps the last (``prompted``). Before
 the first ask, a prompt later than the session's teardown (its record's last
 ``heartbeat``) makes the window the user's; after it, more prompts than the
-oracle's own asks do. A live session in the window is the user's too. One
-notice says the window holds the project; it is never asked and never closed.
+oracle's own asks do. A live session in the window is the user's too. The
+window moves to the ledger's ``kept`` (``why: users``) and holds nothing; one
+notice says the chain goes on beside it; it is never asked and never closed.
 A record that cannot be read is never taken for quiet: the user is asked
 instead, with the notice below.
 
@@ -4141,21 +4210,29 @@ after that starts the next work.
 typed, a record that cannot be read, or a close that failed: one notice, with
 a sound, naming ``invariant oracle chain close-window <project>`` and
 ``leave-open <project>``, and no more asks. Close ends the window the same
-way; Leave open keeps it, holding the project, never asked again. The phone
+way; Leave open keeps it, never asked again: it moves to ``kept`` (``why:
+left_open``) and the chain goes on beside it. The phone
 offers both on a card (:need:`DEC_ADR_027_D61`, :doc:`oracle-panel.md
 </architecture/oracle-panel>`).
 
 **The seams** are the hands' ``nudge`` and ``close`` (``_chain_typer``,
-``_chain_closer``), the step's ``landed_at`` (``chain.session_landed``), and
+``_chain_closer``), the step's ``landed_at`` (``chain.session_landed``) and ``landing``
+(``chain.session_landing``), and
 the CLI's ``_chain_landed_host`` over ``_oracle_landed_rows``; the suite
 replaces each, so no test types into a terminal or closes a window.
 
-Planned: finished sessions end their own window (IDEA_064, ADR-031)
--------------------------------------------------------------------
+Finished sessions end their own window (IDEA_064, ADR-031)
+-----------------------------------------------------------
 
-**Planned, not built.** ADR-031 is proposed (2026-11-22) and awaits the
-user's approval of the plan; none of its five increments is built or queued. This section says where each part will live and how it
-joins what is built. Everything above describes the oracle as built.
+**Increments 1 and 2 built, increments 3 to 5 planned.** ADR-031 is accepted
+(2026-11-25, :ref:`ruling 13 <adr-031-ruling-13>`); its five increments are
+queued, one session each. Increment 1 (:need:`DEC_ADR_031_I1`) built the
+landing record, the exit seam and the landing closer, and the start counts in
+``oracle chain status``. Increment 2 (:need:`DEC_ADR_031_I2`) built the chain
+step's reading of the record: ``ending``, ``ended_itself`` with no wait,
+``ongoing`` held until idle, the ledger's ``kept`` that one at a time passes
+over, and ruling 21 as the fallback. This section says where each part lives
+and how it joins what is built.
 
 A chained session's final teardown records its consent to close on the
 session record and schedules its own exit; the closer ends the window once
@@ -4170,7 +4247,7 @@ one with other work still running holds it only until that work is over
 (:need:`DEC_ADR_031_D8`). Ruling 21's ask, above, is the fallback.
 
 +--------------------------------+---------------------------------------+---------------------------+
-| Module (planned)               | Owns                                  | Never does                |
+| Module                         | Owns                                  | Never does                |
 +================================+=======================================+===========================+
 | ``domains/session``            | the ``landing`` record, written in    | Import ``oracle/`` or     |
 |                                | the final teardown's save; its        | ``hosts/``; end a process |
@@ -4181,11 +4258,21 @@ one with other work still running holds it only until that work is over
 |                                | the ``_landing_closer`` seam, the     |                           |
 |                                | detached closer's wait, check and end |                           |
 +--------------------------------+---------------------------------------+---------------------------+
-| ``chainstep``, ``chain``       | the landing record on ``landed``,     | Import ``hosts/``; end a  |
-|                                | ``ending`` and ``ongoing``,           | window on this path; read |
-|                                | ``ended_itself``, the ledger's        | consent from a transcript |
-|                                | ``kept``, which one at a time passes  |                           |
-|                                | over                                  |                           |
+| ``chainstep``, ``chain``       | the landing record on ``landed``      | Import ``hosts/``; end a  |
+|                                | (``chain.session_landing``, the       | window on this path; read |
+|                                | step's ``landing`` seam),             | consent from a transcript;|
+|                                | ``ending``, ``ongoing``,              | type into an ``ending`` or|
+|                                | ``ended_itself``, the ledger's        | ``ongoing`` window        |
+|                                | ``kept``; ``limits`` names the kept   |                           |
+|                                | hosts                                 |                           |
++--------------------------------+---------------------------------------+---------------------------+
+| ``startsession``               | ``open_windows(project, pass_over)``: | Decide which windows are  |
+|                                | the live windows, the kept hosts left | kept                      |
+|                                | out                                   |                           |
++--------------------------------+---------------------------------------+---------------------------+
+| CLI (``oracle next``,          | the kept hosts passed to              | Decide anything the step  |
+| ``oracle chain status``,       | ``open_windows``; ``kept`` in status; | decides                   |
+| ``leave-open``)                | Leave open's words                    |                           |
 +--------------------------------+---------------------------------------+---------------------------+
 
 .. mermaid::
@@ -4204,13 +4291,21 @@ one with other work still running holds it only until that work is over
        K->>K: prompts above the stamp is users, other work open is ongoing, unreadable is unread
        K->>D: outcome (ended, users, ongoing, unread or failed)
        S->>D: read the landing record (inert store)
-       S->>S: window gone after ended: ended_itself, next start on this tick
-       S->>S: users or left open go to kept and hold nothing, ongoing holds until idle
-       S->>S: no exit or a failed one: ruling 21's ask, as above
+       S->>S: exit scheduled: ending; nothing asked or typed
+       S->>S: window gone after ended: ended_itself on that tick; nothing holds, so the next start comes under the usual limits
+       S->>S: users or left open go to kept and hold nothing, ongoing holds until idle, then kept
+       S->>S: no exit, unread, failed, or no end by wait + 120 s: ruling 21's ask, as above
 
 The settings are ``oracle.chain.end_window`` (``chained``, ``all`` or
 ``off``) and ``oracle.chain.end_window_wait`` (minutes), per project
-(:need:`DEC_ADR_031_D3`). Chain status counts every session started in the
+(:need:`DEC_ADR_031_D3`). **The closer** (``cli/host_close``'s landing mode, built) looks first
+``CLOSE_DELAY_SECONDS`` after the teardown, past the budget of the hook that
+writes the carrier, then every ``LOOK_SECONDS``, until ``end_window_wait`` has
+passed. Its outcomes are :need:`DEC_ADR_031_D5`'s table: ``users`` (a prompt
+above the stamp), ``ongoing`` (other work at or after the landing, or the
+landing's own work not over in time), ``unread`` (no stamp, or a record that
+cannot be read), ``ended``, ``failed`` (the end raised, or the process is not
+the same ``claude``). Chain status counts every session started in the
 project beside the chained ones (:need:`DEC_ADR_031_D12`). A session's
 follow-up goes on the queue by rank, and ``session handoff`` is deprecated
 (:need:`DEC_ADR_031_D10`, :need:`DEC_ADR_031_D11`).

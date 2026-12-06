@@ -82,10 +82,11 @@ def rule_named(rule_id: str, text: str = RULESET):
 
 
 class Ref:
-    """What an adapter's `references` answer carries: target, line, text."""
+    """What an adapter's `references` answer carries: target, line, text, and
+    the package of an import from outside the project (ADR-033 D20)."""
 
-    def __init__(self, target: str, line: int, text: str) -> None:
-        self.target, self.line, self.text = target, line, text
+    def __init__(self, target: str, line: int, text: str, package: str | None = None) -> None:
+        self.target, self.line, self.text, self.package = target, line, text, package
 
 
 def code_mask(rel: str, text: str, keep: str) -> str | None:

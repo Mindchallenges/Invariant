@@ -21,10 +21,26 @@ path, and nothing else of the engine's.
   same finding however the rest of the line is masked.
 - **boundary** (DN-A1 to DN-A3, DN-3). Each reference a changed file under
   ``applies_to`` makes is checked against the rule's ``forbid`` deny-list or
-  its allow-only ``only`` list of project path globs. A rule derived from the
-  layer map (ADR-032 D2) is read through the map: a reference crosses when
-  its target lies in an outer layer, that layer's ``exclude`` counted, and a
-  file the map places in two layers is unanswerable, naming both.
+  its allow-only ``only`` list of project path globs, less the list's
+  ``except``. A rule derived from the layer map (ADR-032 D2) is read through
+  the map: a reference crosses when its target lies in an outer layer, that
+  layer's ``exclude`` counted, and a file the map places in two layers is
+  unanswerable, naming both. A rule derived from the plugins map
+  (DEC_ADR_033_I2) is read through that map, one function per derived rule,
+  and a plug-in's file another plug-in holds too is unanswerable. An
+  external reference (a package, ADR-033 D20) is judged only by a check
+  that names the package.
+- **exists** and **listed** (ADR-033 D5, D6; DEC_ADR_033_I3), the tree kinds.
+  Each judges the tree the change leaves, so it is asked once per rule, when
+  the change touches (present or gone) a file the rule covers. ``exists``
+  reads the tree's file list through the ``Files`` callable: no file under
+  its ``root`` matching one of its globs is one finding at the root.
+  ``listed`` reads its file: each id it must name and does not is a finding
+  at the file, each id it names and must not is a finding at that id's line,
+  and a missing file is one finding. Every one is fingerprinted from the
+  rule, what kind of finding it is and the id or root, so a baseline holds
+  it; :func:`touches` says when the change touched the folder an ``exists``
+  finding sits at.
 - **fitness** (ADR-032 D3, increment 5). A ``boundary`` on the ``fitness``
   engine names a project's own test. It is asked once per rule, when a
   changed file it covers is not excepted, through the ``Fitness`` callable
@@ -75,30 +91,43 @@ from __future__ import annotations
 import hashlib
 import posixpath
 import re
-from collections.abc import Callable, Container, Iterable, Mapping
+from collections.abc import Callable, Collection, Container, Iterable, Mapping
 from dataclasses import dataclass, replace
 from typing import Any, Protocol
 
 from .guidelines import (
+    DECLARED_IMPORTS_RULE,
+    DERIVED_KINDS,
     DIGEST_LENGTH,
     FITNESS,
+    HOST_IMPORTS_RULE,
+    PRESENCE_RULE,
+    ROOT_IMPORTS_RULE,
+    TIER_RULE,
+    TREE_KINDS,
     BaselineEntry,
     Guideline,
     GuidelineException,
     NaCondition,
+    PluginRule,
     Registry,
     Requirement,
     Trigger,
     covers,
+    exists_glob,
     matches,
     meets,
+    package_key,
     path_exception,
 )
 from .manifest import project_relative
 
 #: The kinds this module evaluates: every mechanical kind (D4). ``engine`` is
 #: its registered rule's, and ``judgement`` is a verdict's (A4).
-EVALUATED_KINDS = ("pattern", "boundary", "cochange")
+EVALUATED_KINDS = ("pattern", "boundary", "cochange", *TREE_KINDS, *DERIVED_KINDS)
+#: The kinds asked once per rule, over the tree a change leaves: the written
+#: tree kinds and the derived ``declared`` (DEC_ADR_033_I3, I4).
+_ASKED_ONCE = (*TREE_KINDS, *DERIVED_KINDS)
 
 #: What a finding can be. ``new`` and ``unanswerable`` count against the
 #: rule's severity; ``excepted`` is a reasoned exception that applied, named
@@ -115,11 +144,14 @@ _SEPARATOR = "\x00"
 
 
 class ReferenceLike(Protocol):
-    """What an adapter's ``references`` answer carries for one import."""
+    """What an adapter's ``references`` answer carries for one import:
+    ``package`` names an import from outside the project, whose ``target``
+    is then empty (ADR-033 D20)."""
 
     target: str
     line: int
     text: str
+    package: str | None
 
 
 #: ``read(rel)``: the file's bytes, or ``None`` when it could not be read.
@@ -130,6 +162,9 @@ Mask = Callable[[str, str, str], "str | None"]
 #: ``references(rel)``: every project file the file imports, or ``None``
 #: when no adapter can answer for it.
 References = Callable[[str], "Iterable[ReferenceLike] | None"]
+#: ``tree_files()``: every file of the tree in hand, project-relative, or ``None``
+#: when it cannot be listed; what an ``exists`` check reads (DEC_ADR_033_I3).
+Files = Callable[[], "Iterable[str] | None"]
 
 
 @dataclass(frozen=True)
@@ -308,6 +343,7 @@ def evaluate(
     history: History | None = None,
     registries: Iterable[Registry] | None = None,
     fitness: Fitness | None = None,
+    tree_files: Files | None = None,
 ) -> Evaluation:
     """Every finding of the mechanical rules in the change.
 
@@ -319,11 +355,13 @@ def evaluate(
     registry files as the change leaves them; a cochange rule without them is
     unanswerable. ``fitness`` answers a fitness boundary from its test's
     recorded runs; without it a fitness rule is not evaluated, since nothing
-    here runs a test.
+    here runs a test. ``tree_files`` lists the tree for an ``exists`` rule, asked
+    at most once; without it, such a rule is unanswerable.
 
     Rules are taken in declared order and files in sorted order, so the same
     change gives the same findings in the same order. Each file is read once.
     """
+    listing = _Listing(tree_files)
     files = sorted(set(changed))
     present = set(files)
     everything = sorted(present | set(gone))
@@ -343,6 +381,12 @@ def evaluate(
             covered.update(held)
             found.extend(_fitness(rule, held, fitness))
             continue
+        if rule.check.kind in _ASKED_ONCE:
+            held = [rel for rel in everything if covers(rule, rel)]
+            covered.update(held)
+            if held:
+                found.extend(_TREE_EVALUATORS[rule.check.kind](rule, texts, listing))
+            continue
         for rel in everything if rule.check.kind == "cochange" else files:
             if not covers(rule, rel):
                 continue
@@ -351,7 +395,8 @@ def evaluate(
             if exempt is not None:
                 found.append(_finding(rule, rel, "excepted", note=exempt.reason))
             elif rule.check.kind == "pattern":
-                found.extend(_pattern(rule, rel, texts, mask))
+                doubled = _doubled(rule, rel)
+                found.extend([doubled] if doubled else _pattern(rule, rel, texts, mask))
             elif rule.check.kind == "boundary":
                 found.extend(_boundary(rule, rel, references))
             elif rule.check.form == "registry":
@@ -418,34 +463,173 @@ def _pattern(rule: Guideline, rel: str, texts: _Texts, mask: Mask) -> list[Findi
             note="the lexical mask did not keep the file's lines",
         )]
     regex = re.compile(rule.check.match or "")
+    prefix = rule.check.key_prefix
     found: list[Finding] = []
     for number, (raw, region) in enumerate(zip(raw_lines, masked_lines, strict=True), 1):
-        if regex.search(region):
+        hit = (
+            regex.search(region) if prefix is None
+            else any(_unprefixed(m, prefix) for m in regex.finditer(region))
+        )
+        if hit:
             found.append(_matched(rule, rel, number, fingerprint(rule.id, collapse(raw))))
     return found
 
 
-def _two_layers(rule: Guideline, rel: str) -> Finding | None:
-    """A derived rule's file the map places in more than one layer.
+def _unprefixed(match: re.Match, prefix: str) -> bool:
+    """A namespace key the match's group ``key`` holds that does not start
+    with its plug-in's prefix (ADR-033 D14, DEC_ADR_033_I3)."""
+    key = match.group("key")
+    return key is not None and not key.startswith(prefix)
 
-    Which direction binds the file is the map's to say, not ours (ADR-032
-    D2): unanswered, and so failing, until it says, whatever the evidence.
+
+# -- the tree kinds (ADR-033 D5, D6; DEC_ADR_033_I3) -----------------------------------
+
+
+class _Listing:
+    """The tree's files, listed at most once, for every ``exists`` rule."""
+
+    _UNASKED = object()
+
+    def __init__(self, files: Files | None) -> None:
+        self._files = files
+        self._listed: Any = self._UNASKED
+
+    def get(self) -> list[str] | None:
+        if self._listed is self._UNASKED:
+            answer = self._files() if self._files is not None else None
+            self._listed = None if answer is None else sorted(answer)
+        return self._listed
+
+
+def _exists(rule: Guideline, texts: _Texts, listing: _Listing) -> list[Finding]:
+    """No file under the root matching one of the globs is one finding at
+    the root; a tree that cannot be listed is unanswerable."""
+    del texts  # the file list is all it reads
+    root = rule.check.root or ""
+    globs = [exists_glob(root, glob) for glob in rule.check.globs]
+    listed = listing.get()
+    if listed is None:
+        return [_finding(rule, root, "unanswerable",
+                         note="the tree's files could not be listed")]
+    if any(matches(rel, glob) for rel in listed for glob in globs):
+        return []
+    note = (
+        f"no file under {root} matches {', '.join(globs)}" if globs
+        else f"names no entry point, so no file under {root} can be looked for"
+    )
+    return [_anchored(rule, root, None, fingerprint(rule.id, "absent", root), note)]
+
+
+#: How a listed rule derived from the plugins map names its file and whose
+#: ids it holds; a written one names the file and "the rule".
+_LISTED_NAMES = {
+    PRESENCE_RULE: ("the presence registry", "the map"),
+    TIER_RULE: ("the tier registry", "the map"),
+}
+
+
+def _listed_file(rule: Guideline, texts: _Texts, listing: _Listing) -> list[Finding]:
+    """Each id the file must name and does not, at the file; each id it names
+    and must not, at its line; a missing file, once."""
+    del listing  # the file is all it reads
+    rel = rule.check.file or ""
+    what, whose = _LISTED_NAMES.get(
+        rule.plugin_rule.name if rule.plugin_rule is not None else "", (rel, "the rule")
+    )
+    text = texts.get(rel, name=False)
+    if text is _Texts._UNREAD:
+        return [_anchored(rule, rel, None, fingerprint(rule.id, "no-file", rel),
+                          f"{what} does not exist or could not be read")]
+    if text is None:
+        return [_finding(rule, rel, "unanswerable", note=f"{rel} is not UTF-8 text")]
+    assert isinstance(text, str)
+    named: dict[str, int] = {}
+    for match in re.finditer(rule.check.entry or "", text, re.MULTILINE):
+        named.setdefault(match.group("id"), text.count("\n", 0, match.start()) + 1)
+    found = [
+        _anchored(rule, rel, None, fingerprint(rule.id, "missing", wanted),
+                  f"{wanted} is not in {what}")
+        for wanted in rule.check.ids if wanted not in named
+    ]
+    found += [
+        _anchored(rule, rel, line, fingerprint(rule.id, "extra", extra),
+                  f"{what} names {extra}, which {whose} does not")
+        for extra, line in named.items() if extra not in rule.check.ids
+    ]
+    return found
+
+
+def _declared(rule: Guideline, texts: _Texts, listing: _Listing) -> list[Finding]:
+    """A map that declares no removal-test selector for its plug-in is one
+    finding at the rule's root (ADR-033 D3, DEC_ADR_033_I4); one that
+    declares a selector is clean. It reads the map alone, never the tree."""
+    del texts, listing
+    if rule.check.test is not None:
+        return []
+    root = rule.check.root or ""
+    return [_anchored(
+        rule, root, None, fingerprint(rule.id, "undeclared", root),
+        "names no removal test: neither its map entry nor plugins.removal_test gives "
+        "a selector",
+    )]
+
+
+_TREE_EVALUATORS: dict[str, Callable[[Guideline, _Texts, _Listing], list[Finding]]] = {
+    "exists": _exists,
+    "listed": _listed_file,
+    "declared": _declared,
+}
+
+
+def _anchored(
+    rule: Guideline, rel: str, line: int | None, stamp: str, note: str
+) -> Finding:
+    """A tree kind's finding at its anchor, excepted by a path exception
+    naming the anchor or a fingerprint exception naming the finding."""
+    exempt = path_exception(rule, rel) or _fingerprint_exception(rule, rel, stamp)
+    if exempt is not None:
+        return _finding(rule, rel, "excepted", line=line, fingerprint=stamp,
+                        note=exempt.reason)
+    return _finding(rule, rel, "new", line=line, fingerprint=stamp, note=note)
+
+
+def touches(path: str, touched: Collection[str]) -> bool:
+    """Did the change touch ``path``: the file itself, or a file under the
+    folder an ``exists`` finding sits at (DEC_ADR_033_I3)?"""
+    if path in touched:
+        return True
+    folder = path.rstrip("/") + "/"
+    return any(rel.startswith(folder) for rel in touched)
+
+
+def _doubled(rule: Guideline, rel: str) -> Finding | None:
+    """A derived rule's file its map places in more than one layer, or a
+    plug-in's file another plug-in holds too.
+
+    Which rule binds the file is the map's to say, not ours (ADR-032 D2,
+    ADR-033 D12): unanswered, and so failing, until it says, whatever the
+    evidence.
     """
-    if rule.layer_map is None:
+    if rule.layer_map is not None:
+        held = [layer.title for layer in rule.layer_map.layers_of(rel)]
+        what = "layer map", "layers"
+    elif rule.plugin_rule is not None and rule.plugin_rule.plugin is not None:
+        held = [plugin.id for plugin in rule.plugin_rule.block.holders(rel)]
+        what = "plugins map", "plug-ins"
+    else:
         return None
-    held = [layer.title for layer in rule.layer_map.layers_of(rel)]
     if len(held) < 2:
         return None
     listed = f"{', '.join(held[:-1])} and {held[-1]}"
     return _finding(
         rule, rel, "unanswerable",
-        note=f"the layer map places it in {len(held)} layers, {listed}; "
+        note=f"the {what[0]} places it in {len(held)} {what[1]}, {listed}; "
              f"give all but one of them an exclude for it",
     )
 
 
 def _boundary(rule: Guideline, rel: str, references: References) -> list[Finding]:
-    doubled = _two_layers(rule, rel)
+    doubled = _doubled(rule, rel)
     if doubled is not None:
         return [doubled]
     answer = references(rel)
@@ -456,6 +640,16 @@ def _boundary(rule: Guideline, rel: str, references: References) -> list[Finding
         )]
     found: list[Finding] = []
     for ref in answer:
+        if ref.package is not None:
+            # Outside the project: only a check naming the package judges it
+            # (ADR-033 D20), so every other boundary rule passes it over.
+            key = package_key(ref.package)
+            if key in rule.check.packages:
+                stamp = fingerprint(rule.id, collapse(ref.text), f"package:{key}")
+                found.append(_matched(
+                    rule, rel, ref.line, stamp, target=f"package {ref.package}"
+                ))
+            continue
         if not _crosses(rule, ref.target):
             continue
         stamp = fingerprint(rule.id, collapse(ref.text), ref.target)
@@ -478,7 +672,7 @@ def _fitness(rule: Guideline, files: list[str], fitness: Fitness) -> list[Findin
     asked: list[str] = []
     for rel in files:
         exempt = path_exception(rule, rel)
-        doubled = _two_layers(rule, rel)
+        doubled = _doubled(rule, rel)
         if exempt is not None:
             found.append(_finding(rule, rel, "excepted", note=exempt.reason))
         elif doubled is not None:
@@ -790,13 +984,74 @@ def _crosses(rule: Guideline, target: str) -> bool:
     """Does a reference to ``target`` break the rule's one polarity (DN-A3)?
 
     For a rule derived from the layer map, the target crosses when an outer
-    layer holds it, so an outer layer's ``exclude`` counts (ADR-032 D2).
+    layer holds it, so an outer layer's ``exclude`` counts (ADR-032 D2). For
+    one derived from the plugins map, its own reading of the map decides
+    (:data:`_PLUGIN_CROSSES`). Otherwise the list less its ``except`` does
+    (ADR-033 D9).
     """
     if rule.layer is not None and rule.layer_map is not None:
         return any(layer.holds(target) for layer in rule.layer_map.outer_than(rule.layer))
+    if rule.plugin_rule is not None:
+        return _PLUGIN_CROSSES[rule.plugin_rule.name](rule.plugin_rule, target)
     if rule.check.forbid:
-        return any(matches(target, glob) for glob in rule.check.forbid)
-    return not any(matches(target, glob) for glob in rule.check.only)
+        return _listed(target, rule.check.forbid, rule.check.except_)
+    return not _listed(target, rule.check.only, rule.check.except_)
+
+
+def _listed(target: str, globs: Iterable[str], taken_back: Iterable[str]) -> bool:
+    """Is ``target`` under one of ``globs`` and under none taken back?"""
+    return any(matches(target, g) for g in globs) and not any(
+        matches(target, g) for g in taken_back
+    )
+
+
+# -- the plugins map's import rules (ADR-033 D7, D9, D23; DEC_ADR_033_I2) --------------
+#
+# One function per derived rule (Strategy): whether a reference to a project
+# file crosses the rule, a file's plug-in read through the map, so a plug-in's
+# ``exclude`` counts on the target's side as it does on the source's.
+
+
+def _host_crosses(derived: PluginRule, target: str) -> bool:
+    """Host code imports no file a plug-in holds (D9)."""
+    return bool(derived.block.holders(target))
+
+
+def _root_crosses(derived: PluginRule, target: str) -> bool:
+    """The composition root imports a plug-in's file only if it is its entry (D9)."""
+    return any(
+        not any(matches(target, glob) for glob in plugin.entry)
+        for plugin in derived.block.holders(target)
+    )
+
+
+def _declared_crosses(derived: PluginRule, target: str) -> bool:
+    """A plug-in imports its own files, the SDK surface less the capability
+    surfaces it does not declare, those it declares, and what the plug-ins
+    it requires make public (D7, D10, D23)."""
+    block = derived.block
+    own = block.by_id(derived.plugin or "")
+    if own is None:
+        return False
+    holders = block.holders(target)
+    if own in holders:
+        return False
+    if holders:
+        return not any(
+            held.id in own.requires and any(matches(target, g) for g in held.public())
+            for held in holders
+        )
+    undeclared = [name for name in block.capabilities if name not in own.capabilities]
+    if _listed(target, block.capability_globs(own.capabilities), ()):
+        return False
+    return not _listed(target, block.host.sdk_surface, block.capability_globs(undeclared))
+
+
+_PLUGIN_CROSSES: dict[str, Callable[[PluginRule, str], bool]] = {
+    HOST_IMPORTS_RULE: _host_crosses,
+    ROOT_IMPORTS_RULE: _root_crosses,
+    DECLARED_IMPORTS_RULE: _declared_crosses,
+}
 
 
 def _matched(
@@ -952,7 +1207,7 @@ class Ratcheted:
 
 
 def ratchet(
-    found: Iterable[Finding], entries: Iterable[BaselineEntry], touched: Container[str]
+    found: Iterable[Finding], entries: Iterable[BaselineEntry], touched: Collection[str]
 ) -> Ratcheted:
     """Apply a baseline to the findings of the changed files (D6).
 
@@ -965,7 +1220,8 @@ def ratchet(
     (ruling 5): only changed files are scanned, so every finding here is in a
     touched file, and it is baselined all the same.
 
-    N - F is stale when N > F, for an entry whose path the change touched.
+    N - F is stale when N > F, for an entry whose path the change touched
+    (:func:`touches`: the file, or a file under the folder it names).
     An entry for a file nobody touched is never stale here, because nobody
     looked. A (rule, path) with an unanswerable finding has no stale entries:
     nothing could say what the file holds. Only a new, fingerprinted finding
@@ -992,7 +1248,7 @@ def ratchet(
     stale = tuple(
         Stale(rule, path, stamp, count, seen.get((rule, path, stamp), 0))
         for (rule, path, stamp), count in recorded.items()
-        if path in touched
+        if touches(path, touched)
         and (rule, path) not in unknown
         and count > seen.get((rule, path, stamp), 0)
     )

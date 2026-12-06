@@ -35,17 +35,22 @@ waiting" is the oracle's whole question (ADR-007 D9).
 **The background ledger** (BUG_094) holds the work a host's main turn
 started in the background and has not heard finish: a subagent, or a shell
 command, keyed by the task id the host gave it. A launch opens an entry, the
-task's completion notice closes it, and ``SessionEnd`` clears the lot. A
-notice the host absorbs into a turn already running fires no hook, so an
-entry can outlive its task; the reader lets an entry lapse once the host has
-been quiet past a threshold (``signals.background_work``), and the ledger is
-bounded here, oldest out.
+task's completion notice closes it, or, for an agent, its hand-back
+(BUG_164: a hand-back from a sender the ledger does not hold is the person's
+prompt), and ``SessionEnd`` clears the lot. Work the host learns ended
+outside a turn of its own, a task the turn stopped or a notice it absorbed
+into a turn already running, closes its entry and nothing else (BUG_166).
+A notice absorbed further back than the host can read still leaves its entry
+open; the reader lets an entry lapse once the host has been quiet past a
+threshold (``signals.background_work``), and the ledger is bounded here,
+oldest out.
 
 **The person's prompts** (ADR-027 ruling 21): ``prompts`` counts the turns
 the person started (``UserPromptSubmit`` of a prompt, never a background
-task's notice), and ``prompted`` is when the last one began. The chain step
-reads them to tell a turn the user typed into a landed session's window
-since its teardown, which makes the window the user's. A record written
+task's notice nor the hand-back of an agent the ledger holds), and
+``prompted`` is when the last one began. The chain step reads them to tell a
+turn the user typed into a landed session's window since its teardown, which
+makes the window the user's. A record written
 before them counts from nothing.
 
 **The receipt** (ADR-029 D3): ``received`` is what the last prompt the host
@@ -207,22 +212,7 @@ class AttentionStore:
         with the time (ADR-029 D3); without one the last receipt stands.
         """
         now = self.clock()
-
-        def mutate(record: AttentionRecord) -> None:
-            record.turn = TURN_RUNNING
-            record.turn_since = now
-            record.waiting = None
-            record.blocked = None
-            record.degraded = None
-            record.ended = False
-            count = record.prompts
-            record.prompts = (count if isinstance(count, int) and not isinstance(count, bool)
-                              else 0) + 1
-            record.prompted = now
-            if received:
-                record.received = {"kind": RECEIVED_MESSAGE, "hash": received, "at": now}
-
-        self._update(host_id, mutate, pid_source)
+        self._update(host_id, lambda record: _spoke(record, now, received), pid_source)
 
     def turn_stopped(self, host_id: str, pid_source: PidSource | None = None) -> None:
         """The host delivered a Stop; the closeout has not answered yet.
@@ -326,15 +316,54 @@ class AttentionStore:
         """
         tasks = list(tasks)
         now = self.clock()
+        self._update(host_id, lambda record: _notified(record, now, tasks), pid_source)
+
+    def background_ended(
+        self,
+        host_id: str,
+        tasks: Iterable[str],
+        pid_source: PidSource | None = None,
+    ) -> bool:
+        """Background work ended outside a turn of its own (BUG_166).
+
+        The host learned it from a task the turn stopped, or a completion it
+        absorbed into a turn already running, so no turn starts and nothing
+        but the ledger changes. Only entries the ledger holds close; holding
+        none of them, nothing is written, since the host reads the same
+        evidence again on later events. Returns whether it wrote.
+        """
+        tasks = list(tasks)
 
         def mutate(record: AttentionRecord) -> None:
-            ledger = _ledger(record.background)
-            for task in tasks:
-                ledger.pop(task, None)
-            record.background = ledger or None
-            record.turn = TURN_RUNNING
-            record.turn_since = now
-            record.waiting = None
+            _close(record, tasks)
+
+        return self._update(
+            host_id, mutate, pid_source,
+            only_if=lambda record: any(task in _ledger(record.background) for task in tasks),
+        )
+
+    def handed_back(
+        self,
+        host_id: str,
+        sender: str,
+        pid_source: PidSource | None = None,
+        received: str | None = None,
+    ) -> None:
+        """A prompt in an agent's hand-back form named ``sender`` (BUG_164).
+
+        Judged against the ledger, in the one write: a sender the ledger holds
+        is background work that finished, so its entry closes as
+        :meth:`background_done` closes it and no prompt is counted. Any other
+        sender is the person's prompt, written as :meth:`prompt` writes it,
+        ``received`` included.
+        """
+        now = self.clock()
+
+        def mutate(record: AttentionRecord) -> None:
+            if sender in _ledger(record.background):
+                _notified(record, now, [sender])
+            else:
+                _spoke(record, now, received)
 
         self._update(host_id, mutate, pid_source)
 
@@ -407,6 +436,40 @@ class AttentionStore:
             return self.read(host_id)
         except StateError:
             return None
+
+
+def _spoke(record: AttentionRecord, now: str, received: str | None) -> None:
+    """The person spoke: a turn starts, every earlier ask is answered, one more
+    prompt is counted, and its receipt, if any, is recorded."""
+    record.turn = TURN_RUNNING
+    record.turn_since = now
+    record.waiting = None
+    record.blocked = None
+    record.degraded = None
+    record.ended = False
+    count = record.prompts
+    record.prompts = (count if isinstance(count, int) and not isinstance(count, bool)
+                      else 0) + 1
+    record.prompted = now
+    if received:
+        record.received = {"kind": RECEIVED_MESSAGE, "hash": received, "at": now}
+
+
+def _notified(record: AttentionRecord, now: str, tasks: Iterable[str]) -> None:
+    """Background work said it finished: its entries close and a turn runs, but
+    the person has not spoken, so a refusal and a failed hook stay."""
+    _close(record, tasks)
+    record.turn = TURN_RUNNING
+    record.turn_since = now
+    record.waiting = None
+
+
+def _close(record: AttentionRecord, tasks: Iterable[str]) -> None:
+    """Close ``tasks``' ledger entries; an emptied ledger is none."""
+    ledger = _ledger(record.background)
+    for task in tasks:
+        ledger.pop(task, None)
+    record.background = ledger or None
 
 
 def _ledger(background: Any) -> dict[str, Any]:

@@ -10,7 +10,8 @@ file, where interpolation, nested braces and every other trap live.
 Resolution (DEC_ADR_032_I5): ``dart:`` is the SDK's, outside the project. A
 ``package:<name>/<path>`` URI is the project's when one of the project's own
 ``pubspec.yaml`` files names ``<name>``, and resolves to ``<its folder>/lib/
-<path>``; any other name is a dependency, outside the project. A relative URI
+<path>``; any other name is a dependency, outside the project, reported in
+:meth:`Reference.external`'s form by its name (ADR-033 D20). A relative URI
 resolves from the file's folder. A project target that is not a file, a name
 two packages claim, another scheme, an interpolated URI and a directive the
 reader cannot finish all make the file unanswerable (``None``): a file whose
@@ -59,9 +60,17 @@ def dart_references(path: Path, relative: Path, root: Path) -> list[Reference] |
             target = _resolve(uri, relative.parent.as_posix(), Path(root), packages or {})
             if target is None:
                 return None
+            text = lines[line - 1] if lines else ""
             if target:
-                found.append(Reference(target, line, lines[line - 1] if lines else ""))
+                found.append(Reference(target, line, text))
+            elif uri.startswith("package:") and _package_name(uri):
+                found.append(Reference.external(_package_name(uri), line, text))
     return found
+
+
+def _package_name(uri: str) -> str:
+    """The package a ``package:`` URI names."""
+    return uri[len("package:"):].partition("/")[0]
 
 
 # -- reading the directives ---------------------------------------------------------------

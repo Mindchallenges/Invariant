@@ -12515,7 +12515,7 @@ is a decision need, linked by id.
 
 .. bug:: guidelines.instruction_files cannot express no instruction files, so a project exempting CLAUDE.md from isolation can neither render nor be checked
    :id: BUG_161
-   :status: filed
+   :status: fixed
    :severity: high
    :priority: high
    :area: core/manifest, domains/guidelines (render, generated_current gate)
@@ -12532,6 +12532,245 @@ is a decision need, linked by id.
    **Affected:** :need:`COMP_CORE_MANIFEST` (the ``instruction_files`` validation), the guidelines render and ``guidelines.generated_current`` gate, :need:`COMP_DOMAINS_GUIDELINES`, :need:`COMP_CORE_GUIDELINES`; ADR-012 ruling 13. The affected managed project is Heap, whose ADR-032 rollout is paused on this by user ruling 2026-11-23.
 
    **Fix sketch / next step:** Run ``bug-reproducer`` first: a red test that sets ``instruction_files: []`` and expects validation to accept it, render to write only the ruleset outputs, and the gate to check only those. Then ``feature-architect`` designs the fix; the manifest doc (``instruction_files`` is null or a non-empty path list) and ADR-012 ruling 13 text change with it. Priority high: it blocks a managed project's rollout.
+
+   **Repro proof:** ``tests/test_bug_161_empty_instruction_files.py`` (four ``test_BUG_161_*`` tests, each ``xfail(strict=True)``), committed 5b9b83a (2026-11-23) — asserts ``instruction_files: []`` loads (today: ManifestError "must be null or a list of paths, got []"), render with ``[]`` under an exempt CLAUDE.md writes the checklist and no block, ``guidelines.generated_current`` with ``[]`` is clean on the ruleset outputs alone, and the exempt-default refusal's fix names ``instruction_files: []``. The existing parametrised case in ``tests/test_guidelines.py`` that expects ``[]`` to be refused pins the defect and flips with the fix.
+
+   .. invariant-history:
+      - from: filed
+        to: reproduced
+        reason: 'Repro proof: tests/test_bug_161_empty_instruction_files.py (4 strict-xfail tests), committed 5b9b83a on session/090ca617 (2026-11-23) — asserts instruction_files: [] loads, render under an exempt CLAUDE.md writes no block, generated_current checks only ruleset outputs, and the exempt-default refusal names instruction_files: []'
+        forced: false
+        evidence: 5b9b83a0fbcd5f8da684a4070c8378107d9fe48a
+      - from: reproduced
+        to: fixed
+        reason: instruction_files [] now means no instruction file; DEC_ADR_012_B161
+        forced: false
+        evidence: the commit after 72a03af
+
+.. bug:: A chained start with a user-written brief fails at the 10-minute bind timeout while its window is alive and in use
+   :id: BUG_163
+   :status: reproduced
+   :severity: medium
+   :priority: medium
+   :area: oracle/chain
+   :affects: COMP_ORACLE_CHAINSTEP, COMP_ORACLE_CHAIN
+
+   **Symptom:** A chained start of a queue entry whose brief is a user-written one that talks to the user first was marked failed with "no invariant session was bound 10 minutes after the window appeared", although its window was alive and in active use. Seen 2026-11-24 on Q160 (ref plugin-modularity-default-rule, added_by user): the user held the interview the brief asked for in that window and kept working there (IDEA_067 was filed from it, commit 1bfcf09; the queue was edited there: the retry Q164 and Q166 removed, Q169 added). The failure queued triage Q165.
+
+   **Expected:** A start whose window is alive and in use is not declared failed for lack of a bound session. A brief-carrying start is bound, or the chain does not fail it while its window is working.
+
+   **Repro:** Queue an entry with a user-written brief that has the window interview the user before any edit and that carries no ``invariant session start`` line (Q160's brief: "make 'features are plug-ins' a default guideline rule ... interview the user before writing it; no app-specific content"). Let the chain start it on auto. Work in the window for more than 10 minutes without editing a file. The chain step fails the start at 600 s with the bind-timeout reason and queues triage and a retry; the window carries on, unbound.
+
+   **Evidence:** ``invariant queue list`` on 2026-11-24 showed Q160 failed with the bind-timeout reason (user), Q165 started as triage of Q160 (oracle), Q169 queued (user), and no Q164 row (the user's window removed the retry). Q160's queue entry has no session field and its brief has no session-start instruction. ``invariant oracle chain status`` showed invariant running, following Q165 as the triage window, 2 of 20 starts today, 1 of 10 chained sessions live.
+
+   **Suspected cause:** Two things combine. (1) ``render_prompt`` in ``src/invariant/oracle/chain.py`` returns an entry's brief verbatim when it has one, so the ``oracle.chain.prompt`` template, which tells a window to bind a session, is bypassed; the triage template does say so. (2) ``src/invariant/oracle/chainstep.py`` (``UNBOUND_SECONDS`` = 600, the check near line 932) fails a started entry with no bound session 600 s after ``appeared_epoch`` whatever its window is doing. Binding normally happens only when the window first edits (the SessionStart hook tells it to start a session before editing), so any brief that talks to the user first is exposed. This is the sibling of BUG_158, which fixed the default prompts only.
+
+   **Exposure:** Of the entries now queued with briefs, Q169, Q149, Q150, Q151, Q153, Q154, Q155, Q156 and Q157 carry no session-start line; Q157 and Q154 involve the user interactively, so the failure can recur on them.
+
+   **Impact:** A working session is declared failed, a triage window is spent and a retry is queued for work that is in fact under way. The live window then works unbound: no session, no worktree, edits on the main checkout. Not data-corrupting.
+
+   **Affected:** :need:`COMP_ORACLE_CHAIN` (``render_prompt``), :need:`COMP_ORACLE_CHAINSTEP` (``_follow``, ``UNBOUND_SECONDS``).
+
+   **Next step:** bug-reproducer first: a red test that a brief-carrying start whose window is alive and interviewing the user is not failed at the bind timeout.
+
+   **Related:** BUG_158 (fixed: the default prompts omitted the session start; this is the brief-carrying variant), BUG_162 (a work-free session counted as a failure), BUG_160 (the chain follows a start whose host ended), ADR-027, IDEA_064 / ADR-031. Filed from triage session abf28f06 (queue entry Q165, triage of Q160).
+
+   **Repro proof:** tests/test_bug_163_repro.py::test_BUG_163_a_brief_start_whose_window_is_alive_is_not_failed_at_the_bind_timeout, committed 9e73650 (2026-11-24) — asserts that a start on a user-written brief with no session-start line, its window alive on every tick, is not failed and not triaged; today it is failed at 600 s with "no invariant session was bound 10 minutes after the window appeared" and triage plus retry are queued. Wrapped in a strict xfail. Note for the fix: the documented contract (oracle.rst, "The start" and the failure table) currently prescribes this failure ("A brief ... must carry the same step to bind"), so the fix needs a design change first.
+
+   .. invariant-history:
+      - field: affects
+        was: COMP_ORACLE_CHAINSTEP
+        now: COMP_ORACLE_CHAINSTEP, COMP_ORACLE_CHAIN
+        reason: link the chain component the body names
+        date: '2026-11-24'
+      - from: filed
+        to: reproduced
+        reason: 'red: tests/test_bug_163_repro.py, failed at 600 s with the bind-timeout reason while its window was alive'
+        forced: false
+        evidence: 9e73650bd357f75267992e9d0ffb7d15b0ccf759
+
+.. bug:: A subagent's hand-back is not seen as its background work ending, and counts as the person's prompt, so a final landing never ends its window
+   :id: BUG_164
+   :status: fixed
+   :severity: high
+   :priority: high
+   :area: hosts/claude_code/attention
+   :affects: COMP_HOSTS_CLAUDE_CODE,COMP_ORACLE_ATTENTION
+
+   **Symptom:** A finished background subagent's hand-back is not seen as its background work ending, and it counts as the person's prompt. Observed 2026-11-26 on the first live run of ADR-031 increment 1 (113d9fe), the landing of that increment itself: this Claude Code version delivers a finished background subagent's result to the main turn as a user prompt that begins "Another Claude session sent a message:" followed by an agent-message element naming the agent and a "[Subagent hand-back]" text, not as a prompt that begins with the task-notification marker (that notice appears only attached elsewhere). Two effects followed. First, both finished agents stayed in the attention record's background map for good. Second, each hand-back incremented the prompt count (2 at teardown, 4 later, with one real user message between). The landing record then got outcome ongoing 20 s after the teardown, because the stale feature-architect entry counted as other work at the landing; had it not, the reviewer's later hand-back would have read as the person typing (users). The window stayed open, and the chain would have been held too.
+
+   **Expected:** A subagent hand-back (an agent-message from a background agent the ledger holds) closes that agent's ledger entry and is not counted as a person's prompt. A finished agent leaves the background ledger however its completion reaches the host.
+
+   **Repro:** On this Claude Code version, run a session whose landing is driven by background subagents (a design agent and a compliance reviewer). Let both finish and hand back. Read the session's attention record: both agents are still in the background map and the prompt count includes the hand-backs. A killed agent (stopped with TaskStop) does leave the ledger, so only the hand-back path is affected.
+
+   **Suspected cause:** The host adapter's task-notification reader accepts only prompts that start with the task-notification marker, so a hand-back delivered in the agent-message form matches neither the ledger-close path nor the not-a-person-prompt path.
+
+   **Affected:** COMP_HOSTS_CLAUDE_CODE (the attention record: background ledger and prompt count); COMP_ORACLE_ATTENTION reads the record. Breaks ADR-031 D5, which assumes a completion notice never counts as the person's prompt and that a finished agent leaves the ledger. Related: IDEA_064, BUG_087.
+
+   **Fix sketch / next step:** Red test first: feed the attention reader a prompt in the agent-message hand-back form for an agent the ledger holds, and assert the entry closes and the prompt count does not move. Then widen the reader to recognise that form, keyed on the agent id the ledger holds, so an unknown sender is still a person's prompt. Keep the wording host-neutral where the engine consumes the result.
+
+   **Severity note:** high for IDEA_064 and ADR-031: with every landing run by a background compliance reviewer, no window ends itself.
+
+   **Repro proof:** ``tests/test_bug_164_repro.py::test_BUG_164_a_subagent_hand_back_closes_its_ledger_entry_and_is_not_the_persons_prompt``, committed bf21cfe (2026-11-26) under a strict xfail — drives the real hook command (prompt, background Agent launch, Stop, then a UserPromptSubmit in the agent-message hand-back form from the launched agent's id) and asserts the attention record no longer holds the agent and prompts stays 1. Today the agent is still in the background ledger and prompts reads 2.
+
+   .. invariant-history:
+      - from: filed
+        to: reproduced
+        reason: 'red: tests/test_bug_164_repro.py, the hand-back left the agent in the ledger and moved prompts 1 -> 2'
+        forced: false
+        evidence: bf21cfe30d6f59cda630f5d770412f7f909bf1b9
+      - from: reproduced
+        to: fixed
+        reason: null
+        forced: false
+        evidence: 10f9d9c71a8088d29e84bd4d24135ef080c281ba
+
+.. bug:: The every-command-a-rule-names parse test fails on main: the removal-proof rule's command text carries an unrendered template
+   :id: BUG_165
+   :status: filed
+   :severity: medium
+   :priority: medium
+   :area: core/rules
+   :affects: COMP_CORE_RULES
+
+   **Symptom:** tests/test_cli.py::TestEveryCommandARuleNamesCanBeRun::test_every_command_the_rules_name_parses fails on unchanged main since ef5c08e (ADR-033 increment 4). The parser rejects the command text with "unrecognized arguments: or )}".
+
+   **Expected:** Every command a rule names parses. The test passes on main.
+
+   **Repro:** On main, run the single test: tests/test_cli.py::TestEveryCommandARuleNamesCanBeRun::test_every_command_the_rules_name_parses. Verified red on 2026-11-26.
+
+   **Suspected cause:** core/rules.py names the command text as "pipeline test --selector {shlex.quote(run.selector or '')}". Either the f-string template is read literally by the test (the source text is scanned instead of the rendered message), or the rule's command text is never rendered, so the placeholder reaches the parser.
+
+   **Affected:** COMP_CORE_RULES (the removal-test rule's command text); the test in tests/test_cli.py that parses every command the rules name. Related: ADR-033 increment 4.
+
+   **Fix sketch / next step:** Find where the test collects command text and whether the removal_proven message is rendered before it is collected. Fix the collector or the rule so a rendered command is what gets parsed. Scoped runs have been deselecting this test, so re-run it by id after the fix.
+
+.. bug:: Finished or stopped background work stays in the attention ledger, so a final landing never ends its window
+   :id: BUG_166
+   :status: fixed
+   :severity: high
+   :priority: high
+   :area: hosts/claude_code/attention
+   :affects: COMP_HOSTS_CLAUDE_CODE,COMP_ORACLE_ATTENTION,COMP_CLI_HOST_CLOSE
+
+   **Symptom:** Background work that has finished or been stopped stays in the session's attention ledger. Observed live 2026-11-26 in the BUG_164 fix session (installed build predates the BUG_164 fix). Two entries stayed: (a) a background design agent whose completion notice reached the main turn while that turn was running a tool call, so no prompt event fired and nothing closed the entry; (b) a background shell command that the main turn stopped with TaskStop, which stays in the ledger, unlike a stopped agent, which did leave it. The landing stamp copies every open ledger entry; the landing counts every stamped entry except the carrier as other work, and the landing closer reads the turn state with no last-activity time, so stale entries never lapse. The landing outcome becomes ongoing and the window does not end itself.
+
+   **Expected:** A finished or stopped background task leaves the ledger however its completion reaches the host (a notice absorbed mid-turn, a TaskStop of a shell command), so a final landing is judged only on live work and the window ends.
+
+   **Repro:** In a session, launch a background agent and let it finish while the main turn is running a tool call; launch a background shell command and stop it with TaskStop. Read the session's attention record: both entries remain in the background map. Land the session as the final landing: the landing outcome reads ongoing and the window stays open.
+
+   **Suspected cause:** The ledger closes entries only on a prompt-time event (a task-notification prompt, or the agent-message hand-back once BUG_164 is fixed). A completion absorbed mid-turn raises no such event, and a TaskStop of a command is not mapped to a ledger close. Closing needs completion evidence outside the prompt event, for example the host transcript (IDEA_037 territory; BUG_094 describes the absorbed case under "What the ledger misses"). The BUG_164 design named this as its other blocker and judged it large.
+
+   **Affected:** COMP_HOSTS_CLAUDE_CODE (attention record: background ledger), COMP_ORACLE_ATTENTION (reads the record), COMP_CLI_HOST_CLOSE (the landing closer). Breaks ADR-031 D5. Related: BUG_164, BUG_094, IDEA_037, IDEA_064.
+
+   **Fix sketch / next step:** Run bug-reproducer first: a red test that holds a finished agent and a TaskStop'd command in the ledger and asserts a final landing judges only live work. Then feature-architect designs how completion evidence reaches the ledger (transcript evidence per IDEA_037, plus the TaskStop-of-a-command mapping). Keep the wording host-neutral where the engine consumes it.
+
+   **Severity note:** high for IDEA_064 and ADR-031: every landing whose window ran earlier background work stays open.
+
+   **Repro proof:** ``tests/test_bug_166_repro.py::test_BUG_166_finished_and_stopped_background_work_leaves_the_ledger_so_the_landing_ends``, committed 012e3ca (2026-11-26) under a strict xfail — drives the real hook command (prompt, a background Agent and a background Bash launch, the agent's completion absorbed mid-turn and written only to the transcript as Claude Code writes it, a PostToolUse of TaskStop on the command, Stop), stamps the landing with the teardown's own reader and judges it with the landing closer over an idle ``claude``; asserts the ledger and the stamp are empty and the outcome is ``ended``. Today both entries stay in the ledger and the stamp, and the outcome is ``ongoing`` ("other work was open at the landing"). A control run with both completions delivered as prompt-time task-notifications reaches ``ended``, so the harness can go green.
+
+   .. invariant-history:
+      - from: filed
+        to: reproduced
+        reason: 'red: tests/test_bug_166_repro.py, an absorbed agent completion and a TaskStop''d command stay in the ledger; the final landing reads ongoing'
+        forced: false
+        evidence: 012e3ca3069a45955ec21c47378bb464bd6f8ded
+      - from: reproduced
+        to: fixed
+        reason: null
+        forced: false
+        evidence: 546229ed859b841291df75521323b4a2e25b5e9a
+
+.. bug:: BUG_164's hand-back reader requires the transcript's rendered preamble, which the hook's prompt does not carry
+   :id: BUG_167
+   :status: fixed
+   :severity: high
+   :priority: high
+   :area: hosts/claude_code/attention
+   :affects: COMP_HOSTS_CLAUDE_CODE,COMP_ORACLE_ATTENTION
+
+   **Symptom:** A subagent's hand-back is still counted as the person's prompt and its ledger entry stays, after the BUG_164 fix is merged and live. Observed 2026-11-26 on the landing of BUG_164's fix itself (commits 10f9d9c and 1bf20ec): the compliance reviewer's hand-back moved the prompt count from 3 to 4 and left the reviewer in the ledger. The landing record read exit scheduled, carrier task the reviewer, outcome ongoing (also driven by stale entries, BUG_166). The window did not end itself.
+
+   **Expected:** The hand-back is recognised in the form the hook receives: an agent-message element at the very start of the prompt, whose sender is an agent the ledger holds. It closes that agent's ledger entry and is not the person's prompt. An unknown sender stays the person's prompt, and a mid-text mention stays the person's prompt.
+
+   **Repro:** Run a session landed by a background compliance reviewer on a build carrying the BUG_164 fix. Let the reviewer hand back. Read the attention record: the reviewer is still in the background map and the prompt count includes the hand-back. Evidence: the record's received hash for the reviewer's hand-back equals the digest of the transcript's queue-operation enqueue content, which begins with the agent-message element directly; it does not equal the digest of the rendered transcript text. Run through the fixed readers, that enqueued text matches neither reader.
+
+   **Suspected cause:** The BUG_164 reader requires the preamble "Another Claude session sent a message:" before the agent-message element and the "[Subagent hand-back]" text. That preamble is how the transcript renders the message; the prompt the hook receives starts directly with the agent-message element (sender id attribute, then a newline and "[Subagent hand-back]"), with no preamble. The red tests (tests/test_bug_164_repro.py and tests/test_bug_164_hand_back.py) feed the rendered form, so they passed against the wrong input shape.
+
+   **Affected:** COMP_HOSTS_CLAUDE_CODE (the attention record: background ledger and prompt count); COMP_ORACLE_ATTENTION reads the record. Breaks ADR-031 D5. Related: BUG_164 (this is the incomplete part of its fix; BUG_164 stays fixed, moving it back is the user's call), BUG_166, IDEA_064.
+
+   **Fix sketch / next step:** Reproduce first with the hook's real form (no preamble): feed the hook command a UserPromptSubmit prompt that begins with the agent-message element from a ledger-held agent id, and assert the entry closes and prompts does not move. Then widen the reader to the form the hook receives, sender held by the ledger, and change both BUG_164 tests to feed that form. Keep unknown sender and mid-text mention as the person's prompt.
+
+   **Severity note:** high: every landing by a background reviewer still fails to end its window.
+
+   **Repro proof:** ``tests/test_bug_167_repro.py::test_BUG_167_a_hand_back_in_the_hooks_form_closes_its_ledger_entry_and_is_not_the_persons_prompt``, committed 3d3e99f (2026-11-26) under a strict xfail — drives the real hook command (prompt, a background Agent launch, Stop, then the agent's hand-back as a UserPromptSubmit whose prompt has the enqueued shape copied from a real transcript's queue-operation enqueue record: the agent-message element first, a newline, "[Subagent hand-back]", no preamble; placeholder report body); asserts the agent leaves the ledger and prompts stays 1. Today the agent stays in the ledger and prompts moves to 2. tests/test_bug_164_repro.py, the same harness fed the rendered form with the preamble, passes in the same run, so the harness can go green.
+
+   .. invariant-history:
+      - from: filed
+        to: reproduced
+        reason: 'red: tests/test_bug_167_repro.py, a hand-back in the hook''s form (agent-message first, no preamble) from a ledger-held agent leaves the entry and counts as a prompt'
+        forced: false
+        evidence: 3d3e99f601a358eab2478595a1ec759ebe49399a
+      - from: reproduced
+        to: fixed
+        reason: null
+        forced: false
+        evidence: cda29061da653a377925531277c148617f8b80db
+
+.. bug:: A stale background ledger entry never lapses at the landing, so a final landing stays ongoing
+   :id: BUG_168
+   :status: filed
+   :severity: high
+   :priority: high
+   :area: cli/host_close
+   :affects: COMP_CLI_HOST_CLOSE,COMP_ORACLE_ATTENTION
+
+   **Symptom:** The landing closer reads the session's attention turn state with no last-activity time. A stale background ledger entry that was never closed therefore never lapses at the landing either. Any completion form the host does not report (a future host row shape, a crash, a lost hook) keeps a final landing reading "ongoing", and the window never ends itself.
+
+   **Expected:** The landing judges ledger entries against a last-activity time or lapse, the same way the oracle's attention reading lapses them, so stale work cannot hold a final landing open forever (ADR-031 D5).
+
+   **Repro:** Leave a background ledger entry open with no completion evidence reaching the host (a lost hook, a crash, an unreported row shape), let it go stale, then land the session as the final landing. The landing outcome reads ongoing and the window stays open indefinitely.
+
+   **Suspected cause:** The landing closer (cli/host_close, watch_landing) reads the turn state without passing a last-activity time, so the lapse the oracle's attention reading applies is never applied here. This is the "Also" line BUG_166's fix (session 0bb85887, DEC_ADR_007_B166, not landed yet) deliberately left out.
+
+   **Affected:** COMP_CLI_HOST_CLOSE (the landing closer), COMP_ORACLE_ATTENTION (the lapse the landing should share). Breaks ADR-031 D5. Related: BUG_166 (closes entries on completion evidence; this is the fallback), BUG_094, IDEA_037, IDEA_064.
+
+   **Fix sketch / next step:** Run bug-reproducer first: a red test with a stale, never-closed ledger entry and a final landing that asserts the outcome is ended once the entry is past the lapse. Then feature-architect designs how the landing passes the last-activity time into the shared lapse rule, reusing the oracle's rule rather than a second copy. Land after BUG_166's fix, which touches the same reader.
+
+.. bug:: docs.ahead_of_code refuses a bugfix whose design docs were written while reproducing, so every bugfix landing needs a force
+   :id: BUG_169
+   :status: fixed
+   :severity: high
+   :priority: high
+   :area: core/rules (docs.ahead_of_code, design snapshot), bugfix machine
+   :batch: unsatisfiable-gates
+   :affects: COMP_CORE_RULES,COMP_MACHINE_BUGFIX,COMP_DOMAINS_PIPELINE
+
+   **Symptom:** In the bugfix lane, docs.ahead_of_code blocks the advance fixing to verifying with "the design documents were not changed before the build began", although the design documents were written before the first source edit. Observed 2026-11-26 in the BUG_167 bugfix session: the feature-architect wrote the hand-back paragraph in docs/architecture/oracle.rst and a new decision in docs/decisions/ADR-007 while the pipeline was in reproducing, before advancing to fixing and before any source edit. The only way through is pipeline advance verifying --force --reason, which an agent's auto mode refuses, so every bugfix-lane run stops for the user. The user reports this has happened several times.
+
+   **Expected:** Design documents written before the first source edit, or at least before the advance into the build state (fixing), satisfy docs.ahead_of_code in the bugfix lane. The lane's natural order (triage, read docs, record red, write design docs, fix) passes without a force.
+
+   **Repro:** Start a bugfix pipeline. Advance triaging to reproducing. Edit a document under docs/architecture or docs/decisions. Record red. Advance to fixing. Edit source. Record green. Advance to verifying: docs.ahead_of_code refuses.
+
+   **Suspected cause:** The design snapshot is recorded on the exit of the state with the design role (triaging in the bugfix machine, DESIGN_ROLE in core/machines.py), and docs.ahead_of_code, which rides the entry of the review-role state, judges that snapshot only. Docs written after that exit, in reproducing, are never counted. In the bugfix lane the architect must read the docs and record red first, so the design naturally lands in reproducing. The design role is placed where the tdd lane designs, not where the bugfix lane does. A fix needs either the snapshot taken on leaving the last pre-build state (the edge into the build state), or the gate also comparing the tree at the first source edit; this is a design decision for the feature-architect.
+
+   **Affected:** COMP_CORE_RULES (design_snapshot, docs.ahead_of_code), COMP_MACHINE_BUGFIX (where the design role and snapshot edge sit), COMP_DOMAINS_PIPELINE (records the snapshot on the edge). Introduced by ADR-032 increment 3 (commit 4e9f88d). Related: BUG_167 (blocked by this), BUG_064 and BUG_102 (earlier bugfix/chore lane gates that were unsatisfiable without a force).
+
+   **Fix sketch / next step:** Run bug-reproducer first: a red test driving the real bugfix machine through the repro order above and asserting the advance to verifying passes. Then feature-architect decides where the snapshot is taken for the bugfix lane (and whether the tdd and chore lanes are affected), checks that a doc written only after the first source edit still fails, and records the decision.
+
+   **Repro proof:** ``tests/test_bug_169_bugfix_docs_ahead.py::test_BUG_169_docs_written_while_reproducing_let_the_fix_reach_verifying``, committed 638db33 (2026-11-26) under a strict xfail — drives the real PipelineDomain and bugfix machine on a real repository: docs read in triaging, a design doc under docs/architecture written in reproducing, red recorded, advance to fixing, source edited, green recorded, advance to verifying; asserts docs.ahead_of_code is not among the blockers. Today it is the only blocker, with "the design documents were not changed before the build began". The same flow with the doc written in triaging instead reaches verifying in the same harness, so the harness can go green.
+
+   .. invariant-history:
+      - from: filed
+        to: reproduced
+        reason: 'red: tests/test_bug_169_bugfix_docs_ahead.py, design doc written in reproducing, source only in fixing; the advance to verifying is refused by docs.ahead_of_code'
+        forced: false
+        evidence: 638db33c16a1a4e7e3b30f6db07c6c493a49c5af
+      - from: reproduced
+        to: fixed
+        reason: design snapshot taken at the first edge into a build-role state (DEC_ADR_032_B169)
+        forced: false
+        evidence: 000437ae10f8d2264869931a1eeb45dd456ceb98
 
 .. idea:: The links pattern's TLD-like suffix rule drops a punycode IDN top-level domain
    :id: IDEA_001
@@ -16721,7 +16960,7 @@ is a decision need, linked by id.
 
 .. idea:: Finished sessions end their own window and the chain starts the next
    :id: IDEA_064
-   :status: proposed
+   :status: accepted
    :priority: high
    :effort: M
    :tier: 1
@@ -16755,6 +16994,12 @@ is a decision need, linked by id.
    **Why now / why this tier:** Tier 1, high: the user wants it soon, and until it lands every finished chained session can stall the queue (three entries waiting now) while other projects bypass the chain's controls. Effort M: an ADR amending two rulings, one engine record at landing, a window-end step reusing the handoff and close-host paths, and a change to the one-at-a-time count.
 
    **Related:** IDEA_062 (done), IDEA_057 (done; the chain, ADR-027), ADR-027 rulings 7 and 21, ADR-005 (handoff).
+
+   .. invariant-history:
+      - from: proposed
+        to: accepted
+        reason: 'user ruling 2026-11-25 (Approve and queue): ADR-031 accepted, ruling 13; increments 1-5 queued'
+        forced: false
 
 .. idea:: Every managed project's default guidelines require 4-layer clean architecture, SOLID, a pattern catalogue and docs-first
    :id: IDEA_065
@@ -16834,3 +17079,86 @@ is a decision need, linked by id.
    **Why now / why this tier:** Tier 1, high: the user stated the rule 2026-11-23, and today proposals cannot be resolved except by running or removing them. Effort M: an ADR amending ADR-027, a position field on a proposal, three actions on the panel, the web page and the queue command, and a fix to how a retry inherits its mode.
 
    **Related:** ADR-027 (queue and chain), ADR-031 and IDEA_064 (seamless chain, proposed), IDEA_027 (oracle control panel), BUG_160 (proposal cards with no action).
+
+.. idea:: Default guideline: features are plug-ins that can be added or removed as a unit
+   :id: IDEA_067
+   :status: accepted
+   :priority: high
+   :effort: L
+   :tier: 2
+   :area: guidelines/defaults
+
+   **Problem:** the default guidelines every managed project receives say nothing about modularity. A feature (a screen, a tool, a command, an in-screen feature) or a cross-cutting domain style can be woven through a project so that it cannot be added or removed as a unit, and nothing in invariant's shipped ruleset (src/invariant/data/scaffold/guidelines/ruleset.yaml) asks for otherwise. The user's ruling (2026-11-23): features are plug-ins. A plug-in brings its screens, settings, words, tier entry and tests. Added, it appears everywhere it belongs; removed, it disappears and the project still builds and its tests pass. Whether a plug-in is in the app (presence) and who may use it (tier) are two separate switches; tier is build-time configuration, and licences or purchases may switch plug-ins on after the build. This applies to every project, and for command-line tools every command counts as a feature plug-in.
+
+   **Want:** a default guideline rule in the shipped ruleset, carrying a judgement rule plus a configurable plug-in map that, once a project fills it in, yields mechanical checks. The user was interviewed on 2026-11-24 and the interview is complete. The ADR that opens delivery records the rulings as decision needs; this item carries none of them and no design. The rulings cover the map's shape, the removal proof, severity, scope, the presence and tier registries, the kit, plug-in dependencies, invariant's own adoption with a baseline of today's violations, and the rollout to managed projects. The user's source request is held in the queue entry for this item.
+
+   **Acceptance:**
+
+   * A project created or initialised with the defaults carries the plug-in rule in its guidelines, with an empty plug-in map.
+   * A project that fills in the map is checked mechanically: the host importing a plug-in's internals, an undeclared import between plug-ins, a plug-in missing a part of its kit, a plug-in absent from a presence or tier registry, and a registry entry naming no plug-in are each reported as findings.
+   * A mapped plug-in with no removal test is reported as a finding; a plug-in whose removal leaves the project unable to build or pass its tests is caught by that test.
+   * invariant's own ruleset carries the rule with a baseline of today's violations, and new code complies at once.
+   * Each managed project carries the rule and an empty map after its rollout; filling in each project's map is filed as that project's own work.
+   * No project-specific content appears in invariant's rule, map or defaults.
+
+   **Risks / open questions:**
+
+   * Mechanical checks need an imports engine, which only some adapters have; elsewhere the rule falls back to judgement (see IDEA_038, IDEA_047).
+   * invariant's own commands are numerous, so the baseline of violations may be large and its migration spans many later increments.
+   * Overlaps ADR-032 / IDEA_065 (layer map and baseline), ADR-012 (guidelines ruleset) and ADR-021 (rulings and exceptions).
+
+   **Why now / why this tier:**
+
+   The user ruled it a default for every project, and it shapes how all later features are built; value high, effort L, so tier 2.
+
+   **Related:** IDEA_065 (default guidelines), ADR-012, ADR-021, ADR-032.
+
+   .. invariant-history:
+      - from: proposed
+        to: accepted
+        reason: null
+        forced: false
+        evidence: 7d020564882da305fc380873e1164ca01b63b6b8
+
+.. idea:: A final landing ends its window the way session handoff does, with only the person's-prompt guard
+   :id: IDEA_068
+   :status: proposed
+   :priority: high
+   :effort: M
+   :tier: 1
+   :area: cli/host_close
+   :affects: COMP_CLI_HOST_CLOSE,COMP_ORACLE_ATTENTION
+
+   **Problem:** chained sessions keep failing to end their own window after a final landing, which stalls the oracle queue. The landing closer (ClaudeCodeLandingCloser and watch_landing in src/invariant/cli/host_close.py, ADR-031 D5) waits on the window's attention record: the landing's own carrier (the reviewer) must have left the background ledger through its hand-back, no other ledger entry may be open, the turn must be idle, and the prompt count must not have moved. BUG_167 (a hand-back in the hook's form is not recognised) and BUG_168 (stale ledger entries never lapse) keep that wait from passing, so the outcome stays ongoing and the window stays open. By contrast, invariant session handoff's close ends its window reliably: once its launch succeeds it sends SIGTERM to the Claude process CLAUDE_PID names after CLOSE_DELAY_SECONDS, with no ledger check (src/invariant/cli/main.py around lines 5058-5170, and end_handed_off_host in host_close.py).
+
+   **Want:** after the final teardown, the window is ended after a short delay the way invariant session handoff's close does it, unless the person typed in the window since the landing. The prompt-count guard stays; it is the only guard. The background ledger is no longer consulted for this decision, so BUG_167 and BUG_168 can no longer hold the window open. The oracle still starts the next session; the closing step launches no successor. The existing same-process checks (same claude pid, start and tty) still run before the signal. This amends ADR-031 D5, so the ADR and architecture docs change first (docs-first). With this in place BUG_168's landing symptom may become moot; whoever builds it judges that.
+
+   **User ruling (2026-11-26, interview answer):** "Handoff-style, keep one guard."
+
+   **Part 2 (user ask, 2026-11-26):** "After Claude window is closed, Oracle should close the terminal window, which is useless, or kill it." Later the same day: "Or if you have a better way to kill it, do it that way. It should not be Exactly, on Oracle."
+
+   **Part 2 problem:** the launch (src/invariant/hosts/claude_code_launch.py) already types `exec env ... /bin/sh <launch file>`, and that file runs claude, so the tab's process chain ends when Claude ends. The tab survives only because Terminal's Basic profile keeps a window whose process exited (the "[Process completed]" kind). end_then_close_tab in src/invariant/oracle/closehost.py (used by oracle close-host, the handoff closer and the landing closer) closes a tab only at the moment it ends Claude, only with a tty, under Terminal.app, and where nothing but the login shell is left; otherwise it leaves the window open (reasons in _WHY_LEFT: busy, tab_not_closable, and others). Live state on 2026-11-26 shows leftovers: a tab with only the login process and an idle shell after its Claude ended, and a dead tab with its tty reused.
+
+   **Part 2 want:** a window invariant launched closes itself when its Claude exits by any route (the landing closer's SIGTERM, a handoff, the person quitting Claude, a crash). It leaves no "[Process completed]" tab and no idle shell, and the oracle does not do it. Candidate mechanisms, for the builder to choose: launch the tab with a settings set whose shell-exit action is close, or have the launch file close its own tab by tty after claude returns.
+
+   **Part 2 scope:** end_then_close_tab's tab close stays only as the fallback for windows invariant did not launch. An oracle tick sweep is dropped; the builder may keep it as an optional fallback only if the self-close proves insufficient, and may reject it.
+
+   **Part 2 design shape:** host-neutral. The terminal app sits behind a port (open a tab with the self-closing behaviour, close a tab by tty), and Terminal.app is the first adapter.
+
+   **Acceptance:**
+
+   * After a final landing with no typing since, the session's window ends after the short delay, even when a background ledger entry is stale, open or in a form the host does not report.
+   * A window the person typed into after the landing is left open and not signalled.
+   * The closing step launches no successor session; the oracle starts the next queue entry as before.
+   * The signal is sent only when claude pid, start time and tty match the window being closed.
+   * Part 2: a tab invariant launched is gone after its Claude exits by any route (landing closer, handoff, the person quitting, a crash), with no "[Process completed]" tab and no idle shell left, and without the oracle acting.
+   * Part 2: a tab invariant did not launch is never touched by the self-close; the fallback close still applies only under its existing conditions.
+
+   **Risks / open questions:**
+
+   * A background task still running at the landing would be cut off with its window; ADR-031 D5's amendment must say why that is acceptable after a final teardown.
+   * What to do with the now-unread ledger wait code (retire or keep for the oracle's own attention reading) is a design call for the ADR.
+   * Part 2: changing the person's own Terminal profile is out of bounds, so use a separate settings set or the launch-file route.
+   * Part 2: the launch-file route closes a tab by tty, so a reused tty must not close a tab that belongs to something else; the close must be tied to the tab the launch opened.
+
+   **Why now / why this tier:** every chained landing currently stalls the queue; the change is small to medium and removes a class of failures. Related: IDEA_064, BUG_164, BUG_166, BUG_167, BUG_168.

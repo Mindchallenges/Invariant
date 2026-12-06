@@ -104,5 +104,6 @@ expect:
       guidelines.verdicts_complete: pass
       guidelines.blocking_verdicts: pass
       guidelines.user_rules_ruled: pass
+      plugins.removal_proven: skip
   refusals:
     land: [guidelines.mechanical_clean]

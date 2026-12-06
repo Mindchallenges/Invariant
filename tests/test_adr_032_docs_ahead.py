@@ -1,9 +1,10 @@
 """ADR-032 increment 3: the design documents change before the build begins.
 
-:need:`DEC_ADR_032_D6`, as built in :need:`DEC_ADR_032_I3`. An advance out of
-a design-role state records which design documents differ from the merge
-base and whether structural source does (``evidence["design_snapshots"]``),
-and prints it. ``docs.ahead_of_code`` rides the entry of every review-role
+:need:`DEC_ADR_032_D6`, as built in :need:`DEC_ADR_032_I3`, taken where the
+build begins since :need:`DEC_ADR_032_B169`. The first advance into a build
+state (in tdd, out of design) records which design documents differ from the
+merge base and whether structural source does
+(``evidence["design_snapshots"]``), and prints it. ``docs.ahead_of_code`` rides the entry of every review-role
 state and judges a structural change, read through ``docs.updated``'s one
 function, against those snapshots.
 
@@ -278,12 +279,13 @@ class TestTheSnapshot:
         pipeline.evidence[DESIGN_SNAPSHOTS] = [{"step": 0}]
         assert design_snapshot_taken(pipeline) is None
 
-    def test_an_edge_naming_no_state_leaves_no_design(self):
+    def test_an_edge_naming_no_state_begins_no_build(self):
         machine = machines.load_pipeline_machine(None, "tdd")
-        assert pipeline_domain._leaves_design(machine, "designing", "red")
-        assert not pipeline_domain._leaves_design(machine, "designing", "nowhere")
-        assert not pipeline_domain._leaves_design(machine, "red", "green")
-        assert not pipeline_domain._leaves_design(machine, "designing", "abandoned")
+        assert machines.begins_build(machine, [], "designing", "red")
+        assert not machines.begins_build(machine, [], "designing", "nowhere")
+        assert not machines.begins_build(machine, [], "nowhere", "red")
+        assert not machines.begins_build(machine, [], "red", "green")
+        assert not machines.begins_build(machine, [], "designing", "abandoned")
 
 
 # -- the notice -------------------------------------------------------------------
@@ -540,3 +542,115 @@ class TestTheCommand:
                    "--id", flow.sid) == 0
         body = payload(capsys)
         assert body["design_snapshot"] is None
+
+
+# -- where the build begins (BUG_169) -------------------------------------------
+
+
+class TestWhereTheBuildBegins:
+    """:need:`DEC_ADR_032_B169`: the snapshot is taken on the first edge into
+    a ``build``-role state, so the bugfix lane's documents written while
+    reproducing count, and a document written after the build began never
+    does, a retreat into the build included."""
+
+    @pytest.mark.parametrize(
+        ("lane", "build"),
+        [
+            # No state names the role: every state with neither design nor
+            # abandon is a build state, the reading before BUG_169. In tdd
+            # the design exit is the edge into the build already.
+            ("tdd", {"red", "green", "refactor", "reviewing", "committed"}),
+            ("bugfix", {"fixing"}),
+            ("spec-first", {"implementing"}),
+            ("docs", {"reviewing", "committed"}),
+            ("chore", {"doing", "reviewing", "committed"}),
+        ],
+    )
+    def test_each_lane_names_its_build_states(self, lane, build):
+        machine = machines.load_pipeline_machine(None, lane)
+        assert machines.build_states(machine) == frozenset(build)
+
+    def test_the_build_begins_once(self):
+        machine = machines.load_pipeline_machine(None, "bugfix")
+        assert machines.begins_build(machine, [], "reproducing", "fixing")
+        assert not machines.begins_build(machine, [], "triaging", "reproducing")
+        began = [
+            {"from": "triaging", "to": "reproducing"},
+            {"from": "reproducing", "to": "fixing"},
+            {"from": "fixing", "to": "verifying"},
+        ]
+        assert not machines.begins_build(machine, began, "verifying", "fixing")
+        # A malformed history row is not an edge into the build.
+        assert machines.begins_build(machine, ["not a row"], "reproducing", "fixing")
+
+    def test_a_machine_naming_no_build_state_begins_it_leaving_design(self):
+        machine = machines.load_pipeline_machine(None, "docs")
+        assert machines.begins_build(machine, [], "drafting", "reviewing")
+        assert not machines.begins_build(machine, [], "drafting", "abandoned")
+        assert not machines.begins_build(machine, [], "reviewing", "committed")
+
+    def test_a_bugfix_doc_written_after_the_fix_began_does_not_count(self, tmp_path):
+        flow = Flow(tmp_path, methodology="bugfix")
+        flow.advance("reproducing")
+        flow.advance("fixing", force=True)
+        write(flow.root, SOURCE)
+        write(flow.root, DOC, "# Overview\n\nWritten with the fix.\n")
+        (snap_,) = flow.snapshots()
+        assert snap_["from"] == "reproducing" and snap_["to"] == "fixing"
+        result = flow.gate("verifying")
+        assert result.verdict.message == NOT_BEFORE
+        assert result.blocks
+
+    def test_a_retreat_into_the_fix_does_not_count_a_later_doc(self, tmp_path):
+        flow = Flow(tmp_path, methodology="bugfix")
+        flow.advance("reproducing")
+        flow.advance("fixing", force=True)
+        write(flow.root, SOURCE)
+        flow.advance("verifying", force=True)
+        write(flow.root, DOC, "# Overview\n\nWritten after the review.\n")
+        flow.advance("fixing", force=True)
+        assert len(flow.snapshots()) == 1
+        assert flow.gate("verifying").verdict.message == NOT_BEFORE
+
+    def test_the_spec_written_in_specified_counts(self, tmp_path):
+        flow = Flow(tmp_path, methodology="spec-first")
+        flow.advance("specified")
+        write(flow.root, DOC, "# Overview\n\nThe spec.\n")
+        flow.advance("implementing", force=True)
+        write(flow.root, SOURCE)
+        result = flow.gate("reviewing")
+        assert passed(result), result.verdict.message
+
+    def test_a_pipeline_whose_build_began_unrecorded_is_not_applicable(self, tmp_path):
+        """BUG_167's record: its only snapshot is the design exit, taken
+        before this fix, and its build began on an edge that took none."""
+        flow = Flow(tmp_path, methodology="bugfix")
+        write(flow.root, SOURCE)
+        exit_ = {**snap(), "from": "triaging", "to": "reproducing", "step": 0}
+        history = [
+            {"from": "triaging", "to": "reproducing"},
+            {"from": "reproducing", "to": "fixing"},
+        ]
+        verdict = judge(flow, [exit_], history, state="fixing")
+        assert verdict.skipped
+        assert "before design snapshots were recorded" in verdict.message
+
+    def test_before_the_build_the_tree_now_is_judged(self, tmp_path):
+        flow = Flow(tmp_path, methodology="bugfix")
+        write(flow.root, SOURCE)
+        history = [{"from": "triaging", "to": "reproducing"}]
+        verdict = judge(flow, [], history, state="reproducing")
+        assert verdict.message == NOT_BEFORE
+        write(flow.root, DOC, "# Overview\n\nchanged\n")
+        verdict = judge(flow, [], history, state="reproducing")
+        assert verdict.ok and not verdict.skipped
+
+    def test_in_review_the_tree_now_is_not_judged(self, tmp_path):
+        """What ``invariant check`` reads at review: the boundary's snapshot,
+        not the tree the review sees."""
+        flow = Flow(tmp_path)
+        write(flow.root, SOURCE)
+        write(flow.root, DOC, "# Overview\n\nWritten with the code.\n")
+        history = [*LEFT_DESIGN, {"from": "green", "to": "reviewing"}]
+        verdict = judge(flow, [snap()], history, state="reviewing")
+        assert verdict.message == NOT_BEFORE

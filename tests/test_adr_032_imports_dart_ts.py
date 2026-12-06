@@ -45,13 +45,15 @@ def put(root: Path, relative: str, text: str = "") -> Path:
 
 
 def dart_targets(root: Path, relative: str) -> list[str] | None:
+    """The project files imported; a package's import is ADR-033's external
+    form, which carries no target."""
     answer = DART.references(root / relative, Path(relative), root)
-    return None if answer is None else [ref.target for ref in answer]
+    return None if answer is None else [ref.target for ref in answer if ref.package is None]
 
 
 def ts_targets(root: Path, relative: str) -> list[str] | None:
     answer = NODE.references(root / relative, Path(relative), root)
-    return None if answer is None else [ref.target for ref in answer]
+    return None if answer is None else [ref.target for ref in answer if ref.package is None]
 
 
 # -- the seam ---------------------------------------------------------------------------

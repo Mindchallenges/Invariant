@@ -103,7 +103,7 @@ session; a session puts its suggested successor on the queue and ends.
 mid-task context resets, and their windows count toward the one-at-a-time
 limit.
 
-**To be amended by** (proposed) :ref:`ADR-031 ruling 1 <adr-031-ruling-1>` and :ref:`ruling 10
+**To be amended by** (accepted 2026-11-25) :ref:`ADR-031 ruling 1 <adr-031-ruling-1>` and :ref:`ruling 10
 <adr-031-ruling-10>`: a session still puts its successor on the queue and
 ends, and now its final landing ends its own window (:need:`DEC_ADR_031_D2`);
 ``session handoff`` is deprecated and named by no shipped text
@@ -391,7 +391,7 @@ with the sessions." The interview of the same day settled the rest:
   project, and the user gets exactly one notice saying so.
 - Every ask, answer, notice and close is in the chain ledger.
 
-**To be amended by** (proposed) :ref:`ADR-031 ruling 2 <adr-031-ruling-2>` and :ref:`ruling 7
+**Amended by** (built in increment 2, :need:`DEC_ADR_031_I2`) :ref:`ADR-031 ruling 2 <adr-031-ruling-2>` and :ref:`ruling 7
 <adr-031-ruling-7>`: a chained session's final landing ends its own window,
 and this ruling's ask, consent and notice are the fallback for a window that
 did not end itself (:need:`DEC_ADR_031_D9`). The user's window, and one left
@@ -541,7 +541,7 @@ Decisions recorded
      a chained session that landed still holds its project, but the oracle
      asks the session whether it may close it, and closes it on its consent
      (:need:`DEC_ADR_027_D53` to :need:`DEC_ADR_027_D61`).
-   - **To be amended by** (proposed) :ref:`ADR-031 ruling 2 <adr-031-ruling-2>`: a landed
+   - **Amended by** (built in increment 2, :need:`DEC_ADR_031_I2`) :ref:`ADR-031 ruling 2 <adr-031-ruling-2>`: a landed
      chained window the user keeps no longer holds its project, uncapped
      (:need:`DEC_ADR_031_D7`).
 
@@ -601,7 +601,7 @@ Decisions recorded
    - ``oracle start-session`` and ``session handoff`` keep their meaning for the
      user and for a mid-task context reset (a handoff continues the same
      session, so the chain still waits on it).
-   - **To be amended by** (proposed) :ref:`ADR-031 ruling 9 <adr-031-ruling-9>` and
+   - **To be amended by** (accepted 2026-11-25) :ref:`ADR-031 ruling 9 <adr-031-ruling-9>` and
      :ref:`ruling 10 <adr-031-ruling-10>`: the successor is placed by rank
      (:need:`DEC_ADR_031_D10`), and ``session handoff`` is deprecated
      (:need:`DEC_ADR_031_D11`).
@@ -658,7 +658,7 @@ Decisions made building increment 1
      handoff note's 2000.
    - The read-modify-write holds the state root's ``locks/queue.lock`` and
      replaces the file atomically.
-   - **To be amended by** (proposed) :ref:`ADR-031 ruling 9 <adr-031-ruling-9>`: an entry a
+   - **To be amended by** (accepted 2026-11-25) :ref:`ADR-031 ruling 9 <adr-031-ruling-9>`: an entry a
      session adds with no ``--at`` is placed by rank, not appended
      (:need:`DEC_ADR_031_D10`).
 
@@ -918,7 +918,7 @@ Decisions made building increment 2
      land in the main checkout and ride the next landing.
    - The rewrite is minimal: no new section anchor, one paragraph and two
      parent items.
-   - **To be amended by** (proposed) :ref:`ADR-031 ruling 9 <adr-031-ruling-9>` and
+   - **To be amended by** (accepted 2026-11-25) :ref:`ADR-031 ruling 9 <adr-031-ruling-9>` and
      :ref:`ruling 10 <adr-031-ruling-10>`: the queued successor goes in by
      rank, and the reviewer's text no longer names ``session handoff``
      (:need:`DEC_ADR_031_D10`, :need:`DEC_ADR_031_D11`).
@@ -1100,7 +1100,7 @@ Decisions made building increment 2b
    - **Amended by** :ref:`ruling 21 <adr-027-ruling-21>`: a landed session
      whose window the oracle closed, on its consent or by the user's Close, is
      released too (:need:`DEC_ADR_027_D58`, :need:`DEC_ADR_027_D59`).
-   - **To be amended by** (proposed) :ref:`ADR-031 ruling 2 <adr-031-ruling-2>`: a live
+   - **Amended by** (built in increment 2, :need:`DEC_ADR_031_I2`) :ref:`ADR-031 ruling 2 <adr-031-ruling-2>`: a live
      landed chained window the user keeps no longer holds the project; the
      ledger's ``kept`` names it (:need:`DEC_ADR_031_D7`).
 
@@ -1482,7 +1482,7 @@ Decisions made building increment 5
    - The rank is D12's, now ``core/queue.rank_key`` (``natural`` with it),
      which ``oracle/chain.rank`` calls, so the engine and the oracle rank by
      one function.
-   - **To be amended by** (proposed) :ref:`ADR-031 ruling 9 <adr-031-ruling-9>`: entries a
+   - **To be amended by** (accepted 2026-11-25) :ref:`ADR-031 ruling 9 <adr-031-ruling-9>`: entries a
      session placed by rank are ranked entries too (:need:`DEC_ADR_031_D10`).
 
 .. dec:: An entry may name the item it serves
@@ -1601,7 +1601,7 @@ Decisions made building IDEA_062 (ruling 21)
      ``outcome``: ``closed`` (on consent), ``closed_by_user`` or ``gone``.
    - Hands without a closer follow no landed window: nothing could close it,
      and the window holds the project as before.
-   - **To be amended by** (proposed) :ref:`ADR-031 ruling 1 <adr-031-ruling-1>`: ``landed``
+   - **Amended by** (built in increment 2, :need:`DEC_ADR_031_I2`) :ref:`ADR-031 ruling 1 <adr-031-ruling-1>`: ``landed``
      carries the session's landing record, a window that ended itself ends
      ``ended_itself``, and ``ending`` and ``ongoing`` join its states
      (:need:`DEC_ADR_031_D6`, :need:`DEC_ADR_031_D8`).
@@ -1626,7 +1626,7 @@ Decisions made building IDEA_062 (ruling 21)
      never to a close.
    - The user's window (``users``) gets one notice saying it holds the
      project, is never asked and never closed, and offers no Close.
-   - **To be amended by** (proposed) :ref:`ADR-031 ruling 2 <adr-031-ruling-2>`: the user's
+   - **Amended by** (built in increment 2, :need:`DEC_ADR_031_I2`) :ref:`ADR-031 ruling 2 <adr-031-ruling-2>`: the user's
      window no longer holds the project; it moves to the ledger's ``kept``
      (:need:`DEC_ADR_031_D7`, :need:`DEC_ADR_031_D9`).
    - *Weighed against:* reading the transcript's last user entry, which needs
@@ -1724,7 +1724,7 @@ Decisions made building IDEA_062 (ruling 21)
      closes it, and then ends ``gone``.
    - *Weighed against:* widening D29's ``close``, which needs a recorded stall
      and marks its entry failed; a landed entry is done.
-   - **To be amended by** (proposed) :ref:`ADR-031 ruling 7 <adr-031-ruling-7>`: Leave open
+   - **Amended by** (built in increment 2, :need:`DEC_ADR_031_I2`) :ref:`ADR-031 ruling 7 <adr-031-ruling-7>`: Leave open
      moves the window to the ledger's ``kept``, and it no longer holds the
      project (:need:`DEC_ADR_031_D9`).
 
@@ -1761,7 +1761,7 @@ Decisions made building IDEA_062 (ruling 21)
    - Close is the destructive sheet naming the window, as D37's; Leave open
      is the safe sheet (ruling 14). Every word is in
      :doc:`oracle-panel.md </architecture/oracle-panel>`.
-   - **To be amended by** (proposed) :ref:`ADR-031 ruling 2 <adr-031-ruling-2>`: the card and
+   - **To be amended by** (accepted 2026-11-25) :ref:`ADR-031 ruling 2 <adr-031-ruling-2>`: the card and
      the sheet say the chain goes on beside a kept window, and Now shows a
      window ending itself or still working (:need:`DEC_ADR_031_D13`).
 

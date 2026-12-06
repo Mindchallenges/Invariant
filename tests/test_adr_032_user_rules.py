@@ -1076,7 +1076,8 @@ class TestDoctor:
         real = docs_module.default_ruleset
 
         def bumped(manifest, backlog):
-            return real(manifest, backlog).replace("version: 1,", "version: 2,").replace(
+            # Newer than the newest the adopted set holds (ADR-033's, 2).
+            return real(manifest, backlog).replace("version: 1,", "version: 3,").replace(
                 "Each module, type and function", "Every module, type and function")
 
         monkeypatch.setattr(docs_module, "default_ruleset", bumped)

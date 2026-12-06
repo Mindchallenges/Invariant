@@ -12,6 +12,11 @@ records is true of a committed tree: the main checkout, on a branch, with no
 tracked change (ruling 11). And it never writes outside the stores the
 manifest declares (``paths.sweeps``, ``items.path``), never commits anything
 it did not write, and never pushes.
+
+Where the guidelines ruleset's plugins map names a plug-in, the sweep also
+runs the removal matrix (ADR-033 D16, D19; DEC_ADR_033_I4): each run
+``core/rules.removal_matrix`` names, alone, after the suite, recorded in the
+record's ``removal`` and filed like a red.
 """
 
 from __future__ import annotations
@@ -28,7 +33,7 @@ from ..core import sweep as core
 from ..core.errors import LockTimeout, ManifestError, StateError, UsageError
 from ..core.manifest import project_relative
 from ..core.privacy import PrivacyScanner
-from ..core.rules import sweep_below_floor
+from ..core.rules import removal_matrix, sweep_below_floor
 from ..core.store import JsonStore
 from .pipeline import fresh_bundle, joined_selectors, measure_coverage, run_command
 from .workitem import WorkItemDomain
@@ -238,12 +243,14 @@ class SweepDomain:
             if previous is not None and previous.command == "coverage"
             else None
         )
+        matrix = self._run_matrix(notes)
         found = core.diff(
             previous,
             passed=outcome.passed,
             failing=failing,
             below_now=below_now,
             below_before=below_before,
+            removal_reds=core.removal_reds(matrix),
         )
         red_again = None
         if core.needs_reruns(found):
@@ -255,7 +262,12 @@ class SweepDomain:
                 else:
                     red_again[test_id] = answer
         settled = core.settle(found, red_again)
-        if found.unbaselined:
+        if any(k.startswith("removal:") for k in found.unbaselined):
+            notes.append(
+                "the last sweep recorded no removal matrix, so this matrix's red runs "
+                "are reported and not filed"
+            )
+        if any(k.startswith("floor:") for k in found.unbaselined):
             notes.append(
                 "the last sweep measured no coverage, so files under the floor "
                 "now are reported and not filed as drops"
@@ -300,6 +312,7 @@ class SweepDomain:
             filed=[{"key": f["key"], "item": f["item"]} for f in filed],
             still_broken=[{"key": s["key"], "item": s["item"], "status": s["status"]} for s in still],
             recovered=list(found.recovered),
+            removal=matrix,
         )
         record_path = f"{self.directory}/{record.name}"
         report = SweepReport(
@@ -368,6 +381,52 @@ class SweepDomain:
         proc = self.runner(command, self.root)
         result = self.adapter.read_run(proc.stdout, proc.stderr, proc.returncode, bundle=bundle)
         return not (result.passed and result.total != 0)
+
+    def _run_matrix(self, notes: list[str]) -> list[dict] | None:
+        """The removal matrix, each filled run alone (DEC_ADR_033_I4).
+
+        ``None`` where the plugins map names no plug-in, the ruleset does not
+        load or ``commands.test_one`` cannot be formed, each said in a note.
+        A run no selector fills is recorded ``unfilled`` and not run; one that
+        executed nothing proves nothing and is recorded ``fail``.
+        """
+        runs, note = removal_matrix(self.manifest)
+        if note:
+            notes.append(note)
+        if runs is None:
+            return None
+        entries: list[dict] = []
+        for run in runs:
+            outcome = "unfilled"
+            if run.selector is not None:
+                passed = self._removal_alone(run.selector)
+                if passed is None:
+                    notes.append(
+                        "commands.test_one cannot be formed for a removal selector, so "
+                        "the removal matrix was not run"
+                    )
+                    return None
+                outcome = "pass" if passed else "fail"
+            entries.append({
+                "key": run.key, "mode": run.mode, "plugin": run.plugin,
+                "profile": run.profile, "selector": run.selector, "outcome": outcome,
+            })
+        return entries
+
+    def _removal_alone(self, selector: str) -> bool | None:
+        """Whether one filled removal run passes, spawned as ``invariant
+        pipeline test --selector`` spawns it; ``None`` if it cannot be run."""
+        bundle = self._bundle("removal")
+        try:
+            command = self.manifest.command_for(
+                "test_one", result_bundle=str(bundle),
+                selector=joined_selectors(self.adapter, [selector]),
+            )
+        except (ManifestError, UsageError):
+            return None
+        proc = self.runner(command, self.root)
+        result = self.adapter.read_run(proc.stdout, proc.stderr, proc.returncode, bundle=bundle)
+        return bool(result.passed and result.total != 0)
 
     def _relative(self, measured: dict[str, float]) -> tuple[dict[str, float], int]:
         """Measured rows by project-relative path; rows outside the project dropped.
@@ -490,6 +549,14 @@ def _describe(key: str, ctx: _Context, settled: core.Settled) -> tuple[str, str]
     if outcome.hazards:
         tail += "\n\nHazards on the run: " + ", ".join(h.id for h in outcome.hazards) + "."
     test_id = core.test_id_of(key)
+    if key.startswith("removal:"):
+        which = key[len("removal:"):]
+        return (
+            f"Sweep: the removal run {which} fails",
+            f"{run} The removal test's run `{which}` failed (or executed nothing) "
+            "when run alone: the project does not build or pass its tests in that "
+            "shape of the plugins map (ADR-033 D16)." + tail,
+        )
     if key.startswith("flaky:"):
         return (
             f"Sweep: {test_id} is flaky",

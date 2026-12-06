@@ -54,6 +54,7 @@ GUIDELINES = (
     "guidelines.verdicts_complete",
     "guidelines.blocking_verdicts",
     "guidelines.user_rules_ruled",
+    "plugins.removal_proven",
 )
 
 SHIPPED = [
@@ -124,9 +125,11 @@ def test_a_malformed_ruleset_is_the_one_refusal_at_the_landing(shipped):
     # that does not load at block, as every gate that needs it fails.
     assert landing["guidelines.blocking_verdicts"] == "block"
     assert landing["guidelines.user_rules_ruled"] == "block"
+    # So does the plug-in removal proof (ADR-033 increment 4).
+    assert landing["plugins.removal_proven"] == "block"
     assert outcome.refusals == {"land": (
         "guidelines.blocking_verdicts", "guidelines.ruleset_valid",
-        "guidelines.user_rules_ruled",
+        "guidelines.user_rules_ruled", "plugins.removal_proven",
     )}
 
 
@@ -1032,6 +1035,12 @@ ALLOWED_READS: dict[tuple[str, Hit], int] = {
     ("core/verdicts.py", Hit("_RECORD_ONLY_KEYS", "literal", "agent")): 1,
     ("core/verdicts.py", Hit("_RECORD_ONLY_KEYS", "literal", "token")): 1,
     ("core/verdicts.py", Hit("_RECORD_ONLY_KEYS", "literal", "model")): 1,
+    # ADR-033 D17, D19 (DEC_ADR_033_I1): the plugins block's product tiers and a
+    # build profile's tier, each key named once. They are a project's sales
+    # bundles of entitlements, read from the ruleset, and share only the word
+    # with the agent-tier vocabulary this scan keeps out of core.
+    ("core/guidelines.py", Hit("PLUGIN_TIERS_KEY", "literal", "tiers")): 1,
+    ("core/guidelines.py", Hit("PROFILE_TIER_KEY", "literal", "tier")): 1,
 }
 
 

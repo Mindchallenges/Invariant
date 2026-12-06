@@ -151,6 +151,11 @@ class SwiftXcodeAdapter(Adapter):
             return "scoped"
         return None
 
+    def test_globs(self) -> tuple[str, ...]:
+        """:meth:`is_test_file`'s ``*Tests`` target directories and
+        ``*Tests.swift`` files."""
+        return ("*Tests", "*Tests.swift")
+
     def is_test_file(self, path: Path) -> bool | None:
         """The convention `swift test` and Xcode both key on.
 

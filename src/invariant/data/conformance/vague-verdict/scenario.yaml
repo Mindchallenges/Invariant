@@ -178,6 +178,7 @@ expect:
       guidelines.verdicts_complete: block
       guidelines.blocking_verdicts: block
       guidelines.user_rules_ruled: pass
+      plugins.removal_proven: skip
   verdicts:
     standing: {app.answer-is-stable: missing}
   refusals:

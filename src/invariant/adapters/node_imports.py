@@ -12,7 +12,10 @@ Resolution follows TypeScript's: a relative specifier from the file's folder;
 any other through the nearest ``tsconfig.json`` (else ``jsconfig.json``) at
 or above the file, its ``compilerOptions.paths`` by the longest matching
 prefix, then its ``baseUrl``. A bare specifier nothing resolves is a
-dependency or a ``node:`` builtin, outside the project (DN-A2). A relative
+dependency or a ``node:`` builtin, outside the project (DN-A2); a
+dependency's is reported in :meth:`Reference.external`'s form by its package
+name, ``@scope/name`` for a scoped one (ADR-033 D20), a builtin's and a
+specifier with a scheme never. A relative
 specifier or a project alias that resolves to no file makes the file
 unanswerable.
 """
@@ -35,6 +38,17 @@ _SOURCE_FOR = {".js": (".ts", ".tsx"), ".jsx": (".tsx",), ".mjs": (".mts",), ".c
 #: The files that configure resolution, nearest first, ``tsconfig`` preferred.
 _CONFIGS = ("tsconfig.json", "jsconfig.json")
 _JSX_SUFFIXES = frozenset({".tsx", ".jsx"})
+#: Node's builtin modules, importable bare as well as with ``node:``: never a
+#: package's (ADR-033 D20).
+_NODE_BUILTINS = frozenset({
+    "assert", "async_hooks", "buffer", "child_process", "cluster", "console", "constants",
+    "crypto", "dgram", "diagnostics_channel", "dns", "domain", "events", "fs", "http",
+    "http2", "https", "inspector", "module", "net", "os", "path", "perf_hooks", "process",
+    "punycode", "querystring", "readline", "repl", "stream", "string_decoder", "sys",
+    "timers", "tls", "trace_events", "tty", "url", "util", "v8", "vm", "wasi",
+    "worker_threads", "zlib",
+})
+_SCHEME = re.compile(r"^[A-Za-z][\w+.-]*:")
 
 #: After these words an expression starts, so ``/`` opens a regular expression.
 _EXPRESSION_KEYWORDS = frozenset({
@@ -77,9 +91,25 @@ def node_references(path: Path, relative: Path, root: Path) -> list[Reference] |
         target = resolver.resolve(specifier)
         if target is None:
             return None
+        text = lines[line - 1] if lines else ""
+        package = None if target else _package_of(specifier)
         if target:
-            found.append(Reference(target, line, lines[line - 1] if lines else ""))
+            found.append(Reference(target, line, text))
+        elif package is not None:
+            found.append(Reference.external(package, line, text))
     return found
+
+
+def _package_of(specifier: str) -> str | None:
+    """The package a bare specifier names: its first segment, or its first
+    two for a scoped name; ``None`` for a relative or absolute path, a
+    specifier with a scheme and a Node builtin."""
+    if specifier.startswith((".", "/")) or _SCHEME.match(specifier):
+        return None
+    parts = specifier.split("/")
+    if specifier.startswith("@"):
+        return "/".join(parts[:2]) if len(parts) > 1 and parts[1] else None
+    return None if parts[0] in _NODE_BUILTINS else parts[0] or None
 
 
 # -- the lexer --------------------------------------------------------------------------------

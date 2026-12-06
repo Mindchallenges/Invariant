@@ -20,6 +20,9 @@ states:
     description: A written spec exists and has been reviewed.
     next: [implementing, designing, abandoned]
   implementing:
+    # The build begins here: the spec written in `specified` is ahead of the
+    # code, and the design snapshot is taken on the first edge in (BUG_169).
+    roles: [build]
     # A spec that has been written down is what implementing follows. Held
     # here rather than on `specified`'s exit so that `specified -> designing`,
     # going back because the spec turned out to be wrong, is not gated by the

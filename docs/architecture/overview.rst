@@ -336,7 +336,7 @@ diagram below draws the components package by package.
        SESSION --> STORE
        PIPELINE --> STORE
        SESSION --> RULES
-       PIPELINE -- "evaluate, grant_outcomes, the family gate records kept at the landing; design_snapshot at the advance out of design (ADR-032 inc 3)" --> RULES
+       PIPELINE -- "evaluate, grant_outcomes, the family gate records kept at the landing; design_snapshot at the advance that begins the build (ADR-032 inc 3, BUG_169)" --> RULES
        WORKITEM --> ITEMS
        MEMDOMAIN --> MEMORY
        STATSDOMAIN --> STATS
@@ -353,7 +353,7 @@ diagram below draws the components package by package.
        SWEEPD --> STORE
        SWEEPD --> GIT
        SWEEPD --> PRIVACY
-       SWEEPD -- sweep_below_floor --> RULES
+       SWEEPD -- "sweep_below_floor, removal_matrix (ADR-033 inc 4)" --> RULES
        SWEEPD --> adapters
        CSWEEP --> GIT
        CSWEEP -- project_relative --> MANIFEST
@@ -808,7 +808,9 @@ both from ``domains/guidelines``' ``fresh_defaults``, the writer ``guidelines
 adopt`` uses for a project with no ruleset (``DOCSD --> GDOM``), so ``init``
 and ``adopt`` write one text; ``domains/guidelines`` imports no other domain,
 so the arrow makes no cycle. The rules' ``applies_to`` is the configured
-ecosystems' adapters' ``source_globs`` (``**`` where none answers).
+ecosystems' adapters' ``source_globs`` (``**`` where none answers), and the
+plugins block's kit ``tests`` part their ``test_globs`` (``default_test_globs``,
+empty where none answers; :need:`DEC_ADR_033_I1`).
 The assessment's ``areas`` check reads, in a
 sphinx-needs project, only the title and content of each ``element`` need,
 found by ``core/docformat``'s ``rst_directives``.
@@ -1274,6 +1276,33 @@ each parsed and validated here:
   family one of creational, structural, behavioural, enterprise or domain),
   validated and refused with the ruleset as a registry is (DN-A9), a
   duplicate id included. No ``catalogue`` key, no catalogue.
+
+**Schema version 3 (:need:`ADR-033 <DEC_ADR_033>`, increment 1,
+:need:`DEC_ADR_033_I1`)** is version 2 plus a top-level ``plugins`` block,
+read only in version 3; ``plugins`` in an older file is an unknown key named
+as a version-3 key. ``core/guidelines`` holds the block's model
+(``PluginMap``, ``PluginHost``, ``Plugin``, ``PluginSource``, ``Slot``,
+``Tier``, ``BuildProfile``, ``Namespace``, ``PluginRegistry``, ``Essential``,
+``Approval``, ``DataPolicy``) and its semantic-version ranges (``SemVer``,
+``SemverRange``), and validates it in the one pass that refuses a ruleset
+whole: ids, ``requires`` naming a plug-in and free of cycles (named in
+order), contributions to declared slots, namespaced offered slots and
+entitlements, entitlements a tier grants unless ``runtime_only``,
+``essential`` with its ruling and no entitlements, capabilities from the
+block's vocabulary, external entries without paths, parseable ranges, build
+profiles that keep what their plug-ins require, keep every essential plug-in
+and stay within the SDK range, removal selector templates, registries and
+namespace expressions, and a composition-root file named outright inside a
+plug-in. An empty map derives nothing and is noted ("the plugins map names
+no plug-in"). Both rendered pages end with a "Plug-in map" section. The
+starter carries the block, empty, beside the judgement rule
+``plugins.features-are-plugins``, both at ``origin`` version 2, and the
+block's kit ``tests`` part is filled from the adapters' ``test_globs``;
+``merge_defaults`` adds both to an existing ruleset, raising it to version
+3. Later increments derive the block's rules, with two new check kinds
+(``exists``, ``listed``); ``core/rules`` gains ``plugins.removal_proven``;
+``domains/guidelines`` writes the user's rulings on the map; ``adapters/base``'
+``Reference`` gains an external form for package imports. No new arrow.
 
 ``CFIND`` is ``core/findings``, the evaluators of the mechanical guidelines
 (IDEA_031 A3 increments 3 and 4, ADR-012 D4, D5 and the A3 rulings DN-2 to
@@ -2128,7 +2157,12 @@ Component responsibilities
    ``guidelines.mechanical_clean`` needs (the changed files from the tree in
    hand, their bytes, the adapters' masks, references and executable text, and
    the change's history from ``git``), handed to ``core/findings`` as
-   callables; the verdict plan (``plan_verdicts``, ``VerdictPlan``,
+   callables; what the ruleset's load is handed besides the registered ids
+   and the offered engines: the adapters' source globs and a callable listing
+   the tree's files, which the plugins map's derived rules read
+   (:need:`DEC_ADR_033_I2`), and the same listing handed to ``core/findings``
+   for the ``exists`` kind, with ``--prune`` keeping a baseline entry at a
+   folder that still exists (:need:`DEC_ADR_033_I3`); the verdict plan (``plan_verdicts``, ``VerdictPlan``,
    ``VerdictRefused``, A4 increment 1), every read D5's checks need gathered as
    ``core/verdicts``' ``Facts``, nothing recorded;
    ``guidelines.verdicts_complete`` (A4 increment 3), which reads the same
@@ -2195,7 +2229,15 @@ Component responsibilities
    compared with the base branch's copy read where the shrink gate reads
    the baseline's, asking ``core/guidelines.unruled_changes``; and
    ``guidelines.blocking_verdicts``, ``read_standings``' blocker standings
-   judged at block (``blocking_verdict``); whether a guideline is
+   judged at block (``blocking_verdict``); ``plugins.removal_proven``
+   (:need:`DEC_ADR_033_I4`), the removal runs a change owes
+   (``core/guidelines.removal_owed`` over the changed set, the edited build
+   profiles read against the base branch's ruleset where
+   ``guidelines.user_rules_ruled`` reads it) each answered by
+   ``core/findings.fitness_answer`` over the pipeline's ``test_runs``,
+   ``removal_matrix`` (the matrix the sweep runs, the ruleset loaded from
+   the checkout in hand), and the stale-matrix half of ``sweep.fresh``;
+   whether a guideline is
    ``owner: user`` for ``invariant override`` (``user_owned_guideline``),
    :need:`DEC_ADR_032_I2`;
    the guidelines' two trees (ADR-014 D9, increment 4c-2,
@@ -2224,8 +2266,9 @@ Component responsibilities
    the design documents differing from the merge base (paths and digests,
    the store leg in a store project) and whether structural source does,
    read for ``domains/pipeline`` to record; ``design_snapshot_notice``, the
-   lines the advance out of design prints; and ``docs.ahead_of_code``,
-   judging a structural change against the recorded snapshots;
+   lines the advance that begins the build prints; and ``docs.ahead_of_code``,
+   judging a structural change against the snapshots recorded where the
+   build began (:need:`DEC_ADR_032_B169`);
    ``docs.plan_current`` (:need:`DEC_ADR_032_I6`), the plan page's queue
    part judged against the queue record's digest through
    ``core/queue.page_standing``, bound to no event and injected into no
@@ -2631,8 +2674,37 @@ Component responsibilities
 .. comp:: ``core/guidelines``
    :id: COMP_CORE_GUIDELINES
 
-   **Owns:** The project's guidelines ruleset (ADR-012 D3): schema versions 1 and 2
-   (ADR-032 D2, increment 1a), the model
+   **Owns:** The project's guidelines ruleset (ADR-012 D3): schema versions 1, 2
+   and 3 (ADR-032 D2, increment 1a; ADR-033 D1, increment 1), the plugins
+   block's model, validation and rendering and its semantic-version ranges
+   (``PluginMap`` and its parts, ``SemVer``, ``SemverRange``,
+   :need:`DEC_ADR_033_I1`), the block in the defaults merge, ``stamp_origins``
+   and ``default_standings``; the import rules derived from a filled plugins
+   map (:need:`DEC_ADR_033_I2`: ``plugins.host-imports-entry-only``,
+   ``plugins.composition-root-entry-only`` and ``plugins.<id>.imports-declared``,
+   each carrying a ``PluginRule`` that names what it was derived for, on the
+   block's evidence: ``imports``, ``fitness`` with the block's ``test``, or
+   judgement), the project's source globs and the tree's files the load is
+   handed for them (a globbed composition root naming a plug-in's file is
+   refused), the external plug-ins' import names (``import``, ruling 26,
+   compared through ``package_key``), and the boundary lists' version-3
+   ``except``; the structure rules derived from the same map
+   (:need:`DEC_ADR_033_I3`: ``plugins.<id>.entry``, ``plugins.<id>.kit-<part>``,
+   ``plugins.presence-registry``, ``plugins.tier-registry`` and
+   ``plugins.<id>.namespace-<kind>``), the version-3 check kinds ``exists``
+   and ``listed`` they use, a pattern check's derived-only ``key_prefix``,
+   and ``anchored``, where a tree kind's finding sits; the removal proof
+   (:need:`DEC_ADR_033_I4`): ``RemovalRun``, one run of the removal test (a
+   mode, a plug-in, a build profile and its filled selector), the template
+   filled per run (``fill_removal``), the whole matrix the map names
+   (``removal_matrix``: each plug-in's ``absent`` and, unless essential,
+   ``locked``, ``empty``, every build profile with the implied ``all`` and
+   ``none``), the runs a change owes (``removal_owed``, ``RemovalOwed``: the
+   touched plug-ins and their transitive dependants, ``empty`` for touched
+   host code, the SDK surface or the composition root, the edited profiles,
+   ``edited_profiles`` against the base's map), the derived
+   ``plugins.<id>.removal-test`` rule on the derived-only tree kind
+   ``declared``, and the removal contract the rules page states (D15); the model
    (``Ruleset``, ``Section``, ``Guideline``, ``Check``, exceptions and
    amendments; in version 2 ``LayerMap`` and ``Layer``, ``Ruling``, ``Origin``,
    ``Catalogue`` and ``Pattern``), the layer map's validation and the direction
@@ -2684,8 +2756,8 @@ Component responsibilities
    and rewriting or appending one (``replace_block``, ``append_block``); the
    ratchet baseline's format (``BaselineEntry``, ``parse_baseline``,
    ``render_baseline``, and ``baseline_rule_problems`` against a ruleset,
-   through ``baselined``: a pattern or ``imports`` boundary rule, never a
-   ``fitness`` one, whose test keeps its own ratchet),
+   through ``baselined``: a pattern, ``exists``, ``listed`` or ``imports``
+   boundary rule, never a ``fitness`` one, whose test keeps its own ratchet),
    refused whole by line (``BaselineError``); what a rule's findings depend on,
    compared structurally between two copies of it (``definition_of``, DN-6);
    ``parse`` takes a ``read`` callable for a ruleset read as a revision held
@@ -2732,11 +2804,24 @@ Component responsibilities
    from the layer map (ADR-032 D2), a reference crosses when its target lies
    in an outer layer (its ``paths`` minus its ``exclude``), and a file the map
    places in two layers is one unanswerable finding naming both, whose fix is
-   an ``exclude``
+   an ``exclude``; a boundary list's ``except`` taken back out of it, and an
+   external reference judged only by the check's ``packages``; for a rule
+   derived from the plugins map (ADR-033, :need:`DEC_ADR_033_I2`), whether a
+   target crosses is decided through the map by one function per derived
+   rule, and a source file two plug-ins hold is one unanswerable finding
+   naming both; the tree kinds ``exists`` and ``listed``
+   (:need:`DEC_ADR_033_I3`), each asked once per rule when the change touches
+   a file it covers, ``exists`` over the tree's file list and ``listed`` over
+   its file's ids, every finding fingerprinted; a pattern's ``key_prefix``,
+   a namespace key that does not start with its plug-in's id; the
+   derived-only tree kind ``declared`` (:need:`DEC_ADR_033_I4`), one
+   fingerprinted finding at its anchor where the map names no removal-test
+   selector; and ``touches``, a baseline entry's path (a file, or the folder an ``exists``
+   finding sits at) touched by the change
 
-   **Never does:** Read a file, call ``git``, or ask an adapter directly: the
-   bytes, the mask, the references and the change's history (``History``)
-   arrive as callables. Give a cochange finding a fingerprint (DN-4). Decide a
+   **Never does:** Read a file, list the tree, call ``git``, or ask an adapter
+   directly: the bytes, the file list, the mask, the references and the
+   change's history (``History``) arrive as callables. Give a cochange finding a fingerprint (DN-4). Decide a
    gate's verdict or level (``core/rules`` does). Persist a finding (DN-16)
 
 .. comp:: ``core/verdicts``
@@ -2892,7 +2977,10 @@ Component responsibilities
    ref, and the last one on a branch (``last_on``); the finding keys; the diff
    against the last sweep (new, still broken, recovered, floor drops); settling
    new reds by their re-runs (flaky, the cap of 20); the dedup against open
-   items; a record's age and whether it is overdue (ADR-010)
+   items; a record's age and whether it is overdue (ADR-010); the record's
+   additive ``removal`` matrix and its ``removal:<key>`` finding keys, a
+   matrix red unbaselined where the last sweep recorded no matrix
+   (:need:`DEC_ADR_033_I4`)
 
    **Never does:** Run anything; file or commit anything; decide which file the
    floor holds (that is ``core/rules``' ``sweep_below_floor``)
@@ -2930,7 +3018,11 @@ Component responsibilities
    project machine shadowing a shipped one of the same id; the docs-first gates
    injected on every pipeline machine (``DOCS_FIRST_GATES``, ADR-018 D5;
    ``docs.ahead_of_code`` on the entry of every ``review``-role state,
-   ADR-032 increment 3), the ``design`` role's name (``DESIGN_ROLE``),
+   ADR-032 increment 3), the ``design`` role's name (``DESIGN_ROLE``), the
+   ``build`` role's (``BUILD_ROLE``), a lane's build states
+   (``build_states``: the states with that role, or with neither ``design``
+   nor ``abandon`` where a machine names none) and the edge its build begins
+   on (``begins_build``, the first into a build state, :need:`DEC_ADR_032_B169`),
    ``sweep.fresh`` beside each gate a sweep cadence moves, and, in a store
    project only, ``store.docs_lock_released`` on the exit of every state with
    the ``design`` role (``STORE_LOCK_GATES``, ADR-014 D5, increment 4c-1), so
@@ -2940,7 +3032,10 @@ Component responsibilities
    that has it, ``session.before_merge`` on ``merged`` and
    ``session.before_teardown`` on ``torn_down`` (ADR-021 D2, increment 1),
    and ``session.after_merge`` holding ``torn_down`` (D5, increment 2),
-   none where no step is declared; and every state of every lane a pipeline
+   none where no step is declared; the guidelines landing gates
+   (``GUIDELINES_GATES``) on a project with a ruleset, the plug-in removal
+   proof ``plugins.removal_proven`` among them (:need:`DEC_ADR_033_I4`);
+   and every state of every lane a pipeline
    may start in (``lane_states``), each with the lanes that have an edge
    into it and the lanes that start in it, what a ``pipeline.enter`` point
    is checked against at load; and which command each such lane's gates
@@ -3125,6 +3220,14 @@ advance it. They are the only place where "what a session is" is encoded.
    as a standstill row, in any state; and ``vet_line``, the one check a
    handoff note, a report note and a queue entry's ``ref`` and ``brief`` go
    through.
+   ADR-031 increment 1 (:need:`DEC_ADR_031_D2`, :need:`DEC_ADR_031_I1`):
+   the final landing, written by ``teardown`` from the CLI's ``LandingStamp``
+   in the save that moves a session with no deliverable open to
+   ``torn_down`` (``Session.final_landing``); its ``carrier``, written once
+   by the host's hook (``record_landing_carrier``); its one ``outcome``,
+   written by the landing closer through the store alone
+   (``record_landing_outcome``, ``landing_of``); and ``created``, when the
+   session was started, which ``oracle chain status`` counts.
 
 .. comp:: ``domains/pipeline``
    :id: COMP_DOMAINS_PIPELINE
@@ -3189,7 +3292,12 @@ advance it. They are the only place where "what a session is" is encoded.
    ``sweep_range``, never a key an open item holds; writes one record under
    ``paths.sweeps``, scans it, and commits it with the items it filed, under a
    lock, never pushing. The first sweep on a branch is a baseline and files
-   nothing; ``--dry-run`` writes nothing.
+   nothing; ``--dry-run`` writes nothing. Where the ruleset's plugins map
+   names a plug-in, it runs the removal matrix after the suite
+   (:need:`DEC_ADR_033_I4`): each run ``core/rules.removal_matrix`` names,
+   alone, through the same seam and ``commands.test_one`` as ``pipeline
+   test --selector``, recorded in the record's ``removal`` and filed like a
+   red.
 
 .. comp:: ``domains/workitem``
    :id: COMP_DOMAINS_WORKITEM
@@ -3307,11 +3415,16 @@ advance it. They are the only place where "what a session is" is encoded.
    ``core/guidelines``' edits, validated against the
    registry (``RulingEdit``, ``EditRefused``), and ``write_edit`` writes one
    only while the file is still the one planned, admitted first; the CLI
-   confirms each at a terminal. ``plan_adopt`` is ``guidelines adopt``'s
+   confirms each at a terminal. A rule derived from the plugins map is
+   refused by all three, naming the block and the baseline
+   (:need:`DEC_ADR_033_I2`). ``plan_adopt`` is ``guidelines adopt``'s
    plan (``Adoption``): with no ruleset, ``fresh_defaults``, the default
    set's files as a project with no ruleset gets them, which the docs
    starter writes too; with one, ``merge_defaults``' merge and each
    default's standing, ``--update`` applied through ``replace_default``.
+   ADR-033 increment 1 (:need:`DEC_ADR_033_I1`): the merge and the fresh set
+   carry the plugins block, and ``Adoption.plugins`` says it was added and
+   its map names no plug-in yet.
    ``write_adoption`` writes the ruleset and the catalogue; the settings,
    the baseline and the render that follow are the CLI's sequence over
    this domain's ``baseline`` and ``render``.
@@ -3432,7 +3545,12 @@ over Tailscale (IDEA_023) is shipping in increments; see
    on, how its turn ended, its pid, the background work its turn left running
    (BUG_094), the person's prompts it counted and when the last began
    (``prompts``, ``prompted``, ADR-027 ruling 21); the write and clear rules
-   per event
+   per event, among them whether an agent's hand-back is a completion or the
+   person's prompt, judged by whether its ledger holds the sender
+   (``handed_back``, :need:`DEC_ADR_007_B164`); closing work the host
+   learned ended outside a turn, only the entries the ledger holds and
+   nothing else on the record (``background_ended``,
+   :need:`DEC_ADR_007_B166`)
 
    **Never does:** Decide what a hook event means (the host adapter does);
    lock; raise into a hook (the CLI guards every call)
@@ -3879,8 +3997,11 @@ that would widen what the rule reads without anyone seeing it.
 which project files does this file import? The answer is one ``Reference`` per
 import, holding the target as a project-relative file, the line number and the
 line's text, which a finding's fingerprint is taken from (ADR-012 D6). An
-import that resolves outside the project, a third-party or standard-library
-module, is outside the ``boundary`` kind and is not reported. ``None`` means the
+import of a standard-library or platform module is not reported. An import of
+a third-party package is reported in ``Reference``'s external form, its
+``package`` named and its ``target`` empty (ADR-033 D20,
+:need:`DEC_ADR_033_I2`); it is outside the ``boundary`` kind except for a
+derived plug-in rule whose check names that package. ``None`` means the
 file cannot be answered for, and a boundary rule then fails as unanswerable
 rather than passing. The base answers ``None``, and stacking is the same rule
 again: the first adapter with an answer wins (``core/rules._references``, which
@@ -4047,7 +4168,12 @@ Elements
    ``source_areas``, ``mask``, ``references``, ``claims``, ``annotate``,
    ``init_settings``; ``source_suffixes``, the one list a source file is told
    by, which ``source_files`` filters on and ``source_globs`` spells as the
-   globs the starter's default rules apply to, ADR-032 D4), and ``generic``,
+   globs the starter's default rules apply to, ADR-032 D4; ``test_globs``,
+   its sibling, the globs relative to a plug-in's root its ``is_test_file``
+   convention names, which fill the plugins block's kit ``tests`` part,
+   ADR-033 D6, :need:`DEC_ADR_033_I1`; ``Reference`` and its external form,
+   ``Reference.external``, a package the file imports from outside the
+   project, ADR-033 D20, :need:`DEC_ADR_033_I2`), and ``generic``,
    the always-present fallback that
    executes the manifest's literal commands and parses nothing.
 
@@ -4059,7 +4185,9 @@ Elements
 
    **Owns:** Python's commands, its pytest run and coverage readings, its
    subpackage source areas, and the ``mask`` and ``imports`` guideline engines
-   (``tokenize`` and ``ast``).
+   (``tokenize`` and ``ast``), an import outside both the project and the
+   standard library reported as an external reference by its first segment
+   (:need:`DEC_ADR_033_I2`).
 
    **Never does:** run a tool found only on ``PATH`` when the manifest names
    one.
@@ -4082,7 +4210,9 @@ Elements
    :need:`DEC_ADR_032_I5`): ``adapters/node_imports`` lexes a file, reads its
    ``import``, ``export ... from``, ``require`` and ``import()`` specifiers,
    and resolves them through relative paths and the nearest
-   ``tsconfig.json``'s ``paths`` and ``baseUrl``.
+   ``tsconfig.json``'s ``paths`` and ``baseUrl``; a bare specifier nothing
+   resolves is an external reference to its package (``@scope/name`` for a
+   scoped one), never a Node builtin (:need:`DEC_ADR_033_I2`).
 
    **Never does:** mask (IDEA_038); read ``node_modules`` or a package's
    ``exports``: a specifier that resolves only there is outside the project.
@@ -4117,7 +4247,8 @@ Elements
    ``adapters/dart_imports`` reads the ``import``, ``export`` and ``part``
    directives and resolves ``package:`` URIs through the project's own
    ``pubspec.yaml`` names into their ``lib/``, and relative URIs from the
-   file.
+   file; any other ``package:`` name is an external reference to that
+   package (:need:`DEC_ADR_033_I2`).
 
    **Never does:** mask (IDEA_047); read ``.dart_tool/package_config.json`` or
    the pub cache: a package the project does not hold is outside it.
@@ -4499,6 +4630,21 @@ Elements
    (``window_model``, ``forbidden_models``, :need:`DEC_ADR_030_D2`); the
    refusal, at ``PreToolUse`` and before the rules, of a dispatch whose asked
    model the list forbids (``_forbidden_dispatch``, :need:`DEC_ADR_030_D7`).
+   The landing's carrier (:need:`DEC_ADR_031_D5`, :need:`DEC_ADR_031_I1`):
+   from ``PostToolUse`` of a shell call that ran ``session teardown``, the
+   work that carried it, ``task`` with the call's ``agent_id`` (the key its
+   background ledger entry was opened under) or ``main``, written through
+   ``domains/session`` (``_record_landing_carrier``).
+   Reading a prompt for the attention record: a task-notification
+   (``background-done``), an agent's hand-back naming its sender
+   (``handed-back``, :need:`DEC_ADR_007_B164`), else the person's prompt;
+   the readers are the ``_PROMPT_READERS`` sequence. Background work an
+   event's evidence says ended outside a turn of its own
+   (``background-ended``, :need:`DEC_ADR_007_B166`), left beside the
+   event's signal as ``ended``: the task a ``TaskStop`` stopped, and, from
+   the transcript's tail at ``PreToolUse``, ``PostToolUse`` and ``Stop``, a
+   task-notification Claude Code absorbed into a running turn; the readers
+   are the ``_ENDED_READERS`` sequence.
 
    **Never does:** decide a rule, or grant a unit; it asks the engine through
    the CLI and its helpers.
@@ -4672,9 +4818,21 @@ agent is told to call it.
    :id: COMP_CLI_HOST_CLOSE
 
    **Owns:** ending a Claude window: the seams ``oracle close-host`` and the
-   handoff's detached closer inject into ``oracle/closehost``.
+   handoff's detached closer inject into ``oracle/closehost``. Since ADR-031
+   increment 1 (:need:`DEC_ADR_031_D4`, :need:`DEC_ADR_031_D5`,
+   :need:`DEC_ADR_031_I1`), the landing closer too: ``LandingCloser``, the
+   strategy ``LANDING_CLOSERS`` keys by ``host.kind`` (Claude Code's, which
+   accepts ``CLAUDE_PID`` only for the landing's own host, is the only one),
+   its ``LandingOrder``, and the detached landing mode (``watch_landing``):
+   it waits for the landing's own work, judges the window with
+   ``signals.turn_state`` over the attention and per-process records, ends
+   the same ``claude`` through ``end_then_close_tab`` only when nothing else
+   is open and no prompt came, and writes the one outcome through
+   ``domains/session``.
 
-   **Never does:** decide which window may close; the close guards do.
+   **Never does:** decide which window may close; the close guards do. End
+   a window on a doubt: an unreadable record, an unknown carrier beside open
+   work, a changed process.
 
 Shipped data
 ~~~~~~~~~~~~
@@ -4735,10 +4893,13 @@ The state machines under ``data/machines`` are the elements of :doc:`state_model
 
    **Owns:** the docs starter's templates (ADR-018 D11) and the one copy of the
    default guidelines (ADR-032 D1, increment 1a): the starter ruleset
-   (``guidelines/ruleset.yaml``, version 2: the four layers with empty
+   (``guidelines/ruleset.yaml``, version 3: the four layers with empty
    ``paths``, the five ``solid.*`` rules at ``blocker``, ``owner: user``,
-   ``patterns.named-or-declined``, ``docs.design-before-code`` and the
-   mandate's two judgement rules, each with its ``origin``) and the pattern
+   ``patterns.named-or-declined``, ``docs.design-before-code``, the
+   mandate's two judgement rules, and ADR-033's judgement rule
+   ``plugins.features-are-plugins`` with the empty ``plugins`` block, its
+   capability vocabulary D23's eight names and its kit's ``tests`` part
+   filled per ecosystem, each with its ``origin``, :need:`DEC_ADR_033_I1`) and the pattern
    catalogue (``guidelines/patterns.yaml``, version 1, 32 entries written for
    it). The index template's toctree names the generated plan page
    (``plan``, ADR-032 increment 6).

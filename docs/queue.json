@@ -1,10 +1,128 @@
 {
   "entries": [
     {
+      "added_by": "oracle",
+      "brief": "First run invariant session start triage-Q160, invariant session isolate --execute and invariant session plan add for the triage. Then triage: the oracle's chained start of plugin-modularity-default-rule (Q160) failed: no invariant session was bound 10 minutes after the window appeared. File the failure as a bug with the backlog-curator agent, with the evidence from invariant queue list and invariant oracle chain status; prove it with the bug-reproducer agent; then judge whether carrying on with other sessions would harm this project. If the bug is severe, queue its fix at the head as a proposal (invariant queue add <bug id> --propose --at 1) and take the retry Q164 off the queue (invariant queue remove Q164). If carrying on is not safe, run invariant session report --outcome needs-user --note '<why>', which pauses the chain for the user. Otherwise leave the retry Q164 where it is: it is the one retry. A retry of none means this work failed twice and is not tried again.",
+      "id": "Q165",
+      "ref": "triage Q160",
+      "session": "abf28f06",
+      "state": "done",
+      "triage_of": "Q160"
+    },
+    {
+      "added_by": "user",
+      "brief": "Plan the ADR for IDEA_067 (features are plug-ins default rule), no build. Interview and audit done 2026-11-24; full rulings in memory features-are-plugins-default-rule.md; record each as a decision need. Summary: judgement rule + plugins map (empty paths shipped) deriving mechanical rules, blocker, every project, CLI commands count; composition-root glob is the only importer of plug-in entry points; plug-ins import only the host SDK surface and declared requires' public surface; no cycles; host and plug-in slots for contributions; flat map, glob-list paths, layer rules apply inside; namespaced keys, words, routes, data; presence and tier registries (cochange registry); kit of named parts, tests shipped; required removal test (project-wide by id, per-plug-in override) proving absent (paths excluded from build), present-but-locked and empty host; per change touched plug-ins + dependants, full matrix daily (D10); tier = entitlements, tiers are build-time bundles, licences grant at runtime via a host port, licence provider is a plug-in; per-plug-in data policy, default dormant + restore; build profiles each must build; essential flag with reason, still removable; external plug-ins now with package + version range; semver SDK, declared range, break needs major; declared capabilities for all plug-ins, external need user approval; optional runtime-flag port that only narrows. invariant adopts with a baseline; rollout per project as ADR-032. Docs first, generic, no app content; increments sized one session each.",
+      "id": "Q169",
+      "ref": "IDEA_067",
+      "serves": "IDEA_067",
+      "session": "0c19ecfe",
+      "state": "done"
+    },
+    {
+      "added_by": "0c19ecfe",
+      "brief": "ADR-033 increment 1: ruleset version 3 (D1), the plugins block's schema and load-time validation (D2, D11, D12, D13, D17 tiers, D19 build profiles, D20 external entries, D21 essential, D22 ranges, D23 vocabulary), the plugins.features-are-plugins judgement rule and the empty block in the starter, guidelines adopt copying both, the rules page rendering the map; deliverable tests as in ADR-033. Read the memory index, invariant item show IDEA_067 and ADR-033 in full (rulings 1-25, D1-D25, the increments table) and ADR-032 D2, D3, D7, D8 first. The rulings are the user's; ask only what ADR-033 leaves open. Docs first, then TDD; scoped tests only (DEC_ADR_010_D10), env -u INVARIANT_HANDOFF UV_PYTHON=/usr/local/bin/python3.14 PYTHONPATH=src. Generic and host-neutral, no application content; never hand-edit docs/guidelines/ruleset.yaml. feature-architect designs and builds; compliance-reviewer commits via a message file and git commit -F and lands. Do not push. Stop if the session or an audit shows a Haiku model. When landed, queue no successor and end.",
+      "id": "Q171",
+      "ref": "ADR-033 inc 1",
+      "serves": "IDEA_067",
+      "session": "f29b0209",
+      "state": "done"
+    },
+    {
+      "added_by": "0c19ecfe",
+      "brief": "ADR-033 increment 2: the derived import rules (D7, D9, D10, D23 capability surfaces), the boundary lists' except globs, Reference's external package form in the Python, Dart and TypeScript adapters (D20), the fitness and judgement fallbacks by the block's evidence; deliverable tests as in ADR-033. Read the memory index, invariant item show IDEA_067 and ADR-033 in full (rulings 1-25, D1-D25, the increments table) and ADR-032 D2, D3, D7, D8 first. The rulings are the user's; ask only what ADR-033 leaves open. Docs first, then TDD; scoped tests only (DEC_ADR_010_D10), env -u INVARIANT_HANDOFF UV_PYTHON=/usr/local/bin/python3.14 PYTHONPATH=src. Generic and host-neutral, no application content; never hand-edit docs/guidelines/ruleset.yaml. feature-architect designs and builds; compliance-reviewer commits via a message file and git commit -F and lands. Do not push. Stop if the session or an audit shows a Haiku model. When landed, queue no successor and end.",
+      "id": "Q172",
+      "ref": "ADR-033 inc 2",
+      "serves": "IDEA_067",
+      "session": "d3de8ff4",
+      "state": "done"
+    },
+    {
+      "added_by": "0c19ecfe",
+      "brief": "ADR-033 increment 3: the exists check kind and the kit (D6), the listed check kind and the presence and tier registries (D5), the derived namespace pattern rules (D14); deliverable tests as in ADR-033. Read the memory index, invariant item show IDEA_067 and ADR-033 in full (rulings 1-25, D1-D25, the increments table) and ADR-032 D2, D3, D7, D8 first. The rulings are the user's; ask only what ADR-033 leaves open. Docs first, then TDD; scoped tests only (DEC_ADR_010_D10), env -u INVARIANT_HANDOFF UV_PYTHON=/usr/local/bin/python3.14 PYTHONPATH=src. Generic and host-neutral, no application content; never hand-edit docs/guidelines/ruleset.yaml. feature-architect designs and builds; compliance-reviewer commits via a message file and git commit -F and lands. Do not push. Stop if the session or an audit shows a Haiku model. When landed, queue no successor and end.",
+      "id": "Q173",
+      "ref": "ADR-033 inc 3",
+      "serves": "IDEA_067",
+      "state": "queued"
+    },
+    {
+      "added_by": "0c19ecfe",
+      "brief": "ADR-033 increment 4: the removal proof (D3, D15, D16, D19): selector templates and per-plug-in override, plugins.<id>.removal-test, the plugins.removal_proven gate with its profile levels, per-change selection of touched plug-ins and dependants, and the full matrix and build profiles on the daily sweep; deliverable tests as in ADR-033. Read the memory index, invariant item show IDEA_067 and ADR-033 in full (rulings 1-25, D1-D25, the increments table) and ADR-032 D2, D3, D7, D8 first. The rulings are the user's; ask only what ADR-033 leaves open. Docs first, then TDD; scoped tests only (DEC_ADR_010_D10), env -u INVARIANT_HANDOFF UV_PYTHON=/usr/local/bin/python3.14 PYTHONPATH=src. Generic and host-neutral, no application content; never hand-edit docs/guidelines/ruleset.yaml. feature-architect designs and builds; compliance-reviewer commits via a message file and git commit -F and lands. Do not push. Stop if the session or an audit shows a Haiku model. When landed, queue no successor and end.",
+      "id": "Q174",
+      "ref": "ADR-033 inc 4",
+      "serves": "IDEA_067",
+      "state": "queued"
+    },
+    {
+      "added_by": "0c19ecfe",
+      "brief": "ADR-033 increment 5: the user's rulings on the map (D21, D22, D23, D24): guidelines plugins essential and guidelines plugins approve at a terminal, guidelines.user_rules_ruled over the plugins block, plugins.sdk-semver with its compatibility evidence, plugins.flags-only-narrow; deliverable tests as in ADR-033. Read the memory index, invariant item show IDEA_067 and ADR-033 in full (rulings 1-25, D1-D25, the increments table) and ADR-032 D2, D3, D7, D8 first. The rulings are the user's; ask only what ADR-033 leaves open. Docs first, then TDD; scoped tests only (DEC_ADR_010_D10), env -u INVARIANT_HANDOFF UV_PYTHON=/usr/local/bin/python3.14 PYTHONPATH=src. Generic and host-neutral, no application content; never hand-edit docs/guidelines/ruleset.yaml. feature-architect designs and builds; compliance-reviewer commits via a message file and git commit -F and lands. Do not push. Stop if the session or an audit shows a Haiku model. When landed, queue no successor and end.",
+      "id": "Q175",
+      "ref": "ADR-033 inc 5",
+      "serves": "IDEA_067",
+      "state": "queued"
+    },
+    {
+      "added_by": "0c19ecfe",
+      "brief": "ADR-033 increment 6: feature-architect and compliance-reviewer templates name the plug-in steps and the propose-never-waive route (D25); re-render agents; deliverable tests as in ADR-033. Read the memory index, invariant item show IDEA_067 and ADR-033 in full (rulings 1-25, D1-D25, the increments table) and ADR-032 D2, D3, D7, D8 first. The rulings are the user's; ask only what ADR-033 leaves open. Docs first, then TDD; scoped tests only (DEC_ADR_010_D10), env -u INVARIANT_HANDOFF UV_PYTHON=/usr/local/bin/python3.14 PYTHONPATH=src. Generic and host-neutral, no application content; never hand-edit docs/guidelines/ruleset.yaml. feature-architect designs and builds; compliance-reviewer commits via a message file and git commit -F and lands. Do not push. Stop if the session or an audit shows a Haiku model. When landed, queue no successor and end.",
+      "id": "Q176",
+      "ref": "ADR-033 inc 6",
+      "serves": "IDEA_067",
+      "state": "queued"
+    },
+    {
+      "added_by": "0c19ecfe",
+      "brief": "ADR-033 increment 7: invariant adopts (D8, ruling 25): one plug-in per top-level command group, cli/main.py as host and composition root, invariant's removal harness, the baseline, rendered through invariant guidelines render; file the command-group migration as backlog items with the backlog-curator agent; deliverable tests as in ADR-033. Read the memory index, invariant item show IDEA_067 and ADR-033 in full (rulings 1-25, D1-D25, the increments table) and ADR-032 D2, D3, D7, D8 first. The rulings are the user's; ask only what ADR-033 leaves open. Docs first, then TDD; scoped tests only (DEC_ADR_010_D10), env -u INVARIANT_HANDOFF UV_PYTHON=/usr/local/bin/python3.14 PYTHONPATH=src. Generic and host-neutral, no application content; never hand-edit docs/guidelines/ruleset.yaml. feature-architect designs and builds; compliance-reviewer commits via a message file and git commit -F and lands. Do not push. Stop if the session or an audit shows a Haiku model. When landed, queue no successor and end.",
+      "id": "Q177",
+      "ref": "ADR-033 inc 7",
+      "serves": "IDEA_067",
+      "state": "queued"
+    },
+    {
+      "added_by": "0c19ecfe",
+      "brief": "ADR-033 increment 8 (rollout, D8): queue one rollout session in each other managed project with invariant queue add --project, each brief written for that project (adopt, baseline, removal harness, map as far as the project has it); this repository records no other project's map or content. Then end. Read the memory index, invariant item show IDEA_067 and ADR-033 in full (rulings 1-25, D1-D25, the increments table) and ADR-032 D2, D3, D7, D8 first. The rulings are the user's; ask only what ADR-033 leaves open. Docs first, then TDD; scoped tests only (DEC_ADR_010_D10), env -u INVARIANT_HANDOFF UV_PYTHON=/usr/local/bin/python3.14 PYTHONPATH=src. Generic and host-neutral, no application content; never hand-edit docs/guidelines/ruleset.yaml. feature-architect designs and builds; compliance-reviewer commits via a message file and git commit -F and lands. Do not push. Stop if the session or an audit shows a Haiku model. When landed, queue no successor and end.",
+      "id": "Q178",
+      "ref": "ADR-033 inc 8",
+      "serves": "IDEA_067",
+      "state": "queued"
+    },
+    {
+      "added_by": "user",
+      "brief": "User ask 2026-11-24: invariant stops keeping its own things in the project's .claude folder and keeps them in a project-level .invariant folder instead; above all, invariant creates its session git worktrees under .invariant (today .claude/worktrees), so agents never hit location-access problems there. .invariant is git-ignored by default, or the ignore is an onboarding (init questionnaire) choice the user makes. First run invariant session start, session isolate --execute and session plan add from the main checkout. File it as an idea with the backlog-curator agent, then write its ADR: interview the user in rounds with concrete options (recommended first) on what the ask leaves open: which of invariant's files move and which stay where a host must read them (for example agent definitions the host loads from its own folder), ignored by default versus asked at init, migrating existing worktrees and managed projects, and how other managed projects receive the change. Generic and host-neutral. Get the plan approved, then queue its build increments as auto, one session each. Docs first; scoped tests only (DEC_ADR_010_D10), env -u INVARIANT_HANDOFF UV_PYTHON=/usr/local/bin/python3.14 PYTHONPATH=src. feature-architect writes; compliance-reviewer commits via a message file and git commit -F and lands. Never edit docs/guidelines/ruleset.yaml; do not push. Stop if the session or an audit shows a Haiku model. When landed, queue no successor beyond the approved increments and end.",
+      "id": "Q179",
+      "ref": "invariant home folder .invariant",
+      "state": "queued"
+    },
+    {
+      "added_by": "user",
+      "brief": "Bugfix, one task: guidelines.instruction_files cannot express no instruction files. Null means the host default (CLAUDE.md for claude_code); a project that exempts CLAUDE.md from session isolation (Heap does) then has invariant guidelines render refuse outright (exempt from isolation, ADR-012 ruling 13) and guidelines.generated_current warn that nothing can be checked; an empty list is rejected by core/manifest validation (must be null or a list of paths). Make an empty list mean none: render writes the ruleset outputs and no instruction block, generated_current checks only those, and the refusal text for an exempt default names instruction_files: [] as the fix. First file it as a bug with the backlog-curator agent, prove it with the bug-reproducer agent (bugfix lane), then fix. Run invariant session start, session isolate --execute and session plan add from the main checkout first. Scoped tests only (DEC_ADR_010_D10), env -u INVARIANT_HANDOFF UV_PYTHON=/usr/local/bin/python3.14 PYTHONPATH=src. feature-architect builds; compliance-reviewer commits via a message file and git commit -F and lands. Never edit docs/guidelines/ruleset.yaml; do not push. Stop if the session or an audit shows a Haiku model. It unblocks the Heap ADR-032 rollout (Heap session 5af21c2e, paused on it by user ruling 2026-11-23). When landed, queue no successor and end.",
+      "id": "Q159",
+      "mode": "propose",
+      "ref": "fix: guidelines.instruction_files cannot say none",
+      "session": "090ca617",
+      "state": "done"
+    },
+    {
+      "added_by": "oracle",
+      "brief": "First run invariant session start triage-Q135, invariant session isolate --execute and invariant session plan add for the triage. Then triage: the oracle's chained start of ADR-018 increment 8 (Q135) failed: the session was abandoned. File the failure as a bug with the backlog-curator agent, with the evidence from invariant queue list and invariant oracle chain status; prove it with the bug-reproducer agent; then judge whether carrying on with other sessions would harm this project. If the bug is severe, queue its fix at the head as a proposal (invariant queue add <bug id> --propose --at 1) and take the retry Q147 off the queue (invariant queue remove Q147). If carrying on is not safe, run invariant session report --outcome needs-user --note '<why>', which pauses the chain for the user. Otherwise leave the retry Q147 where it is: it is the one retry. A retry of none means this work failed twice and is not tried again.",
+      "id": "Q148",
+      "ref": "triage Q135",
+      "session": "6664efab",
+      "state": "done",
+      "triage_of": "Q135"
+    },
+    {
+      "added_by": "user",
+      "brief": "Plan ADR-018 increment 8 (documentation repositories, D13; DEC_ADR_018_D13). The 2026-11-18 handoff owed the user four D13 questions and a choice of which documentation repositories to clone for the acceptance; the 2026-11-21 interview never asked them (user 2026-11-22: queue it, ask first). Interview the user in rounds before designing; BUG_118's fix is built alongside. Write the plan, no build; do not push.",
+      "id": "Q158",
+      "ref": "ADR-018 increment 8",
+      "session": "0154c473",
+      "state": "done"
+    },
+    {
       "added_by": "backlog",
       "id": "Q63",
       "ref": "BUG_115",
-      "state": "queued"
+      "session": "64d2949e",
+      "state": "done"
     },
     {
       "added_by": "user",
@@ -38,7 +156,8 @@
       "id": "Q140",
       "ref": "ADR-032 inc 1a",
       "serves": "IDEA_065",
-      "state": "queued"
+      "session": "b228b018",
+      "state": "done"
     },
     {
       "added_by": "user",
@@ -46,7 +165,8 @@
       "id": "Q141",
       "ref": "ADR-032 inc 1b",
       "serves": "IDEA_065",
-      "state": "queued"
+      "session": "404cff94",
+      "state": "done"
     },
     {
       "added_by": "user",
@@ -54,7 +174,8 @@
       "id": "Q142",
       "ref": "ADR-032 inc 2",
       "serves": "IDEA_065",
-      "state": "queued"
+      "session": "ff1e289d",
+      "state": "done"
     },
     {
       "added_by": "user",
@@ -62,7 +183,8 @@
       "id": "Q143",
       "ref": "ADR-032 inc 3",
       "serves": "IDEA_065",
-      "state": "queued"
+      "session": "8c63085a",
+      "state": "done"
     },
     {
       "added_by": "user",
@@ -70,7 +192,8 @@
       "id": "Q144",
       "ref": "ADR-032 inc 4",
       "serves": "IDEA_065",
-      "state": "queued"
+      "session": "84d11d0f",
+      "state": "done"
     },
     {
       "added_by": "user",
@@ -78,15 +201,16 @@
       "id": "Q145",
       "ref": "ADR-032 inc 5",
       "serves": "IDEA_065",
-      "state": "queued"
+      "session": "902f89f9",
+      "state": "done"
     },
     {
       "added_by": "user",
-      "brief": "ADR-032 increment 6: invariant queue render writes the generated plan page and docs.plan_current (D11). After it lands, release the proposed ADR-032 rollout entries in the other managed projects with oracle chain start in each. Read the memory index, invariant item show IDEA_065 and ADR-032 in full (rulings 1-12, D1-D13, the increments table) and docs/audits/default-guidelines-gap-2026-11.rst first. The rulings are the user's; ask only what ADR-032 leaves open. Docs first, then TDD; scoped tests only (DEC_ADR_010_D10), env -u INVARIANT_HANDOFF UV_PYTHON=/usr/local/bin/python3.14 PYTHONPATH=src. Host-neutral; never hand-edit docs/guidelines/ruleset.yaml. feature-architect designs and builds; compliance-reviewer commits via a message file and git commit -F and lands. Do not push. Stop if the session or an audit shows a Haiku model. When landed, queue no successor and end.",
-      "id": "Q146",
-      "ref": "ADR-032 inc 6",
-      "serves": "IDEA_065",
-      "state": "queued"
+      "brief": "User ruling 2026-11-23: make 'features are plug-ins' a default guideline rule in invariant's shipped ruleset for every project. A feature module (screen, tool, in-screen feature) and every cross-cutting domain style is a plug-in that brings its screens, settings, words, tier entry and tests; added it appears everywhere it belongs, removed it disappears and the app still builds and tests pass. Presence (in the app or not) and tier (who may use it) are two separate switches; tier is build-time configuration, licences/purchases may switch plug-ins on after the build. Design it generically (judgement rule + any mechanical checks a project can configure), interview the user before writing it; no app-specific content.",
+      "id": "Q160",
+      "reason": "no invariant session was bound 10 minutes after the window appeared",
+      "ref": "plugin-modularity-default-rule",
+      "state": "failed"
     },
     {
       "added_by": "user",
@@ -107,64 +231,56 @@
     {
       "added_by": "user",
       "brief": "Move the oracle queue out of the tracked repo into invariant's store (user 2026-11-21: first 'keep the queue in invariant's store', then 'Move the queue out of the repo'), so main stays clean for the whole-suite sweep. records.queue already accepts repo or store (ADR-027 D10): set it to store, carry the existing entries over with their ids and states, and prove a queue write leaves main clean. Scoped tests only; do not push.",
-      "id": "Q127",
-      "mode": "propose",
+      "id": "Q149",
       "ref": "Move the oracle queue into invariant's store",
       "state": "queued"
     },
     {
       "added_by": "user",
       "brief": "Schedule invariant sweep run nightly with a LaunchAgent (user 2026-11-21: nightly LaunchAgent; sweep.fresh stays warn-only, ADR-010 ruling 10). Start only after the queue has moved into the store (the entry before this one), since the sweep certifies only a clean committed main. Run it outside working hours, report invariant sweep status afterwards, install only what the plan states; do not push.",
-      "id": "Q128",
-      "mode": "propose",
+      "id": "Q150",
       "ref": "Schedule the whole-suite sweep nightly with a LaunchAgent",
       "state": "queued"
     },
     {
       "added_by": "user",
       "brief": "Docs only, and only after the ADR-029 increment 5-7 revert (haiku-revert-adr-029-inc-5-7) has landed: make oracle-panel.rst and oracle.rst say built for exactly ADR-029 increments 1 to 4 and planned for 5 to 7 (user 2026-11-21: fix the stale planned wording now; the earlier claim that increments 3 to 6 are built no longer holds after the revert). Each rebuilt increment owns its own as-built wording. The strict docs build stays green; do not push.",
-      "id": "Q129",
-      "mode": "propose",
+      "id": "Q151",
       "ref": "Fix stale planned wording in oracle-panel.rst and oracle.rst",
       "state": "queued"
     },
     {
       "added_by": "user",
       "brief": "Fix BUG_142 (status reproduced; red test tests/test_bug_142_repro.py). User ruling 2026-11-21 on the handoff options: the store leg records started_at_sha, the store's commit when the session starts, and the session's changed set includes the store files changed since then (rejected: uncommitted only; record each write). feature-architect designs under that ruling and declares it; TDD, scoped tests only; the reviewer lands it; do not push.",
-      "id": "Q130",
-      "mode": "propose",
+      "id": "Q152",
       "ref": "BUG_142",
       "state": "queued"
     },
     {
       "added_by": "user",
       "brief": "Fix BUG_144. User ruling 2026-11-21: fail closed. Teardown refuses while an owed after-merge step cannot run because the session branch was deleted by hand (DEC_ADR_001_D25), replacing the fail-open case DEC_ADR_021_I2 declares. feature-architect amends DEC_ADR_021_I2; bug-reproducer proves the red first; then TDD with scoped tests only; the reviewer lands it; do not push.",
-      "id": "Q131",
-      "mode": "propose",
+      "id": "Q153",
       "ref": "BUG_144",
       "state": "queued"
     },
     {
       "added_by": "user",
       "brief": "Reproduce BUG_118 first with bug-reproducer on the user's layout (user 2026-11-21: conf.py at the repository root plus a pyproject.toml), expecting detect() to put sphinx first; check cause 2 (docs/conf.py) against ADR-020 D8. The fix needs a rule for when Sphinx content outranks a Python packaging file. The user has not ruled on it (handoff 2026-11-18 decision 4; the 2026-11-21 interview asked only for the layout), so interview the user before designing. Fix only if RED-CONFIRMED; scoped tests only; do not push.",
-      "id": "Q132",
-      "mode": "propose",
+      "id": "Q154",
       "ref": "BUG_118",
       "state": "queued"
     },
     {
       "added_by": "user",
       "brief": "Build ADR-017 increment 3 as written: D7 and D8, invariant configure with --questions, --answers, --set, --yes and --level on configure and init. User ruling 2026-11-21: build ADR-017 increments 3 and 4 rather than amend ADR-018. ADR-017's rulings decide the design; ask the user only what it leaves open. Scoped tests only; do not push.",
-      "id": "Q133",
-      "mode": "propose",
+      "id": "Q155",
       "ref": "ADR-017 increment 3",
       "state": "queued"
     },
     {
       "added_by": "user",
       "brief": "Build ADR-017 increment 4 as written, after increment 3 has landed: D3.3 and D11, the advanced step, the review of where each answer goes, the store step shared with docs, and questionnaire overrides at the levels, including the docs.format refusal (a level may not add a question over docs.format). D10's CI pre-fill only where ADR-015 increment 3 has landed. User ruling 2026-11-21: build, not amend ADR-018. Ask the user only what the ADR leaves open; scoped tests only; do not push.",
-      "id": "Q134",
-      "mode": "propose",
+      "id": "Q156",
       "ref": "ADR-017 increment 4",
       "state": "queued"
     },
@@ -173,8 +289,10 @@
       "brief": "Plan ADR-018 increment 8 (documentation repositories, D13; DEC_ADR_018_D13). The 2026-11-18 handoff owed the user four D13 questions and a choice of which documentation repositories to clone for the acceptance; the 2026-11-21 interview never asked them (user 2026-11-22: queue it, ask first). Interview the user in rounds before designing; BUG_118's fix is built alongside. Write the plan, no build; do not push.",
       "id": "Q135",
       "mode": "propose",
+      "reason": "the session was abandoned",
       "ref": "ADR-018 increment 8",
-      "state": "queued"
+      "session": "5f3a90f9",
+      "state": "failed"
     },
     {
       "added_by": "oracle",
@@ -283,6 +401,12 @@
       "added_by": "user",
       "id": "Q124",
       "ref": "IDEA_012",
+      "state": "queued"
+    },
+    {
+      "added_by": "backlog",
+      "id": "Q161",
+      "ref": "IDEA_066",
       "state": "queued"
     },
     {
@@ -473,6 +597,12 @@
     },
     {
       "added_by": "backlog",
+      "id": "Q162",
+      "ref": "BUG_160",
+      "state": "queued"
+    },
+    {
+      "added_by": "backlog",
       "id": "Q49",
       "ref": "BUG_018",
       "state": "queued"
@@ -619,6 +749,12 @@
       "added_by": "backlog",
       "id": "Q113",
       "ref": "BUG_156",
+      "state": "queued"
+    },
+    {
+      "added_by": "backlog",
+      "id": "Q170",
+      "ref": "BUG_163",
       "state": "queued"
     },
     {
@@ -782,9 +918,15 @@
     {
       "added_by": "user",
       "brief": "Haiku cleanup (user ruling 2026-11-21): with the user, re-read the auto-memory notes Haiku wrote in this project on 2026-11-21 (one-claude-session-per-task-unbreakable, continuous-next-sessions-until-paused, phone-install-and-testflight-on-merge, pipeline-health-check-runs-in-parallel, history-fallback-squash-to-one-commit, no-dang-content-in-invariant-repo, start-the-next-session-yourself); show each before changing.",
-      "id": "Q123",
-      "mode": "propose",
+      "id": "Q157",
       "ref": "haiku-cleanup-memory",
+      "state": "queued"
+    },
+    {
+      "added_by": "user",
+      "brief": "Fix BUG_162 (status reproduced; red test tests/test_bug_162_repro.py, strict xfail): abandoning a registered, work-free chained session counts as a failure, queues a triage and a retry and spends the one retry; there is no yield path; secondary: the triage brief bakes in the retry id and a re-added retry loses retry_of. ADR-027 D15 and ruling 9 say an abandon is a failure, so feature-architect first amends ADR-027 (interview the user on what ADR-027 leaves open), then TDD. First run invariant session start, session isolate --execute and session plan add from the main checkout. Scoped tests only (DEC_ADR_010_D10), env -u INVARIANT_HANDOFF UV_PYTHON=/usr/local/bin/python3.14 PYTHONPATH=src. compliance-reviewer commits via a message file and git commit -F and lands with invariant session merge --id X && invariant session teardown --id X. Never edit docs/guidelines/ruleset.yaml; do not push. Stop if the session or an audit shows a Haiku model. When landed, queue no successor and end.",
+      "id": "Q163",
+      "ref": "BUG_162",
       "state": "queued"
     }
   ],
@@ -812,7 +954,6 @@
     "BUG_108",
     "BUG_113",
     "BUG_114",
-    "BUG_115",
     "BUG_116",
     "BUG_117",
     "BUG_118",
@@ -840,6 +981,8 @@
     "BUG_153",
     "BUG_154",
     "BUG_156",
+    "BUG_160",
+    "BUG_163",
     "IDEA_002",
     "IDEA_007",
     "IDEA_010",
@@ -874,8 +1017,9 @@
     "IDEA_056",
     "IDEA_058",
     "IDEA_059",
-    "IDEA_061"
+    "IDEA_061",
+    "IDEA_066"
   ],
-  "next": 147,
+  "next": 180,
   "version": 1
 }

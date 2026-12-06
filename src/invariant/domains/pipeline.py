@@ -40,8 +40,8 @@ from ..core.errors import (
 from ..core.fsm import Machine
 from ..core.machines import (
     ABANDON_ROLE,
-    DESIGN_ROLE,
     LANDING_ROLE,
+    begins_build,
     load_pipeline_machine,
 )
 from ..core.manifest import Level
@@ -952,7 +952,7 @@ class PipelineDomain:
             # Read from the tree outside the lock, as a gate is (ADR-032 D6).
             snapshot = (
                 design_snapshot(self._rule_context(seen, session, cwd))
-                if _leaves_design(machine, seen.state, target)
+                if begins_build(machine, seen.history, seen.state, target)
                 else None
             )
 
@@ -1790,17 +1790,6 @@ def _evidence_field(pipeline: Pipeline, key: str, shape: type) -> Any:
     if not isinstance(value, shape):
         value = pipeline.evidence[key] = shape()
     return value
-
-
-def _leaves_design(machine: Machine, source: str, target: str) -> bool:
-    """Whether the edge leaves a design state for a build: from a state with
-    the ``design`` role into one with neither it nor the ``abandon`` role, so
-    the build begins on it (ADR-032 D6)."""
-    if source not in machine.states or target not in machine.states:
-        return False
-    if DESIGN_ROLE not in machine.state(source).roles:
-        return False
-    return not {DESIGN_ROLE, ABANDON_ROLE} & set(machine.state(target).roles)
 
 
 def design_snapshot_taken(pipeline: Pipeline) -> dict | None:

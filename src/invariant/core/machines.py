@@ -17,7 +17,9 @@ seen, which is why the injection is by state role rather than by state name.
 
 from __future__ import annotations
 
+from collections.abc import Iterable, Mapping
 from pathlib import Path
+from typing import Any
 
 from . import steps as steps_reader
 from .errors import ManifestError
@@ -34,14 +36,56 @@ MACHINE_DIR = Path(__file__).resolve().parent.parent / "data" / "machines"
 ABANDON_ROLE = "abandon"
 
 #: The role of the state a pipeline DESIGNS in: the one the docs-first read
-#: gate leaves, and the one whose exit into a build state records the design
-#: snapshot ``docs.ahead_of_code`` judges (ADR-032 increment 3).
+#: gate leaves (ADR-032 increment 3).
 DESIGN_ROLE = "design"
+
+#: The role of a state a pipeline's BUILD runs in. The first edge into one is
+#: where the build begins, and records the design snapshot
+#: ``docs.ahead_of_code`` judges (ADR-032 D6, :need:`DEC_ADR_032_B169`). A
+#: lane names it where its design and its build are more than one edge apart:
+#: bugfix designs into ``reproducing`` and builds in ``fixing``.
+BUILD_ROLE = "build"
 
 #: The role of the state a pipeline LANDS in: the role the landing gates are
 #: injected by, and the one whose entry records the landing's guidelines
 #: decisions in pipeline evidence (ADR-012 DN-7, A4.6).
 LANDING_ROLE = "landing"
+
+def build_states(machine: Machine) -> frozenset[str]:
+    """The states ``machine``'s build runs in: those with the ``build`` role,
+    or, in a machine naming none, every state with neither the ``design``
+    nor the ``abandon`` role (the reading before :need:`DEC_ADR_032_B169`)."""
+    named = machine.states_with_role(BUILD_ROLE)
+    if named:
+        return frozenset(named)
+    return frozenset(
+        state_id
+        for state_id, state in machine.states.items()
+        if not {DESIGN_ROLE, ABANDON_ROLE} & set(state.roles)
+    )
+
+
+def begins_build(
+    machine: Machine, history: Iterable[Any], source: str, target: str
+) -> bool:
+    """Whether ``source -> target`` is the edge the pipeline's build begins
+    on: into a build state from one that is not, with no earlier ``history``
+    row having entered a build state. The build begins once, so a retreat
+    back into it is not this edge (:need:`DEC_ADR_032_B169`)."""
+    if source not in machine.states or target not in machine.states:
+        return False
+    build = build_states(machine)
+    if target not in build or source in build:
+        return False
+    return not entered_build(build, history)
+
+
+def entered_build(build: frozenset[str], history: Iterable[Any]) -> bool:
+    """Whether a ``history`` row entered one of the ``build`` states."""
+    return any(
+        isinstance(row, Mapping) and str(row.get("to") or "") in build for row in history
+    )
+
 
 #: Attached to every pipeline machine. Keyed by state role.
 #:
@@ -177,6 +221,9 @@ FRESHNESS_GATE = "sweep.fresh"
 #: standings at blocker, blocking in ``standard``) and
 #: ``guidelines.user_rules_ruled`` (an ``owner: user`` rule changed against
 #: the base branch's copy carries a new ruling, blocking everywhere).
+#: ADR-033 increment 4 adds ``plugins.removal_proven`` (the removal runs the
+#: change owes, blocking in ``standard``), N/A where the ruleset's plugins map
+#: names no plug-in.
 #: A running pipeline that pinned a ruleset at ``start`` keeps them whatever
 #: the manifest says later (``guidelines=True``).
 GUIDELINES_GATES: dict[str, dict[str, list[str]]] = {
@@ -188,6 +235,7 @@ GUIDELINES_GATES: dict[str, dict[str, list[str]]] = {
             "guidelines.verdicts_complete",
             "guidelines.blocking_verdicts",
             "guidelines.user_rules_ruled",
+            "plugins.removal_proven",
         ]
     },
 }

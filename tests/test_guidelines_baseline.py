@@ -209,8 +209,10 @@ class TestTheRulesAnEntryNames:
     def ruleset(self):
         return guidelines.parse(RULESET, registered=REGISTERED)
 
-    def test_only_pattern_and_boundary_are_baselined(self):
-        assert BASELINE_KINDS == ("pattern", "boundary")
+    def test_pattern_boundary_and_the_tree_kinds_are_baselined(self):
+        # ADR-033 increment 3 adds exists and listed (DEC_ADR_033_I3), and
+        # increment 4 the derived-only declared (DEC_ADR_033_I4).
+        assert BASELINE_KINDS == ("pattern", "boundary", "exists", "listed", "declared")
 
     def test_pattern_and_boundary_rules_are_accepted(self):
         entries = parse_baseline(

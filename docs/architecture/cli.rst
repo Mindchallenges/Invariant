@@ -622,7 +622,8 @@ Setup
        Built (ADR-032 D8, increment 2). The `guidelines defaults` row, shown
        only when the configured ruleset holds a copied default (one with an
        origin) and the shipped default set's origin.version is newer than the
-       newest origin.version there, warns "N default
+       newest origin.version there (the layer and plugins blocks' origins
+       included), warns "N default
        rule(s) updatable", naming each and `invariant guidelines adopt
        --update <id>`. It never fails.
 
@@ -2381,8 +2382,29 @@ Session
        Abandon sessions whose worktree AND branch are both gone. A missing
        worktree alone is not enough: its branch may still hold unmerged commits.
 
-   invariant session teardown [--keep-worktree] [--keep-branch] [--force]
+   invariant session teardown [--keep-worktree] [--keep-branch] [--force] [--keep-open]
        Remove the worktree, delete the branch, deregister.
+
+       Built (ADR-031 increment 1, D2 to D5, DEC_ADR_031_I1): a final
+       landing, the teardown of a session with no deliverable open, writes
+       the landing record in the save that moves it to `torn_down`
+       (state_model.md, the record's `landing`), and decides whether the
+       window that ran it ends itself: `--keep-open` records `kept_open`;
+       `oracle.chain.end_window: off` records `off`; under `chained` (the
+       default) a session that is not its project's current chained start
+       in the oracle's ledger records `not_chained`; a host kind with no
+       closer, a session with no bound host, or a host the closer will not
+       end (Claude Code: `CLAUDE_PID` unset, not `claude`, or another host
+       session's window) records `no_closer`; otherwise `scheduled`, and
+       the detached landing closer is started (`python -m
+       invariant.cli.host_close landing ...`). One line says which: "this
+       window ends itself once the landing's own work is over (within N
+       min); a prompt typed in it keeps it", or "this window stays open:
+       <why>". A closer that cannot be started records the outcome
+       `failed`. A teardown with a deliverable open writes no record and
+       ends nothing. The closer is the seam `_landing_closer`; its one
+       effect goes through `_handoff_closer`, which the suite replaces.
+       --json carries the record as the session document's `landing`.
 
        REFUSED when the session's host binding is still live AND this command is
        running inside the worktree it would remove. Removing an occupied worktree
@@ -2893,6 +2915,21 @@ person runs it; the engine judges the evidence it leaves, not what started it.
        the state root refuses a
        second concurrent sweep (exit 3).
 
+       Where the guidelines ruleset's plugins map names a plug-in, the
+       removal matrix runs after the suite (ADR-033 D16, D19,
+       DEC_ADR_033_I4): every plug-in's absent and locked (locked skipped
+       for an essential one), empty, every declared build profile and the
+       implied all and none, each alone through commands.test_one with the
+       removal selector filled, as `pipeline test --selector` spawns it. The
+       record's removal field holds each run's key, mode, plug-in, profile,
+       filled selector and outcome (pass, fail, or unfilled where no
+       selector names it); a red run files removal:<key> like a red test,
+       unless the last sweep recorded no matrix, when it is reported only
+       ("red, no previous matrix"). One line counts the matrix's runs, passed,
+       red and unfilled. A ruleset that does not load, a paused block or a
+       commands.test_one that cannot be formed leaves removal null with a
+       note.
+
        --dry-run runs and diffs, and writes no record, files nothing and
        commits nothing; it says what it would file.
 
@@ -2917,8 +2954,10 @@ the last sweep's age (``core.rules.sweep_cadence_summary``), informational and
 never failing. It reads committed records on the session's base branch, or on
 the checked-out branch with no session, so a worktree cut before the latest
 sweep still sees it. It warns on no sweep, an unreadable branch, an unreadable
-date, or an age past ``cadence_days + grace_days``, and the manifest refuses it
-at ``block`` or ``ask``.
+date, or an age past ``cadence_days + grace_days``, and, where the plugins map
+names a plug-in and a removal selector is set, on a last sweep that recorded
+no removal matrix (DEC_ADR_033_I4); the manifest refuses it at ``block`` or
+``ask``.
 
 Guidelines
 ----------
@@ -3257,6 +3296,15 @@ else; a verdict writes only the pipeline's evidence, under the state root;
        with the shipped one; any other is refused. The layer map is listed
        and never replaced: it holds the project's paths.
 
+       ADR-033 increment 1 (DEC_ADR_033_I1): the default set is version 3
+       and carries the plugins block, empty, and the judgement rule
+       plugins.features-are-plugins. adopt adds the block (before rules,
+       after the layer block) and the rule where absent, raising the
+       version to 3, and never rewrites a present block; the plan says "the
+       plugins block added" and that its map names no plug-in yet. The
+       block is listed as `plugins` (current while untouched, diverged once
+       filled) and never replaced. --json's added carries plugins.
+
        A run that would add and update nothing writes nothing and says
        "nothing to adopt", exit 0. Otherwise it prints the plan and asks
        "Adopt the defaults? [y/N]" at a terminal; with no terminal, or under
@@ -3529,6 +3577,21 @@ Rules and gates
        path exception is (DN-3), so a rule only excepted files meet is not
        owed. Block in standard and strict, warn in loose. N/A with no ruleset
        or no running pipeline.
+
+         invariant check plugins.removal_proven [--json]
+
+       Built (ADR-033 D3, D16, increment 4, DEC_ADR_033_I4). The removal runs
+       the change owes: for each plug-in whose paths it touches and each
+       transitive dependant, absent and locked (an essential plug-in owes no
+       locked); empty when it touches host source, the SDK surface or the
+       composition root; each build profile it adds or edits, mode profile.
+       Each is answered by the latest recorded run of its filled selector
+       over the final tree, as a fitness test is: a red run fails, naming
+       it; none fails with `invariant pipeline test --selector <filled>`. A
+       run no selector fills is named in the detail and left to
+       plugins.<id>.removal-test. Block in standard and strict, warn in
+       loose. N/A with no ruleset, no plugins map naming a plug-in, or the
+       block at severity off; a ruleset that does not load fails it.
 
          invariant check guidelines.user_rules_ruled [--json]
 
@@ -3919,6 +3982,15 @@ they run from any directory.
        against chain.weekly_usage_max and whether it holds the chain; JSON
        adds "usage": {"weekly", "five_hour", "read_at", "weekly_usage_max",
        "hold", "greenlight"} and "weekly_usage_max".
+       Built (ADR-031 increment 1, D12, DEC_ADR_031_I1): each project's
+       line says "N started today (M chained)" before its daily cap. N is
+       the project's session records created on the machine's local day,
+       torn-down and abandoned ones included, read through an inert store
+       from its state root (a record written before `created` existed is
+       not counted, and a root whose configuration does not load reads
+       "?"); M is the ledger's starts that day, the number the daily cap
+       still counts alone. JSON adds "sessions_today" (null for that root)
+       and "chained_today" to each project; "started_today" stays.
 
    invariant oracle chain greenlight [--json]
        Built (ADR-027 increment 2b, ruling 10, D25). Lets the chain go ahead

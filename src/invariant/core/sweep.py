@@ -10,13 +10,15 @@ and committing anything is ``domains/sweep``'s.
 A finding is named by one KEY, and the key is what deduplicates it across
 sweeps and machines: ``test:<id>`` a test red again when run alone,
 ``flaky:<id>`` one green alone, ``floor:<path>`` a held file under the floor,
-and ``suite:red`` a red run whose failing tests cannot be named.
+``suite:red`` a red run whose failing tests cannot be named, and
+``removal:<run key>`` a red run of the plugins map's removal matrix (ADR-033
+D16, DEC_ADR_033_I4).
 """
 
 from __future__ import annotations
 
 import json
-from collections.abc import Mapping, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from dataclasses import asdict, dataclass, field, fields
 from datetime import date, datetime, timezone
 from pathlib import Path
@@ -53,6 +55,25 @@ def flaky_key(test_id: str) -> str:
 
 def floor_key(path: str) -> str:
     return f"floor:{path}"
+
+
+#: A removal run's outcomes in a record (DEC_ADR_033_I4): green, red (or one
+#: that executed nothing), and one no selector names, never run.
+REMOVAL_OUTCOMES = ("pass", "fail", "unfilled")
+
+
+def removal_key(run_key: str) -> str:
+    """The finding key of a red removal run: ``removal:<run key>``."""
+    return f"removal:{run_key}"
+
+
+def removal_reds(entries: Sequence[Mapping[str, Any]] | None) -> set[str]:
+    """The finding keys of a recorded matrix's red runs; none for no matrix."""
+    return {
+        removal_key(str(entry.get("key")))
+        for entry in entries or ()
+        if isinstance(entry, Mapping) and entry.get("outcome") == "fail"
+    }
 
 
 def test_id_of(key: str) -> str | None:
@@ -172,6 +193,10 @@ class SweepRecord:
     still_broken: list[dict] = field(default_factory=list)
     recovered: list[str] = field(default_factory=list)
     version: int = RECORD_VERSION
+    #: The removal matrix (DEC_ADR_033_I4): one ``{key, mode, plugin, profile,
+    #: selector, outcome}`` per run, ``None`` where it was not run. Additive:
+    #: a record written before it has none and still reads at version 1.
+    removal: list[dict] | None = None
 
     @property
     def name(self) -> str:
@@ -194,7 +219,7 @@ class SweepRecord:
             raise SweepRecordError("a sweep record is a JSON object")
         if raw.get("version") != RECORD_VERSION:
             raise SweepRecordError(f"unsupported sweep record version {raw.get('version')!r}")
-        missing = [f.name for f in fields(cls) if f.name not in raw]
+        missing = [f.name for f in fields(cls) if f.name not in raw and f.name not in _ADDED]
         if missing:
             raise SweepRecordError(f"missing field(s): {', '.join(missing)}")
         checks = (
@@ -212,22 +237,40 @@ class SweepRecord:
             ("recovered", _strings),
             ("filed", lambda v: isinstance(v, list)),
             ("still_broken", lambda v: isinstance(v, list)),
+            ("removal", _matrix),
         )
         for name, ok in checks:
-            if not ok(raw[name]):
-                raise SweepRecordError(f"field {name!r} has the wrong shape: {raw[name]!r}")
+            if not ok(raw.get(name)):
+                raise SweepRecordError(f"field {name!r} has the wrong shape: {raw.get(name)!r}")
         try:
             files = {str(k): float(v) for k, v in raw["files"].items()}
             floor = float(raw["floor"])
         except (TypeError, ValueError) as exc:
             raise SweepRecordError(f"a figure is not a number: {exc}") from None
-        values = {f.name: raw[f.name] for f in fields(cls)}
+        values = {f.name: raw.get(f.name) for f in fields(cls)}
         values.update(files=files, floor=floor)
         return cls(**values)
 
 
 def _strings(value: Any) -> bool:
     return isinstance(value, list) and all(isinstance(v, str) for v in value)
+
+
+#: Fields a record may lack, read as their default: added after version 1
+#: shipped, without a version bump, since an older reader ignores them.
+_ADDED = frozenset({"removal"})
+
+
+def _matrix(value: Any) -> bool:
+    """``removal`` is ``None`` or a list of entries, each with a string key and
+    one of the outcomes."""
+    if value is None:
+        return True
+    return isinstance(value, list) and all(
+        isinstance(entry, Mapping) and isinstance(entry.get("key"), str)
+        and entry.get("outcome") in REMOVAL_OUTCOMES
+        for entry in value
+    )
 
 
 def read_records(
@@ -361,6 +404,7 @@ def diff(
     failing: Sequence[str] | None,
     below_now: Mapping[str, float],
     below_before: Mapping[str, float] | None,
+    removal_reds: Collection[str] = (),
 ) -> Diff:
     """Classify this sweep's findings against ``previous``.
 
@@ -369,16 +413,21 @@ def diff(
     so a change of policy between sweeps cannot read as a drop. A floor drop is
     a file below now that was not below, or did not exist, last time (D4 step
     5). ``below_before`` is ``None`` when the last sweep measured no coverage.
+    ``removal_reds`` are this sweep's red removal runs (``removal:<key>``,
+    DEC_ADR_033_I4); against a last sweep that recorded no matrix they are
+    reported and never new, as floor keys are against one with no coverage.
     """
-    reds = red_keys(passed, failing)
+    reds = red_keys(passed, failing) | set(removal_reds)
     current = reds | _floor_keys(below_now)
     if previous is None:
         return Diff(True, sorted(current), [], [], [], [], {})
 
-    before = _recorded_reds(previous) | _floor_keys(below_before)
+    before = _recorded_reds(previous) | _matrix_reds(previous.removal) | _floor_keys(below_before)
     unbaselined: set[str] = set()
     if below_before is None:
         unbaselined = _floor_keys(below_now)
+    if previous.removal is None:
+        unbaselined |= set(removal_reds)
     comparable = current - unbaselined
     new = comparable - before
     drops = {p: below_now[p] for p in below_now if floor_key(p) in new}
@@ -391,6 +440,10 @@ def diff(
         unbaselined=sorted(unbaselined),
         floor_drops=drops,
     )
+
+
+#: :func:`removal_reds` under a name :func:`diff`'s parameter does not shadow.
+_matrix_reds = removal_reds
 
 
 def needs_reruns(found: Diff) -> bool:

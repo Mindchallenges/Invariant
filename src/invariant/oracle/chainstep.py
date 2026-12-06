@@ -61,6 +61,17 @@ answer, or when it cannot be asked, one notice offers Close and Leave open
 the teardown is the user's: never asked, never closed, one notice. Every
 ask, answer, notice and close is on the record, and an ended one is kept in
 ``landings``.
+
+**ADR-031 increment 2.** The tick that marks a start done reads the session's
+final landing record (:func:`chain.session_landing`) onto ``landed.exit``. An
+exit the teardown scheduled is followed as ``ending``: nothing is asked or
+typed, and the window gone after the closer's ``ended`` outcome ends the
+landing ``ended_itself`` at once (D6). ``ongoing`` holds the project until the
+window's turn is idle (D8). The user's window, work that finished and a window
+left open move to the ledger's ``kept`` and hold nothing: one at a time passes
+over the hosts ``kept`` names (D7). Every other landing, and one still
+``ending`` ``wait`` + :data:`ENDING_GRACE_SECONDS` after it landed, takes
+ruling 21's ask as the fallback (D9).
 """
 
 from __future__ import annotations
@@ -137,6 +148,22 @@ CLOSING = "closing"
 NOTIFIED = "notified"
 LEFT_OPEN = "left_open"
 USERS = "users"
+#: ADR-031 D6, D8: an exit the teardown scheduled, no outcome acted on yet;
+#: and other work still running in the landed window.
+ENDING = "ending"
+ONGOING = "ongoing"
+#: The landing record's exit that ends a window, and the closer's outcomes
+#: the step acts on (ADR-031 D2, D5).
+EXIT_SCHEDULED = "scheduled"
+LANDING_ENDED = "ended"
+LANDING_USERS = "users"
+LANDING_ONGOING = "ongoing"
+LANDING_FALLBACK = ("unread", "failed")
+#: An ``ending`` window with no end this long past its landing's ``wait`` is
+#: the fallback: the closer died, or the Mac slept (ADR-031 D6).
+ENDING_GRACE_SECONDS = 120
+#: The keys of the landing record the step keeps on ``landed.exit``.
+_EXIT_KEYS = ("exit", "wait", "at", "prompts", "outcome", "outcome_at")
 #: Why the notice was sent.
 NO_ANSWER = "no_answer"
 NOT_YET = "not_yet"
@@ -150,6 +177,7 @@ LEAVE_OPEN = "leave-open"
 OUT_CLOSED = "closed"
 OUT_CLOSED_BY_USER = "closed_by_user"
 OUT_GONE = "gone"
+OUT_ENDED_ITSELF = "ended_itself"
 
 #: The short reasons a failed entry carries. They are written in a committed
 #: record, so they never quote a path or a launcher's message: the detail is
@@ -299,7 +327,15 @@ def _project(ledger: dict[str, Any], key: str) -> dict[str, Any]:
         state["landed"] = None
     if not isinstance(state.get("landings"), list):
         state["landings"] = []
+    if not isinstance(state.get("kept"), list):
+        state["kept"] = []
     return state
+
+
+def kept_hosts(state: dict[str, Any]) -> list[str]:
+    """The host session ids of the windows a project's ledger keeps (ADR-031 D7)."""
+    return [k["host"] for k in state.get("kept") or []
+            if isinstance(k, dict) and isinstance(k.get("host"), str) and k["host"]]
 
 
 def _release(state: dict[str, Any], current: dict[str, Any]) -> None:
@@ -320,6 +356,27 @@ def _end_landed(state: dict[str, Any], landed: dict[str, Any], outcome: str, now
         state["landed"] = None
     if release:
         _release(state, landed)
+
+
+def _keep(state: dict[str, Any], landed: dict[str, Any], why: str, now: float) -> None:
+    """A landed window the user keeps: listed in ``kept``, its landing ended ``why``.
+
+    It holds nothing from now on (ADR-031 D7): one at a time passes over its
+    host, and no cap counts it.
+    """
+    state["kept"].append({
+        "session": landed.get("session"), "host": landed.get("host"),
+        "name": landed.get("name"), "pid": landed.get("pid"), "since": _iso(now),
+        "why": why, "gone_since_epoch": None,
+    })
+    _end_landed(state, landed, why, now)
+
+
+def _exit_of(record: Any) -> dict[str, Any] | None:
+    """The part of a session's landing record ``landed.exit`` keeps, or ``None``."""
+    if not isinstance(record, dict) or not record.get("exit"):
+        return None
+    return {name: record.get(name) for name in _EXIT_KEYS}
 
 
 def _typed(landed: dict[str, Any]) -> int:
@@ -464,6 +521,7 @@ def status(home: Path, now: float) -> dict[str, Any]:
             "started_today": _started_today(state, now),
             "starts": state["starts"][-5:],
             "landed": state["landed"],
+            "kept": state["kept"],
         }
     return {"projects": projects, "machine_live": _machine_live(ledger),
             "notices_owed": len(ledger["notices"]), "usage": _usage_state(ledger)}
@@ -490,14 +548,15 @@ def limits(home: Path, key: str, now: float, reading: PlanUsage | None = None,
     An unreadable ledger reads as a pause, as the step treats it. ``usage``
     is the weekly-usage hold's reason for ``reading`` against ``cap`` and the
     ledger's greenlight (``None`` without a ``cap``); ``released`` the
-    sessions the chain has finished with (ruling 13).
+    sessions the chain has finished with (ruling 13); ``kept`` the hosts of
+    the windows the user keeps, which one at a time passes over (ADR-031 D7).
     """
     try:
         ledger = _read(HomeStore(home))
     except LedgerError as exc:
         return {"paused": f"the chain ledger cannot be read: {exc}", "resumed": None,
                 "started_today": 0, "machine_live": 0, "current": None, "usage": None,
-                "released": []}
+                "released": [], "kept": []}
     state = _project(ledger, key)
     paused = state["paused"]
     held = hold(reading, now, cap, greenlit(ledger)) if cap is not None else None
@@ -509,6 +568,7 @@ def limits(home: Path, key: str, now: float, reading: PlanUsage | None = None,
         "current": state["current"],
         "usage": held.reason if held else None,
         "released": list(state["released"]),
+        "kept": kept_hosts(state),
     }
 
 
@@ -600,6 +660,8 @@ class ChainStep:
     outcome: Callable[[str, str, int | None], str] = chain.reproduce_outcome
     #: When a landed session was torn down (ruling 21).
     landed_at: Callable[[str, str], float | None] = chain.session_landed
+    #: A landed session's final landing record (ADR-031 D6).
+    landing: Callable[[str, str], dict | None] = chain.session_landing
     #: The half second the typist's lock is kept after a nudge (ADR-029 D6).
     pause: Callable[[float], None] = time.sleep
 
@@ -695,6 +757,7 @@ class ChainStep:
             self._follow(project, ledger, state, now, actions, nudges)
         if state["landed"]:
             self._landed(project, ledger, state, now, actions)
+        self._kept(project, state, now)
         if self._report_pause(project, ledger, state, now, actions):
             return
         if state["paused"] or state["current"]:
@@ -702,7 +765,7 @@ class ChainStep:
         if any(r.get("kind") == ROW_SESSION and r.get("session_id") not in state["released"]
                for r in project.get("rows") or []):
             return
-        if open_windows(project):
+        if open_windows(project, kept_hosts(state)):
             return
         self._mirror(name, key, state, now, actions)
         try:
@@ -935,7 +998,7 @@ class ChainStep:
                 return
             hosts = self._hosts_of(rows, current)
             gone = bool(hosts) and all(h.get("alive") is False for h in hosts)
-        if gone and not open_windows(project):
+        if gone and not open_windows(project, kept_hosts(state)):
             since = current.get("gone_since_epoch")
             if not isinstance(since, (int, float)):
                 current["gone_since_epoch"] = now
@@ -1175,12 +1238,18 @@ class ChainStep:
             except (InvariantError, OSError, ValueError) as exc:
                 self.log(f"oracle watch: the chain cannot read when "
                          f"{current.get('session')} landed: {exc}")
+        exit_ = _exit_of(self._read_landing(root, current.get("session")))
+        at = (exit_ or {}).get("at")
+        if isinstance(at, (int, float)) and not isinstance(at, bool) and at:
+            ended = at
         landed_epoch = float(ended) if isinstance(ended, (int, float)) else now
+        scheduled = exit_ is not None and exit_.get("exit") == EXIT_SCHEDULED
         return {
             "id": current.get("id"), "entry": current.get("entry"), "ref": current.get("ref"),
             "session": current.get("session"), "name": current.get("name"),
             "pid": current.get("pid"), "landed_epoch": landed_epoch,
-            "landed": _iso(landed_epoch), "state": WATCHING, "host": None, "tty": None,
+            "landed": _iso(landed_epoch), "state": ENDING if scheduled else WATCHING,
+            "exit": exit_, "host": None, "tty": None,
             "baseline": None, "asks": [], "answers": [], "notice": None,
             "gone_since_epoch": None, "ask_at_epoch": None, "consented_epoch": None,
             "limits": {"ask_after": settings.close_ask_after * 60.0,
@@ -1203,35 +1272,48 @@ class ChainStep:
                     found = (host, row)
         return found
 
+    def _read_landing(self, root: str | None, session: str | None) -> dict | None:
+        """The session's landing record through the seam; a read that fails is none."""
+        if not root or not session:
+            return None
+        try:
+            record = self.landing(root, session)
+        except (InvariantError, OSError, ValueError) as exc:
+            self.log(f"oracle watch: the chain cannot read how {session} landed: {exc}")
+            return None
+        return record if isinstance(record, dict) else None
+
     def _landed(self, project, ledger, state, now: float, actions) -> None:
-        """Follow a landed window: ask it once quiet, act on its answer, or tell the user."""
-        name = (project.get("project") or {}).get("name") or "?"
-        key = (project.get("project") or {}).get("key")
+        """Follow a landed window: ending, ongoing, or ruling 21's ask as the fallback."""
+        entry = project.get("project") or {}
+        name, key = entry.get("name") or "?", entry.get("key")
         landed = state["landed"]
         what = f"{landed.get('entry')} {landed.get('ref')}"
         host, row = self._landed_window(project.get("rows") or [], landed)
+        phase = landed.get("state")
+        if phase == ENDING:
+            self._refresh_exit(entry.get("root") or self._roots.get(key), landed)
         if host is None or host.get("alive") is not True:
-            since = landed.get("gone_since_epoch")
-            if not isinstance(since, (int, float)):
-                landed["gone_since_epoch"] = now
-            elif now - since >= GONE_SECONDS:
-                _end_landed(state, landed, OUT_GONE, now)
-                actions.append(self._action(name, "window closed",
-                                            f"the window of {what} closed"))
+            self._landed_gone(name, ledger, state, landed, what, now, actions)
             return
         landed.update(gone_since_epoch=None, host=host.get("host_session_id"),
                       tty=host.get("tty"))
-        phase = landed.get("state")
         if phase in (USERS, LEFT_OPEN):
+            # left by an earlier build, where these states held the project
+            _keep(state, landed, phase, now)
+            actions.append(self._action(name, "kept", f"the window of {what} is kept "
+                                                      f"open; the chain goes on beside it"))
             return
         record = host.get("attention")
+        if phase == ENDING:
+            phase = self._ending(name, ledger, state, landed, row, record, what, now, actions)
+            if phase is None:
+                return
+        if phase == ONGOING:
+            self._ongoing(name, ledger, state, landed, row, record, what, now, actions)
+            return
         if self._users(landed, row, record):
-            landed["state"] = USERS
-            text = (f"{what} landed, and you typed in its window {landed.get('name')} since, "
-                    f"so the window is yours: it holds {name} until you close it, and the "
-                    f"oracle will not ask it or close it")
-            actions.append(self._action(name, "your window", text))
-            self._notice(ledger, name, "your window", text, sound=_SOUND)
+            self._yours(name, ledger, state, landed, what, now, actions)
             return
         if phase == NOTIFIED:
             return
@@ -1286,6 +1368,109 @@ class ChainStep:
             landed.update(state=CLOSING, closing_epoch=now)
             self._closes.append(_Close(key, name, dict(host), landed.get("id"), what))
             return
+
+    def _refresh_exit(self, root: str | None, landed: dict[str, Any]) -> None:
+        """Read an ``ending`` landing's record again until the closer's outcome is on it."""
+        exit_ = landed.get("exit")
+        if not isinstance(exit_, dict) or exit_.get("outcome") is not None:
+            return
+        fresh = _exit_of(self._read_landing(root, landed.get("session")))
+        if fresh is not None:
+            landed["exit"] = fresh
+
+    def _landed_gone(self, name, ledger, state, landed, what, now: float, actions) -> None:
+        """A landed window not seen alive: ended itself, or gone after ``GONE_SECONDS``."""
+        ending = landed.get("state") == ENDING
+        outcome = (landed.get("exit") or {}).get("outcome")
+        if ending and outcome == LANDING_ENDED:
+            self._ended_itself(name, ledger, state, landed, what, now, actions)
+            return
+        since = landed.get("gone_since_epoch")
+        if not isinstance(since, (int, float)):
+            landed["gone_since_epoch"] = now
+        elif now - since >= GONE_SECONDS:
+            if ending and outcome is None:
+                self._ended_itself(name, ledger, state, landed, what, now, actions)
+                return
+            _end_landed(state, landed, OUT_GONE, now)
+            actions.append(self._action(name, "window closed", f"the window of {what} closed"))
+
+    def _ended_itself(self, name, ledger, state, landed, what, now: float, actions) -> None:
+        _end_landed(state, landed, OUT_ENDED_ITSELF, now)
+        text = (f"{landed.get('name')}, the window of {what}, ended itself after its "
+                f"landing; the chain goes on")
+        actions.append(self._action(name, "ended itself", text))
+        self._notice(ledger, name, "ended itself", text, sound=None)
+
+    def _ending(self, name, ledger, state, landed, row, record, what, now: float,
+                actions) -> str | None:
+        """An exit scheduled, its window alive: what the closer's outcome says now.
+
+        The state to go on with this tick (``ongoing`` or ``watching``), or
+        ``None`` when the window was kept or still waits for its end.
+        """
+        exit_ = landed.get("exit") or {}
+        outcome = exit_.get("outcome")
+        if outcome == LANDING_USERS or self._users(landed, row, record):
+            self._yours(name, ledger, state, landed, what, now, actions)
+            return None
+        if outcome == LANDING_ONGOING:
+            landed["state"] = ONGOING
+            return ONGOING
+        if outcome in LANDING_FALLBACK:
+            landed["state"] = WATCHING
+            return WATCHING
+        wait = exit_.get("wait")
+        wait = float(wait) if isinstance(wait, (int, float)) else 0.0
+        if now >= float(landed.get("landed_epoch") or now) + wait + ENDING_GRACE_SECONDS:
+            landed["state"] = WATCHING
+            return WATCHING
+        return None
+
+    def _ongoing(self, name, ledger, state, landed, row, record, what, now: float,
+                 actions) -> None:
+        """Other work runs in the landed window: it holds until the turn is idle (D8)."""
+        if not isinstance(record, dict):
+            self._tell(name, ledger, landed, UNREAD, now, actions)
+            return
+        if row.get("turn_state") != TURN_IDLE:
+            return
+        _keep(state, landed, ONGOING, now)
+        text = (f"the work still running in {landed.get('name')}, the window of {what}, has "
+                f"finished; the window stays open, and the chain goes on beside it")
+        actions.append(self._action(name, "work finished", text))
+        self._notice(ledger, name, "work finished", text, sound=None)
+
+    def _yours(self, name, ledger, state, landed, what, now: float, actions) -> None:
+        """The user's window (D54, ruling 2): kept, never asked or closed, holding nothing."""
+        _keep(state, landed, USERS, now)
+        text = (f"{what} landed, and you typed in its window {landed.get('name')} since, so "
+                f"the window is yours: the oracle will not ask it or close it, and the chain "
+                f"goes on beside it")
+        actions.append(self._action(name, "your window", text))
+        self._notice(ledger, name, "your window", text, sound=_SOUND)
+
+    def _kept(self, project, state, now: float) -> None:
+        """Follow each kept window by name or pid; one not seen alive for 60 s leaves."""
+        rows = project.get("rows") or []
+        left = []
+        for kept in state["kept"]:
+            if not isinstance(kept, dict):
+                continue
+            host, _ = self._landed_window(rows, kept)
+            if host is not None and host.get("alive") is True:
+                kept["gone_since_epoch"] = None
+                if host.get("host_session_id"):
+                    kept["host"] = host["host_session_id"]
+                left.append(kept)
+                continue
+            since = kept.get("gone_since_epoch")
+            if not isinstance(since, (int, float)):
+                kept["gone_since_epoch"] = now
+            elif now - since >= GONE_SECONDS:
+                continue
+            left.append(kept)
+        state["kept"] = left
 
     @staticmethod
     def _users(landed, row, record) -> bool:
@@ -1379,8 +1564,8 @@ class ChainStep:
 
         ``close-window`` ends the window through the hands' closer
         (close-host's path, every fact checked again) and releases its
-        session; ``leave-open`` records that it stays: it holds the project
-        and is never asked again. ``host`` is the window as a fresh scan saw
+        session; ``leave-open`` keeps it: it moves to the ledger's ``kept``,
+        is never asked again and holds nothing (ADR-031 D9). ``host`` is the window as a fresh scan saw
         it, ``None`` when it is gone. Refused (exit 2) unless the landed
         window waits for the user, after its notice.
         """
@@ -1396,15 +1581,16 @@ class ChainStep:
         if action == LEAVE_OPEN:
             with self.store.lock(LEDGER_FILE):
                 ledger = _read(self.store)
-                mine = _project(ledger, key)["landed"]
+                state = _project(ledger, key)
+                mine = state["landed"]
                 if not mine or mine.get("id") != landed.get("id"):
                     raise _Busy(f"{name}'s landed window moved on; nothing was done")
-                mine.update(state=LEFT_OPEN,
-                            decided={"what": "leave_open", "by": "user", "at": _iso(now)})
+                mine["decided"] = {"what": "leave_open", "by": "user", "at": _iso(now)}
+                _keep(state, mine, LEFT_OPEN, now)
                 self.store.write(LEDGER_FILE, ledger)
             return [self._action(name, "left open",
-                                 f"the window of {what} is left open; it holds {name} until "
-                                 f"you close it, and is not asked again")]
+                                 f"the window of {what} is left open and is not asked again; "
+                                 f"the chain goes on beside it")]
         lines = (self.hands.close(host) if host and self.hands.close is not None
                  else ["its window had already closed"])
         with self.store.lock(LEDGER_FILE):

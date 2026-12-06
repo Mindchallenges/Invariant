@@ -126,6 +126,7 @@ expect:
       guidelines.verdicts_complete: block
       guidelines.blocking_verdicts: block
       guidelines.user_rules_ruled: pass
+      plugins.removal_proven: skip
   verdicts:
     fresh: {app.answer-is-stable: pass}
     edited: {app.answer-is-stable: stale}

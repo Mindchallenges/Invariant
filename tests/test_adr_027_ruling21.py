@@ -469,7 +469,9 @@ class TestTheUsersWindow:
         actions = step.step(_doc([_window(NOON + 6 * MIN, quiet=6 * MIN, prompts=5,
                                           prompted=LANDED + 10)]), NOON + 6 * MIN)
         assert [a["action"] for a in actions] == ["your window"]
-        assert _state(home)["landed"]["state"] == "users"
+        # ADR-031 D7, D9: the user's window moves to kept and holds nothing
+        state = _state(home)
+        assert state["landed"] is None and state["kept"][0]["why"] == "users"
         said = [n for n in notifier.sent if n.subtitle == "chain your window"]
         assert len(said) == 1 and "will not ask it or close it" in said[0].message
         later = NOON + 3 * 3600
@@ -687,8 +689,16 @@ class TestConsentRefusals:
     def test_the_users_window_is_refused(self, home):
         step, _ = _asked(home, Hands())
         step.step(_doc([_window(NOON + 8 * MIN, quiet=MIN, prompts=6)]), NOON + 8 * MIN)
-        with pytest.raises(InvariantError, match="yours|the user"):
+        # ADR-031 D7: the user's window left landed for kept; nothing asks any more
+        with pytest.raises(InvariantError, match="no landed window"):
             chainstep.consent(home, KEY, "demo", "close", None, None, NOON + 9 * MIN)
+
+    def test_a_users_window_an_earlier_build_left_is_refused(self, home):
+        landed = {"state": "users", "asks": [{"code": "typed"}], "entry": "Q1", "ref": "I"}
+        HomeStore(home).write(chainstep.LEDGER_FILE, {
+            "version": 1, "projects": {KEY: {"landed": landed}}, "notices": []})
+        with pytest.raises(InvariantError, match="the user's to close"):
+            chainstep.consent(home, KEY, "demo", "close", None, None, NOON)
 
     def test_a_second_consent_says_so(self, home):
         _asked(home, Hands())
@@ -707,13 +717,15 @@ class TestCloseAndLeaveOpen:
         step.step(_doc([_window(NOON + 17 * MIN, quiet=9 * MIN, prompts=5)]), NOON + 17 * MIN)
         return step
 
-    def test_leave_open_stops_the_asking_and_holds(self, home):
+    def test_leave_open_stops_the_asking_and_keeps_it(self, home):
         hands = Hands()
         step = self._notified(home, hands)
         actions = step.landed_action(KEY, "demo", "leave-open", None, NOON + 18 * MIN)
         assert [a["action"] for a in actions] == ["left open"]
-        landed = _state(home)["landed"]
-        assert landed["state"] == "left_open" and landed["decided"]["what"] == "leave_open"
+        # ADR-031 D9: Leave open moves the window to kept; it holds nothing
+        state = _state(home)
+        assert state["landed"] is None and state["kept"][0]["why"] == "left_open"
+        assert state["landings"][-1]["decided"]["what"] == "leave_open"
         step.step(_doc([_window(NOON + 99 * MIN, quiet=80 * MIN, prompts=5)]), NOON + 99 * MIN)
         assert hands.kinds().count("nudge") == 1 and "close" not in hands.kinds()
 

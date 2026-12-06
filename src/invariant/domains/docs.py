@@ -771,6 +771,15 @@ def default_source_globs(ecosystems: Sequence[str]) -> tuple[str, ...]:
     return tuple(dict.fromkeys(globs)) or ("**",)
 
 
+def default_test_globs(ecosystems: Sequence[str]) -> tuple[str, ...]:
+    """What the plugins block's kit ``tests`` part names (ADR-033 D6,
+    DEC_ADR_033_I1): each configured ecosystem's adapter's test globs, in
+    order and once each. Empty where none names any: ``**`` would call every
+    file a test."""
+    globs = [glob for ecosystem in ecosystems for glob in get_adapter(ecosystem).test_globs()]
+    return tuple(dict.fromkeys(globs))
+
+
 def default_catalogue() -> str:
     """The shipped pattern catalogue's text (ADR-032 D5), the one copy the
     starter and ``guidelines adopt`` copy beside a ruleset."""
@@ -779,8 +788,9 @@ def default_catalogue() -> str:
 
 def default_ruleset(manifest: Manifest, backlog: str) -> str:
     """The default set's text (ADR-032 D8): the shipped template filled with
-    the configured ecosystems' source globs and the backlog page's path, its
-    ``origin`` digests not yet stamped.
+    the configured ecosystems' source globs, their test globs (the plugins
+    block's kit, ADR-033 D6) and the backlog page's path, its ``origin``
+    digests not yet stamped.
 
     The one fill: the starter writes from it, and it is the text the
     defaults merge is handed (``domains/guidelines``' ``merge_defaults``,
@@ -789,8 +799,10 @@ def default_ruleset(manifest: Manifest, backlog: str) -> str:
     sources = "\n".join(
         f"      - {json.dumps(glob)}" for glob in default_source_globs(manifest.ecosystems)
     )
+    tests = json.dumps(list(default_test_globs(manifest.ecosystems)))
     return _template(
-        "../guidelines/ruleset.yaml", {"items": f"      - {backlog}", "sources": sources}
+        "../guidelines/ruleset.yaml",
+        {"items": f"      - {backlog}", "sources": sources, "tests": tests},
     )
 
 

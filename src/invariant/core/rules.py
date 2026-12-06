@@ -47,6 +47,8 @@ from .errors import InvariantError, ManifestError, StateError
 from .items import backend_for
 from .machines import (
     DESIGN_ROLE,
+    build_states,
+    entered_build,
     load_item_machine,
     load_pipeline_machine,
     load_session_machine,
@@ -2427,7 +2429,8 @@ def _docs_updated_in_store(ctx: RuleContext, docs_root: Path) -> Verdict:
 # -- docs ahead of the code (ADR-032 D6, increment 3) ---------------------------
 
 #: The pipeline evidence key the design snapshots are kept under: one entry
-#: per advance out of a design state, appended by ``domains/pipeline``.
+#: for the advance the build began on (``core/machines.begins_build``),
+#: appended by ``domains/pipeline``.
 DESIGN_SNAPSHOTS = "design_snapshots"
 
 #: How many paths a notice or a verdict names before it counts the rest.
@@ -2544,9 +2547,9 @@ def design_snapshot(ctx: RuleContext) -> dict[str, Any]:
     """The design documents differing from the merge base, and whether any
     structural source does (ADR-032 D6, :need:`DEC_ADR_032_I3`).
 
-    What ``domains/pipeline`` records when a pipeline leaves a design state,
-    and what ``docs.ahead_of_code`` reads live on an edge that leaves design
-    straight into review. Read from the tree, so every host gets the same
+    What ``domains/pipeline`` records on the edge a pipeline's build begins
+    on, and what ``docs.ahead_of_code`` reads live while the build has not
+    begun (:need:`DEC_ADR_032_B169`). Read from the tree, so every host gets the same
     answer. ``docs`` holds ``{path, digest}`` for each design document;
     ``answerable`` false names its ``problem`` and holds no documents.
     """
@@ -2569,7 +2572,7 @@ def design_snapshot(ctx: RuleContext) -> dict[str, Any]:
 
 
 def design_snapshot_notice(snapshot: Mapping[str, Any]) -> list[str]:
-    """The lines the advance out of design prints for the snapshot it took."""
+    """The lines the advance that begins the build prints for the snapshot it took."""
     if not snapshot.get("answerable"):
         return [
             f"design snapshot  could not be read: {snapshot.get('problem')}",
@@ -2590,13 +2593,14 @@ def design_snapshot_notice(snapshot: Mapping[str, Any]) -> list[str]:
     events=(),
 )
 def _docs_ahead_of_code(ctx: RuleContext) -> Verdict:
-    """ADR-032 D6: a structural change is judged against the snapshots its
-    pipeline took when it left design (:need:`DEC_ADR_032_I3`).
+    """ADR-032 D6: a structural change is judged against the snapshot its
+    pipeline took where its build began (:need:`DEC_ADR_032_I3`,
+    :need:`DEC_ADR_032_B169`).
 
     Rides the review state's entry. "Structural" is ``docs.updated``'s
-    reading, through the one function both call. Source edited in the
-    design state itself is not judged here; ``docs.design-before-code``,
-    the reviewer's judgement rule, covers it.
+    reading, through the one function both call. Source edited before the
+    build began is not judged here; ``docs.design-before-code``, the
+    reviewer's judgement rule, covers it.
     """
     pipeline = ctx.pipeline
     if not pipeline:
@@ -2616,22 +2620,31 @@ def _docs_ahead_of_code(ctx: RuleContext) -> Verdict:
             f"the {machine.id} methodology has no design state, so no design "
             "snapshot is taken"
         )
+    build = build_states(machine)
     recorded = ctx.evidence(DESIGN_SNAPSHOTS, []) or []
     if not isinstance(recorded, list):
         recorded = []  # a malformed record holds no snapshot to judge
-    snapshots = [s for s in recorded if isinstance(s, Mapping)]
-    if str(pipeline.get("state") or "") in design:
-        # The edge judged leaves design straight into review: no build ran
-        # between, and the snapshot this edge records is the tree now.
+    # Only a snapshot taken on an edge into the build: one an older build
+    # took on leaving design says nothing of where the build began.
+    snapshots = [
+        s for s in recorded if isinstance(s, Mapping) and str(s.get("to") or "") in build
+    ]
+    state = str(pipeline.get("state") or "")
+    history = pipeline.get("history") or []
+    began = entered_build(build, history)
+    if state in design or not (began or state in build):
+        # No build ran yet: the edge judged begins it, or goes from before
+        # it straight to review, and the snapshot it takes is the tree now.
         snapshots.append(design_snapshot(ctx))
     if not snapshots:
-        history = [row for row in pipeline.get("history") or [] if isinstance(row, Mapping)]
-        if any(str(row.get("from") or "") in design for row in history):
+        if began:
             return Verdict.na(
-                "this pipeline left its design state before design snapshots were recorded"
+                "this pipeline began its build before design snapshots were recorded "
+                "where it begins"
             )
         return Verdict.na(
-            "the pipeline has not left its design state, so no design snapshot is recorded"
+            "the pipeline has not left its design state for its build, so no design "
+            "snapshot is recorded"
         )
 
     # docs.updated's changed set, with the untracked files the snapshot
@@ -2700,7 +2713,7 @@ def _judge_snapshots(
     return Verdict.fail(
         NOT_AHEAD,
         detail=f"No design document under {where}, and no page holding a decision "
-        f"need, differed from the merge base when the design state was left "
+        f"need, differed from the merge base when the build began "
         f"({edges}), and the change is structural: {_named(sorted(structural.source))}.",
         fixes=fixes,
     )
@@ -3712,11 +3725,14 @@ def load_ruleset(
         # The registries a cochange rule names are read from the same tree
         # (ADR-012 DN-A9), so a registry broken in the session cannot pass
         # on another checkout's copy either.
+        adapters = _ecosystem_adapters(ctx)
         return guidelines_reader.load(
             path,
             registered=[spec.id for spec in all_rules()],
             root=tree,
-            engines=_offered_engines(_ecosystem_adapters(ctx)),
+            engines=_offered_engines(adapters),
+            sources=_source_globs(adapters),
+            files=lambda: _tree_files(ctx, tree),
         ), None
     except guidelines_reader.RulesetError as exc:
         return None, Verdict.fail(
@@ -4594,14 +4610,19 @@ def _guidelines_generated_current(ctx: RuleContext) -> Verdict:
 
 @rule(
     "guidelines.mechanical_clean",
-    summary="No new or unanswerable blocker finding of a pattern, boundary or cochange guideline.",
+    summary=(
+        "No new or unanswerable blocker finding of a pattern, boundary, cochange, "
+        "exists or listed guideline."
+    ),
     events=(),
 )
 def _guidelines_mechanical_clean(ctx: RuleContext) -> Verdict:
     """ADR-012 D4, D5 and D12, and the A3 rulings DN-2 to DN-4, DN-13, DN-16.
 
     The ``pattern``, ``boundary`` and ``cochange`` guidelines evaluated over
-    the changed files only (D4), read from the tree in hand. ``core/findings``
+    the changed files only (D4), read from the tree in hand, and the tree
+    kinds ``exists`` and ``listed`` asked once each when the change touches a
+    file they cover (DEC_ADR_033_I3). ``core/findings``
     evaluates and this rule does every read: the bytes, the mask through the
     declared adapters, the references through them, the changed set, and
     what git knows about the change (the merge base, the lines it added, a
@@ -4654,7 +4675,7 @@ def _guidelines_mechanical_clean(ctx: RuleContext) -> Verdict:
     evaluation = findings_reader.evaluate(
         ruleset.rules,
         files,
-        **_finding_reads(tree, adapters),
+        **_finding_reads(ctx, tree, adapters),
         gone=gone,
         history=_change_history(ctx, tree, changed.base, adapters),
         registries=ruleset.registries,
@@ -4926,14 +4947,17 @@ def _fitness_reads(ctx: RuleContext, tree: Path) -> findings_reader.Fitness:
     return answer
 
 
-def _finding_reads(tree: Path, adapters: list[Adapter]) -> dict[str, Any]:
+def _finding_reads(ctx: RuleContext, tree: Path, adapters: list[Adapter]) -> dict[str, Any]:
     """The reads ``core/findings`` is handed, from the tree in hand: one
     answer for the gate, ``--record`` and ``--prune``, so a record holds
-    exactly what the gate then finds."""
+    exactly what the gate then finds. ``tree_files`` is the tree's file list an
+    ``exists`` rule reads, the one the ruleset's load is handed
+    (DEC_ADR_033_I3)."""
     return {
         "read": lambda rel: _read_bytes(tree / rel),
         "mask": lambda rel, text, keep: _lexical_mask(adapters, Path(rel), text, keep),
         "references": lambda rel: _references(adapters, tree / rel, Path(rel), tree),
+        "tree_files": lambda: _tree_files(ctx, tree),
     }
 
 
@@ -5166,7 +5190,7 @@ def _edit_advisory(ctx: RuleContext, target: Path) -> guidelines_reader.EditAdvi
             f"{broken.message}",
         )
     raw = _read_bytes(tree / rel)
-    reads = _finding_reads(tree, _ecosystem_adapters(ctx))
+    reads = _finding_reads(ctx, tree, _ecosystem_adapters(ctx))
     reads["read"] = lambda _rel: raw
     evaluation = findings_reader.evaluate(advised, [rel], **reads)
     ratcheted = findings_reader.ratchet(
@@ -5637,9 +5661,10 @@ def _baselined_rules(
                 else f"a {rule.check.kind} rule has no finding of its own to record"
             )
             raise BaselineRefused(
-                f"{name} is a {rule.check.kind} rule, and only pattern and boundary "
-                f"rules are baselined: {reason}",
-                "name a pattern or boundary rule in --rule",
+                f"{name} is a {rule.check.kind} rule, and only "
+                f"{', '.join(guidelines_reader.BASELINE_KINDS)} rules are baselined: "
+                f"{reason}",
+                "name a pattern, boundary, exists or listed rule in --rule",
             )
         if not guidelines_reader.baselined(rule):
             raise BaselineRefused(
@@ -5742,7 +5767,9 @@ def _record_baseline(
         and (tree / spelled).is_file()
     })
     adapters = _ecosystem_adapters(ctx)
-    evaluation = findings_reader.evaluate(selected, files, **_finding_reads(tree, adapters))
+    evaluation = findings_reader.evaluate(
+        selected, files, **_finding_reads(ctx, tree, adapters)
+    )
     _refuse_unanswerable(evaluation.findings, "a record of part of the tree is no record")
     counts = findings_reader.counted(evaluation.findings)
     kept.extend(
@@ -5783,9 +5810,9 @@ def _prune_baseline(
     entries, changes = _follow_renames(ctx, tree, changed.base, entries)
     rules = [r for r in ruleset.rules if r.check.kind in guidelines_reader.BASELINE_KINDS]
     evaluation = findings_reader.evaluate(
-        rules, files, **_finding_reads(tree, _ecosystem_adapters(ctx))
+        rules, files, **_finding_reads(ctx, tree, _ecosystem_adapters(ctx))
     )
-    recorded = {(e.rule, e.path) for e in entries if e.path in touched}
+    recorded = {(e.rule, e.path) for e in entries if findings_reader.touches(e.path, touched)}
     _refuse_unanswerable(
         [f for f in evaluation.findings if (f.rule, f.path) in recorded],
         "prune cannot tell what those files still hold",
@@ -5798,13 +5825,15 @@ def _prune_baseline(
             continue
         rule = ruleset.by_id(entry.rule)
         drop = _gone(entry, rule)
-        if drop is None and not (tree / entry.path).is_file():
+        # An exists finding sits at a folder, which holds its entry as a
+        # file does (DEC_ADR_033_I3).
+        if drop is None and not (tree / entry.path).exists():
             drop = BaselineChange(entry.rule, entry.path, entry.fingerprint, entry.count, 0,
                                   "its file was deleted")
-        if drop is None and not guidelines_reader.covers(rule, entry.path):
+        if drop is None and not guidelines_reader.anchored(rule, entry.path):
             drop = BaselineChange(entry.rule, entry.path, entry.fingerprint, entry.count, 0,
                                   "its rule no longer applies to the file")
-        if drop is None and entry.path in touched:
+        if drop is None and findings_reader.touches(entry.path, touched):
             still = counts.get(entry.key, 0)
             if still == 0:
                 drop = BaselineChange(entry.rule, entry.path, entry.fingerprint,
@@ -5958,7 +5987,7 @@ def _guidelines_baseline_only_shrinks(ctx: RuleContext) -> Verdict:
     files, gone = _changed_in_tree(ctx, changed, tree)
     rules = [r for r in ruleset.rules if r.check.kind in guidelines_reader.BASELINE_KINDS]
     evaluation = findings_reader.evaluate(
-        rules, files, **_finding_reads(tree, _ecosystem_adapters(ctx))
+        rules, files, **_finding_reads(ctx, tree, _ecosystem_adapters(ctx))
     )
     stale = findings_reader.ratchet(
         evaluation.findings, _active_entries(ruleset, entries),
@@ -6358,6 +6387,7 @@ def _base_ruleset(
             registered=[spec.id for spec in all_rules()],
             read=lambda name: git.blob_at(tree, point, name),
             location=rel,
+            sources=_source_globs(_ecosystem_adapters(ctx)),
         )
     except UnicodeDecodeError as exc:
         return _base_fail(f"the base branch's ruleset {rel} is not UTF-8 text", f"{exc}.")
@@ -6577,7 +6607,7 @@ def _verdict_facts(
     # The mechanical N/A conditions read the tree, the masks and the change's
     # history exactly as guidelines.mechanical_clean does (A4.2).
     adapters = _ecosystem_adapters(ctx)
-    reads = _finding_reads(tree, adapters)
+    reads = _finding_reads(ctx, tree, adapters)
     history = _change_history(ctx, tree, base, adapters)
 
     def na(rule, condition, files):
@@ -7006,6 +7036,220 @@ def _guidelines_user_rules_ruled(ctx: RuleContext) -> Verdict:
     return Verdict.clean(
         f"every change to a guideline only the user changes carries a new ruling, "
         f"compared with the base's ruleset at {where}"
+    )
+
+
+# -- the plug-in removal proof (ADR-033 D3, D16, D19; DEC_ADR_033_I4) -----------------
+
+
+@rule(
+    "plugins.removal_proven",
+    summary="Every removal run the change owes has a recorded run of its filled "
+    "selector over the final tree that passed.",
+    events=(),
+)
+def _plugins_removal_proven(ctx: RuleContext) -> Verdict:
+    """ADR-033 D3 and D16, DEC_ADR_033_I4.
+
+    The runs the change owes are ``core/guidelines.removal_owed``'s over the
+    changed set, present and gone: the touched plug-ins and their transitive
+    dependants, ``absent`` and ``locked``; ``empty`` for touched host source,
+    SDK surface or composition root; each build profile the change adds or
+    edits against the base branch's ruleset. Each is answered as a fitness
+    test is (``core/findings.fitness_answer``, ADR-032 D3): the latest run of
+    its filled selector over the final tree. A red one fails, and so does none,
+    with the ``invariant pipeline test --selector`` line that records it. A
+    run no selector fills is not owed here; ``plugins.<id>.removal-test`` holds
+    that finding. N/A with no ruleset, no plugins map naming a plug-in, or the
+    block paused. Block in ``standard`` and ``strict``, warn in ``loose``.
+    """
+    ruleset, failure = load_ruleset(ctx)
+    if failure is not None:
+        return Verdict.fail(
+            f"the removal proof cannot be judged: {failure.message}",
+            detail=failure.detail, fixes=failure.fixes,
+        )
+    if ruleset is None:
+        return Verdict.na("no guidelines ruleset configured")
+    block = ruleset.plugins
+    if block is None or not block.plugins:
+        return Verdict.na("the ruleset's plugins map names no plug-in, so no removal run is owed")
+    if block.severity == "off":
+        return Verdict.na("the plugins block is paused (severity: off)")
+    changed = _changed_set(ctx)
+    if not changed.answerable:
+        return _unestablished_changed_set(changed)
+    tree = change_tree(ctx)
+    files, gone = _changed_in_tree(ctx, changed, tree)
+    touched = [*files, *gone]
+    edited, note = _edited_profiles(ctx, block, touched, tree, changed.base)
+    owed = guidelines_reader.removal_owed(
+        block, touched, sources=_source_globs(_ecosystem_adapters(ctx)),
+        edited_profiles=edited,
+    )
+    return removal_verdict(owed, _fitness_reads(ctx, tree), note=note)
+
+
+def removal_verdict(
+    owed: guidelines_reader.RemovalOwed,
+    answer: findings_reader.Fitness,
+    *,
+    note: str | None = None,
+) -> Verdict:
+    """``plugins.removal_proven``'s verdict over the owed runs, each asked of
+    ``answer`` by its filled selector (DEC_ADR_033_I4)."""
+    if not owed.runs:
+        return Verdict.clean(
+            "the change owes no removal run: it touches no plug-in, no host code and "
+            "no build profile",
+            detail=note or "",
+        )
+    why = _owed_why(owed)
+    unfilled = [
+        f"{run.key}: not owed, no selector fills it ("
+        + (f"plugins.{run.plugin}.removal-test" if run.plugin
+           else "plugins.removal_test.selector") + ")"
+        for run in owed.runs if run.selector is None
+    ]
+    answered = [(run, answer(run.selector)) for run in owed.runs if run.selector is not None]
+    detail = "; ".join(part for part in (why, *unfilled, note or "") if part)
+    bad = [(run, a) for run, a in answered if a.outcome != "pass"]
+    if bad:
+        fixes = tuple(
+            (f"make {run.key} pass, then record it: " if a.outcome == "fail" else "")
+            + f"invariant pipeline test --selector {shlex.quote(run.selector or '')}"
+            for run, a in bad
+        )
+        return Verdict.fail(
+            f"{len(bad)} of {len(answered)} owed removal run(s) are red or not recorded "
+            f"over the final tree: "
+            + "; ".join(
+                f"{run.key} {'red' if a.outcome == 'fail' else 'missing'} ({a.note})"
+                for run, a in bad
+            ),
+            detail=detail,
+            fixes=fixes,
+        )
+    if not answered:
+        return Verdict.clean(
+            "no owed removal run can be filled, so none is owed here", detail=detail,
+        )
+    return Verdict.clean(
+        f"every one of {len(answered)} owed removal run(s) passed over the final tree: "
+        + ", ".join(run.key for run, _a in answered),
+        detail=detail,
+    )
+
+
+def _owed_why(owed: guidelines_reader.RemovalOwed) -> str:
+    """What owes the runs: the touched plug-ins, their dependants, the host
+    paths and the edited profiles."""
+    parts = []
+    if owed.touched:
+        parts.append(f"touched plug-in(s) {', '.join(owed.touched)}")
+    if owed.dependants:
+        parts.append(f"their dependant(s) {', '.join(owed.dependants)}")
+    if owed.host:
+        shown = ", ".join(owed.host[:6]) + (" ..." if len(owed.host) > 6 else "")
+        parts.append(f"host path(s) {shown}")
+    if owed.profiles:
+        parts.append(f"edited build profile(s) {', '.join(owed.profiles)}")
+    return "owed for " + "; ".join(parts) if parts else ""
+
+
+def _edited_profiles(
+    ctx: RuleContext,
+    block: guidelines_reader.PluginMap,
+    touched: Iterable[str],
+    tree: Path,
+    base: str,
+) -> tuple[tuple[str, ...], str | None]:
+    """The build profiles the change adds or edits (ADR-033 D19), against the
+    base branch's ruleset read where ``guidelines.user_rules_ruled`` reads it,
+    asked only when the change touches the ruleset (always in a store
+    project). A base copy that cannot be read makes every declared profile
+    edited, said in the note: none is skipped on a read that failed."""
+    if not block.build_profiles:
+        return (), None
+    rel = policy_relpath(ctx, ctx.manifest.get("guidelines.ruleset"))
+    if not guidelines_in_store(ctx.manifest) and rel not in set(touched):
+        return (), None
+    before = _base_plugin_map(ctx, tree, base)
+    if isinstance(before, Verdict):
+        every = tuple(profile.id for profile in block.build_profiles)
+        return every, (
+            f"every build profile is owed, since the base branch's ruleset cannot be "
+            f"read: {before.message}"
+        )
+    return guidelines_reader.edited_profiles(before, block), None
+
+
+def _base_plugin_map(
+    ctx: RuleContext, tree: Path, base: str
+) -> guidelines_reader.PluginMap | Verdict | None:
+    """The base branch's plugins block, ``None`` where it had none."""
+    point = _base_point(tree, base)
+    if isinstance(point, Verdict):
+        return point
+    bases = _base_trees(ctx, tree, point[0])
+    if isinstance(bases, Verdict):
+        return bases
+    paths = _base_guidelines_paths(ctx, bases)
+    if isinstance(paths, Verdict):
+        return paths
+    if paths is None:
+        return None
+    parsed = _base_ruleset(ctx, bases.policy, paths["ruleset"])
+    if isinstance(parsed, Verdict):
+        return parsed
+    return None if parsed is None else parsed.plugins
+
+
+def removal_matrix(
+    manifest: Any,
+) -> tuple[tuple[guidelines_reader.RemovalRun, ...] | None, str | None]:
+    """The removal matrix the sweep runs (ADR-033 D16, D19; DEC_ADR_033_I4):
+    every run the plugins map of the checkout in hand names, and a note.
+
+    ``(None, None)`` where no ruleset is configured or its map names no
+    plug-in; ``(None, note)`` where the ruleset does not load or the block is
+    paused, the note saying why the matrix was not run.
+    """
+    ctx = RuleContext(manifest=manifest, cwd=Path(manifest.root))
+    ruleset, failure = load_ruleset(ctx)
+    if failure is not None:
+        return None, f"the removal matrix was not run: {failure.message}"
+    block = None if ruleset is None else ruleset.plugins
+    if block is None or not block.plugins:
+        return None, None
+    if block.severity == "off":
+        return None, "the plugins block is paused (severity: off), so the removal matrix was not run"
+    return guidelines_reader.removal_matrix(block), None
+
+
+#: What a stale-matrix warning adds (DEC_ADR_033_I4).
+_MATRIX_ADVISORY = (
+    "The removal matrix runs in the sweep where the plugins map names a plug-in "
+    "(ADR-033 D16); a sweep without it holds the suite fresh, not the matrix."
+)
+
+
+def _stale_matrix(ctx: RuleContext, record: Any) -> str | None:
+    """Why the last sweep does not hold the removal matrix fresh, or ``None``
+    (DEC_ADR_033_I4): the ruleset's map names a plug-in and some removal
+    selector is set, and the record carries no matrix. A ruleset that does not
+    load is ``guidelines.ruleset_valid``'s to report, not this one's."""
+    ruleset, failure = load_ruleset(ctx)
+    block = None if failure is not None or ruleset is None else ruleset.plugins
+    if block is None or not block.plugins or block.severity == "off":
+        return None
+    if not any(block.removal_selector_for(plugin) for plugin in block.plugins):
+        return None
+    if getattr(record, "removal", None) is not None:
+        return None
+    return (
+        f"the last sweep recorded no removal matrix, though the plugins map names "
+        f"{len(block.plugins)} plug-in(s)"
     )
 
 
@@ -7805,6 +8049,13 @@ def _sweep_fresh(ctx: RuleContext) -> Verdict:
             f"the last sweep on {last.branch} is {age} day(s) old ({which}), "
             f"past {limit}",
             detail=" ".join(p for p in (advisory, detail) if p),
+            fixes=fixes,
+        )
+    stale = _stale_matrix(ctx, record)
+    if stale is not None:
+        return Verdict.fail(
+            f"{stale} ({which})",
+            detail=" ".join(p for p in (_MATRIX_ADVISORY, detail) if p),
             fixes=fixes,
         )
     return Verdict.clean(
@@ -9749,6 +10000,29 @@ def _references(
 def _offered_engines(adapters: list[Adapter]) -> frozenset[str]:
     """Every guideline engine some declared adapter offers (ADR-012 D4)."""
     return frozenset().union(*(adapter.guideline_engines for adapter in adapters))
+
+
+def _source_globs(adapters: list[Adapter]) -> frozenset[str]:
+    """Every declared adapter's source globs: the project's source files, which
+    the plugins map's host rule applies to (ADR-033 D9, DEC_ADR_033_I2)."""
+    return frozenset().union(*(adapter.source_globs() for adapter in adapters))
+
+
+def _tree_files(ctx: RuleContext, tree: Path) -> list[str] | None:
+    """Every file of ``tree`` git tracks or would track (untracked and not
+    ignored), project-relative; ``None`` when git cannot list them. What the
+    plugins map's globbed composition root is compared over (DEC_ADR_033_I2)."""
+    top = git.toplevel(tree) or tree
+    tracked = git.files_under(top, ["."])
+    untracked = git.files_under(top, ["."], kind="untracked")
+    if tracked is None or untracked is None:
+        return None
+    return sorted({
+        spelled
+        for name in (*tracked, *untracked)
+        if (spelled := _tree_relative(ctx, tree, top / name)) is not None
+        and (tree / spelled).is_file()
+    })
 
 
 def _outside_measured_scope(adapters: list[Adapter], root: Path, path: Path) -> bool:

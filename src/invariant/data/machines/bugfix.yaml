@@ -49,6 +49,11 @@ states:
       written — unsatisfiable by definition on the one edge that means it
       (BUG_037).
   fixing:
+    # The build begins here, not where triaging is left: the design documents
+    # are written while reproducing, before any source edit, and the design
+    # snapshot docs.ahead_of_code judges is taken on the first edge into this
+    # state (BUG_169).
+    roles: [build]
     # The proof of red is the precondition of fixing, not the price of leaving
     # the state that produced it.
     entry_gates: [test.new_test_fails]

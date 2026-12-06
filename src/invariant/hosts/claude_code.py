@@ -75,7 +75,7 @@ from . import assets
 from . import claude_code_wiring as wiring
 from .assets import ABSENT, CURRENT, LOCAL, OLDER, TIER_MOVED, digest_of
 from .claude_code_launch import HANDOFF_ENV
-from .claude_code_telemetry import subagent_model
+from .claude_code_telemetry import TAIL_BLOCK_BYTES, scan_tail, subagent_model
 
 DATA_DIR = Path(__file__).resolve().parent.parent / "data"
 
@@ -203,6 +203,8 @@ ATTENTION_TURN_ENDED = "turn-ended"
 ATTENTION_HOST_ENDED = "host-ended"
 ATTENTION_BACKGROUND_STARTED = "background-started"
 ATTENTION_BACKGROUND_DONE = "background-done"
+ATTENTION_HANDED_BACK = "handed-back"
+ATTENTION_BACKGROUND_ENDED = "background-ended"
 
 
 @dataclass(frozen=True)
@@ -222,6 +224,14 @@ class AttentionSignal:
     main turn launched in the background, and in ``kind`` whether it is an
     ``agent`` or a ``command``. ``background-done`` is a completion notice
     arriving as a turn; ``tasks`` are the ones it says finished (BUG_094).
+    ``handed-back`` is a prompt in the form an agent's hand-back takes;
+    ``tasks`` names its one sender and ``received`` is its receipt, as a
+    prompt's. Whether that sender is background work the host is waiting on,
+    or anyone else, is for whoever holds the ledger to judge (BUG_164).
+    ``background-ended`` names, in ``tasks``, background work the event's
+    evidence says ended outside a turn of its own: a task the turn stopped,
+    or a completion absorbed into a turn already running. It is not a turn;
+    see :attr:`ClaudeCodeHost.ended` (BUG_166).
     """
 
     op: str
@@ -271,6 +281,30 @@ _TASK_NOTIFICATION = "<task-notification>"
 _TASK_BLOCK = re.compile(r"<task-notification>(.*?)</task-notification>", re.DOTALL)
 _TASK_DONE = frozenset({"completed", "failed", "killed", "stopped"})
 _STILL_RUNNING = re.compile(r"<note>[^<]*\bstill running\b", re.IGNORECASE)
+_TASK_NOTIFICATION_BYTES = _TASK_NOTIFICATION.encode()
+
+#: How a notice reaches a turn already running, as Claude Code writes it to
+#: the transcript (BUG_166): a ``queue-operation`` row removing it with this
+#: reason, and a ``queued_command`` attachment of this mode. No hook fires.
+_ABSORBED_REASON = "absorbed_mid_turn"
+_NOTICE_MODE = "task-notification"
+
+#: The most of the transcript's tail an event reads for absorbed notices.
+#: Each hook reads it again, so it need cover only what one tool call and
+#: one reply add between two hooks.
+ENDED_TAIL_BYTES = 512 << 10
+
+#: The tool that stops a background task, answering the ``task_id`` it stopped.
+_STOP_TOOL = "TaskStop"
+
+#: How Claude Code delivers a finished background agent's report to the main
+#: turn (BUG_164), in the form the hook receives it (BUG_167): a user turn
+#: that starts with an ``<agent-message from="<agent id>">`` element whose
+#: text starts with the hand-back marker. The sentence the transcript renders
+#: before it never reaches the hook. Only the start of the prompt is read, so
+#: a person quoting the form is still a person speaking; the id is checked as
+#: ``_TASK_ID``.
+_HAND_BACK = re.compile(r'<agent-message from="([^"]*)">\s*\[Subagent hand-back\]')
 
 
 def notification_kind(payload: dict) -> str | None:
@@ -553,6 +587,10 @@ class ClaudeCodeHost:
         #: What the last :meth:`handle` call signalled about the host's
         #: attention; see there.
         self.attention: AttentionSignal | None = None
+        #: The background work the last :meth:`handle` call's evidence says
+        #: ended outside a turn of its own, as ``background-ended``, or
+        #: ``None`` (BUG_166); see :meth:`signals`.
+        self.ended: AttentionSignal | None = None
         #: Labels of the passing rows the last :meth:`asset_checks` call
         #: reported as warnings (agent drift), which `doctor` prints as `warn`.
         self.warned_rows: set[str] = set()
@@ -1783,19 +1821,30 @@ class ClaudeCodeHost:
             return AttentionSignal(ATTENTION_TURN_STOPPED)
         return None
 
+    def signals(self) -> tuple[AttentionSignal, ...]:
+        """What the last :meth:`handle` call left to record, in the order to
+        write it: the evidence of ended background work, then the event's own
+        signal. Either may be absent."""
+        return tuple(signal for signal in (self.ended, self.attention) if signal is not None)
+
     def handle(self, event: str, raw: str, ctx) -> dict:
         """The host's response to ``event``; :attr:`attention` is left set too.
 
         ``attention`` is what the event says about whether the host is waiting
         on its person — an :class:`AttentionSignal`, or ``None`` when it says
-        nothing. It is a by-product the caller may record, never an input to
-        the response, which is computed first and does not read it.
+        nothing. ``ended`` is what its evidence says of background work that
+        ended outside a turn (:func:`_ended_signal`). Both are by-products the
+        caller may record, never an input to the response, which does not
+        read them.
         """
         self.attention = None
+        self.ended = None
         try:
             payload = json.loads(raw) if raw.strip() else {}
         except json.JSONDecodeError:
             payload = {}
+        if event in _ENDED_EVENTS:
+            self.ended = _ended_signal(payload)
 
         if event == "pre-tool-use":
             response = self._pre_tool_use(payload, ctx)
@@ -1809,9 +1858,7 @@ class ClaudeCodeHost:
             return response
         if event == "user-prompt-submit":
             response = _context_response("UserPromptSubmit", build_context(ctx))
-            self.attention = _signal_or_none(
-                lambda: _task_notification(payload)
-            ) or AttentionSignal(ATTENTION_PROMPT, received=_prompt_receipt(payload))
+            self.attention = _prompt_signal(payload)
             return response
         if event == "session-start":
             return _context_response("SessionStart", build_context(ctx, greeting=True))
@@ -1943,6 +1990,39 @@ class ClaudeCodeHost:
                 # An unreadable record is not a reason to fail a command that
                 # already ran; the note then simply goes on being offered.
                 pass
+
+    def _record_landing_carrier(self, payload: dict, ctx) -> None:
+        """Name the work that ran a final `session teardown` (ADR-031 D5).
+
+        This hook brackets the teardown's shell call, within its budget and so
+        before the landing closer's first look. A subagent's call carries its
+        ``agent_id``, the key its background ledger entry was opened under
+        (``_background_launch`` reads the launch's ``agentId``), so the carrier
+        is that task; a call without one is the window's own turn. An
+        ``agent_id`` that is not a plain task id names nothing, and the
+        carrier stays unknown. The domain writes it only on a final landing of
+        this host whose carrier is still unknown.
+
+        A failure is swallowed: the carrier is a by-product of a command that
+        already ran, and a hook must never turn it into a different response.
+        """
+        if not ctx.host_session_id:
+            return
+        command = str((payload.get("tool_input") or {}).get("command", ""))
+        if not _SESSION_TEARDOWN.search(command):
+            return
+        session_id = _torn_down_id(_response_text(payload))
+        if not session_id:
+            return
+        agent = payload.get("agent_id")
+        if agent is None:
+            carrier = {"kind": "main"}
+        elif isinstance(agent, str) and _TASK_ID.match(agent):
+            carrier = {"kind": "task", "id": agent}
+        else:
+            return
+        with suppress(Exception):  # see the docstring
+            ctx.sessions.record_landing_carrier(session_id, ctx.host_session_id, carrier)
 
     def _bind_by_successful_edit(self, payload: dict, ctx) -> None:
         """Claim an unowned session from an edit that actually landed in it.
@@ -2170,6 +2250,7 @@ class ClaudeCodeHost:
 
         if tool == "Bash":
             self._bind_claimed_session(payload, ctx)
+            self._record_landing_carrier(payload, ctx)
         elif tool in EDIT_TOOLS:
             self._bind_by_successful_edit(payload, ctx)
             # After the binding, so an edit that just taught the host which
@@ -2723,6 +2804,11 @@ _SUBMISSION_TOKEN = re.compile(r'(?:\btoken |"token":\s*")([0-9a-f]{32})\b')
 #: the binding names the session that command actually created or picked up.
 _STARTED_ID = re.compile(r"session\s+([0-9a-z]+)\s+\(")
 
+#: A shell call that ran `invariant session teardown`, however reached, and
+#: the session its output says it tore down (ADR-031 D5).
+_SESSION_TEARDOWN = re.compile(r"\binvariant\b[^|;&]*?\bsession\s+teardown\b")
+_TORN_DOWN = re.compile(r"session\s+([0-9A-Za-z._-]+)\s+torn down\b")
+
 
 def _signal_or_none(build) -> AttentionSignal | None:
     """``build()``, or ``None`` if it raises.
@@ -2813,14 +2899,158 @@ def _task_notification(payload: dict) -> AttentionSignal | None:
     prompt = payload.get("prompt")
     if not isinstance(prompt, str) or not prompt.lstrip().startswith(_TASK_NOTIFICATION):
         return None
+    return AttentionSignal(ATTENTION_BACKGROUND_DONE, tasks=_finished_tasks(prompt))
+
+
+def _finished_tasks(text: str) -> tuple[str, ...]:
+    """The tasks a task-notification's text says finished: each block whose
+    status is terminal, unless its note says it notifies again. Text that
+    does not start with the notice's tag names none."""
+    if not text.lstrip().startswith(_TASK_NOTIFICATION):
+        return ()
     done = []
-    for block in _TASK_BLOCK.findall(prompt):
+    for block in _TASK_BLOCK.findall(text):
         task, status = _tag(block, "task-id"), _tag(block, "status")
         if task and _TASK_ID.match(task) and status in _TASK_DONE and not (
             _STILL_RUNNING.search(block)
         ):
             done.append(task)
-    return AttentionSignal(ATTENTION_BACKGROUND_DONE, tasks=tuple(done))
+    return tuple(done)
+
+
+def _hand_back(payload: dict) -> AttentionSignal | None:
+    """``handed-back`` naming the sender when the prompt is an agent's hand-back.
+
+    Only a prompt that starts with the form is one, and only with a sender
+    that is a plain task id: anything else is the person speaking. The
+    sender is named whoever it is; the ledger's holder judges it (BUG_164).
+    """
+    prompt = payload.get("prompt")
+    if not isinstance(prompt, str):
+        return None
+    found = _HAND_BACK.match(prompt.lstrip())
+    if found is None or not _TASK_ID.match(found.group(1)):
+        return None
+    return AttentionSignal(ATTENTION_HANDED_BACK, tasks=(found.group(1),),
+                           received=_prompt_receipt(payload))
+
+
+#: What a submitted prompt may be other than the person's, asked in order; the
+#: first that answers wins, and none answering is the person's prompt. A new
+#: form Claude Code delivers is a new entry here.
+_PROMPT_READERS = (_task_notification, _hand_back)
+
+
+def _prompt_signal(payload: dict) -> AttentionSignal:
+    """What a ``UserPromptSubmit`` says: the first reader's signal, else ``prompt``.
+
+    A reader that raises answers nothing (:func:`_signal_or_none`), so a
+    prompt it could not read counts as the person's.
+    """
+    for reader in _PROMPT_READERS:
+        signal = _signal_or_none(lambda reader=reader: reader(payload))
+        if signal is not None:
+            return signal
+    return AttentionSignal(ATTENTION_PROMPT, received=_prompt_receipt(payload))
+
+
+def _stopped_task(payload: dict) -> tuple[str, ...]:
+    """The task a ``TaskStop`` stopped, as its response names it (BUG_166).
+
+    Of any kind: a stopped command sends the main turn no notice it hears, so
+    this is the only word that it is over.
+    """
+    if payload.get("tool_name") != _STOP_TOOL:
+        return ()
+    response = payload.get("tool_response")
+    task = response.get("task_id") if isinstance(response, dict) else None
+    return (task,) if isinstance(task, str) and _TASK_ID.match(task) else ()
+
+
+def _removed_as_absorbed(row: dict) -> object:
+    """The text of a queued notice Claude Code removed into the running turn."""
+    if (row.get("type") == "queue-operation" and row.get("operation") == "remove"
+            and row.get("reason") == _ABSORBED_REASON):
+        return row.get("content")
+    return None
+
+
+def _queued_notice(row: dict) -> object:
+    """The text of a task-notification attached to the main turn as it runs."""
+    attachment = row.get("attachment")
+    if (row.get("type") == "attachment" and not row.get("isSidechain")
+            and isinstance(attachment, dict) and attachment.get("type") == "queued_command"
+            and attachment.get("commandMode") == _NOTICE_MODE):
+        return attachment.get("prompt")
+    return None
+
+
+#: The transcript rows that say a notice was absorbed into a running turn,
+#: each answering the notice's text or ``None``. A further form is an entry.
+_ABSORBED_ROWS = (_removed_as_absorbed, _queued_notice)
+
+
+def _absorbed_tasks(raw: bytes) -> tuple[str, ...]:
+    """The tasks one transcript line says finished in a notice absorbed into a
+    running turn; none for any other line, or one that does not parse."""
+    if _TASK_NOTIFICATION_BYTES not in raw:
+        return ()
+    try:
+        row = json.loads(raw.decode("utf-8", errors="replace"))
+    except (ValueError, RecursionError):
+        return ()
+    if not isinstance(row, dict):
+        return ()
+    for read in _ABSORBED_ROWS:
+        text = read(row)
+        if isinstance(text, str):
+            return _finished_tasks(text)
+    return ()
+
+
+def _absorbed_completions(payload: dict) -> tuple[str, ...]:
+    """The tasks whose completion the main transcript shows absorbed into a
+    running turn, read from its tail (BUG_166).
+
+    No hook fires for such a notice; Claude Code writes it to the transcript
+    just before the turn's next request, so the next tool call's hooks and
+    the Stop see it. At most :data:`ENDED_TAIL_BYTES` are read, under the
+    telemetry tail's rules (the open last line left out). A notice only
+    enqueued is not read: it may yet arrive as a prompt.
+    """
+    path = payload.get("transcript_path")
+    if not isinstance(path, str) or not path:
+        return ()
+    found: list[str] = []
+
+    def collect(raw: bytes) -> None:
+        found.extend(_absorbed_tasks(raw))
+
+    try:
+        with Path(path).open("rb") as handle:
+            scan_tail(handle, collect, TAIL_BLOCK_BYTES, ENDED_TAIL_BYTES)
+    except OSError:
+        return ()
+    return tuple(found)
+
+
+#: Where an event's evidence of ended background work is read, asked in turn;
+#: each answers task ids, and every answer counts. A further form is an entry.
+_ENDED_READERS = (_stopped_task, _absorbed_completions)
+
+#: The events whose payloads are read for that evidence: the tool calls of a
+#: running turn, and its end.
+_ENDED_EVENTS = frozenset({"pre-tool-use", "post-tool-use", "stop"})
+
+
+def _ended_signal(payload: dict) -> AttentionSignal | None:
+    """``background-ended`` naming every task a reader found, once each, or
+    ``None``. A reader that raises answers nothing (:func:`_signal_or_none`)."""
+    tasks: list[str] = []
+    for reader in _ENDED_READERS:
+        tasks.extend(_signal_or_none(lambda reader=reader: reader(payload)) or ())
+    tasks = list(dict.fromkeys(tasks))
+    return AttentionSignal(ATTENTION_BACKGROUND_ENDED, tasks=tuple(tasks)) if tasks else None
 
 
 def _tag(block: str, name: str) -> str | None:
@@ -2957,6 +3187,19 @@ def _submission_tokens(response: str) -> tuple[str, ...]:
     refused submission prints none.
     """
     return tuple(dict.fromkeys(_SUBMISSION_TOKEN.findall(response or "")))
+
+
+def _torn_down_id(response: str) -> str | None:
+    """The session id out of `session teardown` output, text or JSON."""
+    try:
+        data = json.loads(response)
+    except (json.JSONDecodeError, TypeError):
+        data = None
+    if isinstance(data, dict):
+        found = data.get("id")
+        return str(found) if found and data.get("state") == "torn_down" else None
+    match = _TORN_DOWN.search(response or "")
+    return match.group(1) if match else None
 
 
 def _bind_claimed_session_id(response: str) -> str | None:

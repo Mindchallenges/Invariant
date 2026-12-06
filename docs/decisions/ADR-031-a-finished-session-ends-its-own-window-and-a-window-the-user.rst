@@ -5,15 +5,17 @@ ADR-031 — A finished session ends its own window, and a window the user keeps 
 
 .. dec:: A finished session ends its own window, and a window the user keeps no longer holds the chain
    :id: DEC_ADR_031
-   :status: proposed
+   :status: accepted
    :amends: DEC_ADR_027, DEC_ADR_027_D5, DEC_ADR_027_D8, DEC_ADR_027_D10, DEC_ADR_027_D22, DEC_ADR_027_D30, DEC_ADR_027_D47, DEC_ADR_027_D53, DEC_ADR_027_D54, DEC_ADR_027_D59, DEC_ADR_027_D61, DEC_ADR_005, DEC_ADR_005_D7
    :affects: COMP_DOMAINS_SESSION, COMP_CMD_SESSION, COMP_CLI_HOST_CLOSE, COMP_ORACLE_CHAINSTEP, COMP_ORACLE_CHAIN, COMP_ORACLE_ATTENTION, COMP_ORACLE_STARTSESSION, COMP_CORE_MANIFEST, COMP_DOMAINS_QUEUE, COMP_CORE_QUEUE, COMP_CMD_QUEUE, COMP_DATA_AGENTS, COMP_ORACLE_CHAINVIEW, COMP_ORACLE_PANEL, COMP_CMD_ORACLE
 
-   - **Status:** Proposed (2026-11-22). Rulings 1 to 12 are the user's:
+   - **Status:** Accepted (2026-11-25). Rulings 1 to 13 are the user's:
      1 to 3 settled on IDEA_064 when it was filed, 4 to 12 the answers to the
-     design interview of the same day. The design-pass readings, each marked
-     as such, await the user's approval of the plan; no increment is queued
-     before it.
+     design interview of 2026-11-22, and 13 (the plan approved) the answer of
+     2026-11-25. The design-pass readings, each marked as such, are confirmed
+     by :ref:`ruling 13 <adr-031-ruling-13>`. Increments 1 to 5 are queued,
+     one session each, in order. Increments 1 and 2 are built
+     (:need:`DEC_ADR_031_I1`, :need:`DEC_ADR_031_I2`).
    - **Date:** 2026-11-22
    - **Supersedes:** nothing. Amends :ref:`ADR-027 ruling 7
      <adr-027-ruling-7>` and :ref:`ruling 21 <adr-027-ruling-21>`, with
@@ -168,12 +170,30 @@ ADR-030's forbidden-model guard: every launch goes through
 ``_open_claude_window`` with ``--model``, and is refused when the model is
 forbidden (:need:`DEC_ADR_030_D6`). A self-exit opens no window.
 
+The user's ruling of 2026-11-25, answering the question asked in another
+session:
+
+.. _adr-031-ruling-13:
+
+**Ruling 13 — the plan is approved.** Asked to approve this record's plan,
+the user chose "Approve and queue": the plan stands as written, and
+increments 1 to 5 run in order, one session each. In the user's words:
+"whenever the job in a session is done and the session is torn down, its
+Claude window also exits, as part of the pipeline." The decisions and their
+design-pass readings stand, among them the teardown as the consent
+(:need:`DEC_ADR_031_D2`), the task that carries the landing
+(:need:`DEC_ADR_031_D5`), Leave open no longer holding
+(:need:`DEC_ADR_031_D9`), an untiered free label ranking last
+(:need:`DEC_ADR_031_D10`) and "started" as a session record created that
+day (:need:`DEC_ADR_031_D12`); ``oracle.chain.end_window`` defaults to
+``chained`` (:need:`DEC_ADR_031_D3`).
+
 Decisions
 ---------
 
 .. dec:: The engine records the landing, the CLI schedules the exit through a host seam, the oracle follows
    :id: DEC_ADR_031_D1
-   :status: proposed
+   :status: accepted
    :part_of: DEC_ADR_031
    :affects: COMP_DOMAINS_SESSION, COMP_CMD_SESSION, COMP_CLI_HOST_CLOSE, COMP_ORACLE_CHAINSTEP
 
@@ -202,7 +222,7 @@ Decisions
 
 .. dec:: A final teardown writes the landing record, the consent the closer acts on
    :id: DEC_ADR_031_D2
-   :status: proposed
+   :status: accepted
    :part_of: DEC_ADR_031
    :affects: COMP_DOMAINS_SESSION, COMP_CMD_SESSION, COMP_ORACLE_ATTENTION
 
@@ -245,7 +265,7 @@ Decisions
 
 .. dec:: Whose landing schedules an exit is oracle.chain.end_window, judged at the teardown
    :id: DEC_ADR_031_D3
-   :status: proposed
+   :status: accepted
    :part_of: DEC_ADR_031
    :affects: COMP_CORE_MANIFEST, COMP_CMD_SESSION, COMP_ORACLE_CHAINSTEP
 
@@ -270,7 +290,7 @@ Decisions
 
 .. dec:: The exit is a host seam; Claude Code's is the handoff's detached closer on CLAUDE_PID
    :id: DEC_ADR_031_D4
-   :status: proposed
+   :status: accepted
    :part_of: DEC_ADR_031
    :affects: COMP_CMD_SESSION, COMP_CLI_HOST_CLOSE, COMP_HOSTS_CLAUDE_CODE_LAUNCH
 
@@ -301,7 +321,7 @@ Decisions
 
 .. dec:: The closer waits for the landing turn to end, checks the stamp again, and only then ends the host
    :id: DEC_ADR_031_D5
-   :status: proposed
+   :status: accepted
    :part_of: DEC_ADR_031
    :affects: COMP_CLI_HOST_CLOSE, COMP_ORACLE_ATTENTION, COMP_ORACLE_SIGNALS, COMP_DOMAINS_SESSION
 
@@ -383,7 +403,7 @@ Decisions
 
 .. dec:: The chain step follows the landing record, and a window gone after its own exit is not a failure
    :id: DEC_ADR_031_D6
-   :status: proposed
+   :status: accepted
    :part_of: DEC_ADR_031
    :affects: COMP_ORACLE_CHAINSTEP, COMP_ORACLE_CHAIN
 
@@ -421,7 +441,7 @@ Decisions
 
 .. dec:: A window the user keeps is listed in the ledger's kept and holds nothing
    :id: DEC_ADR_031_D7
-   :status: proposed
+   :status: accepted
    :part_of: DEC_ADR_031
    :affects: COMP_ORACLE_CHAINSTEP, COMP_ORACLE_CHAIN, COMP_ORACLE_STARTSESSION, COMP_CMD_ORACLE
 
@@ -452,7 +472,7 @@ Decisions
 
 .. dec:: Ongoing work holds the project until the window is idle, then the window is the user's
    :id: DEC_ADR_031_D8
-   :status: proposed
+   :status: accepted
    :part_of: DEC_ADR_031
    :affects: COMP_ORACLE_CHAINSTEP, COMP_ORACLE_SIGNALS
 
@@ -476,7 +496,7 @@ Decisions
 
 .. dec:: Ruling 21 is the fallback; Leave open, like the user's window, stops holding
    :id: DEC_ADR_031_D9
-   :status: proposed
+   :status: accepted
    :part_of: DEC_ADR_031
    :affects: COMP_ORACLE_CHAINSTEP, COMP_CMD_ORACLE
 
@@ -489,8 +509,8 @@ Decisions
    - **The user's window** (:need:`DEC_ADR_027_D54`'s ``users``) moves to
      ``kept``: it is never asked and never closed, and it no longer holds
      (ruling 2). Its one notice now says the chain goes on beside it.
-   - **Leave open stops holding** (*the design pass's reading, which the user
-     may overrule*). Ruling 6 says the windows a user keeps never hold, and
+   - **Leave open stops holding** (*the design pass's reading, confirmed by
+     ruling 13*). Ruling 6 says the windows a user keeps never hold, and
      Leave open is the user keeping a window by an explicit answer, which is
      stronger evidence than a typed prompt. So ``leave-open`` moves the window
      to ``kept`` with ``why: left_open``, and the chain goes on beside it.
@@ -504,7 +524,7 @@ Decisions
 
 .. dec:: A session's follow-up goes on the queue by rank; a free label names its priority
    :id: DEC_ADR_031_D10
-   :status: proposed
+   :status: accepted
    :part_of: DEC_ADR_031
    :affects: COMP_DOMAINS_QUEUE, COMP_CORE_QUEUE, COMP_CMD_QUEUE, COMP_ORACLE_CHAIN
 
@@ -542,7 +562,7 @@ Decisions
 
 .. dec:: session handoff is deprecated, and no shipped text names it
    :id: DEC_ADR_031_D11
-   :status: proposed
+   :status: accepted
    :part_of: DEC_ADR_031
    :affects: COMP_CMD_SESSION, COMP_DATA_AGENTS, COMP_CORE_MANIFEST
 
@@ -567,7 +587,7 @@ Decisions
 
 .. dec:: Chain status counts every session started in the project; the daily cap counts chained starts
    :id: DEC_ADR_031_D12
-   :status: proposed
+   :status: accepted
    :part_of: DEC_ADR_031
    :affects: COMP_CMD_ORACLE, COMP_ORACLE_CHAINSTEP, COMP_DOMAINS_SESSION
 
@@ -587,7 +607,7 @@ Decisions
 
 .. dec:: The phone says a window ended itself, and that a kept window lets the chain go on
    :id: DEC_ADR_031_D13
-   :status: proposed
+   :status: accepted
    :part_of: DEC_ADR_031
    :affects: COMP_ORACLE_CHAINVIEW, COMP_ORACLE_PANEL
 
@@ -613,7 +633,7 @@ Decisions
 
 .. dec:: Each other managed project moves to queue-and-end in a session of its own
    :id: DEC_ADR_031_D14
-   :status: proposed
+   :status: accepted
    :part_of: DEC_ADR_031
    :affects: COMP_DATA_AGENTS
 
@@ -629,6 +649,163 @@ Decisions
    - Until a project has moved, its handoff windows hold its project as any
      window started by hand (:need:`DEC_ADR_031_D11`), and its chain status
      counts them.
+
+.. dec:: ADR-031 increment 1 as built: the landing record, the exit seam, the landing closer and the start counts
+   :id: DEC_ADR_031_I1
+   :status: accepted
+   :part_of: DEC_ADR_031
+   :affects: COMP_DOMAINS_SESSION, COMP_CMD_SESSION, COMP_CLI_HOST_CLOSE, COMP_HOSTS_CLAUDE_CODE, COMP_CORE_MANIFEST, COMP_CMD_ORACLE
+
+   The build settles what :need:`DEC_ADR_031_D1` to :need:`DEC_ADR_031_D5`
+   and :need:`DEC_ADR_031_D12` left to it. Every item below is a *design
+   reading*; none changes a ruling.
+
+   - **One landing field.** The session record already carries ``landing``,
+     where each leg of a store project's session landed (ADR-014 D6:
+     ``store``, ``repo``, ``failed``). D2's keys join that record rather
+     than a second field beside it: they do not collide, ``landing_state``
+     reads only its own three, and both say how one session landed. The
+     final landing is the record's part that carries ``exit``
+     (``Session.final_landing``); an in-repo session's ``landing`` is no
+     longer null once it landed finally. The record is written in the save
+     that moves the session to ``torn_down``, with ``at`` the heartbeat that
+     save stamps, ``host`` the bound host session id, and ``carrier``,
+     ``outcome`` and ``outcome_at`` null.
+   - **A stamp is a value.** ``domains/session`` owns ``LandingStamp``
+     (``patterns.rst#domain.value-object``): ``prompts``, ``background``,
+     ``exit`` and ``wait``, which the CLI reads and decides and hands down.
+     The domain writes the record only when no deliverable is open, so the
+     CLI's own check of the plan before it reads the stamp is a saving, not
+     the authority.
+   - **What the stamp reads.** The host's attention record: a record with no
+     ``prompts`` counts from nothing (0); no record, or one that cannot be
+     read, is ``null`` for both ``prompts`` and ``background``.
+     ``background`` is the sorted ids of the open ledger entries, ``[]``
+     when none is open. ``wait`` is ``end_window_wait`` in whole seconds.
+   - **The order of the exit.** ``--keep-open`` is ``kept_open``; else
+     ``end_window: off`` is ``off``; else, under ``chained``, a session that
+     is not the ledger's ``current`` start's is ``not_chained``; else no
+     closer for the host kind, no bound host, or a host the closer will not
+     end is ``no_closer``; else ``scheduled``. The teardown prints one line
+     for every exit, saying the window ends itself or why it stays open.
+   - **The seam, safe in every test.** ``_landing_closer`` answers the host
+     kind's ``LandingCloser`` (``patterns.rst#gof.strategy``, chosen from
+     ``cli/host_close.LANDING_CLOSERS`` by ``host.kind``; Claude Code's is the
+     only entry), or none. Its one effect, starting the detached closer, goes
+     through ``_handoff_closer``, which the suite already replaces for every
+     test, so no test can end a process and ``tests/conftest.py``, a held
+     path, is unchanged. A test about the landing replaces
+     ``_landing_closer`` itself.
+   - **Which host the closer ends.** ``CLAUDE_PID``, accepted when ``ps``
+     names it ``claude`` and Claude Code's per-process record for that pid
+     names the landing's host. A pid no record names is accepted when the
+     host's own attention record names it (its hooks recorded it from
+     ``CLAUDE_PID``, BUG_099's shape); records that cannot be read and no
+     such pid is ``no_closer``.
+   - **A closer that does not start.** When starting the detached closer
+     raises after the save, the record keeps ``exit: scheduled`` and gets
+     ``outcome: failed``, so the fallback settles the window.
+   - **The closer's looks.** The first look is ``CLOSE_DELAY_SECONDS`` after
+     it starts, then one every ``LOOK_SECONDS`` (5), until ``wait`` has passed
+     since it started (at least the first look). The window's
+     ``turn_state`` is read over a ``HostView`` built from the attention
+     record, the per-process record's ``status`` for the pid and its
+     liveness, with no last activity: the ledger does not lapse and a
+     running turn is not stale within the bound. The process described at
+     the start and again before the signal must be the same ``claude``; a
+     process gone or changed before the end is ``failed``. Ending is
+     ``closehost.end_then_close_tab``; whatever it raises is ``failed``.
+   - **Exactly one outcome.** ``record_landing_outcome`` writes ``outcome``
+     and ``outcome_at`` only on a final landing whose outcome is still null,
+     with a standstill row ``landing <outcome>``, through a store alone (the
+     detached closer holds the state root, not a manifest).
+   - **The carrier.** ``{"kind": "main"}`` or ``{"kind": "task", "id":
+     <agent id>}``, written once, by ``PostToolUse`` of a shell call that
+     ran ``session teardown``: the session is the one its output names, and
+     only a final landing whose ``host`` is the hook's host and whose carrier
+     is still null is written. An ``agent_id`` that is not a plain task id
+     writes nothing, so the carrier stays unknown. The id equality D5 asks
+     for holds on this machine's own records: the background ledger key a
+     launch opened (its ``agentId``) is the ``agent_id`` the audit recorded
+     from that agent's own calls, and a test pins the two hook paths to it.
+   - **When a session started.** The record gains ``created``, the epoch
+     ``session start`` stamps. "N started today" counts the project's
+     records whose ``created`` falls on the machine's local day
+     (``chainstep.local_day``); a record written before the field existed
+     carries none and is not counted. A project whose configuration does not
+     load counts ``null``. ``--json`` keeps ``started_today`` beside the new
+     ``sessions_today`` and ``chained_today``.
+
+.. dec:: ADR-031 increment 2 as built: the chain step follows the landing record, and kept windows hold nothing
+   :id: DEC_ADR_031_I2
+   :status: accepted
+   :part_of: DEC_ADR_031
+   :affects: COMP_ORACLE_CHAINSTEP, COMP_ORACLE_CHAIN, COMP_ORACLE_STARTSESSION, COMP_CMD_ORACLE
+
+   The build settles what :need:`DEC_ADR_031_D6` to :need:`DEC_ADR_031_D9`
+   left to it. Every item below is a *design reading*; none changes a ruling.
+
+   - **The read.** ``chain.session_landing`` returns the session's final
+     landing (``Session.final_landing``) through an inert store, ``None`` when
+     the record is gone or carries none. It is the step's ``landing`` seam,
+     beside ``landed_at`` (the heartbeat), which still dates a landing with no
+     record. A read that raises is no record: the window takes the fallback,
+     which errs toward an ask, never toward a close.
+   - **What ``landed.exit`` holds.** The record's ``exit``, ``wait``, ``at``,
+     ``prompts``, ``outcome`` and ``outcome_at``, or ``null`` with no record.
+     The record's ``at`` is ``landed_epoch`` when present. While ``ending``
+     with no outcome, the step reads the record again every tick until the
+     closer's outcome is there.
+   - **The first state.** ``exit: scheduled`` starts ``ending``; anything else
+     (``kept_open``, ``no_closer``, ``off``, ``not_chained``, no record)
+     starts ``watching``, ruling 21's path unchanged.
+   - **Ending, by outcome**, on a tick that sees the window alive: a prompt
+     after the landing or a live session in the window (D54's test), or
+     ``users``, moves it to ``kept`` (``why: users``); ``ongoing`` moves it to
+     ``ongoing``; ``unread`` and ``failed`` move it to ``watching``. With no
+     outcome, or ``ended`` while the scan still sees the window, it holds;
+     once ``wait`` + 120 s has passed since the landing either one moves to
+     ``watching``: a window an ``ended`` outcome left alive is not proven
+     ended.
+   - **Ending, the window gone.** After ``ended``: ``ended_itself`` on that
+     tick. With no outcome: ``ended_itself`` after ``GONE_SECONDS``. With any
+     other outcome (it arrived as the window closed): ``gone`` after
+     ``GONE_SECONDS``, as any landed window. A landing that ends on a tick
+     holds nothing from then on, so that tick goes on to decide, and the next
+     start may come on it rather than the tick after: ruling 1's "within
+     seconds", under the usual limits.
+   - **Ongoing.** An attention record that cannot be read is the ``unread``
+     notice first (D54, the fallback's Close and Leave open); else a row
+     reading ``turn_state`` ``idle`` moves it to ``kept`` (``why: ongoing``);
+     else it holds. Gone for ``GONE_SECONDS`` it ends ``gone``.
+   - **A kept landing.** It ends in ``landings`` with its ``why`` as the
+     outcome (``users``, ``ongoing`` or ``left_open``) and its session
+     released, as every ended landing is. ``kept`` gains ``{session, host,
+     name, pid, since, why, gone_since_epoch}``; ``host`` is the window's
+     host session id as last seen alive. Each tick finds a kept window by its
+     launched name or pid, as a landed one is found, and its ``host`` follows
+     the window, so a new conversation in it (``/clear``) still passes over.
+   - **Passing over kept windows.** ``startsession.open_windows(project,
+     pass_over)`` leaves out the live hosts whose host session id is in
+     ``pass_over``. The step passes the project's kept hosts to it in its own
+     window rule and in :need:`DEC_ADR_027_D15`'s "no other live Claude window"
+     check, so a kept window never hides a chained start's window that died;
+     ``chainstep.limits`` returns them as ``kept`` for ``oracle next``. A kept
+     window found by name or pid that is not seen alive for ``GONE_SECONDS``
+     leaves ``kept``.
+   - **The words.** The user's window keeps its one notice, with a sound, now
+     saying the chain goes on beside it; ``kept`` for ``ongoing`` and
+     ``ended_itself`` are silent notices; Leave open says the chain goes on
+     beside it. ``oracle chain status`` adds ``kept`` to ``--json`` and a line
+     counting the windows kept open; ``oracle next`` adds the kept hosts to
+     its facts. The phone's words are increment 4's.
+   - **A ledger from before.** A ledger with no ``kept`` reads as ``[]`` and
+     keeps every other key (BUG_061's round trip). A ``landed`` record an
+     earlier build left in ``users`` or ``left_open`` moves to ``kept`` with
+     that ``why`` on the first tick that sees its window alive.
+   - **Unchanged.** Hands without a closer still follow no landed window
+     (:need:`DEC_ADR_027_D53`). ``consent`` refuses an ``ending`` or
+     ``ongoing`` window, which nobody asked.
 
 Increments
 ----------

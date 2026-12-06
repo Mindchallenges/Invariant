@@ -152,8 +152,9 @@ class TestRefusals:
         ("edit", "needle"),
         [
             (lambda r: r.update(extra=1), "unknown key(s) in the ruleset: extra"),
-            # ADR-032 D2: this build reads 1 and 2; a later one is refused by it.
-            (lambda r: r.update(version=3), "version 3"),
+            # ADR-032 D2, ADR-033 D1: this build reads 1 to 3; a later one is
+            # refused by it.
+            (lambda r: r.update(version=4), "version 4"),
             (lambda r: r.pop("rules"), "missing rules"),
             (lambda r: r.update(sections={}), "sections must be a list"),
             (lambda r: r.update(rules={}), "rules must be a list"),

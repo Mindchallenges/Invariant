@@ -533,6 +533,11 @@ DEFAULTS: dict[str, Any] = {
     # `chain.close_ask_again` minutes after a "not yet", `chain.close_asks`
     # times in all, and a notice goes to the user when no answer came
     # `chain.close_answer_within` minutes after an ask.
+    # ADR-031 (D3): `chain.end_window` says whose final landing ends its own
+    # window, `chained` (the session bound to the ledger's current chained
+    # start), `all` or `off`; `chain.end_window_wait` is the minutes the
+    # landing closer waits for the landing's own work before it keeps the
+    # window open. Both are read by `session teardown` into the record.
     "oracle": {"chain": {
         "queue": "auto", "backlog": "auto", "hours": None, "daily_cap": 20,
         "prompt": None, "triage_prompt": None, "stall_after": 2,
@@ -540,6 +545,7 @@ DEFAULTS: dict[str, Any] = {
         "reproduce_prompt": None,
         "close_ask_after": 5, "close_ask_again": 30, "close_asks": 3,
         "close_answer_within": 10,
+        "end_window": "chained", "end_window_wait": 10,
     }},
     # The project's coding guidelines (ADR-012 D3, D13). `ruleset` is the
     # path of the one YAML ruleset; null means no guidelines, and every
@@ -591,7 +597,9 @@ _ORACLE_KEYS = ("chain",)
 _CHAIN_KEYS = ("queue", "backlog", "hours", "daily_cap", "prompt", "triage_prompt",
                "stall_after", "mirror", "mirror_states", "reproduce_first",
                "reproduce_prompt", "close_ask_after", "close_ask_again", "close_asks",
-               "close_answer_within")
+               "close_answer_within", "end_window", "end_window_wait")
+#: Whose final landing ends its own window (ADR-031 D3, ruling 8).
+CHAIN_END_WINDOW = ("chained", "all", "off")
 #: The minutes `oracle.chain` times a landed window's asks by (ruling 21).
 CHAIN_CLOSE_MINUTES = ("close_ask_after", "close_ask_again", "close_answer_within")
 #: What `oracle.chain.queue` and `oracle.chain.backlog` may say.
@@ -2133,6 +2141,17 @@ class Manifest:
                     f"oracle.chain.{key} is {minutes!r}; give the minutes, a number above 0 "
                     f"(ADR-027 ruling 21)"
                 )
+        if chain.get("end_window") not in CHAIN_END_WINDOW:
+            raise ManifestError(
+                f"oracle.chain.end_window is {chain.get('end_window')!r}; use one of "
+                f"{', '.join(CHAIN_END_WINDOW)} (ADR-031 ruling 8)"
+            )
+        wait = chain.get("end_window_wait")
+        if isinstance(wait, bool) or not isinstance(wait, (int, float)) or wait <= 0:
+            raise ManifestError(
+                f"oracle.chain.end_window_wait is {wait!r}; give the minutes, a number "
+                f"above 0, the landing closer waits for the landing's own work"
+            )
         asks = chain.get("close_asks")
         if isinstance(asks, bool) or not isinstance(asks, int) or asks < 1:
             raise ManifestError(

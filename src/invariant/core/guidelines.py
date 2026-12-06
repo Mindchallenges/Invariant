@@ -17,8 +17,9 @@ grandfathered record the coverage baseline already refuses to read. So every
 problem is collected and the ruleset either loads with all of them absent or
 does not load at all.
 
-Schema versions 1 and 2 are read (ADR-032 D2, increment 1a); a version this
-build does not read is refused by its version alone. Every one of the five
+Schema versions 1, 2 and 3 are read (ADR-032 D2, increment 1a; ADR-033 D1,
+increment 1); a version this build does not read is refused by its version
+alone. Every one of the five
 check kinds is validated (D4, and the check-kind amendment's rulings DN-A1 to
 DN-A14):
 
@@ -42,6 +43,18 @@ derived at load (``layers.<id>-depends-inward``), on the layer's evidence:
 ``owner: user`` rule; and the pattern catalogue a ruleset names, a file of
 invariant's own format read whole or refused with the ruleset, as a registry
 is, and rendered beside the rules page (``render_patterns``).
+
+Version 3 adds the ``plugins`` block (ADR-033 D2, DEC_ADR_033_I1): the
+plug-in map, the host's side, the kit, tiers, build profiles and the rest,
+read into ``PluginMap`` and validated across its parts (requirements and their
+cycles, slots, entitlements, profiles, semantic-version ranges), refused whole
+with the ruleset. An empty map is a load note. A filled one derives the import
+rules (DEC_ADR_033_I2): the host's, the composition root's and one
+``imports-declared`` per in-repo plug-in, on the block's evidence, the host's
+applying to the project's source globs the caller hands in; a globbed
+composition root is compared with the plug-ins over the tree's files when the
+caller hands a way to list them. Version 3 also reads a boundary list's
+``except``, the globs taken back out of it.
 
 ``syntax`` and ``symbols`` are deferred engines (ruling 3): a rule needing one
 is written as ``judgement`` until it ships. Nothing here evaluates a check:
@@ -74,6 +87,7 @@ from __future__ import annotations
 import copy
 import hashlib
 import json
+import operator
 import posixpath
 import re
 import string
@@ -90,14 +104,25 @@ from . import needs as needs_reader
 from .errors import InvariantError
 from .manifest import glob_matches, project_relative
 
-#: The schema versions this build reads, and the newest of them (ADR-032 D2).
-RULESET_VERSIONS = (1, 2)
+#: The schema versions this build reads, and the newest of them (ADR-032 D2;
+#: version 3 is ADR-033 D1's, the plugins block).
+RULESET_VERSIONS = (1, 2, 3)
 RULESET_VERSION = RULESET_VERSIONS[-1]
 
-#: Every check kind schema version 1 names (D4), and the ones this build can
-#: validate. A kind outside the second set is refused, never waved through.
-KINDS = ("engine", "pattern", "boundary", "cochange", "judgement")
+#: Every check kind (D4), and the ones this build can validate. A kind outside
+#: the second set is refused, never waved through. Version 3 adds the two tree
+#: kinds (ADR-033 D5, D6; DEC_ADR_033_I3): ``exists`` (a file under a root
+#: matches one of some globs) and ``listed`` (the ids a file names equal a
+#: set), which judge the tree a change leaves rather than a changed file's
+#: lines.
+TREE_KINDS = ("exists", "listed")
+KINDS = ("engine", "pattern", "boundary", "cochange", "judgement", *TREE_KINDS)
 VALIDATED_KINDS = frozenset(KINDS)
+#: The kinds only a derivation writes, never a ruleset: ``declared`` (ADR-033
+#: D3, DEC_ADR_033_I4), one finding at its ``root`` where the map declares no
+#: removal-test selector. A written check naming one is an unknown kind. Like
+#: the tree kinds it is asked once per rule and baselined.
+DERIVED_KINDS = ("declared",)
 
 #: The state roles a rule can belong to (D7).
 PHASES = ("design", "review", "landing", "always")
@@ -163,6 +188,49 @@ LAYERS_SECTION_TITLE = "Layers"
 LAYER_SEVERITY = "blocker"
 LAYER_PHASES = ("design", "review", "landing")
 
+#: The plugins block's defaults and vocabularies (ADR-033 D2, D18, D19, D3;
+#: DEC_ADR_033_I1). A plug-in, tier, profile, slot and kit-part id is lowercase
+#: letters and digits in hyphen-joined runs; a plug-in's own slot and
+#: entitlement is its id, the separator, and such a run.
+PLUGINS_SEVERITY = "blocker"
+PLUGIN_EVIDENCE = LAYER_EVIDENCE
+DATA_POLICIES = ("dormant", "none")
+IMPLIED_PROFILES = ("all", "none")
+REMOVAL_FIELDS = ("plugin", "mode", "profile")
+REMOVAL_REQUIRED = ("plugin", "mode")
+#: The block's tier keys, each named once: a project's product tiers
+#: (entitlement bundles, D17) and a build profile's tier (D19), which share
+#: only a word with the agent-tier vocabulary core never reads (ADR-012 D11).
+PLUGIN_TIERS_KEY = "tiers"
+PROFILE_TIER_KEY = "tier"
+REGISTRY_KINDS = ("presence", PLUGIN_TIERS_KEY)
+_PLUGIN_ID = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*")
+#: The rules derived from a filled map (ADR-033 D7, D9; DEC_ADR_033_I2): their
+#: section, phases and names. A per-plug-in rule's id is ``plugins.<id>.<name>``,
+#: a host-wide one's ``plugins.<name>``.
+PLUGINS_SECTION = "plugins"
+PLUGINS_SECTION_TITLE = "Plug-ins"
+PLUGIN_PHASES = LAYER_PHASES
+HOST_IMPORTS_RULE = "host-imports-entry-only"
+ROOT_IMPORTS_RULE = "composition-root-entry-only"
+DECLARED_IMPORTS_RULE = "imports-declared"
+#: The structure rules' names (ADR-033 D5, D6, D9, D14; DEC_ADR_033_I3): a
+#: kit part's and a namespace's rule is the prefix and the part or kind.
+ENTRY_RULE = "entry"
+KIT_RULE = "kit-"
+NAMESPACE_RULE = "namespace-"
+PRESENCE_RULE = "presence-registry"
+TIER_RULE = "tier-registry"
+#: The removal proof (ADR-033 D3, D16, D19; DEC_ADR_033_I4): the derived
+#: rule's name and the modes a selector's ``{mode}`` takes.
+REMOVAL_TEST_RULE = "removal-test"
+ABSENT, LOCKED, EMPTY, PROFILE = "absent", "locked", "empty", "profile"
+#: Each registry's derived rule and what the rule and the pages call it.
+REGISTRY_RULES = {
+    "presence": (PRESENCE_RULE, "presence registry"),
+    PLUGIN_TIERS_KEY: (TIER_RULE, "tier registry"),
+}
+
 #: The pattern catalogue's own schema (ADR-032 D5).
 CATALOGUE_VERSION = 1
 PATTERN_FAMILIES = ("creational", "structural", "behavioural", "enterprise", "domain")
@@ -208,6 +276,7 @@ _NO_WHITESPACE = re.compile(r"\S+")
 
 _TOP_KEYS = frozenset({"version", "sections", "rules"})
 _TOP_KEYS_V2 = _TOP_KEYS | {"layers", "catalogue", "retired"}
+_TOP_KEYS_V3 = _TOP_KEYS_V2 | {"plugins"}
 _SECTION_KEYS = frozenset({"id", "title"})
 _RULE_REQUIRED = (
     "id", "section", "title", "statement", "severity", "phases", "applies_to", "check",
@@ -224,6 +293,23 @@ _LAYERS_KEYS = frozenset(
 )
 _LAYER_REQUIRED = ("id", "title", "paths")
 _LAYER_OPTIONAL = frozenset({"exclude", "exceptions"})
+_PLUGINS_KEYS = frozenset({
+    "map", "owner", "origin", "ruled", "severity", "evidence", "test", "host", "kit",
+    "namespaces",
+    "separator", "registries", "capabilities", "capability_surfaces", PLUGIN_TIERS_KEY,
+    "build_profiles", "removal_test",
+})
+_HOST_KEYS = frozenset({"composition_root", "sdk", "ports", "slots"})
+_SDK_KEYS = frozenset({"surface", "version", "compat_test"})
+_PORTS_KEYS = frozenset({"entitlements", "flags"})
+_PLUGIN_KEYS = frozenset({
+    "id", "title", "root", "paths", "exclude", "entry", "surface", "requires", "sdk",
+    "entitlements", "runtime_only", "capabilities", "contributes", "offers", "data",
+    "removal_test", "kit_skip", "ruled", "essential", "source", "approved",
+})
+#: What an external plug-in has none of: its paths' and its kit's keys (D20).
+_IN_REPO_ONLY = ("root", "paths", "exclude", "kit_skip")
+_DATA_KEYS = frozenset({"on_remove", "on_lock", "migrations"})
 _CATALOGUE_TOP_KEYS = frozenset({"version", "patterns"})
 _PATTERN_KEYS = ("id", "name", "family", "intent", "use_when", "avoid_when")
 _AMENDED_REQUIRED = ("on", "note")
@@ -236,6 +322,8 @@ _CHECK_KEYS: dict[str, tuple[tuple[str, ...], frozenset[str]]] = {
     "boundary": (("kind", "engine"), frozenset(BOUNDARY_LISTS)),
     "cochange": (("kind", "form"), frozenset()),
     "judgement": (("kind", "evidence", "scope"), frozenset({"not_applicable_when"})),
+    "exists": (("kind", "root", "globs"), frozenset()),
+    "listed": (("kind", "file", "entry", "ids"), frozenset()),
 }
 _FORM_KEYS: dict[str, tuple[tuple[str, ...], frozenset[str]]] = {
     "pair": (("when", "then"), frozenset()),
@@ -314,6 +402,11 @@ class Check:
     #: on ``imports``, and neither on ``fitness``, which names its ``test``.
     forbid: tuple[str, ...] = ()
     only: tuple[str, ...] = ()
+    #: Globs taken back out of ``forbid`` or ``only`` (version 3, ADR-033 D9).
+    except_: tuple[str, ...] = ()
+    #: The external packages (:func:`package_key` spellings) a boundary
+    #: forbids; only a rule derived from the plugins map names any (D20).
+    packages: tuple[str, ...] = ()
     test: str | None = None
     #: A cochange's form, and the keys of that form.
     form: str | None = None
@@ -327,6 +420,21 @@ class Check:
     evidence: str | None = None
     verdict_scope: str | None = None
     not_applicable_when: tuple[NaCondition, ...] = ()
+    #: An ``exists`` check's folder and its globs, relative to it; a
+    #: ``listed`` check's file, its entry expression (group ``id``) and the
+    #: ids it must name (version 3, DEC_ADR_033_I3).
+    root: str | None = None
+    globs: tuple[str, ...] = ()
+    file: str | None = None
+    entry: str | None = None
+    ids: tuple[str, ...] = ()
+    #: A ``declared`` check (derived only, DEC_ADR_033_I4) reads ``root``,
+    #: where its finding sits, and ``test``, the selector the map declares,
+    #: ``None`` where it declares none.
+    #: What a pattern's group ``key`` must start with: a match whose key does
+    #: not is the finding. Only a namespace rule derived from the plugins map
+    #: sets it (ADR-033 D14, DEC_ADR_033_I3).
+    key_prefix: str | None = None
 
 
 @dataclass(frozen=True)
@@ -439,6 +547,9 @@ class Guideline:
     #: ``None`` on every rule the ruleset declares.
     layer: str | None = None
     layer_map: LayerMap | None = field(default=None, compare=False, repr=False)
+    #: What a rule derived from the plugins map was derived for (ADR-033,
+    #: DEC_ADR_033_I2); ``None`` on every other rule.
+    plugin_rule: PluginRule | None = None
 
 
 @dataclass(frozen=True)
@@ -492,6 +603,268 @@ class Retired:
     ruled: Ruling
 
 
+# -- the plugins block's model (ADR-033 D1, increment 1, DEC_ADR_033_I1) ----------------
+
+
+@dataclass(frozen=True)
+class SemVer:
+    """A semantic version, ``MAJOR.MINOR.PATCH`` with an optional pre-release
+    (ADR-033 D22). Ordered as semantic versioning orders it."""
+
+    major: int
+    minor: int
+    patch: int
+    pre: tuple[str, ...] = ()
+
+    def key(self) -> tuple:
+        identifiers = tuple(
+            (0, int(part), "") if part.isdigit() else (1, 0, part) for part in self.pre
+        )
+        return (self.major, self.minor, self.patch, 0 if self.pre else 1, identifiers)
+
+    def __str__(self) -> str:
+        core = f"{self.major}.{self.minor}.{self.patch}"
+        return f"{core}-{'.'.join(self.pre)}" if self.pre else core
+
+
+@dataclass(frozen=True)
+class SemverRange:
+    """A semantic-version range (ADR-033 D22): ``||``-joined alternatives of
+    space-joined comparators, each ``(operator, version)``. An alternative
+    with no comparator is ``*``, which admits every version."""
+
+    text: str
+    alternatives: tuple[tuple[tuple[str, SemVer], ...], ...]
+
+    def admits(self, version: SemVer) -> bool:
+        return any(
+            all(_holds(op, version, bound) for op, bound in alternative)
+            for alternative in self.alternatives
+        )
+
+
+@dataclass(frozen=True)
+class Slot:
+    """An extension point (ADR-033 D11): the host's, or one a plug-in offers."""
+
+    id: str
+    title: str
+
+
+@dataclass(frozen=True)
+class Tier:
+    """A build-time bundle of entitlements (ADR-033 D17)."""
+
+    id: str
+    grants: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class BuildProfile:
+    """A set of present plug-ins plus a tier (ADR-033 D19). ``plugins`` is
+    ``None`` for ``all``; ``tier_id``, the profile's ``tier``, is ``None``
+    where none is named."""
+
+    id: str
+    plugins: tuple[str, ...] | None
+    tier_id: str | None = None
+
+
+@dataclass(frozen=True)
+class Namespace:
+    """Where one kind of key is declared, relative to a plug-in's root, and
+    the expression whose group ``key`` finds each key (ADR-033 D14)."""
+
+    kind: str
+    scope: tuple[str, ...]
+    key: str
+
+
+@dataclass(frozen=True)
+class PluginRegistry:
+    """The project's presence or tier registry file (ADR-033 D5): its path
+    and the expression whose group ``id`` finds each entry; both ``None``
+    where the project names none."""
+
+    path: str | None = None
+    entry: str | None = None
+
+
+@dataclass(frozen=True)
+class Essential:
+    """A plug-in the user marked essential, and why (ADR-033 D21)."""
+
+    reason: str
+    ruled: Ruling | None
+
+
+@dataclass(frozen=True)
+class Approval:
+    """The user's approval of an external plug-in's capabilities (ADR-033 D23)."""
+
+    capabilities: tuple[str, ...]
+    ruled: Ruling | None
+
+
+@dataclass(frozen=True)
+class DataPolicy:
+    """What happens to a plug-in's data when it is removed or locked, and its
+    own migrations (ADR-033 D18)."""
+
+    on_remove: str = "dormant"
+    on_lock: str = "dormant"
+    migrations: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
+class PluginSource:
+    """An external plug-in's package and version range (ADR-033 D20), and
+    the names it is imported by (ruling 26), the package's own where none
+    is given."""
+
+    package: str
+    version: str
+    imports: tuple[str, ...] = ()
+
+    def import_names(self) -> tuple[str, ...]:
+        """Each name the package is imported by, as :func:`package_key` spells it."""
+        return tuple(dict.fromkeys(package_key(n) for n in self.imports or (self.package,)))
+
+
+@dataclass(frozen=True)
+class Plugin:
+    """One entry of the plugins map (ADR-033 D12). An in-repo plug-in has a
+    ``root`` and ``paths``; an external one a ``source`` and neither."""
+
+    id: str
+    title: str
+    root: str | None = None
+    paths: tuple[str, ...] = ()
+    exclude: tuple[str, ...] = ()
+    entry: tuple[str, ...] = ()
+    surface: tuple[str, ...] = ()
+    requires: tuple[str, ...] = ()
+    sdk: str | None = None
+    entitlements: tuple[str, ...] = ()
+    runtime_only: bool = False
+    capabilities: tuple[str, ...] = ()
+    contributes: tuple[str, ...] = ()
+    offers: tuple[Slot, ...] = ()
+    data: DataPolicy = field(default_factory=DataPolicy)
+    removal_test: str | None = None
+    kit_skip: tuple[str, ...] = ()
+    ruled: Ruling | None = None
+    essential: Essential | None = None
+    source: PluginSource | None = None
+    approved: Approval | None = None
+
+    def holds(self, rel: str) -> bool:
+        """Is ``rel`` in this plug-in: under ``paths`` and outside ``exclude``?"""
+        return _within(rel, self.paths, self.exclude)
+
+    def public(self) -> tuple[str, ...]:
+        """What a dependant may import (ADR-033 D7): its ``surface``, else its
+        ``entry``."""
+        return self.surface or self.entry
+
+
+@dataclass(frozen=True)
+class PluginHost:
+    """The host's side of the plugins block (ADR-033 D9 to D11, D17, D22, D24)."""
+
+    composition_root: tuple[str, ...] = ()
+    sdk_surface: tuple[str, ...] = ()
+    sdk_version: SemVer | None = None
+    compat_test: str | None = None
+    entitlement_port: tuple[str, ...] = ()
+    flag_port: tuple[str, ...] = ()
+    slots: tuple[Slot, ...] = ()
+
+
+@dataclass(frozen=True)
+class PluginMap:
+    """The ruleset's ``plugins`` block (ADR-033 D2), read in version 3."""
+
+    plugins: tuple[Plugin, ...]
+    host: PluginHost = field(default_factory=PluginHost)
+    #: ``(part, globs)`` in declared order (D6).
+    kit: tuple[tuple[str, tuple[str, ...]], ...] = ()
+    namespaces: tuple[Namespace, ...] = ()
+    separator: str = "."
+    #: ``(kind, registry)`` for ``presence`` and ``tiers`` (D5).
+    registries: tuple[tuple[str, PluginRegistry], ...] = ()
+    capabilities: tuple[str, ...] = ()
+    capability_surfaces: tuple[tuple[str, tuple[str, ...]], ...] = ()
+    #: The block's ``tiers`` (D17).
+    tier_bundles: tuple[Tier, ...] = ()
+    build_profiles: tuple[BuildProfile, ...] = ()
+    removal_selector: str | None = None
+    severity: str = PLUGINS_SEVERITY
+    evidence: str = IMPORTS
+    #: The fitness test's selector, set exactly when ``evidence`` is fitness
+    #: (DEC_ADR_033_I2, as ``layers.test``).
+    test: str | None = None
+    owner: str = "project"
+    ruled: Ruling | None = None
+    origin: Origin | None = None
+
+    def by_id(self, plugin_id: str) -> Plugin | None:
+        return next((p for p in self.plugins if p.id == plugin_id), None)
+
+    def registry(self, kind: str) -> PluginRegistry:
+        """The ``presence`` or ``tiers`` registry; an empty one where none is named."""
+        return dict(self.registries).get(kind, PluginRegistry())
+
+    def holders(self, rel: str) -> tuple[Plugin, ...]:
+        """Every plug-in holding ``rel``: one, none (host code), or more (a map to fix)."""
+        return tuple(p for p in self.plugins if p.holds(rel))
+
+    def capability_globs(self, names: Iterable[str]) -> tuple[str, ...]:
+        """The SDK globs that hand out the named capabilities (D23)."""
+        surfaces = dict(self.capability_surfaces)
+        return tuple(glob for name in names for glob in surfaces.get(name, ()))
+
+    def removal_selector_for(self, plugin: Plugin) -> str | None:
+        """The selector template a plug-in's own removal runs are filled from
+        (ADR-033 D3): its own ``removal_test``, else the block's, else none."""
+        return plugin.removal_test or self.removal_selector
+
+    def dependants_of(self, ids: Iterable[str]) -> tuple[str, ...]:
+        """Every plug-in that requires one of ``ids``, directly or through
+        another, in map order, ``ids`` themselves left out (ADR-033 D7's
+        cascade)."""
+        wanted = set(ids)
+        found: set[str] = set()
+        grew = True
+        while grew:
+            grew = False
+            for plugin in self.plugins:
+                if plugin.id in found or plugin.id in wanted:
+                    continue
+                if any(r in wanted or r in found for r in plugin.requires):
+                    found.add(plugin.id)
+                    grew = True
+        return tuple(p.id for p in self.plugins if p.id in found)
+
+
+@dataclass(frozen=True)
+class PluginRule:
+    """What a rule derived from the plugins map was derived for
+    (DEC_ADR_033_I2): the derived rule's ``name``, the plug-in a per-plug-in
+    rule belongs to, and the map, through which a file's plug-in is read.
+    ``sets_aside_plugins`` takes every file a plug-in holds out of the rule
+    (the host's rule); ``scope`` is what the rendered note says it covers."""
+
+    name: str
+    block: PluginMap = field(compare=False, repr=False)
+    plugin: str | None = None
+    scope: str = ""
+    sets_aside_plugins: bool = False
+
+    def sets_aside(self, rel: str) -> bool:
+        return self.sets_aside_plugins and bool(self.block.holders(rel))
+
+
 @dataclass(frozen=True)
 class Ruleset:
     version: int
@@ -511,6 +884,8 @@ class Ruleset:
     #: them, and the rules the user retired.
     paused: tuple[Guideline, ...] = ()
     retired: tuple[Retired, ...] = ()
+    #: Version 3: the plugins block (ADR-033 D2), ``None`` where there is none.
+    plugins: PluginMap | None = None
 
     def by_id(self, rule_id: str) -> Guideline | None:
         """An active rule: what the gates evaluate. A paused one is not found."""
@@ -521,14 +896,118 @@ class Ruleset:
         return self.by_id(rule_id) or next((r for r in self.paused if r.id == rule_id), None)
 
 
+def package_key(name: str) -> str:
+    """A package or import name as names are compared (ADR-033 ruling 26):
+    lowercase, ``-`` and ``_`` alike."""
+    return name.strip().lower().replace("_", "-")
+
+
 def digest_of(data: bytes) -> str:
     """The first twelve hex digits of the SHA-256 of ``data``."""
     return hashlib.sha256(data).hexdigest()[:DIGEST_LENGTH]
 
 
+_SEMVER_IDENTIFIER = r"(?:0|[1-9]\d*|\d*[A-Za-z-][0-9A-Za-z-]*)"
+_SEMVER = re.compile(
+    r"(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)"
+    rf"(?:-({_SEMVER_IDENTIFIER}(?:\.{_SEMVER_IDENTIFIER})*))?"
+)
+_COMPARATOR = re.compile(r"(\^|~|>=|<=|>|<|=)?(\S+)")
+
+
+def semver(text: Any) -> SemVer | None:
+    """``text`` as a semantic version (ADR-033 D22), or ``None`` where it is not one."""
+    m = _SEMVER.fullmatch(text) if isinstance(text, str) else None
+    if m is None:
+        return None
+    pre = tuple(m.group(4).split(".")) if m.group(4) else ()
+    return SemVer(int(m.group(1)), int(m.group(2)), int(m.group(3)), pre)
+
+
+def semver_range(text: Any) -> SemverRange | None:
+    """``text`` as a semantic-version range (ADR-033 D22, DEC_ADR_033_I1), or
+    ``None`` where it does not parse: ``||``-joined alternatives, each of
+    space-joined comparators (``>=``, ``>``, ``<=``, ``<``, ``=`` or bare, ``^``
+    or ``~`` before a full version) or ``*``."""
+    if not isinstance(text, str) or not text.strip():
+        return None
+    alternatives = []
+    for part in text.split("||"):
+        tokens = part.split()
+        if not tokens:
+            return None
+        comparators: list[tuple[str, SemVer]] = []
+        for token in tokens:
+            if token == "*":
+                continue
+            m = _COMPARATOR.fullmatch(token)
+            version = semver(m.group(2)) if m else None
+            if version is None:
+                return None
+            comparators += _expanded(m.group(1) or "=", version)
+        alternatives.append(tuple(comparators))
+    return SemverRange(text.strip(), tuple(alternatives))
+
+
+def _expanded(op: str, version: SemVer) -> list[tuple[str, SemVer]]:
+    """A caret or tilde comparator as the two plain ones it stands for."""
+    if op == "~":
+        return [(">=", version), ("<", SemVer(version.major, version.minor + 1, 0))]
+    if op == "^":
+        if version.major:
+            upper = SemVer(version.major + 1, 0, 0)
+        elif version.minor:
+            upper = SemVer(0, version.minor + 1, 0)
+        else:
+            upper = SemVer(0, 0, version.patch + 1)
+        return [(">=", version), ("<", upper)]
+    return [(op, version)]
+
+
+def _requires_cycles(plugins: Iterable[Plugin]) -> list[list[str]]:
+    """Each cycle in the ``requires`` graph, once, in the order the map leads
+    into it (ADR-033 D13); a self-requirement is a cycle of one."""
+    edges = {plugin.id: [r for r in plugin.requires] for plugin in plugins}
+    cycles: list[list[str]] = []
+    seen: set[frozenset[str]] = set()
+    done: set[str] = set()
+
+    def visit(node: str, path: list[str]) -> None:
+        if node in path:
+            cycle = path[path.index(node):]
+            if frozenset(cycle) not in seen:
+                seen.add(frozenset(cycle))
+                cycles.append(cycle)
+            return
+        if node in done or node not in edges:
+            return
+        for wanted in edges[node]:
+            visit(wanted, [*path, node])
+        done.add(node)
+
+    for plugin_id in edges:
+        visit(plugin_id, [])
+    return cycles
+
+
+#: Each plain comparator a range holds, as the comparison of two version keys.
+_COMPARISONS: dict[str, Callable[[Any, Any], bool]] = {
+    ">=": operator.ge, ">": operator.gt, "<=": operator.le, "<": operator.lt, "=": operator.eq,
+}
+
+
+def _holds(op: str, version: SemVer, bound: SemVer) -> bool:
+    return _COMPARISONS[op](version.key(), bound.key())
+
+
 def _either(names: list[str]) -> str:
     """``A``, ``A or B``, ``A, B or C``."""
     return names[0] if len(names) == 1 else f"{', '.join(names[:-1])} or {names[-1]}"
+
+
+def _and(names: list[str]) -> str:
+    """``A``, ``A and B``, ``A, B and C``."""
+    return names[0] if len(names) == 1 else f"{', '.join(names[:-1])} and {names[-1]}"
 
 
 def _derived_rule(layer_map: LayerMap, layer: Layer, outer: list[Layer]) -> Guideline:
@@ -574,6 +1053,454 @@ def _derived_rule(layer_map: LayerMap, layer: Layer, outer: list[Layer]) -> Guid
         layer=layer.id,
         layer_map=layer_map,
     )
+
+
+#: Why every rule the plugins map derives exists, said on each.
+_PLUGIN_RATIONALE = (
+    "A plug-in is added and removed as a unit only when nothing reaches past its "
+    "entry point or around what it declares. Derived from the plugins map: change "
+    "the map, not this rule."
+)
+
+
+def _plugin_rules(block: PluginMap, sources: tuple[str, ...]) -> list[Guideline]:
+    """The import rules a filled plugins map derives (ADR-033 D7, D9, D10, D20,
+    D23; DEC_ADR_033_I2): the map read as a sentence per rule (Interpreter).
+
+    The host's rule, the composition root's where the host names one, and one
+    ``imports-declared`` per in-repo plug-in. Their ``forbid``, ``only`` and
+    ``except`` say each rule in globs; which plug-in holds a target is read
+    through the map itself, so an ``exclude`` counts (``core/findings``).
+    ``sources`` is the project's source globs, ``**`` where none is known.
+    """
+    in_repo = [p for p in block.plugins if p.source is None]
+    external = [p for p in block.plugins if p.source is not None]
+    plugin_paths = tuple(dict.fromkeys(g for p in in_repo for g in p.paths))
+    every_package = _packages(external)
+    host = block.host
+    found = [_plugin_guideline(
+        block, PluginRule(
+            HOST_IMPORTS_RULE, block, scope="the host: every source file no plug-in holds",
+            sets_aside_plugins=True,
+        ),
+        title="Host code imports no plug-in",
+        statement=(
+            "Host code imports no plug-in: no project source file outside every "
+            "plug-in's paths, the composition root aside, imports a file a plug-in "
+            "holds or an external plug-in's package.\n\n"
+            "Fix: reach the plug-in through a slot the host declares, or move the "
+            "code into a plug-in; only the composition root loads a plug-in, "
+            "through its entry point."
+        ),
+        applies_to=sources or ("**",), exclude=host.composition_root,
+        check=_import_check(block, {"forbid": plugin_paths, "packages": every_package}),
+    )]
+    if host.composition_root:
+        found.append(_plugin_guideline(
+            block, PluginRule(ROOT_IMPORTS_RULE, block, scope="the composition root"),
+            title="The composition root imports plug-ins only through their entry points",
+            statement=(
+                "The composition root imports a plug-in only through its entry "
+                "point: no file a plug-in holds but its entry.\n\n"
+                "Fix: import the plug-in's entry point, and let it register what the "
+                "host needs through the host's slots."
+            ),
+            applies_to=host.composition_root, exclude=(),
+            check=_import_check(block, {
+                "forbid": plugin_paths,
+                "except_": tuple(dict.fromkeys(g for p in in_repo for g in p.entry)),
+            }),
+        ))
+    for plugin in in_repo:
+        if plugin.paths:
+            found.append(_declared_rule(block, plugin, in_repo, external))
+    return found
+
+
+def _declared_rule(
+    block: PluginMap, plugin: Plugin, in_repo: list[Plugin], external: list[Plugin]
+) -> Guideline:
+    """``plugins.<id>.imports-declared`` (D7, D10, D20, D23)."""
+    required = [p for p in in_repo if p.id in plugin.requires]
+    undeclared = [name for name, _globs in block.capability_surfaces
+                  if name not in plugin.capabilities]
+    no_sdk = (
+        " The host's SDK surface names no file, so it imports no host code."
+        if not block.host.sdk_surface else ""
+    )
+    return _plugin_guideline(
+        block, PluginRule(
+            DECLARED_IMPORTS_RULE, block, plugin=plugin.id, scope=f"plug-in {plugin.title}"
+        ),
+        title=f"{plugin.title} imports only what it declares",
+        statement=(
+            f"{plugin.title} imports only its own files, the host's SDK surface less "
+            f"the surfaces of capabilities it does not declare, the surfaces of the "
+            f"plug-ins it requires and of the capabilities it declares, and an "
+            f"external plug-in's package only when it requires that plug-in.{no_sdk}"
+            f"\n\n"
+            f"Fix: declare the requirement or the capability in its map entry, have "
+            f"what it needs added to the SDK surface, or contribute through a slot "
+            f"instead of importing."
+        ),
+        applies_to=plugin.paths, exclude=plugin.exclude,
+        check=_import_check(block, {
+            "only": tuple(dict.fromkeys([
+                *plugin.paths, *block.host.sdk_surface,
+                *(glob for p in required for glob in p.public()),
+                *block.capability_globs(plugin.capabilities),
+            ])),
+            "except_": tuple(dict.fromkeys(block.capability_globs(undeclared))),
+            "packages": _packages([p for p in external if p.id not in plugin.requires]),
+        }),
+    )
+
+
+def _packages(plugins: Iterable[Plugin]) -> tuple[str, ...]:
+    return tuple(dict.fromkeys(
+        name for p in plugins if p.source is not None for name in p.source.import_names()
+    ))
+
+
+def _import_check(block: PluginMap, lists: Mapping[str, tuple[str, ...]]) -> Check:
+    """An import rule's check on the block's evidence: an ``imports`` boundary
+    with its lists, a ``fitness`` boundary naming the block's test, or a
+    judgement (ADR-032 D3's fallbacks, DEC_ADR_033_I2)."""
+    if block.evidence == IMPORTS:
+        return Check(kind="boundary", engine=IMPORTS, **lists)
+    if block.evidence == FITNESS:
+        return Check(kind="boundary", engine=FITNESS, test=block.test)
+    return Check(kind="judgement", evidence="citation", verdict_scope="diff")
+
+
+#: Why every structure rule the plugins map derives exists (DEC_ADR_033_I3).
+_STRUCTURE_RATIONALE = (
+    "A plug-in is added and removed as a unit only when it brings what its kit "
+    "names, is loaded through its entry point, is listed where the map says, and "
+    "keeps its keys in its own namespace. Derived from the plugins map: change "
+    "the map, not this rule."
+)
+
+
+def _structure_rules(block: PluginMap, location: str | None) -> list[Guideline]:
+    """The structure rules a filled plugins map derives (ADR-033 D5, D6, D9,
+    D14; DEC_ADR_033_I3), whatever its evidence: per in-repo plug-in its
+    entry, each kit part it does not skip and each namespace, then the two
+    registries. A kit part with no glob and a registry with no path derive
+    nothing (:meth:`_Reader.plugin_derived` notes them). ``location`` is the
+    ruleset's own file, which brings the tree rules into play too."""
+    own = (location,) if location else ()
+    in_repo = [p for p in block.plugins if p.source is None and p.root]
+    found: list[Guideline] = []
+    for plugin in in_repo:
+        assert plugin.root is not None  # an in-repo plug-in has one (increment 1)
+        scope = f"plug-in {plugin.title}"
+        trigger = (*plugin.paths, *own)
+        none = "" if plugin.entry else (
+            " It names no entry point yet, so no file can be found for it."
+        )
+        found.append(_plugin_guideline(
+            block, PluginRule(ENTRY_RULE, block, plugin=plugin.id, scope=scope),
+            title=f"{plugin.title} names its entry point",
+            statement=(
+                f"{plugin.title} names its entry point in its map entry, and a file "
+                f"matches it: the composition root loads the plug-in through it "
+                f"alone.{none}\n\n"
+                f"Fix: set the entry's entry globs to the file the host loads it "
+                f"through, and keep that file in the plug-in."
+            ),
+            applies_to=trigger, exclude=plugin.exclude,
+            check=Check(kind="exists", root=plugin.root, globs=tuple(
+                _under(glob, plugin.root) for glob in plugin.entry
+            )),
+            rationale=_STRUCTURE_RATIONALE,
+        ))
+        for part, globs in block.kit:
+            if not globs or part in plugin.kit_skip:
+                continue
+            found.append(_plugin_guideline(
+                block, PluginRule(KIT_RULE + part, block, plugin=plugin.id, scope=scope),
+                title=f"{plugin.title} brings its {part}",
+                statement=(
+                    f"{plugin.title} brings its {part}: a file under its root "
+                    f"{plugin.root} matches the kit part's globs.\n\n"
+                    f"Fix: add the plug-in's {part} under its root, or have the user "
+                    f"rule that it skips the part (kit_skip with ruled)."
+                ),
+                applies_to=trigger, exclude=plugin.exclude,
+                check=Check(kind="exists", root=plugin.root, globs=globs),
+                rationale=_STRUCTURE_RATIONALE,
+            ))
+        prefix = f"{plugin.id}{block.separator}"
+        for namespace in block.namespaces:
+            found.append(_plugin_guideline(
+                block, PluginRule(
+                    NAMESPACE_RULE + namespace.kind, block, plugin=plugin.id, scope=scope
+                ),
+                title=f"{plugin.title} namespaces its {namespace.kind}",
+                statement=(
+                    f"Every {namespace.kind} key {plugin.title} declares starts with "
+                    f"{prefix}, its id and the map's separator.\n\n"
+                    f"Fix: rename the key to start with {prefix}."
+                ),
+                applies_to=tuple(posixpath.join(plugin.root, g) for g in namespace.scope),
+                exclude=plugin.exclude,
+                check=Check(kind="pattern", engine="regex", scope="any",
+                            match=namespace.key, key_prefix=prefix),
+                rationale=_STRUCTURE_RATIONALE,
+            ))
+    paid = [p for p in block.plugins if p.entitlements]
+    for kind, listed, what in (
+        ("presence", list(block.plugins), "every plug-in in the map"),
+        (PLUGIN_TIERS_KEY, paid, "every plug-in that needs an entitlement"),
+    ):
+        registry = block.registry(kind)
+        if registry.path is None:
+            continue
+        name, noun = REGISTRY_RULES[kind]
+        found.append(_plugin_guideline(
+            block, PluginRule(name, block, scope=f"the {noun}"),
+            title=f"The {noun} lists {what}",
+            statement=(
+                f"The {noun}, {registry.path}, names {what} and nothing "
+                f"else.\n\n"
+                f"Fix: add an entry for each plug-in it misses and remove each entry "
+                f"naming no such plug-in, in the change that adds or removes the "
+                f"plug-in."
+            ),
+            applies_to=tuple(dict.fromkeys(
+                [registry.path, *(g for p in listed for g in p.paths), *own]
+            )),
+            exclude=(),
+            check=Check(kind="listed", file=registry.path, entry=registry.entry,
+                        ids=tuple(p.id for p in listed)),
+            rationale=_STRUCTURE_RATIONALE,
+        ))
+    return found
+
+
+#: Why every removal-test rule the plugins map derives exists (DEC_ADR_033_I4).
+_REMOVAL_RATIONALE = (
+    "A plug-in is proven removable only by a run of the project's removal test "
+    "for it, and a run needs a selector to be filled from. Derived from the "
+    "plugins map: change the map, not this rule."
+)
+
+
+def _removal_rules(block: PluginMap, location: str | None) -> list[Guideline]:
+    """``plugins.<id>.removal-test`` (ADR-033 D3, DEC_ADR_033_I4), one per
+    plug-in, in-repo and external: the derived-only ``declared`` kind, its
+    finding at the plug-in's root (an external one's at the ruleset's own
+    file), its ``test`` the selector the plug-in's runs are filled from."""
+    own = (location,) if location else ()
+    found: list[Guideline] = []
+    for plugin in block.plugins:
+        selector = block.removal_selector_for(plugin)
+        named = "" if selector is not None else (
+            " Neither its map entry nor the block names one yet."
+        )
+        found.append(_plugin_guideline(
+            block, PluginRule(REMOVAL_TEST_RULE, block, plugin=plugin.id,
+                              scope=f"plug-in {plugin.title}"),
+            title=f"{plugin.title} names its removal test",
+            statement=(
+                f"{plugin.title} has a removal test: its map entry's removal_test "
+                f"selector, or the block's plugins.removal_test, names the run "
+                f"that proves it absent, locked and gone from the empty host.{named}"
+                f"\n\n"
+                f"Fix: set plugins.removal_test.selector to the project's removal "
+                f"test, a template naming {{plugin}} and {{mode}}, or give the "
+                f"entry its own removal_test."
+            ),
+            applies_to=(*plugin.paths, *own), exclude=plugin.exclude,
+            check=Check(kind="declared", root=plugin.root or location or "",
+                        test=selector),
+            rationale=_REMOVAL_RATIONALE,
+        ))
+    return found
+
+
+def _under(glob: str, root: str) -> str:
+    """A project glob spelled relative to ``root``, as an ``exists`` check's
+    globs are; ``..`` where it lies outside."""
+    return posixpath.relpath(glob, root)
+
+
+def _plugin_guideline(
+    block: PluginMap,
+    derived: PluginRule,
+    *,
+    title: str,
+    statement: str,
+    applies_to: tuple[str, ...],
+    exclude: tuple[str, ...],
+    check: Check,
+    rationale: str = _PLUGIN_RATIONALE,
+) -> Guideline:
+    """One rule derived from the plugins map, with the block's severity and
+    owner, in the plug-ins section (DEC_ADR_033_I2, I3)."""
+    prefix = PLUGINS_SECTION if derived.plugin is None else f"{PLUGINS_SECTION}.{derived.plugin}"
+    return Guideline(
+        id=f"{prefix}.{derived.name}",
+        section=PLUGINS_SECTION,
+        title=title,
+        statement=statement,
+        severity=block.severity,
+        phases=PLUGIN_PHASES,
+        applies_to=applies_to,
+        check=check,
+        rationale=rationale,
+        exclude=exclude,
+        owner=block.owner,
+        plugin_rule=derived,
+    )
+
+
+def _unnamed_registry(kind: str) -> str:
+    """What a registry with no path leaves underived (DEC_ADR_033_I3)."""
+    name, noun = REGISTRY_RULES[kind]
+    return f"no {noun} is named, so {PLUGINS_SECTION}.{name} is not derived"
+
+
+# -- the removal proof (ADR-033 D3, D15, D16, D19; DEC_ADR_033_I4) ---------------------
+
+
+@dataclass(frozen=True)
+class RemovalRun:
+    """One run of the removal test: its mode, the plug-in it is for (empty
+    for ``empty`` and ``profile``), the build profile (empty but for
+    ``profile``) and the selector filled for it, ``None`` where nothing names
+    one. A value object: equal by what it holds."""
+
+    mode: str
+    plugin: str = ""
+    profile: str = ""
+    selector: str | None = None
+
+    @property
+    def key(self) -> str:
+        """``absent:<id>``, ``locked:<id>``, ``empty`` or ``profile:<id>``."""
+        if self.mode == EMPTY:
+            return EMPTY
+        return f"{self.mode}:{self.profile if self.mode == PROFILE else self.plugin}"
+
+
+def fill_removal(template: str, *, mode: str, plugin: str = "", profile: str = "") -> str:
+    """A removal selector template filled for one run (D3): ``{plugin}``,
+    ``{mode}`` and ``{profile}``, each a run does not use the empty string."""
+    return template.format(plugin=plugin, mode=mode, profile=profile)
+
+
+def _plugin_runs(block: PluginMap, plugin: Plugin) -> list[RemovalRun]:
+    """A plug-in's ``absent`` and, unless it is essential, its ``locked``:
+    an essential plug-in is never tier-locked (D21)."""
+    template = block.removal_selector_for(plugin)
+    modes = (ABSENT,) if plugin.essential is not None else (ABSENT, LOCKED)
+    return [
+        RemovalRun(mode, plugin.id, selector=None if template is None else fill_removal(
+            template, mode=mode, plugin=plugin.id,
+        ))
+        for mode in modes
+    ]
+
+
+def _empty_run(block: PluginMap) -> RemovalRun:
+    template = block.removal_selector
+    return RemovalRun(EMPTY, selector=None if template is None else fill_removal(
+        template, mode=EMPTY,
+    ))
+
+
+def _profile_run(block: PluginMap, profile_id: str) -> RemovalRun:
+    """A build profile's run, filled only by a block selector naming
+    ``{profile}``: without it no profile can be told from another."""
+    template = block.removal_selector
+    if template is None or "profile" not in _template_fields(template):
+        return RemovalRun(PROFILE, profile=profile_id)
+    return RemovalRun(PROFILE, profile=profile_id, selector=fill_removal(
+        template, mode=PROFILE, profile=profile_id,
+    ))
+
+
+def _template_fields(template: str) -> set[str]:
+    return {name for _text, name, _spec, _conv in string.Formatter().parse(template)
+            if name is not None}
+
+
+def removal_matrix(block: PluginMap) -> tuple[RemovalRun, ...]:
+    """Every run the map names (D16, D19): each plug-in's ``absent`` and
+    ``locked`` in map order, ``empty``, then each declared build profile and
+    the implied ``all`` and ``none``. What the daily sweep runs; an empty map
+    names none."""
+    if not block.plugins:
+        return ()
+    runs = [run for plugin in block.plugins for run in _plugin_runs(block, plugin)]
+    runs.append(_empty_run(block))
+    profiles = [profile.id for profile in block.build_profiles]
+    runs += [_profile_run(block, profile_id) for profile_id in (*profiles, *IMPLIED_PROFILES)]
+    return tuple(runs)
+
+
+@dataclass(frozen=True)
+class RemovalOwed:
+    """The runs a change owes (D16), and what owes them: the plug-ins it
+    touched, their transitive dependants, the host paths it touched and the
+    build profiles it edited."""
+
+    runs: tuple[RemovalRun, ...]
+    touched: tuple[str, ...] = ()
+    dependants: tuple[str, ...] = ()
+    host: tuple[str, ...] = ()
+    profiles: tuple[str, ...] = ()
+
+
+def removal_owed(
+    block: PluginMap,
+    touched: Iterable[str],
+    *,
+    sources: Iterable[str] = (),
+    edited_profiles: Iterable[str] = (),
+) -> RemovalOwed:
+    """The runs a change touching ``touched`` (project-relative, present or
+    gone) owes (D16): each plug-in holding one of them, and each transitive
+    dependant of those, owes ``absent`` and ``locked``; a touched file no
+    plug-in holds that is a project source file (``sources``, every file
+    where none is given) or names the SDK surface or the composition root
+    owes ``empty``; each edited build profile owes its run. Never the matrix:
+    no untouched plug-in and no implied profile is owed."""
+    paths = sorted(set(touched))
+    host_globs = (*(tuple(sources) or ("**",)), *block.host.sdk_surface,
+                  *block.host.composition_root)
+    held = {p.id for rel in paths for p in block.holders(rel)}
+    host = tuple(rel for rel in paths if not block.holders(rel)
+                 and any(matches(rel, glob) for glob in host_globs))
+    ids = tuple(p.id for p in block.plugins if p.id in held)
+    dependants = block.dependants_of(ids)
+    owing = set(ids) | set(dependants)
+    runs = [run for plugin in block.plugins if plugin.id in owing
+            for run in _plugin_runs(block, plugin)]
+    if host:
+        runs.append(_empty_run(block))
+    declared = {profile.id for profile in block.build_profiles}
+    profiles = tuple(dict.fromkeys(p for p in edited_profiles if p in declared))
+    runs += [_profile_run(block, profile_id) for profile_id in profiles]
+    return RemovalOwed(tuple(runs), ids, dependants, host, profiles)
+
+
+def edited_profiles(before: PluginMap | None, now: PluginMap) -> tuple[str, ...]:
+    """The declared build profiles of ``now`` that are new or whose plug-ins
+    or tier differ from ``before`` (D19), in declared order; every one where
+    there was no map before."""
+    then = {p.id: p for p in before.build_profiles} if before is not None else {}
+    return tuple(
+        profile.id for profile in now.build_profiles
+        if profile.id not in then or _profile_shape(then[profile.id]) != _profile_shape(profile)
+    )
+
+
+def _profile_shape(profile: BuildProfile) -> tuple:
+    members = None if profile.plugins is None else tuple(sorted(profile.plugins))
+    return members, profile.tier_id
 
 
 def _canonical(value: Any) -> Any:
@@ -623,7 +1550,8 @@ def stamp_origins(text: str) -> str:
                 (digest.start_mark.index, digest.end_mark.index, origin_digest(value))
             )
 
-    stamp(_node_value(root, "layers"), data.get("layers"))
+    for block in BLOCK_KEYS:
+        stamp(_node_value(root, block), data.get(block))
     rules = _node_value(root, "rules")
     if isinstance(rules, yaml.SequenceNode) and isinstance(data.get("rules"), list):
         for node, value in zip(rules.value, data["rules"], strict=True):
@@ -647,6 +1575,8 @@ class DefaultsMerged:
     sections: tuple[str, ...] = ()
     #: Whether the layer block was added.
     layers: bool = False
+    #: Whether the plugins block was added (ADR-033 increment 1).
+    plugins: bool = False
     #: The rule ids added, in the defaults' order.
     rules: tuple[str, ...] = ()
     #: The default rule ids the project holds already, left as it wrote them.
@@ -727,6 +1657,13 @@ def merge_defaults(
         filled = _filled_layers(source, sources, theirs["layers"], layers or {})
         expected["layers"] = filled[1]
         inserts.append((_head(lines, blocks, "rules"), 1, filled[0]))
+    # ADR-033 increment 1: the plugins block, copied whole, after the layer
+    # block and before the rules; a block the project holds is never touched.
+    added_plugins = "plugins" in theirs and "plugins" not in ours
+    if added_plugins:
+        start, end = _block(source, sources, "plugins", "the defaults")
+        expected["plugins"] = copy.deepcopy(theirs["plugins"])
+        inserts.append((_head(lines, blocks, "rules"), 2, source[start:end]))
 
     held = {r.get("id") for r in _entries(ours, "rules")}
     # Ruling 13: a rule the user retired is never added back.
@@ -741,7 +1678,8 @@ def merge_defaults(
 
     # Back to front, so each index still names the line it was planned on.
     # At one index the lower order lands first: a list's appended items
-    # before the layer block that follows the list.
+    # before the layer block that follows the list, and that before the
+    # plugins block.
     for index, _order, added in sorted(inserts, key=lambda i: (i[0], i[1]), reverse=True):
         lines[index:index] = added
     try:
@@ -752,7 +1690,8 @@ def merge_defaults(
     return DefaultsMerged(
         text=text, version=raised, catalogue=catalogue,
         sections=tuple(s["id"] for s in sections),
-        layers=added_layers, rules=tuple(r["id"] for r in wanted), kept=kept,
+        layers=added_layers, plugins=added_plugins, rules=tuple(r["id"] for r in wanted),
+        kept=kept,
     )
 
 
@@ -903,7 +1842,7 @@ def _read_back(text: str, expected: Mapping) -> None:
     """Refuse a merge that does not read back as ``expected``, with each added
     placeholder ``origin`` read as the digest it was stamped with."""
     want = copy.deepcopy(dict(expected))
-    stamped = [*(want.get("rules") or []), want.get("layers")]
+    stamped = [*(want.get("rules") or []), *(want.get(block) for block in BLOCK_KEYS)]
     for entry in stamped:
         origin = entry.get("origin") if isinstance(entry, dict) else None
         if isinstance(origin, dict) and origin.get("digest") == ORIGIN_PLACEHOLDER:
@@ -958,8 +1897,12 @@ class RulesetEdit:
 CURRENT_DEFAULT = "current"
 UPDATABLE_DEFAULT = "updatable"
 DIVERGED_DEFAULT = "diverged"
-#: The id a standing gives the layer map.
+#: The id a standing gives the layer map, and the plugins block's
+#: (ADR-033 increment 1), and the top-level blocks a default ``origin`` is
+#: stamped on beside the rules'.
 LAYERS_KEY = "layers"
+PLUGINS_KEY = "plugins"
+BLOCK_KEYS = (LAYERS_KEY, PLUGINS_KEY)
 
 
 @dataclass(frozen=True)
@@ -1263,6 +2206,14 @@ def default_standings(project: str, defaults: str) -> tuple[DefaultStanding, ...
             if isinstance(layer, dict) and layer.get("id") in paths:
                 layer["paths"] = paths[layer["id"]]
         found.append(DefaultStanding(LAYERS_KEY, _standing(mine, origin_digest(filled))))
+    mine, block_shipped = ours.get(PLUGINS_KEY), theirs.get(PLUGINS_KEY)
+    if (
+        isinstance(mine, Mapping) and isinstance(mine.get("origin"), Mapping)
+        and isinstance(block_shipped, Mapping)
+    ):
+        # The block's map is the project's to fill, so a filled block reads as
+        # diverged and is never offered to --update (DEC_ADR_033_I1).
+        found.append(DefaultStanding(PLUGINS_KEY, _standing(mine, origin_digest(block_shipped))))
     return tuple(found)
 
 
@@ -1317,10 +2268,10 @@ def unruled_changes(before: Ruleset | None, after: Ruleset) -> tuple[str, ...]:
         return ()
     found: list[str] = []
     for old in (*before.rules, *before.paused):
-        if old.layer is not None or old.owner != "user":
+        if _derived(old) or old.owner != "user":
             continue
         new = after.any_rule(old.id)
-        if new is None or new.layer is not None:
+        if new is None or _derived(new):
             if not _retired_anew(old.id, before, after):
                 found.append(
                     f"{old.id}: removed with no new retired entry ruling it "
@@ -1334,6 +2285,11 @@ def unruled_changes(before: Ruleset | None, after: Ruleset) -> tuple[str, ...]:
     if before.layers is not None and before.layers.owner == "user":
         found += _map_unruled(before.layers, after.layers)
     return tuple(found)
+
+
+def _derived(rule: Guideline) -> bool:
+    """Derived from a map, so a change to it is the map's to rule on."""
+    return rule.layer is not None or rule.plugin_rule is not None
 
 
 def _retired_anew(rule_id: str, before: Ruleset, after: Ruleset) -> bool:
@@ -1440,12 +2396,15 @@ def load(
     registered: Collection[str],
     root: Path | None = None,
     engines: Collection[str] | None = None,
+    sources: Collection[str] | None = None,
+    files: Callable[[], Iterable[str] | None] | None = None,
 ) -> Ruleset:
     """Read and validate the ruleset at ``path``, or refuse it whole.
 
     ``root`` is the project tree the ruleset was read from, which a registry
     path is resolved against, and the ruleset's path in it is the folder a
-    catalogue is named from. ``engines`` is as :func:`parse` takes it.
+    catalogue is named from. ``engines``, ``sources`` and ``files`` are as
+    :func:`parse` takes them.
     """
     try:
         data = Path(path).read_bytes()
@@ -1458,7 +2417,10 @@ def load(
             location = Path(path).resolve().relative_to(Path(root).resolve()).as_posix()
         except ValueError:
             location = None
-    return parse(text, registered=registered, root=root, engines=engines, location=location)
+    return parse(
+        text, registered=registered, root=root, engines=engines, location=location,
+        sources=sources, files=files,
+    )
 
 
 def parse(
@@ -1469,6 +2431,8 @@ def parse(
     engines: Collection[str] | None = None,
     read: Callable[[str], bytes | None] | None = None,
     location: str | None = None,
+    sources: Collection[str] | None = None,
+    files: Callable[[], Iterable[str] | None] | None = None,
 ) -> Ruleset:
     """Validate ruleset ``text`` against the schema version it names.
 
@@ -1495,6 +2459,14 @@ def parse(
     ``location`` is the ruleset's own project-relative path: a version-2
     ``catalogue`` is named from its folder, and read through ``read`` or
     from ``root`` as a registry is.
+
+    ``sources`` is the project's source globs (the configured adapters'
+    ``source_globs``), which the plugins map's host rule applies to, ``**``
+    where none is given. ``files`` lists the tree's files, project-relative,
+    or answers ``None`` when it cannot; it is asked only when the plugins
+    block names a globbed composition root and an in-repo plug-in, so that a
+    root naming a plug-in's file is refused (ADR-033 D9, DEC_ADR_033_I2).
+    Without it no such comparison is made.
     """
     try:
         raw = yaml.safe_load(text)
@@ -1502,7 +2474,7 @@ def parse(
         raise RulesetError([f"the ruleset is not valid YAML: {exc}"]) from exc
     if not isinstance(raw, Mapping):
         raise RulesetError(["the ruleset must be a mapping with version, sections and rules"])
-    reader = _Reader(registered, root, engines, read, location)
+    reader = _Reader(registered, root, engines, read, location, sources, files)
     ruleset = reader.ruleset(raw, digest_of(text.encode("utf-8")))
     if reader.problems:
         raise RulesetError(reader.problems)
@@ -1519,15 +2491,22 @@ class _Reader:
         engines: Collection[str] | None = None,
         read: Callable[[str], bytes | None] | None = None,
         location: str | None = None,
+        sources: Collection[str] | None = None,
+        files: Callable[[], Iterable[str] | None] | None = None,
     ) -> None:
         self.registered = frozenset(registered)
+        self.sources = tuple(sorted(set(sources or ())))
+        self.files = files
+        #: What the load notes without refusing, beside the layer notes.
+        self.notes: list[str] = []
         self.root = root
         self.read = read
         self.location = location
-        #: The schema version being read; version-2 keys are refused in 1, and
-        #: ``newer`` holds the ones the next :meth:`unknown` names as such.
+        #: The schema version being read; a later version's keys are refused,
+        #: and ``newer`` maps each such key the next :meth:`unknown` meets to
+        #: the version that brought it.
         self.version = 1
-        self.newer: frozenset[str] = frozenset()
+        self.newer: dict[str, int] = {}
         self.engines = None if engines is None else frozenset(engines)
         self.problems: list[str] = []
         #: Each registry path read so far, and what it read as. ``None`` is a
@@ -1547,19 +2526,19 @@ class _Reader:
             # are not this build's to judge, so naming them would mislead.
             self.problem(
                 f"the ruleset is version {version!r}; this build reads versions "
-                f"{' and '.join(str(v) for v in RULESET_VERSIONS)}, so a newer "
+                f"{_and([str(v) for v in RULESET_VERSIONS])}, so a newer "
                 f"invariant is needed to read it"
             )
             return Ruleset(RULESET_VERSION, (), (), digest)
         self.version = version if readable else 1
-        self.unknown("the ruleset", raw, self.allowed(_TOP_KEYS, _TOP_KEYS_V2))
+        self.unknown("the ruleset", raw, self.allowed(_TOP_KEYS, _TOP_KEYS_V2, _TOP_KEYS_V3))
         missing = sorted(_TOP_KEYS - set(raw))
         if missing:
             self.problem(f"the ruleset is missing {', '.join(missing)}")
         sections = self.sections(raw.get("sections", []))
         declared = {s.id for s in sections}
         rules = self.rules(raw.get("rules", []), declared)
-        layer_map = self.layer_map(raw["layers"]) if self.version == 2 and "layers" in raw else None
+        layer_map = self.layer_map(raw["layers"]) if self.version >= 2 and "layers" in raw else None
         notes: list[str] = []
         if layer_map is not None:
             derived = self.derived(layer_map, rules)
@@ -1568,26 +2547,42 @@ class _Reader:
             rules += derived
             notes = [f"layer {layer.title} maps no files" for layer in layer_map.layers
                      if not layer.paths]
+        plugin_map = (
+            self.plugin_map(raw["plugins"]) if self.version >= 3 and "plugins" in raw else None
+        )
+        if plugin_map is not None and not plugin_map.plugins:
+            notes.append("the plugins map names no plug-in")
+        elif plugin_map is not None:
+            derived = self.plugin_derived(plugin_map, rules)
+            if derived and PLUGINS_SECTION not in {s.id for s in sections}:
+                sections += (Section(PLUGINS_SECTION, PLUGINS_SECTION_TITLE),)
+            rules += derived
         catalogue = (
-            self.catalogue(raw["catalogue"]) if self.version == 2 and "catalogue" in raw else None
+            self.catalogue(raw["catalogue"]) if self.version >= 2 and "catalogue" in raw else None
         )
         registries = tuple(r for r in self.registries.values() if r is not None)
         retired = (
             self.retired(raw["retired"], {r.id for r in rules})
-            if self.version == 2 and "retired" in raw else ()
+            if self.version >= 2 and "retired" in raw else ()
         )
         return Ruleset(
             self.version, sections,
             tuple(r for r in rules if r.severity != OFF), digest, registries,
-            layers=layer_map, catalogue=catalogue, notes=tuple(notes),
+            layers=layer_map, catalogue=catalogue, notes=(*notes, *self.notes),
             paused=tuple(r for r in rules if r.severity == OFF), retired=retired,
+            plugins=plugin_map,
         )
 
-    def allowed(self, v1: frozenset[str], v2: frozenset[str]) -> frozenset[str]:
-        """The keys the version being read allows; a version-2 key in a
-        version-1 file is named as one (see :meth:`unknown`)."""
-        self.newer = v2 - v1
-        return v2 if self.version == 2 else v1
+    def allowed(self, *by_version: frozenset[str]) -> frozenset[str]:
+        """The keys the version being read allows, given the set each version
+        allows from version 1 on (the last set given standing for every later
+        version). A later version's key is named as one (see :meth:`unknown`)."""
+        current = by_version[min(self.version, len(by_version)) - 1]
+        self.newer = {}
+        for version, keys in enumerate(by_version, start=1):
+            for key in keys - current:
+                self.newer.setdefault(key, version)
+        return current
 
     def sections(self, raw: Any) -> tuple[Section, ...]:
         if not isinstance(raw, list):
@@ -1710,7 +2705,7 @@ class _Reader:
         YAML 1.1 reads a bare ``off`` as false, so false is read as ``off``."""
         if raw is False:
             raw = OFF
-        allowed = RULE_SEVERITIES if self.version == 2 else SEVERITIES
+        allowed = RULE_SEVERITIES if self.version >= 2 else SEVERITIES
         if raw not in allowed:
             told = (
                 "; off is a version-2 severity" if raw == OFF else ""
@@ -1861,9 +2856,12 @@ class _Reader:
                 f"{where}: unknown check kind {kind!r}; the kinds are {', '.join(KINDS)}"
             )
             return Check(kind=str(kind))
+        if kind in TREE_KINDS and self.version < 3:
+            self.problem(f"{where}: check kind {kind!r} is a version-3 kind; set version: 3")
+            return Check(kind=str(kind))
         required, optional = _CHECK_KEYS[kind]
         if kind == "boundary":
-            optional = self.allowed(optional, optional | {"test"})
+            optional = self.allowed(optional, optional | {"test"}, optional | {"test", "except"})
         form = raw.get("form")
         if kind == "cochange" and form in _FORM_KEYS:
             form_required, form_optional = _FORM_KEYS[form]
@@ -1881,6 +2879,10 @@ class _Reader:
             return self.boundary(where, raw, applies_to)
         if kind == "cochange":
             return self.cochange(where, raw, severity)
+        if kind == "exists":
+            return self.exists(where, raw)
+        if kind == "listed":
+            return self.listed(where, raw)
         return self.judgement(where, raw)
 
     def registered_rule(self, where: str, raw: Any) -> str:
@@ -1905,6 +2907,46 @@ class _Reader:
         match = self.regex(where, "match", raw["match"])
         return Check(kind="pattern", engine=engine, scope=scope, match=match)
 
+    # -- the tree kinds (ADR-033 D5, D6; DEC_ADR_033_I3) ---------------------------
+
+    def exists(self, where: str, raw: Mapping) -> Check:
+        """``root``, one project folder, and ``globs`` relative to it."""
+        root = self.one_path(where, "root", raw["root"], "folder")
+        globs = raw["globs"]
+        if isinstance(globs, str):
+            self.problem(f"{where}: globs must be a list of glob strings, not a bare string")
+            globs = []
+        elif not isinstance(globs, list) or not all(isinstance(g, str) and g for g in globs):
+            self.problem(f"{where}: globs must be a list of glob strings")
+            globs = []
+        elif not globs:
+            self.problem(f"{where}: globs names nothing")
+        for glob in globs:
+            if glob.startswith("/") or ".." in glob.split("/"):
+                self.problem(
+                    f"{where}: globs entry {glob!r} must be relative to root, with no "
+                    f"leading / and no .."
+                )
+        return Check(kind="exists", root=root, globs=tuple(globs))
+
+    def listed(self, where: str, raw: Mapping) -> Check:
+        """``file``, its ``entry`` expression with a group ``id``, and ``ids``."""
+        rel = self.one_path(where, "file", raw["file"], "file")
+        entry = self.expression(where, "entry", raw["entry"], "id")
+        ids = raw["ids"]
+        if not isinstance(ids, list) or not all(isinstance(i, str) and i for i in ids):
+            self.problem(f"{where}: ids must be a list of non-empty strings")
+            ids = []
+        return Check(kind="listed", file=rel, entry=entry, ids=tuple(ids))
+
+    def one_path(self, where: str, key: str, raw: Any, what: str) -> str | None:
+        """One project-relative path with no glob character."""
+        rel = project_relative(raw) if isinstance(raw, str) else None
+        if rel in (None, ".") or _GLOB_CHARS & set(rel):
+            self.problem(f"{where}: {key} {raw!r} must name one {what} inside the project")
+            return None
+        return rel
+
     # -- boundary (DN-A1 to DN-A3, DN-A14) ---------------------------------------
 
     def boundary(self, where: str, raw: Mapping, applies_to: tuple[str, ...]) -> Check:
@@ -1928,11 +2970,12 @@ class _Reader:
         if len(given) != 1:
             self.problem(
                 f"{where}: give exactly one of forbid and only "
-                f"(a deny-list or an allow-only list; there is no carve-out form)"
+                f"(a deny-list or an allow-only list; except takes globs back out of it)"
             )
             return Check(kind="boundary", engine=engine)
         (key,) = given
         targets = self.project_globs(where, key, raw[key])
+        taken_back = self.taken_back(where, key, targets, raw)
         if key == "forbid":
             # The source side is applies_to (DN-A1). Forbidding one of its own
             # globs would make every file it names a finding against itself.
@@ -1943,8 +2986,24 @@ class _Reader:
                         f"{where}: forbid repeats applies_to glob {glob!r}, "
                         f"so every file would forbid itself"
                     )
-            return Check(kind="boundary", engine=engine, forbid=targets)
-        return Check(kind="boundary", engine=engine, only=targets)
+            return Check(kind="boundary", engine=engine, forbid=targets, except_=taken_back)
+        return Check(kind="boundary", engine=engine, only=targets, except_=taken_back)
+
+    def taken_back(
+        self, where: str, key: str, targets: tuple[str, ...], raw: Mapping
+    ) -> tuple[str, ...]:
+        """A boundary list's ``except``: globs taken back out of it (version 3,
+        ADR-033 D9). A glob the list itself names would take all of it back."""
+        if "except" not in raw:
+            return ()
+        globs = self.project_globs(where, "except", raw["except"])
+        for glob in globs:
+            if glob in targets:
+                self.problem(
+                    f"{where}: except repeats {key} glob {glob!r}, so it takes back "
+                    f"everything that glob names"
+                )
+        return globs
 
     def fitness(self, where: str, raw: Mapping) -> Check:
         """A project's own test as the boundary's evidence (ADR-032 D3)."""
@@ -1955,6 +3014,11 @@ class _Reader:
         if any(key in raw for key in BOUNDARY_LISTS):
             self.problem(
                 f"{where}: a fitness boundary names its test in place of forbid and only"
+            )
+        if "except" in raw:
+            self.problem(
+                f"{where}: a fitness boundary names its test in place of forbid and only, "
+                f"so it takes no except"
             )
         if "test" not in raw:
             self.problem(f"{where}: missing test, the selector of the project's own test")
@@ -1985,17 +3049,7 @@ class _Reader:
                 f"layers: evidence {evidence!r} is not one of {', '.join(LAYER_EVIDENCE)}"
             )
             evidence = IMPORTS
-        test = None
-        if evidence == FITNESS:
-            if "test" in raw:
-                test = self.selector(where, raw["test"])
-            else:
-                self.problem(
-                    "layers: evidence fitness needs test, the selector of the "
-                    "project's own layering test"
-                )
-        elif "test" in raw:
-            self.problem("layers: test belongs to evidence fitness")
+        test = self.evidence_test(where, raw, evidence, "the project's own layering test")
         owner = self.owner(where, raw.get("owner", "project"))
         layers = self.layers(raw["map"])
         if owner == "user":
@@ -2011,6 +3065,19 @@ class _Reader:
             ruled=self.ruling(where, raw["ruled"]) if "ruled" in raw else None,
             origin=self.origin(where, raw["origin"]) if "origin" in raw else None,
         )
+
+    def evidence_test(self, where: str, raw: Mapping, evidence: Any, what: str) -> str | None:
+        """A map's ``test``: required with ``evidence: fitness``, refused with
+        any other evidence; a null ``test`` is no test (ADR-032 D3,
+        DEC_ADR_033_I2)."""
+        given = raw.get("test") is not None
+        if evidence == FITNESS:
+            if given:
+                return self.selector(where, raw["test"])
+            self.problem(f"{where}: evidence fitness needs test, the selector of {what}")
+        elif given:
+            self.problem(f"{where}: test belongs to evidence fitness")
+        return None
 
     def layers(self, raw: Any) -> tuple[Layer, ...]:
         if not isinstance(raw, list):
@@ -2070,19 +3137,784 @@ class _Reader:
                 f"own layering test, or declare an ecosystem whose adapter does "
                 f"({IMPORTS_ADAPTERS})"
             )
+        return self.untwinned(found, declared, "the layer map", "the layer")
+
+    def untwinned(
+        self, found: list[Guideline], declared: tuple[Guideline, ...], source: str, part: str
+    ) -> tuple[Guideline, ...]:
+        """The derived rules whose id and need id no declared rule holds; each
+        one that does is refused, naming both."""
         taken = {needs_reader.id_stem(rule.id): rule.id for rule in declared}
         kept: list[Guideline] = []
         for rule in found:
             twin = taken.get(needs_reader.id_stem(rule.id))
             if twin is not None:
                 self.problem(
-                    f"rule {rule.id!r} is derived from the layer map, and the declared "
+                    f"rule {rule.id!r} is derived from {source}, and the declared "
                     f"rule {twin!r} has the same id or need id; rename the declared rule "
-                    f"or the layer"
+                    f"or {part}"
                 )
                 continue
             kept.append(rule)
         return tuple(kept)
+
+    def plugin_derived(
+        self, block: PluginMap, declared: tuple[Guideline, ...]
+    ) -> tuple[Guideline, ...]:
+        """The import rules a filled map derives (DEC_ADR_033_I2), refused where
+        the block's evidence asks for an engine no adapter offers, and the
+        notes the map earns: an empty SDK surface (D10), a plug-in with no
+        entry point (D9)."""
+        found = [
+            *_plugin_rules(block, self.sources), *_removal_rules(block, self.location),
+            *_structure_rules(block, self.location),
+        ]
+        self.structure_notes(block)
+        self.removal_notes(block)
+        if (
+            block.evidence == IMPORTS
+            and self.engines is not None
+            and IMPORTS not in self.engines
+        ):
+            self.problem(
+                "plugins: evidence imports needs an adapter that reads the import graph, "
+                "and no configured ecosystem's adapter offers one; set plugins.evidence: "
+                "judgement, or evidence: fitness with plugins.test naming the project's "
+                f"own test, or declare an ecosystem whose adapter does ({IMPORTS_ADAPTERS})"
+            )
+        in_repo = [p for p in block.plugins if p.source is None]
+        if in_repo and not block.host.sdk_surface:
+            self.notes.append(
+                "the host SDK surface names no file, so a plug-in may import no host code"
+            )
+        for plugin in in_repo:
+            if not plugin.entry:
+                self.notes.append(
+                    f"plug-in {plugin.id} names no entry point, so the composition root "
+                    f"may import none of its files"
+                )
+        return self.untwinned(found, declared, "the plugins map", "the plug-in")
+
+    def removal_notes(self, block: PluginMap) -> None:
+        """What the removal matrix cannot fill, said (DEC_ADR_033_I4): no block
+        selector leaves the empty host and the build profiles without a run;
+        one naming no ``{profile}`` leaves every profile without one."""
+        selector = block.removal_selector
+        if selector is None:
+            self.notes.append(
+                "plugins.removal_test.selector is null, so the empty host and the build "
+                "profiles have no removal run, and a plug-in without its own selector "
+                "is a finding of its removal-test rule"
+            )
+        elif "profile" not in _template_fields(selector):
+            self.notes.append(
+                "plugins.removal_test.selector names no {profile}, so no build profile "
+                "has a removal run of its own"
+            )
+
+    def structure_notes(self, block: PluginMap) -> None:
+        """What the structure rules leave underived, said (DEC_ADR_033_I3): a
+        kit part with no glob, a registry with no path."""
+        for part, globs in block.kit:
+            if not globs:
+                self.notes.append(
+                    f"kit part {part} names no glob, so no plugins.<id>.kit-{part} rule "
+                    f"is derived"
+                )
+        for kind in REGISTRY_RULES:
+            if block.registry(kind).path is None:
+                self.notes.append(_unnamed_registry(kind))
+
+    # -- the plugins block (ADR-033 D1, increment 1, DEC_ADR_033_I1) -------------------
+
+    def plugin_map(self, raw: Any) -> PluginMap | None:
+        """The ``plugins`` block, read whole: its shape first, then what holds
+        across its parts (:meth:`plugin_semantics`)."""
+        where = "plugins"
+        if not isinstance(raw, Mapping):
+            self.problem("plugins must be a mapping with map, the plug-ins")
+            return None
+        self.unknown(where, raw, _PLUGINS_KEYS)
+        if "map" not in raw:
+            self.problem("plugins: missing map, the plug-ins (an empty list is a map not "
+                         "filled yet)")
+            return None
+        severity = self.severity(where, raw.get("severity", PLUGINS_SEVERITY), PLUGINS_SEVERITY)
+        evidence = raw.get("evidence", IMPORTS)
+        if evidence not in PLUGIN_EVIDENCE:
+            self.problem(
+                f"plugins: evidence {evidence!r} is not one of {', '.join(PLUGIN_EVIDENCE)}"
+            )
+            evidence = IMPORTS
+        test = self.evidence_test(where, raw, evidence, "the project's own test")
+        separator = raw.get("separator", ".")
+        if not isinstance(separator, str) or not _NO_WHITESPACE.fullmatch(separator):
+            self.problem("plugins: separator must be a non-empty string with no whitespace")
+            separator = "."
+        kit = self.plugin_kit(raw.get("kit", {}))
+        capabilities = self.plugin_vocabulary(raw.get("capabilities", []))
+        block = PluginMap(
+            plugins=self.plugin_entries(
+                raw["map"], separator, {part for part, _globs in kit}, set(capabilities)
+            ),
+            host=self.plugin_host(raw.get("host", {})),
+            kit=kit,
+            namespaces=self.plugin_namespaces(raw.get("namespaces", [])),
+            separator=separator,
+            registries=self.plugin_registries(raw.get("registries", {})),
+            capabilities=capabilities,
+            capability_surfaces=self.capability_surfaces(
+                raw.get("capability_surfaces", {}), set(capabilities)
+            ),
+            tier_bundles=self.plugin_tiers(raw.get(PLUGIN_TIERS_KEY, [])),
+            build_profiles=self.build_profiles(raw.get("build_profiles", [])),
+            removal_selector=self.removal_test(
+                where, raw.get("removal_test", {"selector": None}), required=False
+            ),
+            severity=str(severity),
+            evidence=str(evidence),
+            test=test,
+            owner=self.owner(where, raw.get("owner", "project")),
+            ruled=self.ruling(where, raw["ruled"]) if "ruled" in raw else None,
+            origin=self.origin(where, raw["origin"]) if "origin" in raw else None,
+        )
+        self.plugin_semantics(block)
+        return block
+
+    def plugin_id(self, at: str, raw: Any) -> str | None:
+        if not isinstance(raw, str) or not _PLUGIN_ID.fullmatch(raw):
+            self.problem(
+                f"{at}: id must be lowercase letters and digits in hyphen-joined runs, "
+                f"such as example-feature; {raw!r} is not"
+            )
+            return None
+        return raw
+
+    def namespaced(self, plugin_id: str, separator: str, name: str) -> bool:
+        """Is ``name`` the plug-in's id, the separator and an id-shaped run?"""
+        prefix = f"{plugin_id}{separator}"
+        return name.startswith(prefix) and bool(_PLUGIN_ID.fullmatch(name[len(prefix):]))
+
+    def names(self, at: str, key: str, raw: Any, what: str) -> tuple[str, ...]:
+        """A list of names (plug-in ids, slots, capabilities, entitlements)."""
+        if isinstance(raw, str):
+            self.problem(f"{at}: {key} must be a list of {what}, not a bare string")
+            return ()
+        if not isinstance(raw, list) or not all(isinstance(v, str) and v for v in raw):
+            self.problem(f"{at}: {key} must be a list of {what}")
+            return ()
+        return tuple(raw)
+
+    def submapping(self, at: str, raw: Any, keys: frozenset[str], shape: str) -> Mapping:
+        """A nested mapping of the block, its unknown keys named; empty where
+        it is not a mapping, which is named."""
+        if not isinstance(raw, Mapping):
+            self.problem(f"{at} must be a mapping{shape}")
+            return {}
+        self.unknown(at, raw, keys)
+        return raw
+
+    def plugin_host(self, raw: Any) -> PluginHost:
+        at = "plugins: host"
+        raw = self.submapping(at, raw, _HOST_KEYS, " with composition_root, sdk, ports and slots")
+        sdk = self.submapping(
+            "plugins: host sdk", raw.get("sdk", {}), _SDK_KEYS,
+            " with surface, version and compat_test",
+        )
+        ports = self.submapping(
+            "plugins: host ports", raw.get("ports", {}), _PORTS_KEYS, " with entitlements and flags"
+        )
+        version = sdk.get("version")
+        parsed = None if version is None else semver(version)
+        if version is not None and parsed is None:
+            self.problem(
+                f"plugins: host sdk version {version!r} is not a semantic version, "
+                f"MAJOR.MINOR.PATCH"
+            )
+        compat = sdk.get("compat_test")
+        return PluginHost(
+            composition_root=self.project_globs(
+                at, "composition_root", raw.get("composition_root", []), empty_ok=True
+            ),
+            sdk_surface=self.project_globs(
+                "plugins: host sdk", "surface", sdk.get("surface", []), empty_ok=True
+            ),
+            sdk_version=parsed,
+            compat_test=None if compat is None else self.selector("plugins: host sdk", compat),
+            entitlement_port=self.project_globs(
+                "plugins: host ports", "entitlements", ports.get("entitlements", []),
+                empty_ok=True,
+            ),
+            flag_port=self.project_globs(
+                "plugins: host ports", "flags", ports.get("flags", []), empty_ok=True
+            ),
+            slots=self.slots(at, "slots", raw.get("slots", []), None, "."),
+        )
+
+    def slots(
+        self, at: str, key: str, raw: Any, owner: str | None, separator: str
+    ) -> tuple[Slot, ...]:
+        """``[{id, title}]``: the host's slots (``owner`` ``None``), or those a
+        plug-in offers, each namespaced by its id (ADR-033 D11)."""
+        if not isinstance(raw, list):
+            self.problem(f"{at}: {key} must be a list of {{id, title}}")
+            return ()
+        found: list[Slot] = []
+        for position, item in enumerate(raw, start=1):
+            where = f"{at} {key}[{position}]"
+            if not isinstance(item, Mapping):
+                self.problem(f"{where} must be a mapping with id and title")
+                continue
+            self.unknown(where, item, frozenset({"id", "title"}))
+            slot_id = item.get("id")
+            if owner is None:
+                slot_id = self.plugin_id(where, slot_id)
+            elif not (isinstance(slot_id, str) and self.namespaced(owner, separator, slot_id)):
+                self.problem(
+                    f"plug-in {owner} offers slot {slot_id!r}, which is not namespaced by "
+                    f"its id ({owner}{separator}<name>, ADR-033 D11)"
+                )
+                slot_id = None
+            title = self.text(where, item, "title")
+            if slot_id is None:
+                continue
+            if any(slot.id == slot_id for slot in found):
+                self.problem(f"{at}: slot {slot_id!r} is declared twice")
+                continue
+            found.append(Slot(slot_id, title))
+        return tuple(found)
+
+    def plugin_kit(self, raw: Any) -> tuple[tuple[str, tuple[str, ...]], ...]:
+        if not isinstance(raw, Mapping):
+            self.problem("plugins: kit must be a mapping of part names to globs")
+            return ()
+        found = []
+        for name, globs in raw.items():
+            if not isinstance(name, str) or not _PLUGIN_ID.fullmatch(name):
+                self.problem(
+                    f"plugins: kit part {name!r} must be named in lowercase letters and "
+                    f"digits in hyphen-joined runs"
+                )
+                continue
+            found.append((name, self.project_globs(
+                f"plugins: kit part {name!r}", "globs", globs, empty_ok=True
+            )))
+        return tuple(found)
+
+    def plugin_namespaces(self, raw: Any) -> tuple[Namespace, ...]:
+        if not isinstance(raw, list):
+            self.problem("plugins: namespaces must be a list of {kind, in, key}")
+            return ()
+        found: list[Namespace] = []
+        for position, item in enumerate(raw, start=1):
+            at = f"plugins: namespaces[{position}]"
+            if not isinstance(item, Mapping):
+                self.problem(f"{at} must be a mapping with kind, in and key")
+                continue
+            self.unknown(at, item, frozenset({"kind", "in", "key"}))
+            kind = self.text(at, item, "kind")
+            if kind and not _PLUGIN_ID.fullmatch(kind):
+                # It names a derived rule, plugins.<id>.namespace-<kind> (I3).
+                self.problem(
+                    f"{at}: kind {kind!r} must be named in lowercase letters and digits "
+                    f"in hyphen-joined runs, since it names the derived rule"
+                )
+            if kind and any(n.kind == kind for n in found):
+                self.problem(f"{at}: kind {kind!r} is declared twice")
+            key = self.expression(at, "key", item.get("key"), "key")
+            found.append(Namespace(
+                kind=kind,
+                scope=self.project_globs(at, "in", item.get("in", []), empty_ok=False),
+                key=key or "",
+            ))
+        return tuple(found)
+
+    def expression(self, at: str, key: str, raw: Any, group: str) -> str | None:
+        """A regular expression with the named group ``group``."""
+        if not isinstance(raw, str) or not raw:
+            self.problem(f"{at}: {key} must be a regular expression with a named group {group}")
+            return None
+        try:
+            compiled = re.compile(raw)
+        except re.error as exc:
+            self.problem(f"{at}: {key} {raw!r} is not a regular expression: {exc}")
+            return None
+        if group not in compiled.groupindex:
+            self.problem(f"{at}: {key} {raw!r} has no named group {group}")
+            return None
+        return raw
+
+    def plugin_registries(self, raw: Any) -> tuple[tuple[str, PluginRegistry], ...]:
+        raw = self.submapping(
+            "plugins: registries", raw, frozenset(REGISTRY_KINDS), " with presence and tiers"
+        )
+        found = []
+        for kind in REGISTRY_KINDS:
+            at = f"plugins: the {kind} registry"
+            item = self.submapping(
+                f"plugins: {kind} registry", raw.get(kind, {}), frozenset({"path", "entry"}),
+                " with path and entry",
+            )
+            path, entry = item.get("path"), item.get("entry")
+            if (path is None) != (entry is None):
+                self.problem(
+                    f"{at} names a path and no entry" if entry is None
+                    else f"{at} names an entry and no path"
+                )
+            rel = None
+            if path is not None:
+                rel = project_relative(path) if isinstance(path, str) else None
+                if rel in (None, ".") or _GLOB_CHARS & set(rel):
+                    self.problem(f"{at}: path {path!r} must name one file inside the project")
+                    rel = None
+            if entry is not None:
+                entry = self.expression(at, "entry", entry, "id")
+            found.append((kind, PluginRegistry(rel, entry)))
+        return tuple(found)
+
+    def plugin_vocabulary(self, raw: Any) -> tuple[str, ...]:
+        names = self.names("plugins", "capabilities", raw, "capability names")
+        seen: list[str] = []
+        for name in names:
+            if name in seen:
+                self.problem(f"plugins: capability {name!r} is named twice")
+                continue
+            seen.append(name)
+        return tuple(seen)
+
+    def capability_surfaces(
+        self, raw: Any, vocabulary: set[str]
+    ) -> tuple[tuple[str, tuple[str, ...]], ...]:
+        if not isinstance(raw, Mapping):
+            self.problem("plugins: capability_surfaces must be a mapping of capability to globs")
+            return ()
+        found = []
+        for name, globs in raw.items():
+            if name not in vocabulary:
+                self.problem(
+                    f"plugins: capability_surfaces names {name!r}, which the block's "
+                    f"capabilities do not name"
+                )
+                continue
+            found.append((str(name), self.project_globs(
+                f"plugins: capability_surfaces {name!r}", "globs", globs, empty_ok=True
+            )))
+        return tuple(found)
+
+    def plugin_tiers(self, raw: Any) -> tuple[Tier, ...]:
+        if not isinstance(raw, list):
+            self.problem("plugins: tiers must be a list of {id, grants}")
+            return ()
+        found: list[Tier] = []
+        for position, item in enumerate(raw, start=1):
+            at = f"plugins: tiers[{position}]"
+            if not isinstance(item, Mapping):
+                self.problem(f"{at} must be a mapping with id and grants")
+                continue
+            self.unknown(at, item, frozenset({"id", "grants"}))
+            tier_id = self.plugin_id(at, item.get("id"))
+            grants = self.names(at, "grants", item.get("grants", []), "entitlements")
+            if tier_id is None:
+                continue
+            if any(t.id == tier_id for t in found):
+                self.problem(f"plugins: tier {tier_id!r} is declared twice")
+                continue
+            found.append(Tier(tier_id, grants))
+        return tuple(found)
+
+    def build_profiles(self, raw: Any) -> tuple[BuildProfile, ...]:
+        if not isinstance(raw, list):
+            self.problem("plugins: build_profiles must be a list of {id, plugins, tier}")
+            return ()
+        found: list[BuildProfile] = []
+        for position, item in enumerate(raw, start=1):
+            at = f"plugins: build_profiles[{position}]"
+            if not isinstance(item, Mapping):
+                self.problem(f"{at} must be a mapping with id, plugins and tier")
+                continue
+            self.unknown(at, item, frozenset({"id", "plugins", PROFILE_TIER_KEY}))
+            profile_id = item.get("id")
+            if profile_id in IMPLIED_PROFILES:
+                self.problem(
+                    f"plugins: profile {profile_id!r} is implied and may not be declared "
+                    f"(ADR-033 D19)"
+                )
+                continue
+            profile_id = self.plugin_id(at, profile_id)
+            plugins = item.get("plugins", [])
+            members: tuple[str, ...] | None
+            if plugins == "all":
+                members = None
+            elif isinstance(plugins, list) and all(isinstance(p, str) for p in plugins):
+                members = tuple(plugins)
+            else:
+                self.problem(f"{at}: plugins must be a list of plug-in ids or all")
+                continue
+            tier = item.get(PROFILE_TIER_KEY)
+            if tier is not None and not isinstance(tier, str):
+                self.problem(f"{at}: tier must be a tier id")
+                tier = None
+            if profile_id is None:
+                continue
+            if any(p.id == profile_id for p in found):
+                self.problem(f"plugins: profile {profile_id!r} is declared twice")
+                continue
+            found.append(BuildProfile(profile_id, members, tier))
+        return tuple(found)
+
+    def removal_test(self, at: str, raw: Any, *, required: bool) -> str | None:
+        """A ``removal_test: {selector}``: a template naming ``{plugin}`` and
+        ``{mode}`` and perhaps ``{profile}`` (ADR-033 D3). The block's may be
+        null; a plug-in's override names one."""
+        raw = self.submapping(f"{at} removal_test", raw, frozenset({"selector"}),
+                              " with selector")
+        selector = raw.get("selector")
+        if selector is None and not required:
+            return None
+        if not isinstance(selector, str) or not selector.strip():
+            self.problem(f"{at} removal_test: selector must be a test selector template")
+            return None
+        try:
+            fields = [name for _text, name, _spec, _conv in string.Formatter().parse(selector)
+                      if name is not None]
+        except ValueError:
+            self.problem(f"{at} removal_test: selector {selector!r} is not a selector template")
+            return None
+        for name in fields:
+            if name not in REMOVAL_FIELDS:
+                self.problem(
+                    f"{at} removal_test: selector {selector!r} names {{{name}}}, which is "
+                    f"not one of {{plugin}}, {{mode}} or {{profile}}"
+                )
+        for name in REMOVAL_REQUIRED:
+            if name not in fields:
+                self.problem(f"{at} removal_test: selector {selector!r} names no {{{name}}}")
+        return selector.strip()
+
+    def plugin_entries(
+        self, raw: Any, separator: str, parts: set[str], vocabulary: set[str]
+    ) -> tuple[Plugin, ...]:
+        if not isinstance(raw, list):
+            self.problem("plugins: map must be a list of plug-ins")
+            return ()
+        found: list[Plugin] = []
+        for position, item in enumerate(raw, start=1):
+            at = f"plugins map[{position}]"
+            if not isinstance(item, Mapping):
+                self.problem(f"{at} must be a mapping with id and title")
+                continue
+            plugin_id = self.plugin_id(at, item.get("id"))
+            if plugin_id is None:
+                continue
+            if any(p.id == plugin_id for p in found):
+                self.problem(f"plugins: plug-in {plugin_id!r} is declared twice")
+                continue
+            self.unknown(f"plugins map {plugin_id!r}", item, _PLUGIN_KEYS)
+            found.append(self.plugin_entry(plugin_id, item, separator, parts, vocabulary))
+        return tuple(found)
+
+    def plugin_entry(
+        self, plugin_id: str, raw: Mapping, separator: str, parts: set[str], vocabulary: set[str]
+    ) -> Plugin:
+        at = f"plug-in {plugin_id}"
+        source = self.plugin_source(at, raw["source"]) if "source" in raw else None
+        external = "source" in raw
+        if external:
+            for key in _IN_REPO_ONLY:
+                if key in raw:
+                    self.problem(f"{at}: {plugin_id} is external, so it has no {key} (ADR-033 D20)")
+        elif "approved" in raw:
+            self.problem(f"{at}: approved belongs to an external plug-in (ADR-033 D23)")
+        root = None if external else self.plugin_root(at, raw)
+        paths = () if external else self.project_globs(at, "paths", raw.get("paths", []))
+        entitlements = self.names(at, "entitlements", raw.get("entitlements", []), "entitlements")
+        for name in entitlements:
+            if not self.namespaced(plugin_id, separator, name):
+                self.problem(
+                    f"{at}: entitlement {name!r} is not namespaced by its id "
+                    f"({plugin_id}{separator}<name>, ADR-033 D17)"
+                )
+        runtime_only = raw.get("runtime_only", False)
+        if not isinstance(runtime_only, bool):
+            self.problem(f"{at}: runtime_only must be true or false")
+            runtime_only = False
+        ruled = self.ruling(at, raw["ruled"]) if "ruled" in raw else None
+        kit_skip = self.names(at, "kit_skip", raw.get("kit_skip", []), "kit parts")
+        if kit_skip and "ruled" not in raw:
+            self.problem(
+                f"{at}: kit_skip needs the entry's ruled: only the user narrows the kit "
+                f"(ADR-033 D6)"
+            )
+        for part in kit_skip:
+            if part not in parts:
+                self.problem(f"{at}: kit_skip names {part!r}, which is no kit part")
+        sdk = raw.get("sdk")
+        if sdk is not None and semver_range(sdk) is None:
+            self.problem(f"{at}: sdk {sdk!r} is not a semantic version range")
+        return Plugin(
+            id=plugin_id,
+            title=self.text(at, raw, "title"),
+            root=root,
+            paths=paths,
+            exclude=self.project_globs(at, "exclude", raw.get("exclude", []), empty_ok=True),
+            entry=self.project_globs(at, "entry", raw.get("entry", []), empty_ok=True),
+            surface=self.project_globs(at, "surface", raw.get("surface", []), empty_ok=True),
+            requires=self.names(at, "requires", raw.get("requires", []), "plug-in ids"),
+            sdk=sdk if isinstance(sdk, str) else None,
+            entitlements=entitlements,
+            runtime_only=runtime_only,
+            capabilities=self.declared_capabilities(
+                at, raw.get("capabilities", []), vocabulary
+            ),
+            contributes=self.names(at, "contributes", raw.get("contributes", []), "slot ids"),
+            offers=self.slots(at, "offers", raw.get("offers", []), plugin_id, separator),
+            data=self.data_policy(at, raw.get("data", {})),
+            removal_test=(
+                self.removal_test(at, raw["removal_test"], required=True)
+                if "removal_test" in raw else None
+            ),
+            kit_skip=kit_skip,
+            ruled=ruled,
+            essential=self.essential(at, raw["essential"]) if "essential" in raw else None,
+            source=source,
+            approved=(
+                self.approval(at, raw["approved"], vocabulary)
+                if external and "approved" in raw else None
+            ),
+        )
+
+    def plugin_root(self, at: str, raw: Mapping) -> str | None:
+        if "root" not in raw:
+            self.problem(f"{at}: missing root, the plug-in's folder (ADR-033 D12)")
+            return None
+        root = raw["root"]
+        rel = project_relative(root) if isinstance(root, str) else None
+        if rel in (None, ".") or _GLOB_CHARS & set(rel):
+            self.problem(f"{at}: root {root!r} must name one folder inside the project")
+            return None
+        return rel
+
+    def plugin_source(self, at: str, raw: Any) -> PluginSource | None:
+        if not isinstance(raw, Mapping):
+            self.problem(f"{at}: source must be a mapping with package and version")
+            return None
+        self.unknown(f"{at} source", raw, frozenset({"package", "version", "import"}))
+        package = self.text(f"{at} source", raw, "package")
+        imports: tuple[str, ...] = ()
+        if "import" in raw:
+            names = raw["import"]
+            if (
+                isinstance(names, list) and names
+                and all(isinstance(n, str) and n.strip() for n in names)
+            ):
+                imports = tuple(n.strip() for n in names)
+            else:
+                self.problem(
+                    f"{at}: source import must be a non-empty list of import names, the "
+                    f"names the package is imported by (ADR-033 ruling 26)"
+                )
+        version = raw.get("version")
+        if semver_range(version) is None:
+            self.problem(f"{at}: source version {version!r} is not a semantic version range")
+            return None
+        return PluginSource(package, str(version).strip(), imports)
+
+    def declared_capabilities(
+        self, at: str, raw: Any, vocabulary: set[str], key: str = "capabilities"
+    ) -> tuple[str, ...]:
+        names = self.names(at, key, raw, "capability names")
+        for name in names:
+            if name not in vocabulary:
+                self.problem(
+                    f"{at}: declares capability {name!r}, which the block's capabilities "
+                    f"do not name (ADR-033 D23)"
+                )
+        return names
+
+    def data_policy(self, at: str, raw: Any) -> DataPolicy:
+        raw = self.submapping(f"{at}: data", raw, _DATA_KEYS,
+                              " with on_remove, on_lock and migrations")
+        policies = {}
+        for key in ("on_remove", "on_lock"):
+            value = raw.get(key, "dormant")
+            if value not in DATA_POLICIES:
+                self.problem(
+                    f"{at}: data {key} {value!r} is not one of {', '.join(DATA_POLICIES)}; "
+                    f"deletion is a user action, never a policy (ADR-033 D18)"
+                )
+                value = "dormant"
+            policies[key] = str(value)
+        return DataPolicy(
+            **policies,
+            migrations=self.project_globs(
+                f"{at}: data", "migrations", raw.get("migrations", []), empty_ok=True
+            ),
+        )
+
+    def essential(self, at: str, raw: Any) -> Essential | None:
+        where = f"{at} essential"
+        if not isinstance(raw, Mapping):
+            self.problem(f"{at}: essential must be a mapping with reason and ruled")
+            return None
+        self.unknown(where, raw, frozenset({"reason", "ruled"}))
+        if "ruled" not in raw:
+            self.problem(
+                f"{where}: missing ruled; only the user marks a plug-in essential "
+                f"(ADR-033 D21)"
+            )
+            return None
+        return Essential(self.text(where, raw, "reason"), self.ruling(where, raw["ruled"]))
+
+    def approval(self, at: str, raw: Any, vocabulary: set[str]) -> Approval | None:
+        where = f"{at} approved"
+        if not isinstance(raw, Mapping):
+            self.problem(f"{at}: approved must be a mapping with capabilities and ruled")
+            return None
+        self.unknown(where, raw, frozenset({"capabilities", "ruled"}))
+        if "ruled" not in raw:
+            self.problem(f"{where}: missing ruled; only the user approves (ADR-033 D23)")
+            return None
+        return Approval(
+            self.declared_capabilities(where, raw.get("capabilities", []), vocabulary),
+            self.ruling(where, raw["ruled"]),
+        )
+
+    def plugin_semantics(self, block: PluginMap) -> None:
+        """What holds across the block's parts (ADR-033 D7, D9, D11, D13, D17,
+        D19, D21, D22): each problem named with its cause."""
+        known = {p.id: p for p in block.plugins}
+        for plugin in block.plugins:
+            for wanted in plugin.requires:
+                if wanted not in known:
+                    self.problem(
+                        f"plug-in {plugin.id}: requires {wanted!r}, which no plug-in in the "
+                        f"map is (ADR-033 D7)"
+                    )
+        for cycle in _requires_cycles(block.plugins):
+            self.problem(
+                f"plugins: a requires cycle: {' requires '.join([*cycle, cycle[0]])} "
+                f"(ADR-033 D13)"
+            )
+        self.plugin_slot_semantics(block)
+        self.plugin_tier_semantics(block)
+        for profile in block.build_profiles:
+            self.profile_semantics(block, profile, known)
+        globbed = []
+        for glob in block.host.composition_root:
+            if _GLOB_CHARS & set(glob):
+                globbed.append(glob)
+                continue
+            for plugin in block.plugins:
+                if plugin.holds(glob):
+                    self.problem(
+                        f"plugins: composition root {glob} is inside plug-in {plugin.id}; "
+                        f"the composition root is host code (ADR-033 D9)"
+                    )
+        self.globbed_root(block, globbed)
+
+    def globbed_root(self, block: PluginMap, globbed: list[str]) -> None:
+        """A globbed composition root compared with the plug-ins over the
+        tree's files (ADR-033 D9, DEC_ADR_033_I2): a file both name is
+        refused. Asked only when there is something to compare, and not at
+        all without a ``files`` callable."""
+        if not globbed or self.files is None or not any(p.paths for p in block.plugins):
+            return
+        listed = self.files()
+        if listed is None:
+            self.notes.append(
+                "the composition root's globs could not be compared with the plug-ins' "
+                "files: the tree's files could not be listed"
+            )
+            return
+        for rel in sorted(set(listed)):
+            held = block.holders(rel)
+            glob = next((g for g in globbed if matches(rel, g)), None)
+            if glob is not None and held:
+                self.problem(
+                    f"plugins: composition root {glob} names {rel}, inside plug-in "
+                    f"{held[0].id}; the composition root is host code (ADR-033 D9)"
+                )
+
+    def plugin_slot_semantics(self, block: PluginMap) -> None:
+        declared = {slot.id for slot in block.host.slots}
+        for plugin in block.plugins:
+            for slot in plugin.offers:
+                if slot.id in declared:
+                    self.problem(f"plugins: slot {slot.id!r} is declared twice")
+                declared.add(slot.id)
+        for plugin in block.plugins:
+            for slot_id in plugin.contributes:
+                if slot_id not in declared:
+                    self.problem(
+                        f"plug-in {plugin.id}: contributes to slot {slot_id!r}, which neither "
+                        f"the host nor any plug-in declares (ADR-033 D11)"
+                    )
+
+    def plugin_tier_semantics(self, block: PluginMap) -> None:
+        granted = {name for tier in block.tier_bundles for name in tier.grants}
+        needed = {name for plugin in block.plugins for name in plugin.entitlements}
+        for tier in block.tier_bundles:
+            for name in tier.grants:
+                if name not in needed:
+                    self.problem(
+                        f"plugins: tier {tier.id!r} grants {name!r}, which no plug-in declares"
+                    )
+        for plugin in block.plugins:
+            if plugin.essential is not None and plugin.entitlements:
+                self.problem(
+                    f"plug-in {plugin.id}: {plugin.id} is essential and names entitlements; "
+                    f"an essential plug-in is never tier-locked (ADR-033 D21)"
+                )
+            if plugin.runtime_only:
+                continue
+            for name in plugin.entitlements:
+                if name not in granted:
+                    self.problem(
+                        f"plug-in {plugin.id}: entitlement {name!r}, which no tier grants; "
+                        f"grant it in a tier, or mark the plug-in runtime_only: true where "
+                        f"only a licence or a purchase grants it (ADR-033 D17)"
+                    )
+
+    def profile_semantics(
+        self, block: PluginMap, profile: BuildProfile, known: Mapping[str, Plugin]
+    ) -> None:
+        at = f"plugins: profile {profile.id!r}"
+        members = tuple(known) if profile.plugins is None else profile.plugins
+        for name in members:
+            if name not in known:
+                self.problem(f"{at} names plug-in {name!r}, which the map does not")
+        if profile.tier_id is not None and profile.tier_id not in {
+            t.id for t in block.tier_bundles
+        }:
+            self.problem(f"{at} names tier {profile.tier_id!r}, which no tier is")
+        kept = [known[name] for name in members if name in known]
+        ids = {plugin.id for plugin in kept}
+        for plugin in kept:
+            for wanted in plugin.requires:
+                if wanted in known and wanted not in ids:
+                    self.problem(
+                        f"{at} keeps {plugin.id} but leaves out {wanted}, which it requires "
+                        f"(ADR-033 D19)"
+                    )
+        for plugin in block.plugins:
+            if plugin.essential is not None and plugin.id not in ids:
+                self.problem(f"{at} leaves out {plugin.id}, which is essential (ADR-033 D21)")
+        version = block.host.sdk_version
+        if version is None:
+            return
+        for plugin in kept:
+            if plugin.sdk is None:
+                self.problem(
+                    f"{at}: {plugin.id} names no sdk range, and host.sdk.version is "
+                    f"{version} (ADR-033 D22)"
+                )
+                continue
+            accepted = semver_range(plugin.sdk)
+            if accepted is not None and not accepted.admits(version):
+                self.problem(
+                    f"{at}: {plugin.id}'s sdk range {plugin.sdk!r} excludes the SDK version "
+                    f"{version} (ADR-033 D22)"
+                )
 
     # -- the pattern catalogue (ADR-032 D5) ---------------------------------------------
 
@@ -2720,15 +4552,17 @@ class _Reader:
 
     def unknown(self, where: str, raw: Mapping, allowed: frozenset[str]) -> None:
         extra = sorted(str(k) for k in set(raw) - allowed)
+        newer, self.newer = self.newer, {}
         if not extra:
             return
-        newer = [key for key in extra if self.version == 1 and key in self.newer]
-        self.newer = frozenset()
-        hint = (
-            f" ({', '.join(newer)} {'is a' if len(newer) == 1 else 'are'} version 2 "
-            f"key{'' if len(newer) == 1 else 's'}: set version: 2)"
-            if newer else ""
-        )
+        hints = []
+        for version in sorted({newer[key] for key in extra if key in newer}):
+            keys = [key for key in extra if newer.get(key) == version]
+            hints.append(
+                f"{', '.join(keys)} {'is a' if len(keys) == 1 else 'are'} version {version} "
+                f"key{'' if len(keys) == 1 else 's'}: set version: {version}"
+            )
+        hint = f" ({'; '.join(hints)})" if hints else ""
         self.problem(f"unknown key(s) in {where}: {', '.join(extra)}{hint}")
 
     def text(self, where: str, raw: Mapping, key: str) -> str:
@@ -2929,6 +4763,12 @@ def _check_summary(check: Check, code) -> str:
 
     if check.kind == "engine":
         return f"engine: the gate {code(check.rule or '')}"
+    if check.kind == "pattern" and check.key_prefix is not None:
+        return (
+            f"pattern ({check.engine}, in {check.scope}): every key the expression's "
+            f"group {code('key')} finds starts with {code(check.key_prefix)}: "
+            f"{code(check.match or '')}"
+        )
     if check.kind == "pattern":
         return f"pattern ({check.engine}, in {check.scope}): {code(check.match or '')}"
     if check.kind == "boundary":
@@ -2937,9 +4777,16 @@ def _check_summary(check: Check, code) -> str:
                 f"boundary (fitness): the test {code(check.test or '')} passes on a run "
                 f"recorded over the change"
             )
+        parts = []
         if check.forbid:
-            return f"boundary ({check.engine}): may not reference {codes(check.forbid)}"
-        return f"boundary ({check.engine}): may reference only {codes(check.only)}"
+            parts.append(f"may not reference {codes(check.forbid)}")
+        elif check.only:
+            parts.append(f"may reference only {codes(check.only)}")
+        if parts and check.except_:
+            parts[0] += f", except {codes(check.except_)}"
+        if check.packages:
+            parts.append(f"may not import the packages {codes(check.packages)}")
+        return f"boundary ({check.engine}): {'; '.join(parts)}"
     if check.kind == "cochange" and check.form == "registry":
         outcomes = ", ".join(f"{cls}: {outcome}" for cls, outcome in check.outcomes)
         fixes = "".join(f"; fix for {cls}: {fix}" for cls, fix in check.fixes)
@@ -2949,6 +4796,24 @@ def _check_summary(check: Check, code) -> str:
         )
     if check.kind == "cochange":
         return _pair_summary(check, code, codes)
+    if check.kind == "exists":
+        joined = [exists_glob(check.root or "", g) for g in check.globs]
+        return (
+            f"exists: a file under {code(check.root or '')} matches {codes(joined)}"
+            if joined else f"exists: a file under {code(check.root or '')}, and no glob "
+            f"names one"
+        )
+    if check.kind == "declared":
+        return (
+            f"declared: a removal test selector, here {code(check.test)}"
+            if check.test is not None
+            else "declared: a removal test selector, and the map names none"
+        )
+    if check.kind == "listed":
+        return (
+            f"listed: the ids {code(check.file or '')} names through "
+            f"{code(check.entry or '')} are exactly {codes(check.ids) or 'none'}"
+        )
     conditions = ", ".join(c.id for c in check.not_applicable_when)
     na = f"; N/A when: {conditions}" if conditions else ""
     return (
@@ -3002,7 +4867,134 @@ class _Writer:
                 lines += ["No rules in this section.", ""]
             for rule in rules:
                 lines += self.rule(rule)
+        if ruleset.plugins is not None:
+            lines += self.plugin_map(ruleset.plugins)
         return "\n".join(lines).rstrip("\n") + "\n"
+
+    def plugin_map(self, block: PluginMap) -> list[str]:
+        """The plugins block as the pages show it (ADR-033 increment 1)."""
+
+        def listed(globs: Iterable[str]) -> str:
+            return ", ".join(self.code(g) for g in globs) or "none named"
+
+        host = block.host
+        version = "not set" if host.sdk_version is None else str(host.sdk_version)
+        lines = self.heading("Plug-in map", 2)
+        lines += [
+            (
+                f"From the ruleset's {self.code('plugins')} block (ADR-033): change the "
+                f"block, not this page."
+            ),
+            "",
+            f"- Severity: {block.severity}; evidence: {block.evidence}; owner: {block.owner}",
+            f"- Composition root: {listed(host.composition_root)}",
+            f"- SDK surface: {listed(host.sdk_surface)}; version {version}",
+            f"- Slots: {', '.join(f'{self.code(s.id)} ({s.title})' for s in host.slots) or 'none'}",
+            f"- Capabilities: {listed(block.capabilities)}",
+            *(f"- Kit part {self.code(part)}: {listed(globs)}" for part, globs in block.kit),
+            *(
+                f"- Tier {self.code(tier.id)} grants {listed(tier.grants)}"
+                for tier in block.tier_bundles
+            ),
+            *(
+                f"- Build profile {self.code(profile.id)}: "
+                + ("every plug-in" if profile.plugins is None else listed(profile.plugins))
+                + ("" if profile.tier_id is None else f"; tier {self.code(profile.tier_id)}")
+                for profile in block.build_profiles
+            ),
+            "",
+        ]
+        if not block.plugins:
+            return [*lines, (
+                "The plugins map names no plug-in yet: fill its map in the ruleset, and "
+                "the mechanical rules are derived from it."
+            ), "", *self.removal_contract(block)]
+        for plugin in block.plugins:
+            where = (
+                f"package {self.code(plugin.source.package)} ({self.code(plugin.source.version)})"
+                if plugin.source is not None else f"paths {listed(plugin.paths)}"
+            )
+            parts = [f"{self.code(plugin.id)}: {plugin.title}", where]
+            if plugin.requires:
+                parts.append(f"requires {listed(plugin.requires)}")
+            if plugin.entitlements:
+                parts.append(f"entitlements {listed(plugin.entitlements)}")
+            if plugin.essential is not None:
+                parts.append(f"essential: {' '.join(plugin.essential.reason.split())}")
+            if plugin.removal_test is not None:
+                parts.append(f"removal test {self.code(plugin.removal_test)}")
+            lines.append(f"- {'; '.join(parts)}")
+        lines.append("")
+        for kind, (name, noun) in REGISTRY_RULES.items():
+            registry = block.registry(kind)
+            lines.append(
+                f"- {noun.capitalize()}: {self.code(registry.path)}, entries found by "
+                f"{self.code(registry.entry or '')}" if registry.path is not None else
+                f"- {noun.capitalize()}: none named, so "
+                f"{self.code(f'{PLUGINS_SECTION}.{name}')} is not derived"
+            )
+        lines += [
+            f"- Namespace {self.code(ns.kind)}: in {listed(ns.scope)} of each plug-in's "
+            f"root, keys found by {self.code(ns.key)}, joined by "
+            f"{self.code(block.separator)}"
+            for ns in block.namespaces
+        ]
+        return [*lines, "", *self.removal_contract(block)]
+
+    def removal_contract(self, block: PluginMap) -> list[str]:
+        """The removal proof's contract, which the project's harness meets
+        (ADR-033 D15, D16, D18, D19; DEC_ADR_033_I4)."""
+        selector = block.removal_selector
+        named = (
+            f"The project's removal test is {self.code(selector)}"
+            if selector is not None else
+            "The block names no project-wide removal test yet"
+        )
+        return [
+            *self.heading("Removal proof", 3),
+            (
+                f"{named}: a selector template the test runner understands, "
+                f"filled with {self.code('{plugin}')}, {self.code('{mode}')} and "
+                f"{self.code('{profile}')}, each a run does not use left empty; a "
+                f"plug-in's own removal_test overrides it for its runs. The harness "
+                f"behind it is the project's, and meets this contract:"
+            ),
+            "",
+            (
+                f"- {self.code(ABSENT)}: the project is built with the plug-in's paths "
+                f"and its dependants' excluded from the build's inputs, and without "
+                f"their composition-root registration and registry entries; a runtime "
+                f"flag is not removal. It builds and its tests pass, the plug-in's slots "
+                f"and contributions are gone, and a plug-in whose data is dormant has "
+                f"it seeded, is built without it, is built with it again, and has its "
+                f"data read back."
+            ),
+            (
+                f"- {self.code(LOCKED)}: built in with none of its entitlements granted; "
+                f"it builds, its tests pass, its features are refused through the "
+                f"entitlement port, and no data is touched. An essential plug-in owes "
+                f"none."
+            ),
+            (
+                f"- {self.code(EMPTY)}: no plug-in at all; the host builds and its "
+                f"tests pass."
+            ),
+            (
+                f"- {self.code(PROFILE)}: the build profile named by "
+                f"{self.code('{profile}')} (the implied all and none included) builds "
+                f"and its tests pass."
+            ),
+            "",
+            (
+                "Per change, each plug-in the change touches and each of its dependants "
+                "owe absent and locked, a change to host code, the SDK surface or the "
+                "composition root owes empty, and an edited build profile owes its run; "
+                "each is recorded with invariant pipeline test --selector and the "
+                "filled selector, and plugins.removal_proven reads the runs. The daily "
+                "sweep runs every run of the matrix."
+            ),
+            "",
+        ]
 
     def rule(self, rule: Guideline) -> list[str]:
         lines = self.heading(f"{rule.id}: {rule.title}", 3)
@@ -3021,6 +5013,11 @@ class _Writer:
             lines.append(
                 f"- Derived from the layer map (layer "
                 f"{rule.layer_map.title_of(rule.layer)}): change the map, not this rule"
+            )
+        if rule.plugin_rule is not None:
+            lines.append(
+                f"- Derived from the plugins map ({rule.plugin_rule.scope}): change the "
+                f"map, not this rule"
             )
         if rule.owner == "user":
             lines.append(
@@ -3351,10 +5348,37 @@ def covers(rule: Guideline, rel: str) -> bool:
     """Is ``rel`` under the rule's ``applies_to`` and outside its ``exclude``?
 
     The one reading of a rule's file scope (ADR-032 D2): the evaluators, the
-    baseline scans and :func:`meets` ask it. Only a rule derived from a
-    layer with ``exclude`` has any exclusion.
+    baseline scans and :func:`meets` ask it. Only a derived rule has any
+    exclusion: a layer's ``exclude``, the composition root of the plugins
+    map's host rule, and every file a plug-in holds, which that rule sets
+    aside through the map (DEC_ADR_033_I2).
     """
+    if rule.plugin_rule is not None and rule.plugin_rule.sets_aside(rel):
+        return False
     return _within(rel, rule.applies_to, rule.exclude)
+
+
+def anchor(rule: Guideline) -> str | None:
+    """Where a tree kind's finding sits (DEC_ADR_033_I3): an ``exists`` or
+    ``declared`` check's ``root`` (DEC_ADR_033_I4), a ``listed`` check's
+    ``file``; ``None`` for any other."""
+    if rule.check.kind in ("exists", "declared"):
+        return rule.check.root
+    if rule.check.kind == "listed":
+        return rule.check.file
+    return None
+
+
+def anchored(rule: Guideline, rel: str) -> bool:
+    """Can ``rule`` hold a finding at ``rel``: a file it covers, or its own
+    anchor whatever its ``applies_to`` (DEC_ADR_033_I3)?"""
+    return covers(rule, rel) or rel == anchor(rule)
+
+
+def exists_glob(root: str, glob: str) -> str:
+    """An ``exists`` check's glob spelled from the project root: ``root``
+    joined with it, a derived entry's ``..`` resolved (DEC_ADR_033_I3)."""
+    return posixpath.normpath(posixpath.join(root, glob))
 
 
 def meets(rule: Guideline, rel: str) -> bool:
@@ -3660,7 +5684,7 @@ def _guidance_parts(guidance: EditGuidelines) -> list[tuple[str, str | None]]:
 #: change, not the tree, and has no fingerprint (DN-4); an engine rule is its
 #: registered rule's and a judgement rule is answered by a verdict, so neither
 #: has a finding of its own to record.
-BASELINE_KINDS = ("pattern", "boundary")
+BASELINE_KINDS = ("pattern", "boundary", *TREE_KINDS, *DERIVED_KINDS)
 #: Why a fitness boundary is never baselined (ADR-032 D3), said wherever an
 #: entry or a scan names one.
 FITNESS_NOT_BASELINED = (
@@ -3670,8 +5694,10 @@ FITNESS_NOT_BASELINED = (
 
 
 def baselined(rule: Guideline) -> bool:
-    """Can a baseline hold this rule's findings: a pattern or an ``imports``
-    boundary, never a ``fitness`` one, nor a cochange or a judgement?"""
+    """Can a baseline hold this rule's findings: a pattern, an ``imports``
+    boundary, a tree kind (``exists``, ``listed``, DEC_ADR_033_I3) or the
+    derived ``declared`` (DEC_ADR_033_I4), never a ``fitness`` boundary, nor a
+    cochange or a judgement?"""
     return rule.check.kind in BASELINE_KINDS and rule.check.engine != FITNESS
 
 #: The one comment the writer puts first. It carries no managed marker: the
@@ -3787,7 +5813,7 @@ def baseline_rule_problems(
             )
             problems.append(
                 f"{where}: {entry.rule} is a {rule.check.kind} rule, and only "
-                f"{' and '.join(BASELINE_KINDS)} rules are baselined; {reason}"
+                f"{_and(list(BASELINE_KINDS))} rules are baselined; {reason}"
             )
     return problems
 
@@ -3810,6 +5836,10 @@ def definition_of(rule: Guideline) -> tuple[Any, ...]:
         rule.check,
         forbid=tuple(sorted(rule.check.forbid)),
         only=tuple(sorted(rule.check.only)),
+        except_=tuple(sorted(rule.check.except_)),
+        globs=tuple(sorted(rule.check.globs)),
+        ids=tuple(sorted(rule.check.ids)),
+        packages=tuple(sorted(rule.check.packages)),
         outcomes=tuple(sorted(rule.check.outcomes)),
         fixes=tuple(sorted(rule.check.fixes)),
         then=(

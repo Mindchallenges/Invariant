@@ -428,6 +428,31 @@ existed. Written by the CLI's release and merge through
 ``SessionDomain.docs_unlock``, ``record_repo_failure`` and
 ``record_repo_landed``; ``session status`` names it.
 
+The final landing joins that record (ADR-031 increment 1,
+:need:`DEC_ADR_031_D2`, :need:`DEC_ADR_031_I1`): ``session teardown`` of a
+session with no deliverable open adds, in the save that moves it to
+``torn_down``, ``at`` (the heartbeat that save stamps), ``host`` (the bound
+host session id), ``prompts`` (the person's prompt count from the host's
+attention record, ``null`` when it cannot be read), ``background`` (the ids
+of that record's open background entries, ``null`` likewise), ``carrier``
+(``{"kind": "main"}`` or ``{"kind": "task", "id"}``, the work that ran the
+teardown, ``null`` until the host's hook writes it), ``exit`` (``scheduled``,
+``kept_open``, ``no_closer``, ``off`` or ``not_chained``), ``wait`` (seconds),
+and ``outcome`` and ``outcome_at`` (``users``, ``ongoing``, ``unread``,
+``ended`` or ``failed``, null until the landing closer writes it, once, with a
+standstill row ``landing <outcome>``). The part carrying ``exit`` is
+``Session.final_landing``; ``landing_state`` reads only ``store``, ``repo``
+and ``failed``, so the two never answer for each other. A teardown with a
+deliverable open writes none. Written by ``SessionDomain.teardown`` (given
+the CLI's ``LandingStamp``), ``record_landing_carrier`` (the host's
+``PostToolUse``) and ``record_landing_outcome`` (``cli/host_close``'s landing
+mode, through the store alone).
+
+``created`` is the eleventh (ADR-031 increment 1, :need:`DEC_ADR_031_D12`),
+under the same contract: the epoch ``session start`` registered the session
+at. ``oracle chain status`` counts the records created on the machine's local
+day; a record written before it existed carries ``0.0`` and is not counted.
+
 ``migrate`` is the tenth (ADR-014 D12, increments 7a and 7b,
 :need:`DEC_ADR_014_I7A`, :need:`DEC_ADR_014_I7B`), under the same contract:
 the move a ``store migrate`` session carries, ``{"to", "store", "identity",
@@ -1375,8 +1400,10 @@ Domain: pipeline
    :part_of: COMP_DOMAINS_PIPELINE
 
    ``data/machines/tdd.yaml``: the default lane: designing, red, green,
-   refactor, reviewing and the landing. ``core/machines`` injects the
-   docs-first gates into it.
+   refactor, reviewing and the landing. It names no ``build`` state: its
+   build begins on the edge out of design, into ``red``
+   (:need:`DEC_ADR_032_B169`). ``core/machines`` injects the docs-first
+   gates into it.
 
 .. comp:: The ``bugfix`` pipeline machine
    :id: COMP_MACHINE_BUGFIX
@@ -1384,7 +1411,10 @@ Domain: pipeline
 
    ``data/machines/bugfix.yaml``: a bug's lane, triaging and reproducing to a
    proof (``reproduced`` is an outcome, ADR-006), then fixing, verifying and
-   the landing. ``core/machines`` injects the docs-first gates into it.
+   the landing. ``fixing`` carries the ``build`` role, so the design
+   documents written while reproducing are ahead of the code
+   (:need:`DEC_ADR_032_B169`). ``core/machines`` injects the docs-first
+   gates into it.
 
 .. comp:: The ``chore`` pipeline machine
    :id: COMP_MACHINE_CHORE
@@ -1421,7 +1451,9 @@ Domain: pipeline
 
    ``data/machines/spec-first.yaml``: design-heavy work whose specification is
    the deliverable: designing, specified, implementing, reviewing and the
-   landing. ``core/machines`` injects the docs-first gates into it.
+   landing. ``implementing`` carries the ``build`` role, so the spec written
+   in ``specified`` is ahead of the code (:need:`DEC_ADR_032_B169`).
+   ``core/machines`` injects the docs-first gates into it.
 
 .. comp:: The ``none`` pipeline machine
    :id: COMP_MACHINE_NONE
@@ -1756,7 +1788,7 @@ landing state (with ``docs.diagrams_current``, and ADR-018's
 ``docs.builds_strict``, ``docs.needs_traceable``, ``docs.decisions_recorded``,
 ``items.decisions_linked`` and ``docs.mandate_kept`` beside it), and, since
 ADR-032 increment 3, ``docs.ahead_of_code`` entering the review state, judged
-on the design snapshot the advance out of design took (below). A methodology cannot opt out of it; a project can only retune
+on the design snapshot taken where the build begins (below). A methodology cannot opt out of it; a project can only retune
 the gates' level, and even that is discouraged.
 
 Details that are load-bearing rather than incidental:
@@ -1965,9 +1997,15 @@ counts as reachable beside an event, a machine gate and an injection.
 documents are proven ahead of the code at the boundary where the build
 begins. Two halves, one reading of "structural":
 
-- **The snapshot, at the advance out of design.** ``PipelineDomain.advance``,
-  on an edge from a state with the ``design`` role into one with neither the
-  ``design`` nor the ``abandon`` role, asks ``core/rules.design_snapshot``
+- **The snapshot, at the advance that begins the build**
+  (:need:`DEC_ADR_032_B169`). A lane names the states its build runs in with
+  the ``build`` role (``bugfix``'s ``fixing``, ``spec-first``'s
+  ``implementing``); a machine naming none, ``tdd`` among them, reads
+  every state with neither the ``design`` nor the ``abandon`` role as one
+  (``core/machines.build_states``). ``PipelineDomain.advance``, on the edge
+  ``core/machines.begins_build`` names (into a build state from one that is
+  not, the first such edge of the pipeline's history, so a retreat into the
+  build takes none), asks ``core/rules.design_snapshot``
   once its gates have passed (or been forced), outside the record's lock, and
   appends the answer to ``evidence["design_snapshots"]`` in the save that
   writes the history row. The snapshot names each design document that
@@ -1981,19 +2019,22 @@ begins. Two halves, one reading of "structural":
   at review.
 - **The gate, entering review.** ``docs.ahead_of_code`` rides the entry of
   every ``review``-role state (``DOCS_FIRST_GATES``). It is N/A on a lane with
-  no design state and on a pipeline that left design before snapshots were
-  recorded; otherwise it judges the change as ``docs.updated`` does
+  no design state and on a pipeline whose build began with no snapshot
+  recorded on an edge into a build state (one started before this was
+  built); otherwise it judges the change as ``docs.updated`` does
   (``_structural_change``, the one function both call, over its changed set
   with the untracked files the snapshot reads added) and, for a structural
   change, passes on the first snapshot showing a design document changed,
-  unless an earlier one showed source changed with none. A lane that goes
-  from design straight to review is judged on the snapshot that edge takes.
+  unless an earlier one showed source changed with none. A pipeline still
+  in a design state, or one whose build has not begun, is judged on the
+  live snapshot, the tree now: a lane that goes from design straight to
+  review is judged on the snapshot that edge takes.
   It blocks in ``standard`` and ``strict`` and warns in ``loose``.
 
 .. code:: json
 
    {
-     "from": "designing", "to": "red", "step": 0,
+     "from": "reproducing", "to": "fixing", "step": 1,
      "leg": "repo", "answerable": true, "problem": null,
      "docs": [{"path": "docs/architecture/overview.rst", "digest": "3f1a9c0b7d2e"}],
      "source_changed": false
@@ -2002,7 +2043,7 @@ begins. Two halves, one reading of "structural":
 .. mermaid::
 
    graph LR
-       ADV["advance: design state to a build state"] --> SNAP["core/rules.design_snapshot"]
+       ADV["advance: the first edge into a build state"] --> SNAP["core/rules.design_snapshot"]
        SNAP --> DIFF["what differs from the merge base: dirty_paths, branch_files"]
        SNAP --> STORE["store project: _store_docs_counted on the store leg"]
        SNAP --> STRUCT["_structural_change: source changed?"]
@@ -2014,6 +2055,38 @@ begins. Two halves, one reading of "structural":
        V -- "yes" --> D{"a snapshot shows a design doc?"}
        D -- "yes" --> PASS["clean, naming them"]
        D -- "no" --> FAIL["fail: not changed before the build began"]
+
+**Built (ADR-033 increment 4;** :need:`DEC_ADR_033_I4`\ **).** A plug-in is
+proven removable by runs of the project's own removal test, recorded like any
+other run, so the gate reads evidence and runs nothing:
+
+- **Per change.** ``plugins.removal_proven`` rides the landing entry in
+  ``GUIDELINES_GATES``, beside ``guidelines.blocking_verdicts``, and is N/A
+  where the ruleset has no plugins map naming a plug-in or the block is
+  paused. It asks ``core/guidelines.removal_owed`` which runs the change owes
+  (the touched plug-ins and their transitive dependants, ``absent`` and
+  ``locked``; ``empty`` for touched host code, SDK surface or composition
+  root; each edited build profile, mode ``profile``) and answers each from
+  the latest run of its filled selector over the final tree
+  (``core/findings.fitness_answer``): a red one or none fails, naming the
+  ``invariant pipeline test --selector`` line that records it. A run no
+  selector fills is not owed; ``plugins.<id>.removal-test`` holds that
+  finding. It blocks in ``standard`` and ``strict`` and warns in ``loose``.
+- **Daily.** ``invariant sweep run`` runs the whole matrix the map names and
+  records it in the sweep record's ``removal`` (Domain: sweep, below). No
+  change owes the matrix.
+
+.. mermaid::
+
+   graph LR
+       CH["the changed set"] --> OWED["core/guidelines.removal_owed"]
+       MAP["the plugins map"] --> OWED
+       BASE["the base's build profiles"] --> OWED
+       OWED --> RUNS["owed runs: absent, locked, empty, profile"]
+       RUNS --> FA["core/findings.fitness_answer over test_runs"]
+       FA --> V{"each run"}
+       V -- "passed over the final tree" --> OK["clean"]
+       V -- "red, or none recorded" --> FAIL["fail: invariant pipeline test --selector <filled>"]
 
 **Built (ADR-016 D6, increment 3).** ``docs.area_documented`` is the
 incremental onboarding path's landing obligation. ``core/machines`` adds it to
@@ -3098,6 +3171,10 @@ last sweep.
        loop each new red, at most 20
            S->>P: commands.test_one alone: red again, or green (flaky)
        end
+       S->>S: core/rules removal_matrix: the plugins map's runs (ADR-033 inc 4)
+       loop each filled removal run
+           S->>P: commands.test_one with the filled selector: pass or fail
+       end
        S->>W: open items carrying sweep_key (non-terminal states)
        S->>W: new bug per unclaimed key, with sweep_key and sweep_range
        S->>S: write the record, privacy-scan it, the message and the items
@@ -3150,6 +3227,15 @@ last sweep.
 | recorded                         | a coverage run with no rows,     |
 |                                  | raises before any write          |
 +----------------------------------+----------------------------------+
+| A removal red is filed once,     | Each filled run of the plugins   |
+| and only against a matrix        | map's matrix is run alone; a red |
+|                                  | one is ``removal:<key>``, diffed |
+|                                  | and deduplicated like a test's   |
+|                                  | red. A last sweep with no matrix |
+|                                  | leaves its reds reported, not    |
+|                                  | filed; an unfilled run is never  |
+|                                  | filed (DEC_ADR_033_I4)           |
++----------------------------------+----------------------------------+
 
 A floor drop is a HELD file below the floor now that was not below it, or did
 not exist, at the last sweep. Both sides are judged by one policy,
@@ -3175,6 +3261,11 @@ Nothing here is stored: the answer is recomputed from git on every
 evaluation, so a clone that has not pulled the base sees an older sweep and
 warns, which is the right answer for evidence it does not hold.
 
+The removal matrix (:need:`DEC_ADR_033_I4`) is held by the same record. Where
+the ruleset's plugins map names a plug-in and a removal selector is set, a last
+sweep whose ``removal`` is ``null`` warns too, saying the matrix was not run;
+otherwise the matrix is exactly as fresh as the sweep that recorded it.
+
 The record
 ~~~~~~~~~~
 
@@ -3188,7 +3279,13 @@ resolved command, which names a bundle under the state root), ``executed``,
 read them; flaky ones excluded), ``flaky``, ``files`` (``{project-relative path: pct}``; rows outside the project dropped), ``floor``, ``hazards`` (ids), ``filed``
 (``[{key, item}]``), ``still_broken`` (``[{key, item, status}]``) and ``recovered``
 (keys). ``passed`` is beside ``failed`` because an adapter that counts nothing
-reports ``None`` for a green run and a red one alike.
+reports ``None`` for a green run and a red one alike. ``removal``
+(:need:`DEC_ADR_033_I4`) is additive and keeps the record at version 1:
+``null`` where the ruleset's plugins map names no plug-in or the ruleset does
+not load, else one entry per run of the removal matrix, ``{key, mode, plugin,
+profile, selector, outcome}``, ``outcome`` ``pass``, ``fail`` (red, or nothing
+executed) or ``unfilled`` (no selector names it, so it was not run). A record
+written before it reads as ``null``.
 
 No clock time, host, session, absolute path or full commit hash is in it, so
 it is privacy-clean by construction, and checked anyway: the engine scans the
@@ -3473,7 +3570,8 @@ D5):
     "received": {"kind": "message|question", "hash": "<sha256>", "at": "<iso>"}}
 
 ``prompts`` counts the turns the person started (a ``UserPromptSubmit`` of a
-prompt, never a background task's notice) and ``prompted`` is when the last
+prompt, never a background task's notice, nor the hand-back of an agent the
+ledger holds, :need:`DEC_ADR_007_B164`) and ``prompted`` is when the last
 one began (ADR-027 ruling 21, :need:`DEC_ADR_027_D54`). The chain step reads
 them to tell a turn the user typed into a landed session's window since its
 teardown; a record written before them counts from nothing.
@@ -3492,8 +3590,14 @@ them, never the answers, with the write that clears ``waiting``.
 
 ``background`` is the ledger of work the host's main turn started in the
 background and has not heard finish (BUG_094): a launch opens an entry
-under the id Claude Code gave the task, its task-notification closes it,
-and ``SessionEnd`` clears the lot. It holds at most 32 entries, oldest out.
+under the id Claude Code gave the task, its task-notification or, for an
+agent, its hand-back closes it (BUG_164), and ``SessionEnd`` clears the lot.
+A hand-back from a sender the ledger does not hold closes nothing and counts
+as the person's prompt. Work the host learns ended outside a turn of its
+own closes its entry too and changes nothing else (BUG_166,
+:need:`DEC_ADR_007_B166`): a task the main turn stopped, and a notice
+absorbed into a running turn, read from the transcript. It holds at most
+32 entries, oldest out.
 
 Every field may be ``null`` or absent. A record nobody has written means nothing
 is known about that host.
@@ -3514,8 +3618,10 @@ is known about that host.
 | **Read-first where it fires      | ``PostToolUse`` runs after every |
 | constantly**                     | tool call. It reads, and writes  |
 |                                  | only when something was waiting, |
-|                                  | or when the call launched work   |
-|                                  | into the background.             |
+|                                  | when the call launched work into |
+|                                  | the background, or when it       |
+|                                  | closes an entry the ledger holds |
+|                                  | (BUG_166).                       |
 |                                  | ``SessionStart`` writes nothing, |
 |                                  | so the rule that a hook must not |
 |                                  | write on every start still       |
@@ -3822,7 +3928,11 @@ The watcher's chain step (ADR-027 increment 2, :need:`DEC_ADR_027_D14`) keeps
       "landed": {"id": "C12", "entry": "Q3", "ref": "IDEA_7", "session": "<session id>",
                  "name": "<window name>", "pid": 4242, "host": "<host id>", "tty": "ttys004",
                  "landed": "<iso>", "landed_epoch": 1800000000.0,
-                 "state": "watching|asking|asked|consented|closing|notified|left_open|users",
+                 "state": "ending|ongoing|watching|asking|asked|consented|closing|notified",
+                 "exit": {"exit": "scheduled|kept_open|no_closer|off|not_chained",
+                          "wait": 600, "at": 1800000000.0, "prompts": 4,
+                          "outcome": "ended|users|ongoing|unread|failed|null",
+                          "outcome_at": null},
                  "limits": {"ask_after": 300.0, "ask_again": 1800.0, "asks": 3,
                             "answer_within": 600.0},
                  "baseline": 4, "ask_at_epoch": null, "consented_epoch": null,
@@ -3835,8 +3945,12 @@ The watcher's chain step (ADR-027 increment 2, :need:`DEC_ADR_027_D14`) keeps
                             "at": "<iso>", "note": null, "detail": null},
                  "decided": {"what": "close|leave_open", "by": "user", "at": "<iso>"},
                  "closed": {"at": "<iso>", "lines": ["<what the close did>"]}},
-      "landings": [{"...": "an ended landed record", "outcome": "closed|closed_by_user|gone",
-                    "ended": "<iso>"}]}},
+      "landings": [{"...": "an ended landed record",
+                    "outcome": "closed|closed_by_user|gone|ended_itself|users|ongoing|left_open",
+                    "ended": "<iso>"}],
+      "kept": [{"session": "<session id>", "host": "<host id>", "name": "<window name>",
+                "pid": 4242, "since": "<iso>", "why": "users|ongoing|left_open",
+                "gone_since_epoch": null}]}},
     "usage": {"held": {"kind": "over|unknown", "since": "<iso>"},
               "greenlight": {"at": "<iso>", "at_epoch": 1800000000.0}},
     "notices": [{"title", "subtitle", "message", "sound"}]}
@@ -3907,6 +4021,33 @@ The watcher's chain step (ADR-027 increment 2, :need:`DEC_ADR_027_D14`) keeps
 |                                  | read from a transcript. An ended |
 |                                  | one moves to ``landings``, the   |
 |                                  | last 20 per project (D53).       |
++----------------------------------+----------------------------------+
+| **The landing record on landed** | ``exit`` is the session's final  |
+| (ADR-031 increment 2)            | landing as the tick that marked  |
+|                                  | the start done read it (D6),     |
+|                                  | ``null`` for a session with      |
+|                                  | none. ``scheduled`` starts       |
+|                                  | ``ending``: nothing is asked or  |
+|                                  | typed, and the window gone after |
+|                                  | ``ended`` ends ``ended_itself``  |
+|                                  | at once. ``ongoing`` holds until |
+|                                  | the window's turn is idle (D8).  |
+|                                  | Anything else, and ``ending``    |
+|                                  | past ``wait`` + 120 s, is        |
+|                                  | ruling 21's ``watching`` (D9).   |
++----------------------------------+----------------------------------+
+| **Kept windows**                 | ``kept`` lists the landed        |
+| (ADR-031 increment 2)            | chained windows the user keeps   |
+|                                  | (``why``: ``users``, ``ongoing`` |
+|                                  | once its work finished, or       |
+|                                  | ``left_open``). One at a time    |
+|                                  | passes over their hosts, in the  |
+|                                  | step and in ``oracle next``; no  |
+|                                  | cap counts them (D7). A record   |
+|                                  | leaves once its window is seen   |
+|                                  | gone for 60 s. A ledger written  |
+|                                  | before ``kept`` reads it as      |
+|                                  | empty and keeps every other key. |
 +----------------------------------+----------------------------------+
 
 The plan's usage reading

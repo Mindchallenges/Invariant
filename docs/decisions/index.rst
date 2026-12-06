@@ -40,3 +40,4 @@ renumbered, and a superseded one stays, linked through ``supersedes``.
    ADR-030-development-never-runs-on-a-forbidden-model-a-window-model-a
    ADR-031-a-finished-session-ends-its-own-window-and-a-window-the-user
    ADR-032-every-managed-project-s-default-guidelines-carry-the-four-cl
+   ADR-033-features-are-plug-ins-a-plug-in-map-every-project-fills-in-c

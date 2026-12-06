@@ -116,11 +116,24 @@ class Reference:
     ``line`` is the 1-based line the reference starts on, and ``text`` is that
     line without its line end: a finding's fingerprint is taken from it (D6),
     so moving the import does not make the finding new and editing it does.
+
+    ``package`` is ``None`` for a project file. An import of a package from
+    outside the project (a third-party dependency, never the standard library
+    or a platform module) is the external form, :meth:`external`: ``package``
+    names it as the import spells it and ``target`` is empty (ADR-033 D20). A
+    boundary rule judges it only where its check names that package, so every
+    other rule ignores it as it always ignored an import outside the project.
     """
 
     target: str
     line: int
     text: str
+    package: str | None = None
+
+    @classmethod
+    def external(cls, package: str, line: int, text: str) -> Reference:
+        """An import of ``package`` from outside the project, on ``line``."""
+        return cls("", line, text, package)
 
 
 class Adapter:
@@ -345,6 +358,15 @@ class Adapter:
         adapter knows no suffix."""
         return tuple(f"**/*{suffix}" for suffix in sorted(self.source_suffixes))
 
+    def test_globs(self) -> tuple[str, ...]:
+        """The globs, relative to a plug-in's root, that this ecosystem's test
+        files match: :meth:`is_test_file`'s convention spelled for the one
+        glob matcher, whose ``*`` crosses ``/`` and whose glob also names
+        everything beneath it. :meth:`source_globs`' sibling: they fill the
+        plugins block's kit ``tests`` part (ADR-033 D6, DEC_ADR_033_I1).
+        Empty where the adapter knows no convention."""
+        return ()
+
     def carries_executable_code(
         self, path: Path, relative: Path | None = None
     ) -> bool | None:
@@ -423,8 +445,10 @@ class Adapter:
         sits in its packages, and ``root`` the project tree imports resolve
         against.
 
-        An import that resolves outside the project, a third-party or
-        standard-library module, is outside the kind and is not reported
+        An import of a standard-library or platform module is not reported.
+        One of a third-party package is reported in the external form
+        (:meth:`Reference.external`, ADR-033 D20), which only a derived
+        plug-in rule judges; every other rule leaves it outside the kind
         (DN-A2). An empty list is a file that imports nothing of the
         project's. ``None`` is a file this adapter cannot answer for: one
         outside its ecosystem, one it cannot read or parse, or one whose

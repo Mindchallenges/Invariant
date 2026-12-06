@@ -102,5 +102,7 @@ expect:
       guidelines.verdicts_complete: warn
       guidelines.blocking_verdicts: block
       guidelines.user_rules_ruled: block
+      plugins.removal_proven: block
   refusals:
-    land: [guidelines.blocking_verdicts, guidelines.ruleset_valid, guidelines.user_rules_ruled]
+    land: [guidelines.blocking_verdicts, guidelines.ruleset_valid, guidelines.user_rules_ruled,
+      plugins.removal_proven]

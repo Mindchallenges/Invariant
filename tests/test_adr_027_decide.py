@@ -357,7 +357,7 @@ class TestTheCommand:
         assert out["facts"] == {"live_sessions": [], "open_windows": 0, "queued": 0,
                                 "ready": 0, "paused": None, "started_today": 0,
                                 "daily_cap": 20, "machine_live": 0, "machine_cap": 10,
-                                "released": []}
+                                "released": [], "kept": []}
         assert _no_real_terminal_launch.plans == []
 
     def test_the_queue_head_would_start(self, project, capsys, _no_real_terminal_launch):

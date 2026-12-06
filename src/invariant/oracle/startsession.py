@@ -29,7 +29,7 @@ Claude Code's, and the CLI joins them.
 from __future__ import annotations
 
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Collection
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -146,20 +146,22 @@ def session_name(project_name: str, label: str, taken: set[str]) -> str:
     return name
 
 
-def open_windows(project: dict[str, Any]) -> int:
+def open_windows(project: dict[str, Any], pass_over: Collection[str] = ()) -> int:
     """How many Claude windows the scan knows to be alive in one project.
 
     ``project`` is one entry of the ``assess`` document's ``projects``. A
     host counts once, whether it is a session's current host, an earlier one
     still running, or an orphan; a host whose liveness is unknown (``None``)
-    does not count, because nothing says it is open.
+    does not count, because nothing says it is open. A host whose session id
+    is in ``pass_over`` does not count either: the chain ledger's ``kept``
+    windows, which one at a time passes over (ADR-031 D7).
     """
     alive = set()
     for row in project.get("rows") or []:
         if row.get("kind") not in (ROW_SESSION, ROW_HOST):
             continue
         for host in row.get("hosts") or []:
-            if host.get("alive") is True:
+            if host.get("alive") is True and host.get("host_session_id") not in pass_over:
                 alive.add(host.get("host_session_id"))
     return len(alive)
 

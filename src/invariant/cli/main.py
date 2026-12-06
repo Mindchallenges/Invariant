@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import argparse
 import contextlib
+import functools
 import json
 import os
 import re
@@ -4925,6 +4926,18 @@ def _handoff_closer():
     return _real_handoff_closer()
 
 
+def _landing_closer(kind: str | None):
+    """The host kind's landing closer, or ``None`` (ADR-031 D4). A seam.
+
+    Its one effect, starting the detached closer, goes through
+    ``_handoff_closer``, which the suite replaces for every test, so no test
+    ends a process; a test about the landing replaces this seam itself.
+    """
+    from .host_close import landing_closer
+
+    return landing_closer(kind, _handoff_closer())
+
+
 def _real_handoff_watch():
     from ..hosts.claude_code_launch import ProcessTableWatch
 
@@ -6056,9 +6069,106 @@ def cmd_session_push(args) -> int:
     return emit(args, {"pushed": True}, f"pushed {session.base} to {args.remote}")
 
 
+def _session_chained(state_root, session_id: str) -> bool:
+    """Whether ``session_id`` is its project's current chained start (ADR-031 D3).
+
+    Read from the oracle's ledger without its lock, as ``oracle next`` reads
+    it. No oracle home, or a ledger that cannot be read, is not chained.
+    """
+    from ..oracle import chainstep
+    from ..oracle.home import oracle_home
+
+    try:
+        ledger = chainstep.read_ledger(oracle_home())
+    except Exception:  # noqa: BLE001 - an unreadable ledger errs toward an open window
+        return False
+    state = ledger.get("projects", {}).get(str(state_root)) or {}
+    current = state.get("current") if isinstance(state, dict) else None
+    return isinstance(current, dict) and current.get("session") == session_id
+
+
+def _landing_attention(ctx, host_id: str | None):
+    """The host's attention record at the landing: ``(prompts, background, pid)``.
+
+    No record, or one that cannot be read, stamps ``None`` for both counts:
+    nothing then proves the window free. A record with no ``prompts`` counts
+    from nothing.
+    """
+    from ..oracle.attention import AttentionStore
+
+    if not host_id:
+        return None, None, None
+    try:
+        record = AttentionStore(ctx.store).read(host_id)
+    except Exception:  # noqa: BLE001 - an unreadable record is a null stamp
+        return None, None, None
+    if record is None:
+        return None, None, None
+    ledger = record.background if isinstance(record.background, dict) else {}
+    prompts = record.prompts if isinstance(record.prompts, int) else 0
+    return prompts, tuple(sorted(ledger)), record.pid
+
+
+def _landing_decision(ctx, session, keep_open: bool):
+    """The stamp of a final landing, the closer and pid to end, and the line to print.
+
+    D3's order (DEC_ADR_031_I1): ``--keep-open``, ``end_window: off``, not
+    chained under ``chained``, then the host kind's closer and whether it will
+    end the bound host.
+    """
+    from ..domains.session import LandingStamp
+
+    mode = ctx.manifest.get("oracle.chain.end_window")
+    minutes = ctx.manifest.get("oracle.chain.end_window_wait")
+    wait = max(1, round(float(minutes) * 60))
+    host = session.host_session_id
+    prompts, background, recorded_pid = _landing_attention(ctx, host)
+    closer, pid = None, None
+    if keep_open:
+        exit_, line = "kept_open", "this window stays open: --keep-open"
+    elif mode == "off":
+        exit_, line = "off", "this window stays open: oracle.chain.end_window: off"
+    elif mode == "chained" and not _session_chained(ctx.manifest.state_root, session.id):
+        exit_, line = "not_chained", (
+            "this window stays open: not a chained session "
+            "(oracle.chain.end_window: chained)")
+    else:
+        closer = _landing_closer(ctx.manifest.get("host.kind")) if host else None
+        why = ("no host session is bound to it" if not host
+               else f"host.kind {ctx.manifest.get('host.kind')} has no closer")
+        if closer is not None:
+            pid, why = closer.host_to_end(host, recorded_pid)
+        if pid is None:
+            exit_, line = "no_closer", f"this window stays open: {why}"
+        else:
+            exit_, line = "scheduled", (
+                f"this window ends itself once the landing's own work is over "
+                f"(within {minutes:g} min); a prompt typed in it keeps it")
+    stamp = LandingStamp(prompts=prompts, background=background, exit=exit_, wait=wait)
+    return stamp, closer, pid, line
+
+
+def _schedule_landing_exit(ctx, session, stamp, closer, pid) -> str | None:
+    """Start the landing closer; on failure record ``failed`` and say why."""
+    from .host_close import LandingOrder
+
+    order = LandingOrder(pid=pid, session_id=session.id,
+                         state_root=str(ctx.manifest.state_root),
+                         prompts=stamp.prompts, wait=stamp.wait)
+    try:
+        closer.schedule(order)
+    except Exception as exc:  # noqa: BLE001 - the teardown stands; the window stays
+        ctx.sessions.record_landing_outcome(session.id, "failed")
+        return f"this window stays open: the closer could not start ({exc})"
+    return None
+
+
 def cmd_session_teardown(args) -> int:
     ctx = Context(session_id=args.id)
     session = ctx.require_session()
+    stamp = closer = pid = line = None
+    if not session.plan_open:
+        stamp, closer, pid, line = _landing_decision(ctx, session, args.keep_open)
     try:
         updated = ctx.sessions.teardown(
             session.id,
@@ -6070,6 +6180,7 @@ def cmd_session_teardown(args) -> int:
             # this process's, and so that the check is testable without a chdir.
             cwd=ctx.cwd,
             force=args.force,
+            landing=stamp,
         )
     except GateFailure as exc:
         # `torn_down`'s gates, asked before anything was removed (ADR-021 D2):
@@ -6083,7 +6194,14 @@ def cmd_session_teardown(args) -> int:
     if not args.keep_branch and session.branch:
         removed.append(f"branch {session.branch}")
     detail = f" ({', '.join(removed)} removed)" if removed else ""
-    return emit(args, updated.to_dict(), f"session {updated.id} torn down{detail}")
+    lines = [f"session {updated.id} torn down{detail}"]
+    final = updated.final_landing
+    if final is not None:
+        if final["exit"] == "scheduled":
+            line = _schedule_landing_exit(ctx, updated, stamp, closer, pid) or line
+            updated = ctx.sessions.get(updated.id) or updated
+        lines.append(f"  {line}")
+    return emit(args, updated.to_dict(), "\n".join(lines))
 
 
 # -- pipeline ----------------------------------------------------------
@@ -6322,7 +6440,7 @@ def cmd_pipeline_advance(args) -> int:
     _lift_cli_refusal(ctx, session)
     report_verdicts(verdicts, args)
     _spend_guideline_overrides(ctx, session, verdicts)
-    # Said at the advance out of design, where a missing doc is still cheap
+    # Said at the advance that begins the build, where a missing doc is still cheap
     # to write (ADR-032 D6).
     snapshot = design_snapshot_taken(pipeline)
     if snapshot is not None and not getattr(args, "json", False):
@@ -6993,7 +7111,17 @@ def _sweep_lines(report) -> list[str]:
         flag = "  REGRESSION: its item says fixed" if entry.get("regression") else ""
         lines.append(f"  still broken  {entry['key']}{held}{flag}")
     lines += [f"  recovered  {key}" for key in report.recovered]
-    lines += [f"  below the floor, no previous figure  {key}" for key in report.unbaselined]
+    lines += [
+        f"  red, no previous matrix  {key}" if key.startswith("removal:")
+        else f"  below the floor, no previous figure  {key}"
+        for key in report.unbaselined
+    ]
+    if rec.removal is not None:
+        outcomes = [entry["outcome"] for entry in rec.removal]
+        lines.append(
+            f"  removal matrix: {len(outcomes)} run(s), {outcomes.count('pass')} passed, "
+            f"{outcomes.count('fail')} red, {outcomes.count('unfilled')} unfilled"
+        )
     if report.over_cap:
         lines.append("  more new reds than the re-run cap: filed as one suite:red")
     if report.outside_project:
@@ -7566,12 +7694,18 @@ def _adoption_lines(plan) -> list[str]:
             "  the layer map maps no files yet: --layer <id>=<glob> fills it, or map "
             "the folders in the ruleset"
         )
+    if plan.plugins:
+        lines.append(
+            "  the plugins block added; the plugins map names no plug-in yet: fill it in "
+            "the ruleset"
+        )
     if plan.catalogue_rel:
         lines.append(f"  the catalogue copied to {plan.catalogue_rel}")
     for standing in plan.standings:
         fix = (
             f" (invariant guidelines adopt --update {standing.id})"
-            if standing.standing == "updatable" and standing.id != "layers" else ""
+            if standing.standing == "updatable" and standing.id not in ("layers", "plugins")
+            else ""
         )
         lines.append(f"  {standing.id}: {standing.standing}{fix}")
     if plan.updated:
@@ -7595,7 +7729,8 @@ def cmd_guidelines_adopt(args) -> int:
     payload = {
         "status": plan.status, "ruleset": plan.relpath,
         "added": {"sections": list(plan.sections), "rules": list(plan.rules),
-                  "layers": plan.layers, "catalogue": plan.catalogue_rel},
+                  "layers": plan.layers, "plugins": plan.plugins,
+                  "catalogue": plan.catalogue_rel},
         "standings": [{"rule": s.id, "standing": s.standing} for s in plan.standings],
         "updated": list(plan.updated), "settings": dict(plan.settings),
     }
@@ -7653,7 +7788,10 @@ def _guidelines_defaults_row(ctx: Context) -> tuple[str, bool] | None:
 
 
 def _newest_origin(data) -> int:
-    entries = [*(data.get("rules") or []), data.get("layers")] if isinstance(data, dict) else []
+    entries = (
+        [*(data.get("rules") or []), data.get("layers"), data.get("plugins")]
+        if isinstance(data, dict) else []
+    )
     versions = [
         entry["origin"].get("version") for entry in entries
         if isinstance(entry, dict) and isinstance(entry.get("origin"), dict)
@@ -8552,11 +8690,11 @@ def cmd_oracle_next(args) -> int:
     projects = assess(snapshots, now)["projects"]
     project = projects[0] if projects else {}
     live = chain.live_sessions(project)
-    windows = startsession.open_windows(project)
     config = load_user_config()
     reading = _oracle_plan_usage(index)()
     ledger = chainstep.limits(index.home, entry.key, now, reading, usage.weekly_max(config))
     live = [s for s in live if s.session_id not in ledger["released"]]
+    windows = startsession.open_windows(project, ledger["kept"])
     cap = chainstep.machine_cap(config)
     verdict = chain.decide(
         queue=queue,
@@ -8593,6 +8731,7 @@ def cmd_oracle_next(args) -> int:
             "machine_cap": cap,
             "usage": _usage_facts(reading, usage.weekly_max(config), ledger["usage"]),
             "released": ledger["released"],
+            "kept": ledger["kept"],
         },
     }
     head = verdict.verdict + (f" ({verdict.mode})" if verdict.mode else "")
@@ -8786,10 +8925,16 @@ def cmd_oracle_chain_status(args) -> int:
         except InvariantError:
             cap = None
         current = state.get("current")
+        chained = state.get("started_today", 0)
+        try:
+            sessions_today = _sessions_started_on(Manifest.locate(Path(entry.root)), now)
+        except (InvariantError, OSError):
+            sessions_today = None
         row = {"key": entry.key, "name": entry.name, "paused": state.get("paused"),
                "resumed": state.get("resumed"), "current": current,
                "proposed": state.get("proposed") or [],
-               "started_today": state.get("started_today", 0), "daily_cap": cap,
+               "started_today": chained, "sessions_today": sessions_today,
+               "chained_today": chained, "daily_cap": cap,
                "starts": state.get("starts") or []}
         rows.append(row)
         paused = (state.get("paused") or {}).get("reason")
@@ -8797,9 +8942,16 @@ def cmd_oracle_chain_status(args) -> int:
                      f"{current.get('name') or 'a window not yet open'} ({current.get('state')})"
                      if current else "following nothing")
         lines.append(f"{entry.name}: " + (f"PAUSED: {paused}" if paused else "running")
-                     + f"; {following}; {row['started_today']} of {cap} starts today")
+                     + f"; {following}; "
+                     + f"{'?' if sessions_today is None else sessions_today} started today "
+                     + f"({chained} chained), daily cap {cap}")
         landed = state.get("landed")
         row["landed"] = landed
+        row["kept"] = state.get("kept") or []
+        if row["kept"]:
+            count = len(row["kept"])
+            lines.append(f"  {count} window{'' if count == 1 else 's'} kept open beside "
+                         f"the chain")
         if landed:
             lines.append(f"  window of {landed.get('entry')} {landed.get('ref')} landed: "
                          f"{landed.get('state')}"
@@ -8822,6 +8974,22 @@ def cmd_oracle_chain_status(args) -> int:
                        "machine_cap": cap, "notices_owed": ledger["notices_owed"],
                        "usage": facts, "weekly_usage_max": most},
                 "\n".join(lines))
+
+
+def _sessions_started_on(manifest, now: float) -> int:
+    """The project's sessions whose record was created on ``now``'s local day.
+
+    ADR-031 D12: read through an inert store from the project's state root,
+    torn-down and abandoned records included. A record written before
+    ``created`` existed is not counted.
+    """
+    from ..core.store import InertStore
+    from ..domains.session import SessionDomain
+    from ..oracle.chainstep import local_day
+
+    today = local_day(now)
+    sessions = SessionDomain(manifest, store=InertStore(Path(manifest.state_root)))
+    return sum(1 for s in sessions.list() if s.created and local_day(s.created) == today)
 
 
 def _usage_facts(reading, most, held: str | None) -> dict:
@@ -8972,8 +9140,8 @@ def cmd_oracle_chain_landed(args) -> int:
     """Close or Leave open a landed window the oracle could not settle (ADR-027 ruling 21).
 
     ``close-window`` ends the window through close-host's path, every fact
-    checked again, and the chain goes on; ``leave-open`` keeps it: it holds
-    the project and is never asked again. Refused (exit 2) unless the
+    checked again, and the chain goes on; ``leave-open`` keeps it: it is never
+    asked again, and the chain goes on beside it (ADR-031 D9). Refused (exit 2) unless the
     project's landed window waits for the user, after its notice.
     """
     index = _project_index()
@@ -10033,12 +10201,11 @@ def cmd_hook(args) -> int:
             _register_on_session_start(ctx)
         else:
             _docs_heartbeat(work)
-        signal = host.attention
-        if signal is not None:
+        for signal in host.signals():
             _record_attention(
                 ctx,
                 host_session_id,
-                lambda store, hid, pid: _apply_signal(store, hid, pid, signal),
+                lambda store, hid, pid, signal=signal: _apply_signal(store, hid, pid, signal),
             )
     print(json.dumps(response))
     return EXIT_OK
@@ -10103,27 +10270,50 @@ def _attention_pid_source():
     return source
 
 
-def _apply_signal(store, host_id: str, pid_source, signal) -> None:
-    """Apply the sidecar write an :class:`AttentionSignal` calls for."""
+def _write_background_started(store, host_id: str, pid_source, signal) -> None:
+    for task in signal.tasks:
+        store.background_started(host_id, task, signal.kind, pid_source=pid_source)
+
+
+def _write_handed_back(store, host_id: str, pid_source, signal) -> None:
+    for sender in signal.tasks:
+        store.handed_back(host_id, sender, pid_source=pid_source, received=signal.received)
+
+
+@functools.cache
+def _signal_writes() -> dict:
+    """The sidecar write each :class:`AttentionSignal` op calls for, keyed by the
+    host adapter's ``ATTENTION_*`` op. A new signal is a new entry; an op with
+    none writes nothing. Built on first use, as the host module is imported
+    only by the commands that need it."""
     from ..hosts import claude_code as host
 
-    if signal.op == host.ATTENTION_WAITING:
-        store.wait(host_id, signal.kind, signal.message, pid_source=pid_source)
-    elif signal.op == host.ATTENTION_ANSWERED:
-        store.answered(host_id, pid_source=pid_source, received=signal.received)
-    elif signal.op == host.ATTENTION_PROMPT:
-        store.prompt(host_id, pid_source=pid_source, received=signal.received)
-    elif signal.op == host.ATTENTION_TURN_STOPPED:
-        store.turn_stopped(host_id, pid_source=pid_source)
-    elif signal.op == host.ATTENTION_TURN_ENDED:
-        store.turn_ended(host_id, signal.rules, pid_source=pid_source)
-    elif signal.op == host.ATTENTION_HOST_ENDED:
-        store.host_ended(host_id)
-    elif signal.op == host.ATTENTION_BACKGROUND_STARTED:
-        for task in signal.tasks:
-            store.background_started(host_id, task, signal.kind, pid_source=pid_source)
-    elif signal.op == host.ATTENTION_BACKGROUND_DONE:
-        store.background_done(host_id, signal.tasks, pid_source=pid_source)
+    return {
+        host.ATTENTION_WAITING: lambda store, hid, pid, s: store.wait(
+            hid, s.kind, s.message, pid_source=pid),
+        host.ATTENTION_ANSWERED: lambda store, hid, pid, s: store.answered(
+            hid, pid_source=pid, received=s.received),
+        host.ATTENTION_PROMPT: lambda store, hid, pid, s: store.prompt(
+            hid, pid_source=pid, received=s.received),
+        host.ATTENTION_TURN_STOPPED: lambda store, hid, pid, s: store.turn_stopped(
+            hid, pid_source=pid),
+        host.ATTENTION_TURN_ENDED: lambda store, hid, pid, s: store.turn_ended(
+            hid, s.rules, pid_source=pid),
+        host.ATTENTION_HOST_ENDED: lambda store, hid, pid, s: store.host_ended(hid),
+        host.ATTENTION_BACKGROUND_STARTED: _write_background_started,
+        host.ATTENTION_BACKGROUND_DONE: lambda store, hid, pid, s: store.background_done(
+            hid, s.tasks, pid_source=pid),
+        host.ATTENTION_HANDED_BACK: _write_handed_back,
+        host.ATTENTION_BACKGROUND_ENDED: lambda store, hid, pid, s: store.background_ended(
+            hid, s.tasks, pid_source=pid),
+    }
+
+
+def _apply_signal(store, host_id: str, pid_source, signal) -> None:
+    """Apply the sidecar write an :class:`AttentionSignal` calls for."""
+    write = _signal_writes().get(signal.op)
+    if write is not None:
+        write(store, host_id, pid_source, signal)
 
 
 def _record_attention(ctx: Context, host_session_id, write) -> None:
@@ -10754,6 +10944,11 @@ def build_parser() -> argparse.ArgumentParser:
     q = session.add_parser("teardown", parents=[session_arg])
     q.add_argument("--keep-worktree", action="store_true")
     q.add_argument("--keep-branch", action="store_true")
+    q.add_argument(
+        "--keep-open",
+        action="store_true",
+        help="a final landing leaves this Claude window open (ADR-031 D2)",
+    )
     q.add_argument(
         "--force",
         action="store_true",
@@ -11398,7 +11593,8 @@ def build_parser() -> argparse.ArgumentParser:
     q.set_defaults(func=cmd_oracle_chain_consent)
     for verb, words in (
         ("close-window", "close a landed session's window the oracle could not settle"),
-        ("leave-open", "keep a landed session's window open; it is not asked again"),
+        ("leave-open", ("keep a landed session's window open; it is not asked again, "
+                        "and the chain goes on beside it")),
     ):
         q = chain_cmd.add_parser(verb, help=f"{words} (ADR-027 ruling 21)")
         q.add_argument("project", help="a registered project, by its key, root or name")

@@ -68,6 +68,25 @@ _RELEASES_DOCS_LOCK = frozenset({"merged", "torn_down", "abandoned"})
 #: holds them (ADR-014 D6).
 LANDING_RULE = "session.landing"
 
+#: What a final landing decided about the window that ran it (ADR-031 D2, D3):
+#: an exit scheduled, kept open by ``--keep-open``, no host the closer can
+#: end, ``oracle.chain.end_window: off``, or not a chained session under
+#: ``chained``.
+LANDING_EXITS = ("scheduled", "kept_open", "no_closer", "off", "not_chained")
+
+#: What the landing closer found, written once (ADR-031 D5): the person typed
+#: after the landing, other work was open, nothing could be read, the window
+#: was ended, or the end failed.
+LANDING_OUTCOMES = ("users", "ongoing", "unread", "ended", "failed")
+
+#: The work that ran a final teardown (ADR-031 D5): the window's own turn, or
+#: a background task, named by the id its background ledger entry carries.
+CARRIER_MAIN = "main"
+CARRIER_TASK = "task"
+
+#: A carrier's task id is a key of the host's background ledger: a plain name.
+_TASK_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$")
+
 #: Context a gate needs to know which question it is being asked, derived from
 #: the state being ENTERED. ``session.ff_merge_target`` and
 #: ``session.push_barrier`` serve double duty — they also fire from the
@@ -91,6 +110,29 @@ _GATE_EXTRA_BY_TARGET: dict[str, dict[str, Any]] = {
 #: it (BUG_028). A guess is fine for deciding what to *display*; it is not fine
 #: for writing evidence a block-level gate will then read as fact.
 PROVEN_ROUTES = frozenset({"explicit", "host", "target", "prompt", "cwd"})
+
+
+@dataclass(frozen=True)
+class LandingStamp:
+    """What the CLI read and decided at a final teardown (ADR-031 D2, D3).
+
+    A value (``patterns.rst#domain.value-object``): the person's prompt count
+    and the open background entries of the host's attention record, each
+    ``None`` when it could not be read, the exit decided, and the closer's
+    bound in seconds. The domain names no host and reads no record; it writes
+    the stamp onto the session in the save that tears it down, and only when
+    no deliverable is open.
+    """
+
+    prompts: int | None
+    background: tuple[str, ...] | None
+    exit: str
+    wait: int
+
+    def __post_init__(self) -> None:
+        if self.exit not in LANDING_EXITS:
+            raise ValueError(f"{self.exit!r} is not a landing exit; one of "
+                             f"{', '.join(LANDING_EXITS)}")
 
 
 @dataclass(frozen=True)
@@ -275,7 +317,15 @@ class Session(PreservesUnknownKeys):
     #: repo merge; ``failed``, the last repo merge that failed
     #: (``{"at", "detail", "head", "base"}``), cleared when the merge lands.
     #: ``None`` for an in-repo project, whose landing is the merge alone.
+    #: The final landing joins the same record (ADR-031 D2): ``at``, ``host``,
+    #: ``prompts``, ``background``, ``carrier``, ``exit``, ``wait``,
+    #: ``outcome`` and ``outcome_at``, written by a teardown with no
+    #: deliverable open; :attr:`final_landing` is that part.
     landing: dict | None = None
+    #: When ``session start`` registered this session (ADR-031 D12), the
+    #: epoch ``oracle chain status`` counts the day's starts by. ``0.0`` for
+    #: a record written before the field existed, which is not counted.
+    created: float = 0.0
     #: The move this session carries, for one ``store migrate`` started
     #: (ADR-014 D12, increment 7a): ``to``, ``store`` (the store's main
     #: checkout), ``identity``, ``wiring`` (which committed wiring becomes
@@ -348,6 +398,16 @@ class Session(PreservesUnknownKeys):
             return None
         return "half_landed" if landing.get("failed") else "docs_landed"
 
+    @property
+    def final_landing(self) -> dict | None:
+        """The landing record of a final teardown (ADR-031 D2), or ``None``.
+
+        The part of :attr:`landing` that carries ``exit``: a store landing
+        alone (ADR-014 D6) is not one.
+        """
+        landing = self.landing
+        return landing if isinstance(landing, dict) and landing.get("exit") else None
+
 
 class SessionDomain:
     def __init__(
@@ -398,7 +458,7 @@ class SessionDomain:
     # -- lookup --------------------------------------------------------
 
     def _path(self, session_id: str) -> str:
-        return f"sessions/{session_id}.json"
+        return _session_path(session_id)
 
     def get(self, session_id: str) -> Session | None:
         raw = self.store.read(self._path(session_id))
@@ -1064,6 +1124,7 @@ class SessionDomain:
                 session_id = uuid.uuid4().hex[:8]
 
         baseline, baseline_host = self._reading(host_session_id)
+        now = self.clock()
         session = Session(
             id=session_id,
             # Qualified HERE, after the identifier is settled — including on
@@ -1073,7 +1134,8 @@ class SessionDomain:
             base=base,
             origin=origin,
             host_session_id=host_session_id,
-            heartbeat=self.clock(),
+            heartbeat=now,
+            created=now,
             usage_at_start=baseline,
             usage_at_start_host=baseline_host,
             host_ended=parked,
@@ -2579,8 +2641,14 @@ class SessionDomain:
         remove_branch: bool = True,
         cwd: Path | str | None = None,
         force: bool = False,
+        landing: LandingStamp | None = None,
     ) -> Session:
         """End the session: worktree gone, branch gone, registry entry gone.
+
+        ``landing`` is the CLI's stamp of a final landing (ADR-031 D2): written
+        onto the record in the save that moves it to ``torn_down``, and only
+        when no deliverable is open, since a session torn down with work still
+        owed did not finish and ends no window.
 
         The branch is deleted with ``git branch -d``, never ``-D``. A safe
         delete refuses a branch holding commits the base does not have, and
@@ -2690,9 +2758,22 @@ class SessionDomain:
                     f"after all. Merge it, or abandon the session deliberately."
                 )
 
-        self._advance(session, "torn_down", reason="teardown", judged=verdicts)
+        final = landing if landing is not None and not session.plan_open else None
+        self._advance(session, "torn_down", reason="teardown", judged=verdicts,
+                      landing=final)
         self._deregister(session.id)
         return session
+
+    # -- the final landing (ADR-031 D2, D5) ----------------------------
+
+    def record_landing_carrier(self, session_id: str, host: str, carrier: dict) -> bool:
+        """The work that ran the teardown, from the host's hook; see
+        :func:`record_landing_carrier`."""
+        return record_landing_carrier(self.store, session_id, host, carrier)
+
+    def record_landing_outcome(self, session_id: str, outcome: str) -> bool:
+        """The landing closer's one outcome; see :func:`record_landing_outcome`."""
+        return record_landing_outcome(self.store, session_id, outcome, clock=self.clock)
 
     def _occupied_worktree_message(self, session: Session) -> str:
         """How to get out of the way, spelled as commands.
@@ -2849,8 +2930,12 @@ class SessionDomain:
         cwd: Path | None = None,
         extra: dict | None = None,
         judged: list[Evaluated] | None = None,
+        landing: LandingStamp | None = None,
     ) -> list[Evaluated]:
         """Walk ``session`` to ``target`` through the machine's gates.
+
+        ``landing`` is written onto the record with the heartbeat this advance
+        stamps, in the same save (ADR-031 D2).
 
         ``judged`` is the edge's verdicts, already asked through
         :meth:`pending_gates` by a caller whose irreversible step came between
@@ -2905,7 +2990,9 @@ class SessionDomain:
             # An abandoned move is no move in progress: nothing is rolled back
             # (ruling 8), and the marker stops naming it.
             storemigrate.clear_marker(self.manifest.state_root, session.id)
-        self._note(session, reason, to=target)
+        now = self._note(session, reason, to=target)
+        if landing is not None:
+            _write_final_landing(session, landing, now)
         session.state = target
         self._save(session)
         self._register(session)
@@ -2961,17 +3048,7 @@ class SessionDomain:
         """
         now = self.clock()
         usage, usage_host = self._reading(session.host_session_id)
-        entry = {
-            "from": session.state,
-            "to": session.state if to is None else to,
-            "reason": reason,
-            "elapsed": max(0.0, now - session.heartbeat) if session.heartbeat else None,
-            "usage": usage,
-            "usage_host": usage_host,
-        }
-        entry.update(extra or {})
-        session.history.append(entry)
-        session.heartbeat = now
+        _history_row(session, reason, now, usage, usage_host, extra, to)
         return now
 
     def _save(self, session: Session) -> None:
@@ -2990,6 +3067,123 @@ class SessionDomain:
     def _deregister(self, session_id: str) -> None:
         with self.store.locked(REGISTRY, default={"sessions": {}}) as registry:
             registry.setdefault("sessions", {}).pop(session_id, None)
+
+
+def _history_row(
+    session: Session,
+    reason: str | None,
+    now: float,
+    usage: dict | None = None,
+    usage_host: str | None = None,
+    extra: dict | None = None,
+    to: str | None = None,
+) -> None:
+    """Append one history row stamped ``now`` and move the heartbeat to it.
+
+    :meth:`SessionDomain._note`'s row, shared with the writes made through a
+    store alone (the landing closer's outcome), which read no watermark.
+    """
+    entry = {
+        "from": session.state,
+        "to": session.state if to is None else to,
+        "reason": reason,
+        "elapsed": max(0.0, now - session.heartbeat) if session.heartbeat else None,
+        "usage": usage,
+        "usage_host": usage_host,
+    }
+    entry.update(extra or {})
+    session.history.append(entry)
+    session.heartbeat = now
+
+
+def _write_final_landing(session: Session, stamp: LandingStamp, at: float) -> None:
+    """Join the final landing's keys to the session's landing record (ADR-031 D2)."""
+    landing = dict(session.landing) if isinstance(session.landing, dict) else {}
+    landing.update({
+        "at": at,
+        "host": session.host_session_id,
+        "prompts": stamp.prompts,
+        "background": list(stamp.background) if stamp.background is not None else None,
+        "carrier": None,
+        "exit": stamp.exit,
+        "wait": stamp.wait,
+        "outcome": None,
+        "outcome_at": None,
+    })
+    session.landing = landing
+
+
+def _session_path(session_id: str) -> str:
+    return f"sessions/{session_id}.json"
+
+
+def _load(store: JsonStore, session_id: str) -> Session | None:
+    """The record, ``None`` when there is none; one that cannot be read raises."""
+    raw = store.read(_session_path(session_id))
+    return Session.from_dict(raw) if isinstance(raw, dict) and raw else None
+
+
+def landing_of(store: JsonStore, session_id: str) -> dict | None:
+    """Session ``session_id``'s final landing as ``store`` holds it, or ``None``.
+
+    Read through a store alone, so the detached landing closer, which holds a
+    state root and no manifest, reads the record afresh at every look.
+    """
+    session = _load(store, session_id)
+    return session.final_landing if session is not None else None
+
+
+def record_landing_outcome(
+    store: JsonStore, session_id: str, outcome: str, clock=time.time
+) -> bool:
+    """Write the landing closer's outcome, once (ADR-031 D5). Whether it was written.
+
+    A standstill row ``landing <outcome>``, the shape a consumed handoff note
+    took: an event on a record that is torn down, saved and never
+    registered again. Nothing is written for a record that is gone, has no
+    final landing, or already holds an outcome: exactly one outcome stands.
+    """
+    if outcome not in LANDING_OUTCOMES:
+        raise UsageError(f"{outcome!r} is not a landing outcome; one of "
+                         f"{', '.join(LANDING_OUTCOMES)}")
+    session = _load(store, session_id)
+    landing = session.final_landing if session is not None else None
+    if landing is None or landing.get("outcome") is not None:
+        return False
+    now = clock()
+    _history_row(session, f"landing {outcome}", now, extra={"landing": outcome})
+    landing["outcome"], landing["outcome_at"] = outcome, now
+    store.ensure_root()
+    store.write(_session_path(session.id), session.to_dict())
+    return True
+
+
+def record_landing_carrier(store: JsonStore, session_id: str, host: str, carrier: dict) -> bool:
+    """Write the work that ran the teardown, once (ADR-031 D5). Whether it was written.
+
+    ``carrier`` is ``{"kind": "main"}`` or ``{"kind": "task", "id": <task
+    id>}``, as the host adapter names it from the hook that saw the
+    teardown's shell call. Only a final landing whose ``host`` is ``host``
+    and whose carrier is still unknown is written: a carrier is a fact
+    about one call, and the first hook to see it is the one that knows.
+    """
+    kind = carrier.get("kind") if isinstance(carrier, dict) else None
+    task = carrier.get("id") if isinstance(carrier, dict) else None
+    if kind == CARRIER_MAIN:
+        value: dict = {"kind": CARRIER_MAIN}
+    elif kind == CARRIER_TASK and isinstance(task, str) and _TASK_ID.match(task):
+        value = {"kind": CARRIER_TASK, "id": task}
+    else:
+        raise UsageError(f"{carrier!r} is not a landing carrier: "
+                         f"{{'kind': 'main'}} or {{'kind': 'task', 'id': <task id>}}")
+    session = _load(store, session_id)
+    landing = session.final_landing if session is not None else None
+    if landing is None or landing.get("host") != host or landing.get("carrier") is not None:
+        return False
+    landing["carrier"] = value
+    store.ensure_root()
+    store.write(_session_path(session.id), session.to_dict())
+    return True
 
 
 def ambiguity_message(candidates: list[Session]) -> str:

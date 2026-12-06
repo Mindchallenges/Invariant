@@ -117,9 +117,9 @@ class TestVersions:
                    for r in ruleset.rules)
 
     def test_a_version_this_build_does_not_read_is_refused_by_its_version_alone(self):
-        found = problems("version: 3\nsections: []\nrules: []\nlayers: {}\nshiny: true\n")
+        found = problems("version: 4\nsections: []\nrules: []\nlayers: {}\nshiny: true\n")
         assert len(found) == 1, found
-        assert "version 3" in found[0] and "1 and 2" in found[0]
+        assert "version 4" in found[0] and "1, 2 and 3" in found[0]
 
     def test_a_version_2_key_in_a_version_1_file_is_unknown_there(self):
         text = V1_RULESET.replace("version: 1", "version: 1\ncatalogue: patterns.yaml")
@@ -773,14 +773,19 @@ class TestTheStarter:
         assert all(layer.paths == () for layer in ruleset.layers.layers)
         assert ruleset.layers.owner == "user"
         assert [r for r in ruleset.rules if r.layer] == []
-        assert len(ruleset.notes) == 4
+        assert [n for n in ruleset.notes if n.startswith("layer ")] == [
+            f"layer {title} maps no files"
+            for title in ("Entities", "Use Cases", "Interface Adapters", "Frameworks & Drivers")
+        ]
 
     def test_every_default_carries_its_origin_digest(self, started):
         raw = starter_raw(started)
         stamped = [*raw["rules"], raw["layers"]]
         for entry in stamped:
             origin = entry["origin"]
-            assert (origin["set"], origin["version"]) == ("defaults", 1)
+            # ADR-033's rule is version 2 of the defaults (DEC_ADR_033_I1).
+            version = 2 if entry.get("id") == "plugins.features-are-plugins" else 1
+            assert (origin["set"], origin["version"]) == ("defaults", version)
             assert origin["digest"] == guidelines.origin_digest(entry)
 
     def test_the_catalogue_is_copied_and_named(self, started):

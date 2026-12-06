@@ -797,6 +797,8 @@ What the oracle may start (ADR-027)
        close_ask_again: 30      # minutes after a "not yet" before it is asked again
        close_asks: 3            # asks in all, before the user decides
        close_answer_within: 10  # minutes an ask waits for its answer
+       end_window: chained      # chained | all | off: whose final landing ends its window (ADR-031)
+       end_window_wait: 10      # minutes the landing closer waits for the landing's own work
 
 ``queue`` and ``backlog`` say what the oracle may do with work from each
 source: start it and notify (``auto``), offer it for one tap (``propose``), or
@@ -861,6 +863,21 @@ Close and Leave open. The three times are minutes, numbers above 0;
 ``close_asks`` is a whole number of at least 1. A boolean, zero, a negative
 number or text is refused at load. They are read when the window lands, so a
 change applies from the next one.
+
+**Built (ADR-031 increment 1,** :need:`DEC_ADR_031_D3`\ **,**
+:need:`DEC_ADR_031_I1`\ **).** ``end_window`` says whose final landing (the
+teardown of a session with no deliverable open) ends its own Claude window:
+``chained`` (the default), only the session bound to the project's
+``current`` chained start in the oracle's ledger, read without its lock, a
+ledger that cannot be read or no oracle home reading as not chained;
+``all``, every final landing, hand-started and handoff-opened sessions
+included; ``off``, none, leaving ruling 21's ask as the only way a landed
+chained window closes. ``end_window_wait`` is the minutes the landing closer
+waits for the landing's own work to end before it keeps the window open, a
+number above 0. Anything else for either, a boolean included, is refused at
+load. Both are read by ``session teardown`` into the landing record, so a
+change applies from the next landing; the user level may set them for every
+project in the usual layering.
 
 The machine's own limits are not a project's: ``chain.machine_cap`` (default
 10), the most chained sessions live at once across every project, and

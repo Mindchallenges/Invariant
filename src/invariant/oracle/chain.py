@@ -678,6 +678,25 @@ def session_landed(root: str | Path, session_id: str) -> float | None:
     return float(beat) if isinstance(beat, (int, float)) and beat else None
 
 
+def session_landing(root: str | Path, session_id: str) -> dict | None:
+    """Session ``session_id``'s final landing record (ADR-031 D2), read-only.
+
+    The record a final ``session teardown`` wrote and its closer completes
+    (``exit``, ``wait``, ``at``, ``outcome``...), read through an inert store
+    as :func:`session_landed` reads the heartbeat (ADR-031 D6). ``None`` when
+    the session record is gone or carries no final landing.
+    """
+    from ..core.manifest import Manifest
+    from ..core.store import InertStore
+    from ..domains.session import SessionDomain
+
+    manifest = Manifest.locate(Path(root))
+    sessions = SessionDomain(manifest, store=InertStore(Path(manifest.state_root)))
+    session = sessions.get(session_id)
+    landing = session.final_landing if session is not None else None
+    return dict(landing) if landing is not None else None
+
+
 def ask_line(project: str) -> str:
     """The line asking a landed session whether its window may close (ruling 21)."""
     return ASK_LINE.format(project=project)

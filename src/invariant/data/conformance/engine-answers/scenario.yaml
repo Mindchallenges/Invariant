@@ -120,6 +120,7 @@ expect:
       guidelines.verdicts_complete: pass
       guidelines.blocking_verdicts: pass
       guidelines.user_rules_ruled: pass
+      plugins.removal_proven: skip
   verdicts:
     standing: {app.answer-is-stable: engine}
   refusals: {}

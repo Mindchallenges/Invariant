@@ -77,6 +77,11 @@ class DartAdapter(Adapter):
             return None
         return dart_references(Path(path), Path(relative), Path(root))
 
+    def test_globs(self) -> tuple[str, ...]:
+        """:meth:`is_test_file`'s test directories, which `dart test` and
+        `flutter test` collect from."""
+        return tuple(sorted(_TEST_DIRS))
+
     def is_test_file(self, path: Path) -> bool | None:
         """The layout `dart test` and `flutter test` themselves enforce.
 

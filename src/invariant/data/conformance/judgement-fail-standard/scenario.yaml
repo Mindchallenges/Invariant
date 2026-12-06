@@ -122,6 +122,7 @@ expect:
       guidelines.verdicts_complete: warn
       guidelines.blocking_verdicts: block
       guidelines.user_rules_ruled: pass
+      plugins.removal_proven: skip
   verdicts:
     standing: {app.answer-is-stable: fail}
   refusals:

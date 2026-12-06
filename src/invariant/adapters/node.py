@@ -53,6 +53,15 @@ class NodeAdapter(Adapter):
             return None
         return node_references(Path(path), Path(relative), Path(root))
 
+    def test_globs(self) -> tuple[str, ...]:
+        """:meth:`is_test_file`'s ``.test.`` and ``.spec.`` files for each source
+        suffix, and a ``__tests__`` directory at the root or below it."""
+        infixed = tuple(
+            f"*.{infix}{suffix}"
+            for suffix in sorted(self.source_suffixes) for infix in ("test", "spec")
+        )
+        return (*infixed, "__tests__", "*/__tests__")
+
     def is_test_file(self, path: Path) -> bool | None:
         """The conventions jest, vitest and node:test all key on.
 

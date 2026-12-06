@@ -19,6 +19,12 @@ ADR-007 — A machine-wide, read-only oracle
      and ADR-009 (2026-10-23), which ends the oracle's read-only premise: the
      scan, watcher and gate cache stay read-only, and a confirmed action may now
      change or delete things, such as closing a host or removing a worktree.
+   - **Amended 2026-11-26 for BUG_164** by :need:`DEC_ADR_007_B164`: a
+     background agent's hand-back closes its ledger entry and is not the
+     person's prompt, judged by the ledger the attention store holds.
+   - **Amended 2026-11-26 for BUG_166** by :need:`DEC_ADR_007_B166`: a
+     task the main turn stopped, and a completion absorbed into a running
+     turn, close their ledger entries without starting a turn.
    - **Date:** 2026-10-22
    - **Supersedes:** nothing. This record adds the first state this library keeps
      outside any project.
@@ -575,3 +581,155 @@ Decisions recorded
    The alternative was ``rich`` alone, with a redraw loop. It has no input
    handling or modal, so the confirm-first rule would have been hand-built on
    raw key reads, and that is the part that must not be wrong.
+
+.. dec:: A background agent's hand-back closes its ledger entry and is not the person's prompt, when the ledger holds its sender
+   :id: DEC_ADR_007_B164
+   :status: accepted
+   :part_of: DEC_ADR_007
+   :affects: COMP_HOSTS_CLAUDE_CODE, COMP_ORACLE_ATTENTION, COMP_CLI_MAIN
+
+   BUG_164. Claude Code delivers a finished background subagent's report to
+   the main turn as a user prompt of its own, which fires
+   ``UserPromptSubmit``: it starts "Another Claude session sent a message:",
+   then an ``<agent-message from="<agent id>">`` element whose text starts
+   "[Subagent hand-back]". The host adapter read only the task-notification
+   form (BUG_094), so the finished agent stayed in the background ledger and
+   each hand-back counted as the person's prompt. Both break the record's
+   contract (``background`` is work "not heard finish", ``prompts`` counts
+   the person's turns, :need:`DEC_ADR_027_D54`) and
+   :need:`DEC_ADR_031_D5`, which assumes a completion never counts as the
+   person's prompt: a landing carried by a background compliance reviewer
+   never ended its window. The user's ruling: the reader recognises the
+   hand-back form keyed on an agent id the ledger holds; such a hand-back
+   closes that agent's entry and is not counted; an agent-message from a
+   sender the ledger does not hold is still a person's prompt and closes
+   nothing; a person who types the form mid-message is still a person.
+
+   *The design pass's readings*, each the fix's:
+
+   - **The host reads the form; the ledger's owner judges the sender.** The
+     adapter is a pure reading of one payload and never sees the ledger, and
+     D6 keeps it from importing the record that holds it. So the reading is
+     split by owner. ``hosts/claude_code`` says only what the prompt is: a
+     ``handed-back`` signal naming the sender in ``tasks``, with the prompt's
+     receipt in ``received`` as a prompt carries. ``oracle/attention``'s
+     ``handed_back`` decides in one write, against the ledger it owns: a held
+     sender's entry is closed and the turn runs as a completion notice's does
+     (``background_done``); any other sender is the person's prompt, written
+     as ``prompt`` writes it, the receipt included. The CLI maps the one
+     signal to the one store call. No arrow is added; a second host adapter
+     emits the same signal and inherits the judgement.
+   - **What the form is.** The prompt, leading whitespace aside, starts with
+     the sentence, then the element's opening tag with a ``from`` that is a
+     plain task id (the ledger's key shape, ``_TASK_ID``), then text starting
+     ``[Subagent hand-back]``. Anything else is the person's prompt: the form
+     quoted mid-message, a missing or malformed id, an agent-message that is
+     not a hand-back. The last errs toward a counted prompt, and so toward an
+     open window (D5's "every doubt keeps the window open"): an agent's
+     message that is not its final report is not its end either.
+   - **Open to the next form.** The prompt's readers are a sequence the
+     handler asks in turn (``_PROMPT_READERS``: the task-notification, then
+     the hand-back), and the CLI's signal writes a table keyed by the
+     signal's op (``_signal_writes``), so a further form or signal is an entry,
+     not a branch.
+   - **Unchanged.** The task-notification path, the ledger's lapse and bound,
+     and the notice absorbed into a running turn, which fires no hook in
+     either form (BUG_094's "What the ledger misses"; IDEA_037).
+
+.. dec:: Background work the host learned ended outside a turn of its own closes its ledger entry: a stopped task, and a completion absorbed into a running turn
+   :id: DEC_ADR_007_B166
+   :status: accepted
+   :part_of: DEC_ADR_007
+   :amends: DEC_ADR_007_B164
+   :affects: COMP_HOSTS_CLAUDE_CODE, COMP_ORACLE_ATTENTION, COMP_CLI_MAIN
+
+   BUG_166. The ledger closed an entry only on a prompt-time event (a
+   task-notification turn, or a hand-back, :need:`DEC_ADR_007_B164`). Two
+   ends of background work raise none: a completion notice Claude Code
+   absorbs into a turn already running (no hook fires; the notice is
+   written only to the transcript), and a background shell command the
+   main turn stops with ``TaskStop`` (its ``PostToolUse`` fires, but nothing
+   read it). Both entries outlived their work, the final landing stamped
+   them as other work and read ``ongoing``, and the window never ended
+   (:need:`DEC_ADR_031_D5`). The fix reads each end where it is evidenced,
+   inside the host adapter, and closes the entries without starting a turn.
+
+   *The design pass's readings*, each the fix's:
+
+   - **A signal of its own, beside the event's.** ``background-ended``
+     names, in ``tasks``, background work the event's evidence says is
+     over. It is not a turn: the record's ``turn``, ``waiting``,
+     ``prompts`` and receipt are left as they are, and its write
+     (``oracle/attention``'s ``background_ended``) closes only entries the
+     ledger holds, and writes nothing when it holds none of them, so a hook
+     that re-reads the same evidence costs a read and no write. Because an
+     event's attention signal (``answered``, ``waiting``, ``turn-ended``) says
+     something else, the adapter leaves the evidence in a second by-product
+     beside ``attention`` (``ended``); the CLI applies both through the same
+     table (``_signal_writes``), the evidence first. No arrow is added.
+   - **Where the evidence is read.** ``PreToolUse``, ``PostToolUse`` and
+     ``Stop``, of the main turn and of a subagent alike: each payload names
+     the main transcript, and an absorbed notice is written to it just
+     before the turn's next request, so the next tool call's ``PreToolUse``
+     sees it before that call runs, which is what keeps it out of a
+     teardown's stamp; ``Stop`` sees one absorbed into a turn's last reply.
+     The readers are a sequence (``_ENDED_READERS``), each answering ids,
+     so a further form is an entry.
+   - **What an absorbed completion is.** Read from the transcript's tail
+     (at most ``ENDED_TAIL_BYTES``, under ``claude_code_telemetry``'s tail
+     rules): a ``queue-operation`` row removed with reason
+     ``absorbed_mid_turn``, or a main-turn ``queued_command`` attachment of
+     the ``task-notification`` mode, whose text is a task-notification. Its
+     blocks are read as the prompt-time reader reads them (terminal status,
+     not "still running"). A notice merely enqueued is not read: it may
+     still be delivered as a prompt, and closing its task first would race
+     the hand-back judgement, which asks whether the ledger holds the
+     sender. A hand-back absorbed into a turn is not read either; its form
+     is BUG_167's.
+   - **What a stopped task is.** The ``PostToolUse`` of ``TaskStop`` whose
+     response names the ``task_id`` it stopped, as a plain task id. Any
+     kind of task: an agent's entry closes the same way.
+   - **Unchanged.** The prompt-time readers, the ledger's lapse and bound,
+     the landing's stamp and the closer's judgement. A completion absorbed
+     further back than the tail's budget since the last hook is still
+     missed; the lapse bounds what that costs the panel, and the landing
+     reads it as other work, so the window stays open (D5's doubt).
+
+.. dec:: The hand-back reader reads the form the hook receives: the agent-message element first, with no rendered preamble
+   :id: DEC_ADR_007_B167
+   :status: accepted
+   :part_of: DEC_ADR_007
+   :amends: DEC_ADR_007_B164
+   :affects: COMP_HOSTS_CLAUDE_CODE
+
+   BUG_167. :need:`DEC_ADR_007_B164` defined the hand-back as a prompt that
+   starts "Another Claude session sent a message:", then the
+   ``<agent-message from="<agent id>">`` element. That sentence is how the
+   transcript renders the turn. The prompt the ``UserPromptSubmit`` hook
+   receives is the text Claude Code enqueued (its digest equals the record's
+   receipt; the rendered text's does not), and it starts directly with the
+   element, a newline, then "[Subagent hand-back]". So no real hand-back
+   matched, the finished agent stayed in the ledger, each hand-back counted
+   as the person's prompt, and a landing carried by a background reviewer
+   still never ended its window (:need:`DEC_ADR_031_D5`).
+
+   *The design pass's readings*, each the fix's:
+
+   - **What the form is.** The prompt, leading whitespace aside (as the
+     task-notification reader allows it), starts with the element's opening
+     tag, whose ``from`` is a plain task id (``_TASK_ID``), then, after
+     whitespace, text starting ``[Subagent hand-back]``. Everything else in
+     B164's reading stands: only the start of the prompt is read; the form
+     mid-message, a missing or malformed id, and an agent-message that is not
+     a hand-back are the person's prompt; the host names the sender and
+     ``oracle/attention`` judges it against the ledger, so an unknown sender
+     is the person's prompt and closes nothing.
+   - **The rendered form is no longer read.** No hook event carries the
+     sentence, so a prompt that starts with it was typed or pasted by the
+     person, and is counted as theirs. Keeping it would read as finished
+     background work a form only the person can submit, against D5's "every
+     doubt keeps the window open".
+   - **Unchanged.** The judgement, the signal, the readers' sequence
+     (``_PROMPT_READERS``) and the CLI's write table; only the hand-back
+     reader's pattern changes. A hand-back absorbed into a running turn
+     fires no hook and is still not read (:need:`DEC_ADR_007_B166`).
