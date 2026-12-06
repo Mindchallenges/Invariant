@@ -2149,6 +2149,13 @@ Session
        to give them.
 
    invariant session handoff --note "<line>" [--name <slug>] [--dry-run] [--keep-open] [--id <id>]
+       Deprecated (ADR-031 ruling 10, DEC_ADR_031_D11): every run, --dry-run
+       and --dismiss included, first prints on stderr "invariant session
+       handoff is deprecated (ADR-031 ruling 10): a successor goes on the
+       queue with invariant queue add, and the oracle starts it.", and
+       --help opens with the same words. It keeps working, unchanged in
+       output, records and exit codes, for the user's own context resets; no
+       shipped agent, skill or template names it, and a later ADR removes it.
        Hand the work to a fresh Claude Code session, in one command. The note is
        privacy-scanned with the project's own patterns and REFUSED on a finding
        (exit 1, findings redacted); it must be one line, and may not carry the
@@ -2209,19 +2216,27 @@ Session
        handoff. The JSON result carries `launch_file` and `by_hand`, the same
        command as one line with the note inline, to paste into a running shell.
 
-       The window ends with Claude (IDEA_035). The typed line `exec`s the launch
-       shell, so the tab's own shell is replaced and no prompt is left once
-       Claude exits: the window closes, or shows itself finished, as the user's
-       Terminal profile says. A checkout the launch file cannot enter ends it
-       with status 1, which a default profile keeps on screen with its message.
-       The launch file runs `claude` as its child, not
-       by `exec`, so it can still speak afterwards: when Claude fails, a
-       non-zero exit up to 128, and only at a terminal, it prints "claude exited
-       with status N. Press Return to close this window." and waits, so a
-       start-up error stays on screen. A status above 128 is Claude ended by a
-       signal, such as the closer's SIGTERM below, and never waits. Every path
-       that ran `claude` then exits 0, which a default profile ("close if the shell exited
-       cleanly") takes as a window to close. The by-hand line is never
+       The window ends with Claude (IDEA_035), and closes itself (ADR-031
+       D16). The typed line `exec`s the launch shell, so the tab's own shell
+       is replaced and no prompt is left once Claude exits. A checkout the
+       launch file cannot enter ends it with status 1, which keeps the window
+       on screen with its message. The launch file runs `claude` as its child,
+       not by `exec`, so it can still speak afterwards: when Claude fails to
+       start, a non-zero exit up to 128 within 30 seconds of starting
+       (`LAUNCH_PAUSE_SECONDS`), and only at a terminal, it prints "claude
+       exited with status N. Press Return to close this window." and waits, so
+       a start-up error stays on screen. A later failure, or a status above
+       128 (Claude ended by a signal, such as the closer's SIGTERM below),
+       never waits. The file then runs the terminal-app port's arm helper
+       (`python -m invariant.hosts.terminal_tabs arm`, the interpreter that
+       wrote the file), which, while the file still holds its tty and only
+       when Terminal itself runs the file, asks Terminal for the id of the
+       window whose tab is on that tty and starts a detached settle; the file
+       exits 0, and the settle closes that tab once it is empty, only in that
+       window and on that tty. No "[Process completed]" tab is left, by
+       whichever route Claude ended, and no Terminal profile is changed. The
+       typed line also sets `INVARIANT_TAB=self_closing`, which the closers
+       below read to leave such a tab to close itself. The by-hand line is never
        `exec`-ed: it is pasted into a shell somebody is still using. The
        successor watch is unchanged, because it finds `claude` by its flags and
        the launch shell's argv carries none; a Claude that fails at start is
@@ -2281,14 +2296,12 @@ Session
        signalled. `--keep-open` launches and leaves the session running. A `--dry-run`, any
        refusal and a failed launch never end it.
 
-       The closer meets a window the handoff itself launched (IDEA_035): its
-       tab's shell was replaced by the launch shell, so once the SIGTERM has
-       ended Claude the launch file exits without waiting and the window ends
-       with it. The tab script then finds no tab on the tty, or a finished one
-       with nothing but a shell left, which it closes; nothing in the closer
-       changes. The last line for no tab says so, "Claude ended, and no Terminal
-       tab is left on <tty>: its window closed with it, or was already closed.",
-       rather than that the window was left open. When `CLAUDE_PID` is unset,
+       The closer meets a window invariant itself launched (IDEA_035, ADR-031
+       D16): its `claude` carries `INVARIANT_TAB=self_closing`, read from its
+       environment before the signal, so the closer closes no tab and its last
+       line says "Claude ended; its Terminal window closes itself, as a window
+       invariant launched does." A window started by hand, or by an older
+       launch file, gets the tab close above unchanged. When `CLAUDE_PID` is unset,
        unusable, or names something other than `claude`, the handoff still
        succeeds, prints why it is leaving the session open, and signals nothing.
        The JSON result carries `close`: `scheduled`, `pid` and `delay`.
@@ -2398,9 +2411,11 @@ Session
        session's window) records `no_closer`; otherwise `scheduled`, and
        the detached landing closer is started (`python -m
        invariant.cli.host_close landing ...`). One line says which: "this
-       window ends itself once the landing's own work is over (within N
-       min); a prompt typed in it keeps it", or "this window stays open:
-       <why>". A closer that cannot be started records the outcome
+       window ends itself about 20 s after this teardown; a prompt typed in
+       it keeps it", or "this window stays open: <why>". Since ADR-031
+       increment 6 (D15) the closer waits `CLOSE_DELAY_SECONDS` and ends the
+       same `claude` unless a prompt came since the landing, whatever
+       background work is still open; it launches no successor. A closer that cannot be started records the outcome
        `failed`. A teardown with a deliverable open writes no record and
        ends nothing. The closer is the seam `_landing_closer`; its one
        effect goes through `_handoff_closer`, which the suite replaces.
@@ -2676,14 +2691,17 @@ The queue
    since increment 5 link and mirror (:need:`ADR-027 <DEC_ADR_027>` D2,
    :need:`DEC_ADR_027_D10`, :need:`DEC_ADR_027_D44`,
    :need:`DEC_ADR_027_D48`), and since ADR-032 increment 6 render, the plan
-   page (:need:`DEC_ADR_032_I6`); each command's contract is in this section.
+   page (:need:`DEC_ADR_032_I6`). Since ADR-031 increment 3 a session's
+   ``queue add`` is placed by rank and takes ``--priority`` and ``--tier``
+   (:need:`DEC_ADR_031_D10`, :need:`DEC_ADR_031_I3`); each command's
+   contract is in this section.
 
 
 ::
 
-   invariant queue add REF [--brief "<line>"] [--at N] [--propose] [--serves ITEM] [--project <name|key|root>] [--id <id>] [--json]
-       Put work on the project's queue, at the end or at position N (counting
-       from 1). REF is a work item id, which must name an item in no terminal
+   invariant queue add REF [--brief "<line>"] [--at N] [--priority high|medium|low] [--tier N] [--propose] [--serves ITEM] [--project <name|key|root>] [--id <id>] [--json]
+       Put work on the project's queue: a session's entry by rank, a user's
+       at the end, or either at position N (counting from 1). REF is a work item id, which must name an item in no terminal
        state of its machine, or any other one-line label (at most 200
        characters), taken as is. A REF a queued or started entry already holds
        is refused. --brief is the next session's first prompt: one line, at
@@ -2697,14 +2715,31 @@ The queue
        adder is then `user` when no session here can be resolved. --serves
        names the open work item the entry serves (ADR-027 ruling 18): the
        backlog mirror skips that item while the entry is queued or started.
-       Every refusal writes nothing. JSON: {"entry", "path", "next",
-       "entries"}.
+       A session's entry with no --at is placed by rank (ADR-031 ruling 9,
+       DEC_ADR_031_D10, DEC_ADR_031_I3): before the first queued ranked entry
+       (added_by `backlog`, or placed by rank) that ranks after it by
+       core/queue.rank_key, else at the end; hand-queued, the oracle's and
+       started, done or failed entries are never moved or ranked against. A
+       work item ranks by its tier, priority and id in the main checkout's
+       backlog (or the store); one the main checkout does not hold yet ranks
+       by --tier and --priority, else last. A free label from a session must
+       name --priority (refused, exit 2, without it, --at or not) and ranks as
+       an item of that priority, its tier --tier, else its --serves item's,
+       else none (after every tiered item); a label ties with nothing and
+       goes behind the entries of its own tier and priority. The entry
+       keeps `rank: {tier, priority}` and `placed: rank`, and the mirror
+       places later items around it. --at from a session places exactly
+       (a hand-placed entry, its rank kept). A user's add (no session)
+       appends; --priority or --tier there is refused (exit 2). The text
+       says how the entry was placed. Every refusal writes nothing. JSON:
+       {"entry", "path", "next", "entries"}.
    invariant queue list [--project <name|key|root>] [--json]
        The queue, in order: position, id, state, ref, who added it, and the
        brief; a proposed entry is marked [proposed], and one serving an item
-       (serves ITEM). JSON: {"path", "next", "entries": [{"id", "ref",
-       "added_by", "state", "brief", "session", "reason", "mode", "triage_of",
-       "retry_of", "serves", "blind"}]}, an unset key left out.
+       (serves ITEM), and one a session placed by rank (by rank). JSON:
+       {"path", "next", "entries": [{"id", "ref", "added_by", "state",
+       "brief", "session", "reason", "mode", "triage_of", "retry_of",
+       "serves", "blind", "rank", "placed"}]}, an unset key left out.
    invariant queue remove ID [--if-queued-at N] [--json]
        Take entry ID (Q<n>) off the queue; its id is never issued again.
        --if-queued-at N refuses (exit 2), writing nothing, unless the entry is
@@ -2725,7 +2760,8 @@ The queue
        on its own once a minute while a project is idle (ADR-027 ruling 18,
        DEC_ADR_027_D44 to D47): every open item in a mirrored state goes on
        the queue once, added_by `backlog`, by backlog rank among the mirrored
-       entries; a queued mirrored entry leaves when its item closes or
+       entries and those a session placed by rank (ADR-031 D10); a queued
+       mirrored entry leaves when its item closes or
        another live entry serves it. It reads the main checkout's backlog.
        Exit 0; "oracle.chain.mirror is off" when it is; a mirrored state the
        machine does not have is refused (exit 2). JSON: {"off", "added":
@@ -3273,6 +3309,32 @@ else; a verdict writes only the pipeline's evidence, under the state root;
        confirmation, in-place write and refusals as `except`; a derived
        rule's id is refused naming `loosen layers --to off`.
 
+   invariant guidelines plugins essential <plugin-id> --reason <why> --by <who>
+       Built (ADR-033 D21, increment 5; DEC_ADR_033_I5). Mark a plug-in of
+       the plugins map essential: its map entry's essential: {reason, ruled:
+       {by, date: today, reason}}, the one --reason serving both, replacing
+       an older one. An essential plug-in is in every build profile, carries
+       no entitlement and owes no locked run; it still owes absent and empty.
+       The same terminal confirmation ("Mark this plug-in essential?"),
+       in-place write, read-back and docs lock as `except`; with no terminal,
+       or under --json, it refuses and writes nothing (exit 1). There is no
+       --yes. Refused, exit 2, naming the fix: no ruleset or one that does
+       not load, no plugins block, a plug-in the map lacks, a plug-in with
+       entitlements, the same reason it already carries, and a result that
+       does not validate (a build profile leaving the plug-in out is named).
+
+   invariant guidelines plugins approve <plugin-id> --by <who> --reason <why>
+       Built (ADR-033 D23, increment 5; DEC_ADR_033_I5). Approve an external
+       plug-in's capabilities: its map entry's approved: {capabilities,
+       ruled: {by, date: today, reason}}, the capabilities those the entry
+       declares as they stand, replacing an older approval. Widening the
+       entry's capabilities later voids it: plugins.<id>.approved names each
+       capability not approved until the user runs this again. The same
+       terminal confirmation ("Approve these capabilities?"), write and
+       refusals as `essential`, and refused too: an in-repo plug-in (an
+       approval belongs to an external one) and an approval already covering
+       exactly the declared capabilities.
+
    invariant guidelines adopt [--layer <id>=<glob>]... [--update <id>]... [--dry-run]
        Built (ADR-032 D8, increment 2). Copy invariant's default guidelines
        into this project. With no ruleset configured it writes the default
@@ -3489,7 +3551,13 @@ Rules and gates
        latest run recorded with `invariant pipeline test` that included its
        test selector over the tree in hand: a pass is clean, a failure is one
        finding whose target is the selector, and no such run is an
-       unanswerable finding whose fix is that command with --selector. A cochange finding names the rule and the trigger file, and its
+       unanswerable finding whose fix is that command with --selector.
+       plugins.sdk-semver (ADR-033 D22, DEC_ADR_033_I5) is answered the same
+       way from host.sdk.compat_test when the change touches the SDK
+       surface, except that a red run passes when host.sdk.version's major
+       number rose over the base branch's (read only then), and fails
+       otherwise, naming both versions; each plug-in whose sdk range then
+       excludes the version is a finding of its plugins.<id>.sdk-range. A cochange finding names the rule and the trigger file, and its
        note says what triggered it and what did not change with it. Under
        --json each finding is a record in D5's shape: rule, kind, severity,
        status (fail, or pass for an exception that applied), finding (new,
@@ -3608,7 +3676,16 @@ Rules and gates
        rule, a layer, a path or a phase, or raising a severity, needs
        nothing. A removed rule passes only with a `retired` entry for its id
        whose ruled is new in the change (`invariant guidelines retire`); a
-       paused one (`severity: off`) needs its new ruled as any lowering does. The fixes name `invariant guidelines loosen` and
+       paused one (`severity: off`) needs its new ruled as any lowering does.
+       Built (ADR-033 increment 5, DEC_ADR_033_I5): the plugins block too. An
+       essential or an approval added or changed, and a kit_skip gaining a
+       part, each need their own ruled, equal to none the base's block held
+       (`invariant guidelines plugins essential` and `approve` write them);
+       an owner: user block removed, lowered, made the project's, its
+       evidence or test changed, its compat test, a kit part, a namespace or
+       a capability surface dropped, a capability surface losing a glob, or
+       a registry's path unset, needs the block's ruled set and new. Adding
+       or removing a plug-in needs nothing. The fixes name `invariant guidelines loosen` and
        `invariant guidelines except`, run by the user. Block in every
        profile. N/A with no ruleset; a base copy that cannot be read fails
        it, as for the shrink gate.

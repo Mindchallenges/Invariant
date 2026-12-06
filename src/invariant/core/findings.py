@@ -98,11 +98,13 @@ from typing import Any, Protocol
 from .guidelines import (
     DECLARED_IMPORTS_RULE,
     DERIVED_KINDS,
+    DERIVED_TREE_KINDS,
     DIGEST_LENGTH,
     FITNESS,
     HOST_IMPORTS_RULE,
     PRESENCE_RULE,
     ROOT_IMPORTS_RULE,
+    SEMVER_KIND,
     TIER_RULE,
     TREE_KINDS,
     BaselineEntry,
@@ -112,6 +114,7 @@ from .guidelines import (
     PluginRule,
     Registry,
     Requirement,
+    SemVer,
     Trigger,
     covers,
     exists_glob,
@@ -119,6 +122,8 @@ from .guidelines import (
     meets,
     package_key,
     path_exception,
+    semver,
+    semver_range,
 )
 from .manifest import project_relative
 
@@ -126,8 +131,8 @@ from .manifest import project_relative
 #: its registered rule's, and ``judgement`` is a verdict's (A4).
 EVALUATED_KINDS = ("pattern", "boundary", "cochange", *TREE_KINDS, *DERIVED_KINDS)
 #: The kinds asked once per rule, over the tree a change leaves: the written
-#: tree kinds and the derived ``declared`` (DEC_ADR_033_I3, I4).
-_ASKED_ONCE = (*TREE_KINDS, *DERIVED_KINDS)
+#: tree kinds and the derived ones judging the map (DEC_ADR_033_I3, I4, I5).
+_ASKED_ONCE = (*TREE_KINDS, *DERIVED_TREE_KINDS)
 
 #: What a finding can be. ``new`` and ``unanswerable`` count against the
 #: rule's severity; ``excepted`` is a reasoned exception that applied, named
@@ -179,6 +184,22 @@ class FitnessAnswer:
 #: ``fitness(selector)``: the answer of the latest recorded run of that test
 #: over the tree in hand.
 Fitness = Callable[[str], FitnessAnswer]
+
+
+@dataclass(frozen=True)
+class BaseVersion:
+    """The host SDK's version on the base branch (ADR-033 D22,
+    DEC_ADR_033_I5): ``None`` where the base had no plugins block or set no
+    version, and ``problem`` where the base's ruleset could not be read, so
+    nothing can be said. A value object."""
+
+    version: SemVer | None
+    problem: str | None = None
+
+
+#: ``sdk_base()``: the base branch's SDK version, asked only when a
+#: ``semver`` rule's compat run is red.
+SdkBase = Callable[[], BaseVersion]
 
 
 def collapse(text: str) -> str:
@@ -344,6 +365,7 @@ def evaluate(
     registries: Iterable[Registry] | None = None,
     fitness: Fitness | None = None,
     tree_files: Files | None = None,
+    sdk_base: SdkBase | None = None,
 ) -> Evaluation:
     """Every finding of the mechanical rules in the change.
 
@@ -356,7 +378,10 @@ def evaluate(
     unanswerable. ``fitness`` answers a fitness boundary from its test's
     recorded runs; without it a fitness rule is not evaluated, since nothing
     here runs a test. ``tree_files`` lists the tree for an ``exists`` rule, asked
-    at most once; without it, such a rule is unanswerable.
+    at most once; without it, such a rule is unanswerable. ``sdk_base`` is the
+    base branch's SDK version, which a ``semver`` rule asks on a red compat
+    run (DEC_ADR_033_I5); without it, or without ``fitness``, such a rule is
+    not evaluated, as a fitness rule is not.
 
     Rules are taken in declared order and files in sorted order, so the same
     change gives the same findings in the same order. Each file is read once.
@@ -367,7 +392,9 @@ def evaluate(
     everything = sorted(present | set(gone))
     evaluated = [
         rule for rule in rules
-        if rule.check.kind in EVALUATED_KINDS and (fitness is not None or not _is_fitness(rule))
+        if rule.check.kind in EVALUATED_KINDS
+        and (fitness is not None or not _is_fitness(rule))
+        and (rule.check.kind != SEMVER_KIND or (fitness is not None and sdk_base is not None))
     ]
     texts = _Texts(read)
     pairs = _Pairs(history, texts, mask, everything)
@@ -380,6 +407,12 @@ def evaluate(
             held = [rel for rel in files if covers(rule, rel)]
             covered.update(held)
             found.extend(_fitness(rule, held, fitness))
+            continue
+        if rule.check.kind == SEMVER_KIND:
+            assert fitness is not None and sdk_base is not None  # filtered above
+            held = [rel for rel in files if covers(rule, rel)]
+            covered.update(held)
+            found.extend(_semver(rule, held, fitness, sdk_base))
             continue
         if rule.check.kind in _ASKED_ONCE:
             held = [rel for rel in everything if covers(rule, rel)]
@@ -574,10 +607,61 @@ def _declared(rule: Guideline, texts: _Texts, listing: _Listing) -> list[Finding
     )]
 
 
+def _ranged(rule: Guideline, texts: _Texts, listing: _Listing) -> list[Finding]:
+    """A plug-in whose map entry declares no sdk range, or one excluding the
+    SDK's version, is one finding at the rule's root (ADR-033 D22,
+    DEC_ADR_033_I5); the excluded one is fingerprinted with the version too,
+    so a baseline taken at one version does not hold it at the next."""
+    del texts, listing
+    derived = rule.plugin_rule
+    plugin = None if derived is None else derived.block.by_id(derived.plugin or "")
+    root = rule.check.root or ""
+    version = rule.check.version or ""
+    if plugin is None or plugin.sdk is None:
+        return [_anchored(
+            rule, root, None, fingerprint(rule.id, "unranged", root),
+            f"declares no sdk range, so nothing says it works with the SDK at {version}",
+        )]
+    accepted, current = semver_range(plugin.sdk), semver(version)
+    if accepted is not None and current is not None and accepted.admits(current):
+        return []
+    return [_anchored(
+        rule, root, None, fingerprint(rule.id, "excluded", root, version),
+        f"its sdk range {plugin.sdk} excludes the SDK version {version}",
+    )]
+
+
+def _approved(rule: Guideline, texts: _Texts, listing: _Listing) -> list[Finding]:
+    """An external plug-in's declared capabilities its approval does not
+    list are one finding at the rule's root (ADR-033 D23, DEC_ADR_033_I5).
+    The unapproved names are in the fingerprint, so a widening is a new
+    finding: the approval is void until the user approves again."""
+    del texts, listing
+    derived = rule.plugin_rule
+    plugin = None if derived is None else derived.block.by_id(derived.plugin or "")
+    approval = None if plugin is None else plugin.approved
+    granted = () if approval is None else approval.capabilities
+    missing = [name for name in rule.check.ids if name not in granted]
+    if not missing:
+        return []
+    root = rule.check.root or ""
+    why = (
+        "no approval is recorded" if approval is None
+        else f"the approval covers only {', '.join(granted) or 'none'}"
+    )
+    return [_anchored(
+        rule, root, None, fingerprint(rule.id, "unapproved", root, *sorted(missing)),
+        f"capabilities {', '.join(missing)} are not approved by the user ({why}); "
+        f"the user approves them with invariant guidelines plugins approve",
+    )]
+
+
 _TREE_EVALUATORS: dict[str, Callable[[Guideline, _Texts, _Listing], list[Finding]]] = {
     "exists": _exists,
     "listed": _listed_file,
     "declared": _declared,
+    "ranged": _ranged,
+    "approved": _approved,
 }
 
 
@@ -661,13 +745,9 @@ def _is_fitness(rule: Guideline) -> bool:
     return rule.check.kind == "boundary" and rule.check.engine == FITNESS
 
 
-def _fitness(rule: Guideline, files: list[str], fitness: Fitness) -> list[Finding]:
-    """The test asked once for every changed file the rule covers.
-
-    An excepted file is named and not asked for, and so is a file the map
-    places in two layers; the rest share the one answer, reported on the
-    first of them.
-    """
+def _set_aside(rule: Guideline, files: list[str]) -> tuple[list[Finding], list[str]]:
+    """A test-answered rule's files: the findings of those it sets aside (an
+    excepted file, a file the map places twice) and those it asks about."""
     found: list[Finding] = []
     asked: list[str] = []
     for rel in files:
@@ -679,21 +759,74 @@ def _fitness(rule: Guideline, files: list[str], fitness: Fitness) -> list[Findin
             found.append(doubled)
         else:
             asked.append(rel)
+    return found, asked
+
+
+def _answered(rule: Guideline, rel: str, answer: FitnessAnswer) -> list[Finding]:
+    """The finding a test's answer makes at ``rel``: none for a pass."""
+    selector = rule.check.test or ""
+    record = f"invariant pipeline test --selector {selector}"
+    if answer.outcome == "pass":
+        return []
+    if answer.outcome == "fail":
+        return [_finding(
+            rule, rel, "new", target=selector, note=answer.note,
+            fix=f"make the test pass, then record it: {record}",
+        )]
+    return [_finding(rule, rel, "unanswerable", note=answer.note, fix=record)]
+
+
+def _fitness(rule: Guideline, files: list[str], fitness: Fitness) -> list[Finding]:
+    """The test asked once for every changed file the rule covers.
+
+    An excepted file is named and not asked for, and so is a file the map
+    places in two layers; the rest share the one answer, reported on the
+    first of them.
+    """
+    found, asked = _set_aside(rule, files)
+    if not asked:
+        return found
+    return found + _answered(rule, asked[0], fitness(rule.check.test or ""))
+
+
+def _semver(
+    rule: Guideline, files: list[str], fitness: Fitness, sdk_base: SdkBase
+) -> list[Finding]:
+    """``plugins.sdk-semver`` with a compat test (ADR-033 D22,
+    DEC_ADR_033_I5): the test asked once, as a fitness test is. A red run is
+    clean only when host.sdk.version's major number rose over the base
+    branch's, which is asked then and only then; a base with no version is
+    no rise, and a base that cannot be read is unanswerable."""
+    found, asked = _set_aside(rule, files)
     if not asked:
         return found
     selector = rule.check.test or ""
-    record = f"invariant pipeline test --selector {selector}"
     answer = fitness(selector)
-    if answer.outcome == "pass":
+    if answer.outcome != "fail":
+        return found + _answered(rule, asked[0], answer)
+    base = sdk_base()
+    if base.problem is not None:
+        return [*found, _finding(
+            rule, asked[0], "unanswerable", target=selector,
+            note=f"the compat test {selector} is red, and whether host.sdk.version's "
+                 f"major number rose cannot be told: {base.problem}",
+        )]
+    derived = rule.plugin_rule
+    now = None if derived is None else derived.block.host.sdk_version
+    if base.version is not None and now is not None and now.major > base.version.major:
         return found
-    if answer.outcome == "fail":
-        found.append(_finding(
-            rule, asked[0], "new", target=selector, note=answer.note,
-            fix=f"make the test pass, then record it: {record}",
-        ))
-    else:
-        found.append(_finding(rule, asked[0], "unanswerable", note=answer.note, fix=record))
-    return found
+    was = "has no version" if base.version is None else f"is at {base.version}"
+    return [*found, _finding(
+        rule, asked[0], "new", target=selector,
+        note=f"the compat test {selector} is red and host.sdk.version did not rise a "
+             f"major version (the base branch {was}, the change at {now}): {answer.note}",
+        fix=(
+            "restore what the surface removed or changed, or raise host.sdk.version's "
+            "major number in the change and widen the sdk range of each plug-in that "
+            f"works with it; then record the run: invariant pipeline test --selector "
+            f"{selector}"
+        ),
+    )]
 
 
 def fitness_answer(

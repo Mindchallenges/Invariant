@@ -382,8 +382,9 @@ class TestTheTeardownCommand:
         code, text = teardown_text(capsys, sid)
         assert code == 0
         assert f"session {sid} torn down" in text
-        assert "this window ends itself once the landing's own work is over" in text
-        assert "within 10 min" in text
+        assert "this window ends itself about 20 s after this teardown" in text
+        assert "a prompt typed in it keeps it" in text
+        assert "min)" not in text
 
     def test_keep_open(self, repo, monkeypatch, capsys, closer):
         sid = merged(repo, monkeypatch)

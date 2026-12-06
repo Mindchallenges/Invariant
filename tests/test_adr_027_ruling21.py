@@ -923,9 +923,6 @@ class TestTheWords:
         ("consented", "Landed · closing its window, as it agreed"),
         ("closing", "Landed · closing its window, as it agreed"),
         ("notified", "Landed · its window is still open and waits for you"),
-        ("left_open", "Landed · left open by you; the chain waits until you close it"),
-        ("users", ("Landed · you typed in its window, so it is yours; the chain waits "
-                   "until you close it")),
     ])
     def test_the_now_card(self, home, state, line):
         screen = _view(home, _landed_record(state=state))["chain"]["projects"][KEY]
@@ -933,6 +930,11 @@ class TestTheWords:
         assert screen["now"]["line"] == line
         texts = [a["text"] for a in screen["now"]["actions"]]
         assert texts == (["Close…", "Leave open…"] if state == "notified" else [])
+
+    @pytest.mark.parametrize("state", ["left_open", "users"])
+    def test_a_window_the_user_keeps_is_not_on_now(self, home, state):
+        """ADR-031 D13 amends D61: a kept window holds nothing and is not shown."""
+        assert _view(home, _landed_record(state=state))["chain"]["projects"][KEY]["now"] is None
 
     def test_a_watching_window_said_not_yet(self, home):
         screen = _view(home, _landed_record(state="watching", note="docs"))["chain"]

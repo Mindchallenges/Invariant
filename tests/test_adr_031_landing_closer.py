@@ -1,11 +1,13 @@
-"""ADR-031 increment 1, D4 and D5: the landing closer, ``cli/host_close``'s landing mode.
+"""ADR-031 D4 and D5, as amended by D15: the landing closer, ``cli/host_close``'s landing mode.
 
-The closer waits at least ``CLOSE_DELAY_SECONDS``, then looks every
-``LOOK_SECONDS`` until the landing's ``wait`` has passed. It judges the window
-with ``signals.turn_state`` over the host's attention record and per-process
-record, and writes exactly one outcome: ``users``, ``ongoing``, ``unread``,
-``ended`` or ``failed``. Every doubt keeps the window open. Every host fact
-and effect here is a fake: nothing is signalled and no tab is closed.
+Since increment 6 (ruling 14, :need:`DEC_ADR_031_D15`) the closer ends the
+window the way a handoff does: it sleeps ``CLOSE_DELAY_SECONDS``, reads the
+stamp and the window's attention record once, and ends the same ``claude``
+unless the person typed since the landing. The background ledger, the carrier
+and the turn no longer decide anything, and ``ongoing`` is never written. It
+writes exactly one outcome: ``users``, ``unread``, ``ended`` or ``failed``.
+Every host fact and effect here is a fake: nothing is signalled and no tab is
+closed.
 """
 
 from __future__ import annotations
@@ -18,7 +20,6 @@ import pytest
 from invariant.cli import host_close
 from invariant.cli.host_close import (
     LANDING_CLOSERS,
-    LOOK_SECONDS,
     ClaudeCodeLandingCloser,
     DetachedCloser,
     LandingOrder,
@@ -63,7 +64,7 @@ class World:
         self.closed: list[str] = []
         self.written: list[str] = []
         self.attention_error: Exception | None = None
-        self.records_error: Exception | None = None
+        self.records_read = 0
         #: Called at each look (attention read) with the look's number, to move the world.
         self.on_look = None
         self.looks = 0
@@ -84,8 +85,7 @@ class World:
                 or None}
 
     def records(self):
-        if self.records_error is not None:
-            raise self.records_error
+        self.records_read += 1
         return [launch.HostProcessRecord(session_id=HOST, pid=PID, start=START,
                                          status=self.status)]
 
@@ -115,67 +115,58 @@ class World:
             monotonic=lambda: self.now,
         )
         return LandingSeams(host=host, landing=lambda: self.landing,
-                            attention=self.attention, write=self.written.append,
-                            wall=lambda: 1_800_000_000.0 + self.now)
+                            attention=self.attention, write=self.written.append)
 
     def run(self) -> str:
         outcome, _lines = watch_landing(self.order, self.seams())
         return outcome
 
 
-# -- the outcomes (D5's table) ------------------------------------------------------------
+# -- the outcomes (D15) -------------------------------------------------------------------
 
 
 class TestEnded:
-    def test_an_idle_window_with_nothing_else_open_is_ended(self):
+    def test_an_untouched_window_is_ended_after_the_one_delay(self):
         world = World(carrier={"kind": "main"})
         assert world.run() == "ended"
         assert world.terminated == [PID] and world.closed == [TTY]
+        assert world.sleeps == [DELAY]
 
-    def test_the_first_look_waits_the_hook_budget(self):
-        world = World(carrier={"kind": "main"})
-        world.run()
-        assert world.sleeps[0] == DELAY
-
-    def test_a_landing_with_no_entry_open_needs_no_carrier(self):
-        assert World(carrier=None).run() == "ended"
-
-    def test_its_carrier_task_is_waited_for(self):
-        world = World(background=["t1"], carrier={"kind": "task", "id": "t1"},
-                      ledger=["t1"], status="idle")
-
-        def finish(w, look):
-            if look == 3:
-                w.ledger = []
-
-        world.on_look = finish
+    def test_the_count_is_read_twice_the_second_time_just_before_the_signal(self):
+        world = World()
+        seen = []
+        world.on_look = lambda w, look: seen.append((look, list(w.terminated)))
         assert world.run() == "ended"
-        assert world.sleeps == [DELAY, LOOK_SECONDS, LOOK_SECONDS]
+        assert seen == [(1, []), (2, [])]
 
-    def test_the_turn_that_relays_the_report_is_waited_for(self):
-        world = World(carrier={"kind": "main"}, status="busy")
-
-        def settle(w, look):
-            if look == 2:
-                w.status = "idle"
-
-        world.on_look = settle
+    @pytest.mark.parametrize("change", [
+        {"background": ["t1", "t2"], "carrier": {"kind": "task", "id": "t1"},
+         "ledger": ["t1", "t2"]},
+        {"background": ["t1"], "carrier": {"kind": "main"}, "ledger": ["t1"]},
+        {"background": ["t1"], "carrier": None, "ledger": ["t1"]},
+        {"carrier": {"kind": "main"}, "ledger": ["t5"]},
+        {"carrier": {"kind": "main"}, "status": "busy"},
+        {"carrier": {"kind": "main"}, "status": None, "turn": "running"},
+        {"carrier": {"kind": "main"}, "status": None,
+         "waiting": {"kind": "permission", "message": "allow?"}},
+    ], ids=["other-work-at-the-landing", "main-beside-an-open-entry", "unknown-carrier",
+            "new-work-after", "a-busy-turn", "a-running-turn", "a-permission-prompt"])
+    def test_the_ledger_carrier_and_turn_decide_nothing(self, change):
+        """BUG_164 to BUG_168: a stale, open or unreported entry no longer holds the window."""
+        world = World(**change)
         assert world.run() == "ended"
+        assert world.terminated == [PID]
+        assert world.records_read == 0
 
-    def test_without_claude_codes_status_the_attention_turn_answers(self):
-        world = World(carrier={"kind": "main"}, status=None, turn="running")
-
-        def settle(w, look):
-            if look == 2:
-                w.turn = "ended"
-
-        world.on_look = settle
+    def test_a_null_background_on_the_stamp_is_no_doubt(self):
+        world = World()
+        world.landing["background"] = None
         assert world.run() == "ended"
 
-    def test_unreadable_per_process_records_fall_back_to_the_attention_turn(self):
-        world = World(carrier={"kind": "main"}, turn="ended")
-        world.records_error = ValueError("none in the expected shape")
-        assert world.run() == "ended"
+    def test_no_outcome_is_ever_ongoing(self):
+        assert "ongoing" not in {World(status="busy", ledger=["t1"], background=["t1"]).run(),
+                                 World(prompts=3).run(), World(prompts=...).run()}
+        assert not hasattr(host_close, "LOOK_SECONDS")
 
 
 class TestUsers:
@@ -196,50 +187,13 @@ class TestUsers:
         assert world.terminated == []
 
 
-class TestOngoing:
-    def test_other_work_at_the_landing(self):
-        world = World(background=["t1", "t2"], carrier={"kind": "task", "id": "t1"},
-                      ledger=["t1", "t2"])
-        assert world.run() == "ongoing"
-        assert world.looks == 0 and world.terminated == []
-
-    def test_main_with_an_entry_open(self):
-        assert World(background=["t1"], carrier={"kind": "main"}, ledger=["t1"]).run() \
-            == "ongoing"
-
-    def test_an_unknown_carrier_beside_open_work(self):
-        assert World(background=["t1"], carrier=None, ledger=["t1"]).run() == "ongoing"
-
-    def test_a_carrier_the_stamp_does_not_hold_is_unknown(self):
-        world = World(background=["t1"], carrier={"kind": "task", "id": "t9"}, ledger=["t1"])
-        assert world.run() == "ongoing"
-
-    def test_new_work_after_the_landing(self):
-        world = World(carrier={"kind": "main"}, ledger=["t5"])
-        assert world.run() == "ongoing"
-
-    def test_a_permission_prompt_after_the_landing(self):
-        world = World(carrier={"kind": "main"}, status=None,
-                      waiting={"kind": "permission", "message": "allow?"})
-        assert world.run() == "ongoing"
-
-    def test_the_landings_own_work_not_over_when_wait_runs_out(self):
-        world = World(carrier={"kind": "main"}, status="busy", wait=60)
-        assert world.run() == "ongoing"
-        assert sum(world.sleeps) >= 60 and world.terminated == []
-
-    def test_a_wait_shorter_than_the_delay_still_looks_once(self):
-        world = World(carrier={"kind": "main"}, status="busy", wait=5)
-        assert world.run() == "ongoing"
-        assert world.looks == 1
-
-
 class TestUnread:
-    @pytest.mark.parametrize("field", ["prompts", "background"])
+    @pytest.mark.parametrize("field", ["prompts", "host"])
     def test_a_null_stamp(self, field):
         world = World(carrier={"kind": "main"})
         world.landing[field] = None
         assert world.run() == "unread"
+        assert world.terminated == []
 
     def test_a_null_stamp_on_the_order(self):
         world = World(carrier={"kind": "main"})
@@ -272,11 +226,6 @@ class TestUnread:
         world.landing = None
         assert world.run() == "unread"
 
-    def test_a_landing_with_no_host(self):
-        world = World(carrier={"kind": "main"})
-        world.landing["host"] = None
-        assert world.run() == "unread"
-
 
 class TestFailed:
     def test_not_claude_at_the_start(self):
@@ -302,10 +251,22 @@ class TestFailed:
         assert world.run() == "failed"
         assert world.terminated == []
 
+    def test_another_terminal_before_the_signal(self):
+        world = World()
+
+        def moved(w, look):
+            if look == 2:
+                w.facts = launch.ProcessFacts(is_host=True, start=START, tty="ttys099")
+
+        world.on_look = moved
+        assert world.run() == "failed"
+        assert world.terminated == []
+
     def test_a_window_gone_before_the_end(self):
         world = World(carrier={"kind": "main"})
         world.alive = False
         assert world.run() == "failed"
+        assert world.terminated == []
 
     def test_the_end_raised(self):
         world = World(carrier={"kind": "main"})

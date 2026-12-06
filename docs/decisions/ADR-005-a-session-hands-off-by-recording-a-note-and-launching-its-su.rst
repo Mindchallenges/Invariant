@@ -12,7 +12,7 @@ ADR-005 — A session hands off by recording a note and launching its successor
    - **Date:** 2026-10-19
    - **Supersedes:** nothing. Builds on ADR-004 (a session outlives its host) and
      ADR-003 D4 (what ``hosts/`` own).
-   - **To be amended by** (accepted 2026-11-25) :ref:`ADR-031 <adr-031>` (2026-11-22): ``session
+   - **Amended by** (built in ADR-031 increment 3, :need:`DEC_ADR_031_I3`) :ref:`ADR-031 <adr-031>` (2026-11-22): ``session
      handoff`` is deprecated. It keeps working for the user's own context
      resets, no shipped agent or template names it, and a later ADR removes
      it once nothing uses it (:need:`DEC_ADR_031_D11`).

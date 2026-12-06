@@ -25,6 +25,13 @@ serves (``serves``, :meth:`QueueDomain.link`). :meth:`QueueDomain.after_reproduc
 routes a reproduce-first session's verdict, which the oracle read from the
 item, in one locked edit.
 
+ADR-031 increment 3 (D10, ruling 9) places a session's ``add`` by rank: with
+no ``at``, an entry a session adds goes before the first queued ranked entry
+(the mirror's, or one placed by rank) that ranks after it, each ranked by its
+item in the main checkout's backlog, else by the ``rank`` it carries, else
+last. A session's free label names its priority. The mirror ranks its inserts
+against the same entries, so the two keep one order.
+
 ADR-032 increment 6 (D11) adds the plan page's write, :meth:`QueueDomain.render`:
 ``core/queue`` renders the page beside the queue and this domain writes it,
 under the queue's lock, with the need ids the docs project declares and the
@@ -54,18 +61,24 @@ from ..core.queue import (
     BLIND_RUNS,
     DONE,
     FAILED,
+    LAST,
     OPEN_STATES,
+    PRIORITIES,
     PROPOSE,
     QUEUED,
+    RANK,
     REPRO_BLIND,
     REPRO_CLOSED,
     REPRO_OUTCOMES,
     REPRO_OWED,
     REPRO_RED,
     STARTED,
+    USER,
     Entry,
     Queue,
+    label_key,
     rank_key,
+    ranks_after,
 )
 from ..core.store import InertStore, JsonStore
 from .session import HANDOFF_NOTE_MAX, SessionDomain, vet_line
@@ -130,16 +143,21 @@ class QueueDomain:
         self,
         ref: str,
         brief: str | None = None,
-        added_by: str = "user",
+        added_by: str = USER,
         at: int | None = None,
         mode: str | None = None,
         serves: str | None = None,
+        priority: str | None = None,
+        tier: int | None = None,
     ) -> Entry:
-        """Put ``ref`` on the queue, at the end or at position ``at``.
+        """Put ``ref`` on the queue: by rank, at the end, or at position ``at``.
 
         Everything is checked before the file is touched: the ``ref`` and the
         ``brief`` vetted, a work-item ``ref`` found open, ``serves`` an open
-        work item, and no open entry already holding the same ``ref``.
+        work item, the rank flags, and no open entry already holding the same
+        ``ref``. A session's entry (``added_by`` a session's id) with no
+        ``at`` is placed by rank (ADR-031 D10, :meth:`_ranked`); a user's
+        is appended, and takes no ``priority`` or ``tier``.
         """
         ref = vet_line(
             self.manifest, ref, noun="queue ref",
@@ -155,6 +173,8 @@ class QueueDomain:
         self._check_item(ref)
         if serves is not None:
             self._check_served(serves)
+        rank, key, by_id = self._ranked(ref, added_by, priority, tier, serves)
+        by_rank = _is_session(added_by) and at is None
         with record.editing(self.path, self.store, after=self._rerender) as queue:
             held = queue.holding(ref)
             if held is not None:
@@ -162,8 +182,91 @@ class QueueDomain:
                     f"{ref} is already on the queue as {held.id} ({held.state}); "
                     f"move it with 'invariant queue move {held.id} --to N'"
                 )
-            return queue.add(ref, added_by=added_by, brief=brief, at=at, mode=mode,
-                             serves=serves)
+            if by_rank:
+                at = self._place(queue, key, by_id)
+            entry = queue.add(ref, added_by=added_by, brief=brief, at=at, mode=mode,
+                              serves=serves)
+            entry.rank = rank
+            entry.placed = RANK if by_rank else None
+            return entry
+
+    def _ranked(self, ref: str, added_by: str, priority: str | None, tier: int | None,
+                serves: str | None) -> tuple[dict | None, tuple, dict]:
+        """What a session's entry ranks by (ADR-031 D10, DEC_ADR_031_I3).
+
+        Returns the ``rank`` the entry keeps, its key and the main checkout's
+        items by id, which every ranked entry is ranked by. A user's add takes
+        no flags and ranks nothing. A work item the main checkout holds ranks
+        by its own fields; one it does not hold yet by the flags, else last. A
+        free label must name its priority; its tier is ``tier``, else its
+        served item's, else none.
+        """
+        if priority is not None and priority not in PRIORITIES:
+            raise UsageError(
+                f"a priority is {', '.join(PRIORITIES)}, not {priority!r}; it is not queued"
+            )
+        if tier is not None and (isinstance(tier, bool) or not isinstance(tier, int)):
+            raise UsageError(f"a tier is a whole number, not {tier!r}; it is not queued")
+        if not _is_session(added_by):
+            if priority is not None or tier is not None:
+                raise UsageError(
+                    "a user's queue add appends: --priority and --tier rank a session's "
+                    "follow-up (ADR-031 ruling 9). Place it with --at N; it is not queued"
+                )
+            return None, LAST, {}
+        by_id = self._backlog_by_id()
+        if self._item_shaped(ref):
+            item = by_id.get(ref)
+            if item is not None:
+                fields = item.fields or {}
+                rank = {"tier": fields.get("tier"), "priority": fields.get("priority")}
+                return rank, _rank(item), by_id
+            if priority is None and tier is None:
+                return None, LAST, by_id
+            return ({"tier": tier, "priority": priority}, rank_key(ref, tier, priority),
+                    by_id)
+        if priority is None:
+            raise UsageError(
+                f"a follow-up with no work item names its priority: add --priority "
+                f"{'|'.join(PRIORITIES)} (ADR-031 ruling 9); {ref!r} is not queued"
+            )
+        if tier is None and serves is not None:
+            tier = self._served_tier(serves, by_id)
+        return {"tier": tier, "priority": priority}, label_key(tier, priority), by_id
+
+    def _served_tier(self, serves: str, by_id: dict):
+        """The tier of the item a label serves: the main checkout's copy, else
+        the one in this checkout, which the served check already found."""
+        item = by_id.get(serves) or self.items.get(serves)
+        return (item.fields or {}).get("tier")
+
+    def _backlog_by_id(self) -> dict:
+        """The main checkout's (or the store's) items by id, as the mirror reads them."""
+        return {item.id: item for item in WorkItemDomain(self._backlog_manifest()).list()}
+
+    def _place(self, queue: Queue, key: tuple, by_id: dict) -> int | None:
+        """The position an entry of rank ``key`` goes in: before the first
+        queued ranked entry (the mirror's, or one placed by rank) that ranks
+        after it; ``None`` for the end. Hand-queued, the oracle's and started,
+        done or failed entries are never ranked against."""
+        for position, entry in enumerate(queue.entries, start=1):
+            if entry.state != QUEUED or (entry.added_by != BACKLOG and entry.placed != RANK):
+                continue
+            if ranks_after(self._entry_key(entry, by_id), key):
+                return position
+        return None
+
+    def _entry_key(self, entry: Entry, by_id: dict) -> tuple:
+        """A ranked entry's rank: its item's, else the one it carries, else last."""
+        item = by_id.get(entry.ref)
+        if item is not None:
+            return _rank(item)
+        held = entry.rank
+        if not isinstance(held, dict):
+            return LAST
+        if self._item_shaped(entry.ref):
+            return rank_key(entry.ref, held.get("tier"), held.get("priority"))
+        return label_key(held.get("tier"), held.get("priority"))
 
     def link(self, entry_id: str, item: str | None) -> Entry:
         """Say entry ``entry_id`` serves work item ``item``, or nothing with ``None``.
@@ -276,8 +379,9 @@ class QueueDomain:
         """Reconcile the queue with the backlog (ADR-027 ruling 18); what changed.
 
         Every open item in a mirrored state gets one entry, ``added_by``
-        ``backlog``, placed by backlog rank among the queued mirrored entries
-        (before the first whose item ranks after it, else at the end), so
+        ``backlog``, placed by backlog rank among the queued ranked entries,
+        the mirrored ones and those a session placed by rank (ADR-031 D10;
+        before the first that ranks after it, else at the end), so
         hand-queued entries keep their places and a first run goes behind
         whatever is queued, in rank order. An item is skipped while any
         entry names it in any state (D18: work that reached the queue is not
@@ -312,7 +416,7 @@ class QueueDomain:
             fresh = [item for item in every if item.id in wanted
                      and item.id not in named | served | remembered | working]
             for item in sorted(fresh, key=lambda i: _rank(i)):
-                at = _place(queue, _rank(item), by_id)
+                at = self._place(queue, _rank(item), by_id)
                 entry = queue.add(item.id, added_by=BACKLOG, at=at)
                 queue.mirrored.append(item.id)
                 added.append((entry.id, item.id))
@@ -571,17 +675,6 @@ def _rank(item) -> tuple:
     return rank_key(item.id, fields.get("tier"), fields.get("priority"))
 
 
-#: Where an entry whose item is not found ranks: after every item.
-_LAST = ((2, 0.0), 99, [])
-
-
-def _place(queue: Queue, key: tuple, by_id: dict) -> int | None:
-    """The position a mirrored item of rank ``key`` goes in: before the first
-    queued mirrored entry whose item ranks after it; ``None`` for the end."""
-    for position, entry in enumerate(queue.entries, start=1):
-        if entry.state != QUEUED or entry.added_by != BACKLOG:
-            continue
-        other = by_id.get(entry.ref)
-        if (_rank(other) if other is not None else _LAST) > key:
-            return position
-    return None
+def _is_session(added_by: str) -> bool:
+    """Whether an adder is a session's id: not the user, the oracle or the mirror."""
+    return added_by not in (USER, ORACLE, BACKLOG)

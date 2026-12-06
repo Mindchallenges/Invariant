@@ -540,7 +540,10 @@ class TestRulesLikeAnyOther:
                                         "rules": [rule]}), registered=REGISTERED)
         entries = guidelines.parse_baseline(f"j.rule  a.py  {'a' * 12}  1\n")
         (problem,) = guidelines.baseline_rule_problems(entries, ruleset)
-        assert "only pattern, boundary, exists, listed and declared rules are baselined" in problem
+        assert (
+            "only pattern, boundary, exists, listed, declared, ranged and approved rules "
+            "are baselined"
+        ) in problem
 
 
 # -- the deliverable: mechanical_clean over a toy tree ---------------------------------

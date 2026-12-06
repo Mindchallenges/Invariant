@@ -798,7 +798,7 @@ What the oracle may start (ADR-027)
        close_asks: 3            # asks in all, before the user decides
        close_answer_within: 10  # minutes an ask waits for its answer
        end_window: chained      # chained | all | off: whose final landing ends its window (ADR-031)
-       end_window_wait: 10      # minutes the landing closer waits for the landing's own work
+       end_window_wait: 10      # minutes, plus 120 s, the chain step lets an ending window end
 
 ``queue`` and ``backlog`` say what the oracle may do with work from each
 source: start it and notify (``auto``), offer it for one tap (``propose``), or
@@ -872,9 +872,12 @@ teardown of a session with no deliverable open) ends its own Claude window:
 ledger that cannot be read or no oracle home reading as not chained;
 ``all``, every final landing, hand-started and handoff-opened sessions
 included; ``off``, none, leaving ruling 21's ask as the only way a landed
-chained window closes. ``end_window_wait`` is the minutes the landing closer
-waits for the landing's own work to end before it keeps the window open, a
-number above 0. Anything else for either, a boolean included, is refused at
+chained window closes. ``end_window_wait`` is, since increment 6
+(:need:`DEC_ADR_031_D15`), the chain step's bound only: an ``ending`` window
+not gone ``end_window_wait`` minutes plus 120 s after its landing falls back
+to watching (:need:`DEC_ADR_031_I2`). The landing closer no longer reads it;
+it ends the window ``CLOSE_DELAY_SECONDS`` after the teardown unless the
+person typed in it. A number above 0. Anything else for either, a boolean included, is refused at
 load. Both are read by ``session teardown`` into the landing record, so a
 change applies from the next landing; the user level may set them for every
 project in the usual layering.
@@ -2341,6 +2344,22 @@ The directory should also be ignored by git, or the main checkout is dirtied by
 every live session. Claude Code writes ``.claude/worktrees/`` into
 ``.git/info/exclude``, which is local to one clone — a project that wants this to
 hold on every machine commits the entry to ``.gitignore`` instead.
+
+**Accepted, not built** (:need:`DEC_ADR_034`, accepted 2026-11-27, its
+increments queued; IDEA_079). invariant's own project files
+move from ``.claude/`` to a fixed ``.invariant/`` folder at the project root:
+the in-repo manifest (``.invariant/invariant.yaml``, read before
+``.claude/invariant.yaml``, which stays a fallback until every managed
+project has migrated), ``paths.memory``'s default, the outside-git state
+fallback (a repository's state stays in the git common directory), a store
+project's pointer (``.invariant/store.yaml``, read before the root
+``.invariant.yaml``), and session worktrees, whose default becomes
+``.invariant/worktrees`` (``session.worktree_dir`` still overrides). The
+host's own files stay in ``.claude/``. The folder's machine-local parts are
+ignored by an invariant-owned ``.invariant/.gitignore`` unless the user opts
+out and manages the ignores, and ``invariant
+layout migrate`` moves an existing project. Until it is built, this page
+describes the manifest as built.
 
 Every key has a default. A minimal usable manifest is three lines:
 

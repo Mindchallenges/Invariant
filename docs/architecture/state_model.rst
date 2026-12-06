@@ -2909,7 +2909,10 @@ writes it through ``core/queue`` and the oracle only reads it (D9).
                 {"id": "Q8", "ref": "ADR-029 inc 1", "added_by": "user", "state": "queued",
                  "serves": "IDEA_60"},
                 {"id": "Q9", "ref": "BUG_12", "added_by": "backlog", "state": "queued",
-                 "blind": 1}],
+                 "blind": 1},
+                {"id": "Q10", "ref": "<a follow-up label>", "added_by": "<session>",
+                 "state": "queued", "rank": {"tier": 2, "priority": "high"},
+                 "placed": "rank", "serves": "IDEA_8"}],
     "mirrored": ["BUG_12"]}
 
 +----------------------------------+----------------------------------+
@@ -2962,6 +2965,20 @@ writes it through ``core/queue`` and the oracle only reads it (D9).
 |                                  | counts the reproduce-first runs  |
 |                                  | that recorded nothing. All are   |
 |                                  | left out while unset.            |
++----------------------------------+----------------------------------+
+| **A session's entry by rank**    | ``queue add`` from a session,    |
+| (ADR-031 increment 3)            | with no ``--at``, goes before    |
+|                                  | the first queued ranked entry    |
+|                                  | (``added_by: backlog``, or       |
+|                                  | ``placed: rank``) that ranks     |
+|                                  | after it, else at the end, and   |
+|                                  | is marked ``placed: rank``;      |
+|                                  | ``rank`` keeps the tier and      |
+|                                  | priority it was placed by. The   |
+|                                  | mirror ranks around it. A label  |
+|                                  | compares by tier and priority    |
+|                                  | only and a newcomer goes behind  |
+|                                  | on a tie (:need:`DEC_ADR_031_I3`)|
 +----------------------------------+----------------------------------+
 | **One queue per project**        | A repository queue is the main   |
 |                                  | checkout's, whatever worktree    |
@@ -3725,10 +3742,13 @@ the machine — so it keeps a directory per USER:
        push.json           web push: the VAPID key pair and each paired
                            device's subscriptions (0600; ADR-027 inc 4)
        actions.log         what the page ran: a start and an end line each (0600)
+       phone-rules.json    every "always allow" given from a phone (0600;
+                           ADR-029 inc 6)
        tls/                the page's certificate (0700)
          oracle.pem        Tailscale's certificate chain, then its key (0600)
      locks/devices.lock    advisory lock for its read-modify-write
      locks/push.lock       advisory lock for web/push.json's (ADR-027 inc 4)
+     locks/phone-rules.lock  advisory lock for web/phone-rules.json's (ADR-029 inc 6)
 
 .. code:: json
 
@@ -4099,7 +4119,9 @@ time its state changes:
     "scheme": "https|http",
     "certificate": {"name": "<host>.<tailnet>.ts.net", "not_after": 1800000000.0,
                     "expires": "<iso>", "error": null},
-    "build": {"version": "0.1.0", "digest": "<16 hex>", "files": 75}}
+    "build": {"version": "0.1.0", "digest": "<16 hex>", "files": 75},
+    "talk": [{"reason": "an assistant entry with an unknown block 'x'",
+              "version": "2.1.340", "since": "<iso>"}]}
 
 ``build``, the stamp of the installed tree the page started from, was added
 by BUG_089, within version 1; a running page whose report has none is older
@@ -4111,6 +4133,17 @@ version 1: a reader that does not know them reads the rest as before.
 ``null`` over plain HTTP) and ``error`` is why the last request to Tailscale
 failed, until one succeeds. Over plain HTTP ``urls`` lists each address with
 ``http://``, as before.
+
+``talk`` was added by ADR-029 increment 7 (:need:`DEC_ADR_029_D58`), within
+version 1: what the page's reads of running sessions could not read, one
+entry per reason and Claude Code version, oldest first. ``reason`` is the host
+module's words for the shape it did not know, at most 200 characters, never a
+session's text (ADR-009 D17); ``version`` is the Claude Code version the read
+named, or ``null``; ``since`` is when the page first met it, UTC to the second.
+At most 16 entries; one the page has not met again for 24 hours is dropped.
+It is ``null`` from a loop that was handed no ledger, and a report without it
+is from a page older than the field. ``doctor``'s ``oracle talk`` row reads it
+(:need:`DEC_ADR_029_D59`).
 
 +----------------------------------+----------------------------------+
 | Property                         | Why                              |
@@ -4131,7 +4164,9 @@ failed, until one succeeds. Over plain HTTP ``urls`` lists each address with
 | **Written on a change, not on a  | ``waiting`` to ``serving``, a    |
 | timer**                          | new address set, a new bind      |
 |                                  | error, a certificate renewed,    |
-|                                  | lost or failing. ``since`` is    |
+|                                  | lost or failing, a ``talk``      |
+|                                  | entry met or dropped (never a    |
+|                                  | read). ``since`` is              |
 |                                  | when the state began, so a       |
 |                                  | steady loop writes nothing. Its  |
 |                                  | pid's liveness, not the file's   |
@@ -4335,6 +4370,58 @@ which every phone must subscribe to again.
 |                                  | ``last_*`` times are UTC ISO to  |
 |                                  | the second: ADR-007's D14        |
 |                                  | exception, never committed.      |
++----------------------------------+----------------------------------+
+
+Phone rules
+~~~~~~~~~~~
+
+``<oracle home>/web/phone-rules.json`` lists every "always allow" a paired
+device gave from the page (ADR-029 ruling 12, :need:`DEC_ADR_029_D9`,
+:need:`DEC_ADR_029_D54`): the exact rule Claude Code wrote, found by reading
+the window's project's permission settings before and after the answer
+(:need:`DEC_ADR_029_D53`), and the file it is in. It lives in ``web/``
+beside ``devices.json`` because it is a record: nothing else can say which
+rules came from a phone. A rule added at the Mac is never in it.
+
+.. code:: json
+
+   {"version": 1,
+    "rules": [{"id": "<8 hex>", "device": "<8 hex>", "device_name": "<--name>",
+               "project": "<project.name>", "session": "<the row's subject>",
+               "host": "<host session id>", "rule": "Bash(python3 *)",
+               "settings": "<project>/.claude/settings.local.json", "at": "<iso>"}]}
+
++----------------------------------+----------------------------------+
+| Property                         | Why                              |
++==================================+==================================+
+| **The phone's, and only the      | An entry is written when an      |
+| phone's**                        | always answered from the page    |
+|                                  | left a rule in a settings file;  |
+|                                  | the same rule in the same file   |
+|                                  | again keeps one entry, the       |
+|                                  | newest.                          |
++----------------------------------+----------------------------------+
+| **Removed through Claude's       | ``oracle web rules remove <id>`` |
+| settings first**                 | and the page's "Remove…" take    |
+|                                  | the rule out of ``settings`` and |
+|                                  | then drop the entry; a rule      |
+|                                  | already gone there is reported   |
+|                                  | and its entry dropped. Revoking  |
+|                                  | a device lists its entries and   |
+|                                  | removes none.                    |
++----------------------------------+----------------------------------+
+| **Owner-only, locked, refused    | As ``devices.json``: ``web/`` is |
+| shapes**                         | ``0700`` and every write's       |
+|                                  | temporary file ``0600`` from     |
+|                                  | creation; writes hold            |
+|                                  | ``locks/phone-rules.lock``; a    |
+|                                  | newer ``version`` or a malformed |
+|                                  | shape is refused, and unknown    |
+|                                  | keys survive.                    |
++----------------------------------+----------------------------------+
+| **Clock times, machine-local**   | ``at`` is UTC ISO to the second: |
+|                                  | ADR-007's D14 exception, never   |
+|                                  | committed.                       |
 +----------------------------------+----------------------------------+
 
 The web actions' audit log

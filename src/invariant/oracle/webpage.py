@@ -374,6 +374,10 @@ main.talking .new-pill { bottom: calc(96px + env(safe-area-inset-bottom)); }
 .send-act { font-size: 13px; padding: 0 4px; }
 .talk-off { margin: 0; font-size: 14px; line-height: 20px; color: var(--text-secondary); }
 .asking { background: var(--tile-needs); gap: 16px; }
+.asks { font-size: 13px; line-height: 18px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.rule-text { font-size: 15px; }
+.tap-row { width: 100%; text-align: left; background: none; border: 0; color: inherit;
+  font: inherit; cursor: pointer; }
 .question { display: flex; flex-direction: column; gap: 8px; }
 .question-text { margin: 0; font-size: 17px; line-height: 22px; font-weight: 600;
                  white-space: pre-wrap; overflow-wrap: break-word; }
@@ -661,6 +665,41 @@ const ORACLE = (function () {
       nodes.push(projects(h, on, view));
     }
     if (view.push) nodes.push(pushSection(h, on, view.push, ui.push || {}));
+    if (view.phone_rules) nodes.push(phoneRulesSection(h, on, view.phone_rules));
+    return nodes;
+  }
+  // The overview's Phone rules row (ADR-029 increment 6): how many "always
+  // allow" rules phones added, opening the screen that lists them.
+  function phoneRulesSection(h, on, row) {
+    return h("div", {cls: "section phone-rules"}, [h("div", {cls: "list"}, [
+      h("button", {cls: "list-row tap-row", on: {click: () => on.phoneRules()}}, [
+        h("span", {cls: "row-text"}, [h("span", {cls: "row-title", text: row.title}),
+                                      h("span", {cls: "row-line", text: row.line})]),
+        icon(h, "right", 18, "2", "chevron")])])]);
+  }
+  // Screen 10 · Phone rules: every rule a phone added, each with Remove…,
+  // read from /api/rules when the screen opens.
+  function rulesScreen(view, ui, h, on) {
+    const data = ui.rules || {};
+    const nodes = [back(h, on), h("div", {cls: "detail-head"}, [
+      h("h1", {cls: "detail-title", text: WORDS.phone_rules}),
+      h("p", {cls: "note", text: WORDS.phone_rules_intro})])];
+    if (data.said) nodes.push(h("p", {cls: "note rules-said", text: data.said}));
+    if (!data.rules) {
+      nodes.push(h("p", {cls: "quiet", text: data.error || WORDS.reading_again}));
+      return nodes;
+    }
+    const rows = data.rules.map((r) => h("div", {cls: "list-row rule-row"}, [
+      h("span", {cls: "row-text"}, [
+        h("span", {cls: "row-title mono scroll rule-text", text: r.rule}),
+        h("span", {cls: "row-line", text: fill(WORDS.phone_rule_line, {
+          project: r.project, device: r.device_name, date: String(r.at || "").slice(0, 10)})})]),
+      h("button", {cls: "pill row-pill", on: {click: () => on.removeRule(r.id)}},
+        [h("span", {text: WORDS.remove})])]));
+    if (!rows.length) rows.push(h("div", {cls: "list-row"}, [h("span", {cls: "quiet",
+                                                                     text: WORDS.no_phone_rules})]));
+    if (data.error) nodes.push(h("p", {cls: "quiet", text: data.error}));
+    nodes.push(h("div", {cls: "list"}, rows));
     return nodes;
   }
   // This device's web push (ADR-027 increment 4): what the Mac offers, what
@@ -885,7 +924,9 @@ const ORACLE = (function () {
   function sendLine(s, restarted) {
     if (restarted) return {text: WORDS.talk_dropped_boot, tone: "problem"};
     switch (s.state) {
-      case "held": return {text: WORDS.talk_held, tone: "idle", action: WORDS.undo};
+      case "held":
+        return s.kind === "permission" ? {text: WORDS.talk_held, tone: "idle"}
+                                       : {text: WORDS.talk_held, tone: "idle", action: WORDS.undo};
       case "due": return {text: WORDS.talk_due, tone: "idle"};
       case "queued": return {text: WORDS.talk_queued, tone: "working", action: WORDS.cancel};
       case "typed": return {text: WORDS.talk_typed, tone: "idle"};
@@ -950,10 +991,13 @@ const ORACLE = (function () {
       list.push(sendCard(h, on, s, (talk.texts || {})[s.id], s.restarted));
     }
     const pending = data.live ? data.pending : null;
+    const answerable = !!(data.offered || {}).answer && !answering(talk);
     if (pending && pending.unreadable) {
-      list.push(notice(h, WORDS.cant_read_question));
-    } else if (pending && pending.questions && (data.offered || {}).answer
-               && !answering(talk)) {
+      list.push(notice(h, pending.kind === "permission" ? WORDS.cant_read_prompt
+                                                         : WORDS.cant_read_question));
+    } else if (pending && pending.kind === "permission" && answerable) {
+      list.push(permissionBlock(h, on, pending));
+    } else if (pending && pending.questions && answerable) {
       list.push(answerBlock(h, on, pending, askingFor(ui, pending)));
     }
     const off = offText(data);
@@ -985,8 +1029,20 @@ const ORACLE = (function () {
       || (state.open[n] && !!state.other[n].trim()));
   }
   function answering(talk) {
-    return (talk.sends || []).some((s) => s.kind === "question" && !s.restarted
-      && ["held", "due", "typed"].includes(s.state));
+    return (talk.sends || []).some((s) => (s.kind === "question" || s.kind === "permission")
+      && !s.restarted && ["held", "due", "typed"].includes(s.state));
+  }
+  // A permission prompt (ADR-029 increment 6): the tool and what it asks,
+  // then one button per choice in the prompt's order, its words the prompt's
+  // own; each opens the confirm sheet.
+  function permissionBlock(h, on, pending) {
+    const parts = [h("p", {cls: "question-text",
+                           text: fill(WORDS.permission_asks, {tool: pending.tool})}),
+                   h("div", {cls: "inset mono scroll asks", text: pending.asks})];
+    pending.choices.forEach((c, n) => parts.push(h("button", {
+      cls: "btn secondary tall choice permission-choice", on: {click: () => on.permission(n)}},
+      [h("span", {cls: "choice-label", text: c.label})])));
+    return h("div", {cls: "card asking permission"}, parts);
   }
   function answerSummary(pending, answers) {
     return answers.map((a, n) => {
@@ -1043,6 +1099,7 @@ const ORACLE = (function () {
     if (ui.screen === "conversation" && ui.talk) return conversation(view, ui, h, on);
     if (ui.screen === "detail" && view.details[ui.key]) return detail(view, ui, h, on, now);
     if (ui.screen === "leftovers") return leftovers(view, ui, h, on);
+    if (ui.screen === "rules") return rulesScreen(view, ui, h, on);
     if (ui.screen === "chain" && view.chain && view.chain.projects[ui.key]) {
       return chainScreen(view, ui, h, on, now);
     }
@@ -1115,6 +1172,52 @@ const ORACLE = (function () {
     nodes.push(h("div", {cls: "sheet-buttons"}, w.destructive ? [cancel, run] : [run, cancel]),
                expiry);
     return {nodes: nodes, focus: cancel, run: run, expiry: expiry};
+  }
+  // The confirm sheet of a permission choice (ADR-029 D9, D50): its question,
+  // the session, what Claude asks, the choice as the prompt words it, for an
+  // always the rule it adds, and the deed over Cancel, which holds focus.
+  function permissionSheet(h, on, data) {
+    const w = data.words;
+    const nodes = [grabber(h), h("div", {cls: "sheet-head"}, [
+      h("h2", {cls: "sheet-title", text: w.title}), h("p", {cls: "sentence", text: w.sentence})]),
+      h("div", {cls: "inset"}, [h("span", {cls: "label", text: w.asks_heading}),
+                                h("div", {cls: "mono scroll asks", text: w.asks})]),
+      h("div", {cls: "inset"}, [h("span", {cls: "label", text: w.choice_heading}),
+                                h("p", {cls: "sentence chosen", text: w.choice})])];
+    if (w.rule) {
+      nodes.push(h("div", {cls: "inset rule"}, [h("span", {cls: "label", text: w.rule_heading}),
+                                                h("div", {cls: "mono scroll", text: w.rule}),
+                                                h("div", {cls: "note", text: w.note})]));
+    } else if (w.note) {
+      nodes.push(h("p", {cls: "note", text: w.note}));
+    }
+    const run = h("button", {cls: "btn sheet " + (w.deny ? "secondary" : "primary"),
+                             text: w.button, on: {click: (event, node) => {
+                               node.disabled = true;
+                               on.answerPermission(data.row, data.choice, data.nonce,
+                                                   data.chosen.label);
+                             }}});
+    const cancel = h("button", {cls: "btn sheet secondary", text: WORDS.cancel,
+                                on: {click: () => on.close()}});
+    const expiry = h("div", {cls: "expiry", text: countdown(data.expires_in).text});
+    nodes.push(h("div", {cls: "sheet-buttons"}, [run, cancel]), expiry);
+    return {nodes: nodes, focus: cancel, run: run, expiry: expiry};
+  }
+  // Remove… on the Phone rules screen: screen 4's destructive sheet.
+  function ruleSheet(h, on, rule) {
+    const cancel = h("button", {cls: "btn sheet secondary", text: WORDS.cancel,
+                                on: {click: () => on.close()}});
+    const run = h("button", {cls: "btn sheet destructive", text: WORDS.remove_rule,
+                             on: {click: (event, node) => {
+                               node.disabled = true;
+                               on.removeRuleNow(rule.id);
+                             }}});
+    return {nodes: [grabber(h), h("div", {cls: "sheet-head"}, [
+      h("h2", {cls: "sheet-title", text: WORDS.remove_rule_title})]),
+      h("div", {cls: "inset deletes"}, [h("span", {cls: "label", text: WORDS.this_deletes}),
+        h("div", {text: fill(WORDS.remove_rule_deletes, {rule: rule.rule,
+                                                         project: rule.project})})]),
+      h("div", {cls: "sheet-buttons"}, [cancel, run])], focus: cancel, run: run};
   }
   function field(h, label, children) {
     return h("label", {cls: "field"}, [h("span", {cls: "label", text: label}), ...children]);
@@ -1228,7 +1331,8 @@ const ORACLE = (function () {
           confirmSheet: confirmSheet, resultSheet: resultSheet, startUrl: startUrl,
           startBody: startBody, startSheet: startSheet, fillStart: fillStart,
           keyBytes: keyBytes, icon: icon, sendLine: sendLine, reasonText: reasonText,
-          lone: lone, answerComplete: answerComplete, answerSummary: answerSummary};
+          lone: lone, answerComplete: answerComplete, answerSummary: answerSummary,
+          permissionSheet: permissionSheet, ruleSheet: ruleSheet};
 })();
 
 if (typeof document !== "undefined") {
@@ -1555,6 +1659,95 @@ if (typeof document !== "undefined") {
       other: state.open[n] && state.other[n].trim() ? state.other[n] : null})));
   }
 
+  // A permission answer (ADR-029 increment 6): a choice opens its confirm
+  // sheet, read fresh from the Mac; its deed posts the answer, with no Undo.
+  async function openPermission(choice) {
+    const key = talk.key;
+    if (key === null) return;
+    closeSheet();
+    showSheet(ORACLE.messageSheet(h, on, WORDS.loading, false));
+    let response, data;
+    try {
+      response = await fetch("/api/talk/confirm?row=" + encodeURIComponent(key) + "&choice="
+                             + choice, {cache: "no-store", credentials: "same-origin"});
+      data = await response.json();
+    } catch (err) {
+      message(ORACLE.fill(WORDS.confirm_failed, {error: err.message}));
+      return;
+    }
+    if (response.status !== 200 || !data.words) {
+      message(ORACLE.fill(WORDS.talk_refused, {reason: refusalText(data, response.status)}));
+      return;
+    }
+    const built = ORACLE.permissionSheet(h, on, data);
+    showSheet(built);
+    expireIn(built, data.expires_in, () => openPermission(choice));
+  }
+  function refusalText(body, status) {
+    return body.reason && WORDS["talk_why_" + body.reason] ? ORACLE.reasonText(body.reason)
+                                                           : (body.error || "HTTP " + status);
+  }
+  async function answerPermission(row, choice, nonce, label) {
+    stopCountdown();
+    try {
+      const answer = await talkPost("/api/talk", {row: row, nonce: nonce, kind: "permission",
+                                                  choice: choice});
+      if (answer.status === 202 && answer.body.send) {
+        noteBoot(answer.body.boot);
+        sent[answer.body.send.id] = {text: label, boot: answer.body.boot, row: row, live: true,
+                                     kind: "permission"};
+        if (talk.data && talk.key === row) {
+          talk.data.sends = [...(talk.data.sends || []), answer.body.send];
+        }
+        closeSheet();
+      } else {
+        message(ORACLE.fill(WORDS.talk_refused, {reason: refusalText(answer.body,
+                                                                     answer.status)}));
+      }
+    } catch (err) {
+      message(ORACLE.fill(WORDS.talk_unreached, {error: err.message}));
+    }
+    mergeSends();
+    draw();
+    wakeTalk();
+  }
+
+  // The Phone rules screen (ADR-029 increment 6): read when it opens, and
+  // again after a removal, whose result it says.
+  async function readRules() {
+    const said = ui.rules && ui.rules.said;
+    try {
+      const response = await fetch("/api/rules", {cache: "no-store", credentials: "same-origin"});
+      ui.rules = Object.assign({said: said}, await response.json());
+    } catch (err) {
+      ui.rules = {said: said, error: ORACLE.fill(WORDS.confirm_failed, {error: err.message})};
+    }
+    if (ui.screen === "rules") draw();
+  }
+  function askRemoveRule(id) {
+    const rule = ((ui.rules && ui.rules.rules) || []).find((r) => r.id === id);
+    if (!rule) return;
+    closeSheet();
+    showSheet(ORACLE.ruleSheet(h, on, rule));
+  }
+  async function removeRuleNow(id) {
+    let said;
+    try {
+      const answer = await talkPost("/api/rules/remove", {id: id,
+                                                          nonce: (ui.rules || {}).nonce || ""});
+      said = answer.status === 200
+        ? (answer.body.outcome === "gone" ? WORDS.rule_gone : WORDS.rule_removed)
+        : ORACLE.fill(WORDS.rule_not_removed, {reason: answer.body.error
+                                                         || "HTTP " + answer.status});
+    } catch (err) {
+      said = ORACLE.fill(WORDS.rule_not_removed, {reason: err.message});
+    }
+    closeSheet();
+    ui.rules = {said: said};
+    await readRules();
+    loop.wake();
+  }
+
   function go(screen, key, push) {
     ui.scroll[ui.screen] = window.scrollY;
     ui.screen = screen;
@@ -1563,6 +1756,7 @@ if (typeof document !== "undefined") {
     if (push) history.pushState({screen: screen, key: ui.key}, "");
     if (screen !== "conversation") stopTalk();
     else if (talk.key !== ui.key) openTalk(ui.key);
+    if (screen === "rules") readRules();
     draw();
     window.scrollTo(0, screen === "overview" ? (ui.scroll.overview || 0) : 0);
     if (screen === "conversation" && talk.timer === null && !talk.reading) readTalk();
@@ -1991,6 +2185,11 @@ if (typeof document !== "undefined") {
     conversation: (key) => go("conversation", key, true),
     reply: (key) => { compose.focus = true; go("conversation", key, true); },
     answer: (key) => go("conversation", key, true),
+    permission: openPermission,
+    answerPermission: answerPermission,
+    phoneRules: () => { ui.rules = null; go("rules", null, true); },
+    removeRule: askRemoveRule,
+    removeRuleNow: removeRuleNow,
     pick: pickAnswer,
     otherOpen: openOther,
     otherInput: (qi, value) => { if (ui.asking) ui.asking.other[qi] = value; },

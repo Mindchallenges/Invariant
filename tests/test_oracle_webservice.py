@@ -23,6 +23,7 @@ import json
 import os
 import plistlib
 import sys
+from dataclasses import dataclass
 from pathlib import Path
 
 import pytest
@@ -52,6 +53,7 @@ from invariant.oracle.webservice import (
     last_action_text,
     page_ok,
     page_text,
+    talk_text,
     web_status,
 )
 
@@ -731,6 +733,199 @@ class TestDoctorWeb:
         monkeypatch.chdir(project)
         main(["doctor", "--json"])
         assert web_agent.run.calls == []
+
+
+# -- ADR-029 increment 7: what the page could not read ------------------------------
+
+DRIFTED = {"reason": "an assistant entry with an unknown block 'x'", "version": "2.1.340",
+           "since": "2026-11-27T09:00:00Z"}
+
+
+class TestTheTalkReport:
+    """``talk`` in ``oracle/web.json`` (DEC_ADR_029_D58)."""
+
+    def service(self, world, report=None) -> WebService:
+        return WebService(world.discover, world.serve, world.home, port=7341,
+                          wait=lambda s: True, log=world.logged.append,
+                          clock=lambda: world.now, pid=4242, talk_report=report)
+
+    def test_a_loop_handed_no_ledger_reports_null(self, world):
+        world.found = [TS4]
+        world.service.step()
+        assert world.state()["talk"] is None
+
+    def test_the_ledgers_report_is_written(self, world):
+        noted: list[dict] = []
+        service = self.service(world, lambda: list(noted))
+        world.found = [TS4]
+        service.step()
+        assert world.state()["talk"] == []
+        noted.append(DRIFTED)
+        service.step()
+        assert world.state()["talk"] == [DRIFTED]
+        assert world.state()["state"] == SERVING
+
+    def test_an_unchanged_report_is_not_written_again(self, world):
+        service = self.service(world, lambda: [DRIFTED])
+        world.found = [TS4]
+        service.step()
+        (world.home / WEB_STATE_FILE).unlink()
+        service.step()
+        assert world.state() is None
+
+    def test_a_change_while_waiting_is_written_too(self, world):
+        noted: list[dict] = []
+        service = self.service(world, lambda: list(noted))
+        service.step()
+        noted.append(DRIFTED)
+        service.step()
+        assert world.state()["state"] == WAITING and world.state()["talk"] == [DRIFTED]
+
+    def test_web_status_carries_it(self, tmp_path):
+        home = tmp_path / "h"
+        (home / "oracle").mkdir(parents=True)
+        (home / WEB_STATE_FILE).write_text(json.dumps(
+            {"version": 1, "pid": os.getpid(), "state": SERVING, "talk": [DRIFTED]}))
+        assert web_status(home)["talk"] == [DRIFTED]
+
+    def test_an_older_report_has_none(self, tmp_path):
+        home = tmp_path / "h"
+        (home / "oracle").mkdir(parents=True)
+        (home / WEB_STATE_FILE).write_text(json.dumps(
+            {"version": 1, "pid": os.getpid(), "state": SERVING}))
+        assert web_status(home)["talk"] is None
+
+
+class TestTheTalkWords:
+    """``talk_text``: the ``oracle talk`` row's words and whether it warns (D59)."""
+
+    def test_nothing_noted_passes(self):
+        detail, warn = talk_text({"talk": []})
+        assert not warn
+        assert detail == "nothing the page could not read in the last 24 hours"
+
+    @pytest.mark.parametrize("talk", [None, "not a list"])
+    def test_a_report_without_it_is_not_reported(self, talk):
+        detail, warn = talk_text({"talk": talk})
+        assert not warn and detail == "not reported by the running page"
+
+    def test_a_noted_shape_warns_with_its_version(self):
+        detail, warn = talk_text({"talk": [DRIFTED]})
+        assert warn
+        assert detail.startswith(
+            "could not read: Claude Code 2.1.340: an assistant entry with an unknown block 'x' "
+            "(since 2026-11-27T09:00:00Z)")
+        assert "send and answer are off" in detail and "interrupt stays" in detail
+
+    def test_it_groups_by_version_and_names_an_unnamed_one_as_such(self):
+        detail, warn = talk_text({"talk": [
+            {"reason": "b", "version": "2.1.341", "since": "t2"},
+            {"reason": "c", "version": None, "since": "t3"},
+            {"reason": "a", "version": "2.1.340", "since": "t1"},
+            {"reason": "d", "version": "2.1.341", "since": "t4"},
+        ]})
+        assert warn
+        assert ("Claude Code 2.1.340: a (since t1). Claude Code 2.1.341: b (since t2); "
+                "d (since t4). A version the read did not name: c (since t3).") in detail
+
+    def test_entries_it_cannot_read_are_said(self):
+        detail, warn = talk_text({"talk": [DRIFTED, "junk", {"version": "1"}]})
+        assert warn
+        assert "Claude Code 2.1.340" in detail
+        assert "2 entries of the report could not be read" in detail
+
+    def test_a_report_of_only_entries_it_cannot_read_still_warns(self):
+        detail, warn = talk_text({"talk": ["junk"]})
+        assert warn and detail.startswith("1 entry of the report could not be read")
+
+
+class TestDoctorTalk:
+    """``doctor``'s ``oracle talk`` row (D59): a warning, never a failure."""
+
+    def report(self, **fields) -> None:
+        TestStatusWeb().report()
+        path = oracle_home() / WEB_STATE_FILE
+        body = json.loads(path.read_text())
+        body.update(fields)
+        path.write_text(json.dumps(body))
+
+    def doctor(self, project, monkeypatch, capsys) -> dict[str, dict]:
+        monkeypatch.chdir(project)
+        main(["doctor", "--json"])
+        return TestDoctorWeb().rows(capsys)
+
+    def install(self, web_agent) -> None:
+        web_agent.install(web_plist_for(sys.executable, oracle_home(), 7341,
+                                        path="/bin", pin_home=False))
+
+    def test_no_row_without_the_web_plist(self, project, monkeypatch, capsys):
+        self.report(talk=[DRIFTED])
+        assert "oracle talk" not in self.doctor(project, monkeypatch, capsys)
+
+    def test_no_row_when_the_page_is_not_running(self, project, monkeypatch, capsys,
+                                                 web_agent):
+        self.install(web_agent)
+        assert "oracle talk" not in self.doctor(project, monkeypatch, capsys)
+        self.report(talk=[DRIFTED], pid=2**22 + 12345)
+        assert "oracle talk" not in self.doctor(project, monkeypatch, capsys)
+
+    def test_nothing_noted_passes(self, project, monkeypatch, capsys, web_agent):
+        self.install(web_agent)
+        self.report(talk=[])
+        row = self.doctor(project, monkeypatch, capsys)["oracle talk"]
+        assert row["ok"] is True and row["warn"] is False
+        assert "nothing the page could not read" in row["detail"]
+
+    def test_a_noted_shape_warns_and_never_fails(self, project, monkeypatch, capsys,
+                                                 web_agent):
+        self.install(web_agent)
+        self.report(talk=[DRIFTED])
+        row = self.doctor(project, monkeypatch, capsys)["oracle talk"]
+        assert row["ok"] is True and row["warn"] is True
+        assert "Claude Code 2.1.340" in row["detail"]
+
+    def test_an_older_page_is_not_reported(self, project, monkeypatch, capsys, web_agent):
+        self.install(web_agent)
+        self.report()
+        row = self.doctor(project, monkeypatch, capsys)["oracle talk"]
+        assert row["ok"] is True and row["warn"] is False
+        assert row["detail"] == "not reported by the running page"
+
+
+class TestTheCommandNotesDrift:
+    """``oracle web`` wraps the seam and hands the ledger's report to the loop (D57)."""
+
+    def test_the_page_reads_through_the_decorator_and_the_loop_reports_it(
+            self, oracle_web, capsys, _no_real_talk):
+        from invariant.oracle.talk import TalkHost
+        from invariant.oracle.talkdrift import NotingTalk
+
+        @dataclass(frozen=True)
+        class Stopped:
+            entries: tuple = ()
+            unreadable: object = None
+
+        @dataclass(frozen=True)
+        class Unreadable:
+            reason: str
+            version: str | None
+
+        seen: list[dict] = []
+        oracle_web.addresses = [TS4]
+
+        def read() -> None:
+            app = oracle_web.servers[0].app
+            assert isinstance(app.talk, NotingTalk) and app.talk.talk is _no_real_talk
+            assert app.sender.talk is app.talk
+            _no_real_talk.conversations["h1"] = Stopped(
+                (), Unreadable("an entry that is not JSON", "2.1.340"))
+            app.talk.conversation(TalkHost("h1"))
+
+        oracle_web.script = [read, lambda: seen.append(
+            json.loads((oracle_home() / WEB_STATE_FILE).read_text()))]
+        main(["oracle", "web", "--wait"])
+        assert [(e["reason"], e["version"]) for e in seen[0]["talk"]] == [
+            ("an entry that is not JSON", "2.1.340")]
 
 
 class TestPairPort:

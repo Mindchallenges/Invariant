@@ -7,9 +7,9 @@ ADR-029 — The oracle page talks to running sessions: it reads, sends, interrup
    :id: DEC_ADR_029
    :status: accepted
    :amends: DEC_ADR_007, DEC_ADR_008, DEC_ADR_009
-   :affects: COMP_ORACLE_PANEL, COMP_ORACLE_WEB, COMP_ORACLE_WEBPAGE, COMP_ORACLE_WEBACTIONS, COMP_ORACLE_SCAN, COMP_ORACLE_ATTENTION, COMP_ORACLE_DEVICES, COMP_ORACLE_NOTIFY, COMP_ORACLE_TALK, COMP_HOSTS_CLAUDE_CODE, COMP_HOSTS_CLAUDE_CODE_LAUNCH, COMP_HOSTS_CLAUDE_CODE_TELEMETRY, COMP_HOSTS_CLAUDE_CODE_TALK, COMP_CMD_ORACLE, COMP_CLI_MAIN
+   :affects: COMP_ORACLE_PANEL, COMP_ORACLE_WEB, COMP_ORACLE_WEBPAGE, COMP_ORACLE_WEBACTIONS, COMP_ORACLE_SCAN, COMP_ORACLE_ATTENTION, COMP_ORACLE_DEVICES, COMP_ORACLE_PHONERULES, COMP_ORACLE_NOTIFY, COMP_ORACLE_TALK, COMP_ORACLE_TALKDRIFT, COMP_ORACLE_WEBSERVICE, COMP_HOSTS_CLAUDE_CODE, COMP_HOSTS_CLAUDE_CODE_LAUNCH, COMP_HOSTS_CLAUDE_CODE_TELEMETRY, COMP_HOSTS_CLAUDE_CODE_TALK, COMP_CMD_ORACLE, COMP_CLI_MAIN
 
-   - **Status:** Accepted, partly implemented (ruling: user, 2026-11-20).
+   - **Status:** Accepted, implemented (ruling: user, 2026-11-20).
      The rulings below are the user's: the scope of IDEA_060, settled on
      2026-11-19, and the answers to its open questions, given on 2026-11-20.
      The user approved the plan on 2026-11-20, with the numbers it names (a
@@ -24,8 +24,13 @@ ADR-029 — The oracle page talks to running sessions: it reads, sends, interrup
      commands sent as messages, is built, with D34 to D39 recording how and
      ruling 15 the user's answer on commands that open a menu; increment 5,
      answering a question (D8, and the Needs you row's "Answer…" of D10), is
-     built, with D40 to D46 recording how; increments 6 and 7 are queued and
-     not built.
+     built, with D40 to D46 recording how; increment 6, answering a
+     permission prompt through the confirm sheet and the phone-rule list
+     (D9, the permission row's "Answer…" of D10, and D12's listing on
+     revoke), is built, with D47 to D56 recording how and ruling 16 the
+     user's answer on choices that last for the session; and increment 7,
+     Claude Code drift in ``doctor`` (D11's last bullet), is built, with D57
+     to D59 recording how. All seven increments are built.
    - **Date:** 2026-11-20
    - **Supersedes:** nothing. It amends three accepted records, each in the
      decision that says otherwise, and says so there (D1 to D3, D5, and D10
@@ -205,6 +210,18 @@ list of such commands lives in the host layer with the Claude Code version it
 was seen on. Every other slash command is typed. Its receipt is the
 transcript's echo or the plain entry; ``/clear`` is confirmed by the new
 session in the same process, and ``/exit`` by the process ending.
+
+Answered by the user on 2026-11-27, during increment 6:
+
+.. _adr-029-ruling-16:
+
+**Ruling 16 — a choice that lasts for the session: offered, audited, not
+listed.** A permission prompt's choices that widen what the running window
+allows until it ends, saving nothing (switching to auto mode, accepting edits
+for this session, allowing reads during this session), are offered from the
+phone like every other choice, through the confirm sheet that names them.
+Each answer is an audit line with its kind; none is a phone rule, since
+nothing is kept to remove.
 
 Decisions recorded
 ------------------
@@ -1512,6 +1529,392 @@ its Words) and what Claude Code 2.1.330 was seen to do in a pseudo-terminal on
      offered: ruling 5 asks for the choices and "Other", and a decline from
      the phone is a step the person did not ask for.
 
+Decisions recorded with increment 6
+-----------------------------------
+
+Increment 6 settled what the plan left to the build. Each is inferred from
+the rulings, the decisions above, the design of record
+(:doc:`oracle-panel.md </architecture/oracle-panel>`, "9 · Conversation",
+"Confirm a permission answer", "10 · Phone rules" and its Words) and what
+Claude Code 2.1.332 was seen to do in a pseudo-terminal on 2026-11-27, not
+asked.
+
+.. dec:: A permission prompt is answered by arrow keys and Terminal's own Return, in one step, the tab read until it closes
+   :id: DEC_ADR_029_D47
+   :status: accepted
+   :part_of: DEC_ADR_029
+   :affects: COMP_HOSTS_CLAUDE_CODE_TALK, COMP_HOSTS_CLAUDE_CODE_LAUNCH
+
+   D9 leaves the prompt's shape and its keys to the host layer. Measured on
+   Claude Code 2.1.332 (``PERMISSION_SEEN_ON``), the prompt is drawn at the
+   bottom of the tab under a rule of box lines: a title ("Bash command",
+   "Create file", "Read file"), lines of its own, what it asks between two
+   dashed rules, a line "Do you want …?", the numbered choices with the
+   highlight sign on one, a long one wrapped onto indented lines, and a
+   footer ("Esc to cancel · Tab to amend", or "Esc to cancel"). It opens with
+   the first choice highlighted. The arrow keys move the highlight and Return
+   picks it; the input box is hidden while it is open.
+
+   - **One step.** A choice is one script of ``TerminalTyper.keys``: the
+     arrow keys from the highlight the tab shows to the choice, and the
+     Return ``do script`` ends every text with (D34, D40). No digits and no
+     Esc are typed: D40 saw digits sent together read as no key, and Esc
+     declines whatever is highlighted.
+   - **Read until it closes.** The tab is read before the keys, which must
+     find the same prompt with its highlight where the look left it, and
+     after them until the prompt is gone; a prompt still there after the
+     step's wait is ``failed``, since a key has gone in, and its receipt
+     decides (D52). "Tab to amend", which turns a choice into a message, is
+     a key and not a choice, and is not typed (D48).
+
+.. dec:: Every choice is offered, named by what it does: once, always, for this session, or deny
+   :id: DEC_ADR_029_D48
+   :status: accepted
+   :part_of: DEC_ADR_029
+   :affects: COMP_HOSTS_CLAUDE_CODE_TALK, COMP_ORACLE_TALK, COMP_ORACLE_PANEL
+
+   Rulings :ref:`5 <adr-029-ruling-5>`, :ref:`11 <adr-029-ruling-11>`,
+   :ref:`12 <adr-029-ruling-12>` and :ref:`16 <adr-029-ruling-16>`. The design of record named three choices;
+   2.1.332 offers more, and ruling 5 asks for every one. The host layer
+   names each choice's kind from its words, by named patterns seen on
+   2.1.332 (``PERMISSION_CHOICES``):
+
+   - **once**: "Yes".
+   - **always**: "Yes, and don't ask again for: ``<rule>``" (with either
+     apostrophe, with or without the colon). It saves a rule in the
+     project's Claude settings (measured: ``Bash(python3 *)`` in
+     ``.claude/settings.local.json`` for "python3 \*"), so it is D9's
+     allow-always, its rule as the prompt words it.
+   - **for this session**: "Yes, and switch to auto mode", "Yes, and switch
+     to accept edits … for this session", "Yes, allow reading from … during
+     this session" and "Yes, and always allow access to ``<folder>`` from this
+     project". Each was chosen in a scratch project and saved nothing in
+     any settings file (the last one, its wording notwithstanding, was asked
+     again for the same folder in the same window); each changes only what
+     the running window allows until it ends. Ruling 16, the user's, settles
+     them: they are offered (ruling 5); they add no rule, so they are not on
+     the phone-rule list (ruling 12 lists what is kept), and the sheet says that the choice lasts until the
+     window ends and that nothing is saved. Every answer is an audit line
+     with its kind (D5).
+   - **deny**: "No", "No, and tell Claude what to do differently".
+
+   A choice whose words match no pattern, two choices of one label, or a
+   list with no deny makes the whole prompt ``Unreadable`` (ruling 11):
+   "Can't read this prompt here — use the Mac.". The sheet quotes each
+   choice as the prompt words it, so the person reads Claude Code's own
+   words with the kind beside them.
+
+.. dec:: ``pending`` reads a permission prompt from the tab, tied to the transcript's open tool call by what it asks
+   :id: DEC_ADR_029_D49
+   :status: accepted
+   :part_of: DEC_ADR_029
+   :affects: COMP_HOSTS_CLAUDE_CODE_TALK, COMP_ORACLE_TALK, COMP_ORACLE_WEB
+
+   D9: "the tool and its input from the pending tool call in the transcript,
+   and the choices from the prompt in the tab". ``SessionTalk.pending`` now
+   answers a permission prompt too, of the kind ``permission``, when no
+   question is open.
+
+   - **The call.** The window's own tool calls that no result answers yet,
+     newer than the person's last prompt (``open_calls``); a subagent's are
+     not the window's. Of those, the one whose input the tab's prompt shows
+     is the call: its command for ``Bash``, the file's name for ``Read``,
+     ``Write``, ``Edit``, ``MultiEdit`` and ``NotebookEdit``, its pattern for
+     ``Glob`` and ``Grep``, its address for ``WebFetch``
+     (``PERMISSION_FIELDS``), compared on its first 60 characters with every
+     blank removed, so a wrapped line still matches. None, or more than one,
+     is ``Unreadable``.
+   - **Not read here.** A prompt for a tool without a field in that table (a
+     Model Context Protocol tool), or one a subagent raised (on 2.1.332 every
+     ``WebFetch`` runs in its ``web-fetch`` agent, whose call is not in the
+     window's transcript), is ``Unreadable``: the page shows "Can't read this
+     prompt here — use the Mac." and the person answers at the Mac. Never a
+     choice it could mis-describe (ruling 11).
+   - **What the page is served.** The tool's name, what it asks (the field's
+     text, at most 4000 characters), the prompt's "Do you want …?" line, and
+     each choice's label, kind and, for an always, its rule as worded. A
+     tab with Claude's input box and no prompt is no prompt; any other view
+     is ``Unreadable``.
+
+.. dec:: A permission choice opens a confirm sheet whose nonce binds the choice; the answer is due at once
+   :id: DEC_ADR_029_D50
+   :status: accepted
+   :part_of: DEC_ADR_029
+   :amends: DEC_ADR_029_D5
+   :affects: COMP_ORACLE_TALK, COMP_ORACLE_WEB, COMP_ORACLE_PANEL, COMP_ORACLE_WEBPAGE
+
+   D2 and D5 made exact for the permission answer.
+
+   - ``GET /api/talk/confirm?row=<key>&choice=<n>`` reads the row's window
+     fresh: the same checks as ``/api/session`` (paired, live, a Terminal
+     tab, waiting on a permission prompt the host read) and ``n`` one of its
+     choices. It answers the sheet's words and a **confirm nonce** bound to
+     the device, the row, the choice, the fingerprint and the prompt read,
+     good for 120 seconds, one per device and row, spent by the first post.
+     A refusal is a 409 with one reason, which the sheet says.
+   - ``POST /api/talk`` with ``kind: permission``, the nonce and ``choice``
+     spends it: another choice than the one bound is refused (403). There is
+     no Undo: the send is held only until the next beat of the delivery
+     loop, at most a second, and cannot be cancelled.
+   - **The sheet** is D9's: its title by the choice's kind ("Allow Claude to
+     run this once?", "Always allow this?", "Allow this for this session?",
+     "Deny this?"), "In ``<project>`` › ``<title>``.", the tool and what it
+     asks in a monospace block, the choice as the prompt words it, for an
+     always "Adds this rule" with the rule and where it is kept, for a
+     session choice "Lasts until this Claude window ends. Nothing is saved.",
+     and the deed, "Allow once", "Always allow", "Allow for this session" or
+     "Deny" (Deny secondary), with Cancel focused and the expiry line.
+   - **Audited by index and kind** (D5): the lines' ``choice`` is ``[n]``
+     and ``choice_kind`` the kind; ``length`` is 0 and ``hash`` the SHA-256
+     of the index. Never a label or a rule.
+
+.. dec:: A permission answer is never queued, waits for the prompt to sit untouched, and is typed only while the same prompt waits
+   :id: DEC_ADR_029_D51
+   :status: accepted
+   :part_of: DEC_ADR_029
+   :affects: COMP_ORACLE_TALK, COMP_HOSTS_CLAUDE_CODE_TALK
+
+   D44's rules, for a prompt.
+
+   - **Offered** while the window's attention record says a permission
+     prompt waits (``waiting`` of the kind ``permission``), in a Terminal
+     tab nothing turned off, when the session and the prompt both read. A
+     window whose record says nothing is not answered, for D44's reason.
+   - **Quiet** (D6) is the prompt on the tab unchanged for 3 seconds with
+     its highlight on its first choice, where it opens: a highlight moved at
+     the Mac is someone answering, busy, refused after a minute ("Someone is
+     typing on the Mac."). Claude's input box back means the prompt was
+     answered at the Mac: "Claude is no longer waiting on that prompt.".
+   - **Due** at once and never queued; a window with a delivery under way
+     waits one beat. Under the typist's lock the fresh scan must find the
+     same window, process and terminal, waiting on a permission prompt with
+     the same ``since``, and a fresh ``pending`` the same call with the same
+     choices; otherwise "Claude is no longer waiting on that prompt." and
+     nothing is typed.
+
+.. dec:: The answer's receipt is the window's evidence: the call's result in the transcript, or Claude Code's own status
+   :id: DEC_ADR_029_D52
+   :status: accepted
+   :part_of: DEC_ADR_029
+   :amends: DEC_ADR_029_D3
+   :affects: COMP_HOSTS_CLAUDE_CODE_TALK, COMP_ORACLE_TALK
+
+   D3 names "the answered tool's hook". Measured on 2.1.332, no hook fires
+   when a permission prompt is answered: ``PermissionRequest`` fires when it
+   opens, ``PostToolUse`` only when the allowed tool ends (twelve seconds
+   later for a twelve-second command), and nothing at all for a deny. So the
+   evidence is the window's, D3's rule for an input that fires no hook, and
+   the hook path records no ``received`` for it.
+
+   - **Deny** writes the call's tool result at once, ``User rejected tool
+     use`` (``REJECTED_RESULT``), with Claude Code's "[Request interrupted by
+     user for tool use]".
+   - **Allow** writes the call's result when the tool ends; until then
+     Claude Code's own per-process record moves from ``waiting`` to ``busy``
+     within milliseconds of the key (measured), which is the evidence while
+     exactly one call is open.
+   - ``SessionTalk.receipt(host, "permission", since)`` answers the first of
+     these since the typing as the SHA-256 of the call's id and its verdict,
+     ``allow`` or ``deny`` (``permission_digest``); the oracle computes the
+     same from the choice it typed. Matched as D27's: within 5 seconds the
+     same hash is "Delivered", another or none "Not confirmed" with one
+     alert. A once, an always and a session choice are all ``allow`` here;
+     what an always adds is D53's.
+
+.. dec:: An always is confirmed by the one rule that appeared in the project's Claude settings, and recorded
+   :id: DEC_ADR_029_D53
+   :status: accepted
+   :part_of: DEC_ADR_029
+   :amends: DEC_ADR_029_D4
+   :affects: COMP_HOSTS_CLAUDE_CODE_TALK, COMP_ORACLE_TALK, COMP_ORACLE_PHONERULES
+
+   D9's diff, made exact.
+
+   - **The seam** grows ``rules(host)`` and ``remove_rule(settings, rule)``
+     in place of D4's ``rules(project)``: the files are found from the
+     window, since only Claude Code knows the folder it keeps the window's
+     settings in. ``rules`` reads ``permissions.allow`` of the window's
+     project's ``.claude/settings.local.json`` and ``.claude/settings.json``
+     (the project is the folder Claude Code's per-process record names as
+     the window's ``cwd``) and of the Claude home's ``settings.json``, each
+     rule with its file; a file it cannot read is ``Unreadable``.
+   - **Before and after.** For an always, the oracle reads the rules just
+     before the keys, and once the receipt says ``allow``, again until a
+     rule appears or the receipt's 5 seconds end. Exactly one new rule, of
+     the call's tool (``Bash(…)`` for ``Bash``), is the entry:
+     "Delivered", and the phone-rule list gains it. None is "Not confirmed"
+     (``no_rule``), and so are several (``rules``), each of them recorded,
+     so that nothing the phone may have added is missing from the list; one
+     of another tool is ``other_rule``, recorded too. A read that fails
+     before the keys refuses the always, and nothing is typed.
+
+.. dec:: The phone-rule list is ``oracle/phonerules``, removed through the host layer, listed on revoke
+   :id: DEC_ADR_029_D54
+   :status: accepted
+   :part_of: DEC_ADR_029
+   :affects: COMP_ORACLE_PHONERULES, COMP_ORACLE_WEB, COMP_CMD_ORACLE, COMP_ORACLE_DEVICES, COMP_CLI_MAIN
+
+   - **The record.** ``oracle/phonerules`` (new) owns
+     ``web/phone-rules.json`` (:doc:`state_model.md
+     </architecture/state_model>`): D9's fields, ``project`` the project's
+     name, ``session`` the row's subject, ``settings`` the file's path.
+     Owner-only from creation, under ``locks/phone-rules.lock``, a newer
+     version or a malformed shape refused, unknown keys kept. Adding the same
+     rule in the same file again keeps one entry, the newest.
+   - **Removal.** ``invariant oracle web rules remove <id>`` and the page's
+     "Remove…" ask the host to take the exact rule out of the file it names
+     (``remove_rule``: only a ``settings.json`` or ``settings.local.json``
+     in a ``.claude`` folder, written back whole, every other key kept), and
+     then drop the entry. A rule already gone from the file is reported as
+     gone and its entry dropped; a file that cannot be read or written keeps
+     the entry and says why.
+   - **The page's removal** is ``GET /api/rules`` (the list and a removal
+     nonce bound to the device, 120 seconds, single use) and ``POST
+     /api/rules/remove`` with ``{id, nonce}``, under an action's ``Origin``
+     rules; its audit line is ``rule-removed`` with the device, the entry's
+     id and the outcome, never the rule.
+   - **Revoke** prints the phone rules the device added, each with its
+     ``invariant oracle web rules remove <id>`` line, and removes none
+     (D9); its queued sends are dropped at the delivery loop's next beat
+     (D32).
+
+.. dec:: The page: "Answer…" on a permission card, the prompt's block, and the Phone rules row and screen
+   :id: DEC_ADR_029_D55
+   :status: accepted
+   :part_of: DEC_ADR_029
+   :amends: DEC_ADR_029_D45
+   :affects: COMP_ORACLE_PANEL, COMP_ORACLE_WEBPAGE, COMP_ORACLE_WEB
+
+   The design of record's screens, built from the panel's tokens.
+
+   - **The card.** A Needs you card waiting on a permission prompt the page
+     can answer has "Answer…" before Details, opening the Conversation at
+     the prompt; its note is the first line of what the prompt asks, at most
+     200 characters, the session's own text drawn as text. One that cannot
+     be read keeps ADR-009 D8's card, "Can't read this prompt here — use the
+     Mac." as its note. The sentence is the design's: "Claude asked for
+     permission N min ago. Answer it here or on the Mac.".
+   - **The block** is screen 9's item 4 on ``tile-needs``: "Claude asks to
+     use ``<tool>``" in 17 px semibold, what it asks in a monospace inset
+     scroller, and one 48 px secondary button per choice in its order, each
+     opening the sheet. While its answer is being sent the block is hidden
+     and the answer shows as a "You" card with the choice's words and a
+     send's line, with no Undo. A prompt that cannot be read is the quiet
+     card "Can't read this prompt here — use the Mac.".
+   - **Phone rules.** A 64 px list row after Notifications on the overview,
+     "Phone rules" over "N rules added from phones", while there are any;
+     the screen lists each rule in 15 px monospace over "``<project>`` ·
+     from ``<device>`` · ``<date>``" with a "Remove…" pill, which opens
+     screen 4's destructive sheet. ``/api/state``'s view carries the count;
+     the screen reads ``/api/rules``.
+
+.. dec:: Each input kind is a strategy the Talker dispatches to
+   :id: DEC_ADR_029_D56
+   :status: accepted
+   :part_of: DEC_ADR_029
+   :affects: COMP_ORACLE_TALK
+
+   The user's ruling on 2026-11-27 (``solid.open-closed``): the talk path's
+   four inputs, a message, an interrupt, a question's answer and a
+   permission answer, each carry their own rules at the tap and at delivery,
+   and adding the fourth grew ``Talker``'s branches on the kind. They are
+   split into per-kind strategy objects (patterns.rst ``gof.strategy``),
+   ``INPUTS`` by kind, which ``Talker`` is handed and dispatches to with no
+   branch on the kind:
+
+   - ``prepare``: the input's checks at the tap, its nonce, its send and its
+     refusal (a message's text and mode, a stop's turn, an answer's picks,
+     a permission answer's confirm nonce and choice);
+   - ``attempt``: its delivery (quiet, the fresh check, the typing, the
+     receipt);
+   - ``queued`` (only a message waits in the ring for a turn to end, D7) and
+     ``undo`` (every input but a permission answer, D50).
+
+   The behaviour of each input is unchanged: this records where it lives. A
+   new input kind is a new strategy in ``INPUTS``, not a new branch.
+
+Decisions recorded with increment 7
+-----------------------------------
+
+Increment 7 settled what the plan left to the build. Each is inferred from
+ruling 11, D11's last bullet, D13 ("increment 7 adds only ``doctor``'s view
+of drift"), D16 and the report ``doctor`` already reads (ADR-008 D17), not
+asked.
+
+.. dec:: What the page could not read is noted in memory, by a decorator on the seam
+   :id: DEC_ADR_029_D57
+   :status: accepted
+   :part_of: DEC_ADR_029
+   :affects: COMP_ORACLE_TALKDRIFT, COMP_ORACLE_WEB, COMP_CLI_MAIN
+
+   D11's row comes "from the web server's report", and the server's reads
+   happen on demand, in its request threads and in the talk path's own
+   delivery. ``oracle/talkdrift.NotingTalk`` wraps the ``SessionTalk`` the CLI
+   hands the page and the ``Talker`` (patterns.rst ``gof.decorator``): it
+   forwards every call unchanged, an exception included, and after a read
+   (``conversation``, ``pending``, ``quiet``, ``rules``) notes what the read
+   could not read in ``TalkDrift``. ``WebApp``, ``Talker`` and the host module
+   are unchanged, and a new read site is noted with no change of its own.
+
+   - **What is noted.** A conversation whose ``unreadable`` is set, an answer
+     that is ``Unreadable`` (a value with a ``reason`` text and a
+     ``version``, D16), and a read that raised. The typing methods note
+     nothing: what they meet is a send's outcome, already said on the page
+     and in the audit log.
+   - **Only the shape, never the text.** The host's reason, cut at 200
+     characters, and the Claude Code version the read named (D16), else
+     none. A read that raised is "the host's read raised ``<type>``", the
+     exception's type and not its message. The reason is the host module's
+     words for a shape; no session text is ever noted (ADR-009 D17).
+   - **Kept in memory, bounded.** One entry per reason and version, with
+     when it was first and last met; at most 16, the least recently met
+     dropped first, and one not met again for 24 hours dropped. A restart
+     starts empty: a newer invariant may read the shape, and the next read
+     says so either way.
+
+.. dec:: ``oracle/web.json`` carries what the page could not read, written on a change
+   :id: DEC_ADR_029_D58
+   :status: accepted
+   :part_of: DEC_ADR_029
+   :affects: COMP_ORACLE_WEBSERVICE, COMP_ORACLE_TALKDRIFT
+
+   The loop's report (ADR-008 D17) gains ``talk``, within version 1 as
+   ``scheme`` and ``certificate`` were (:doc:`state_model.md
+   </architecture/state_model>`): the noted entries, each ``reason``,
+   ``version`` and ``since`` (when first met), or ``null`` from a loop that
+   was handed no ledger. ``WebService`` is handed the ledger's report as a
+   function and asks it on each look, so a new entry is written within one
+   look (30 seconds while serving) and an entry dropped the same way. When it
+   was last met is not written: a window the page reads every 2 seconds
+   would otherwise rewrite the report on every look, and the report is
+   written on a change, never on a timer.
+
+.. dec:: ``doctor``'s ``oracle talk`` row warns, naming each Claude Code version and what it could not read
+   :id: DEC_ADR_029_D59
+   :status: accepted
+   :part_of: DEC_ADR_029
+   :affects: COMP_ORACLE_WEBSERVICE, COMP_CLI_MAIN
+
+   Ruling 11: ``doctor`` "flags the drift with the Claude Code version.
+   Never show something wrong."
+
+   - **When it shows.** With the other web rows (the web page's plist
+     exists), and only when the report is a living page's: a page that is
+     not running already fails ``oracle web page``, and its report says
+     nothing true about now.
+   - **Never a failure.** Nothing noted passes: "nothing the page could not
+     read in the last 24 hours". Something noted warns, grouped by version:
+     "Claude Code 2.1.340: ``<reason>`` (since ``<time>``); …", then that
+     send and answer are off for those sessions and interrupt stays, until an
+     invariant that knows the shape reads it. An entry whose read named no
+     version is said as "a version the read did not name", never filled in
+     from the installed Claude Code, which need not be the window's.
+   - **An older page.** A report whose ``talk`` is missing (a page started
+     before this increment, which restarts itself once invariant changes,
+     BUG_089) or ``null`` passes as "not reported by the running page".
+   - The wording is ``oracle/webservice``'s (``talk_text``), beside the
+     page's and the certificate's, which ``doctor`` already reads.
+
 Increments
 ----------
 
@@ -1547,13 +1950,15 @@ Increments
 |     | (D8, D10).                                                 | (D40 to     |
 |     |                                                            | D46)        |
 +-----+------------------------------------------------------------+-------------+
-| 6   | Permission answers: ``pending`` for a prompt, the confirm  | 5           |
-|     | sheet, the allow-always receipt, ``web/phone-rules.json``, |             |
-|     | the Phone rules screen, ``oracle web rules`` and its       |             |
-|     | removal, revoke's listing (D9, D10, D12).                  |             |
+| 6   | Permission answers: ``pending`` for a prompt, the confirm  | 5;          |
+|     | sheet, the allow-always receipt, ``web/phone-rules.json``, | **built**   |
+|     | the Phone rules screen, ``oracle web rules`` and its       | (D47 to     |
+|     | removal, revoke's listing (D9, D10, D12).                  | D56)        |
 +-----+------------------------------------------------------------+-------------+
-| 7   | Drift in ``doctor``: the ``oracle talk`` row with the      | 3           |
-|     | Claude Code version and what could not be read (D11).      |             |
+| 7   | Drift in ``doctor``: the ``oracle talk`` row with the      | 3;          |
+|     | Claude Code version and what could not be read (D11).      | **built**   |
+|     |                                                            | (D57 to     |
+|     |                                                            | D59)        |
 +-----+------------------------------------------------------------+-------------+
 
 Consequences

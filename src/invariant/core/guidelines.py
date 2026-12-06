@@ -118,11 +118,19 @@ RULESET_VERSION = RULESET_VERSIONS[-1]
 TREE_KINDS = ("exists", "listed")
 KINDS = ("engine", "pattern", "boundary", "cochange", "judgement", *TREE_KINDS)
 VALIDATED_KINDS = frozenset(KINDS)
-#: The kinds only a derivation writes, never a ruleset: ``declared`` (ADR-033
-#: D3, DEC_ADR_033_I4), one finding at its ``root`` where the map declares no
-#: removal-test selector. A written check naming one is an unknown kind. Like
-#: the tree kinds it is asked once per rule and baselined.
-DERIVED_KINDS = ("declared",)
+#: The kinds only a derivation writes, never a ruleset. Each judges the map
+#: alone, so, like the tree kinds, it is asked once per rule and baselined:
+#: ``declared`` (ADR-033 D3, DEC_ADR_033_I4), one finding at its ``root``
+#: where the map declares no removal-test selector; ``ranged`` (D22,
+#: DEC_ADR_033_I5), a plug-in's sdk range missing or excluding the SDK's
+#: version; ``approved`` (D23), an external plug-in's declared capabilities
+#: the user has not approved. ``semver`` (D22) is derived only too, but it is
+#: answered from the SDK's compat test run, as a fitness boundary is, so it
+#: is asked per changed file and never baselined. A written check naming any
+#: of them is an unknown kind.
+DERIVED_TREE_KINDS = ("declared", "ranged", "approved")
+SEMVER_KIND = "semver"
+DERIVED_KINDS = (*DERIVED_TREE_KINDS, SEMVER_KIND)
 
 #: The state roles a rule can belong to (D7).
 PHASES = ("design", "review", "landing", "always")
@@ -211,6 +219,8 @@ _PLUGIN_ID = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*")
 PLUGINS_SECTION = "plugins"
 PLUGINS_SECTION_TITLE = "Plug-ins"
 PLUGIN_PHASES = LAYER_PHASES
+#: ``plugins.flags-only-narrow``'s phases (ADR-033 D24).
+FLAGS_PHASES = ("design", "review")
 HOST_IMPORTS_RULE = "host-imports-entry-only"
 ROOT_IMPORTS_RULE = "composition-root-entry-only"
 DECLARED_IMPORTS_RULE = "imports-declared"
@@ -224,6 +234,12 @@ TIER_RULE = "tier-registry"
 #: The removal proof (ADR-033 D3, D16, D19; DEC_ADR_033_I4): the derived
 #: rule's name and the modes a selector's ``{mode}`` takes.
 REMOVAL_TEST_RULE = "removal-test"
+#: The user's rulings and the SDK's semver (ADR-033 D22, D23, D24;
+#: DEC_ADR_033_I5).
+SDK_RANGE_RULE = "sdk-range"
+APPROVED_RULE = "approved"
+SDK_SEMVER_RULE = "sdk-semver"
+FLAGS_RULE = "flags-only-narrow"
 ABSENT, LOCKED, EMPTY, PROFILE = "absent", "locked", "empty", "profile"
 #: Each registry's derived rule and what the rule and the pages call it.
 REGISTRY_RULES = {
@@ -430,7 +446,12 @@ class Check:
     ids: tuple[str, ...] = ()
     #: A ``declared`` check (derived only, DEC_ADR_033_I4) reads ``root``,
     #: where its finding sits, and ``test``, the selector the map declares,
-    #: ``None`` where it declares none.
+    #: ``None`` where it declares none. A ``ranged`` check (derived only,
+    #: DEC_ADR_033_I5) reads ``root`` and ``version``, the SDK's version its
+    #: plug-in's range must admit; an ``approved`` one ``root`` and ``ids``,
+    #: the capabilities its plug-in declares; a ``semver`` one ``test``, the
+    #: SDK's compat test.
+    version: str | None = None
     #: What a pattern's group ``key`` must start with: a match whose key does
     #: not is the finding. Only a namespace rule derived from the plugins map
     #: sets it (ADR-033 D14, DEC_ADR_033_I3).
@@ -1320,6 +1341,115 @@ def _removal_rules(block: PluginMap, location: str | None) -> list[Guideline]:
     return found
 
 
+#: Why every rule the map derives from the user's rulings and the SDK's
+#: version exists (DEC_ADR_033_I5).
+_RULINGS_RATIONALE = (
+    "A plug-in stays loadable only while the SDK it was built against is the one "
+    "the host offers, and an external one may use only what the user approved. "
+    "Derived from the plugins map: change the map, not this rule."
+)
+
+
+def _ruling_rules(
+    block: PluginMap, location: str | None, sources: tuple[str, ...]
+) -> list[Guideline]:
+    """The rules the SDK's version, the user's approvals and the flag port
+    derive (ADR-033 D22, D23, D24; DEC_ADR_033_I5): ``plugins.<id>.sdk-range``
+    per plug-in where the SDK has a version, ``plugins.<id>.approved`` per
+    external plug-in, ``plugins.sdk-semver`` where the SDK has a surface and
+    ``plugins.flags-only-narrow`` where the flag port is named."""
+    own = (location,) if location else ()
+    host = block.host
+    found: list[Guideline] = []
+    if host.sdk_version is not None:
+        version = str(host.sdk_version)
+        for plugin in block.plugins:
+            found.append(_plugin_guideline(
+                block, PluginRule(SDK_RANGE_RULE, block, plugin=plugin.id,
+                                  scope=f"plug-in {plugin.title}"),
+                title=f"{plugin.title} accepts the SDK's version",
+                statement=(
+                    f"{plugin.title} declares the SDK range it accepts, and the range "
+                    f"admits the host's SDK version, {version}.\n\n"
+                    f"Fix: set the entry's sdk to a semantic-version range admitting "
+                    f"{version}, once the plug-in works against it, or keep the SDK "
+                    f"at a version the range admits."
+                ),
+                applies_to=(*plugin.paths, *own), exclude=plugin.exclude,
+                check=Check(kind="ranged", root=plugin.root or location or "",
+                            version=version),
+                rationale=_RULINGS_RATIONALE,
+            ))
+    for plugin in block.plugins:
+        if plugin.source is None:
+            continue
+        found.append(_plugin_guideline(
+            block, PluginRule(APPROVED_RULE, block, plugin=plugin.id,
+                              scope=f"plug-in {plugin.title}"),
+            title=f"The user approved what {plugin.title} may use",
+            statement=(
+                f"Every capability the external plug-in {plugin.title} declares is "
+                f"one the user approved; widening its capabilities voids the "
+                f"approval until the user approves again.\n\n"
+                f"Fix: ask the user to run invariant guidelines plugins approve "
+                f"{plugin.id} --by <who> --reason <why> at a terminal, or declare "
+                f"only the capabilities already approved."
+            ),
+            applies_to=own, exclude=(),
+            check=Check(kind="approved", root=location or "", ids=plugin.capabilities),
+            rationale=_RULINGS_RATIONALE,
+        ))
+    if host.sdk_surface:
+        check = (
+            Check(kind=SEMVER_KIND, test=host.compat_test) if host.compat_test is not None
+            else Check(kind="judgement", evidence="citation", verdict_scope="diff")
+        )
+        found.append(_plugin_guideline(
+            block, PluginRule(SDK_SEMVER_RULE, block, scope="the host SDK surface"),
+            title="The SDK surface breaks only with a major version",
+            statement=(
+                "A change to the host SDK surface keeps it compatible with the last "
+                "released version, or raises host.sdk.version's major number in the "
+                "same change. "
+                + (
+                    f"The compat test {host.compat_test} judges it: a red run fails "
+                    f"unless the major number rose."
+                    if host.compat_test is not None else
+                    "No compat test is named, so the reviewer cites the surface diff "
+                    "and the version change."
+                )
+                + "\n\nFix: restore what the surface removed or changed, or raise the "
+                "major version and widen the sdk range of each plug-in that works "
+                "with the new one."
+            ),
+            applies_to=host.sdk_surface, exclude=(),
+            check=check,
+            rationale=_RULINGS_RATIONALE,
+        ))
+    if host.flag_port:
+        found.append(_plugin_guideline(
+            block, PluginRule(FLAGS_RULE, block, scope="the runtime-flag port"),
+            title="Runtime flags only narrow",
+            statement=(
+                "A runtime flag read through the host's flag port may hide a present "
+                "plug-in or withhold a granted entitlement, and never shows an absent "
+                "plug-in or grants an entitlement. Flags never stand in for removal "
+                "or for a tier.\n\n"
+                "Fix: remove the plug-in from the build or grant the entitlement "
+                "through a tier or the licence port; let the flag only narrow."
+            ),
+            applies_to=sources or ("**",), exclude=(),
+            check=Check(
+                kind="judgement", evidence="citation", verdict_scope="diff",
+                not_applicable_when=(NaCondition(
+                    id="no_executable_change", mechanical="no_executable_change"),),
+            ),
+            rationale=_RULINGS_RATIONALE,
+            phases=FLAGS_PHASES,
+        ))
+    return found
+
+
 def _under(glob: str, root: str) -> str:
     """A project glob spelled relative to ``root``, as an ``exists`` check's
     globs are; ``..`` where it lies outside."""
@@ -1336,6 +1466,7 @@ def _plugin_guideline(
     exclude: tuple[str, ...],
     check: Check,
     rationale: str = _PLUGIN_RATIONALE,
+    phases: tuple[str, ...] = PLUGIN_PHASES,
 ) -> Guideline:
     """One rule derived from the plugins map, with the block's severity and
     owner, in the plug-ins section (DEC_ADR_033_I2, I3)."""
@@ -1346,7 +1477,7 @@ def _plugin_guideline(
         title=title,
         statement=statement,
         severity=block.severity,
-        phases=PLUGIN_PHASES,
+        phases=phases,
         applies_to=applies_to,
         check=check,
         rationale=rationale,
@@ -1581,6 +1712,9 @@ class DefaultsMerged:
     rules: tuple[str, ...] = ()
     #: The default rule ids the project holds already, left as it wrote them.
     kept: tuple[str, ...] = ()
+    #: The plugins block's keys the merge filled, dotted, as given
+    #: (DEC_ADR_033_I7).
+    filled: tuple[str, ...] = ()
 
 
 _TOP_KEY = re.compile(r"([A-Za-z_][\w-]*):(?:\s|$)")
@@ -1590,7 +1724,11 @@ _EMPTY_PATHS = re.compile(r"(\s*)paths:\s*\[\]\s*$")
 
 
 def merge_defaults(
-    project: str, defaults: str, *, layers: Mapping[str, Iterable[str]] | None = None
+    project: str,
+    defaults: str,
+    *,
+    layers: Mapping[str, Iterable[str]] | None = None,
+    plugins: Mapping[str, Any] | None = None,
 ) -> DefaultsMerged:
     """``project``'s ruleset text with what it lacks of the default set added.
 
@@ -1599,7 +1737,9 @@ def merge_defaults(
     version raised to the defaults', their ``catalogue`` key after the
     ``version`` line, each absent section at the end of ``sections``, the
     layer block before ``rules`` with each layer ``layers`` names given those
-    ``paths``, and each absent rule at the end of ``rules``. Nothing the
+    ``paths``, the plugins block with each key ``plugins`` names filled
+    (:func:`_filled_plugins`, DEC_ADR_033_I7), and each absent rule at the
+    end of ``rules``. Nothing the
     project wrote is rewritten or dropped, comments included, and a rule or
     section whose id the project holds is never replaced. The added
     ``origin`` digests are then stamped (:func:`stamp_origins`), so each is
@@ -1609,8 +1749,10 @@ def merge_defaults(
     as a ruleset mapping, the project's version is not one this build reads,
     ``layers`` is given where the project maps its layers already or names a
     layer the defaults do not, a block to add to is missing or written
-    inline, or the result does not read back as exactly the project's
-    ruleset plus those additions. Pure: no file is read or written.
+    inline, ``plugins`` is given where the project has a plugins block or
+    the defaults have none, or names a key :func:`_filled_plugins` refuses,
+    or the result does not read back as exactly the project's ruleset plus
+    those additions. Pure: no file is read or written.
     """
     ours = _mapping(project, "the project's ruleset")
     theirs = _mapping(defaults, "the defaults")
@@ -1627,6 +1769,13 @@ def merge_defaults(
             "the project's ruleset already maps its layers; change the map there "
             "rather than merging another over it"
         )])
+    if plugins and PLUGINS_KEY in ours:
+        raise RulesetError([(
+            "the project's ruleset already has a plugins block; fill its map there "
+            "rather than merging another over it"
+        )])
+    if plugins and not isinstance(theirs.get(PLUGINS_KEY), Mapping):
+        raise RulesetError(["the defaults carry no plugins block to fill"])
     lines = project.splitlines(keepends=True)
     if lines and not lines[-1].endswith("\n"):
         lines[-1] += "\n"
@@ -1662,8 +1811,11 @@ def merge_defaults(
     added_plugins = "plugins" in theirs and "plugins" not in ours
     if added_plugins:
         start, end = _block(source, sources, "plugins", "the defaults")
-        expected["plugins"] = copy.deepcopy(theirs["plugins"])
-        inserts.append((_head(lines, blocks, "rules"), 2, source[start:end]))
+        chunk, block = source[start:end], copy.deepcopy(theirs["plugins"])
+        if plugins:
+            chunk, block = _filled_plugins(chunk, block, plugins)
+        expected["plugins"] = block
+        inserts.append((_head(lines, blocks, "rules"), 2, chunk))
 
     held = {r.get("id") for r in _entries(ours, "rules")}
     # Ruling 13: a rule the user retired is never added back.
@@ -1691,7 +1843,7 @@ def merge_defaults(
         text=text, version=raised, catalogue=catalogue,
         sections=tuple(s["id"] for s in sections),
         layers=added_layers, plugins=added_plugins, rules=tuple(r["id"] for r in wanted),
-        kept=kept,
+        kept=kept, filled=tuple(plugins or ()) if added_plugins else (),
     )
 
 
@@ -1836,6 +1988,115 @@ def _filled_layers(
         if layer.get("id") in paths:
             layer["paths"] = [str(glob) for glob in paths[layer["id"]]]
     return chunk, value
+
+
+_KEY_LINE = re.compile(r"( *)([A-Za-z_][\w-]*):(.*)$")
+
+
+def _key_lines(chunk: list[str]) -> dict[str, int]:
+    """Each mapping key of a block's text by its dotted path, from the
+    block's own key down, and the line it is written on. A list item's lines
+    are not keys of the block."""
+    stack: list[tuple[int, str]] = []
+    found: dict[str, int] = {}
+    for index, line in enumerate(chunk):
+        m = _KEY_LINE.match(line.rstrip("\n"))
+        if m is None:
+            continue
+        indent = len(m.group(1))
+        while stack and stack[-1][0] >= indent:
+            stack.pop()
+        stack.append((indent, m.group(2)))
+        found.setdefault(".".join(key for _indent, key in stack), index)
+    return found
+
+
+def _empty_value(value: Any) -> bool:
+    """``null``, ``[]``, ``{}``, or a mapping of nothing but those."""
+    if isinstance(value, Mapping):
+        return all(_empty_value(v) for v in value.values())
+    return value is None or value == []
+
+
+def _plain(value: Any) -> bool:
+    """Plain YAML data: text, numbers, booleans, null, and lists and
+    mappings of those, keyed by text."""
+    if value is None or isinstance(value, str | bool | int | float):
+        return True
+    if isinstance(value, list):
+        return all(_plain(v) for v in value)
+    if isinstance(value, Mapping):
+        return all(isinstance(k, str) and _plain(v) for k, v in value.items())
+    return False
+
+
+def _flow(value: Any) -> str:
+    """``value`` in YAML's flow style: JSON, which YAML reads as written."""
+    return json.dumps(value, ensure_ascii=False)
+
+
+def _filled_plugins(
+    chunk: list[str], data: Mapping, fill: Mapping[str, Any]
+) -> tuple[list[str], dict]:
+    """The defaults' plugins block with each key ``fill`` names given its
+    value, as text and as data (DEC_ADR_033_I7).
+
+    A key is dotted below the block (``map``, ``host.composition_root``,
+    ``registries.presence``) and must be one the block writes on a line of
+    its own with an empty value (:func:`_empty_value`). A list of mappings
+    is written as a block list of block mappings, each value in flow style,
+    so a later line edit reaches each entry (:func:`set_plugin_ruling`); any
+    other value goes in flow style on the key's line, its comment kept. The
+    block's ``origin.digest`` becomes the digest of the block as shipped, so
+    the filled copy reads as the project's (diverged), never as updatable.
+    Refused whole (:class:`RulesetError`), naming every key it cannot fill.
+    """
+    chunk, value = list(chunk), copy.deepcopy(dict(data))
+    problems: list[str] = []
+    for key, given in fill.items():
+        problem = _fill_one(chunk, value, key, given)
+        if problem is not None:
+            problems.append(problem)
+    if problems:
+        raise RulesetError(problems)
+    origin = _key_lines(chunk).get(f"{PLUGINS_KEY}.origin")
+    shipped = origin_digest(data)
+    if origin is not None and ORIGIN_PLACEHOLDER in chunk[origin]:
+        chunk[origin] = chunk[origin].replace(ORIGIN_PLACEHOLDER, shipped)
+        value["origin"]["digest"] = shipped
+    return chunk, value
+
+
+def _fill_one(chunk: list[str], value: dict, key: str, given: Any) -> str | None:
+    """Write one fill into ``chunk`` and ``value`` in place, or say why not."""
+    at = _key_lines(chunk).get(f"{PLUGINS_KEY}.{key}")
+    parts = key.split(".")
+    node: Any = value
+    for part in parts[:-1]:
+        node = node.get(part) if isinstance(node, Mapping) else None
+    if at is None or not isinstance(node, Mapping) or parts[-1] not in node:
+        return f"plugins.{key} is not a key the defaults' plugins block writes on a line of its own"
+    written = chunk[at].rstrip("\n").split(":", 1)[1]
+    text, hashed, comment = written.partition(" #")
+    if not text.strip():
+        return f"plugins.{key} is written as a block below its line; fill its keys instead"
+    if not _empty_value(node[parts[-1]]):
+        return f"plugins.{key} is not empty in the defaults, so it is not filled"
+    if not _plain(given):
+        return f"plugins.{key}: the value must be plain YAML data"
+    indent = " " * (len(chunk[at]) - len(chunk[at].lstrip(" ")))
+    tail = f"{text[len(text.rstrip()):]} #{comment}" if hashed else ""
+    if isinstance(given, list) and given and all(isinstance(v, Mapping) for v in given):
+        lines = [f"{indent}{parts[-1]}:{tail}\n"]
+        for entry in given:
+            for n, (name, item) in enumerate(entry.items()):
+                lead = f"{indent}  - " if n == 0 else f"{indent}    "
+                lines.append(f"{lead}{name}: {_flow(item)}\n")
+        chunk[at:at + 1] = lines
+    else:
+        chunk[at] = f"{indent}{parts[-1]}: {_flow(given)}{tail}\n"
+    node[parts[-1]] = copy.deepcopy(given)
+    return None
 
 
 def _read_back(text: str, expected: Mapping) -> None:
@@ -2153,6 +2414,77 @@ def retire_rule(text: str, rule_id: str, ruled: Mapping) -> RulesetEdit:
     _exact(edited, expected, entry)
     return RulesetEdit(edited, entry)
 
+def _plugin_span(lines: list[str], data: Mapping, plugin_id: str, entry: str) -> tuple[int, int, int]:
+    """The span of the plugins map's entry ``plugin_id``, as :func:`_in_list`
+    gives it; :class:`EditUnwritable` where the map is written inline."""
+    blocks = _top_blocks(lines)
+    start, end = _block(lines, blocks, PLUGINS_KEY, "the ruleset")
+    indent = _block_indent(lines, start, end)
+    map_line = _key_at(lines, start + 1, end, indent, "map")
+    if map_line is None or _inline_value(lines[map_line]):
+        raise EditUnwritable(["the plugins map is not written as a block list to edit"], entry)
+    stop = _value_end(lines, map_line, end, indent)
+    items = list((data.get(PLUGINS_KEY) or {}).get("map") or [])
+    return _in_list(lines, map_line, stop, items, plugin_id)
+
+
+def _value_lines(key: str, value: Mapping, indent: int) -> list[str]:
+    """``key`` and the mapping under it, a list written in flow style and a
+    ``ruled`` as :func:`_ruled_lines` writes it."""
+    pad = " " * indent
+    lines = [f"{pad}{key}:\n"]
+    for name, item in value.items():
+        if name == "ruled":
+            lines += _ruled_lines(item, indent + 2)
+        elif isinstance(item, list | tuple):
+            lines.append(f"{pad}  {name}: [{', '.join(_quoted(v) for v in item)}]\n")
+        else:
+            lines.append(f"{pad}  {name}: {_quoted(item)}\n")
+    return lines
+
+
+def _spelled_value(value: Mapping) -> dict:
+    """``value`` as the written lines read back: every scalar a string."""
+    return {
+        name: {k: str(item[k]) for k in _RULED_KEYS} if name == "ruled"
+        else [str(v) for v in item] if isinstance(item, list | tuple)
+        else str(item)
+        for name, item in value.items()
+    }
+
+
+def set_plugin_ruling(text: str, plugin_id: str, key: str, value: Mapping) -> RulesetEdit:
+    """``text`` with the plugins map entry ``plugin_id``'s ``key`` set to
+    ``value`` (ADR-033 D21, D23; DEC_ADR_033_I5): ``essential: {reason,
+    ruled}`` or ``approved: {capabilities, ruled}``, replacing what the entry
+    held there, or appended at the entry's end. Every other byte is kept;
+    refused as :func:`add_exception` is, a map or entry written inline
+    included."""
+    lines = _text_lines(text)
+    data = _mapping(text, "the ruleset")
+    entry = "".join(_value_lines(key, value, 0))
+    expected = copy.deepcopy(data)
+    node = next(
+        (m for m in ((expected.get(PLUGINS_KEY) or {}).get("map") or [])
+         if isinstance(m, Mapping) and m.get("id") == plugin_id),
+        None,
+    )
+    if node is None:
+        raise RulesetError([f"the plugins map has no entry {plugin_id!r}"])
+    node[key] = _spelled_value(value)
+    start, end, indent = _plugin_span(lines, data, plugin_id, entry)
+    held = _key_at(lines, start + 1, end, indent, key)
+    written = _value_lines(key, value, indent)
+    if held is not None:
+        lines[held:_value_end(lines, held, end, indent)] = written
+    else:
+        at = _last_content(lines, start, end)
+        lines[at:at] = written
+    edited = "".join(lines)
+    _exact(edited, expected, entry)
+    return RulesetEdit(edited, entry)
+
+
 def fill_defaults(defaults: str, layers: Mapping[str, Iterable[str]] | None = None) -> str:
     """The default set as a project with no ruleset gets it (ADR-032 D8):
     ``defaults`` (``domains/docs.default_ruleset``) with the layers ``layers``
@@ -2284,6 +2616,7 @@ def unruled_changes(before: Ruleset | None, after: Ruleset) -> tuple[str, ...]:
         found += _unruled_exceptions(old.id, old.ruled, old.exceptions, new.exceptions)
     if before.layers is not None and before.layers.owner == "user":
         found += _map_unruled(before.layers, after.layers)
+    found += _plugins_unruled(before.plugins, after.plugins)
     return tuple(found)
 
 
@@ -2388,6 +2721,90 @@ def _map_unruled(old: LayerMap, new: LayerMap | None) -> list[str]:
                 f"the layer map's {layer.id}", old.ruled, layer.exceptions, now.exceptions
             )
     return found
+
+
+def _plugins_unruled(old: PluginMap | None, new: PluginMap | None) -> list[str]:
+    """The plugins block's changes no new ruling covers (ADR-033 D6, D21,
+    D23; DEC_ADR_033_I5). Whatever the block's owner, an essential or an
+    approval added or changed, and a kit_skip gaining a part, each need their
+    own ruling, one the base's block held nowhere. Where the base's block is
+    the user's, the block narrowed needs the block's ruling, new."""
+    found: list[str] = []
+    if new is not None:
+        found += _entries_unruled(old, new)
+    if old is None or old.owner != "user":
+        return found
+    if new is None:
+        return ["the plugins block: removed, with no new ruled", *found]
+    changes = _block_narrowed(old, new)
+    if changes and (new.ruled is None or new.ruled == old.ruled):
+        found.insert(0, f"the plugins block: {', '.join(changes)}, with no new ruled")
+    return found
+
+
+def _held_rulings(block: PluginMap | None) -> set[Ruling]:
+    """Every ruling the block holds: its own, and each entry's, essential's
+    and approval's."""
+    if block is None:
+        return set()
+    held = {block.ruled}
+    for plugin in block.plugins:
+        held.add(plugin.ruled)
+        held.add(None if plugin.essential is None else plugin.essential.ruled)
+        held.add(None if plugin.approved is None else plugin.approved.ruled)
+    return held - {None}
+
+
+def _entries_unruled(old: PluginMap | None, new: PluginMap) -> list[str]:
+    held = _held_rulings(old)
+    found: list[str] = []
+    for plugin in new.plugins:
+        was = None if old is None else old.by_id(plugin.id)
+        for what, now, then, ruled in (
+            ("essential", plugin.essential, None if was is None else was.essential,
+             None if plugin.essential is None else plugin.essential.ruled),
+            ("approval", plugin.approved, None if was is None else was.approved,
+             None if plugin.approved is None else plugin.approved.ruled),
+        ):
+            if now is not None and now != then and (ruled is None or ruled in held):
+                found.append(
+                    f"plug-in {plugin.id}: its {what} was added or changed with no new ruled "
+                    f"(invariant guidelines plugins "
+                    f"{'essential' if what == 'essential' else 'approve'})"
+                )
+        skipped = _lost(plugin.kit_skip, () if was is None else was.kit_skip)
+        if skipped and (plugin.ruled is None or plugin.ruled in held):
+            found.append(
+                f"plug-in {plugin.id}: kit_skip gains {', '.join(skipped)}, with no new ruled"
+            )
+    return found
+
+
+def _block_narrowed(old: PluginMap, new: PluginMap) -> list[str]:
+    """What narrows the block: what its derived rules would no longer check."""
+    changes: list[str] = []
+    if _lowered(old.severity, new.severity):
+        changes.append(f"lowered from {old.severity} to {new.severity}")
+    if new.owner != "user":
+        changes.append("made the project's")
+    if (new.evidence, new.test) != (old.evidence, old.test):
+        changes.append("its evidence or test changed")
+    if old.host.compat_test is not None and new.host.compat_test is None:
+        changes.append("host.sdk.compat_test dropped")
+    parts = dict(new.kit)
+    changes += [f"kit part {part} dropped" for part, _globs in old.kit if part not in parts]
+    kinds = {ns.kind for ns in new.namespaces}
+    changes += [f"namespace {ns.kind} dropped" for ns in old.namespaces if ns.kind not in kinds]
+    surfaces = dict(new.capability_surfaces)
+    for name, globs in old.capability_surfaces:
+        if name not in surfaces:
+            changes.append(f"capability surface {name} dropped")
+        elif _lost(globs, surfaces[name]):
+            changes.append(f"capability surface {name} loses a glob")
+    for kind, (_rule, noun) in REGISTRY_RULES.items():
+        if old.registry(kind).path is not None and new.registry(kind).path is None:
+            changes.append(f"the {noun} unnamed")
+    return changes
 
 
 def load(
@@ -3167,10 +3584,15 @@ class _Reader:
         entry point (D9)."""
         found = [
             *_plugin_rules(block, self.sources), *_removal_rules(block, self.location),
+            *_ruling_rules(block, self.location, self.sources),
             *_structure_rules(block, self.location),
         ]
         self.structure_notes(block)
         self.removal_notes(block)
+        if block.host.sdk_version is None:
+            self.notes.append(
+                "host.sdk.version is not set, so no plugins.<id>.sdk-range rule is derived"
+            )
         if (
             block.evidence == IMPORTS
             and self.engines is not None
@@ -3332,6 +3754,11 @@ class _Reader:
                 f"MAJOR.MINOR.PATCH"
             )
         compat = sdk.get("compat_test")
+        if compat is not None and version is None:
+            self.problem(
+                "plugins: host sdk compat_test needs version: a red compat run is "
+                "judged against the SDK's semantic version (ADR-033 D22)"
+            )
         return PluginHost(
             composition_root=self.project_globs(
                 at, "composition_root", raw.get("composition_root", []), empty_ok=True
@@ -4809,6 +5236,21 @@ def _check_summary(check: Check, code) -> str:
             if check.test is not None
             else "declared: a removal test selector, and the map names none"
         )
+    if check.kind == "ranged":
+        return (
+            f"ranged: the plug-in's sdk range admits the SDK version "
+            f"{code(check.version or '')}"
+        )
+    if check.kind == "approved":
+        return (
+            f"approved: the user approved each capability it declares, here "
+            f"{codes(check.ids) or 'none'}"
+        )
+    if check.kind == SEMVER_KIND:
+        return (
+            f"semver: the compat test {code(check.test or '')} passes on a run "
+            f"recorded over the change, or host.sdk.version's major number rose"
+        )
     if check.kind == "listed":
         return (
             f"listed: the ids {code(check.file or '')} names through "
@@ -4888,7 +5330,9 @@ class _Writer:
             "",
             f"- Severity: {block.severity}; evidence: {block.evidence}; owner: {block.owner}",
             f"- Composition root: {listed(host.composition_root)}",
-            f"- SDK surface: {listed(host.sdk_surface)}; version {version}",
+            f"- SDK surface: {listed(host.sdk_surface)}; version {version}; compat test "
+            + (self.code(host.compat_test) if host.compat_test is not None else "none named"),
+            f"- Flag port: {listed(host.flag_port)}",
             f"- Slots: {', '.join(f'{self.code(s.id)} ({s.title})' for s in host.slots) or 'none'}",
             f"- Capabilities: {listed(block.capabilities)}",
             *(f"- Kit part {self.code(part)}: {listed(globs)}" for part, globs in block.kit),
@@ -4919,6 +5363,12 @@ class _Writer:
                 parts.append(f"requires {listed(plugin.requires)}")
             if plugin.entitlements:
                 parts.append(f"entitlements {listed(plugin.entitlements)}")
+            if plugin.sdk is not None:
+                parts.append(f"sdk {self.code(plugin.sdk)}")
+            if plugin.capabilities:
+                parts.append(f"capabilities {listed(plugin.capabilities)}")
+            if plugin.approved is not None:
+                parts.append(f"approved {listed(plugin.approved.capabilities)}")
             if plugin.essential is not None:
                 parts.append(f"essential: {' '.join(plugin.essential.reason.split())}")
             if plugin.removal_test is not None:
@@ -5359,10 +5809,11 @@ def covers(rule: Guideline, rel: str) -> bool:
 
 
 def anchor(rule: Guideline) -> str | None:
-    """Where a tree kind's finding sits (DEC_ADR_033_I3): an ``exists`` or
-    ``declared`` check's ``root`` (DEC_ADR_033_I4), a ``listed`` check's
-    ``file``; ``None`` for any other."""
-    if rule.check.kind in ("exists", "declared"):
+    """Where a tree kind's finding sits (DEC_ADR_033_I3): an ``exists``
+    check's ``root``, or a derived map-judging one's (``declared``,
+    DEC_ADR_033_I4; ``ranged``, ``approved``, DEC_ADR_033_I5), a ``listed``
+    check's ``file``; ``None`` for any other."""
+    if rule.check.kind in ("exists", *DERIVED_TREE_KINDS):
         return rule.check.root
     if rule.check.kind == "listed":
         return rule.check.file
@@ -5684,7 +6135,7 @@ def _guidance_parts(guidance: EditGuidelines) -> list[tuple[str, str | None]]:
 #: change, not the tree, and has no fingerprint (DN-4); an engine rule is its
 #: registered rule's and a judgement rule is answered by a verdict, so neither
 #: has a finding of its own to record.
-BASELINE_KINDS = ("pattern", "boundary", *TREE_KINDS, *DERIVED_KINDS)
+BASELINE_KINDS = ("pattern", "boundary", *TREE_KINDS, *DERIVED_TREE_KINDS)
 #: Why a fitness boundary is never baselined (ADR-032 D3), said wherever an
 #: entry or a scan names one.
 FITNESS_NOT_BASELINED = (
@@ -5695,9 +6146,10 @@ FITNESS_NOT_BASELINED = (
 
 def baselined(rule: Guideline) -> bool:
     """Can a baseline hold this rule's findings: a pattern, an ``imports``
-    boundary, a tree kind (``exists``, ``listed``, DEC_ADR_033_I3) or the
-    derived ``declared`` (DEC_ADR_033_I4), never a ``fitness`` boundary, nor a
-    cochange or a judgement?"""
+    boundary, a tree kind (``exists``, ``listed``, DEC_ADR_033_I3) or a
+    derived one judging the map (``declared``, DEC_ADR_033_I4; ``ranged`` and
+    ``approved``, DEC_ADR_033_I5), never a ``fitness`` boundary or the derived
+    ``semver``, nor a cochange or a judgement?"""
     return rule.check.kind in BASELINE_KINDS and rule.check.engine != FITNESS
 
 #: The one comment the writer puts first. It carries no managed marker: the

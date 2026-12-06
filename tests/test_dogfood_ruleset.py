@@ -26,6 +26,12 @@ rules derived from it, the five SOLID rules, the pattern rule,
 `docs.design-before-code` and the catalogue. The inward imports the map found
 are baselined, so the tree passes and a new one, such as a `core` module
 importing `cli`, is a finding.
+
+ADR-033 increment 7 (DEC_ADR_033_I7) merged the plugins block in through the
+same writer: version 3, the judgement rule `plugins.features-are-plugins`,
+and a map of one plug-in per top-level command group. The findings of the
+rules derived from it are baselined beside the layer findings; the map's own
+tests are `test_adr_033_invariant_adopts.py`'s.
 """
 
 from __future__ import annotations
@@ -63,6 +69,8 @@ COPIED = (*SOLID, "patterns.named-or-declined", "docs.design-before-code")
 ENTITIES_RULE = "layers.entities-depends-inward"
 USE_CASES_RULE = "layers.use-cases-depends-inward"
 DERIVED = (ENTITIES_RULE, USE_CASES_RULE, "layers.interface-adapters-depends-inward")
+#: The plug-in rule the merge added (ADR-033 increment 7).
+PLUGINS_RULE = "plugins.features-are-plugins"
 CATALOGUE_REL = "docs/guidelines/patterns.yaml"
 BASELINE_REL = "docs/guidelines/baseline.txt"
 SHIPPED_CATALOGUE = (
@@ -97,8 +105,10 @@ class TestThisRepositorysRuleset:
     def test_it_holds_the_layering_conduct_and_docs_rules(self):
         ruleset, failure = load_ruleset(repo_context())
         assert failure is None
-        ids = [rule.id for rule in ruleset.rules]
-        assert ids == [ORACLE_RULE, HOSTS_RULE, CONDUCT_RULE, *DOCS_RULES, *COPIED, *DERIVED]
+        ids = [rule.id for rule in ruleset.rules if rule.plugin_rule is None]
+        assert ids == [
+            ORACLE_RULE, HOSTS_RULE, CONDUCT_RULE, *DOCS_RULES, *COPIED, PLUGINS_RULE, *DERIVED,
+        ]
 
     def test_the_layering_rules_are_blocking_import_boundaries(self):
         ruleset, _ = load_ruleset(repo_context())
@@ -148,26 +158,29 @@ class TestThisRepositorysRuleset:
         which reach top-level modules (`TestASeededImportIsFound`)."""
         ruleset, _ = load_ruleset(repo_context())
         for rule in ruleset.rules:
-            if rule.check.kind != "boundary" or rule.layer:
+            if rule.check.kind != "boundary" or rule.layer or rule.plugin_rule:
                 continue
             assert not any("**" in glob for glob in (*rule.applies_to, *rule.check.forbid))
 
-    def test_the_baseline_holds_only_derived_layer_findings(self):
-        """The inward imports the map found when it was adopted (DEC_ADR_032_I1B);
-        the hand-written bans had none, and still have none."""
+    def test_the_baseline_holds_only_derived_findings(self):
+        """The inward imports the layer map found when it was adopted
+        (DEC_ADR_032_I1B), and the plugins map's findings when it was
+        (DEC_ADR_033_I7); the hand-written bans had none, and still have none."""
         assert Manifest.locate(REPO).get("guidelines.baseline") == BASELINE_REL
         entries = guidelines.parse_baseline((REPO / BASELINE_REL).read_text(encoding="utf-8"))
-        assert entries
-        assert {entry.rule for entry in entries} <= set(DERIVED)
+        ruleset, _ = load_ruleset(repo_context())
+        plugin_rules = {rule.id for rule in ruleset.rules if rule.plugin_rule is not None}
+        assert {entry.rule for entry in entries} & set(DERIVED)
+        assert {entry.rule for entry in entries} <= set(DERIVED) | plugin_rules
 
 
 class TestTheDefaultSet:
     """ADR-032 increment 1b: the default set, merged into this ruleset."""
 
-    def test_it_is_version_2_and_names_the_catalogue(self):
+    def test_it_is_version_3_and_names_the_catalogue(self):
         ruleset, _ = load_ruleset(repo_context())
         raw = yaml.safe_load((REPO / RULESET_REL).read_text(encoding="utf-8"))
-        assert (raw["version"], raw["catalogue"]) == (2, "patterns.yaml")
+        assert (raw["version"], raw["catalogue"]) == (3, "patterns.yaml")
         assert ruleset.catalogue.path == CATALOGUE_REL
         assert len(ruleset.catalogue.patterns) == 32
         assert (REPO / CATALOGUE_REL).read_bytes() == SHIPPED_CATALOGUE.read_bytes()
@@ -246,7 +259,9 @@ class TestTheTreeIsClean:
         files = every_source_file()
         verdict = verdict_of("guidelines.mechanical_clean", repo_context(files))
         assert verdict.ok and not verdict.skipped, verdict.message
-        assert "5 mechanical guideline(s)" in verdict.message
+        ruleset, _ = load_ruleset(repo_context())
+        mechanical = [r for r in ruleset.rules if r.check.kind not in ("judgement", "engine")]
+        assert f"{len(mechanical)} mechanical guideline(s)" in verdict.message
 
 
 # -- a fixture copy with a seeded import --------------------------------------
@@ -305,7 +320,9 @@ class TestASeededImportIsFound:
         rel = "src/invariant/cli/main.py"
         write(copy, rel, "from invariant.oracle import scan\n")
         verdict = verdict_of("guidelines.mechanical_clean", copy_context(make_manifest, copy, [rel]))
-        assert verdict.ok and verdict.findings == ()
+        # This copy's main.py registers no command group, which the plugins
+        # map's presence registry says; no layering rule finds anything.
+        assert not [f for f in verdict.findings if not f["rule"].startswith("plugins.")]
 
     def test_a_core_module_importing_the_cli_is_a_new_finding(self, make_manifest, copy):
         """The increment's deliverable: Entities depends inward."""

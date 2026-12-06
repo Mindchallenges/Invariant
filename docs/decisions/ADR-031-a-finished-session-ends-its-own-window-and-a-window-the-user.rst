@@ -15,7 +15,20 @@ ADR-031 — A finished session ends its own window, and a window the user keeps 
      2026-11-25. The design-pass readings, each marked as such, are confirmed
      by :ref:`ruling 13 <adr-031-ruling-13>`. Increments 1 to 5 are queued,
      one session each, in order. Increments 1 and 2 are built
-     (:need:`DEC_ADR_031_I1`, :need:`DEC_ADR_031_I2`).
+     (:need:`DEC_ADR_031_I1`, :need:`DEC_ADR_031_I2`). Amended 2026-11-26
+     by rulings 14 and 15 (IDEA_068): the landing closer ends the window the
+     way a handoff does, with the person's prompt as its only guard
+     (:need:`DEC_ADR_031_D15`, amending D4 and D5), and a window invariant
+     launched closes itself when its Claude ends (:need:`DEC_ADR_031_D16`).
+     Increment 6 builds both (:need:`DEC_ADR_031_I6`). Increment 3 is built
+     (:need:`DEC_ADR_031_I3`): a session's follow-up goes on the queue by
+     rank, and ``session handoff`` is deprecated and named by no shipped text.
+     Increment 4 is built (:need:`DEC_ADR_031_I4`): the phone says a window
+     is ending itself or still working, counts the windows kept open and the
+     day's starts, and its card and sheet say the chain goes on beside a kept
+     window. Increment 5 is built (:need:`DEC_ADR_031_I5`): a migration
+     chore is queued in each other managed project still chaining through
+     ``session handoff``, to run in that project's own session.
    - **Date:** 2026-11-22
    - **Supersedes:** nothing. Amends :ref:`ADR-027 ruling 7
      <adr-027-ruling-7>` and :ref:`ruling 21 <adr-027-ruling-21>`, with
@@ -188,6 +201,31 @@ design-pass readings stand, among them the teardown as the consent
 day (:need:`DEC_ADR_031_D12`); ``oracle.chain.end_window`` defaults to
 ``chained`` (:need:`DEC_ADR_031_D3`).
 
+The user's rulings of 2026-11-26 (IDEA_068), after BUG_164, BUG_166,
+BUG_167 and BUG_168 kept the landing closer's wait from ever passing:
+
+.. _adr-031-ruling-14:
+
+**Ruling 14 — handoff-style, keep one guard.** After the final teardown the
+window is ended after ``CLOSE_DELAY_SECONDS``, the way ``session handoff``'s
+close ends its host, unless the person typed in the window since the landing.
+That prompt count is the only guard: the background ledger, the carrier and
+the turn state no longer decide it. The same-process checks (the same
+``claude``, the same start, the same tty) still run before the signal. The
+closer launches no successor; the oracle chains.
+
+.. _adr-031-ruling-15:
+
+**Ruling 15 — the window goes when its Claude ends, and not by the oracle.**
+In the user's words: "After Claude window is closed, Oracle should close the
+terminal window, which is useless, or kill it", and later: "Or if you have a
+better way to kill it, do it that way. It should not be Exactly, on Oracle."
+A window invariant launched closes itself when its Claude ends by any route
+(the landing closer, a handoff, the person quitting, a crash), leaving no
+"[Process completed]" tab and no idle shell. The terminal app sits behind a
+port, Terminal.app first. The tab close in ``end_then_close_tab`` stays only
+as the fallback for windows invariant did not launch.
+
 Decisions
 ---------
 
@@ -294,6 +332,11 @@ Decisions
    :part_of: DEC_ADR_031
    :affects: COMP_CMD_SESSION, COMP_CLI_HOST_CLOSE, COMP_HOSTS_CLAUDE_CODE_LAUNCH
 
+   *Amended by* :need:`DEC_ADR_031_D15` *(ruling 14): the closer no longer
+   waits for the landing's own work; its one guard is the prompt count. By*
+   :need:`DEC_ADR_031_D16` *(ruling 15), the tab close is skipped for a
+   window invariant launched, which closes itself.*
+
    - ``_landing_closer`` is a seam beside ``_handoff_closer``, which the suite
      replaces for every test, so no test ends a process. It answers the host
      to end, or none. For ``host.kind: claude_code`` it is the process
@@ -324,6 +367,13 @@ Decisions
    :status: accepted
    :part_of: DEC_ADR_031
    :affects: COMP_CLI_HOST_CLOSE, COMP_ORACLE_ATTENTION, COMP_ORACLE_SIGNALS, COMP_DOMAINS_SESSION
+
+   *Superseded in its waiting by* :need:`DEC_ADR_031_D15` *(ruling 14,
+   2026-11-26). What follows is kept as the record of increment 1's closer:
+   the stamp's* ``background`` *and* ``carrier`` *are still written, the
+   outcome words are still read, but the closer no longer waits on the
+   ledger, the carrier or the turn state, and no longer writes*
+   ``ongoing``.
 
    The closer runs in the CLI layer, so it may read ``oracle/attention`` and
    ``oracle/signals``; it judges the window with ``signals.turn_state`` over
@@ -650,6 +700,155 @@ Decisions
      window started by hand (:need:`DEC_ADR_031_D11`), and its chain status
      counts them.
 
+.. dec:: The landing closer ends the window after the handoff's delay, unless the person typed since the landing
+   :id: DEC_ADR_031_D15
+   :status: accepted
+   :part_of: DEC_ADR_031
+   :amends: DEC_ADR_031_D4, DEC_ADR_031_D5
+   :affects: COMP_CLI_HOST_CLOSE, COMP_CMD_SESSION, COMP_DOMAINS_SESSION, COMP_ORACLE_CHAINSTEP
+
+   Ruling 14. The scheduling side of :need:`DEC_ADR_031_D2` to
+   :need:`DEC_ADR_031_D4` is unchanged: the same landing record, the same
+   ``exit`` words, the same ``_landing_closer`` seam, the same detached
+   process and the same host the seam accepts. Only what the detached
+   closer does once started changes:
+
+   - **One wait, then one decision.** It sleeps
+     ``claude_code_launch.CLOSE_DELAY_SECONDS``, the delay the handoff's
+     closer uses (:need:`DEC_ADR_005_D7`), past the budget of the hook that
+     records the teardown's shell call. It then reads the window's attention
+     record once. A prompt count above the stamp is ``users``: nothing is
+     ended. A stamp that is ``null``, or a record that cannot be read or is
+     missing, is ``unread``: nothing is ended, a doubt still keeps the window.
+   - **The checks before the signal.** The prompt count is read again
+     immediately before the signal (the same gap D5 already accepted), and the
+     process must still be the same ``claude``: the same pid, start and tty
+     ``ps`` described when the closer started. A process gone or changed is
+     ``failed``. Then ``end_then_close_tab`` (as amended by
+     :need:`DEC_ADR_031_D16`), and ``ended``; whatever it raises is
+     ``failed``.
+   - **The ledger wait is retired.** The closer no longer reads the background
+     ledger, the ``carrier`` or ``signals.turn_state``, and never writes
+     ``ongoing``. Its loop of looks (``LOOK_SECONDS``) goes with it. The code
+     that served only that wait in ``cli/host_close`` is removed, not kept
+     behind a flag: the oracle's own attention readings
+     (``signals.turn_state``, the chain step's ``ongoing`` state for an older
+     record) are separate code and stay. The stamp's ``background`` and the
+     host hook's ``carrier`` are still written, as facts on the record that
+     nothing decides on, so the record's shape and BUG_061's round trip are
+     unchanged.
+   - **``end_window_wait`` stays, for the chain step only.** It is still
+     stamped as ``wait``; the chain step's bound (``wait`` + 120 s before an
+     ``ending`` window falls back to watching, :need:`DEC_ADR_031_I2`) still
+     reads it. The closer no longer does: its whole run is
+     ``CLOSE_DELAY_SECONDS`` and the end's own bounded wait. The landing
+     order keeps its five arguments, so a closer started by an older build
+     still reads.
+   - **No successor.** The closer opens no window; the chain step starts the
+     next queue entry when it sees the window gone (:need:`DEC_ADR_031_D6`),
+     under the usual limits and ADR-030's model guard (ruling 12).
+
+   **Why cutting off background work after a final teardown is fine.** A
+   final teardown runs only when the session's plan is complete: every
+   deliverable is marked, the work is committed, merged onto the base branch
+   and the worktree and branch are gone. What can still be running is the
+   landing's own tail (the reviewer's hand-back, the parent's turn relaying
+   its report) or work the session started and did not need to land. The
+   first is already on record: the reviewer's report is in its transcript and
+   the session record, the commit is in the history, and the chain step's
+   ledger says how the window ended. The second cannot change what landed,
+   because the worktree it would write to is gone, and any follow-up the
+   session wanted is on the queue (:need:`DEC_ADR_031_D10`), not in a
+   running task. The one thing a cut cannot recover is the person's own
+   attention, and the prompt guard keeps exactly that: a window anyone typed
+   into after the landing is never signalled. Waiting on the ledger instead
+   bought nothing that guard does not, and in practice never passed (BUG_164,
+   BUG_166, BUG_167, BUG_168), stalling every chained landing.
+
+   - *Weighed against:* keeping the wait with a shorter bound (still stalls
+     on a stale or unreported entry, the class the four bugs show); keeping
+     the wait code for the oracle's use (the oracle already has its own
+     ``turn_state`` reading, and a second copy in the CLI is dead weight).
+   - BUG_168's landing symptom (a stale ledger entry holding the window) is
+     gone with the wait; its other readers (the chain step's ``ongoing``,
+     the panel) are its builder's to judge.
+
+.. dec:: A window invariant launched closes itself when its Claude ends, through a terminal-app port
+   :id: DEC_ADR_031_D16
+   :status: accepted
+   :part_of: DEC_ADR_031
+   :amends: DEC_ADR_031_D4, DEC_ADR_005_D7
+   :affects: COMP_HOSTS_CLAUDE_CODE_LAUNCH, COMP_CLI_HOST_CLOSE, COMP_ORACLE_CLOSEHOST
+
+   Ruling 15. Today the typed line ``exec``-s ``/bin/sh <launch file>``, so
+   the tab's own shell is gone and the tab's processes end with the launch
+   file (IDEA_035). What is left is Terminal's: under a profile whose "when
+   the shell exits" is "don't close" (Basic is), the tab stays as "[Process
+   completed]". The fix is the launch file's, not the oracle's, and it does
+   not touch the person's profiles.
+
+   - **The port.** ``hosts/`` gains a terminal-app port,
+     ``TerminalTabs`` (``patterns.rst#gof.strategy``; Terminal.app's adapter
+     first), with two operations: *arm* (what a launch file runs, while it
+     still holds its tty, to name its own tab and close it once the tab is
+     empty) and *close by tty* (the existing ``TerminalTabCloser``, kept as
+     the fallback). ``TerminalLauncher`` and the tab closer move behind it;
+     ``plan_launch`` asks the port for the launch file's last lines rather
+     than writing Terminal knowledge into the script itself. A host kind
+     with no terminal port (or a platform that is not macOS) gets no lines,
+     and its windows behave as today.
+   - **How the tab closes itself (Terminal.app).** After ``claude`` returns,
+     and after the pause below, the launch file runs the port's arm helper in
+     the foreground, with its tty. While the launch file still holds that tty
+     (so the tty cannot belong to anyone else), the helper asks Terminal for
+     the ``id`` of the window whose tab is on it, and for the tab's place in
+     that window. It then starts a detached child in a session of its own
+     (``start_new_session``, no controlling terminal, none of the file's
+     streams), so the child is not one of the tab's processes and does not keep the
+     tab busy. The launch file then exits 0; the login process goes
+     with it and the tab is empty. The child asks Terminal, every
+     ``TAB_POLL_SECONDS`` for up to ``TAB_SETTLE_SECONDS``, to close the tab
+     only if it is still in the window with that ``id``, still on that tty,
+     and has no process left (not ``busy``); a window with that tab alone
+     closes whole. Window ids are not reused while Terminal runs, so a tty
+     reused by another window's tab is never touched; a tab of the same
+     window that took the tty would have its own shell, so it is ``busy``
+     and left alone. Any other answer (Terminal not running, not allowed,
+     no such window) leaves the window as today, with nothing raised.
+   - **Any route.** The helper runs after ``claude`` returns however it
+     ended: the landing closer's or a handoff's SIGTERM, the person quitting,
+     a crash. Only a tab whose ``/bin/sh`` itself was killed (the person
+     closed the tab, which ends it anyway) never runs it.
+   - **The pause is narrowed to start-up failures.** The launch file pauses
+     with ``LAUNCH_PAUSE`` only when ``claude`` exited non-zero (up to 128)
+     within ``LAUNCH_PAUSE_SECONDS`` (30) of starting: a start-up error
+     that should stay readable. A later non-zero exit (a crash mid-session)
+     does not pause. After a pause, Return closes the tab the same way. A
+     launch file that could not enter the checkout ran no ``claude``, prints
+     ``LAUNCH_NO_CHECKOUT`` and keeps its window, as before (BUG_129).
+   - **The typed line marks the window.** The typed line sets
+     ``INVARIANT_TAB=self_closing`` through its ``env`` prefix, which
+     ``claude`` inherits. ``end_then_close_tab`` reads it from the process's
+     environment (``process_environment_markers``, the IDEA_035 reader)
+     BEFORE the signal, while the process exists: a self-closing window gets
+     no tab close from the closer, whose last line says the tab closes
+     itself. Any other window (started by hand, an older launch file, an
+     environment that cannot be read) gets today's tab close unchanged, the
+     fallback for windows invariant did not launch. This applies to all
+     three callers: ``oracle close-host``, the handoff's closer and the
+     landing closer.
+   - **The oracle does nothing new.** No tick sweep closes tabs: the
+     optional sweep IDEA_068 allowed is declined, because the launch-file
+     close covers every route a launched window can take, and a sweep would
+     be the oracle acting on windows, which ruling 15 rules out.
+   - *Weighed against:* a Terminal settings set whose shell-exit action is
+     "close" (Terminal's scripting dictionary does not expose the shell-exit
+     action, so it would mean writing a profile into the person's Terminal
+     preferences, which is out of bounds); closing the tab while the launch
+     file still runs (the tab is ``busy`` and Terminal would ask before
+     closing); closing by tty alone from the launch file (a tty reused after
+     the tab ended could close someone else's tab).
+
 .. dec:: ADR-031 increment 1 as built: the landing record, the exit seam, the landing closer and the start counts
    :id: DEC_ADR_031_I1
    :status: accepted
@@ -807,6 +1006,252 @@ Decisions
      (:need:`DEC_ADR_027_D53`). ``consent`` refuses an ``ending`` or
      ``ongoing`` window, which nobody asked.
 
+.. dec:: ADR-031 increment 6 as built: the handoff-style landing closer, and the launched tab that closes itself
+   :id: DEC_ADR_031_I6
+   :status: accepted
+   :part_of: DEC_ADR_031
+   :affects: COMP_CLI_HOST_CLOSE, COMP_HOSTS_CLAUDE_CODE_LAUNCH, COMP_HOSTS_TERMINAL_TABS, COMP_ORACLE_CLOSEHOST, COMP_CMD_SESSION
+
+   The build settles what :need:`DEC_ADR_031_D15` and
+   :need:`DEC_ADR_031_D16` left to it (IDEA_068). Every item below is a
+   *design reading*; none changes a ruling.
+
+   - **The stamp that counts.** ``watch_landing`` reads the stamp as
+     ``unread`` when the record has no final landing, no ``host``, or a
+     ``null`` ``prompts`` (on the record or the order). A ``null``
+     ``background`` no longer makes it ``unread``: nothing decides on the
+     ledger any more, so its being unreadable is no doubt about the person.
+   - **The last checks.** Just before the signal the closer reads the prompt
+     count again, then asks ``kill 0`` (a process gone is ``failed``), then
+     ``ps`` (a process that is not the same ``claude``, start and tty is
+     ``failed``). ``LandingSeams`` loses ``wall``, which only
+     ``signals.turn_state`` read; ``cli/host_close`` no longer imports
+     ``oracle/signals`` or ``oracle/scan``'s ``HostView``.
+   - **The teardown's line.** ``session teardown``'s line for a scheduled end
+     now says what happens: "this window ends itself about 20 s after this
+     teardown; a prompt typed in it keeps it". ``end_window_wait``'s comment
+     and its load refusal call it the chain step's bound on an ending window.
+   - **The port.** ``hosts/terminal_tabs`` holds ``TerminalTabs``
+     (``patterns.rst#gof.strategy``): ``arm_lines()``, the launch file's
+     last lines, and ``close(tty)``, the fallback close.
+     ``TerminalAppTabs`` is Terminal.app's, its ``close`` the existing
+     ``TerminalTabCloser``. ``plan_launch`` takes ``tabs`` (``None``: no
+     lines, no marker, a window as before); the CLI, the composition root,
+     passes ``TerminalAppTabs`` where it opens a window
+     (``_open_claude_window``) and in ``session handoff``'s preview, through
+     the seam ``_terminal_tabs``. ``TerminalLauncher`` stays the
+     ``Launcher`` seam: opening a window is the launch's, already injected
+     through ``_handoff_launcher``, and nothing about the tab's end needs it
+     behind the port. The tab is named by its window ``id`` and its tty
+     alone; its place in the window is not kept, since another tab closing
+     moves it and the two facts already tie the close to the launched tab.
+   - **When the helper arms.** The launch file runs the helper only when its
+     standard input is a terminal (``[ -t 0 ]``), with its output sent to
+     ``/dev/null`` and its status ignored. The helper arms only a launch
+     file Terminal itself runs: the shell that started it (its parent) is
+     under ``login``, under Terminal.app, by ``ps``. A launch file run any
+     other way (by hand, from a test's shell) asks Terminal nothing, so no
+     test reaches ``osascript`` through it.
+   - **The settle.** The detached child asks every ``TAB_POLL_SECONDS``
+     (0.5 s) for up to ``TAB_SETTLE_SECONDS`` (5 s), the closer's own
+     bounds (BUG_098), defined again in ``hosts/terminal_tabs`` because a
+     host may not import the oracle. Only ``busy`` is asked again; a tab
+     with any process left is ``busy``. Every other answer (``no_window``,
+     ``no_tab``, ``not_running``, ``not_allowed``, ``failed``) ends the
+     child with nothing closed.
+   - **The marker.** ``INVARIANT_TAB`` joins ``HOST_MARKERS``: a window
+     opened from a self-closing window must not inherit it, so the typed
+     line unsets it before it sets its own, and ``osascript`` runs without
+     it, so a Terminal.app a launch starts never hands it to a window opened
+     by hand. The closers read it with ``terminal_tabs.self_closing`` over
+     the IDEA_035 two-``ps`` read (``process_environment``); a read that
+     fails is "not self-closing", the fallback close. ``HostSeams`` gains
+     ``self_closing``, defaulting to "not self-closing", so a seam set built
+     before it behaves as before. The closer's last line for it is
+     ``self_closing``: "Claude ended; its Terminal window closes itself,
+     as a window invariant launched does.", recorded as ``tab:
+     self_closing`` in the actions audit log. It is read only for a window
+     with a tty that Terminal.app owns; any other window keeps its line.
+   - **The pause.** The launch file notes ``date +%s`` before ``claude`` and
+     pauses only when the exit is non-zero, at most 128, at a terminal, and
+     within ``LAUNCH_PAUSE_SECONDS`` of the start.
+   - **BUG_168.** Its landing symptom is gone with the wait. Its other
+     readers (the chain step's ``ongoing`` for an older record, the panel's
+     background count) still read the ledger, and are left to its builder.
+
+.. dec:: ADR-031 increment 3 as built: a session's follow-up placed by rank, and session handoff deprecated
+   :id: DEC_ADR_031_I3
+   :status: accepted
+   :part_of: DEC_ADR_031
+   :affects: COMP_CORE_QUEUE, COMP_DOMAINS_QUEUE, COMP_CMD_QUEUE, COMP_CMD_SESSION, COMP_DATA_AGENTS
+
+   The build settles what :need:`DEC_ADR_031_D10` and
+   :need:`DEC_ADR_031_D11` left to it. Every item below is a *design
+   reading*; none changes a ruling.
+
+   - **Who is a session.** ``queue add``'s adder is resolved as before
+     (``--id``, ``INVARIANT_SESSION_ID``, a session the call proves, else
+     ``user``). An adder that is a session's id is "run by a session"; the
+     rule is ``domains/queue``'s, judged on ``added_by`` (neither ``user``,
+     the oracle's nor the mirror's), so ``--project`` from a session ranks
+     in the other project's queue against that project's backlog. The
+     chain's own entries (triage, retry, a backlog start) never pass
+     through ``add`` and are never placed by rank.
+   - **The entry's two keys.** ``rank: {"tier", "priority"}`` (each ``null``
+     when unknown) and ``placed: "rank"``, both left out while unset, as
+     every optional key is; an older build keeps them (BUG_061). A
+     ``rank`` that is not such an object (a hand edit) reads as no rank, so
+     the entry ranks last; the queue is not refused for it.
+   - **Ranked entries and their rank.** The queued entries ``added_by:
+     backlog`` or ``placed: rank``. Each ranks by its item's tier, priority
+     and id when its ``ref`` names an item the main checkout's backlog (or
+     the store) holds, read as the mirror reads it, at the time of the
+     placement; else by the ``rank`` it carries; else last, as the mirror
+     already ranks an entry whose item it cannot find. So a follow-up item
+     filed in a worktree ranks by its flags until it lands, then by its own
+     fields.
+   - **A label has no id.** Between two items the whole of
+     ``core/queue.rank_key`` decides, the id last. Where either side is a
+     free label, only tier and priority are compared, and a newcomer of the
+     same tier and priority goes behind (``core/queue.ranks_after``). This
+     holds for the mirror's insert as for a session's add, so a label is
+     never overtaken by items filed after it at its own rank.
+   - **An item's own fields win.** A work-item ``ref`` the main checkout
+     holds ranks by the item; ``--priority`` and ``--tier`` serve only an
+     item it does not hold yet. With neither flag, such an item ranks last
+     and carries no ``rank``.
+   - **The tier a label serves.** A free label's tier is ``--tier``, else
+     its ``--serves`` item's tier, read from the main checkout's backlog and,
+     for an item filed in the session's worktree, from the session's own
+     backlog, where the served check already found it; else none, and it
+     ranks after every tiered item (:need:`DEC_ADR_027_D12`'s missing tier).
+   - **The flags and who may use them.** ``--priority`` is ``high``,
+     ``medium`` or ``low``; ``--tier`` a whole number. A session's free
+     label without ``--priority`` is refused (exit 2) with ``--at`` too:
+     ruling 9 asks every follow-up with no work item to name its priority.
+     With ``--at`` the entry is hand-placed (no ``placed``) and keeps its
+     ``rank`` as a record of what the session said. A user's ``queue add``
+     (no session) still appends; ``--priority`` or ``--tier`` there is
+     refused (exit 2), since it would place nothing and a flag silently
+     ignored misleads.
+   - **What the add says.** The text names how the entry was placed: ``by
+     rank``, at ``--at``, or appended. ``queue list`` marks an entry placed
+     by rank, and ``--json`` carries ``rank`` and ``placed``.
+   - **The deprecation line.** Every run of ``invariant session handoff``,
+     ``--dry-run`` and ``--dismiss`` included, first prints on stderr:
+     "invariant session handoff is deprecated (ADR-031 ruling 10): a
+     successor goes on the queue with invariant queue add, and the oracle
+     starts it." Its ``--help`` opens with the same words; its output,
+     records and exit codes are unchanged.
+   - **What is shipped text.** The package's data (``data/agents``,
+     ``data/scaffold``, ``data/machines``, ``data/profiles``,
+     ``data/questionnaire``, ``data/conformance``) and the manifest's
+     shipped prompt templates (``DEFAULT_CHAIN_PROMPT``,
+     ``DEFAULT_TRIAGE_PROMPT``, ``DEFAULT_REPRODUCE_PROMPT``). Only the
+     compliance-reviewer's successor paragraph named the command. The
+     handoff's own runtime words (the greeting's "not acting on it?" line,
+     shown only when a handoff note exists) and code comments are not
+     instructions and stay. A test reads that data and fails on the name;
+     the agents are rendered again.
+   - **The reviewer's successor.** The compliance-reviewer's paragraph says
+     the entry goes in by rank, and that a ``THEN:`` ref that is no work item
+     takes ``--priority``: the one the invocation names, else ``medium``,
+     so a successor is not lost to the free-label refusal; and
+     ``--serves`` when the invocation names the item it serves.
+
+.. dec:: ADR-031 increment 4 as built: the phone's words for a window that ends itself, the kept count and the day's starts
+   :id: DEC_ADR_031_I4
+   :status: accepted
+   :part_of: DEC_ADR_031
+   :affects: COMP_ORACLE_CHAINVIEW, COMP_ORACLE_PANEL, COMP_ORACLE_CHAINSTEP, COMP_CMD_ORACLE
+
+   The build settles what :need:`DEC_ADR_031_D13` left to it. Every item
+   below is a *design reading*; none changes a ruling.
+
+   - **What the read adds.** Each project's chain in ``ChainReader.read``
+     gains ``kept`` (the number of the ledger's ``kept`` records),
+     ``chained_today`` (the ledger's starts on the machine's local day, the
+     number the daily cap counts, through ``chainstep.started_today``, now
+     public so the step, ``oracle chain status`` and the read share one
+     count) and ``sessions_today``. ``landed`` gains ``outcome``, the landing
+     record's outcome from ``landed.exit`` (``null`` without one); its
+     ``state`` already carries ``ending`` and ``ongoing``. An unreadable
+     ledger leaves ``kept`` 0 and ``chained_today`` ``null``.
+   - **Who counts the sessions.** :need:`DEC_ADR_031_D12` has the CLI read
+     them, so the read does not: ``ChainReader`` takes ``sessions``, a
+     callable of the project's root and the read's clock, and the CLI's
+     ``_oracle_chain_reader`` injects the count ``oracle chain status``
+     already makes (``_sessions_started_on``). It is a callable seam beside
+     ``usage``, not a new type. A reader without it, a count that raises, and
+     a root whose configuration does not load give ``null``. The count is
+     read again once a minute per project (``PATH_SECONDS``), as the queue's
+     path is, since it reads the project's manifest and every session record.
+   - **Now, while the chain follows no start.** ``ending`` reads "Landed ·
+     ending its own window" and ``ongoing`` "Landed · work is still running
+     in its window; the chain waits until it finishes", with no buttons
+     (neither is offered). A landing whose closer recorded ``ended`` is not
+     shown, though the step still follows it until the scan sees the window
+     gone: the window ended itself. A ``landed`` record an earlier build left
+     in ``users`` or ``left_open`` is not shown either: the step moves it to
+     ``kept`` on its next tick (:need:`DEC_ADR_031_I2`), and a kept window
+     is no longer shown on Now. The two lines that named those states go.
+   - **The kept count on the chain line.** After the queued and proposed
+     counts: " · 1 window kept open", " · N windows kept open" from 2, nothing
+     at 0, and nothing on a chain that cannot be read, as the other counts.
+   - **The Window open card.** The note is the why, then "Close ends it;
+     Leave open keeps it, and the chain goes on beside it." A why the table
+     does not know (none does today: a notice always carries one) shows the
+     note alone, now that "It landed, and its window still holds the
+     project." is gone.
+   - **The Leave open sheet.** Its sentence is "Keeps the window where <ref>
+     landed open. The oracle does not ask it again. The chain goes on beside
+     it.", the last sentence D13's words.
+   - **The start counts on What is going on.** One more sentence, last, on
+     every Chain screen whose ledger was read: "N started today (M
+     chained).", the words of ``oracle chain status`` with the full stop
+     every sentence there has. With ``sessions_today`` ``null`` it reads "M
+     chained started today; the others cannot be counted." An unreadable
+     chain shows no count.
+   - **Nothing new to draw.** The page already joins What is going on's
+     sentences and draws Now only when the view gives one, so
+     ``oracle/webpage`` is unchanged; no screen, component or action is
+     added (ADR-027 ruling 16).
+
+.. dec:: ADR-031 increment 5 as built: one migration chore queued in each other project still chaining through handoff
+   :id: DEC_ADR_031_I5
+   :status: accepted
+   :part_of: DEC_ADR_031
+   :affects: COMP_DATA_AGENTS
+
+   The build settles what :need:`DEC_ADR_031_D14` left to it. Every item
+   below is a *design reading*; none changes a ruling. No engine code
+   changes: ``queue add --project`` from a session already ranks in the
+   other project's queue (:need:`DEC_ADR_031_I3`), and chain status already
+   counts every start (:need:`DEC_ADR_031_I1`, :need:`DEC_ADR_031_D12`).
+
+   - **Still chaining through session handoff.** A project is, when its own
+     instruction files, command briefs, plan protocol or memory tell a
+     session to run ``session handoff`` for its successor. A project whose
+     only mention is the reviewer text rendered before
+     :need:`DEC_ADR_031_I3` is not: that text forbids the command, and the
+     project's next agents re-render clears it.
+   - **How each chore is queued.** By this increment's session, with ``queue
+     add --project``, as a session's follow-up placed by rank with
+     ``--priority high --tier 1`` (a free label must name a priority, ruling
+     9), auto rather than proposed, since the user asked for the migration.
+   - **What each brief says.** Written for its project at queue time, it
+     names that project's own files to retire; the rule that replaces them (a
+     finished session puts any follow-up on the queue by rank and ends, its
+     final teardown ends its window, the oracle starts the next entry);
+     ``invariant agents install``; the chain status check; and it ends with
+     "queue no successor and end". The briefs live only in those projects'
+     queues, never in this repository (:need:`DEC_ADR_031_D14`).
+   - **IDEA_064 stays accepted** until those chores land: its last
+     acceptance line (no managed project's instructions tell a session to
+     hand off) is met only then.
+   - **Removing session handoff** stays a later ADR
+     (:need:`DEC_ADR_031_D11`).
+
 Increments
 ----------
 
@@ -845,6 +1290,11 @@ be correct, only for the whole ruling set to hold.
 |     | instructions retired, agents re-rendered (D14). One chore each,  |
 |     | queued there.                                                    |
 +-----+------------------------------------------------------------------+
+| 6   | IDEA_068: the landing closer's handoff-style end with the prompt |
+|     | guard only, the ledger wait retired (D15); the terminal-app port,|
+|     | the launch file that closes its own tab, the pause narrowed, the |
+|     | closers' tab close kept as the fallback only (D16).              |
++-----+------------------------------------------------------------------+
 
 Consequences
 ------------
@@ -862,6 +1312,12 @@ Consequences
   window the user keeps. Such windows are uncounted and uncapped, so a user
   who keeps many has many open; the chain's own starts are still one at a
   time, under the daily and machine caps.
+- Since rulings 14 and 15 (2026-11-26), a landed window ends
+  ``CLOSE_DELAY_SECONDS`` after the teardown unless the person typed in it,
+  whatever background work is still open: that work is cut off with the
+  window (:need:`DEC_ADR_031_D15` says why that is fine). A window invariant
+  launched leaves no "[Process completed]" tab behind, by whichever route its
+  Claude ended; a window started by hand still gets the closers' tab close.
 - Ruling 21's typed ask survives as a fallback, so a host with no closer, a
   project with ``end_window: off`` and a session from before this record
   still settle through it.

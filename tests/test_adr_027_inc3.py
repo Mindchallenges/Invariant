@@ -678,7 +678,8 @@ class TestTheChainScreen:
         assert screen["title"] == "Heap" and screen["kicker"] == "Chain"
         assert screen["chips"] == [{"text": "Waiting", "tone": "idle"}]
         assert screen["going_on"] == [
-            "3 entries are queued. The next one starts when nothing else runs in Heap."]
+            "3 entries are queued. The next one starts when nothing else runs in Heap.",
+            "0 chained started today; the others cannot be counted."]
         assert screen["control"] == {"text": "Pause chain…", "row": "K|chain:pause",
                                      "primary": False}
         assert screen["now"] is None
@@ -699,7 +700,8 @@ class TestTheChainScreen:
     def test_an_empty_queue_says_so(self, home):
         screen = _view(home)["chain"]["projects"][KEY]
         assert screen["queue"] == [] and screen["empty"] == "Nothing is queued."
-        assert screen["going_on"] == ["Nothing is queued in Heap."]
+        assert screen["going_on"] == ["Nothing is queued in Heap.",
+                                      "0 chained started today; the others cannot be counted."]
 
     def test_a_paused_screen_resumes(self, home):
         chainstep.pause(home, KEY, "lunch", NOW)

@@ -280,7 +280,7 @@ class TestThisRepository:
         pin = ruleset_pin(RuleContext(manifest=m, cwd=REPOSITORY))
         assert pin["path"] == "docs/guidelines/ruleset.yaml"
         assert pin["error"] is None
-        assert pin["digest"] == "2c832ea55bcb"
+        assert pin["digest"] == "d8f4e1c17577"
 
     def test_its_docs_project_is_still_docs(self):
         m = Manifest.locate(REPOSITORY)

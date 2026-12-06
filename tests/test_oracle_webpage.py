@@ -1686,3 +1686,216 @@ class TestAnswering:
                      ".answer-other {"):
             assert rule in webpage._STYLE, rule
         assert "var(--tile-needs)" in webpage._STYLE.split(".asking {")[1].split("}")[0]
+
+
+# -- answering a permission prompt (ADR-029 increment 6) ------------------------------
+
+_PROMPT = {"kind": "permission", "id": "toolu_b1", "unreadable": False, "tool": "Bash",
+           "asks": "python3 -c 'print(<b>6*7</b>)'", "question": "Do you want to proceed?",
+           "choices": [{"label": "Yes", "kind": "once", "rule": None},
+                       {"label": "Yes, and don’t ask again for: python3 *", "kind": "always",
+                        "rule": "python3 *"},
+                       {"label": "No", "kind": "deny", "rule": None}]}
+
+
+def _prompted(**extra):
+    return _sendable(pending=dict(_PROMPT), offered={"answer": True, "running": True}, **extra)
+
+
+def _sheet(choice=1, nonce="C1"):
+    chosen = _PROMPT["choices"][choice]
+    words = panel.permission_sheet(_PROMPT, chosen, "Heap", "Mobile panel")
+    return {"row": "K|w1", "choice": choice, "nonce": nonce, "expires_in": 120.0,
+            "pending": _PROMPT, "chosen": chosen, "words": words}
+
+
+def _permitting(talk=None, confirm=None, post=None):
+    answers = {"/api/talk/confirm": confirm or [200, _sheet()]}
+    answers.update(_sending(talk or _prompted(), post=post or [
+        202, {"send": dict(_held(), kind="permission", length=0), "boot": "B1"}]))
+    return answers
+
+
+_PERMISSION = r"""
+  const block = () => withClass(screen(), "permission")[0] || null;
+  const buttons = () => withClass(block(), "permission-choice");
+"""
+
+
+class TestAnsweringAPermission:
+    def test_the_block_shows_what_is_asked_and_every_choice(self):
+        result = _run(_permitting(), _PERMISSION + _OPEN + r"""
+  say({asks: texts(block(), "asks"), head: texts(block(), "question-text"),
+       choices: buttons().map((n) => n.textContent)});""")
+        assert result == {"asks": ["python3 -c 'print(<b>6*7</b>)'"],
+                          "head": ["Claude asks to use Bash"],
+                          "choices": ["Yes", "Yes, and don’t ask again for: python3 *", "No"]}
+
+    def test_a_choice_opens_its_sheet_and_the_deed_posts_the_choice(self):
+        result = _run(_permitting(), _PERMISSION + _OPEN + r"""
+  buttons()[1].fire("click");
+  await settle();
+  const shown = {title: texts(sheet(), "sheet-title"), sentence: texts(sheet(), "sentence"),
+                 focused: focused && focused.textContent,
+                 asks: texts(sheet(), "asks"), rule: texts(sheet(), "rule")};
+  byText(sheet(), "Always allow").fire("click");
+  await settle();
+  const card = withClass(screen(), "send")[0];
+  say({shown: shown, url: fetched.filter((u) => u.startsWith("/api/talk/confirm")),
+       posted: posted, closed: sheet().hidden, block: !!block(),
+       you: texts(card, "turn-text"), line: texts(card, "send-state")});""")
+        assert result["shown"]["title"] == ["Always allow this?"]
+        assert result["shown"]["sentence"][0] == "In Heap › Mobile panel."
+        assert result["shown"]["focused"] == "Cancel"
+        assert result["shown"]["asks"] == ["python3 -c 'print(<b>6*7</b>)'"]
+        assert "python3 *" in result["shown"]["rule"][0]
+        assert result["url"] == ["/api/talk/confirm?row=K%7Cw1&choice=1"]
+        assert result["posted"] == [{"row": "K|w1", "nonce": "C1", "kind": "permission",
+                                     "choice": 1}]
+        assert result["closed"] is True and result["block"] is False
+        assert result["you"] == ["Yes, and don’t ask again for: python3 *"]
+        assert result["line"] == ["Sending…"]
+
+    def test_deny_is_the_secondary_deed(self):
+        result = _run(_permitting(confirm=[200, _sheet(2)]), _PERMISSION + _OPEN + r"""
+  buttons()[2].fire("click");
+  await settle();
+  const deed = byText(sheet(), "Deny");
+  say({cls: deed.className, title: texts(sheet(), "sheet-title")});""")
+        assert result == {"cls": "btn sheet secondary", "title": ["Deny this?"]}
+
+    def test_a_sheet_the_mac_refuses_says_why(self):
+        refused = [409, {"error": "not offered: prompt", "reason": "prompt"}]
+        result = _run(_permitting(confirm=refused), _PERMISSION + _OPEN + r"""
+  buttons()[0].fire("click");
+  await settle();
+  say({said: texts(sheet(), "sentence")});""")
+        assert result == {"said": ["Not sent: Claude is no longer waiting on that prompt."]}
+
+    def test_a_sheet_that_cannot_be_loaded_or_an_answer_refused_says_so(self):
+        result = _run(_permitting(confirm=[200, _sheet(0)],
+                                  post=[403, {"error": "old", "reason": "nonce"}]),
+                      _PERMISSION + _OPEN + r"""
+  buttons()[0].fire("click");
+  await settle();
+  byText(sheet(), "Allow once").fire("click");
+  await settle();
+  const refused = texts(sheet(), "sentence");
+  globalThis.fetch = async () => { throw new Error("offline"); };
+  buttons()[0].fire("click");
+  await settle();
+  say({refused: refused, failed: texts(sheet(), "sentence")});""")
+        assert result == {"refused": ["Not sent: old"],
+                          "failed": ["Could not load the confirm: offline"]}
+
+    def test_an_answer_that_does_not_reach_the_mac_says_so(self):
+        result = _run(_permitting(confirm=[200, _sheet(0)]), _PERMISSION + _OPEN + r"""
+  buttons()[0].fire("click");
+  await settle();
+  const deed = byText(sheet(), "Allow once");
+  globalThis.fetch = async () => { throw new Error("offline"); };
+  deed.fire("click");
+  await settle();
+  say({said: texts(sheet(), "sentence")});""")
+        assert result == {"said": ["The message may not have reached the Mac: offline"]}
+
+    def test_a_prompt_it_cannot_read_says_so(self):
+        talk = _sendable(pending={"kind": "permission", "unreadable": True})
+        result = _run(_permitting(talk), _TIMERS + _PERMISSION + _OPEN + r"""
+  say({block: !!block(), said: everything().includes("Can't read this prompt here")});""")
+        assert result == {"block": False, "said": True}
+
+    def test_a_held_permission_answer_has_no_undo(self):
+        sent = dict(_held(), kind="permission", length=0)
+        result = _run(_permitting(_prompted(sends=[sent])), _PERMISSION + _OPEN + r"""
+  say({undo: !!byText(screen(), "Undo"), block: !!block()});""")
+        assert result == {"undo": False, "block": False}
+
+
+def _rules_state(count=1):
+    state = _state()
+    state["view"]["phone_rules"] = panel.phone_rules_row(count)
+    return state
+
+
+_RULE = {"id": "r1", "device": "d1", "device_name": "phone", "project": "Heap",
+         "session": "s1", "host": "h", "rule": "Bash(python3 *)",
+         "settings": "/p/.claude/settings.local.json", "at": "2026-11-27T09:16:40+00:00"}
+
+
+def _ruling(remove=None, listing=None):
+    return {"/api/state": [200, _rules_state()],
+            "/api/rules/remove": remove or [200, {"outcome": "removed"}],
+            "/api/rules": listing or [200, {"rules": [_RULE], "nonce": "RN", "error": None,
+                                            "expires_in": 120.0}]}
+
+
+_RULES = r"""
+  const row = () => find(screen(), (n) => n.className === "list-row tap-row");
+"""
+
+
+class TestThePhoneRules:
+    def test_the_overview_row_opens_the_list(self):
+        result = _run(_ruling(), _RULES + r"""
+  const line = row().textContent;
+  row().fire("click");
+  await settle();
+  say({line: line, title: texts(screen(), "detail-title"),
+       rule: texts(screen(), "rule-text"), meta: texts(screen(), "row-line")});""")
+        assert result == {"line": "Phone rules1 rule added from phones",
+                          "title": ["Phone rules"], "rule": ["Bash(python3 *)"],
+                          "meta": ["Heap · from phone · 2026-11-27"]}
+
+    def test_no_row_while_there_are_none(self):
+        state = _rules_state(0)
+        result = _run({"/api/state": [200, state]}, _RULES + "say({row: !!row()});")
+        assert result == {"row": False}
+
+    def test_remove_asks_on_a_destructive_sheet_then_removes(self):
+        result = _run(_ruling(), _RULES + r"""
+  row().fire("click");
+  await settle();
+  find(screen(), (n) => n.className === "pill row-pill").fire("click");
+  const shown = {title: texts(sheet(), "sheet-title"), deletes: texts(sheet(), "deletes"),
+                 focused: focused && focused.textContent};
+  byText(sheet(), "Remove rule").fire("click");
+  await settle();
+  say({shown: shown, posted: posted, said: texts(screen(), "rules-said"),
+       closed: sheet().hidden});""")
+        assert result["shown"]["title"] == ["Remove this rule?"]
+        assert "The rule Bash(python3 *) from Heap's Claude settings" in \
+            result["shown"]["deletes"][0]
+        assert result["shown"]["focused"] == "Cancel"
+        assert result["posted"] == [{"id": "r1", "nonce": "RN"}]
+        assert result["said"] == ["Removed."] and result["closed"] is True
+
+    @pytest.mark.parametrize("answer, said", [
+        ([200, {"outcome": "gone"}], "It was already gone from the Mac's settings."),
+        ([409, {"error": "a locked file", "outcome": "failed"}],
+         "Not removed: a locked file"),
+    ])
+    def test_gone_or_failed_is_said(self, answer, said):
+        result = _run(_ruling(remove=answer), _RULES + r"""
+  row().fire("click");
+  await settle();
+  find(screen(), (n) => n.className === "pill row-pill").fire("click");
+  byText(sheet(), "Remove rule").fire("click");
+  await settle();
+  say({said: texts(screen(), "rules-said")});""")
+        assert result == {"said": [said]}
+
+    def test_a_removal_that_does_not_reach_the_mac_and_an_empty_list(self):
+        result = _run(_ruling(listing=[200, {"rules": [], "nonce": "RN", "error": None}]),
+                      _RULES + r"""
+  row().fire("click");
+  await settle();
+  const empty = everything().includes("No rules were added from a phone.");
+  globalThis.fetch = async () => { throw new Error("offline"); };
+  row && history.back();
+  await settle();
+  find(screen(), (n) => n.className === "list-row tap-row").fire("click");
+  await settle();
+  say({empty: empty, said: everything().includes("Could not load the confirm: offline")});
+""".replace("everything()", "all(screen()).map((n) => n.own).join('|')"))
+        assert result == {"empty": True, "said": True}

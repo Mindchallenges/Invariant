@@ -63,6 +63,14 @@ in ADR-008. In short:
   each question's choices by index and an optional "Other", holds it for the
   same Undo window. ``/api/state`` reads each waiting question too, for its
   card's note and "Answer…".
+* **A paired device answers a permission prompt** (ADR-029 increment 6).
+  While the record says a permission prompt waits, the read carries it as
+  ``pending``; ``GET /api/talk/confirm?row=<key>&choice=<n>`` reads it fresh
+  and answers the confirm sheet with a nonce bound to that choice, and ``POST
+  /api/talk`` with ``kind: permission`` and ``choice`` spends it, with no
+  Undo. ``GET /api/rules`` lists every "always allow" given from a phone with
+  a removal nonce, and ``POST /api/rules/remove`` removes one through
+  ``oracle/phonerules``' desk; ``/api/state``'s view carries their count.
 * **A device may opt in to web push** (ADR-027 increment 4, ruling 17). Over
   HTTPS, with ``cryptography`` on the Mac, ``/api/state`` carries the VAPID
   public key and whether this device is subscribed; ``GET /sw.js`` is the
@@ -117,6 +125,7 @@ from .scan import row_key
 from .talk import (
     BODY_CAP,
     KIND_QUESTION,
+    PROMPT_KINDS,
     QuestionRead,
     SessionTalk,
     Talker,
@@ -128,7 +137,7 @@ from .talk import (
     last_message,
     offered,
     pending_view,
-    read_question,
+    read_prompt,
     read_turns,
 )
 from .watcher import STALE_INTERVALS
@@ -136,6 +145,7 @@ from .webactions import RemoteActions
 from .webpage import MAX_BACKOFF
 
 if TYPE_CHECKING:
+    from .phonerules import PhoneRuleDesk
     from .tls import Served
 
 #: Tailscale's IPv4 range (the CGNAT block) and its IPv6 ULA prefix.
@@ -174,6 +184,9 @@ SESSION_RESPONSE_CAP = 512 << 10
 #: The talk path's routes (ADR-029 D5, increment 3).
 TALK_PATH = "/api/talk"
 TALK_CANCEL_PATH = "/api/talk/cancel"
+TALK_CONFIRM_PATH = "/api/talk/confirm"
+RULES_PATH = "/api/rules"
+RULES_REMOVE_PATH = "/api/rules/remove"
 
 #: Where a device keeps or drops its push subscription (ADR-027 increment 4).
 SUBSCRIBE_PATH = "/api/push/subscribe"
@@ -380,7 +393,8 @@ def view(loaded: Loaded, acting: bool = False,
          push: Mapping[str, Any] | None = None,
          excerpts: Mapping[str, Mapping[str, Any]] | None = None,
          talking: bool = False, sending: bool = False,
-         prompts: Mapping[str, Mapping[str, Any]] | None = None) -> dict[str, Any]:
+         prompts: Mapping[str, Mapping[str, Any]] | None = None,
+         phone_rules: int | None = None) -> dict[str, Any]:
     """What the page draws: ``oracle/panel``'s view of the document.
 
     The groups, the strip's counts, the leftovers and each session's detail,
@@ -393,12 +407,13 @@ def view(loaded: Loaded, acting: bool = False,
     ``excerpts`` is each row's live window's last message (:func:`excerpts`);
     with ``talking`` a live window's detail offers its conversation, and with
     ``sending`` a Needs you card waiting for input offers "Reply…". ``prompts``
-    is each waiting question's read (:func:`prompts`), for its card's note and
-    "Answer…".
+    is each waiting question's or permission prompt's read (:func:`prompts`),
+    for its card's note and "Answer…". ``phone_rules`` is how many rules
+    phones added, for the overview's Phone rules row.
     """
     return panel.view(loaded.document, acting=acting, jobs=jobs, starting=starting,
                       chains=chains, push=push, excerpts=excerpts, talking=talking,
-                      sending=sending, prompts=prompts)
+                      sending=sending, prompts=prompts, phone_rules=phone_rules)
 
 
 def excerpts(document: Mapping[str, Any], talk: SessionTalk) -> dict[str, dict[str, Any]]:
@@ -427,18 +442,19 @@ def _row(document: Mapping[str, Any], key: str) -> dict[str, Any] | None:
 
 def _asked(document: Mapping[str, Any], key: str, host_id: str,
            talk: SessionTalk) -> QuestionRead | None:
-    """The question the row's live window waits on, read now; ``None`` when
-    its attention record says no question waits (ADR-029 D44)."""
+    """The question or permission prompt the row's live window waits on, read
+    now; ``None`` when its attention record says neither waits (ADR-029 D44,
+    D51)."""
     fp = fingerprint(_row(document, key))
-    if fp is None or fp.host != host_id or fp.waiting != KIND_QUESTION:
+    if fp is None or fp.host != host_id or fp.waiting not in PROMPT_KINDS:
         return None
-    return read_question(talk, TalkHost(host_id, fp.tty, fp.pid))
+    return read_prompt(talk, TalkHost(host_id, fp.tty, fp.pid), fp.waiting)
 
 
 def prompts(document: Mapping[str, Any], talk: SessionTalk) -> dict[str, dict[str, Any]]:
-    """Each row whose live window waits on a question: the question's first
-    line, or that it cannot be read, by row key (ADR-029 D45). Each read on
-    its own: one that fails costs only its own card."""
+    """Each row whose live window waits on a question or a permission prompt:
+    its first line, or that it cannot be read, by row key (ADR-029 D45, D55).
+    Each read on its own: one that fails costs only its own card."""
     found: dict[str, dict[str, Any]] = {}
     for key, host_id in panel.excerpt_hosts(document).items():
         asked = _asked(document, key, host_id, talk)
@@ -505,11 +521,38 @@ def _sending(document: Mapping[str, Any], key: str, head: Mapping[str, Any], liv
         project = next((p for p in document.get("projects", [])
                         if row in p.get("rows", [])), {})
         name = (project.get("project") or {}).get("name") or row.get("project_name") or ""
+        bound = (asked.question if shown["answer"] and asked is not None
+                 and asked.kind == KIND_QUESTION else None)
         added["nonce"] = sender.issue(device.id, key, fp, str(row.get("project") or ""),
-                                      name, str(head.get("title") or ""),
-                                      pending=asked.question if shown["answer"] and asked
-                                      else None)
+                                      name, str(head.get("title") or ""), pending=bound)
     return added
+
+
+def _named(document: Mapping[str, Any], row: Mapping[str, Any]) -> str:
+    project = next((p for p in document.get("projects", []) if row in p.get("rows", [])), {})
+    return str((project.get("project") or {}).get("name") or row.get("project_name") or "")
+
+
+def confirm_permission(document: Mapping[str, Any], key: str, choice: Any, talk: SessionTalk,
+                       sender: Talker, device: Device) -> tuple[int, dict[str, Any]]:
+    """``GET /api/talk/confirm``'s status and body (ADR-029 D50): the row's
+    window read now, the permission prompt it waits on read fresh, and the
+    sender's confirm for ``choice``, with the sheet's words."""
+    head = panel.conversation_head(document, key)
+    row = _row(document, key)
+    if head is None or row is None:
+        return HTTPStatus.NOT_FOUND, {"error": "no such session"}
+    host_id = panel.excerpt_hosts(document).get(key)
+    live = host_id is not None
+    fp = fingerprint(row) if live else None
+    asked = _asked(document, key, host_id, talk) if host_id is not None else None
+    project, title = _named(document, row), str(head.get("title") or "")
+    reply = sender.confirm(device, key, fp, live, False, asked, choice,
+                           str(row.get("project") or ""), project, title)
+    body = dict(reply.body)
+    if reply.status == HTTPStatus.OK:
+        body["words"] = panel.permission_sheet(body["pending"], body["chosen"], project, title)
+    return reply.status, body
 
 
 def _fit(body: dict[str, Any], cap: int) -> list[dict[str, Any]]:
@@ -733,6 +776,7 @@ class WebApp:
         push_why: str | None = None,
         talk: SessionTalk | None = None,
         sender: Talker | None = None,
+        rules: PhoneRuleDesk | None = None,
     ) -> None:
         self.devices = devices
         self.load = load
@@ -752,6 +796,9 @@ class WebApp:
         #: The talk path that sends (ADR-029 increment 3); without one, or
         #: without ``talk``, the page only reads.
         self.sender = sender if talk is not None else None
+        #: The phone-rule list's desk (ADR-029 increment 6): with one, the
+        #: page lists and removes every "always allow" given from a phone.
+        self.rules = rules
         self.scheme = "https" if served is not None else "http"
         # One read at a time: a phone and a laptop open at once share it.
         self._reading = threading.Lock()
@@ -780,6 +827,8 @@ class WebApp:
             return self._subscription(request, headers, device, target.path)
         if self.sender is not None and target.path in (TALK_PATH, TALK_CANCEL_PATH):
             return self._talk(request, headers, device, target.path)
+        if self.rules is not None and target.path == RULES_REMOVE_PATH:
+            return self._remove_rule(request, headers, device)
         if request.method not in ("GET", "HEAD"):
             return _html(HTTPStatus.METHOD_NOT_ALLOWED, webpage.message(
                 nonce, "not allowed", "Only a confirmed action is sent here."), nonce,
@@ -791,6 +840,10 @@ class WebApp:
             return self._state(device)
         if self.talk is not None and target.path == SESSION_PATH:
             return self._session(target.query, device)
+        if self.sender is not None and target.path == TALK_CONFIRM_PATH:
+            return self._talk_confirm(target.query, device)
+        if self.rules is not None and target.path == RULES_PATH:
+            return _json(HTTPStatus.OK, self.rules.listing(device))
         if target.path == webpage.MANIFEST_PATH:
             return _asset("application/manifest+json",
                           webpage.manifest(panel.WORDS).encode("utf-8"))
@@ -854,7 +907,8 @@ class WebApp:
             "view": view(loaded, acting=self.remote is not None, jobs=jobs, starting=starting,
                          chains=chains, push=self._push_device(device), excerpts=texts,
                          talking=self.talk is not None, sending=self.sender is not None,
-                         prompts=asking),
+                         prompts=asking,
+                         phone_rules=self.rules.count() if self.rules is not None else None),
             "freshness": freshness_fields(loaded, self.clock()),
             "jobs": jobs,
         }
@@ -900,8 +954,45 @@ class WebApp:
             if not isinstance(row, str) or not row:
                 return _json(HTTPStatus.BAD_REQUEST, {"error": "name a row; nothing was sent"})
             reply = sender.post(device, row, str(sent.get("nonce") or ""), sent.get("kind"),
-                                sent.get("text"), answers=sent.get("answers"))
+                                sent.get("text"), answers=sent.get("answers"),
+                                choice=sent.get("choice"))
         return _json(reply.status, reply.body)
+
+    def _talk_confirm(self, query: str, device: Device) -> Response:
+        """``GET /api/talk/confirm``: a permission choice's sheet and its nonce
+        (ADR-029 D50), read fresh."""
+        sent = parse_qs(query, keep_blank_values=True)
+        row = (sent.get("row") or [""])[0]
+        choice = (sent.get("choice") or [""])[0]
+        if not row or not choice.isdigit():
+            return _json(HTTPStatus.BAD_REQUEST,
+                         {"error": "name a row and a choice: ?row=<key>&choice=<n>"})
+        try:
+            with self._reading:
+                loaded = self.load()
+        except Exception as exc:  # noqa: BLE001 - shown to the page; the sheet asks again
+            return _json(HTTPStatus.SERVICE_UNAVAILABLE,
+                         {"error": f"{type(exc).__name__}: {exc}"})
+        status, body = confirm_permission(loaded.document, row, int(choice),
+                                          self.talk, self.sender, device)  # type: ignore[arg-type]
+        return _json(status, body)
+
+    def _remove_rule(self, request: Request, headers: Mapping[str, str],
+                     device: Device) -> Response:
+        """``POST /api/rules/remove``: one phone rule, by its id and the
+        listing's nonce, from this page only (ADR-029 D54)."""
+        if request.method != "POST":
+            return _json(HTTPStatus.METHOD_NOT_ALLOWED, {"error": "POST a removal"})
+        if not _origin_required(headers, self.scheme):
+            return _json(HTTPStatus.FORBIDDEN, {
+                "error": "a removal must come from this page (its Origin); nothing was removed"})
+        fields = _action_fields(headers, request.body, subject="id")
+        if isinstance(fields, int):
+            return _json(fields, {"error": "send the rule's id and the nonce, as JSON or a "
+                                           "form; nothing was removed"})
+        rule_id, nonce = fields
+        status, body = self.rules.remove(device, rule_id, nonce)  # type: ignore[union-attr]
+        return _json(status, body)
 
     def _push_state(self) -> dict[str, Any]:
         """Whether this server offers push now: ``{available, why, key}``.

@@ -12465,6 +12465,28 @@ is a decision need, linked by id.
         reason: link the components the bug names (chainview, panel, chainstep) so docs.needs_traceable holds
         date: '2026-11-23'
 
+.. bug:: Oracle queue proposals have no Approve or Approve-and-run action, so they can only be run by hand
+   :id: BUG_171
+   :status: filed
+   :severity: medium
+   :priority: high
+   :area: oracle/queue
+   :affects: COMP_ORACLE_CHAINVIEW,COMP_ORACLE_PANEL,COMP_ORACLE_WEBACTIONS
+
+   **Symptom:** A queue entry in propose mode (one an agent added on its own) cannot be approved into the queue. The oracle panel and web page offer such a proposal no Approve button and no Approve-and-run button, and the queue command has no approve verb (it offers add, link, mirror, render, list, remove, move). Today the only ways to act on a proposal are Start, which runs it right away and only when the project's chain has no current start, and Remove. A proposal the user wants therefore has to be run by hand, and it never becomes an ordinary queue entry.
+
+   **Expected:** Every proposal offers two actions: Approve, which turns it into a normal queue entry that the chain runs in its turn, and Approve and run, which approves it and starts it now. Both are available on the panel, the web page (phone included) and the queue command, whatever state the chain is in.
+
+   **Repro:** Add a propose-mode entry to a project's queue (queue add --propose, or let an agent add one). Open the oracle panel or web page. The proposal shows no Approve control and no Approve-and-run control, and queue has no verb to approve it.
+
+   **Suspected cause:** The proposal flow was never built: ADR-027 gives a propose entry only Start and Remove, and Start is offered only when the chain has no current start. Unknown beyond that; needs investigation.
+
+   **Affected:** the oracle chain view and panel (COMP_ORACLE_CHAINVIEW, COMP_ORACLE_PANEL), the web actions (COMP_ORACLE_WEBACTIONS), the queue command, per ADR-027 and the oracle architecture docs.
+
+   **Fix sketch / next step:** bug-reproducer first: a red test that a propose entry is offered Approve and Approve-and-run on the panel, and that approving changes its mode so the chain treats it as a queue entry. The wider proposal flow (defer, send to backlog bottom, position on a proposal, retries not inheriting propose mode) is IDEA_066 and the design belongs to its ADR; this item is the missing approve actions the user hit.
+
+   **Related:** IDEA_066 (proposal flow: accept, defer, backlog bottom, overlaps on accept), BUG_160 (proposal cards with no action), ADR-027.
+
 .. bug:: Abandoning a registered chained session counts as a failure: triage and retry are queued, and no yield path exists
    :id: BUG_162
    :status: reproduced
@@ -12771,6 +12793,28 @@ is a decision need, linked by id.
         reason: design snapshot taken at the first edge into a build-role state (DEC_ADR_032_B169)
         forced: false
         evidence: 000437ae10f8d2264869931a1eeb45dd456ceb98
+
+.. bug:: The oracle conversation view shows Claude's replies as raw markdown instead of rendering it
+   :id: BUG_170
+   :status: filed
+   :severity: medium
+   :priority: medium
+   :area: oracle/webpage
+   :affects: COMP_ORACLE_WEBPAGE,COMP_ORACLE_TALK
+
+   **Symptom:** On the oracle web page, a live window's Conversation view shows Claude's replies as raw markdown: literal asterisks, hash headings, backticks, list markers and fenced code appear as typed, in one pre-wrapped paragraph per turn. Reported by the user 2026-11-26.
+
+   **Expected:** Claude's reply turns render as markdown: headings, emphasis, lists, inline code, fenced code blocks and links. Markup in a transcript is never turned into live HTML: no raw HTML, no script, no javascript: links, and the page's nonce-only Content-Security-Policy stays as it is.
+
+   **Repro:** Open the oracle page, open a live window's detail, choose "Open conversation", and read a turn where Claude replied with a heading, a bold phrase, a bullet list and a fenced code block. The turn text shows the markup characters instead of the formatting.
+
+   **Suspected cause:** The conversation view sets each turn with textContent in a paragraph styled white-space: pre-wrap (the turn-text paragraph in the page script), and nothing converts markdown. The page builds every element with textContent by design (its module docstring), so any fix must render markdown by building elements, not by assigning HTML. A second paragraph of the same class carries another text surface (the sent-message echo) and should be checked for whether it is the person's own text, which stays plain.
+
+   **Affected:** COMP_ORACLE_WEBPAGE (src/invariant/oracle/webpage.py: the .turn-text style and the two h("p", {cls: "turn-text"}) builders in the conversation view); the turn text itself comes from COMP_ORACLE_TALK and the Claude Code reader (COMP_HOSTS_CLAUDE_CODE), which stay plain text. Feature: IDEA_060, ADR-029 (DEC_ADR_029_D23, the conversation view; DEC_ADR_029_D21 turns), ADR-009 D17.
+
+   **Fix sketch / next step:** Reproduce first with a test over the page script (or a pure helper it exposes) that feeds markdown and asserts element output plus that raw HTML in the input appears as text. Then add a small markdown-to-elements renderer in the page script for Claude's turns only (heading, emphasis, strong, inline code, fenced code, lists, links restricted to http and https), no innerHTML, no external library (the page is inline with default-src none). Update docs/architecture/oracle-panel.rst before code. Mind long-line wrapping and horizontal scroll for code blocks on a phone.
+
+   **Severity note:** medium: a display defect on a shipped feature, no data loss, readable as raw text; priority medium. No closed or open bug covers it (checked the open and closed lists).
 
 .. idea:: The links pattern's TLD-like suffix rule drops a punycode IDN top-level domain
    :id: IDEA_001
@@ -17001,6 +17045,39 @@ is a decision need, linked by id.
         reason: 'user ruling 2026-11-25 (Approve and queue): ADR-031 accepted, ruling 13; increments 1-5 queued'
         forced: false
 
+.. idea:: The oracle queue never pauses on its own: only the user pauses it
+   :id: IDEA_078
+   :status: proposed
+   :priority: high
+   :effort: M
+   :tier: 1
+   :area: oracle/chain
+
+   **Problem:** the oracle chain pauses itself on a single bad event, and a paused queue stays stopped until the user types a resume. Today (read from oracle/chainstep.py and oracle/chain.py) the chain pauses automatically in three cases: a session reports blocked or needs-user (the pause outlives the session until oracle chain resume), a triage session fails (ADR-027 ruling 9: nobody is left to judge), and an unreadable chain ledger reads as a pause. A manual pause already exists (chainstep.pause, by the user). The user's ruling (2026-11-26): the queue goes on pause with any single issue; that must stop. The queue is paused only by an explicit order from the user. A blocked or open Claude window may hold the queue, but that is a wait, not a pause: the moment the window is unblocked or closed, the queue proceeds without a resume.
+
+   **Want:** the chain never pauses on its own. Its only pause is the user's command. Anything that stops the next start today by pausing becomes a wait that clears by itself when its cause clears: a live window that reported blocked or needs-user holds the one-at-a-time limit (as an open window holds the chain today) and the next start follows the moment that window is unblocked or ends. The shape is for an ADR amending ADR-027 (ruling 9 and the needs-user and blocked pause) and ADR-031; this item carries none of the design.
+
+   **Acceptance:**
+
+   * A blocked or needs-user report, a failed session, a failed triage and an unreadable ledger leave the chain unpaused: no automatic pause is recorded and chain status never shows paused unless the user ordered it.
+   * While a window that reported blocked or needs-user is live, no further session of that project starts and chain status says the chain is waiting on that window, not paused.
+   * The moment that window is unblocked or closes, the next queue entry starts with no resume command.
+   * A pause ordered by the user holds the chain until the user lifts it, and survives the session that was running.
+   * No path in the oracle or the queue code sets a pause other than the user's command.
+
+   **Open questions (for the ADR interview):**
+
+   * What replaces the pause for a failed triage, and for a failed session in general: does the chain go on to the next entry, or wait, and how is the failure shown to the user?
+   * What happens to triage and retry entries (ruling 9): are they still queued at the head, and does a failed retry still stop at one retry?
+   * How is a needs-user or blocked window surfaced so the user notices it holds the queue (panel, phone notice, chain status)?
+   * An unreadable ledger cannot be trusted to hold caps or counts: is a wait with a stated reason the right replacement for the safety stop?
+   * How a blocked window is told apart from an idle one, so a wait ends the moment it is unblocked.
+   * Whether oracle chain resume stays (to lift a user pause) and what happens to resume markers recorded for old reports.
+
+   **Related:** ADR-027 (rulings 9 and 21, the needs-user and blocked pause), ADR-031, IDEA_057 (the oracle chains sessions), IDEA_064 (seamless chain, which already makes a typed-into window stop holding the chain), BUG_162 (an abandon counts as a failure and queues triage and retry; shares the failure handling this item changes), BUG_160 (the chain follows a start whose host ended), IDEA_066 (queue proposal flow).
+
+   **Why now / why this tier:** the user asked for it, and a queue that stops on any single issue defeats the continuous chain; T1, high priority.
+
 .. idea:: Every managed project's default guidelines require 4-layer clean architecture, SOLID, a pattern catalogue and docs-first
    :id: IDEA_065
    :status: done
@@ -17122,7 +17199,7 @@ is a decision need, linked by id.
 
 .. idea:: A final landing ends its window the way session handoff does, with only the person's-prompt guard
    :id: IDEA_068
-   :status: proposed
+   :status: done
    :priority: high
    :effort: M
    :tier: 1
@@ -17162,3 +17239,359 @@ is a decision need, linked by id.
    * Part 2: the launch-file route closes a tab by tty, so a reused tty must not close a tab that belongs to something else; the close must be tied to the tab the launch opened.
 
    **Why now / why this tier:** every chained landing currently stalls the queue; the change is small to medium and removes a class of failures. Related: IDEA_064, BUG_164, BUG_166, BUG_167, BUG_168.
+
+   .. invariant-history:
+      - from: proposed
+        to: accepted
+        reason: built as ADR-031 increment 6
+        forced: false
+      - from: accepted
+        to: in_progress
+        reason: null
+        forced: false
+        ruling: 'user, 2026-11-26: Handoff-style, keep one guard'
+        evidence: 3c9facfd8fc26e20846c42ba49ce6879f3c36688
+        intermediate: true
+      - from: in_progress
+        to: done
+        reason: null
+        forced: false
+        ruling: 'user, 2026-11-26: Handoff-style, keep one guard'
+        evidence: 3c9facfd8fc26e20846c42ba49ce6879f3c36688
+
+.. idea:: Plug-in seam: the SDK surface and the registration contract, piloted on six groups
+   :id: IDEA_069
+   :status: accepted
+   :priority: high
+   :effort: L
+   :tier: 2
+   :area: guidelines/plugins
+
+   **Problem:** invariant's command groups all sit in cli/main.py. There is no named plug-in SDK surface (host.sdk.surface) and no registration contract between a command group and cli/main.py, so no group can move into its own plug-in.
+
+   **Want:** name the SDK surface and the registration contract, and pilot them by moving the groups context, check, config, state, memory and privacy (about 90 lines out of main.py) into plug-ins. The SDK surface is the user's ruling to give (ADR-033 D8, D10): the item's session proposes it and asks.
+
+   **Order:** this item must land before items 2 to 9 of this migration.
+
+   **Acceptance:**
+
+   * Each group's handlers, its own helpers and its parser registration live in src/invariant/cli/commands/<id>/, with __init__.py as the entry.
+   * cli/main.py imports only those entry modules for the group.
+   * The group's tests sit where the kit's tests part finds them, or the user has ruled a different kit part.
+   * Its baseline entries (plugins.<id>.entry, plugins.<id>.kit-tests, the composition-root imports) are pruned with `invariant guidelines baseline --prune`, and no new plugins.<id>.imports-declared finding is added.
+   * The removal proof runs absent:<id>, locked:<id> and empty, and all pass.
+   * guidelines.mechanical_clean passes and the baseline only shrinks.
+
+   **Design:** ADR-033 D8 (DEC_ADR_033_D8) and DEC_ADR_033_I7, with rulings 7 and 25. This item carries no design. ADR-033 D8 says its record does not schedule these items, so none is queued.
+
+   **Related:** IDEA_067, ADR-033.
+
+   .. invariant-history:
+      - from: proposed
+        to: accepted
+        reason: null
+        forced: false
+
+.. idea:: Move override, standdown, rules, step, stats, sweep and hooks into their plug-ins
+   :id: IDEA_070
+   :status: accepted
+   :priority: medium
+   :effort: M
+   :tier: 3
+   :area: guidelines/plugins
+
+   **Problem:** the command groups override, standdown, rules, step, stats, sweep and hooks (about 510 lines) still live in cli/main.py instead of their own plug-ins.
+
+   **Want:** each group becomes its own plug-in.
+
+   **Order:** item 1 (the plug-in seam) must land before this one.
+
+   **Acceptance:**
+
+   * Each group's handlers, its own helpers and its parser registration live in src/invariant/cli/commands/<id>/, with __init__.py as the entry.
+   * cli/main.py imports only those entry modules for the group.
+   * The group's tests sit where the kit's tests part finds them, or the user has ruled a different kit part.
+   * Its baseline entries (plugins.<id>.entry, plugins.<id>.kit-tests, the composition-root imports) are pruned with `invariant guidelines baseline --prune`, and no new plugins.<id>.imports-declared finding is added.
+   * The removal proof runs absent:<id>, locked:<id> and empty, and all pass.
+   * guidelines.mechanical_clean passes and the baseline only shrinks.
+
+   **Design:** ADR-033 D8 (DEC_ADR_033_D8) and DEC_ADR_033_I7, with rulings 7 and 25. This item carries no design. ADR-033 D8 says its record does not schedule these items, so none is queued.
+
+   **Related:** IDEA_067, ADR-033.
+
+   .. invariant-history:
+      - from: proposed
+        to: accepted
+        reason: null
+        forced: false
+
+.. idea:: Move assets, agents, uninstall and hook into their plug-ins
+   :id: IDEA_071
+   :status: accepted
+   :priority: medium
+   :effort: M
+   :tier: 3
+   :area: guidelines/plugins
+
+   **Problem:** the command groups assets, agents, uninstall and hook (about 580 lines) still live in cli/main.py instead of their own plug-ins.
+
+   **Want:** each group becomes its own plug-in.
+
+   **Order:** item 1 (the plug-in seam) must land before this one.
+
+   **Acceptance:**
+
+   * Each group's handlers, its own helpers and its parser registration live in src/invariant/cli/commands/<id>/, with __init__.py as the entry.
+   * cli/main.py imports only those entry modules for the group.
+   * The group's tests sit where the kit's tests part finds them, or the user has ruled a different kit part.
+   * Its baseline entries (plugins.<id>.entry, plugins.<id>.kit-tests, the composition-root imports) are pruned with `invariant guidelines baseline --prune`, and no new plugins.<id>.imports-declared finding is added.
+   * The removal proof runs absent:<id>, locked:<id> and empty, and all pass.
+   * guidelines.mechanical_clean passes and the baseline only shrinks.
+
+   **Design:** ADR-033 D8 (DEC_ADR_033_D8) and DEC_ADR_033_I7, with rulings 7 and 25. This item carries no design. ADR-033 D8 says its record does not schedule these items, so none is queued.
+
+   **Related:** IDEA_067, ADR-033.
+
+   .. invariant-history:
+      - from: proposed
+        to: accepted
+        reason: null
+        forced: false
+
+.. idea:: Move queue, item and pipeline into their plug-ins
+   :id: IDEA_072
+   :status: accepted
+   :priority: medium
+   :effort: M
+   :tier: 3
+   :area: guidelines/plugins
+
+   **Problem:** the command groups queue, item and pipeline (about 690 lines) still live in cli/main.py instead of their own plug-ins.
+
+   **Want:** each group becomes its own plug-in.
+
+   **Order:** item 1 (the plug-in seam) must land before this one.
+
+   **Acceptance:**
+
+   * Each group's handlers, its own helpers and its parser registration live in src/invariant/cli/commands/<id>/, with __init__.py as the entry.
+   * cli/main.py imports only those entry modules for the group.
+   * The group's tests sit where the kit's tests part finds them, or the user has ruled a different kit part.
+   * Its baseline entries (plugins.<id>.entry, plugins.<id>.kit-tests, the composition-root imports) are pruned with `invariant guidelines baseline --prune`, and no new plugins.<id>.imports-declared finding is added.
+   * The removal proof runs absent:<id>, locked:<id> and empty, and all pass.
+   * guidelines.mechanical_clean passes and the baseline only shrinks.
+
+   **Design:** ADR-033 D8 (DEC_ADR_033_D8) and DEC_ADR_033_I7, with rulings 7 and 25. This item carries no design. ADR-033 D8 says its record does not schedule these items, so none is queued.
+
+   **Related:** IDEA_067, ADR-033.
+
+   .. invariant-history:
+      - from: proposed
+        to: accepted
+        reason: null
+        forced: false
+
+.. idea:: Move docs, store and guidelines into their plug-ins
+   :id: IDEA_073
+   :status: accepted
+   :priority: medium
+   :effort: L
+   :tier: 3
+   :area: guidelines/plugins
+
+   **Problem:** the command groups docs, store and guidelines (about 1070 lines) still live in cli/main.py instead of their own plug-ins.
+
+   **Want:** each group becomes its own plug-in.
+
+   **Order:** item 1 (the plug-in seam) must land before this one.
+
+   **Acceptance:**
+
+   * Each group's handlers, its own helpers and its parser registration live in src/invariant/cli/commands/<id>/, with __init__.py as the entry.
+   * cli/main.py imports only those entry modules for the group.
+   * The group's tests sit where the kit's tests part finds them, or the user has ruled a different kit part.
+   * Its baseline entries (plugins.<id>.entry, plugins.<id>.kit-tests, the composition-root imports) are pruned with `invariant guidelines baseline --prune`, and no new plugins.<id>.imports-declared finding is added.
+   * The removal proof runs absent:<id>, locked:<id> and empty, and all pass.
+   * guidelines.mechanical_clean passes and the baseline only shrinks.
+
+   **Design:** ADR-033 D8 (DEC_ADR_033_D8) and DEC_ADR_033_I7, with rulings 7 and 25. This item carries no design. ADR-033 D8 says its record does not schedule these items, so none is queued.
+
+   **Related:** IDEA_067, ADR-033.
+
+   .. invariant-history:
+      - from: proposed
+        to: accepted
+        reason: null
+        forced: false
+
+.. idea:: Move doctor into its plug-in
+   :id: IDEA_074
+   :status: accepted
+   :priority: medium
+   :effort: M
+   :tier: 3
+   :area: guidelines/plugins
+
+   **Problem:** the doctor command group (about 810 lines) still lives in cli/main.py instead of its own plug-in.
+
+   **Want:** doctor becomes its own plug-in.
+
+   **Order:** item 1 (the plug-in seam) must land before this one.
+
+   **Acceptance:**
+
+   * Each group's handlers, its own helpers and its parser registration live in src/invariant/cli/commands/<id>/, with __init__.py as the entry.
+   * cli/main.py imports only those entry modules for the group.
+   * The group's tests sit where the kit's tests part finds them, or the user has ruled a different kit part.
+   * Its baseline entries (plugins.<id>.entry, plugins.<id>.kit-tests, the composition-root imports) are pruned with `invariant guidelines baseline --prune`, and no new plugins.<id>.imports-declared finding is added.
+   * The removal proof runs absent:<id>, locked:<id> and empty, and all pass.
+   * guidelines.mechanical_clean passes and the baseline only shrinks.
+
+   **Design:** ADR-033 D8 (DEC_ADR_033_D8) and DEC_ADR_033_I7, with rulings 7 and 25. This item carries no design. ADR-033 D8 says its record does not schedule these items, so none is queued.
+
+   **Related:** IDEA_067, ADR-033.
+
+   .. invariant-history:
+      - from: proposed
+        to: accepted
+        reason: null
+        forced: false
+
+.. idea:: Move init into its plug-in, together with cli/configure.py
+   :id: IDEA_075
+   :status: accepted
+   :priority: medium
+   :effort: L
+   :tier: 3
+   :area: guidelines/plugins
+
+   **Problem:** the init command group (about 1160 lines) and the module cli/configure.py still live outside a plug-in.
+
+   **Want:** init becomes its own plug-in and takes cli/configure.py with it.
+
+   **Order:** item 1 (the plug-in seam) must land before this one.
+
+   **Acceptance:**
+
+   * Each group's handlers, its own helpers and its parser registration live in src/invariant/cli/commands/<id>/, with __init__.py as the entry.
+   * cli/main.py imports only those entry modules for the group.
+   * The group's tests sit where the kit's tests part finds them, or the user has ruled a different kit part.
+   * Its baseline entries (plugins.<id>.entry, plugins.<id>.kit-tests, the composition-root imports) are pruned with `invariant guidelines baseline --prune`, and no new plugins.<id>.imports-declared finding is added.
+   * The removal proof runs absent:<id>, locked:<id> and empty, and all pass.
+   * guidelines.mechanical_clean passes and the baseline only shrinks.
+
+   **Design:** ADR-033 D8 (DEC_ADR_033_D8) and DEC_ADR_033_I7, with rulings 7 and 25. This item carries no design. ADR-033 D8 says its record does not schedule these items, so none is queued.
+
+   **Related:** IDEA_067, ADR-033.
+
+   .. invariant-history:
+      - from: proposed
+        to: accepted
+        reason: null
+        forced: false
+
+.. idea:: Move session into its plug-in
+   :id: IDEA_076
+   :status: accepted
+   :priority: medium
+   :effort: L
+   :tier: 3
+   :area: guidelines/plugins
+
+   **Problem:** the session command group (about 1690 lines) still lives in cli/main.py instead of its own plug-in.
+
+   **Want:** session becomes its own plug-in.
+
+   **Order:** item 1 (the plug-in seam) must land before this one.
+
+   **Acceptance:**
+
+   * Each group's handlers, its own helpers and its parser registration live in src/invariant/cli/commands/<id>/, with __init__.py as the entry.
+   * cli/main.py imports only those entry modules for the group.
+   * The group's tests sit where the kit's tests part finds them, or the user has ruled a different kit part.
+   * Its baseline entries (plugins.<id>.entry, plugins.<id>.kit-tests, the composition-root imports) are pruned with `invariant guidelines baseline --prune`, and no new plugins.<id>.imports-declared finding is added.
+   * The removal proof runs absent:<id>, locked:<id> and empty, and all pass.
+   * guidelines.mechanical_clean passes and the baseline only shrinks.
+
+   **Design:** ADR-033 D8 (DEC_ADR_033_D8) and DEC_ADR_033_I7, with rulings 7 and 25. This item carries no design. ADR-033 D8 says its record does not schedule these items, so none is queued.
+
+   **Related:** IDEA_067, ADR-033.
+
+   .. invariant-history:
+      - from: proposed
+        to: accepted
+        reason: null
+        forced: false
+
+.. idea:: Move oracle into its plug-in, together with oracle/tui.py
+   :id: IDEA_077
+   :status: accepted
+   :priority: medium
+   :effort: L
+   :tier: 3
+   :area: guidelines/plugins
+
+   **Problem:** the oracle command group (about 1640 lines) and the module oracle/tui.py still live outside a plug-in.
+
+   **Want:** oracle becomes its own plug-in and takes oracle/tui.py with it.
+
+   **Order:** item 1 (the plug-in seam) must land before this one.
+
+   **Acceptance:**
+
+   * Each group's handlers, its own helpers and its parser registration live in src/invariant/cli/commands/<id>/, with __init__.py as the entry.
+   * cli/main.py imports only those entry modules for the group.
+   * The group's tests sit where the kit's tests part finds them, or the user has ruled a different kit part.
+   * Its baseline entries (plugins.<id>.entry, plugins.<id>.kit-tests, the composition-root imports) are pruned with `invariant guidelines baseline --prune`, and no new plugins.<id>.imports-declared finding is added.
+   * The removal proof runs absent:<id>, locked:<id> and empty, and all pass.
+   * guidelines.mechanical_clean passes and the baseline only shrinks.
+
+   **Design:** ADR-033 D8 (DEC_ADR_033_D8) and DEC_ADR_033_I7, with rulings 7 and 25. This item carries no design. ADR-033 D8 says its record does not schedule these items, so none is queued.
+
+   **Related:** IDEA_067, ADR-033.
+
+   .. invariant-history:
+      - from: proposed
+        to: accepted
+        reason: null
+        forced: false
+
+.. idea:: invariant keeps its own files in a project-level .invariant folder
+   :id: IDEA_079
+   :status: accepted
+   :priority: high
+   :effort: L
+   :tier: 2
+   :area: core/manifest, session worktrees, init
+
+   **Problem:** invariant keeps its own files in the project's host folder, .claude, which belongs to the host. Session git worktrees are created under it (session.worktree_dir, today .claude/worktrees), and agents running there hit location-access problems because the host guards its own folder. Invariant's records and state are also mixed with the host's own configuration, which makes the folder neither invariant's nor the host's to reason about, and ties a host-neutral engine to one host's directory name.
+
+   **Want:** invariant keeps what is its own in a project-level .invariant folder instead of .claude. Above all, session worktrees are created under .invariant, so agents never hit location-access problems there. The folder is git-ignored by default, or the ignore is an onboarding choice the user makes in the init questionnaire. The behaviour is generic and host-neutral. Which files move, and which stay where a host must read them, is for the ADR.
+
+   **Currently under .claude:** the manifest (invariant.yaml), agents, hooks, settings.json, worktrees, runtime state (invariant/state), and memory (paths.memory).
+
+   **Acceptance:**
+
+   * A new session's worktree is created under .invariant, and an agent working in it needs no access grant for its location.
+   * After init, .invariant is git-ignored, or the user was asked and the answer is honoured.
+   * Nothing invariant owns is created in .claude except what a host must read from there.
+   * An existing project, with live worktrees and existing files, moves onto the new layout without losing a session or a record.
+   * The layout works the same for any host, with no host name in the engine's choice of folder.
+
+   **Risks / open questions (the ADR settles these, after an interview with the user):**
+
+   * Which files move and which stay where a host loads them (agent definitions, hooks, settings.json).
+   * Ignored by default versus asked at init.
+   * Migrating existing worktrees and managed projects.
+   * How the other managed projects receive the change.
+   * Overlap with the store's per-type locations (ADR-020, IDEA_040) and with the plug-in layout (ADR-033).
+
+   **Why now / why this tier:** every session runs in a worktree, so the location problem recurs on every task; the user queued it as Q179 on 2026-11-24, ahead of further plug-in moves. Strategic (T2): cross-layer, with a migration across managed projects.
+
+   .. invariant-history:
+      - from: proposed
+        to: accepted
+        reason: null
+        forced: false
+        ruling: user, 2026-11-27
+        evidence: 1214633988ea3d761b194b330ddc97a22950ba40

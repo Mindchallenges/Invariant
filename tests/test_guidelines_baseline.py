@@ -211,8 +211,11 @@ class TestTheRulesAnEntryNames:
 
     def test_pattern_boundary_and_the_tree_kinds_are_baselined(self):
         # ADR-033 increment 3 adds exists and listed (DEC_ADR_033_I3), and
-        # increment 4 the derived-only declared (DEC_ADR_033_I4).
-        assert BASELINE_KINDS == ("pattern", "boundary", "exists", "listed", "declared")
+        # increment 4 the derived-only declared (DEC_ADR_033_I4), increment 5
+        # the derived-only ranged and approved (DEC_ADR_033_I5).
+        assert BASELINE_KINDS == (
+            "pattern", "boundary", "exists", "listed", "declared", "ranged", "approved"
+        )
 
     def test_pattern_and_boundary_rules_are_accepted(self):
         entries = parse_baseline(

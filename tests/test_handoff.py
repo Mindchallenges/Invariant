@@ -39,6 +39,7 @@ from invariant.domains.session import (
     handoff_name,
 )
 from invariant.hosts import claude_code_launch as launch
+from invariant.hosts import terminal_tabs
 from invariant.oracle.closehost import (
     GRACE_SECONDS,
     TAB_POLL_SECONDS,
@@ -439,7 +440,8 @@ class TestTheLaunchPlan:
         assert lines[0] == "#!/bin/sh"
         assert shlex.split(lines[1]) == ["rm", "-f", "--", plan.launch_file]
         assert shlex.split(lines[2])[:4] == ["cd", "--", "/work/a dir/it's here", "||"]
-        assert tuple(shlex.split(lines[3])) == plan.argv
+        assert lines[3] == "started=$(date +%s)"
+        assert tuple(shlex.split(lines[4])) == plan.argv
         assert plan.script == "\n".join(lines) + "\n"
 
     def test_the_by_hand_line_carries_the_note_inline(self):
@@ -1264,7 +1266,8 @@ class TestTheHostCloser:
         assert seams.alive is pid_exists
         assert seams.terminate is send_sigterm
         assert seams.in_terminal is launch.runs_in_terminal_app
-        assert seams.close_tab.__self__.__class__ is launch.TerminalTabCloser
+        assert seams.close_tab.__self__.__class__ is terminal_tabs.TerminalAppTabs
+        assert seams.self_closing is terminal_tabs.self_closing
 
     def test_close_host_gets_the_same_seams(self):
         from invariant.cli import main as cli

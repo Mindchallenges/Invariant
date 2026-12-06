@@ -112,13 +112,16 @@ class TestTheLaunchFile:
         assert lines[0] == "#!/bin/sh"
         assert shlex.split(lines[1])[:3] == ["rm", "-f", "--"]
         assert shlex.split(lines[2])[:3] == ["cd", "--", "/work/a dir"]
-        assert tuple(shlex.split(lines[3])) == plan().argv
+        assert lines[3] == "started=$(date +%s)"
+        assert tuple(shlex.split(lines[4])) == plan().argv
         assert not any(line.lstrip().startswith("exec") for line in lines)
         assert lines[-1] == "exit 0"
 
     def test_it_pauses_only_on_a_failure_and_only_at_a_terminal(self):
         script = plan().script
-        assert '[ "$status" -ne 0 ] && [ "$status" -le 128 ] && [ -t 0 ]' in script
+        assert ('[ "$status" -ne 0 ] && [ "$status" -le 128 ] && [ -t 0 ] '
+                f'&& [ $(( $(date +%s) - started )) -le {launch.LAUNCH_PAUSE_SECONDS} ]'
+                in script)
         assert "read -r _" in script
         assert launch.LAUNCH_PAUSE in script
 

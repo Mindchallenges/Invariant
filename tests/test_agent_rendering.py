@@ -1052,6 +1052,30 @@ ADR_032_I6 = {
 }
 
 
+#: ADR-031 increment 3 (DEC_ADR_031_D10, D11, I3): the successor goes in by
+#: rank, a free label names its priority, and no shipped text names
+#: `session handoff`.
+ADR_031_I3 = {
+    "compliance-reviewer": (
+        (
+            (
+                "project. Queue it before the teardown, so the oracle never sees the project "
+                "idle in between. Never run `invariant oracle start-session` or `invariant "
+                "session handoff` for it: the oracle starts queued work."
+            ),
+            (
+                "project. The entry goes in by rank; a `<ref>` that is no work item is a free "
+                "label and also takes `--priority high|medium|low` (the priority the "
+                "invocation names, else `medium`), and `--serves <item>` when it names the "
+                "item it serves. Queue it before the teardown, so the oracle never sees the "
+                "project idle in between. Never run `invariant oracle start-session` for it: "
+                "the oracle starts queued work."
+            ),
+        ),
+    ),
+}
+
+
 #: ADR-032 increment 4 (DEC_ADR_032_D10, I4): the design agent gives each
 #: component its layer and each arrow its direction, writes a SOLID block naming
 #: the five principles, names each new abstraction's pattern, and edits the
@@ -1370,6 +1394,202 @@ ADR_032_I4 = {
 }
 
 
+#: ADR-033 increment 6 (DEC_ADR_033_D25, I6): the design agent says which
+#: plug-in each change belongs to, or the map entry a new feature adds, the
+#: registries, composition root and SDK surface it touches and the removal runs
+#: it owes, which it records before its coverage run. The review agent answers
+#: plugins.features-are-plugins, the derived plug-in rules and the removal proof.
+#: Both propose the user's ruling on the map for a derived rule, never an except.
+ADR_033_I6 = {
+    "compliance-reviewer": (
+        (
+            (
+                "     the engine's, pasted as printed.\n"
+            ),
+            (
+                "     the engine's, pasted as printed.\n"
+                '   - **Plug-ins:** the `plugins.features-are-plugins` verdict, judged against\n'
+                "     the diff and the architect's Plug-ins item, cited to the lines that\n"
+                '     show where each feature the change adds or edits lives: in its\n'
+                "     plug-in's paths, reaching the host only through the SDK surface and\n"
+                '     another plug-in only through a declared `requires` or a slot. Then every\n'
+                '     finding of the rules derived from the plugins map out of step 2, by\n'
+                '     rule, path and line: `plugins.host-imports-entry-only`,\n'
+                '     `plugins.composition-root-entry-only`, `plugins.<id>.imports-declared`,\n'
+                '     `plugins.<id>.entry`, `plugins.<id>.kit-<part>`,\n'
+                '     `plugins.presence-registry`, `plugins.tier-registry`,\n'
+                '     `plugins.<id>.namespace-<kind>`, `plugins.<id>.removal-test`,\n'
+                '     `plugins.<id>.sdk-range`, `plugins.<id>.approved` and\n'
+                "     `plugins.sdk-semver`, each a `[BLOCKER]` at the block's severity; a\n"
+                '     baselined one is not new. A derived rule the engine answers by\n'
+                "     judgement (every import rule under the block's `evidence: judgement`,\n"
+                '     `plugins.flags-only-narrow`, `plugins.sdk-semver` without a compat\n'
+                '     test) is owed a cited verdict in step 4 like any other. Then the\n'
+                '     removal proof:\n'
+                '\n'
+                '     ```\n'
+                '     invariant check plugins.removal_proven\n'
+                '     ```\n'
+                '\n'
+                '     Paste what it prints. A missing run is recorded with the line it\n'
+                '     prints, `invariant pipeline test --selector <filled>`, one scoped\n'
+                '     selector at a time, and the check asked again; a red run is a\n'
+                '     `[BLOCKER]` for Phase 3 and is never forced past. Its N/A (no plug-in\n'
+                "     in the map, or the block paused) is the engine's, pasted as printed.\n"
+                '     Where the load notes that the plugins map names no plug-in, or the\n'
+                '     ruleset has no plugins block, say so: a file no plug-in holds is host,\n'
+                '     no plug-in is invented, and the judgement rule still holds. With no\n'
+                '     ruleset, whether each feature the change adds is a plug-in is reviewed\n'
+                '     by hand as a checklist line; a ruleset that does not carry\n'
+                '     `plugins.features-are-plugins` reports it as not in the ruleset.\n'
+            ),
+        ),
+        (
+            (
+                '   severity and the run bails `[NEEDS-USER]` (Phase 3).\n'
+            ),
+            (
+                '   severity and the run bails `[NEEDS-USER]` (Phase 3).\n'
+                '\n'
+                '   **A rule derived from the plugins map** (`guidelines show` says "Derived\n'
+                '   from the plugins map") is the block\'s, not its own, and `guidelines\n'
+                '   except`, `loosen` and `retire` refuse it, so never propose those lines\n'
+                '   for one. `plugins.features-are-plugins` itself takes the three routes\n'
+                '   above. Past a finding on a derived rule, fixing the code is yours, a map\n'
+                '   change that describes the design included; everything else is the\n'
+                "   user's, proposed under `PROPOSED EXCEPTIONS` the same way:\n"
+                '\n'
+                '   ```\n'
+                '   invariant guidelines plugins essential <plugin-id> --reason <why> --by <who>\n'
+                '   invariant guidelines plugins approve <plugin-id> --by <who> --reason <why>\n'
+                '   invariant guidelines baseline --record --rule <rule-id>\n'
+                '   ```\n'
+                '\n'
+                '   The first where a plug-in should be in every build, the second where an\n'
+                "   external plug-in's declared capabilities await approval, the third only\n"
+                '   for findings older than the change: a baseline never holds a finding the\n'
+                '   change introduces, and you record none yourself. A narrowing of the block\n'
+                '   (a `kit_skip`, a lower `severity` or `off`, a changed `evidence`, a kit\n'
+                "   part, namespace or capability surface dropped, a registry's `path` unset)\n"
+                "   is the user's hand edit to the ruleset carrying a new `ruled: {by, date,\n"
+                '   reason}`: name the edit, never write it. Until the user rules, the finding\n'
+                '   stays a `[BLOCKER]` and the run bails `[NEEDS-USER]`.\n'
+            ),
+        ),
+        (
+            (
+                "- Then the `GUIDELINES` block: with a ruleset, the output of `invariant check guidelines.mechanical_clean` and of Phase 2's last `invariant guidelines verdicts show`, each pasted as printed and never re-marked by hand; with none, the no-ruleset line.\n"
+                '- Then the `DEFAULT GUIDELINES` block (Phase 2, step 5: each `solid.*` rule by name, the layer findings, the pattern rule and both docs-first checks) and the `PROPOSED EXCEPTIONS` block, each finding with its `invariant guidelines except` line, or "none".\n'
+            ),
+            (
+                "- Then the `GUIDELINES` block: with a ruleset, the output of `invariant check guidelines.mechanical_clean` and of Phase 2's last `invariant guidelines verdicts show`, each pasted as printed and never re-marked by hand; with none, the no-ruleset line.\n"
+                '- Then the `DEFAULT GUIDELINES` block (Phase 2, step 5: each `solid.*` rule by name, the layer findings, the pattern rule, both docs-first checks, the `plugins.features-are-plugins` verdict, the derived plug-in rules\' findings and `plugins.removal_proven` as printed) and the `PROPOSED EXCEPTIONS` block, each finding with its line for the user (`invariant guidelines except`, or for a rule derived from the plugins map the `guidelines plugins` or baseline line, or the ruled edit), or "none".\n'
+            ),
+        ),
+        (
+            (
+                '  docs.ahead_of_code            <as printed by invariant check docs.ahead_of_code>\n'
+            ),
+            (
+                '  docs.ahead_of_code            <as printed by invariant check docs.ahead_of_code>\n'
+                '  plugins.features-are-plugins  pass   src/foo/Bar.<ext>:1-40\n'
+                '  plugins.<derived rules>       no new finding  (or: the plugins map names no plug-in)\n'
+                '  plugins.removal_proven        <as printed by invariant check plugins.removal_proven>\n'
+            ),
+        ),
+    ),
+    "feature-architect": (
+        (
+            (
+                '3c. **Patterns** (`patterns.named-or-declined`) — for each new abstraction (an interface, protocol, base class, or a type that mediates between two others), the catalogue pattern it applies, by its id on the catalogue page (`patterns.rst#<id>`), or one sentence on why none fits. Where the ruleset names no catalogue, write `no catalogue configured` and still say in one sentence what the abstraction is for. No new abstraction: say "none".\n'
+            ),
+            (
+                '3c. **Patterns** (`patterns.named-or-declined`) — for each new abstraction (an interface, protocol, base class, or a type that mediates between two others), the catalogue pattern it applies, by its id on the catalogue page (`patterns.rst#<id>`), or one sentence on why none fits. Where the ruleset names no catalogue, write `no catalogue configured` and still say in one sentence what the abstraction is for. No new abstraction: say "none".\n'
+                "3d. **Plug-ins** (`plugins.features-are-plugins`) — which plug-in each change belongs to, read from the ruleset's plugins map:\n"
+                "   - **Which plug-in.** The rules Phase 1c printed say it, as the layer rules say a layer: a file that brings `plugins.<id>.imports-declared` into play is plug-in `<id>`'s, one that brings `plugins.host-imports-entry-only` is host code, and one that brings `plugins.composition-root-entry-only` is the composition root; `invariant guidelines show --phase design --files <path>...` places a file you are not sure of. A file no plug-in holds is host. Where the load notes that the plugins map names no plug-in, or the ruleset has no plugins block, say so and never invent a plug-in: only the judgement rule holds, and the design names the plug-in the feature would be.\n"
+                "   - **A new plug-in.** A feature the change adds gets its map entry: `id`, `root`, `paths`, `entry`, `surface`, `requires`, the slots it `contributes` and `offers`, `entitlements`, `capabilities`, its `data` policy (`on_remove`, `on_lock`, `migrations`) and the parts of the block's `kit` it brings. Where the map already names plug-ins, the entry, and any map change that describes the design (a declared `requires`, a `surface`, an `exclude` for a file two plug-ins hold), is part of the change. Where it names none, filling it is the project's: propose the entry rather than writing it.\n"
+                '   - **Registries, composition root, SDK surface.** The presence and tier registry files the change touches (`plugins.presence-registry`, `plugins.tier-registry`), the composition root that registers an entry, and any change to `host.sdk.surface`, which brings `plugins.sdk-semver` into play.\n'
+                '   - **The removal runs it will owe** (`plugins.removal_proven`), by the engine\'s keys: `absent:<id>` and `locked:<id>` for each plug-in whose paths it touches and each transitive dependant, `empty` when it touches host source, the SDK surface or the composition root, `profile:<id>` for each build profile it adds or edits, or "none". After the code, `invariant check plugins.removal_proven` gives the engine\'s own list, and Phase 6 records it.\n'
+                '\n'
+                '   A finding the design cannot meet goes to "Propose, never waive" (Phase 4), never N/A. With no ruleset, whether each feature the change adds is a plug-in is reviewed by hand as a checklist line; where the ruleset does not carry `plugins.features-are-plugins`, name it as not in the ruleset.\n'
+            ),
+        ),
+        (
+            (
+                'Never run any of the three commands yourself: they ask for the user at a terminal. Where the project has no ruleset there is nothing to except; a finding you cannot fix is `[NEEDS-USER]`, and the report names `invariant guidelines adopt` as how the project gets the default rules.\n'
+            ),
+            (
+                'Never run any of the three commands yourself: they ask for the user at a terminal. Where the project has no ruleset there is nothing to except; a finding you cannot fix is `[NEEDS-USER]`, and the report names `invariant guidelines adopt` as how the project gets the default rules.\n'
+                '\n'
+                '**A rule derived from the plugins map** (`guidelines show` says "Derived from the plugins map") is the block\'s, not its own, and `guidelines except`, `loosen` and `retire` refuse it, so never propose those lines for one. `plugins.features-are-plugins` itself is an ordinary user-owned rule and takes the three routes above. Past a finding on a derived rule, fixing the code is yours, a map change that describes the design included (Phase 2, item 3d); everything else is the user\'s, proposed under `PROPOSED EXCEPTIONS` with the line for the user to run:\n'
+                '\n'
+                '```\n'
+                'invariant guidelines plugins essential <plugin-id> --reason <why> --by <who>\n'
+                'invariant guidelines plugins approve <plugin-id> --by <who> --reason <why>\n'
+                'invariant guidelines baseline --record --rule <rule-id>\n'
+                '```\n'
+                '\n'
+                "The first where a plug-in should be in every build, the second where an external plug-in's declared capabilities await approval, the third only for findings older than the change: a baseline never holds a finding the change introduces, and you record none yourself. A narrowing of the block (a `kit_skip`, a lower `severity` or `off`, a changed `evidence`, a kit part, namespace or capability surface dropped, a registry's `path` unset) is the user's hand edit to the ruleset carrying a new `ruled: {by, date, reason}`: name the edit, never write it.\n"
+            ),
+        ),
+        (
+            (
+                "If a touched file is below the floor and doesn't match an exclusion: loop back to Phase 5 and write more tests. Up to 2 passes. If still below after 2 passes, bail with `[NEEDS-USER]` listing the uncovered branches and why they resisted testing.\n"
+                '\n'
+            ),
+            (
+                "If a touched file is below the floor and doesn't match an exclusion: loop back to Phase 5 and write more tests. Up to 2 passes. If still below after 2 passes, bail with `[NEEDS-USER]` listing the uncovered branches and why they resisted testing.\n"
+                '\n'
+                '### The removal runs the change owes\n'
+                '\n'
+                "Where the ruleset's plugins map names a plug-in, ask the engine which removal runs the change owes:\n"
+                '\n'
+                '```bash\n'
+                'invariant check plugins.removal_proven\n'
+                '```\n'
+                '\n'
+                "It names each owed run by its key and, for each one missing or red over the final tree, the line that records it: `invariant pipeline test --selector <filled>`. Run each line as printed, one scoped selector at a time (never the whole matrix, which the sweep runs), then the check again until it passes. A red run is fixed in the code like any failing test; the gate is never forced. Do this before the recorded coverage run below, so that run stays your last act on the tree. Its N/A (no plug-in in the map, or the block paused) is the engine's: paste it as printed.\n"
+                '\n'
+            ),
+        ),
+        (
+            (
+                '    - DetailsSheetPresenting   patterns.rst#gof.strategy  (or: why none fits)\n'
+            ),
+            (
+                '    - DetailsSheetPresenting   patterns.rst#gof.strategy  (or: why none fits)\n'
+                '  Plug-ins:\n'
+                '    - DetailsSheet, SettingsScreen          plug-in example-settings\n'
+                '    - ManagementViewModel                   host\n'
+                '    New map entry:     none  (or the entry: id, root, paths, entry, surface, requires, slots, entitlements, capabilities, data, kit)\n'
+                '    Registries / root: none touched\n'
+                '    Removal owed:      absent:example-settings, locked:example-settings, empty\n'
+                '    (or: the plugins map names no plug-in)\n'
+            ),
+        ),
+        (
+            (
+                '      invariant guidelines except solid.open-closed src/legacy/Router.<ext> --by <who> --reason "<why>"\n'
+            ),
+            (
+                '      invariant guidelines except solid.open-closed src/legacy/Router.<ext> --by <who> --reason "<why>"\n'
+                '  - plugins.example-settings.removal-test  <the finding, older than the change>; <why>\n'
+                '      invariant guidelines baseline --record --rule plugins.example-settings.removal-test\n'
+            ),
+        ),
+        (
+            (
+                '  Docs:    rebuilt clean (1 warning, 0 errors)\n'
+            ),
+            (
+                '  Docs:    rebuilt clean (1 warning, 0 errors)\n'
+                '  Removal: <as printed by invariant check plugins.removal_proven>\n'
+            ),
+        ),
+    ),
+}
+
+
 def source_text(name):
     return (LIBRARY / f"{name}.md").read_text(encoding="utf-8")
 
@@ -1397,6 +1617,8 @@ def expected_render(name):
         *QUEUE_SUCCESSOR.get(name, ()),
         *ADR_032_I4.get(name, ()),
         *ADR_032_I6.get(name, ()),
+        *ADR_031_I3.get(name, ()),
+        *ADR_033_I6.get(name, ()),
     ):
         assert text.count(old) == 1, f"{name}: the rewrite no longer matches {old!r}"
         text = text.replace(old, new)

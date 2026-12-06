@@ -2333,7 +2333,7 @@ def cmd_doctor(args) -> int:
     if agent is not None:
         checks.append(("oracle agent interpreter", *agent))
         checks.extend(_oracle_watcher_build_check())
-    checks.extend(_oracle_web_checks())
+    checks.extend(_oracle_web_checks(warned))
     # Each agent's baked PATH against the programs it needs (BUG_155). It
     # warns: an agent without claude still watches and serves.
     for label, installer in (("oracle agent programs", _oracle_installer()),
@@ -3081,11 +3081,14 @@ def _oracle_watcher_build_check() -> list[tuple[str, bool, str]]:
     return [("oracle watcher build", not build["older"], build["text"])]
 
 
-def _oracle_web_checks() -> list[tuple[str, bool, str]]:
-    """``doctor``'s two web rows, when the web page's agent is installed.
+def _oracle_web_checks(warned: set[str]) -> list[tuple[str, bool, str]]:
+    """``doctor``'s web rows, when the web page's agent is installed.
 
     Like the watcher's row, it reads files and asks launchd nothing: the
     plist, and the report the serving loop keeps, whose pid is checked alive.
+    While that page runs, its ``oracle talk`` row names what it could not
+    read with the Claude Code version (ADR-029 D59); it never fails, and its
+    label joins ``warned`` when it has something to name.
     """
     from ..oracle.build import stamp
     from ..oracle.home import oracle_home
@@ -3095,6 +3098,7 @@ def _oracle_web_checks() -> list[tuple[str, bool, str]]:
         last_action_text,
         page_ok,
         page_text,
+        talk_text,
         web_status,
     )
 
@@ -3115,6 +3119,11 @@ def _oracle_web_checks() -> list[tuple[str, bool, str]]:
     if status["certificate"] is not None:
         now = time.time()
         rows.append(("oracle web certificate", cert_ok(status, now), cert_text(status, now)))
+    if status["running"]:
+        detail, warn = talk_text(status)
+        rows.append(("oracle talk", True, detail))
+        if warn:
+            warned.add("oracle talk")
     return rows
 
 
@@ -5046,8 +5055,16 @@ def _open_claude_window(name: str, prompt: str | None, cwd, token: str | None = 
     if claude is None:
         raise InvariantError(f"no claude on PATH to start; {launch.CLAUDE_BINARY} was not found")
     plan = launch.plan_launch(claude, name, prompt, cwd, token, model=model,
-                              forbidden=forbidden)
+                              forbidden=forbidden, tabs=_terminal_tabs())
     return plan, _launch_successor(launch, plan, after)
+
+
+def _terminal_tabs():
+    """The terminal-app port a launched window's tab closes itself through
+    (ADR-031 D16): Terminal.app's, the app ``_open_claude_window`` opens."""
+    from ..hosts.terminal_tabs import TerminalAppTabs
+
+    return TerminalAppTabs()
 
 
 def _close_launching_host(launch, keep_open: bool) -> tuple[dict, str]:
@@ -5142,6 +5159,15 @@ def _dismiss_handoff(args) -> int:
     )
 
 
+#: What every run of ``session handoff`` says first, on stderr (ADR-031 ruling
+#: 10, D11): it keeps working for the user's own context resets, and no shipped
+#: text names it.
+HANDOFF_DEPRECATED = (
+    "invariant session handoff is deprecated (ADR-031 ruling 10): a successor goes "
+    "on the queue with invariant queue add, and the oracle starts it."
+)
+
+
 def cmd_session_handoff(args) -> int:
     """Hand the work to a fresh host session, in one command.
 
@@ -5186,6 +5212,7 @@ def cmd_session_handoff(args) -> int:
     from ..domains.session import handoff_name, handoff_token
     from ..hosts import claude_code_launch as launch
 
+    print(HANDOFF_DEPRECATED, file=sys.stderr)
     if args.dismiss:
         return _dismiss_handoff(args)
     if not args.note:
@@ -5218,7 +5245,7 @@ def cmd_session_handoff(args) -> int:
     model, forbidden = _window_model(main_checkout)
     plan = launch.plan_launch(
         claude or launch.CLAUDE_BINARY, name, note, main_checkout, stage=False,
-        model=model, forbidden=forbidden,
+        model=model, forbidden=forbidden, tabs=_terminal_tabs(),
     )
     result = {
         "session": session.id,
@@ -6117,6 +6144,7 @@ def _landing_decision(ctx, session, keep_open: bool):
     end the bound host.
     """
     from ..domains.session import LandingStamp
+    from ..hosts.claude_code_launch import CLOSE_DELAY_SECONDS
 
     mode = ctx.manifest.get("oracle.chain.end_window")
     minutes = ctx.manifest.get("oracle.chain.end_window_wait")
@@ -6142,8 +6170,8 @@ def _landing_decision(ctx, session, keep_open: bool):
             exit_, line = "no_closer", f"this window stays open: {why}"
         else:
             exit_, line = "scheduled", (
-                f"this window ends itself once the landing's own work is over "
-                f"(within {minutes:g} min); a prompt typed in it keeps it")
+                f"this window ends itself about {CLOSE_DELAY_SECONDS} s after this teardown; "
+                f"a prompt typed in it keeps it")
     stamp = LandingStamp(prompts=prompts, background=background, exit=exit_, wait=wait)
     return stamp, closer, pid, line
 
@@ -6589,6 +6617,7 @@ def _queue_lines(queue) -> list[str]:
         extra += f" ({entry.reason})" if entry.reason else ""
         extra += " [proposed]" if entry.mode else ""
         extra += f" (serves {entry.serves})" if entry.serves else ""
+        extra += " (by rank)" if entry.placed else ""
         lines.append(
             f"  {position}. {entry.id}  {entry.state:<8} {entry.ref}{extra}  "
             f"[{entry.added_by}]"
@@ -6643,7 +6672,9 @@ def cmd_queue_add(args) -> int:
     """Put work on the project's queue (ADR-027 D2): an item id or a label.
 
     The adder is the session the call resolves (``--id``, the variable, or a
-    proven session), else ``user``. ``--project`` queues in another registered
+    proven session), else ``user``. A session's entry with no ``--at`` is
+    placed by rank, and a session's free label names ``--priority`` (ADR-031
+    D10); a user's is appended. ``--project`` queues in another registered
     project; ``--propose`` makes the entry one the oracle offers and never
     starts on its own (ADR-027 ruling 9).
     """
@@ -6651,11 +6682,16 @@ def cmd_queue_add(args) -> int:
     domain = (_registered_queue(args.project) if args.project
               else _queue_domain(Context(session_id=args.id)))
     entry = domain.add(args.ref, brief=args.brief, added_by=adder, at=args.at,
-                       mode="propose" if args.propose else None, serves=args.serves)
+                       mode="propose" if args.propose else None, serves=args.serves,
+                       priority=args.priority, tier=args.tier)
     _page_notes(domain)
     queue = domain.list()
+    position = next(n for n, e in enumerate(queue.entries, start=1) if e.id == entry.id)
+    how = ("by rank" if entry.placed else "appended" if args.at is None
+           else f"at position {args.at}")
     document = {"entry": entry.to_dict(), **_queue_document(domain, queue)}
-    return emit(args, document, "\n".join([f"queued {entry.id}: {entry.ref}", *_queue_lines(queue)]))
+    head = f"queued {entry.id}: {entry.ref} ({how}, position {position})"
+    return emit(args, document, "\n".join([head, *_queue_lines(queue)]))
 
 
 def cmd_queue_link(args) -> int:
@@ -7652,6 +7688,26 @@ def cmd_guidelines_retire(args) -> int:
         args.rule, by=args.by, reason=args.reason, today=_today()
     )
     return _write_ruling_edit(args, ctx, edit, "Retire this rule?")
+
+
+def cmd_guidelines_plugins_essential(args) -> int:
+    """Mark a plug-in essential with the user's ruling, confirmed at a
+    terminal (ADR-033 D21): an agent proposes this line, the user runs it."""
+    ctx = Context(session_id=args.id)
+    edit = _guidelines_domain(ctx).plan_essential(
+        args.plugin, by=args.by, reason=args.reason, today=_today()
+    )
+    return _write_ruling_edit(args, ctx, edit, "Mark this plug-in essential?")
+
+
+def cmd_guidelines_plugins_approve(args) -> int:
+    """Approve an external plug-in's declared capabilities with the user's
+    ruling, confirmed at a terminal (ADR-033 D23)."""
+    ctx = Context(session_id=args.id)
+    edit = _guidelines_domain(ctx).plan_approve(
+        args.plugin, by=args.by, reason=args.reason, today=_today()
+    )
+    return _write_ruling_edit(args, ctx, edit, "Approve these capabilities?")
 
 
 def _layer_map_arg(values) -> dict[str, list[str]]:
@@ -8867,13 +8923,14 @@ def _oracle_plan_usage(index):
 def _oracle_chain_reader(index):
     """The chain as the phone reads it (ADR-027 increment 3): the ledger, each
     project's queue and the weekly-usage hold, through the same usage seam and
-    cap the chain step is given."""
+    cap the chain step is given, and each project's sessions started today,
+    counted as ``oracle chain status`` counts them (ADR-031 increment 4)."""
     from ..core.home import load_user_config
     from ..oracle.chainview import ChainReader
     from ..oracle.usage import weekly_max
 
     return ChainReader(index.home, usage=_oracle_plan_usage(index),
-                       cap=weekly_max(load_user_config()))
+                       cap=weekly_max(load_user_config()), sessions=_sessions_started_at)
 
 
 def _chain_line(action: dict) -> str:
@@ -8990,6 +9047,12 @@ def _sessions_started_on(manifest, now: float) -> int:
     today = local_day(now)
     sessions = SessionDomain(manifest, store=InertStore(Path(manifest.state_root)))
     return sum(1 for s in sessions.list() if s.created and local_day(s.created) == today)
+
+
+def _sessions_started_at(root: str, now: float) -> int:
+    """The phone's count of a project's sessions started today, by its root
+    (ADR-031 D12, :need:`DEC_ADR_031_I4`): ``oracle chain status``'s own count."""
+    return _sessions_started_on(Manifest.locate(Path(root)), now)
 
 
 def _usage_facts(reading, most, held: str | None) -> dict:
@@ -9824,11 +9887,13 @@ def _oracle_talk():
 def _oracle_talker(index, talk, scan, notifier):
     """The page's talk path (ADR-029 increment 3): ``talk`` the host's seam,
     ``scan`` the fresh read, the audit log and the typist's lock in the
-    oracle home, the not-confirmed alert through ``notifier``, and whether a
-    device is still paired from its store."""
+    oracle home, the not-confirmed alert through ``notifier``, whether a
+    device is still paired from its store, and since increment 6 the
+    phone-rule list an always's rule is added to."""
     from ..oracle import panel
     from ..oracle.devices import DeviceStore
     from ..oracle.notify import Notification
+    from ..oracle.phonerules import PhoneRules
     from ..oracle.talk import Talker, typist
     from ..oracle.webactions import AuditLog
 
@@ -9842,7 +9907,8 @@ def _oracle_talker(index, talk, scan, notifier):
         return any(d.id == device for d in devices.devices())
 
     return Talker(talk, scan, AuditLog(index.home).record,
-                  typist=lambda tty: typist(index.home, tty), alert=alert, paired=paired)
+                  typist=lambda tty: typist(index.home, tty), alert=alert, paired=paired,
+                  rules_book=PhoneRules(index.home).add)
 
 
 def _web_port(port: int) -> int:
@@ -9864,6 +9930,8 @@ def cmd_oracle_web(args) -> int:
     from ..oracle import push
     from ..oracle.dashboard import load
     from ..oracle.devices import DeviceStore
+    from ..oracle.phonerules import PhoneRuleDesk, PhoneRules
+    from ..oracle.talkdrift import NotingTalk, TalkDrift
     from ..oracle.tls import Certificates
     from ..oracle.web import LOOPBACK, WebApp, choose_bind
     from ..oracle.webactions import AuditLog, RemoteActions
@@ -9890,8 +9958,14 @@ def cmd_oracle_web(args) -> int:
     remote = RemoteActions(_oracle_actions(), scan, AuditLog(index.home),
                            starter=_oracle_starter(index), chains=_oracle_chain_reader(index))
     certificates = Certificates(index.home, _oracle_web_certificates())
-    talk = _oracle_talk()
+    # What the page's reads could not read, noted for doctor (ADR-029 D57).
+    drift = TalkDrift()
+    talk = NotingTalk(_oracle_talk(), drift.note)
     sender = _oracle_talker(index, talk, scan, _oracle_notifier())
+    # The host's removal, looked up when a rule is removed, not before.
+    rules = PhoneRuleDesk(PhoneRules(index.home),
+                          lambda settings, rule: talk.remove_rule(settings, rule),
+                          AuditLog(index.home).record)
     # Web push (ADR-027 increment 4): the book where cryptography is installed,
     # else the reason the page gives for offering none.
     book = push.PushBook(index.home) if push.unavailable() is None else None
@@ -9903,11 +9977,12 @@ def cmd_oracle_web(args) -> int:
         app = WebApp(devices, lambda: load(index.home, time.time(), scan), bound,
                      remote=remote, served=served, insecure=insecure, push=book,
                      push_why=None if book is not None else "extra", talk=talk,
-                     sender=sender)
+                     sender=sender, rules=rules)
         return _oracle_web_server()(app, bound, port, served=served)
 
     if args.wait:
-        return _serve_always(listener, index.home, port, certificates, cache.build, remote)
+        return _serve_always(listener, index.home, port, certificates, cache.build, remote,
+                             drift.report)
     served = None if addresses == [LOOPBACK] else _served_once(certificates)
     server = listener(addresses, served)
     urls = server.start()
@@ -9956,17 +10031,19 @@ def _served_once(certificates):
         return None
 
 
-def _serve_always(listener, home, port: int, certificates, build, remote) -> int:
+def _serve_always(listener, home, port: int, certificates, build, remote,
+                  talk_report) -> int:
     """``oracle web --wait``: serve whenever there is a tailnet, under the agent.
 
     It runs itself again once invariant changes under it and the page's
-    running actions have finished (BUG_089).
+    running actions have finished (BUG_089). Its report carries
+    ``talk_report``'s answer, what the page could not read (ADR-029 D58).
     """
     from ..oracle.webservice import WebService
 
     service = WebService(_oracle_web_addresses(), listener, home, port=port,
                          wait=_oracle_web_wait(), certificates=certificates,
-                         build=build, remote=remote)
+                         build=build, remote=remote, talk_report=talk_report)
     try:
         service.run()
     except KeyboardInterrupt:
@@ -10070,6 +10147,7 @@ def cmd_oracle_web_revoke(args) -> int:
     from ..core.errors import StateError
     from ..oracle.devices import DeviceStore
     from ..oracle.home import oracle_home
+    from ..oracle.phonerules import PhoneRules
     from ..oracle.push import PushBook
 
     device = DeviceStore(oracle_home()).revoke(args.id)
@@ -10078,12 +10156,60 @@ def cmd_oracle_web_revoke(args) -> int:
         dropped = PushBook(oracle_home()).drop_device(device.id)
     except StateError:
         dropped = 0
+    # Its phone rules are listed, never removed: a rule the person relies on is
+    # theirs to drop (ADR-029 D9, D54).
+    try:
+        rules = PhoneRules(oracle_home()).for_device(device.id)
+        unread = None
+    except StateError as exc:
+        rules, unread = [], str(exc)
+    lines = [(f"revoked {device.id} ({device.name}); its next request gets nothing, "
+              f"and its notifications stop")]
+    if rules:
+        lines.append(f"  it added {_plural(len(rules), 'phone rule')}, kept until you "
+                     f"remove them:")
+        lines.extend(f"    {r.rule}  ({r.project})  invariant oracle web rules remove {r.id}"
+                     for r in rules)
+    if unread:
+        lines.append(f"  its phone rules could not be read: {unread}")
     return emit(
         args,
-        {"revoked": device.to_dict(), "push_dropped": dropped},
-        f"revoked {device.id} ({device.name}); its next request gets nothing, "
-        f"and its notifications stop",
+        {"revoked": device.to_dict(), "push_dropped": dropped,
+         "phone_rules": [r.to_dict() for r in rules]},
+        "\n".join(lines),
     )
+
+
+def cmd_oracle_web_rules(args) -> int:
+    """Every "always allow" given from a phone, each with its removal line (ADR-029 D54)."""
+    from ..oracle.home import oracle_home
+    from ..oracle.phonerules import PhoneRules
+
+    rules = PhoneRules(oracle_home()).rules()
+    text = "\n".join(
+        f"  {r.id}  {r.rule}\n      {r.project} · from {r.device_name} · {r.at} · in "
+        f"{r.settings}\n      invariant oracle web rules remove {r.id}"
+        for r in rules) or "  no rules were added from a phone"
+    return emit(args, {"rules": [r.to_dict() for r in rules]}, text)
+
+
+def cmd_oracle_web_rules_remove(args) -> int:
+    """Take one phone rule out of the Claude settings it is in, then off the list."""
+    from ..core.errors import StateError
+    from ..oracle.home import oracle_home
+    from ..oracle.phonerules import GONE, REMOVED, UNKNOWN, PhoneRules, remove
+
+    done = remove(PhoneRules(oracle_home()), args.id, _oracle_talk().remove_rule)
+    rule = done.rule
+    if done.outcome == UNKNOWN or rule is None:
+        raise UsageError(f"no phone rule has the id {args.id!r}; "
+                         f"'invariant oracle web rules' lists them")
+    if done.outcome not in (GONE, REMOVED):
+        raise StateError(f"the rule {rule.rule} could not be removed from {rule.settings}: "
+                         f"{done.detail}")
+    said = ("was already gone from the Mac's settings; its entry is dropped"
+            if done.outcome == GONE else f"removed from {rule.settings}")
+    return emit(args, {"outcome": done.outcome, "rule": rule.to_dict()}, f"{rule.rule} {said}")
 
 
 # -- host bridge -------------------------------------------------------
@@ -10420,7 +10546,35 @@ def cmd_context(args) -> int:
 # -- parser ------------------------------------------------------------
 
 
-def build_parser() -> argparse.ArgumentParser:
+class _LeftOut:
+    """The top-level subparsers with some command groups left out (ADR-033
+    D15, DEC_ADR_033_I7), a Proxy (``patterns.rst#gof.proxy``) for the
+    subparsers action: a left-out group's ``add_parser`` gets a detached
+    parser, so everything its registration adds goes nowhere and the parser
+    the composition root builds never names it. ``unregistered`` is each
+    name asked to be left out that no group registered."""
+
+    def __init__(self, action: argparse._SubParsersAction, names: Collection[str]) -> None:
+        self._action = action
+        self._names = frozenset(names)
+        self._seen: set[str] = set()
+
+    def add_parser(self, name: str, **kwargs: Any) -> argparse.ArgumentParser:
+        if name not in self._names:
+            return self._action.add_parser(name, **kwargs)
+        self._seen.add(name)
+        return argparse.ArgumentParser(prog=f"invariant {name}", add_help=False)
+
+    def unregistered(self) -> list[str]:
+        return sorted(self._names - self._seen)
+
+
+def build_parser(without: Collection[str] = ()) -> argparse.ArgumentParser:
+    """The ``invariant`` parser, every top-level command group registered on
+    it but those ``without`` names: the composition root building a build
+    without them, which only the removal harness asks for
+    (``tests/test_plugin_removal.py``, DEC_ADR_033_I7); :func:`main` builds
+    every group. A name no group registers is refused (``ValueError``)."""
     # A parent carrying the global flags, attached to every leaf command as
     # well as the root, so that `--json` works in the position a person
     # naturally types it rather than only before the subcommand.
@@ -10470,7 +10624,8 @@ def build_parser() -> argparse.ArgumentParser:
             return created
 
     parser.register("action", "parsers", _Sub)
-    sub = parser.add_subparsers(dest="command", required=True)
+    registered = parser.add_subparsers(dest="command", required=True)
+    sub: Any = _LeftOut(registered, without) if without else registered
 
     # init / doctor / config
     p = sub.add_parser(
@@ -10802,9 +10957,10 @@ def build_parser() -> argparse.ArgumentParser:
 
     q = session.add_parser(
         "handoff",
-        help="hand the work to a fresh Claude Code session: record a note, "
-        "open a new Terminal window running it",
+        help="deprecated: a successor goes on the queue with invariant queue add, "
+        "and the oracle starts it. Hands the work to a fresh Claude Code session",
         description=(
+            f"{HANDOFF_DEPRECATED} "
             "Privacy-scan and record --note on this session (any state, torn "
             "down included), then open a new macOS Terminal window in the main "
             "checkout running: claude --name <slug> --remote-control <slug> "
@@ -11025,7 +11181,14 @@ def build_parser() -> argparse.ArgumentParser:
     q.add_argument("--brief", default=None,
                    help="the next session's first prompt; one line, privacy-scanned")
     q.add_argument("--at", type=int, default=None,
-                   help="the position to put it at, counting from 1 (default: the end)")
+                   help="the position to put it at, counting from 1 (default: a session's "
+                        "entry by rank, a user's at the end)")
+    q.add_argument("--priority", default=None, choices=["high", "medium", "low"],
+                   help="a session's follow-up ranks as an item of this priority; a free "
+                        "label from a session must name it (ADR-031 ruling 9)")
+    q.add_argument("--tier", type=int, default=None,
+                   help="the tier a session's follow-up ranks in (default: its --serves "
+                        "item's, else none: after every tiered item)")
     q.add_argument("--propose", action="store_true",
                    help="offer it only: the oracle never starts it on its own; "
                         "`oracle chain start` does")
@@ -11342,6 +11505,31 @@ def build_parser() -> argparse.ArgumentParser:
     q.add_argument("--reason", required=True, help="why")
     q.set_defaults(func=cmd_guidelines_retire)
     q = guide.add_parser(
+        "plugins",
+        help="the user's rulings on the plugins map, each confirmed at a terminal (ADR-033)",
+    )
+    plugin_rulings = q.add_subparsers(dest="plugins_cmd", required=True)
+    q = plugin_rulings.add_parser(
+        "essential",
+        help="mark a plug-in essential with the user's reason, confirmed at a terminal "
+        "(ADR-033 D21); an agent proposes this line, the user runs it",
+        parents=[session_arg],
+    )
+    q.add_argument("plugin", help="the plug-in's id in the plugins map")
+    q.add_argument("--reason", required=True, help="why it is essential")
+    q.add_argument("--by", required=True, help="who gives the ruling")
+    q.set_defaults(func=cmd_guidelines_plugins_essential)
+    q = plugin_rulings.add_parser(
+        "approve",
+        help="approve an external plug-in's declared capabilities, confirmed at a "
+        "terminal (ADR-033 D23)",
+        parents=[session_arg],
+    )
+    q.add_argument("plugin", help="the external plug-in's id in the plugins map")
+    q.add_argument("--by", required=True, help="who gives the ruling")
+    q.add_argument("--reason", required=True, help="why")
+    q.set_defaults(func=cmd_guidelines_plugins_approve)
+    q = guide.add_parser(
         "adopt",
         help="copy invariant's default guidelines into this project, confirmed at a "
         "terminal (ADR-032 D8)",
@@ -11652,6 +11840,14 @@ def build_parser() -> argparse.ArgumentParser:
     q = web_actions.add_parser("revoke", help="forget one paired device")
     q.add_argument("id", help="its id, from 'oracle web devices'")
     q.set_defaults(func=cmd_oracle_web_revoke)
+    q = web_actions.add_parser(
+        "rules", help="every 'always allow' given from a phone (ADR-029 increment 6)")
+    q.set_defaults(func=cmd_oracle_web_rules)
+    rule_actions = q.add_subparsers(dest="rules_action")
+    q = rule_actions.add_parser(
+        "remove", help="take one phone rule out of the Claude settings it is in")
+    q.add_argument("id", help="its id, from 'oracle web rules'")
+    q.set_defaults(func=cmd_oracle_web_rules_remove)
 
     hooks = sub.add_parser("hooks").add_subparsers(dest="sub", required=True)
     q = hooks.add_parser("install")
@@ -11711,6 +11907,11 @@ def build_parser() -> argparse.ArgumentParser:
     q = sub.add_parser("context", parents=[session_arg])
     q.set_defaults(func=cmd_context)
 
+    if isinstance(sub, _LeftOut) and sub.unregistered():
+        raise ValueError(
+            f"no command group is registered as {', '.join(sub.unregistered())}, "
+            f"so it cannot be left out"
+        )
     return parser
 
 

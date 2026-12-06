@@ -23,7 +23,14 @@ a moment, so a tab that answers ``busy`` is asked again every
 :data:`TAB_POLL_SECONDS` for up to :data:`TAB_SETTLE_SECONDS` (BUG_098).
 Anything else leaves the window open and says why. That ending,
 :func:`end_then_close_tab`, is also how ``session handoff`` ends the host that
-ran it (BUG_100), behind a check of its own.
+ran it (BUG_100), behind a check of its own, and how a final landing ends its
+window (ADR-031 D15).
+
+A window invariant launched closes its own tab once its Claude has ended
+(ADR-031 D16): its ``claude`` carries ``INVARIANT_TAB=self_closing``, which
+:attr:`HostSeams.self_closing` reads before the signal. Such a window gets no
+tab close here, and the last line says it closes itself; every other window
+keeps the tab close above, the fallback for windows invariant did not launch.
 
 The last line is one of a fixed set of sentences, and :func:`outcome_word`
 names which by its code, so the actions audit log can record what happened
@@ -82,6 +89,8 @@ OUTCOMES: dict[str, str] = {
         "was left open. Allow it in System Settings > Privacy & Security > Automation "
         "(Terminal, under the app that runs the oracle), then close this tab by hand."
     ),
+    "self_closing": ("Claude ended; its Terminal window closes itself, as a window "
+                     "invariant launched does."),
 }
 
 #: "Claude ended; the window was left open because …", by the reason.
@@ -133,6 +142,10 @@ class HostSeams:
     close_tab: Callable[[str], tuple[str, str]]
     sleep: Callable[[float], None] = time.sleep
     monotonic: Callable[[], float] = time.monotonic
+    #: Whether the pid's window closes its own tab once it has ended (its
+    #: environment carries ``INVARIANT_TAB=self_closing``, ADR-031 D16). A
+    #: seam set that cannot tell says no, and the tab close stands.
+    self_closing: Callable[[int], bool] = lambda pid: False
 
 
 def send_sigterm(pid: int) -> None:
@@ -319,9 +332,11 @@ def end_then_close_tab(pid: int, tty: str | None, seams: HostSeams) -> list[str]
     One SIGTERM and the bounded wait, never a SIGKILL: a Claude still running
     after it raises, and its window is not touched. Only then, only with a
     tty and only under Terminal.app, the tab is asked to close, again while
-    it settles (BUG_098).
+    it settles (BUG_098), unless the window closes itself (ADR-031 D16), which
+    is also read before the signal; a read that fails is the tab close.
     """
     app = seams.in_terminal(pid) if tty else None
+    closes_itself = _closes_itself(pid, seams) if tty and app is True else False
     lines: list[str] = []
     began = seams.monotonic()
     try:
@@ -335,5 +350,12 @@ def end_then_close_tab(pid: int, tty: str | None, seams: HostSeams) -> list[str]
             raise InvariantError(DID_NOT_EXIT.format(seconds=int(GRACE_SECONDS)))
         lines.append(f"asked Claude (process {pid}) to end; it exited after "
                      f"{seams.monotonic() - began:.1f} s")
-    lines.append(_tab_outcome(tty, app, seams))
+    lines.append(OUTCOMES["self_closing"] if closes_itself else _tab_outcome(tty, app, seams))
     return lines
+
+
+def _closes_itself(pid: int, seams: HostSeams) -> bool:
+    try:
+        return seams.self_closing(pid) is True
+    except Exception:  # noqa: BLE001 - a doubt keeps the fallback close
+        return False

@@ -25,6 +25,12 @@ mirror has put on the queue in their current open spell), the backlog's rank
 (:func:`rank_key`, D12's, which the engine now needs too) and the words a
 reproduction's verdict is routed by.
 
+ADR-031 increment 3 (D10, ruling 9) adds what a session's follow-up placed by
+rank needs: an entry's ``rank`` (the tier and priority it was placed by) and
+``placed`` (:data:`RANK`), a free label's rank (:func:`label_key`), the rank
+that comes after every other (:data:`LAST`) and :func:`ranks_after`, which
+compares two ranks. Where an entry goes is ``domains/queue``'s.
+
 ADR-032 increment 6 (D11) adds the plan page's text and where it lives: the
 record's digest (:func:`queue_digest`), the page (:func:`render_page`) under
 the managed marker the rules page carries, naming that digest, and how a page
@@ -72,6 +78,11 @@ MODES = (PROPOSE,)
 
 #: Who added an entry the backlog mirror wrote (ADR-027 ruling 18).
 BACKLOG = "backlog"
+#: Who added an entry when no session did: the user, by hand (ADR-027 D2).
+USER = "user"
+#: An entry's ``placed`` when a session's ``queue add`` placed it by rank
+#: (ADR-031 D10): the mirror ranks its own inserts around such an entry.
+RANK = "rank"
 
 #: What a reproduce-first session's end says of its bug (ruling 20), read from
 #: the item by the oracle and routed by ``domains/queue.after_reproduce``:
@@ -93,7 +104,7 @@ PRIORITIES = ("high", "medium", "low")
 #: ``mode``, ``triage_of`` and ``retry_of`` came with increment 2; an older
 #: build keeps them as unknown keys (BUG_061), so it writes them back intact.
 _OPTIONAL = ("brief", "session", "reason", "mode", "triage_of", "retry_of", "serves",
-             "blind")
+             "blind", "rank", "placed")
 _ID = re.compile(r"^Q(\d+)$")
 
 
@@ -103,7 +114,7 @@ class Entry(PreservesUnknownKeys):
 
     id: str
     ref: str
-    added_by: str = "user"
+    added_by: str = USER
     state: str = QUEUED
     #: The first prompt for the session that takes it up.
     brief: str | None = None
@@ -122,6 +133,10 @@ class Entry(PreservesUnknownKeys):
     serves: str | None = None
     #: The reproduce-first runs of this entry that recorded nothing (ruling 20).
     blind: int | None = None
+    #: ``{"tier", "priority"}`` a session's entry was ranked by (ADR-031 D10).
+    rank: Any = None
+    #: :data:`RANK` when a session's ``queue add`` placed it by rank.
+    placed: str | None = None
     _extra: dict[str, Any] = field(default_factory=dict)
 
     def to_dict(self) -> dict:
@@ -293,6 +308,31 @@ def rank_key(item_id: str, tier: Any, priority: Any) -> tuple:
     text = str(priority).strip().lower() if priority is not None else ""
     priority_key = PRIORITIES.index(text) if text in PRIORITIES else len(PRIORITIES)
     return (tier_key, priority_key, natural(item_id))
+
+
+def label_key(tier: Any, priority: Any) -> tuple:
+    """A free label's rank (ADR-031 D10): an item's of that tier and priority,
+    with no id, so :func:`ranks_after` compares it by tier and priority only."""
+    tier_key, priority_key, _ = rank_key("", tier, priority)
+    return (tier_key, priority_key, None)
+
+
+#: The rank after every other: an entry whose item is not found and that
+#: carries no rank of its own. It ties with itself.
+LAST: tuple = ((2, 0.0), len(PRIORITIES) + 1, None)
+
+
+def ranks_after(other: tuple, key: tuple) -> bool:
+    """Whether rank ``other`` comes strictly after rank ``key``.
+
+    Two items compare whole, the id last. A label (or :data:`LAST`) has no
+    id, so wherever either side is one only tier and priority are compared:
+    a tie is never "after", and a newcomer goes behind the entries of its own
+    rank (ADR-031 D10).
+    """
+    if other[2] is None or key[2] is None:
+        return other[:2] > key[:2]
+    return other > key
 
 
 def parse(raw: Any, where: str = "the queue") -> Queue:

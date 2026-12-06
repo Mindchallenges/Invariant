@@ -79,7 +79,7 @@ from __future__ import annotations
 import os
 import sys
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field, replace
 from datetime import datetime, timezone
 from pathlib import Path
@@ -461,7 +461,12 @@ def _notify_landed(ledger: dict[str, Any], name: str, landed: dict[str, Any], wh
     return text
 
 
-def _started_today(state: dict[str, Any], now: float) -> int:
+def started_today(state: Mapping[str, Any], now: float) -> int:
+    """A project's chained starts on ``now``'s local day: the number the daily cap counts.
+
+    The one count the step, ``oracle chain status`` and the phone's read share
+    (ADR-031 D12, :need:`DEC_ADR_031_I4`).
+    """
     today = local_day(now)
     return sum(1 for s in state.get("starts") or [] if isinstance(s, dict)
                and s.get("day") == today)
@@ -518,7 +523,7 @@ def status(home: Path, now: float) -> dict[str, Any]:
             "resumed": state["resumed"],
             "current": state["current"],
             "proposed": sorted(state["proposed"]),
-            "started_today": _started_today(state, now),
+            "started_today": started_today(state, now),
             "starts": state["starts"][-5:],
             "landed": state["landed"],
             "kept": state["kept"],
@@ -563,7 +568,7 @@ def limits(home: Path, key: str, now: float, reading: PlanUsage | None = None,
     return {
         "paused": paused.get("reason") if isinstance(paused, dict) else None,
         "resumed": _resumed_epoch(state),
-        "started_today": _started_today(state, now),
+        "started_today": started_today(state, now),
         "machine_live": _machine_live(ledger),
         "current": state["current"],
         "usage": held.reason if held else None,
@@ -776,7 +781,7 @@ class ChainStep:
         verdict = chain.decide(
             queue=inputs.queue, ready=inputs.ready, settings=inputs.settings, live=[],
             windows=0, now=datetime.fromtimestamp(now, timezone.utc).astimezone(), resumed=_resumed_epoch(state),
-            started_today=_started_today(state, now), machine_live=_machine_live(ledger),
+            started_today=started_today(state, now), machine_live=_machine_live(ledger),
             machine_cap=self.machine_cap,
             usage_hold=self._hold.reason if self._hold else None,
             unreproduced=getattr(inputs, "unreproduced", None),

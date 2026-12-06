@@ -334,14 +334,16 @@ class TestALandingByABackgroundReviewer:
             landing_hook("stop", base)
             window.status = "idle"
 
-        # The reviewer is still finishing at the first look; it hands back during
-        # the next wait, and the main turn relays its report during the one after.
-        window = Window({2: hands_back, 3: relays_and_stops})
+        # The reviewer hands back and the main turn relays its report during the
+        # closer's one delay. Since ADR-031 D15 the closer waits on neither: it
+        # ends the window after the delay unless the person typed, and the
+        # hand-back is not the person's prompt (BUG_164).
+        window = Window({1: lambda w: (hands_back(w), relays_and_stops(w))})
         monkeypatch.setattr(host_close, "claude_code_seams", window.seams)
         outcome, lines = host_close.end_landed_host(order, host_close.landing_seams(order))
 
         assert outcome == "ended", lines
         assert window.terminated == [4242] and window.closed == ["ttys009"]
-        assert window.sleeps >= 3
+        assert window.sleeps == 1
         final = Context(cwd=repo).sessions.get(sid).final_landing
         assert final["outcome"] == "ended"

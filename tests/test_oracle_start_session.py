@@ -48,7 +48,7 @@ class TestAPlanWithoutAPrompt:
             "--remote-control", "demo-1026-0930",
         )
         lines = Path(plan.launch_file).read_text(encoding="utf-8").splitlines()
-        assert tuple(shlex.split(lines[3])) == plan.argv
+        assert tuple(shlex.split(lines[4])) == plan.argv
 
     def test_an_empty_prompt_is_no_prompt(self, tmp_path):
         plan = launch.plan_launch("/opt/bin/claude", "x", "", tmp_path, stage=False)
@@ -354,6 +354,18 @@ class TestTheCommand:
         assert out["facts"] == {"open_windows": 0, "uncommitted": 0, "dirty": False}
         assert out["dry_run"] is False
         assert not any("permission" in word for word in plan.argv)
+
+    def test_the_window_closes_itself_through_the_terminal_app_port(
+        self, project, capsys, _no_real_terminal_launch, macos_with_claude, successor
+    ):
+        """ADR-031 D16: the CLI injects Terminal.app's port into the plan it launches."""
+        from invariant.hosts import terminal_tabs
+
+        assert isinstance(cli_main._terminal_tabs(), terminal_tabs.TerminalAppTabs)
+        assert main(["oracle", "start-session", "demo", "--json"]) == 0
+        (plan,) = _no_real_terminal_launch.plans
+        assert "INVARIANT_TAB=self_closing" in shlex.split(plan.shell_line)
+        assert plan.script.splitlines()[-2] == terminal_tabs.TerminalAppTabs().arm_lines()[0]
 
     def test_the_project_resolves_by_its_key_too(
         self, project, capsys, _no_real_terminal_launch, macos_with_claude, successor

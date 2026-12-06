@@ -58,8 +58,13 @@ browser:
   ``prompts``, each waiting question's read by ``oracle/web``, a Needs you
   card waiting on a question the page can answer offers "Answer…", and its
   note is the question's first line, the session's own text, drawn as text;
-  a question that cannot be read says so instead. A permission prompt keeps
-  its card until increment 6 answers it.
+  a question that cannot be read says so instead.
+
+* **A permission prompt answered from the card** (ADR-029 increment 6). The
+  same for a permission prompt: "Answer…" and, as its note, the first line of
+  what it asks. :func:`permission_sheet` words the confirm sheet of the
+  choice the person tapped, and the overview's Phone rules row counts the
+  rules phones added (:func:`phone_rules_row`).
 
 It imports nothing that runs anything: no ``actions``, no ``webactions``, no
 ``hosts/``. The table is the design of record's, in
@@ -302,6 +307,44 @@ WORDS: dict[str, str] = {
     "cant_read_prompt": "Can't read this prompt here — use the Mac.",
     "talk_why_answered": "Claude is no longer waiting on that question.",
     "talk_why_answer": "That answer does not fit the question.",
+    # Answering a permission prompt (ADR-029 increment 6): labels, never the
+    # prompt, a choice's words or a rule.
+    "permission_asks": "Claude asks to use {tool}",
+    "permission_once": "Allow Claude to run this once?",
+    "permission_always": "Always allow this?",
+    "permission_session": "Allow this for this session?",
+    "permission_deny": "Deny this?",
+    "permission_in": "In {project} › {title}.",
+    "your_choice": "Your choice",
+    "adds_rule": "Adds this rule",
+    "rule_kept": ("Kept in this project's Claude settings. Listed under Phone rules, "
+                  "where you can remove it."),
+    "session_kept": "Lasts until this Claude window ends. Nothing is saved.",
+    "allow_once": "Allow once",
+    "always_allow": "Always allow",
+    "allow_session": "Allow for this session",
+    "deny": "Deny",
+    "talk_why_prompt": "Claude is no longer waiting on that prompt.",
+    "talk_why_settings": "The Mac could not read this project's Claude settings.",
+    "talk_why_choice": "The sheet was for another choice.",
+    "talk_why_no_rule": "No rule appeared in the Mac's settings.",
+    "talk_why_rules": "Several rules appeared in the Mac's settings; each is under Phone rules.",
+    "talk_why_other_rule": ("A rule of another tool appeared in the Mac's settings; it is "
+                            "under Phone rules."),
+    "phone_rules": "Phone rules",
+    "phone_rules_one": "1 rule added from phones",
+    "phone_rules_many": "{n} rules added from phones",
+    "phone_rules_intro": ("Every 'always allow' given from a phone. Rules added at the Mac "
+                          "are not listed here."),
+    "phone_rule_line": "{project} · from {device} · {date}",
+    "remove": "Remove…",
+    "remove_rule_title": "Remove this rule?",
+    "remove_rule_deletes": "The rule {rule} from {project}'s Claude settings",
+    "remove_rule": "Remove rule",
+    "rule_removed": "Removed.",
+    "rule_gone": "It was already gone from the Mac's settings.",
+    "rule_not_removed": "Not removed: {reason}",
+    "no_phone_rules": "No rules were added from a phone.",
     "changed_window": "It is another Claude window now.",
     "changed_process": "Claude restarted in it.",
     "changed_terminal": "It moved to another terminal.",
@@ -322,8 +365,8 @@ EXCERPT_FOLD_CHARS = 1200
 _FACTS: dict[tuple[str, str], tuple[str, str, str, str]] = {
     (WAITING, "permission"): (
         "Waiting for your permission", TONE_NEEDS,
-        "Claude asked for permission {age} ago. Answer it in Claude on your Mac or phone.",
-        "Claude asked for permission. Answer it in Claude on your Mac or phone."),
+        "Claude asked for permission {age} ago. Answer it here or on the Mac.",
+        "Claude asked for permission. Answer it here or on the Mac."),
     (WAITING, "question"): (
         "Waiting for your answer", TONE_NEEDS,
         "Claude asked you a question {age} ago. Answer it here or on the Mac.",
@@ -623,8 +666,8 @@ _CHAIN_STEPS = {
         "Close window", destructive=True, ends=True),
     cv.LEAVE_OPEN: StepWords(
         "Leave open…", "Leave {entry}'s window open?",
-        "Keeps the window where {ref} landed open. The oracle does not ask it again, and "
-        "the chain in {project} waits until you close the window yourself.", "Leave open"),
+        "Keeps the window where {ref} landed open. The oracle does not ask it again. The "
+        "chain goes on beside it.", "Leave open"),
 }
 _CHAIN_STEPS[cv.START_ITEM] = _CHAIN_STEPS[cv.START]
 
@@ -1100,14 +1143,20 @@ def _runnable(row: dict[str, Any]) -> StepWords | None:
     return step_words(advice.get("argv") or ())
 
 
-def _waiting_question(row: dict[str, Any]) -> bool:
-    return any(s.get("kind") == WAITING and s.get("cause") == "question"
+def _waiting_prompt(row: dict[str, Any]) -> bool:
+    """Waiting on a prompt the page answers: a question (ADR-029 increment 5)
+    or a permission prompt (increment 6)."""
+    return any(s.get("kind") == WAITING and s.get("cause") in _PROMPT_CAUSES
                for s in _signals(row))
+
+
+#: The waiting causes whose prompt the page reads and answers.
+_PROMPT_CAUSES = ("question", "permission")
 
 
 def _note(row: dict[str, Any], prompt: Mapping[str, Any] | None = None) -> str | None:
     if _waiting(row):
-        if _waiting_question(row) and prompt is not None:
+        if _waiting_prompt(row) and prompt is not None:
             text = prompt.get("text")
             return text if isinstance(text, str) and text else WORDS["cant_read_prompt"]
         return _INPUT_NOTE if _waiting_input(row) else _WAITING_NOTE
@@ -1146,13 +1195,13 @@ def _card(row: dict[str, Any], project: str, group: str, now: float,
     card["note"] = _note(row, prompt)
     card["button"] = {"text": words.button} if acting and words else None
     # A row waiting for input offers "Reply…", and one waiting on a question
-    # the page read offers "Answer…"; each opens its conversation (ADR-029
-    # D10). One waiting on a permission prompt, or on a question that cannot
-    # be read, has no buttons (ADR-009 D8): the card opens.
+    # or a permission prompt the page read offers "Answer…"; each opens its
+    # conversation (ADR-029 D10). One waiting on a prompt that cannot be
+    # read has no buttons (ADR-009 D8): the card opens.
     card["reply"] = {"text": WORDS["reply"]} if reply and _waiting_input(row) else None
     readable = prompt is not None and isinstance(prompt.get("text"), str) and prompt["text"]
     card["answer"] = ({"text": WORDS["answer"]}
-                      if reply and readable and _waiting_question(row) else None)
+                      if reply and readable and _waiting_prompt(row) else None)
     card["tap"] = _waiting(row) and card["reply"] is None and card["answer"] is None
     return card
 
@@ -1524,7 +1573,8 @@ def view(document: Mapping[str, Any], acting: bool = False,
          push: Mapping[str, Any] | None = None,
          excerpts: Mapping[str, Mapping[str, Any]] | None = None,
          talking: bool = False, sending: bool = False,
-         prompts: Mapping[str, Mapping[str, Any]] | None = None) -> dict[str, Any]:
+         prompts: Mapping[str, Mapping[str, Any]] | None = None,
+         phone_rules: int | None = None) -> dict[str, Any]:
     """Everything the panel draws, from one ``assess`` document.
 
     With ``acting``, a row whose step runs (``run`` or ``terminal``) and that
@@ -1543,9 +1593,11 @@ def view(document: Mapping[str, Any], acting: bool = False,
     offers its Conversation screen (ADR-029 increment 2). With ``sending`` too,
     the server sends messages, and a Needs you card whose live window waits
     for input offers "Reply…" (ADR-029 D10, increment 3). ``prompts`` is each
-    row's waiting question as ``oracle/web`` read it (``text``, its first line,
-    or ``unreadable``): the card's note, and with ``sending`` its "Answer…"
-    (increment 5).
+    row's waiting question or permission prompt as ``oracle/web`` read it
+    (``text``, its first line, or ``unreadable``): the card's note, and with
+    ``sending`` its "Answer…" (increments 5 and 6). ``phone_rules`` is how
+    many rules phones added: the overview's Phone rules row while there are
+    any (increment 6).
     """
     now = float(document.get("now") or 0.0)
     excerpts = excerpts or {}
@@ -1621,7 +1673,52 @@ def view(document: Mapping[str, Any], acting: bool = False,
         "projects": _project_rows(document, chains),
         "chain": _chain_view(chains, now, acting, jobs),
         "push": push_view(push),
+        "phone_rules": phone_rules_row(phone_rules),
     }
+
+
+# -- a permission prompt answered from the phone (ADR-029 increment 6) -------------------
+
+#: Each permission choice's kind to its sheet's title and deed (D50).
+_SHEETS = {"once": ("permission_once", "allow_once"),
+           "always": ("permission_always", "always_allow"),
+           "session": ("permission_session", "allow_session"),
+           "deny": ("permission_deny", "deny")}
+
+
+def permission_sheet(pending: Mapping[str, Any], chosen: Mapping[str, Any], project: str,
+                     title: str) -> dict[str, Any]:
+    """The confirm sheet's words for one permission choice (ADR-029 D9, D50):
+    its question, the session, the tool and what it asks, the choice as the
+    prompt words it, for an always the rule it adds and where it is kept, for
+    a session choice that nothing is saved, and the deed. The prompt's own
+    words are the session's text and pass through as they are."""
+    kind = str(chosen.get("kind") or "")
+    heading, deed = _SHEETS.get(kind, _SHEETS["once"])
+    rule = chosen.get("rule") if kind == "always" else None
+    return {
+        "title": WORDS[heading],
+        "sentence": WORDS["permission_in"].format(project=project, title=title),
+        "asks_heading": WORDS["permission_asks"].format(tool=pending.get("tool") or ""),
+        "asks": pending.get("asks") or "",
+        "choice_heading": WORDS["your_choice"],
+        "choice": chosen.get("label") or "",
+        "rule_heading": WORDS["adds_rule"] if rule else None,
+        "rule": rule,
+        "note": WORDS["rule_kept"] if rule else WORDS["session_kept"] if kind == "session"
+        else None,
+        "button": WORDS[deed],
+        "deny": kind == "deny",
+    }
+
+
+def phone_rules_row(count: int | None) -> dict[str, str] | None:
+    """The overview's Phone rules row, while phones added any (ADR-029 D55)."""
+    if not count:
+        return None
+    line = (WORDS["phone_rules_one"] if count == 1
+            else WORDS["phone_rules_many"].format(n=count))
+    return {"title": WORDS["phone_rules"], "line": line}
 
 
 # -- web push, this device's setting (ADR-027 increment 4) -------------------------------
@@ -1851,6 +1948,11 @@ _CHAIN = {
     "line": "Chain: {status}",
     "queued": " · {n} queued",
     "proposed": " · {n} proposed",
+    "kept_one": " · 1 window kept open",
+    "kept": " · {n} windows kept open",
+    # what is going on: the day's starts (ADR-031 D12, D13)
+    "started": "{n} started today ({m} chained).",
+    "started_chained": "{m} chained started today; the others cannot be counted.",
     cv.RUNNING: ("running {entry}", "Running {entry}", TONE_WORKING),
     cv.STARTING: ("starting {entry}", "Starting {entry}", TONE_WORKING),
     cv.PAUSED: ("paused", "Paused", TONE_NEEDS),
@@ -1908,14 +2010,16 @@ _CHAIN = {
         "consented": "Landed · closing its window, as it agreed",
         "closing": "Landed · closing its window, as it agreed",
         "notified": "Landed · its window is still open and waits for you",
-        "left_open": "Landed · left open by you; the chain waits until you close it",
-        "users": ("Landed · you typed in its window, so it is yours; the chain waits until "
-                  "you close it"),
+        # ADR-031 D13: a window ending itself, or still working
+        "ending": "Landed · ending its own window",
+        "ongoing": ("Landed · work is still running in its window; the chain waits until it "
+                    "finishes"),
     },
+
     "landed_not_yet": "Landed · said not yet: \u201c{note}\u201d; asked again later",
     "landed_other": "Landed",
     "landed_chip": "Window open",
-    "landed_close": "Close ends it; Leave open keeps it, and the chain waits.",
+    "landed_close": "Close ends it; Leave open keeps it, and the chain goes on beside it.",
     "landed_why": {
         "no_answer": "It landed, but did not answer when asked whether its window may close.",
         "not_yet": "It landed, and said not yet {n} times: \u201c{note}\u201d.",
@@ -1925,7 +2029,6 @@ _CHAIN = {
                    "since."),
         "close_failed": "It agreed to close, but closing its window failed.",
     },
-    "landed_why_other": "It landed, and its window still holds the project.",
     # the cards
     "proposed_chip": "Proposed",
     "stall_still_chip": "Still stalled",
@@ -1963,6 +2066,10 @@ _CHAIN = {
     "tech_no_reading": "No reading recorded",
     "tech_greenlight": "Go ahead given {at}",
 }
+
+#: Landed states an earlier build left that Now does not show: the step moves them to
+#: ``kept`` on its next tick, and a kept window holds nothing (ADR-031 D13).
+_LANDED_KEPT = ("users", "left_open")
 
 #: Ended entries listed under Technical details, newest last.
 CHAIN_ENDED_SHOWN = 5
@@ -2002,6 +2109,9 @@ def chain_line(state: Mapping[str, Any]) -> str:
         text += _CHAIN["queued"].format(n=len(state["queued"]))
     if state["proposals"]:
         text += _CHAIN["proposed"].format(n=len(state["proposals"]))
+    kept = state.get("kept") or 0
+    if kept:
+        text += _CHAIN["kept_one"] if kept == 1 else _CHAIN["kept"].format(n=kept)
     return text
 
 
@@ -2037,9 +2147,21 @@ def _stall_card(state: Mapping[str, Any]) -> tuple[str, str] | None:
 
 def _landed_note(landed: Mapping[str, Any]) -> str:
     """A landed window's card: why it still waits, then what Close and Leave open do."""
-    why = _CHAIN["landed_why"].get(landed.get("why") or "", _CHAIN["landed_why_other"])
+    why = _CHAIN["landed_why"].get(landed.get("why") or "")
+    if why is None:
+        return _CHAIN["landed_close"]
     return (why.format(n=landed.get("asks") or 0, note=landed.get("note") or "")
             + " " + _CHAIN["landed_close"])
+
+
+def _landed_shown(landed: Mapping[str, Any] | None) -> bool:
+    """Whether Now shows a landed window: not one that ended itself, nor one the user
+    keeps (ADR-031 D13)."""
+    if not landed:
+        return False
+    if landed.get("state") == "ending" and landed.get("outcome") == "ended":
+        return False
+    return landed.get("state") not in _LANDED_KEPT
 
 
 def _landed_line(landed: Mapping[str, Any]) -> str:
@@ -2199,6 +2321,17 @@ def _chain_technical(state: Mapping[str, Any]) -> dict[str, Any]:
 
 
 def _chain_going_on(state: Mapping[str, Any], usage: Mapping[str, Any]) -> list[str]:
+    """The status sentence, then the day's starts when the ledger was read (ADR-031 D13)."""
+    going = _chain_status_sentence(state, usage)
+    chained = state.get("chained_today")
+    if chained is not None:
+        sessions = state.get("sessions_today")
+        going.append(_CHAIN["started_chained"].format(m=chained) if sessions is None
+                     else _CHAIN["started"].format(n=sessions, m=chained))
+    return going
+
+
+def _chain_status_sentence(state: Mapping[str, Any], usage: Mapping[str, Any]) -> list[str]:
     status, current = state["status"], state.get("current") or {}
     values = {"entry": current.get("entry"), "ref": current.get("ref"),
               "project": state["name"], "n": len(state["queued"])}
@@ -2229,7 +2362,7 @@ def _chain_screen(state: Mapping[str, Any], usage: Mapping[str, Any], now: float
         now_card = {"title": _CHAIN["entry_title"].format(entry=current.get("entry"),
                                                           ref=current.get("ref")),
                     "line": _now_line(current, now), "actions": actions}
-    elif state.get("landed"):
+    elif _landed_shown(state.get("landed")):
         landed = state["landed"]
         actions = [b for b in (_chain_button(state, a, None, acting)
                                for a in cv.LANDED_ACTIONS) if b]

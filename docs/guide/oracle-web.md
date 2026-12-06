@@ -52,9 +52,11 @@ Still to come:
   Each lists what it deletes and checks again that nothing is using it when
   you press the button.
 
-The page still never answers a permission prompt. The design is in
-[the control panel's design page](../architecture/oracle-panel.rst). This
-guide is updated as each part ships.
+The page answers Claude's questions and permission prompts from a session's
+conversation. A permission answer always goes through a sheet that names the
+exact choice and the session, and every "always allow" given from a phone is
+listed under **Phone rules**, where you can remove it (step 5). The design is
+in [the control panel's design page](../architecture/oracle-panel.rst).
 
 ## What you need
 
@@ -190,12 +192,19 @@ name on its next refresh.
 ```bash
 invariant oracle web devices          # each device's id, name and when it paired
 invariant oracle web revoke <id>      # forget one device
+invariant oracle web rules            # every "always allow" given from a phone
+invariant oracle web rules remove <id>   # take one out of Claude's settings
 ```
 
 A revoked device's next request gets only the "not paired" page, and the
 other devices keep working. To pair it again, run `pair` again. Revoke a
 device you have lost before anything else. Without Tailscale it cannot reach
 the page anyway, but a found phone may still be signed in to your tailnet.
+Revoking also drops the messages that device left waiting, and prints the
+"always allow" rules it added, each with its `rules remove` line: they stay
+in Claude's settings until you remove them, since you may rely on them. A
+rule you already removed at the Mac is reported as gone and dropped from the
+list. Rules added at the Mac are never listed.
 
 ## 6. Add it to your home screen
 
@@ -281,10 +290,20 @@ leftovers. Tap a count to jump to its group. A count of 0 still shows.
 A card in Needs you or Problems shows its project, how long the condition
 has lasted, the session's title, its state in plain words and, when there is
 one, a button for its next step ("Re-run tests…", "Merge…", "Resume…") next
-to Details. A card waiting for your permission or answer has no button: tap
-it for its details, and answer the prompt in Claude on your Mac or phone. The
-page never answers a prompt. Working and idle sessions are one-line cards;
-tap one for its details.
+to Details. A card waiting for your answer or your permission has an
+"Answer…" button that opens the session's conversation at the prompt, and
+its note is the prompt's first line; one the page cannot read says "Can't
+read this prompt here — use the Mac." and opens its details. Working and
+idle sessions are one-line cards; tap one for its details.
+
+**Answering a permission prompt.** The conversation shows what Claude asks
+to use, what it asks, and one button per choice, in the prompt's own words.
+A choice opens a sheet that names it, the session and, for "don't ask again",
+the exact rule it adds to the project's Claude settings; nothing is sent
+until you press its button, and there is no Undo after it. Choices that last
+only while the window is open (accept edits, auto mode) say so. A prompt
+raised by one of Claude's helper agents, such as a web fetch, or for a tool
+the page does not know, is answered on the Mac.
 
 **What Claude last said.** While a session's Claude window is open, its card
 shows the start of Claude's last message: up to three lines under "Claude"
@@ -319,9 +338,11 @@ box says "sent when this turn ends", and the message waits as "Queued"
 when the Mac cannot confirm that Claude received it, it says "Not confirmed
 — check the session on the Mac" and alerts you, and when the session moved
 on, someone is typing on the Mac, or the window is not a Terminal tab with
-Claude in it, it is not sent and says why. Slash commands and messages
-starting with "!", "#" or "&" are sent from the Mac for now; stopping Claude
-and answering its questions come later. A card waiting for you with no
+Claude in it, it is not sent and says why. Messages
+starting with "!", "#" or "&", and a slash command that opens a menu, are
+sent from the Mac; other slash commands are sent; Stop interrupts a
+running turn, and questions and permission prompts are answered in the
+conversation. A card waiting for you with no
 question or permission recorded has a "Reply…" button that opens the
 conversation with the box ready. The Mac's audit log records each message's
 device, time, length and fingerprint, never its words.
@@ -431,8 +452,8 @@ sheet says why in red and keeps what you typed. Nothing runs until you press
 lasts two minutes, like any other.
 
 Claude starts in its normal permission mode. The page never offers to skip
-permission prompts, and never answers one: each prompt of the new window
-reaches you in Remote Control. No invariant session is created in advance;
+permission prompts: each prompt of the new window waits for you, in its
+conversation on the page or in Remote Control. No invariant session is created in advance;
 Claude starts one when the work begins, as in any window.
 
 After you press it, the start shows as a card at the top of **Working**: the
@@ -488,8 +509,9 @@ shown and selected for you to copy.
 
 Start with `invariant oracle status` and `invariant doctor`. When the page's
 agent is installed, `doctor` has rows for it: `oracle web interpreter`,
-`oracle web page`, and `oracle web certificate` once the agent has reported
-on its certificate. The agent's log is `~/.invariant/oracle/web.log`.
+`oracle web page`, `oracle web certificate` once the agent has reported
+on its certificate, and `oracle talk` while the page runs. The agent's log
+is `~/.invariant/oracle/web.log`.
 
 | What you see | Why, and what to do |
 |---|---|
@@ -501,6 +523,7 @@ on its certificate. The agent's log is `~/.invariant/oracle/web.log`.
 | `certificate  NONE: serving plain http; …` with another reason | Tailscale did not answer, or refused. The reason is Tailscale's own. Check that Tailscale is connected, then wait 10 minutes or reinstall the agent as above. Meanwhile the page works over plain HTTP, with a red warning at its top. |
 | `certificate  … last renewal failed: …` | The certificate is still valid and still served; the agent keeps asking every hour. `doctor` fails once fewer than 14 days remain. Fix what the reason says. |
 | The phone warns that the certificate does not match | You opened the `100.x.y.z` address. Open the `*.ts.net` name instead, or the link `pair` prints. |
+| `oracle talk` warns: `could not read …` with a Claude Code version | A Claude Code update changed a shape the page reads, so the sessions it met it in show "Can't read this session here — use the Mac", with send and answer off and Stop still offered. Use those sessions on the Mac. An invariant that knows the new shape reads them again; until then, file a bug with the row's text (it names the shape and the version, never the conversation). The row only warns, and clears 24 hours after the page last met the shape. |
 | `web python  MISSING` | The interpreter in the plist was moved or reinstalled, for example by `uv tool upgrade`. Run `invariant oracle install --web` to point the agent at the current one. |
 | The phone times out, but the Mac says serving | Allow Local Network for Python (see above). Check that Tailscale is connected on the phone, and that the address on the phone matches the one `status` prints. |
 | The phone shows "not paired" | The device was revoked, its cookie was cleared, or it is a different browser. Pair it again. |

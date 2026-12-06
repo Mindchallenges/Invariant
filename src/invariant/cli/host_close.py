@@ -20,11 +20,17 @@ in a session of its own, and :func:`main` is that process.
 A final landing ends its window too (ADR-031 D4, D5, increment 1): ``session
 teardown`` asks the host kind's :class:`LandingCloser` (``LANDING_CLOSERS``)
 which host to end, and starts this module in its landing mode with a
-:class:`LandingOrder`. :func:`watch_landing` waits for the landing's own work
-to end, judges the window with ``signals.turn_state`` over its attention and
-per-process records, ends the same ``claude`` only when nothing else is open
-and nobody typed since the landing, and :func:`end_landed_host` writes the
-one outcome through ``domains/session``. Every doubt keeps the window open.
+:class:`LandingOrder`. Since increment 6 (D15, ruling 14) :func:`watch_landing`
+ends the window the way a handoff's closer does: it sleeps
+``CLOSE_DELAY_SECONDS``, reads the landing's stamp and the window's attention
+record once, and ends the same ``claude`` unless the person typed since the
+landing. The background ledger, the carrier and the turn decide nothing, and
+nothing here launches a successor. :func:`end_landed_host` writes the one
+outcome through ``domains/session``. Every doubt keeps the window open.
+
+The tab of a window invariant launched closes itself (D16): the seams carry
+``terminal_tabs.self_closing``, which ``end_then_close_tab`` reads before the
+signal, and the tab close is Terminal.app's port's fallback close.
 """
 
 from __future__ import annotations
@@ -43,11 +49,11 @@ from ..core.errors import InvariantError
 from ..core.store import JsonStore
 from ..domains import session as session_records
 from ..hosts import claude_code_launch as launch
+from ..hosts import terminal_tabs
 from ..hosts.claude_code import HOST_KIND as CLAUDE_CODE
-from ..oracle import signals
 from ..oracle.attention import AttentionStore
 from ..oracle.closehost import HostSeams, end_then_close_tab, send_sigterm
-from ..oracle.scan import HostView, pid_exists
+from ..oracle.scan import pid_exists
 
 
 def claude_code_seams() -> HostSeams:
@@ -55,8 +61,9 @@ def claude_code_seams() -> HostSeams:
 
     Its per-process records and ``ps`` through ``ClaudeCodeProbe``, ``kill
     0``, SIGTERM, the parent chain that says whether Terminal owns the window,
-    and the AppleScript that closes its tab. The suite never calls this
-    outside a child process whose ``ps``, ``osascript`` and signals it fakes.
+    whether the window closes itself (``INVARIANT_TAB``, ADR-031 D16), and
+    Terminal.app's port's close by tty. The suite never calls this outside a
+    child process whose ``ps``, ``osascript`` and signals it fakes.
     """
     probe = launch.ClaudeCodeProbe()
     return HostSeams(
@@ -65,7 +72,8 @@ def claude_code_seams() -> HostSeams:
         alive=pid_exists,
         terminate=send_sigterm,
         in_terminal=launch.runs_in_terminal_app,
-        close_tab=launch.TerminalTabCloser().close,
+        close_tab=terminal_tabs.TerminalAppTabs().close,
+        self_closing=terminal_tabs.self_closing,
     )
 
 
@@ -99,9 +107,6 @@ class HostCloser(Protocol):
 
 
 # -- the landing closer (ADR-031 D4, D5) ------------------------------------------
-
-#: Seconds between two looks at a landed window once the first look is over.
-LOOK_SECONDS = 5
 
 #: The words the landing mode takes, and what each argument is.
 LANDING_MODE = "landing"
@@ -243,52 +248,21 @@ def landing_closer(kind: str | None, starter: LandingStarter) -> LandingCloser |
 class LandingSeams:
     """What the landing mode reads and writes. All injected; the suite passes fakes.
 
-    ``host`` is close-host's own (``ps``, liveness, the per-process records,
-    the end); ``landing`` reads the record's final landing afresh;
-    ``attention`` reads a host's attention record as a document, ``None``
-    when there is none, raising when it cannot be read; ``write`` records the
-    outcome; ``wall`` is the clock ``turn_state`` is asked at.
+    ``host`` is close-host's own (``ps``, liveness, the end, the sleep);
+    ``landing`` reads the record's final landing afresh; ``attention`` reads a
+    host's attention record as a document, ``None`` when there is none,
+    raising when it cannot be read; ``write`` records the outcome.
     """
 
     host: HostSeams
     landing: Callable[[], dict | None]
     attention: Callable[[str], dict | None]
     write: Callable[[str], None]
-    wall: Callable[[], float] = time.time
-
-
-def _ledger(record: Mapping[str, Any]) -> set[str]:
-    background = record.get("background")
-    return set(background) if isinstance(background, dict) else set()
 
 
 def _prompts(record: Mapping[str, Any]) -> int:
     count = record.get("prompts")
     return count if isinstance(count, int) and not isinstance(count, bool) else 0
-
-
-def _own_task(carrier: Any, stamped: set[str]) -> tuple[bool, str | None]:
-    """Whether the carrier is known, and the stamped entry it names (D5).
-
-    ``main`` is known and names none; a task whose entry the stamp holds is
-    known and names it; anything else, ``null`` included, is unknown.
-    """
-    kind = carrier.get("kind") if isinstance(carrier, dict) else None
-    if kind == session_records.CARRIER_MAIN:
-        return True, None
-    task = carrier.get("id") if isinstance(carrier, dict) else None
-    if kind == session_records.CARRIER_TASK and task in stamped:
-        return True, task
-    return False, None
-
-
-def _status(seams: HostSeams, pid: int, host_id: str) -> str | None:
-    """Claude Code's own word for the pid, when its per-process record names it."""
-    try:
-        records = list(seams.records())
-    except Exception:  # noqa: BLE001 - no status is the attention record's turn
-        return None
-    return next((r.status for r in records if r.pid == pid and r.session_id == host_id), None)
 
 
 def _same(before: Any, after: Any) -> bool:
@@ -297,74 +271,55 @@ def _same(before: Any, after: Any) -> bool:
 
 
 def watch_landing(order: LandingOrder, seams: LandingSeams) -> tuple[str, list[str]]:
-    """Watch the landed window until one outcome is known: ``(outcome, lines)``.
+    """Wait the handoff's delay, then decide once: ``(outcome, lines)`` (D15).
 
-    D5's table. The first look is ``CLOSE_DELAY_SECONDS`` after the start,
-    once the host's hook has written the carrier; then one every
-    :data:`LOOK_SECONDS` until ``wait`` has passed. Nothing is ended but the
-    same ``claude``, idle, with nothing else open and no prompt since the
-    landing, read again just before the signal.
+    ``ps`` describes the pid at once. After ``CLOSE_DELAY_SECONDS`` (past the
+    budget of the hook that records the teardown's call) the stamp is read:
+    no landing, no host or a ``null`` prompt count is ``unread``. The
+    window's attention record is read once: missing or unreadable is
+    ``unread``, a prompt above the stamp is ``users``. Otherwise :func:`_end`.
+    The background ledger, the carrier and the turn are not read; ``ongoing``
+    is never the answer.
     """
     host = seams.host
     before = host.facts(order.pid)
     if before is None or not before.is_host:
         return FAILED, [f"process {order.pid} is not Claude; nothing was ended"]
-    began = host.monotonic()
-    deadline = began + max(order.wait, launch.CLOSE_DELAY_SECONDS)
     host.sleep(launch.CLOSE_DELAY_SECONDS)
     landing = seams.landing()
     host_id = landing.get("host") if landing else None
-    stamp = landing.get("background") if landing else None
-    if (not host_id or order.prompts is None or landing.get("prompts") is None
-            or not isinstance(stamp, list)):
+    if not host_id or order.prompts is None or landing.get("prompts") is None:
         return UNREAD, ["the landing's stamp cannot be read; the window stays open"]
-    stamped = set(stamp)
-    known, own = _own_task(landing.get("carrier"), stamped)
-    other = stamped - {own} if known else stamped
-    if other:
-        return ONGOING, [(f"other work was open at the landing "
-                          f"({', '.join(sorted(other))}); the window stays open")]
-    while True:
-        record, settled = _look(seams, host_id, order.prompts)
-        if settled is not None:
-            return settled
-        if not host.alive(order.pid):
-            return FAILED, [f"process {order.pid} has gone; nothing was ended"]
-        ledger = _ledger(record)
-        view = HostView(host_session_id=host_id, pid=order.pid, alive=True,
-                        attention=dict(record), status=_status(host, order.pid, host_id))
-        state = signals.turn_state(view, None, seams.wall())
-        if own is None or own not in ledger:
-            if ledger - stamped or state == signals.TURN_WAITING:
-                return ONGOING, ["other work began after the landing; the window stays open"]
-            if state == signals.TURN_IDLE:
-                return _end(order, seams, host_id, before)
-        if host.monotonic() >= deadline:
-            return ONGOING, ["the landing's own work was not over in time; the window stays open"]
-        host.sleep(LOOK_SECONDS)
+    settled = _look(seams, host_id, order.prompts)
+    if settled is not None:
+        return settled
+    return _end(order, seams, host_id, before)
 
 
-def _look(seams: LandingSeams, host_id: str,
-          prompts: int) -> tuple[dict | None, tuple[str, list[str]] | None]:
-    """One read of the window's attention record: ``(record, None)``, or the
-    outcome it settles (``unread``, or ``users`` on a prompt above the stamp)."""
+def _look(seams: LandingSeams, host_id: str, prompts: int) -> tuple[str, list[str]] | None:
+    """One read of the window's attention record: ``None`` when it settles
+    nothing, else the outcome (``unread``, or ``users`` on a prompt above the
+    stamp)."""
     try:
         record = seams.attention(host_id)
     except Exception as exc:  # noqa: BLE001 - an unreadable record is a doubt
-        return None, (UNREAD, [f"the window's attention record cannot be read ({exc})"])
+        return UNREAD, [f"the window's attention record cannot be read ({exc})"]
     if record is None:
-        return None, (UNREAD, ["the window has no attention record; the window stays open"])
+        return UNREAD, ["the window has no attention record; the window stays open"]
     if _prompts(record) > prompts:
-        return None, (USERS, ["the person typed in the window after the landing; it is theirs"])
-    return record, None
+        return USERS, ["the person typed in the window after the landing; it is theirs"]
+    return None
 
 
 def _end(order: LandingOrder, seams: LandingSeams, host_id: str,
          before: Any) -> tuple[str, list[str]]:
-    """The last checks, then the end: the count again, the same process, the signal."""
-    _record, settled = _look(seams, host_id, order.prompts)
+    """The last checks, then the end: the count again, the process still there
+    and the same, the signal."""
+    settled = _look(seams, host_id, order.prompts)
     if settled is not None:
         return settled
+    if not seams.host.alive(order.pid):
+        return FAILED, [f"process {order.pid} has gone; nothing was ended"]
     after = seams.host.facts(order.pid)
     if not _same(before, after):
         return FAILED, [f"process {order.pid} is not the same Claude any more; nothing was ended"]

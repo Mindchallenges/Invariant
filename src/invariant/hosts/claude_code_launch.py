@@ -86,16 +86,18 @@ fails or runs the launch file, whose ``cd -- <main> || …`` alone decides
 the directory. A checkout it cannot enter prints ``LAUNCH_NO_CHECKOUT`` and
 exits 1 without running ``claude``.
 
-**The window ends with Claude (IDEA_035).** The typed line ``exec``-s the
-launch shell, so the tab's own shell is replaced and nothing is left at a
-prompt once Claude exits: the window closes, or shows itself finished, by the
-user's Terminal profile. The launch file runs ``claude`` as its child
-rather than ``exec``-ing it, so it can still speak after Claude: on a failure
-— a non-zero exit up to 128, not an ending by a signal such as the closer's
-SIGTERM — and only at a terminal, it prints ``LAUNCH_PAUSE`` and waits for
-Return, so a start-up error stays readable. Every path that ran ``claude``
-then exits 0, which a default profile ("close if the shell exited cleanly")
-reads as a window to close. The successor watch finds ``claude`` by its
+**The window ends with Claude (IDEA_035), and closes itself (ADR-031 D16).**
+The typed line ``exec``-s the launch shell, so the tab's own shell is
+replaced and nothing is left at a prompt once Claude exits. The launch file
+runs ``claude`` as its child rather than ``exec``-ing it, so it can still
+speak after Claude: on a failed start — a non-zero exit up to 128, not an
+ending by a signal such as the closer's SIGTERM, within
+``LAUNCH_PAUSE_SECONDS`` of starting — and only at a terminal, it prints
+``LAUNCH_PAUSE`` and waits for Return, so a start-up error stays readable.
+A plan given a terminal-app port (``hosts/terminal_tabs``) then ends the file
+with the port's arm lines, which close the tab once it is empty, and marks
+the typed line with ``TAB_ENV``, so the closers leave that tab to close
+itself. Every path that ran ``claude`` then exits 0. The successor watch finds ``claude`` by its
 flags, and the shell's own argv carries none. The by-hand line is never
 ``exec``-ed, because it is pasted into a shell that is already up.
 
@@ -136,11 +138,14 @@ import time
 from dataclasses import dataclass
 from itertools import pairwise
 from pathlib import Path
-from typing import Protocol
+from typing import TYPE_CHECKING, Protocol
 
 from ..core.errors import InvariantError
 from ..core.rules import forbidden_entry
 from .claude_code_telemetry import ClaudeCodeTranscripts, claude_home
+
+if TYPE_CHECKING:
+    from .terminal_tabs import TerminalTabs
 
 #: The binary looked up on PATH. Resolved, never assumed: a bare ``claude`` in
 #: the typed line would be resolved by whatever PATH the NEW window's login
@@ -187,7 +192,16 @@ HOST_MARKERS: tuple[str, ...] = (
     "COLORTERM",
     "CLAUDE_EFFORT",
     "GIT_EDITOR",
+    "INVARIANT_TAB",
 )
+
+#: The variable the typed line sets on a window whose launch file closes its
+#: own tab (ADR-031 D16), and its one value. ``claude`` inherits it, so the
+#: closers read it from the process's environment and leave the tab alone. It
+#: is also one of ``HOST_MARKERS``: a window opened from a self-closing one,
+#: or by hand from a Terminal.app a launch started, must not inherit it.
+TAB_ENV = "INVARIANT_TAB"
+SELF_CLOSING = "self_closing"
 
 
 #: What the typed line unsets in front of the launch shell: the host markers,
@@ -251,6 +265,11 @@ SUCCESSOR_POLL_SECONDS = 0.5
 #: What the launch file prints when ``claude`` failed, before it waits for
 #: Return (IDEA_035). ``%s`` is the exit status.
 LAUNCH_PAUSE = "claude exited with status %s. Press Return to close this window."
+
+#: Seconds after its start within which a failed ``claude`` is a failed start,
+#: the only failure the launch file pauses for (ADR-031 D16). A later failure
+#: is a crash mid-session, and its window closes like any other.
+LAUNCH_PAUSE_SECONDS = 30
 
 #: What the launch file prints when it cannot enter the main checkout, and so
 #: runs no ``claude`` (BUG_129). ``%s`` is the checkout's path.
@@ -469,8 +488,9 @@ def sweep_launch_files(path: Path, now: float | None = None) -> list[Path]:
     return removed
 
 
-def launch_script(launch_file: str, argv: tuple[str, ...], cwd: Path | str) -> str:
-    """The launch file: remove itself, enter ``cwd``, run ``claude``, pause only on a failure.
+def launch_script(launch_file: str, argv: tuple[str, ...], cwd: Path | str,
+                  arm: tuple[str, ...] = ()) -> str:
+    """The launch file: remove itself, enter ``cwd``, run ``claude``, pause only on a failed start.
 
     ``rm`` comes first, so the note leaves the disk before ``claude`` starts;
     ``/bin/sh`` already holds the file open and reads the rest from that open
@@ -483,9 +503,11 @@ def launch_script(launch_file: str, argv: tuple[str, ...], cwd: Path | str) -> s
     BUG_075. ``claude`` is the shell's child, not its replacement (IDEA_035):
     a non-zero exit up to 128, at a terminal, prints :data:`LAUNCH_PAUSE` and
     waits for Return, so the window that ends with Claude does not take a
-    start-up error with it. A status above 128 is an ending by a signal (the
-    closer's SIGTERM, a closed window) and never waits. Every path that ran
-    ``claude`` exits 0.
+    start-up error with it, but only within :data:`LAUNCH_PAUSE_SECONDS` of
+    the start (ADR-031 D16). A status above 128 is an ending by a signal (the
+    closer's SIGTERM, a closed window) and never waits. Then the ``arm``
+    lines, a terminal-app port's, run whatever ``claude`` returned. Every path
+    that ran ``claude`` exits 0.
     """
     where = str(cwd)
     refusal = shlex.quote(LAUNCH_NO_CHECKOUT % where)
@@ -494,13 +516,16 @@ def launch_script(launch_file: str, argv: tuple[str, ...], cwd: Path | str) -> s
             "#!/bin/sh",
             f"rm -f -- {shlex.quote(launch_file)}",
             f"cd -- {shlex.quote(where)} || {{ printf '%s\\n' {refusal} >&2; exit 1; }}",
+            "started=$(date +%s)",
             shlex.join(argv),
             "status=$?",
-            'if [ "$status" -ne 0 ] && [ "$status" -le 128 ] && [ -t 0 ]; then',
+            ('if [ "$status" -ne 0 ] && [ "$status" -le 128 ] && [ -t 0 ] '
+             f'&& [ $(( $(date +%s) - started )) -le {int(LAUNCH_PAUSE_SECONDS)} ]; then'),
             "    stty sane 2>/dev/null",
             f"    printf '\\n{LAUNCH_PAUSE}\\n' \"$status\"",
             "    read -r _",
             "fi",
+            *arm,
             "exit 0",
             "",
         ]
@@ -517,6 +542,7 @@ def plan_launch(
     stage: bool = True,
     model: str | None = None,
     forbidden=(),
+    tabs: TerminalTabs | None = None,
 ) -> LaunchPlan:
     """The command, the launch file, the typed line and the script, for one handoff.
 
@@ -558,6 +584,12 @@ def plan_launch(
     own default. One that ``forbidden`` holds is refused
     (``require_allowed_model``).
 
+    ``tabs`` is the terminal-app port the window's tab closes itself through
+    (ADR-031 D16): its ``arm_lines`` end the launch file, and, when it has
+    any, the typed line sets ``TAB_ENV`` so the closers leave the tab to it.
+    ``None`` (or a port with no lines) writes neither: the window behaves as
+    before.
+
     ``stage`` writes the launch file. ``False`` builds a preview that writes
     nothing and names a file a real run would create. A typed line over
     ``MAX_CANON`` — only a very long launch-directory path can make one now —
@@ -570,13 +602,15 @@ def plan_launch(
             *(("--model", model) if model is not None else ()), *((note,) if note else ()))
     require_remote_control(argv, name)
     env = ((HANDOFF_ENV, token),) if token else ()
+    arm = tuple(tabs.arm_lines()) if tabs is not None else ()
+    marks = ((TAB_ENV, SELF_CLOSING),) if arm else ()
     unset = "".join(f"-u {marker} " for marker in LAUNCH_UNSET)
     assign = "".join(f"{key}={shlex.quote(value)} " for key, value in env)
     by_hand = f"cd {shlex.quote(str(cwd))} && env {unset}{assign}" + shlex.join(argv)
     # The typed line replaces the window's shell (IDEA_035); the by-hand line
     # runs in a shell somebody is still using, so it never does. The typed
     # line enters no directory: the launch file does (BUG_129).
-    prefix = f"exec env {unset}{assign}"
+    prefix = f"exec env {unset}" + "".join(f"{k}={v} " for k, v in marks) + assign
 
     # The preview path is exactly as long as the one ``mkstemp`` returns (its
     # random part is eight characters), so the length check below runs before
@@ -596,11 +630,11 @@ def plan_launch(
             prefix="handoff-", suffix=".sh", dir=_private_launch_dir()
         )
         launch_file = Path(raw)
-        script = launch_script(raw, argv, cwd)
+        script = launch_script(raw, argv, cwd, arm)
         with os.fdopen(fd, "w", encoding="utf-8") as handle:
             handle.write(script)
     else:
-        script = launch_script(str(launch_file), argv, cwd)
+        script = launch_script(str(launch_file), argv, cwd, arm)
     shell_line = prefix + shlex.join((LAUNCH_SHELL, str(launch_file)))
 
     applescript = "\n".join(
@@ -1104,16 +1138,12 @@ def environment_markers(command: str, with_environment: str) -> frozenset[str] |
     spaces; a value holding a space and then a marker's spelling could be
     misread, and only as a marker, never as anything recorded.
     """
-    command = command.rstrip("\n")
-    full = with_environment.rstrip("\n")
-    if not command or not full.startswith(command):
-        return None
-    rest = full[len(command):]
-    if not rest.startswith(" ") or not rest.strip():
+    words = environment_words(command, with_environment)
+    if words is None:
         return None
     child, colour = INHERITED_MARKERS
     found = set()
-    for word in rest.split(" "):
+    for word in words:
         name, eq, value = word.partition("=")
         if not eq:
             continue
@@ -1124,13 +1154,37 @@ def environment_markers(command: str, with_environment: str) -> frozenset[str] |
     return frozenset(found)
 
 
+def environment_words(command: str, with_environment: str) -> list[str] | None:
+    """The words after the argv in ``ps -E``'s line: the environment, split on spaces.
+
+    ``None`` when it is not there to read (see :func:`environment_markers`).
+    The caller looks for the names it means and keeps nothing else.
+    """
+    command = command.rstrip("\n")
+    full = with_environment.rstrip("\n")
+    if not command or not full.startswith(command):
+        return None
+    rest = full[len(command):]
+    if not rest.startswith(" ") or not rest.strip():
+        return None
+    return rest.split(" ")
+
+
 def process_environment_markers(pid: int, run=subprocess.run) -> frozenset[str] | None:
     """:func:`environment_markers` for a live ``pid``, from two ``ps`` reads.
 
+    The output is read for two names and dropped: nothing else in it is kept.
+    """
+    lines = process_environment(pid, run)
+    return environment_markers(*lines) if lines is not None else None
+
+
+def process_environment(pid: int, run=subprocess.run) -> tuple[str, str] | None:
+    """``ps -ww`` and ``ps -E -ww`` of a live ``pid``: its argv, then its argv and environment.
+
     ``ps -E`` shows a process's environment as it was started, which a
     process of this user lets ``ps`` read without privilege; ``-ww`` keeps it
-    whole. ``None`` when either read fails or says nothing. The output is read
-    for two names and dropped: nothing else in it is kept.
+    whole. ``None`` when either read fails or says nothing.
     """
     lines = []
     for flags in (["-ww"], ["-E", "-ww"]):
@@ -1148,7 +1202,7 @@ def process_environment_markers(pid: int, run=subprocess.run) -> frozenset[str] 
         if proc.returncode != 0 or not (proc.stdout or "").strip():
             return None
         lines.append(proc.stdout)
-    return environment_markers(*lines)
+    return lines[0], lines[1]
 
 
 def top_level_in_terminal_app(pid: int, lookup=parent_process,
@@ -1485,6 +1539,11 @@ class TerminalReader:
         return run_tab_script(self.run, TERMINAL_READ_SCRIPT, tty, contents=True)
 
 
+def is_tty_name(tty) -> bool:
+    """Whether ``tty`` is a terminal's name as ``ps`` prints it (``ttys004``), nothing else."""
+    return isinstance(tty, str) and _TTY_NAME.fullmatch(tty) is not None
+
+
 def run_tab_script(run, script: str, tty: str, *extra: str,
                    contents: bool = False) -> tuple[str, str]:
     """Run one of the Terminal tab scripts on ``tty`` and answer ``(code, detail)``.
@@ -1494,7 +1553,7 @@ def run_tab_script(run, script: str, tty: str, *extra: str,
     whose first line is ``contents`` keeps the rest as it came, line breaks
     and all.
     """
-    if not isinstance(tty, str) or not _TTY_NAME.fullmatch(tty):
+    if not is_tty_name(tty):
         return "no_tab", ""
     try:
         proc = run(

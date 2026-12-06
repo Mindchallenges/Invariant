@@ -80,8 +80,9 @@ project are each ``SelectionRefused``.
 
 And it writes the user's rulings and the adopted defaults (ADR-032 D7, D8,
 increment 2; DEC_ADR_032_I2): ``plan_except`` and ``plan_loosen`` plan a ruled
-exception or lowering through ``core/guidelines``' line edits, and
-``write_edit`` writes one once the CLI has the user's confirmation at a
+exception or lowering through ``core/guidelines``' line edits, as
+``plan_essential`` and ``plan_approve`` plan the user's two rulings on a plugins
+map entry (ADR-033 D21, D23; DEC_ADR_033_I5), and ``write_edit`` writes one once the CLI has the user's confirmation at a
 terminal; ``plan_adopt`` and ``write_adoption`` are ``guidelines adopt``'s, and
 ``fresh_defaults`` is the default set's files as a project with no ruleset
 gets them, which the docs starter writes too, so ``init`` and ``adopt`` share
@@ -542,6 +543,7 @@ class GuidelinesDomain:
         *,
         catalogue: str | None,
         layers: Mapping[str, Sequence[str]] | None = None,
+        plugins: Mapping[str, Any] | None = None,
         dry_run: bool = False,
     ) -> DefaultsCopied:
         """Merge the default set into the configured ruleset (ADR-032
@@ -552,7 +554,8 @@ class GuidelinesDomain:
         catalogue's, both handed in by the caller (``domains/docs``'
         ``default_ruleset``), so this domain imports no other. The merge is
         ``core/guidelines``' ``merge_defaults``, with ``layers`` filling the
-        map's ``paths``. The result is validated against the rule registry,
+        map's ``paths`` and ``plugins`` the plugins block's empty keys
+        (DEC_ADR_033_I7; no command passes one). The result is validated against the rule registry,
         with the catalogue it names read from the tree or, where none is
         there, from ``catalogue``; then every path is admitted, the ruleset
         written, and the catalogue copied beside it only where none was.
@@ -580,7 +583,7 @@ class GuidelinesDomain:
             )
         try:
             merge = guidelines.merge_defaults(
-                path.read_text(encoding="utf-8"), defaults, layers=layers
+                path.read_text(encoding="utf-8"), defaults, layers=layers, plugins=plugins
             )
         except guidelines.RulesetError as exc:
             raise DefaultsRefused("; ".join(exc.problems), f"fix {rel}, then merge again") from exc
@@ -770,6 +773,109 @@ class GuidelinesDomain:
         what = f"retire {rule_id}, into retired"
         try:
             edit = guidelines.retire_rule(text, rule_id, ruled)
+        except guidelines.EditUnwritable as exc:
+            return RulingEdit(
+                what=what, relpath=rel, path=path, before=text, after=None,
+                entry=exc.entry, why="; ".join(exc.problems),
+            )
+        except guidelines.RulesetError as exc:
+            raise EditRefused("; ".join(exc.problems), f"edit {rel} by hand") from exc
+        self._validate(edit.text, rel)
+        return RulingEdit(
+            what=what, relpath=rel, path=path, before=text, after=edit.text, entry=edit.entry
+        )
+
+    # -- the user's rulings on the plugins map (ADR-033 D21, D23, increment 5) ----------
+
+    def plan_essential(
+        self, plugin_id: str, *, by: str, reason: str, today: date
+    ) -> RulingEdit:
+        """The ``essential`` ``guidelines plugins essential`` writes on a map
+        entry (ADR-033 D21, DEC_ADR_033_I5): ``{reason, ruled}``, the one
+        reason serving both, replacing an older one. Every refusal is
+        :class:`EditRefused`."""
+        ruleset, text, rel, path = self._ruled_source()
+        plugin = self._plugin(ruleset, plugin_id)
+        _need_words(by, reason)
+        if plugin.entitlements:
+            raise EditRefused(
+                f"plug-in {plugin_id} names the entitlements "
+                f"{', '.join(plugin.entitlements)}, and an essential plug-in is never "
+                f"tier-locked (ADR-033 D21)",
+                "drop its entitlements from the map first, then mark it essential",
+            )
+        if plugin.essential is not None and plugin.essential.reason == reason:
+            raise EditRefused(
+                f"plug-in {plugin_id} is already essential for that reason",
+                "nothing to record",
+            )
+        value = {"reason": reason, "ruled": self._ruled(by, reason, today)}
+        return self._plugin_edit(
+            text, rel, path, plugin_id, "essential", value,
+            f"mark plug-in {plugin_id} essential",
+        )
+
+    def plan_approve(
+        self, plugin_id: str, *, by: str, reason: str, today: date
+    ) -> RulingEdit:
+        """The ``approved`` ``guidelines plugins approve`` writes on an
+        external map entry (ADR-033 D23, DEC_ADR_033_I5): the capabilities it
+        declares as they stand, with the user's ruling, replacing an older
+        approval. Every refusal is :class:`EditRefused`."""
+        ruleset, text, rel, path = self._ruled_source()
+        plugin = self._plugin(ruleset, plugin_id)
+        _need_words(by, reason)
+        if plugin.source is None:
+            raise EditRefused(
+                f"plug-in {plugin_id} is in the repository, and an approval belongs to an "
+                f"external plug-in (ADR-033 D23)",
+                "nothing to record: an in-repo plug-in's capabilities are reviewed with its code",
+            )
+        if plugin.approved is not None and set(plugin.approved.capabilities) == set(
+            plugin.capabilities
+        ):
+            raise EditRefused(
+                f"plug-in {plugin_id}'s approval already covers exactly the capabilities it "
+                f"declares ({', '.join(plugin.capabilities) or 'none'})",
+                "nothing to record",
+            )
+        value = {
+            "capabilities": list(plugin.capabilities),
+            "ruled": self._ruled(by, reason, today),
+        }
+        named = ", ".join(plugin.capabilities) or "no capability"
+        return self._plugin_edit(
+            text, rel, path, plugin_id, "approved", value,
+            f"approve {plugin_id}'s capabilities: {named}",
+        )
+
+    @staticmethod
+    def _plugin(ruleset: guidelines.Ruleset, plugin_id: str) -> guidelines.Plugin:
+        block = ruleset.plugins
+        if block is None:
+            raise EditRefused(
+                "the ruleset has no plugins block, so there is no plug-in to rule on",
+                "invariant guidelines adopt adds it",
+            )
+        plugin = block.by_id(plugin_id)
+        if plugin is None:
+            known = ", ".join(p.id for p in block.plugins) or "none"
+            raise EditRefused(
+                f"no plug-in {plugin_id!r} in the plugins map (it names: {known})",
+                "add the plug-in to the map first",
+            )
+        return plugin
+
+    @staticmethod
+    def _ruled(by: str, reason: str, today: date) -> dict[str, str]:
+        return {"by": by, "date": today.isoformat(), "reason": reason}
+
+    def _plugin_edit(
+        self, text: str, rel: str, path: Path, plugin_id: str, key: str,
+        value: Mapping[str, Any], what: str,
+    ) -> RulingEdit:
+        try:
+            edit = guidelines.set_plugin_ruling(text, plugin_id, key, value)
         except guidelines.EditUnwritable as exc:
             return RulingEdit(
                 what=what, relpath=rel, path=path, before=text, after=None,

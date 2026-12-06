@@ -351,7 +351,8 @@ class TestTheCommands:
     def test_a_session_adding_is_named_as_the_adder(self, project, capsys):
         assert main(["session", "start", "work", "--json"]) == 0
         session = _out(capsys)["session"]["id"]
-        assert main(["queue", "add", "next thing", "--id", session, "--json"]) == 0
+        assert main(["queue", "add", "next thing", "--priority", "medium", "--id", session,
+                     "--json"]) == 0
         assert _out(capsys)["entry"]["added_by"] == session
 
     def test_without_a_session_the_user_adds(self, project, capsys):

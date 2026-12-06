@@ -15,6 +15,11 @@ This module is the one place that says what it shows and what may be done:
   window's Close and Leave open once its notice was sent (ruling 21), and the
   greenlight only while the hold is ``unknown`` (D25). ``oracle/panel`` words
   what is offered and draws a button for nothing else.
+* **What a landing left** (ADR-031 increment 4, D13): a landed window's
+  ``ending`` and ``ongoing`` states and its landing's ``outcome``, the
+  windows kept open beside the chain, and the day's starts: the chained
+  ones from the ledger and every session started, counted by the
+  ``sessions`` reader the CLI injects (D12 has the CLI count them).
 * **The step** (:func:`derive`): the ``invariant`` argv an offered action runs,
   with its folder and the facts its confirm names, derived from a fresh read.
   A move or a remove carries the position the read saw (``--if-queued-at``),
@@ -141,6 +146,12 @@ def _read_ledger(home: Path) -> dict[str, Any]:
     return read_ledger(home)
 
 
+def _started_today(state: Mapping[str, Any], now: float) -> int:
+    from .chainstep import started_today
+
+    return started_today(state, now)
+
+
 # -- the read -------------------------------------------------------------------------
 
 
@@ -156,11 +167,16 @@ class ChainReader:
     home: Path
     usage: Callable[[], PlanUsage | None]
     cap: float = DEFAULT_WEEKLY_MAX
+    #: The project's sessions started on the local day of the epoch given, by
+    #: its root (ADR-031 D12); the CLI injects ``oracle chain status``'s count.
+    #: ``None``: no count, and ``sessions_today`` is ``null``.
+    sessions: Callable[[str, float], int | None] | None = None
     clock: Callable[[], float] = time.time
     queues: Callable[[str], Queue] | None = None
     titles: Callable[[str, str], str | None] = item_title
     ledger: Callable[[Path], dict[str, Any]] = _read_ledger
     _paths: dict[str, tuple[Path, float]] = field(default_factory=dict, repr=False)
+    _counts: dict[str, tuple[int | None, float]] = field(default_factory=dict, repr=False)
 
     def queue_of(self, root: str) -> Queue:
         """The queue of the project at ``root``, its path found again once a minute."""
@@ -173,6 +189,20 @@ class ChainReader:
         if found is None or now - found[1] >= PATH_SECONDS:
             found = self._paths[root] = (_queue_path(root), now)
         return read_queue(found[0])
+
+    def sessions_of(self, root: str, now: float) -> int | None:
+        """The sessions started today in the project at ``root``, counted again once a
+        minute; ``None`` without a reader or when the count cannot be made."""
+        if self.sessions is None:
+            return None
+        found = self._counts.get(root)
+        if found is None or now - found[1] >= PATH_SECONDS:
+            try:
+                count = self.sessions(root, now)
+            except (InvariantError, OSError):
+                count = None
+            found = self._counts[root] = (count, now)
+        return found[0]
 
     def read(self, document: Mapping[str, Any], only: str | None = None) -> dict[str, Any]:
         """The chain of every project ``document`` read (or ``only`` that one).
@@ -198,7 +228,7 @@ class ChainReader:
                 continue
             if only is not None and key != only:
                 continue
-            projects[key] = self._project(entry, ledger, error, usage)
+            projects[key] = self._project(entry, ledger, error, usage, now)
         offered = ([_offer(MACHINE, GREENLIGHT)]
                    if error is None and usage["hold"] == UNKNOWN else [])
         return {"now": now, "error": error, "usage": usage, "offered": offered,
@@ -235,13 +265,14 @@ class ChainReader:
         }
 
     def _project(self, entry: Mapping[str, Any], ledger: dict[str, Any] | None,
-                 error: str | None, usage: dict[str, Any]) -> dict[str, Any]:
+                 error: str | None, usage: dict[str, Any], now: float) -> dict[str, Any]:
         key, root = entry["key"], entry["root"]
         out: dict[str, Any] = {
             "key": key, "name": entry.get("name") or "", "root": root, "status": UNREAD,
             "error": error, "error_from": FROM_LEDGER if error else None, "entries": [],
             "queued": [], "paused": None, "current": None, "proposals": [], "offered": [],
-            "landed": None,
+            "landed": None, "kept": 0, "chained_today": None,
+            "sessions_today": self.sessions_of(root, now),
         }
         if ledger is None:
             return out
@@ -263,6 +294,8 @@ class ChainReader:
             offered=_offers(key, queued, paused, current, proposals, landed),
             status=_status(paused, current, queued, usage),
             landed=_landed(landed) if landed else None,
+            kept=sum(1 for k in state.get("kept") or [] if isinstance(k, dict)),
+            chained_today=_started_today(state, now),
         )
         return out
 
@@ -316,13 +349,14 @@ def _landed(landed: Mapping[str, Any]) -> dict[str, Any]:
     answers = [a for a in landed.get("answers") or [] if isinstance(a, dict)]
     notes = [a.get("note") for a in answers if a.get("note")]
     asks = [a for a in landed.get("asks") or [] if isinstance(a, dict)]
+    record = landed.get("exit") if isinstance(landed.get("exit"), dict) else {}
     return {"id": landed.get("id"), "entry": landed.get("entry"), "ref": landed.get("ref"),
             "name": landed.get("name"), "pid": landed.get("pid"),
             "session": landed.get("session"), "state": landed.get("state"),
             "why": notice.get("why"), "since": notice.get("at"),
             "note": notes[-1] if notes else None,
             "asks": sum(1 for a in asks if a.get("code") in ("typed", "sending")),
-            "answered": len(answers)}
+            "answered": len(answers), "outcome": record.get("outcome")}
 
 
 def _status(paused, current, queued: list[dict[str, Any]], usage: Mapping[str, Any]) -> str:

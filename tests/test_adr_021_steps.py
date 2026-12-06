@@ -62,7 +62,9 @@ def run_json(capsys, *argv) -> tuple[int, dict]:
     for start in range(len(lines)):
         if lines[start].lstrip().startswith("{"):
             try:
-                return code, json.loads("\n".join(lines[start:]))
+                # raw_decode: stderr follows stdout here, and a line after the
+                # document (session handoff's deprecation, ADR-031 D11) is not it.
+                return code, json.JSONDecoder().raw_decode("\n".join(lines[start:]))[0]
             except json.JSONDecodeError:
                 continue
     raise AssertionError(text)

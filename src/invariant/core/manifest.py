@@ -535,9 +535,10 @@ DEFAULTS: dict[str, Any] = {
     # `chain.close_answer_within` minutes after an ask.
     # ADR-031 (D3): `chain.end_window` says whose final landing ends its own
     # window, `chained` (the session bound to the ledger's current chained
-    # start), `all` or `off`; `chain.end_window_wait` is the minutes the
-    # landing closer waits for the landing's own work before it keeps the
-    # window open. Both are read by `session teardown` into the record.
+    # start), `all` or `off`; `chain.end_window_wait` is the minutes, plus
+    # 120 s, the chain step lets an ending window end before it watches it
+    # again (D15: the landing closer no longer reads it). Both are read by
+    # `session teardown` into the record.
     "oracle": {"chain": {
         "queue": "auto", "backlog": "auto", "hours": None, "daily_cap": 20,
         "prompt": None, "triage_prompt": None, "stall_after": 2,
@@ -2150,7 +2151,7 @@ class Manifest:
         if isinstance(wait, bool) or not isinstance(wait, (int, float)) or wait <= 0:
             raise ManifestError(
                 f"oracle.chain.end_window_wait is {wait!r}; give the minutes, a number "
-                f"above 0, the landing closer waits for the landing's own work"
+                f"above 0, the chain step lets a landed window end in"
             )
         asks = chain.get("close_asks")
         if isinstance(asks, bool) or not isinstance(asks, int) or asks < 1:

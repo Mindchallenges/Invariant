@@ -103,7 +103,7 @@ session; a session puts its suggested successor on the queue and ends.
 mid-task context resets, and their windows count toward the one-at-a-time
 limit.
 
-**To be amended by** (accepted 2026-11-25) :ref:`ADR-031 ruling 1 <adr-031-ruling-1>` and :ref:`ruling 10
+**Amended by** (built in increments 1 and 3, :need:`DEC_ADR_031_I1`, :need:`DEC_ADR_031_I3`) :ref:`ADR-031 ruling 1 <adr-031-ruling-1>` and :ref:`ruling 10
 <adr-031-ruling-10>`: a session still puts its successor on the queue and
 ends, and now its final landing ends its own window (:need:`DEC_ADR_031_D2`);
 ``session handoff`` is deprecated and named by no shipped text
@@ -601,7 +601,7 @@ Decisions recorded
    - ``oracle start-session`` and ``session handoff`` keep their meaning for the
      user and for a mid-task context reset (a handoff continues the same
      session, so the chain still waits on it).
-   - **To be amended by** (accepted 2026-11-25) :ref:`ADR-031 ruling 9 <adr-031-ruling-9>` and
+   - **Amended by** (built in increment 3, :need:`DEC_ADR_031_I3`) :ref:`ADR-031 ruling 9 <adr-031-ruling-9>` and
      :ref:`ruling 10 <adr-031-ruling-10>`: the successor is placed by rank
      (:need:`DEC_ADR_031_D10`), and ``session handoff`` is deprecated
      (:need:`DEC_ADR_031_D11`).
@@ -658,7 +658,7 @@ Decisions made building increment 1
      handoff note's 2000.
    - The read-modify-write holds the state root's ``locks/queue.lock`` and
      replaces the file atomically.
-   - **To be amended by** (accepted 2026-11-25) :ref:`ADR-031 ruling 9 <adr-031-ruling-9>`: an entry a
+   - **Amended by** (built in increment 3, :need:`DEC_ADR_031_I3`) :ref:`ADR-031 ruling 9 <adr-031-ruling-9>`: an entry a
      session adds with no ``--at`` is placed by rank, not appended
      (:need:`DEC_ADR_031_D10`).
 
@@ -918,7 +918,7 @@ Decisions made building increment 2
      land in the main checkout and ride the next landing.
    - The rewrite is minimal: no new section anchor, one paragraph and two
      parent items.
-   - **To be amended by** (accepted 2026-11-25) :ref:`ADR-031 ruling 9 <adr-031-ruling-9>` and
+   - **Amended by** (built in increment 3, :need:`DEC_ADR_031_I3`) :ref:`ADR-031 ruling 9 <adr-031-ruling-9>` and
      :ref:`ruling 10 <adr-031-ruling-10>`: the queued successor goes in by
      rank, and the reviewer's text no longer names ``session handoff``
      (:need:`DEC_ADR_031_D10`, :need:`DEC_ADR_031_D11`).
@@ -1482,7 +1482,7 @@ Decisions made building increment 5
    - The rank is D12's, now ``core/queue.rank_key`` (``natural`` with it),
      which ``oracle/chain.rank`` calls, so the engine and the oracle rank by
      one function.
-   - **To be amended by** (accepted 2026-11-25) :ref:`ADR-031 ruling 9 <adr-031-ruling-9>`: entries a
+   - **Amended by** (built in increment 3, :need:`DEC_ADR_031_I3`) :ref:`ADR-031 ruling 9 <adr-031-ruling-9>`: entries a
      session placed by rank are ranked entries too (:need:`DEC_ADR_031_D10`).
 
 .. dec:: An entry may name the item it serves
@@ -1761,7 +1761,7 @@ Decisions made building IDEA_062 (ruling 21)
    - Close is the destructive sheet naming the window, as D37's; Leave open
      is the safe sheet (ruling 14). Every word is in
      :doc:`oracle-panel.md </architecture/oracle-panel>`.
-   - **To be amended by** (accepted 2026-11-25) :ref:`ADR-031 ruling 2 <adr-031-ruling-2>`: the card and
+   - **Amended by** (built in increment 4, :need:`DEC_ADR_031_I4`) :ref:`ADR-031 ruling 2 <adr-031-ruling-2>`: the card and
      the sheet say the chain goes on beside a kept window, and Now shows a
      window ending itself or still working (:need:`DEC_ADR_031_D13`).
 

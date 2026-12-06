@@ -50,6 +50,22 @@ two oracle bans stay rules of their own beside the derived ones.
 package's root modules (``__init__``, ``__main__``) sit in no layer. The
 diagram below draws the components package by package.
 
+The same ruleset's ``plugins`` block (ADR-033, :need:`DEC_ADR_033_I7`) maps
+each top-level command group as a plug-in, its id the command's name
+(ruling 25). ``cli/main.py`` is host, the composition root and the presence
+registry: its parser names the groups, and the map must name the same ones.
+A plug-in's paths are the modules only its group uses, read strictly over
+the import graph (today ``cli/configure.py`` for ``init`` and
+``oracle/tui.py`` for ``oracle``), and the home its code moves to,
+``src/invariant/cli/commands/<id>/``, whose ``__init__.py`` is the entry
+the composition root will import. Every other module, ``core/`` and
+``domains/`` included, is shared and so host. The host names no plug-in SDK
+yet, so a plug-in may import no host code. The findings of the rules derived
+from the map that existed when it was adopted are baselined like the layer
+findings; ``tests/test_plugin_removal.py`` proves each group removable
+(``absent``, ``locked``) and the host without any (``empty``). Moving each
+group into its home is backlog work, paid down by the Boy-Scout rule.
+
 .. mermaid::
 
    graph TD
@@ -57,6 +73,7 @@ diagram below draws the components package by package.
            CC[claude_code]
            CCTEL[claude_code_telemetry]
            CCLAUNCH[claude_code_launch]
+           CCTABS["terminal_tabs: TerminalTabs, Terminal.app's arm and close by tty (ADR-031 D16)"]
            CCWIRE["claude_code_wiring: wiring_plan, receipt (ADR-014 D11)"]
            CCASSETS["assets: the managed-asset format and its one classifier"]
            CCUSAGE["claude_code_usage: the status line's plan_usage, its install (ADR-027 ruling 10)"]
@@ -98,7 +115,9 @@ diagram below draws the components package by package.
            OUSAGE["usage: the plan_usage fact, its file, the hold (ADR-027 ruling 10)"]
            OCHAINVIEW["chainview: the chain as the phone reads it, its offers and steps (ADR-027 inc 3)"]
            OPUSH["push: web push, its key, subscriptions and notifier (ADR-027 inc 4)"]
-           OTALK["talk: the SessionTalk seam, last_message, turns (ADR-029 inc 1, 2)"]
+           OTALK["talk: the SessionTalk seam, last_message, turns (ADR-029 inc 1, 2); Talker: send, stop, answer (inc 3 to 6)"]
+           OPHONE["phonerules: web/phone-rules.json, every allow-always given from a phone (ADR-029 inc 6)"]
+           OTDRIFT["talkdrift: NotingTalk, the seam's decorator; TalkDrift, what the page could not read (ADR-029 inc 7)"]
        end
 
        subgraph core["core/ — host-agnostic engine"]
@@ -254,6 +273,8 @@ diagram below draws the components package by package.
        CLI -- close-host and the handoff closer --> OCLOSE
        OCLOSE --> OSCAN
        CLI -. injects the record reader, ps, SIGTERM and the Terminal tab closer from .-> CCLAUNCH
+       CLI -. injects TerminalTabs into plan_launch, and the self-closing reader and tab close from .-> CCTABS
+       CCTABS -- run_tab_script, parent_process, process_environment --> CCLAUNCH
        CCLAUNCH --> CCTEL
        OATTN --> STORE
        OINDEX --> STORE
@@ -269,7 +290,7 @@ diagram below draws the components package by package.
        OSCAN --> FSM
        OSCAN --> GIT
        CLI -- "queue add, list, remove, move" --> QUEUED
-       QUEUED -- "read_queue, editing: the record under its lock" --> CQUEUE
+       QUEUED -- "read_queue, editing: the record under its lock; rank_key, ranks_after: a session's entry by rank (ADR-031 inc 3)" --> CQUEUE
        QUEUED -- "get, machine: a work-item ref names an open item" --> WORKITEM
        QUEUED -- "vet_line: the ref and the brief, as a handoff note" --> SESSION
        CQUEUE -- "lock, write: the state root's lock, an atomic replace" --> STORE
@@ -294,7 +315,7 @@ diagram below draws the components package by package.
        CLI -. "injects ChainHands: start-session's launch, domains/queue's begin, mark, fail" .-> OCHAINSTEP
        CLI -- "chain hands: begin, mark, fail, requeue, mirror, reproduced (inc 5)" --> QUEUED
        CLI -- "queue link, queue mirror (inc 5)" --> QUEUED
-       QUEUED -- "mirror: every item, the mirror states, read in the main checkout (inc 5)" --> WORKITEM
+       QUEUED -- "mirror, and a session's add by rank: every item, the mirror states, read in the main checkout (inc 5; ADR-031 inc 3)" --> WORKITEM
        QUEUED -- "mirror: live sessions naming an item, through an inert store (inc 5)" --> SESSION
        OCHAIN -- "rank_key, BACKLOG, the reproduction's outcome words (inc 5)" --> CQUEUE
        OPANEL -- "BLIND_RUNS: the reproduction's words (inc 5)" --> CQUEUE
@@ -323,6 +344,11 @@ diagram below draws the components package by package.
        OWACT -- "confirm and result words" --> OPANEL
        OPANEL -- "the action names: the chain's cards, line and screen words" --> OCHAINVIEW
        OWEB -- "excerpts: each live window's last message, read for the view (ADR-029 inc 1); /api/session: read_turns, cursor, offered (inc 2)" --> OTALK
+       OTALK -- "an always's rule, recorded (ADR-029 inc 6)" --> OPHONE
+       OWEB -- "/api/rules, /api/rules/remove (ADR-029 inc 6)" --> OPHONE
+       CLI -- "oracle web rules, rules remove; revoke's listing (ADR-029 inc 6)" --> OPHONE
+       CLI -- "wraps the SessionTalk in NotingTalk; TalkDrift's report to the loop (ADR-029 inc 7)" --> OTDRIFT
+       OTDRIFT -- "implements SessionTalk; an Unreadable's reason and version (ADR-029 inc 7)" --> OTALK
        CLI -. "injects SessionTalk (_oracle_talk: ClaudeCodeTalk) from" .-> CCTALK
        CCTALK -- "scan_tail, parse_timestamp: the tail reader" --> CCTEL
        OCHAINVIEW -- "read_ledger: oracle/chain.json, without its lock" --> OCHAINSTEP
@@ -1145,11 +1171,30 @@ is ``_oracle_talk``, the probe's shape again, so no ``oracle → hosts`` arrow.
 Increment 2 adds the Conversation screen over the same arrow: ``GET
 /api/session`` reads one row's live window through ``SessionTalk`` and serves
 ``talk.turns``, the newest 40 with Claude's tool calls as one line each
-(:need:`DEC_ADR_029_D19`); the seam grows no method.
+(:need:`DEC_ADR_029_D19`); the seam grows no method. Increments 3 to 6 add
+``talk.Talker``, which types what a paired device sends, stops or answers
+through the same seam. ``OPHONE`` is increment 6's record of every "always
+allow" a phone gave (:need:`DEC_ADR_029_D54`): ``OTALK --> OPHONE`` adds the
+one rule an always's receipt found, ``OWEB --> OPHONE`` lists and removes
+them for the page, and ``CLI --> OPHONE`` is ``oracle web rules``, its
+``remove`` and ``revoke``'s listing. Taking a rule out of Claude Code's
+settings is the host's (``SessionTalk.remove_rule``), handed in by the CLI,
+so ``OPHONE`` imports no host either.
+
+``OTDRIFT`` is increment 7's view of drift (:need:`DEC_ADR_029_D57`):
+``NotingTalk`` wraps the ``SessionTalk`` the CLI hands the page and the
+``Talker``, forwards every call unchanged and notes in ``TalkDrift`` what a
+read could not read, the host's reason and the Claude Code version, never a
+session's text. ``OTDRIFT --> OTALK`` is the seam it implements and the
+``Unreadable`` shape it reads. The CLI hands the ledger's report to ``OWSVC``
+as a function, so no ``OWSVC --> OTDRIFT`` arrow exists, and ``doctor``'s
+``oracle talk`` row reads it back from ``oracle/web.json``
+(:need:`DEC_ADR_029_D59`).
 
 ``OWSVC`` is the loop the web page's LaunchAgent runs (``oracle web --wait``,
 ADR-008 D15–D18): it waits for the tailnet, binds it through ``OWEB``, follows
-it, and reports in ``oracle/web.json``; ``OWSVC --> ODEV``, ``OWACT`` and ``OINDEX``
+it, and reports in ``oracle/web.json``, with what the page could not read
+since ADR-029 increment 7; ``OWSVC --> ODEV``, ``OWACT`` and ``OINDEX``
 are what ``web_status`` reads for ``oracle status`` and ``doctor``. It went
 undrawn here when increment 3 shipped, though ``oracle.md`` had it. ``OTLS`` is
 the page's HTTPS certificate (IDEA_026, ADR-008 D19–D24): ``OTLS --> OWEB`` is
@@ -2227,7 +2272,11 @@ Component responsibilities
    entry in the configured guidelines ruleset or the catalogue it names
    (``changed_ruled``); ``guidelines.user_rules_ruled``, the ruleset
    compared with the base branch's copy read where the shrink gate reads
-   the baseline's, asking ``core/guidelines.unruled_changes``; and
+   the baseline's, asking ``core/guidelines.unruled_changes``, the plugins
+   block included (:need:`DEC_ADR_033_I5`); the base branch's SDK version
+   handed to ``core/findings`` as the ``SdkBase`` callable beside
+   ``Fitness``, read the same way and only when ``plugins.sdk-semver``'s
+   compat run is red; and
    ``guidelines.blocking_verdicts``, ``read_standings``' blocker standings
    judged at block (``blocking_verdict``); ``plugins.removal_proven``
    (:need:`DEC_ADR_033_I4`), the removal runs a change owes
@@ -2645,7 +2694,11 @@ Component responsibilities
    or plain text, then the open sessions' plans through
    ``core/plan.render_lines`` as of a date it is handed; ``SessionPlan``),
    the digest a page names (``page_digest``), and how a page stands against
-   the record (``page_standing``)
+   the record (``page_standing``); since ADR-031 increment 3
+   (:need:`DEC_ADR_031_I3`) an entry's ``rank`` (``{tier, priority}``) and
+   ``placed`` (``rank``), ``USER``, a free label's rank (``label_key``),
+   ``LAST``, and ``ranks_after``, which compares two ranks, by tier and
+   priority only where either side is a label
 
    **Never does:** Decide which ``ref`` may go on it or vet a ``brief``
    (``domains/queue`` does); write a clock time; decide what runs next;
@@ -2704,7 +2757,17 @@ Component responsibilities
    host code, the SDK surface or the composition root, the edited profiles,
    ``edited_profiles`` against the base's map), the derived
    ``plugins.<id>.removal-test`` rule on the derived-only tree kind
-   ``declared``, and the removal contract the rules page states (D15); the model
+   ``declared``, and the removal contract the rules page states (D15); the
+   user's rulings on the map and the SDK's rules (:need:`DEC_ADR_033_I5`):
+   ``set_plugin_ruling``, the line edit that writes a map entry's
+   ``essential`` or ``approved``, the block read by ``unruled_changes`` (an
+   essential, an approval or a ``kit_skip`` part added without its own new
+   ``ruled``, and an ``owner: user`` block narrowed without the block's),
+   and the derived ``plugins.<id>.sdk-range`` and ``plugins.<id>.approved``
+   (derived-only tree kinds ``ranged`` and ``approved``),
+   ``plugins.sdk-semver`` (the derived-only kind ``semver`` over the compat
+   test, or judgement without one) and ``plugins.flags-only-narrow``
+   (judgement, where the flag port is named); the model
    (``Ruleset``, ``Section``, ``Guideline``, ``Check``, exceptions and
    amendments; in version 2 ``LayerMap`` and ``Layer``, ``Ruling``, ``Origin``,
    ``Catalogue`` and ``Pattern``), the layer map's validation and the direction
@@ -2717,7 +2780,10 @@ Component responsibilities
    layer block (its ``paths`` filled from a given map) and ``catalogue``
    key appended and its version raised, every byte the project wrote kept,
    the added origins stamped, and the result refused unless it reads back
-   as exactly the project's ruleset plus those additions; ADR-032
+   as exactly the project's ruleset plus those additions, and the plugins
+   block it adds filled from a given fill of the keys the defaults write
+   empty, the map as block entries, its origin the shipped block's digest
+   (``plugins``, ``DefaultsMerged.filled``, :need:`DEC_ADR_033_I7`); ADR-032
    increment 2's ruleset edits, each a line edit that keeps every other
    byte and is refused unless it reads back as the ruleset meant
    (``add_exception`` on a rule or a layer, ``lower_severity`` with its
@@ -2816,7 +2882,13 @@ Component responsibilities
    a namespace key that does not start with its plug-in's id; the
    derived-only tree kind ``declared`` (:need:`DEC_ADR_033_I4`), one
    fingerprinted finding at its anchor where the map names no removal-test
-   selector; and ``touches``, a baseline entry's path (a file, or the folder an ``exists``
+   selector; the derived-only kinds of :need:`DEC_ADR_033_I5`: ``ranged``
+   (a plug-in's sdk range missing or excluding the SDK version) and
+   ``approved`` (an external plug-in's capabilities the user did not
+   approve), each asked once at its anchor, and ``semver``, the SDK's
+   compat test answered as a fitness test is and, on a red run, the base's
+   version asked of the injected ``SdkBase`` (``BaseVersion``): clean when
+   the major version rose; and ``touches``, a baseline entry's path (a file, or the folder an ``exists``
    finding sits at) touched by the change
 
    **Never does:** Read a file, list the tree, call ``git``, or ask an adapter
@@ -3355,7 +3427,14 @@ advance it. They are the only place where "what a session is" is encoded.
    scans the text for privacy, and writes ``plan.rst`` unless a file
    without the marker is there. Every write above renders the page again in
    the same lock, after the record; a refusal never fails the edit and is
-   kept in ``notes`` for the CLI to print.
+   kept in ``notes`` for the CLI to print. ADR-031 increment 3 places a
+   session's ``add`` (``added_by`` a session, no ``at``) by rank among the
+   queued ranked entries (the mirror's and those placed by rank), each
+   ranked by its item in the main checkout's backlog, else by the ``rank``
+   it carries, else last; it refuses a session's free label with no
+   priority, and a user's ``priority`` or ``tier``. The mirror ranks its
+   inserts against the same entries (:need:`DEC_ADR_031_D10`,
+   :need:`DEC_ADR_031_I3`).
 
 .. comp:: ``domains/guidelines``
    :id: COMP_DOMAINS_GUIDELINES
@@ -3402,7 +3481,9 @@ advance it. They are the only place where "what a session is" is encoded.
    1b, :need:`DEC_ADR_032_I1B`), the seed of increment 2's adopt writer: it
    is handed the defaults' text and the catalogue's (``domains/docs``'
    ``default_ruleset``, read by its caller, so it imports no other domain),
-   asks ``core/guidelines``' ``merge_defaults``, validates the result
+   asks ``core/guidelines``' ``merge_defaults`` (with ``layers`` and, since
+   :need:`DEC_ADR_033_I7`, a ``plugins`` fill passed through; no command
+   passes a fill), validates the result
    against the rule registry, admits the ruleset and the catalogue, then
    writes the ruleset and copies the catalogue beside it where none is
    there. It never rewrites a rule or a catalogue the project has, and
@@ -3417,7 +3498,11 @@ advance it. They are the only place where "what a session is" is encoded.
    only while the file is still the one planned, admitted first; the CLI
    confirms each at a terminal. A rule derived from the plugins map is
    refused by all three, naming the block and the baseline
-   (:need:`DEC_ADR_033_I2`). ``plan_adopt`` is ``guidelines adopt``'s
+   (:need:`DEC_ADR_033_I2`). ``plan_essential`` and ``plan_approve``
+   (:need:`DEC_ADR_033_I5`) plan the user's two rulings on a plug-in map
+   entry, ``essential`` and an external plug-in's ``approved``, through
+   ``core/guidelines.set_plugin_ruling``, validated and written as the
+   other rulings are. ``plan_adopt`` is ``guidelines adopt``'s
    plan (``Adoption``): with no ruleset, ``fresh_defaults``, the default
    set's files as a project with no ruleset gets them, which the docs
    starter writes too; with one, ``merge_defaults``' merge and each
@@ -3726,8 +3811,41 @@ over Tailscale (IDEA_023) is shipping in increments; see
    said; ``read_turns``, ``cursor`` and ``offered`` (:need:`DEC_ADR_029_D21`,
    :need:`DEC_ADR_029_D22`)
 
+   Since increments 3 to 6, ``Talker``: what a paired device sends, stops or
+   answers, held, checked against a fresh scan, typed through the seam and
+   confirmed by its receipt; a permission answer through its confirm nonce,
+   and an always's rule handed to ``phonerules`` (:need:`DEC_ADR_029_D50`
+   to :need:`DEC_ADR_029_D53`)
+
    **Never does:** Import ``hosts/``; write a session's text anywhere; put it
    in the ``assess`` document
+
+.. comp:: ``oracle/phonerules``
+   :id: COMP_ORACLE_PHONERULES
+
+   **Owns:** ``web/phone-rules.json``, every "always allow" given from a phone
+   (ADR-029 ruling 12, :need:`DEC_ADR_029_D54`): add an entry for the rule an
+   always's receipt found, list them, remove one through an injected
+   ``remove_rule`` and drop its entry, a device's entries for ``revoke``, and
+   the page's removal nonce
+
+   **Never does:** Import ``hosts/``; edit a Claude settings file itself;
+   list a rule added at the Mac; put a rule's text in the audit log
+
+.. comp:: ``oracle/talkdrift``
+   :id: COMP_ORACLE_TALKDRIFT
+
+   **Owns:** What the page's reads of running sessions could not read
+   (ADR-029 ruling 11, :need:`DEC_ADR_029_D57`): ``NotingTalk``, the decorator
+   on the ``SessionTalk`` the CLI hands the page and the ``Talker``, which
+   forwards every call unchanged and notes a read that stopped at a shape it
+   did not know, answered ``Unreadable`` or raised; ``TalkDrift``, the
+   in-memory ledger of those notes (the host's reason and the Claude Code
+   version, first and last met), bounded and aged, and its report for
+   ``oracle/web.json``
+
+   **Never does:** Import ``hosts/``; note a session's text or an
+   exception's message; change what a read answers; write a file
 
 .. comp:: ``oracle/webactions``
    :id: COMP_ORACLE_WEBACTIONS
@@ -3770,7 +3888,10 @@ over Tailscale (IDEA_023) is shipping in increments; see
 
    **Owns:** The loop behind ``oracle web --wait``: wait for the tailnet, bind and follow
    it, keep the certificate due and swap a renewal in; its report
-   ``oracle/web.json``, and the status and doctor wording
+   ``oracle/web.json``, and the status and doctor wording. Since ADR-029
+   increment 7, ``talk`` in the report from the ledger's report it is handed,
+   and ``talk_text``, the words of ``doctor``'s ``oracle talk`` row
+   (:need:`DEC_ADR_029_D58`, :need:`DEC_ADR_029_D59`)
 
    **Never does:** Bind outside Tailscale's ranges; exit for a missing tailnet;
    ask launchd anything
@@ -3792,7 +3913,9 @@ over Tailscale (IDEA_023) is shipping in increments; see
    leftover host checked again at the moment it runs, one SIGTERM and a bounded
    wait, then its Terminal tab closed when only its shell is left;
    ``HostSeams``, the record reader, ``ps``, ``kill 0``, the signal and the tab
-   closer, all injected
+   closer, all injected. Since ADR-031 increment 6 (:need:`DEC_ADR_031_D16`),
+   ``HostSeams.self_closing``, read before the signal: a window invariant
+   launched closes itself, so its tab is not closed and the last line says so
 
    **Never does:** Import ``hosts/``; send SIGKILL, or any signal to a group;
    close a tab before Claude has exited
@@ -3823,7 +3946,10 @@ over Tailscale (IDEA_023) is shipping in increments; see
    a leftover window's row and the detail's "Last message", folded past 1200
    characters (:need:`DEC_ADR_029_D18`); since increment 2, a detail's "Open
    conversation" and the Conversation screen's head (``conversation_head``,
-   :need:`DEC_ADR_029_D23`).
+   :need:`DEC_ADR_029_D23`). Since ADR-031 increment 4, a landed window
+   ending itself or still working on Now, the windows kept open on the chain
+   line and the day's starts under What is going on
+   (:need:`DEC_ADR_031_D13`).
 
    **Never does:** read a project, run a step, read a transcript, or render
    HTML (``oracle/webpage`` does).
@@ -3908,7 +4034,11 @@ over Tailscale (IDEA_023) is shipping in increments; see
    through the injected ``usage`` reader; each project's status and the
    actions it offers now; the action keys
    (``<project>|chain:<action>[:<entry or item>]``) and ``derive``, the
-   ``invariant`` argv, folder and facts an offered action runs with.
+   ``invariant`` argv, folder and facts an offered action runs with. Since
+   ADR-031 increment 4 (:need:`DEC_ADR_031_I4`), each project's kept-window
+   count, its chained starts today and its sessions started today, counted
+   by the ``sessions`` reader the CLI injects (the count of
+   ``oracle chain status``), and a landing's ``outcome``.
 
    **Never does:** write anything; run or launch anything; import ``hosts/``;
    offer an action D29's or D25's verbs would refuse.
@@ -4442,8 +4572,15 @@ positional argument — the initial prompt — quoted by ``shlex`` as before.
 The typed line ``exec``\ s the
 launch shell, so the window's own shell is replaced and the window ends
 with Claude (IDEA_035); the launch file runs ``claude`` as its child so that a
-failed Claude (a non-zero exit up to 128) can pause for Return at the
-terminal before the window goes, and exits 0 on every path that ran it. A program reads the file, not the window's shell, so the line means the
+failed start (a non-zero exit up to 128 within ``LAUNCH_PAUSE_SECONDS`` of
+starting) can pause for Return at the terminal before the window goes, and
+exits 0 on every path that ran it. Since ADR-031 increment 6
+(:need:`DEC_ADR_031_D16`), a plan given a ``TerminalTabs`` (the CLI passes
+Terminal.app's) ends the launch file with the port's arm lines: the helper
+names the window whose tab holds the file's tty, starts a detached settle
+that closes that tab once it is empty, and the file exits, so no "[Process
+completed]" tab is left whatever ended Claude; the typed line carries
+``INVARIANT_TAB=self_closing`` so the closers leave that tab to it. A program reads the file, not the window's shell, so the line means the
 same in zsh, bash or fish. The typed line no longer grows with the note, and
 ``plan_launch`` refuses one that would still exceed ``MAX_CANON`` (only a very
 long launch-directory path can) rather than let the tty cut it.
@@ -4498,7 +4635,8 @@ that starts nothing; a test about the launch that worked says so.
        CLI->>L: launcher.launch(plan)
        L->>T: osascript do script "exec env -u … /bin/sh <file>"
        T->>C: /bin/sh <file> (in place of the tab's shell): rm the file, cd -- <main> or exit 1, run claude --name --remote-control "<note>"
-       C-->>T: claude exits: a failure (1 to 128) at a terminal waits for Return; then exit 0 and the window ends
+       C-->>T: claude exits: a failed start (1 to 128, within 30 s) at a terminal waits for Return
+       T->>T: the arm helper names the window of its tty, starts the detached settle; exit 0; the settle closes that tab once empty
        CLI->>L: watch.wait_for(slug, cwd=main) — new pid, alive after the grace, in the main checkout
        alt successor alive in the main checkout
            CLI->>L: closer.close(CLAUDE_PID) unless --keep-open
@@ -4559,7 +4697,10 @@ argument, never as its text. It closes a Terminal tab only once Claude has
 exited and only a login shell is left in it. Since BUG_100 the handoff's
 closer closes the old host's tab through the same ``end_then_close_tab``
 (ADR-005 D7, amended), and ``host_close.claude_code_seams`` is the one place
-both get Claude Code's seams from.
+both get Claude Code's seams from. Since ADR-031 increment 6 that close is
+the fallback for windows invariant did not launch: ``end_then_close_tab``
+reads the process's ``INVARIANT_TAB`` before the signal, and a window that
+closes itself is left to do so.
 
 The telemetry reader is also the library's only dependency on another program's **undocumented**
 format, and that shapes the code: every field access tolerates absence, an
@@ -4725,10 +4866,35 @@ Elements
    into its tab, never into a tab where only a shell runs. Every plan's
    ``--model`` and the refusal of a model ``claude`` would misread or the
    forbidden list holds (``require_allowed_model``, :need:`DEC_ADR_030_D6`);
-   the CLI resolves which model (``_window_model``).
+   the CLI resolves which model (``_window_model``). Since ADR-031 increment 6
+   (:need:`DEC_ADR_031_D16`, :need:`DEC_ADR_031_I6`), a plan given a
+   ``TerminalTabs`` writes its ``arm_lines`` at the end of the launch file and
+   sets ``INVARIANT_TAB=self_closing`` on the typed line (a ``HOST_MARKERS``
+   name, so no other window inherits it); the launch file pauses only for a
+   failed start (``LAUNCH_PAUSE_SECONDS``).
 
    **Never does:** decide whether a session may hand off; ``domains/session``
    does.
+
+.. comp:: ``hosts/terminal_tabs``
+   :id: COMP_HOSTS_TERMINAL_TABS
+
+   **Owns:** the terminal-app port (ADR-031 increment 6,
+   :need:`DEC_ADR_031_D16`, :need:`DEC_ADR_031_I6`): ``TerminalTabs``
+   (``patterns.rst#gof.strategy``), with ``arm_lines`` (what a launch file
+   runs after ``claude`` returns) and ``close`` (close the tab on a tty, the
+   closers' fallback); ``TerminalAppTabs``, Terminal.app's adapter, whose
+   close is ``TerminalTabCloser``; the arm helper (``python -m
+   invariant.hosts.terminal_tabs arm``), which, while the launch file holds
+   its tty and only for a launch file Terminal runs, asks Terminal for the
+   ``id`` of the window whose tab is on that tty and starts the detached
+   settle; the settle, which closes that tab only in that window, on that
+   tty, with no process left; and ``self_closing``, which reads
+   ``INVARIANT_TAB`` from a live process's environment.
+
+   **Never does:** import the oracle or the CLI; close a tab by tty alone
+   from a launch file; touch the person's Terminal profiles; raise into the
+   launch file.
 
 .. comp:: ``hosts/assets``
    :id: COMP_HOSTS_ASSETS
@@ -4752,7 +4918,10 @@ agent is told to call it.
    **Owns:** the ``invariant`` command line, every command group of :doc:`cli`,
    the one route into the engine for hooks, agents and people alike; building
    each command's context and injecting host and oracle seams into the layers
-   below.
+   below. It is the plugins map's composition root and presence registry
+   (:need:`DEC_ADR_033_I7`): ``build_parser(without=...)`` builds the parser
+   with the named top-level groups left out, which only the removal harness
+   asks for; ``main`` builds every group.
 
    **Never does:** hold policy of its own; a command asks a domain or a rule.
 
@@ -4818,21 +4987,23 @@ agent is told to call it.
    :id: COMP_CLI_HOST_CLOSE
 
    **Owns:** ending a Claude window: the seams ``oracle close-host`` and the
-   handoff's detached closer inject into ``oracle/closehost``. Since ADR-031
-   increment 1 (:need:`DEC_ADR_031_D4`, :need:`DEC_ADR_031_D5`,
-   :need:`DEC_ADR_031_I1`), the landing closer too: ``LandingCloser``, the
-   strategy ``LANDING_CLOSERS`` keys by ``host.kind`` (Claude Code's, which
-   accepts ``CLAUDE_PID`` only for the landing's own host, is the only one),
-   its ``LandingOrder``, and the detached landing mode (``watch_landing``):
-   it waits for the landing's own work, judges the window with
-   ``signals.turn_state`` over the attention and per-process records, ends
-   the same ``claude`` through ``end_then_close_tab`` only when nothing else
-   is open and no prompt came, and writes the one outcome through
-   ``domains/session``.
+   handoff's detached closer inject into ``oracle/closehost``, the
+   self-closing reader among them (``terminal_tabs.self_closing``, ADR-031
+   increment 6). Since ADR-031 increment 1 (:need:`DEC_ADR_031_D4`,
+   :need:`DEC_ADR_031_D5`, :need:`DEC_ADR_031_I1`), the landing closer too:
+   ``LandingCloser``, the strategy ``LANDING_CLOSERS`` keys by ``host.kind``
+   (Claude Code's, which accepts ``CLAUDE_PID`` only for the landing's own
+   host, is the only one), its ``LandingOrder``, and the detached landing
+   mode (``watch_landing``). Since increment 6 (:need:`DEC_ADR_031_D15`,
+   :need:`DEC_ADR_031_I6`) that mode waits ``CLOSE_DELAY_SECONDS``, reads
+   the stamp and the window's attention record once, and ends the same
+   ``claude`` through ``end_then_close_tab`` unless a prompt came since the
+   landing, writing the one outcome through ``domains/session``.
 
    **Never does:** decide which window may close; the close guards do. End
-   a window on a doubt: an unreadable record, an unknown carrier beside open
-   work, a changed process.
+   a window on a doubt: an unreadable stamp or record, a changed process.
+   Wait on the background ledger, the carrier or the turn; launch a
+   successor.
 
 Shipped data
 ~~~~~~~~~~~~
@@ -4851,6 +5022,11 @@ The state machines under ``data/machines`` are the elements of :doc:`state_model
    **Owns:** the host-neutral agent sources (``feature-architect``,
    ``compliance-reviewer``, ``backlog-curator``, ``bug-reproducer``) that
    ``core/agents`` parses and a host renders.
+
+   No shipped agent or template names ``session handoff``
+   (:need:`DEC_ADR_031_D11`, :need:`DEC_ADR_031_I3`): the
+   compliance-reviewer queues a successor with ``invariant queue add`` and
+   the oracle starts it, and a test fails on the name in the package data.
 
    ``feature-architect`` and ``compliance-reviewer`` record every run of a
    change scoped to its affected tests, each passed as a ``--selector``: the
@@ -4881,6 +5057,21 @@ The state machines under ``data/machines`` are the elements of :doc:`state_model
    except`` line for the user to run. Both read the ruleset's names and
    degrade to "unmapped", "no catalogue configured" or the checklist where a
    project has none.
+
+   They name the plug-in steps too (:need:`ADR-033 <DEC_ADR_033_D25>` D25,
+   :need:`I6 <DEC_ADR_033_I6>`): ``feature-architect``'s design says which
+   plug-in each change belongs to, as the derived plug-in rules
+   ``guidelines show`` prints say it, or the map entry a new feature adds,
+   the registries, composition root and SDK surface it touches, and the
+   removal runs it will owe; it records each run ``invariant check
+   plugins.removal_proven`` names before its coverage run.
+   ``compliance-reviewer``'s review carries a cited verdict on
+   ``plugins.features-are-plugins``, the derived plug-in rules' findings and
+   ``plugins.removal_proven``'s result. A rule derived from the plugins map
+   is refused by ``guidelines except``, so for it both propose the user's
+   ruling instead: ``guidelines plugins essential`` or ``approve``, a ruled
+   edit to the block, or a baseline of findings older than the change. An
+   empty or absent map is said so, never filled with an invented plug-in.
 
    **Never does:** compute or write the gate receipt
    (:need:`ADR-026 <DEC_ADR_026>` D3). ``feature-architect`` makes its recorded
@@ -5142,16 +5333,33 @@ per repository:
                                codes for `oracle web`; a source of truth, 0600
      web/actions.log           one line per start and end of an action from the
                                page; a record, never rewritten, 0600
+     web/phone-rules.json      every "always allow" given from a phone (ADR-029
+                               inc 6); a record, 0600
      web/tls/oracle.pem        the page's HTTPS certificate chain and its key,
                                from Tailscale; 0600 in a 0700 directory, safe to
                                delete (asked for again)
      locks/devices.lock        advisory lock for its read-modify-write
+     locks/phone-rules.lock    advisory lock for web/phone-rules.json's
 
    ~/Library/LaunchAgents/dev.invariant.oracle.plist
                                the agent `oracle install` writes; `uninstall` removes it
 
-It holds no project's runtime state — only which projects exist, and what the
-watcher derived from them. The one
+**Accepted, not built: a project-level .invariant folder**
+(:need:`DEC_ADR_034`, accepted 2026-11-27, not yet built; IDEA_079). The ``<project>/``
+tree above changes where invariant's own files sit: ``.invariant/`` holds
+the manifest, a store project's pointer (``store.yaml``, today's root
+``.invariant.yaml``), the memory store's default, the session worktrees' default
+directory and the outside-git state fallback, and ``.claude/`` keeps only
+what the host reads (hooks, agents, commands, skills, settings). A new
+entities module, ``core/layout``, will own the folder's name and its parts,
+with ``core/manifest``, ``core/storemigrate``, ``core/rulings``,
+``core/rules``, ``domains/session`` and ``hosts/claude_code`` reading it
+(each arrow inward), and a new ``layout`` command group will migrate a
+project. The legacy ``.claude/`` paths stay readable until every managed
+project has migrated. The tree above describes the layout as built.
+
+The per-user directory holds no project's runtime state — only which
+projects exist, and what the watcher derived from them. The one
 thing of the oracle's inside a project is the attention sidecar,
 ``<state root>/attention/``, which that project's own hooks write.
 

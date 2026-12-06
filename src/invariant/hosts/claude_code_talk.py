@@ -108,6 +108,30 @@ Code's here, every shape named with the version it was seen on
 * :func:`answer_digest`: the receipt's hash of an answer, the same from the
   hook's ``PostToolUse`` payload (:func:`answer_receipt`), the transcript's
   tool result (:func:`answered_after`) and the answer the oracle typed.
+
+**Increment 6 answers a permission prompt** (ADR-029 D9, D47 to D53). What is
+Claude Code's here, every shape named with the version it was seen on
+(:data:`PERMISSION_SEEN_ON`):
+
+* :func:`permission_screen`: the prompt Claude Code draws at the bottom of the
+  tab: a rule, its title and lines, what it asks between two dashed rules,
+  "Do you want …?", the numbered choices (a long one wrapped) and a footer;
+* :func:`permission_choice` and :data:`PERMISSION_CHOICES`: each choice named
+  by what it does, once, always (with its rule as worded), for this session,
+  or deny; words of no known pattern name nothing, and the prompt is
+  ``Unreadable``;
+* :func:`open_calls` and :func:`permission_prompt`: the window's own open tool
+  calls in its transcript, and the one the tab's prompt shows
+  (:data:`PERMISSION_FIELDS`), never a subagent's;
+* :meth:`ClaudeCodeTalk.answer_permission`: the arrow keys and Return in one
+  step, the tab read until the prompt closes;
+* :func:`permission_after` and :meth:`ClaudeCodeTalk.receipt`: no hook fires
+  when a permission is answered, so the evidence is the call's result in the
+  transcript (:data:`REJECTED_RESULT` for a deny) or Claude Code's own status
+  moving to ``busy``, hashed with the call's id (:func:`verdict_digest`);
+* :meth:`ClaudeCodeTalk.rules` and :meth:`ClaudeCodeTalk.remove_rule`: the
+  rules in the window's project's Claude settings and the Claude home's, and
+  a phone rule taken out of the file it is in.
 """
 
 from __future__ import annotations
@@ -1103,6 +1127,374 @@ def _fits(question: Any, pick: Any) -> bool:
     return count >= 1 and (question.multi or count == 1)
 
 
+# -- a permission prompt (ADR-029 increment 6) ---------------------------------------
+
+#: The version the permission prompt, its choices, its keys and its evidence
+#: were seen on, in a pseudo-terminal on 2026-11-27.
+PERMISSION_SEEN_ON = "2.1.332"
+
+#: The input kind a permission answer is (``oracle/talk``'s name for it).
+KIND_PERMISSION = "permission"
+
+#: What a choice does (``oracle/talk``'s names): allow this call; allow it and
+#: save a rule; allow what the running window does until it ends, saving
+#: nothing; decline the call.
+CHOICE_ONCE = "once"
+CHOICE_ALWAYS = "always"
+CHOICE_SESSION = "session"
+CHOICE_DENY = "deny"
+
+#: Each choice's words as 2.1.332 draws them, and what the choice does. The
+#: session ones were each chosen in a scratch project and saved nothing in
+#: any settings file, "always allow access … from this project" included.
+PERMISSION_CHOICES: tuple[tuple[re.Pattern[str], str], ...] = (
+    (re.compile(r"Yes"), CHOICE_ONCE),
+    (re.compile(r"Yes, and don[’']t ask again for:? (?P<rule>\S.*)"), CHOICE_ALWAYS),
+    (re.compile(r"Yes, and switch to auto mode(?: · .*)?"), CHOICE_SESSION),
+    (re.compile(r"Yes, and switch to .+ for this session(?: \(.*\))?"), CHOICE_SESSION),
+    (re.compile(r"Yes, allow .+ during this session"), CHOICE_SESSION),
+    (re.compile(r"Yes, and always allow access to .+ from this project"), CHOICE_SESSION),
+    (re.compile(r"No"), CHOICE_DENY),
+    (re.compile(r"No, and tell Claude what to do differently(?: \(esc\))?"), CHOICE_DENY),
+)
+
+#: The tool result Claude Code writes for a call the person declined.
+REJECTED_RESULT = "User rejected tool use"
+
+#: The verdicts a permission answer's receipt hashes.
+VERDICT_ALLOW = "allow"
+VERDICT_DENY = "deny"
+
+#: The field of each tool's input its prompt shows, and whether it is a path
+#: (a prompt shows a file by its name). A tool not here is not read.
+PERMISSION_FIELDS: dict[str, tuple[str, bool]] = {
+    "Bash": ("command", False),
+    "Read": ("file_path", True),
+    "Write": ("file_path", True),
+    "Edit": ("file_path", True),
+    "MultiEdit": ("file_path", True),
+    "NotebookEdit": ("notebook_path", True),
+    "Glob": ("pattern", False),
+    "Grep": ("pattern", False),
+    "WebFetch": ("url", False),
+}
+
+#: How much of the field ties a call to the prompt, every blank removed.
+MATCH_CHARS = 60
+#: The most of what a prompt asks the page is served, in characters.
+ASKS_CAP = 4000
+
+#: The prompt's lines: a dashed rule; a numbered choice, the highlight sign in
+#: its second column; a wrapped choice's next line; the footer.
+_DASHED = re.compile(r"\s*╌{8,}\s*")
+_CHOICE_ROW = re.compile(r" ?(?P<sel>[❯ ]) (?P<n>\d+)\. (?P<label>.*)")
+_CHOICE_MORE = re.compile(r" {5,}\S.*")
+_PERMISSION_FOOTER = "Esc to cancel"
+_ASKING = re.compile(r"Do you want .*\?")
+
+#: The settings files a window's rules live in, under its project's folder.
+SETTINGS_NAMES = ("settings.local.json", "settings.json")
+
+
+@dataclass(frozen=True)
+class PermissionScreen:
+    """The prompt on a tab, as read: its title, the text above its question
+    (what it asks), its "Do you want …?" line, each choice's words, and which
+    choice is highlighted."""
+
+    title: str
+    text: str
+    question: str
+    labels: tuple[str, ...]
+    at: int
+
+
+@dataclass(frozen=True)
+class PermissionChoice:
+    """One choice of a prompt: its words, what it does, and for an always the
+    rule as the prompt words it."""
+
+    label: str
+    kind: str
+    rule: str | None = None
+
+
+@dataclass(frozen=True)
+class Call:
+    """A tool call of the window's own in its transcript."""
+
+    id: str
+    tool: str
+    input: dict[str, Any]
+    version: str | None = None
+
+
+@dataclass(frozen=True)
+class PermissionPrompt:
+    """The permission prompt a window waits on: the call it asks about, the
+    tool, what it asks, its question line and its choices. ``key`` is what
+    tied the call to the prompt on the tab."""
+
+    id: str
+    tool: str
+    asks: str
+    question: str
+    choices: tuple[PermissionChoice, ...]
+    version: str | None = None
+    key: str = ""
+    kind: str = KIND_PERMISSION
+
+
+@dataclass(frozen=True)
+class Rules:
+    """The rules a window's Claude settings hold: each ``(file, rule)``."""
+
+    rules: tuple[tuple[str, str], ...]
+
+
+def _squeezed(text: str) -> str:
+    return "".join(text.split())
+
+
+def permission_screen(contents: str) -> PermissionScreen | None:
+    """The permission prompt at the bottom of a tab's visible text, or ``None``
+    when the tab shows no prompt of the shape seen on :data:`PERMISSION_SEEN_ON`."""
+    lines = _tail_lines(contents)
+    end = len(lines) - 1
+    if end >= 0 and lines[end].strip().startswith(_PERMISSION_FOOTER):
+        end -= 1
+    while end >= 0 and not lines[end].strip():
+        end -= 1
+    first = end
+    while first >= 0 and (_CHOICE_ROW.fullmatch(lines[first])
+                          or _CHOICE_MORE.fullmatch(lines[first])):
+        first -= 1
+    block = lines[first + 1:end + 1]
+    if not block or not _CHOICE_ROW.fullmatch(block[0]) or first < 0:
+        return None
+    question = lines[first].strip()
+    if not _ASKING.fullmatch(question):
+        return None
+    low = max(0, first - 2 * BOX_LINES_UP)
+    top = next((n for n in range(first - 1, low - 1, -1) if _RULE.fullmatch(lines[n])), None)
+    if top is None:
+        return None
+    width = len(lines[top].rstrip())
+    rows: list[list[str]] = []
+    signs: list[str] = []
+    for line in block:
+        row = _CHOICE_ROW.fullmatch(line)
+        if row is not None:
+            if int(row.group("n")) != len(rows) + 1:
+                return None
+            rows.append([row.group("label").strip()])
+            signs.append(row.group("sel"))
+            previous = line
+            continue
+        # Claude Code 2.1.332 wraps a long choice one column short of the rule's
+        # width: a line that reaches it was cut mid-word, any other at a space.
+        joiner = "" if len(previous.rstrip()) >= width - 1 else " "
+        rows[-1][-1] += joiner + line.strip()
+        previous = line
+    if len(rows) < 2 or signs.count("❯") != 1:
+        return None
+    body = lines[top + 1:first]
+    if sum(1 for line in body if _DASHED.fullmatch(line)) != 2:
+        return None
+    shown = [line.strip() for line in body if line.strip() and not _DASHED.fullmatch(line)]
+    if not shown:
+        return None
+    labels = tuple(" ".join("".join(parts).split()) for parts in rows)
+    return PermissionScreen(shown[0], "\n".join(shown), question, labels, signs.index("❯"))
+
+
+def permission_choice(label: str) -> PermissionChoice | None:
+    """What the choice of these words does (:data:`PERMISSION_CHOICES`), or
+    ``None`` for words of no known shape."""
+    words = " ".join(str(label).split())
+    for pattern, kind in PERMISSION_CHOICES:
+        found = pattern.fullmatch(words)
+        if found is not None:
+            return PermissionChoice(label, kind, found.groupdict().get("rule"))
+    return None
+
+
+def open_calls(path: Path, budget: int = READ_BUDGET_BYTES) -> tuple[Call, ...] | Unreadable:
+    """The window's own tool calls no result answers yet, oldest first: those
+    newer than the person's last prompt, never a subagent's nor a question's.
+    A line or a call it cannot read is ``Unreadable`` (ruling 11)."""
+    results: set[str] = set()
+    found: list[Call] = []
+    stopped: list[Unreadable] = []
+
+    def take(raw: bytes) -> bool | None:
+        try:
+            record = json.loads(raw.decode("utf-8", errors="replace"))
+        except (ValueError, RecursionError):
+            stopped.append(Unreadable("an entry that is not JSON", None))
+            return True
+        if not isinstance(record, dict):
+            stopped.append(Unreadable("an entry that is not an object", None))
+            return True
+        if record.get("isSidechain") is True:
+            return None
+        message = record.get("message")
+        content = message.get("content") if isinstance(message, dict) else None
+        blocks = [b for b in content if isinstance(b, dict)] if isinstance(content, list) else []
+        if record.get("type") == ROLE_USER:
+            ids = [b.get("tool_use_id") for b in blocks if b.get("type") == "tool_result"]
+            results.update(i for i in ids if isinstance(i, str))
+            return True if not ids and person_digest(record) is not None else None
+        if record.get("type") != ROLE_ASSISTANT:
+            return None
+        version = record.get("version") if isinstance(record.get("version"), str) else None
+        for block in reversed(blocks):
+            if block.get("type") != "tool_use" or block.get("name") == QUESTION_TOOL:
+                continue
+            ident, tool, given = block.get("id"), block.get("name"), block.get("input")
+            if (not isinstance(ident, str) or not ident or not isinstance(tool, str)
+                    or not tool or not isinstance(given, dict)):
+                stopped.append(Unreadable("a tool call of another shape", version))
+                return True
+            if ident not in results:
+                found.append(Call(ident, tool, given, version))
+        return None
+
+    try:
+        with Path(path).open("rb") as handle:
+            scan_tail(handle, take, TAIL_BLOCK_BYTES, budget)
+    except OSError:
+        return ()
+    if stopped:
+        return stopped[0]
+    return tuple(reversed(found))
+
+
+def _field(call: Call) -> str | None:
+    """The text of the call's input its prompt shows, or ``None``."""
+    named = PERMISSION_FIELDS.get(call.tool)
+    value = call.input.get(named[0]) if named is not None else None
+    return value if isinstance(value, str) and value.strip() else None
+
+
+def _key(call: Call) -> str | None:
+    value = _field(call)
+    if value is None:
+        return None
+    if PERMISSION_FIELDS[call.tool][1]:
+        value = value.rstrip("/").rsplit("/", 1)[-1]
+    return _squeezed(value)[:MATCH_CHARS] or None
+
+
+def permission_prompt(calls: tuple[Call, ...] | list[Call],
+                      screen: PermissionScreen) -> PermissionPrompt | Unreadable:
+    """The prompt the tab shows, tied to the one open call it asks about, with
+    each choice named; ``Unreadable`` when no single call is shown, or a
+    choice's words are of no known shape (ruling 11)."""
+    version = calls[-1].version if calls else None
+    if not calls:
+        return Unreadable("a permission prompt with no open call of the window's own", None)
+    if all(_key(c) is None for c in calls):
+        return Unreadable("a permission prompt for a tool this build does not read "
+                          f"({', '.join(sorted({c.tool for c in calls}))})", version)
+    shown = _squeezed(screen.text)
+    matches = [c for c in calls if (key := _key(c)) is not None and key in shown]
+    if len(matches) != 1:
+        return Unreadable("a permission prompt no open call of the window's own shows"
+                          if not matches else "a permission prompt two open calls could be",
+                          version)
+    found = matches[0]
+    choices = [permission_choice(label) for label in screen.labels]
+    if any(c is None for c in choices):
+        return Unreadable("a permission choice this build does not know", found.version)
+    named = [c for c in choices if c is not None]
+    if (len({_words(c.label) for c in named}) != len(named)
+            or not any(c.kind == CHOICE_DENY for c in named)):
+        return Unreadable("a permission prompt of choices this build cannot tell apart",
+                          found.version)
+    return PermissionPrompt(found.id, found.tool, (_field(found) or "")[:ASKS_CAP],
+                            screen.question, tuple(named), found.version, _key(found) or "")
+
+
+def verdict_digest(call: str, verdict: str) -> str:
+    """The receipt's hash of a permission answer (ADR-029 D52): SHA-256 of the
+    call's id and the verdict, ``allow`` or ``deny``."""
+    canonical = json.dumps([call, verdict], separators=(",", ":"))
+    return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+
+
+def _verdict(record: dict[str, Any], block: dict[str, Any]) -> str:
+    rejected = record.get("toolUseResult") == REJECTED_RESULT or (
+        block.get("is_error") is True and isinstance(block.get("content"), str)
+        and block["content"].startswith("The user doesn't want to proceed"))
+    return VERDICT_DENY if rejected else VERDICT_ALLOW
+
+
+def permission_after(path: Path, since: float, budget: int | None = None) -> Receipt | None:
+    """The oldest result of a call of the window's own written at or after
+    ``since`` in the transcript at ``path``, hashed with its verdict. A line
+    it cannot read ends the search with no evidence."""
+    found: list[Receipt] = []
+    unreadable = [False]
+
+    def take(raw: bytes) -> bool | None:
+        try:
+            record = json.loads(raw.decode("utf-8", errors="replace"))
+        except (ValueError, RecursionError):
+            unreadable[0] = True
+            return True
+        if not isinstance(record, dict):
+            unreadable[0] = True
+            return True
+        at = parse_timestamp(record.get("timestamp"))
+        if at is None:
+            return None
+        if at < since:
+            return True
+        message = record.get("message")
+        content = message.get("content") if isinstance(message, dict) else None
+        if (record.get("type") != ROLE_USER or record.get("isSidechain") is True
+                or not isinstance(content, list)):
+            return None
+        for block in content:
+            if (isinstance(block, dict) and block.get("type") == "tool_result"
+                    and isinstance(block.get("tool_use_id"), str)):
+                found.append(Receipt(verdict_digest(block["tool_use_id"],
+                                                    _verdict(record, block)), at))
+        return None
+
+    try:
+        with Path(path).open("rb") as handle:
+            scan_tail(handle, take, TAIL_BLOCK_BYTES,
+                      RECEIPT_BUDGET_BYTES if budget is None else budget)
+    except OSError:
+        return None
+    if unreadable[0] or not found:
+        return None
+    return min(found, key=lambda r: r.at)
+
+
+def _allow_list(path: Path) -> list[str] | None | Unreadable:
+    """A settings file's ``permissions.allow``: ``None`` for no file."""
+    try:
+        text = path.read_text(encoding="utf-8")
+    except FileNotFoundError:
+        return None
+    except OSError as exc:
+        return Unreadable(f"{path} cannot be read ({exc})", None)
+    try:
+        document = json.loads(text)
+    except ValueError:
+        return Unreadable(f"{path} is not JSON", None)
+    if not isinstance(document, dict):
+        return Unreadable(f"{path} is not an object", None)
+    permissions = document.get("permissions", {})
+    allow = permissions.get("allow", []) if isinstance(permissions, dict) else None
+    if not isinstance(allow, list) or not all(isinstance(r, str) for r in allow):
+        return Unreadable(f"{path} has permissions of another shape", None)
+    return allow
+
+
 class ClaudeCodeTalk:
     """``SessionTalk`` for Claude Code: the conversation, and since increment 3
     a look at the tab, the typing, the receipt's digest and the refusal of a
@@ -1200,6 +1592,11 @@ class ClaudeCodeTalk:
             shown = "\n".join(_tail_lines(text)[-2 * BOX_LINES_UP:])
             return Look(hashlib.sha256(shown.encode("utf-8")).hexdigest(), view.untouched,
                         shows=KIND_QUESTION)
+        prompt = permission_screen(text)
+        if prompt is not None:
+            shown = "\n".join(_tail_lines(text)[-2 * BOX_LINES_UP:])
+            return Look(hashlib.sha256(shown.encode("utf-8")).hexdigest(), prompt.at == 0,
+                        shows=KIND_PERMISSION)
         box = input_box(text)
         if box is None:
             return Unreadable("the tab shows no input box this build knows", None)
@@ -1228,15 +1625,42 @@ class ClaudeCodeTalk:
 
     # -- answering a question (ADR-029 increment 5) ------------------------------------
 
-    def pending(self, host: Any) -> Pending | Unreadable | None:
+    def pending(self, host: Any) -> Pending | PermissionPrompt | Unreadable | None:
         """The question the window waits on (:func:`read_pending`), read fresh
-        each time from its transcript; ``None`` when it has none."""
+        each time from its transcript; else, with a tool call open, the
+        permission prompt its tab shows for it (ADR-029 D49); ``None`` when it
+        waits on neither."""
         host_id = getattr(host, "host_id", None)
         if not isinstance(host_id, str) or not _HOST_ID.fullmatch(host_id):
             return None
         with self._lock:
             path = self._transcript(host_id)
-        return read_pending(path) if path is not None else None
+        if path is None:
+            return None
+        question = read_pending(path)
+        if question is not None:
+            return question
+        calls = open_calls(path)
+        if isinstance(calls, Unreadable) or not calls:
+            return calls or None
+        tty = getattr(host, "tty", None)
+        if not tty:
+            return Unreadable("a window with no tab to read its prompt from", None)
+        code, text = self._read_tab(tty)
+        if code != "contents":
+            return Unreadable(f"the tab could not be read ({code})", None)
+        screen = permission_screen(text)
+        if screen is None:
+            return None if input_box(text) is not None else Unreadable(
+                "the tab shows no prompt this build knows", None)
+        return permission_prompt(calls, screen)
+
+    def _read_tab(self, tty: str) -> tuple[str, str]:
+        if self._reader is None:
+            from .claude_code_launch import TerminalReader
+
+            self._reader = TerminalReader()
+        return self._reader.read(tty)
 
     def answer_digest(self, pending: Any, picks: Any) -> str:
         """The hash the answered tool's receipt will carry for ``picks``."""
@@ -1434,6 +1858,8 @@ class ClaudeCodeTalk:
             with self._lock:
                 path = self._transcript(host_id)
             return answered_after(path, since) if path is not None else None
+        if kind == KIND_PERMISSION:
+            return self._permission_receipt(host, host_id, since)
         found = self._first_after(host_id, since)
         pid = getattr(host, "pid", None)
         if found is not None or not isinstance(pid, int) or pid <= 0:
@@ -1448,11 +1874,146 @@ class ClaudeCodeTalk:
             path = self._transcript(host_id)
         return first_after(path, since) if path is not None else None
 
-    def _session_of(self, pid: int) -> str | None:
-        """The session Claude Code's per-process record says ``pid`` runs now."""
+    def _record(self, pid: Any) -> dict[str, Any]:
+        """Claude Code's per-process record for ``pid``; empty when there is
+        none or it cannot be read."""
+        if not isinstance(pid, int) or isinstance(pid, bool) or pid <= 0:
+            return {}
         try:
             record = json.loads((self.home / "sessions" / f"{pid}.json").read_text("utf-8"))
         except (OSError, ValueError):
-            return None
-        session = record.get("sessionId") if isinstance(record, dict) else None
+            return {}
+        return record if isinstance(record, dict) else {}
+
+    def _session_of(self, pid: int) -> str | None:
+        """The session Claude Code's per-process record says ``pid`` runs now."""
+        session = self._record(pid).get("sessionId")
         return session if isinstance(session, str) and _HOST_ID.fullmatch(session) else None
+
+    # -- answering a permission prompt (ADR-029 increment 6) ---------------------------
+
+    def _permission_receipt(self, host: Any, host_id: str, since: float) -> Receipt | None:
+        """A permission answer's evidence (ADR-029 D52): the call's result in
+        the transcript since ``since``, else Claude Code's own status moved to
+        ``busy`` since then while exactly one call is open."""
+        with self._lock:
+            path = self._transcript(host_id)
+        if path is None:
+            return None
+        found = permission_after(path, since)
+        if found is not None:
+            return found
+        record = self._record(getattr(host, "pid", None))
+        updated = record.get("statusUpdatedAt")
+        if (record.get("status") != "busy" or not isinstance(updated, (int, float))
+                or isinstance(updated, bool) or updated / 1000 < since):
+            return None
+        calls = open_calls(path)
+        if isinstance(calls, Unreadable) or len(calls) != 1:
+            return None
+        return Receipt(verdict_digest(calls[0].id, VERDICT_ALLOW), updated / 1000)
+
+    def permission_digest(self, pending: Any, choice: int) -> str:
+        """The hash the answer's evidence will carry: the call's id and the
+        choice's verdict, a deny's or an allow's."""
+        kind = pending.choices[choice].kind
+        return verdict_digest(pending.id, VERDICT_DENY if kind == CHOICE_DENY else VERDICT_ALLOW)
+
+    def answer_permission(self, host: Any, pending: Any, choice: Any) -> tuple[str, str]:
+        """Type ``choice`` into the prompt ``pending`` the window's tab shows.
+
+        Before the key the tab must show that prompt with its highlight on its
+        first choice: Claude's input box back is ``answered``, another prompt
+        too, a highlight moved is ``busy``, any other view ``unknown_shape``.
+        The arrow keys and Return are one step (ADR-029 D47); the tab is then
+        read until the prompt closes, else ``failed``, since a key went in.
+        """
+        tty = getattr(host, "tty", None)
+        if not tty:
+            return "no_tab", ""
+        choices = list(getattr(pending, "choices", ()) or ())
+        if (not isinstance(choice, int) or isinstance(choice, bool)
+                or not 0 <= choice < len(choices)):
+            return "unknown_shape", "a choice the prompt does not offer"
+        code, text = self._read_tab(tty)
+        if code in ("no_tab", "not_running"):
+            return "no_tab", ""
+        if code in ("no_claude", "not_allowed"):
+            return code, ""
+        if code != "contents":
+            return "unknown_shape", ""
+        seen = permission_screen(text)
+        if seen is None:
+            return ("answered", "") if input_box(text) is not None else ("unknown_shape", "")
+        if not self._shows(seen, pending):
+            return "answered", ""
+        if seen.at != 0:
+            return "busy", ""
+        code, detail = self._typer_of().keys(tty, _moves(seen.at, choice), "")
+        if code != "typed":
+            return code, detail
+        waited = 0.0
+        while waited < STEP_WAIT:
+            self._wait(STEP_POLL)
+            waited += STEP_POLL
+            code, text = self._read_tab(tty)
+            if code != "contents":
+                return "failed", f"the tab could not be read ({code})"
+            after = permission_screen(text)
+            if after is None or not self._shows(after, pending):
+                return "typed", ""
+        return "failed", "the prompt did not close"
+
+    @staticmethod
+    def _shows(seen: PermissionScreen, pending: Any) -> bool:
+        """Whether the tab's prompt is ``pending``'s: its question, its
+        choices' words, and the call it asks about."""
+        labels = tuple(" ".join(str(c.label).split()) for c in pending.choices)
+        return (seen.question == pending.question and seen.labels == labels
+                and bool(pending.key) and pending.key in _squeezed(seen.text))
+
+    def rules(self, host: Any) -> Rules | Unreadable:
+        """The rules the window's Claude settings hold, each with its file:
+        its project's ``.claude/settings.local.json`` and
+        ``.claude/settings.json`` (the project is the folder Claude Code's
+        per-process record names as the window's ``cwd``), and the Claude
+        home's ``settings.json`` (ADR-029 D53)."""
+        cwd = self._record(getattr(host, "pid", None)).get("cwd")
+        if not isinstance(cwd, str) or not cwd.startswith("/"):
+            return Unreadable("no project folder is known for the window", None)
+        files = [Path(cwd) / ".claude" / name for name in SETTINGS_NAMES]
+        files.append(self.home / "settings.json")
+        found: list[tuple[str, str]] = []
+        for path in files:
+            allow = _allow_list(path)
+            if isinstance(allow, Unreadable):
+                return allow
+            found.extend((str(path), rule) for rule in allow or ())
+        return Rules(tuple(found))
+
+    def remove_rule(self, settings: str, rule: str) -> tuple[str, str]:
+        """Take ``rule`` out of ``permissions.allow`` in the settings file
+        ``settings``, every other key kept: ``removed``, ``gone`` when it is
+        not there, ``refused`` for a file that is no Claude settings file, or
+        ``failed`` with why."""
+        path = Path(settings)
+        if (not path.is_absolute() or path.name not in SETTINGS_NAMES
+                or path.parent.name != ".claude"):
+            return "refused", f"{settings} is not a Claude settings file"
+        allow = _allow_list(path)
+        if isinstance(allow, Unreadable):
+            return "failed", allow.reason
+        if not allow or rule not in allow:
+            return "gone", ""
+        try:
+            document = json.loads(path.read_text(encoding="utf-8"))
+            document["permissions"]["allow"] = [r for r in allow if r != rule]
+            mode = path.stat().st_mode & 0o777
+            tmp = path.with_name(f".{path.name}.invariant.tmp")
+            tmp.write_text(json.dumps(document, indent=2, ensure_ascii=False) + "\n",
+                           encoding="utf-8")
+            os.chmod(tmp, mode)
+            os.replace(tmp, path)
+        except OSError as exc:
+            return "failed", str(exc)
+        return "removed", ""

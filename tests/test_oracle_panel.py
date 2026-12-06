@@ -1415,7 +1415,7 @@ def test_the_slash_command_words_are_in_the_one_table():
 class TestAnswer:
     """ADR-029 D10 and increment 5 (D45): a Needs you card waiting on a question
     the server read offers "Answer…", and its note is the question's first
-    line; a permission prompt keeps its card until increment 6."""
+    line; since increment 6 (D55) a permission prompt the same way."""
 
     def _waiting(self, cause="question", alive=True):
         return session("w", hosts=[host(SESSION_HOST, alive=alive,
@@ -1450,10 +1450,18 @@ class TestAnswer:
         assert card["answer"] is None
         assert card["note"] == "Answer it in Claude on your Mac or phone."
 
-    def test_a_permission_keeps_its_card_until_increment_6(self):
+    def test_a_permission_it_read_offers_answer_with_what_it_asks(self):
         card = self._card(self._waiting("permission"),
-                          {"K|w": {"text": "Pick one hue", "unreadable": False}})
+                          {"K|w": {"text": "python3 -c 'print(6*7)'", "unreadable": False}})
+        assert card["answer"] == {"text": "Answer…"} and card["tap"] is False
+        assert card["note"] == "python3 -c 'print(6*7)'"
+
+    def test_a_permission_it_cannot_read_or_did_not_read_keeps_its_card(self):
+        card = self._card(self._waiting("permission"), {"K|w": {"text": None,
+                                                                "unreadable": True}})
         assert card["answer"] is None and card["tap"] is True
+        assert card["note"] == "Can't read this prompt here — use the Mac."
+        card = self._card(self._waiting("permission"))
         assert card["note"] == "Answer it in Claude on your Mac or phone."
 
     def test_a_card_waiting_for_input_says_claude_waits_for_your_next_message(self):
@@ -1475,3 +1483,54 @@ class TestAnswer:
         assert panel.WORDS["cant_read_prompt"] == "Can't read this prompt here — use the Mac."
         assert panel.WORDS["talk_why_answered"] == (
             "Claude is no longer waiting on that question.")
+
+
+class TestThePermissionSheet:
+    """ADR-029 D9, D50 and D55: the confirm sheet of a permission choice, the
+    waiting sentence, and the Phone rules row."""
+
+    def sheet(self, kind, rule=None, label="Yes"):
+        pending = {"kind": "permission", "tool": "Bash", "asks": "python3 -c 'print(6*7)'"}
+        return panel.permission_sheet(pending, {"label": label, "kind": kind,
+                                                     "rule": rule}, "Heap", "Ship it")
+
+    def test_an_always_names_its_rule_and_where_it_is_kept(self):
+        sheet = self.sheet("always", "python3 *", "Yes, and don’t ask again for: python3 *")
+        assert sheet == {
+            "title": "Always allow this?", "sentence": "In Heap › Ship it.",
+            "asks_heading": "Claude asks to use Bash", "asks": "python3 -c 'print(6*7)'",
+            "choice_heading": "Your choice",
+            "choice": "Yes, and don’t ask again for: python3 *",
+            "rule_heading": "Adds this rule", "rule": "python3 *",
+            "note": ("Kept in this project's Claude settings. Listed under Phone rules, "
+                     "where you can remove it."),
+            "button": "Always allow", "deny": False}
+
+    @pytest.mark.parametrize("kind, title, button, note", [
+        ("once", "Allow Claude to run this once?", "Allow once", None),
+        ("session", "Allow this for this session?", "Allow for this session",
+         "Lasts until this Claude window ends. Nothing is saved."),
+        ("deny", "Deny this?", "Deny", None),
+    ])
+    def test_each_kind_has_its_question_and_deed(self, kind, title, button, note):
+        sheet = self.sheet(kind)
+        assert (sheet["title"], sheet["button"], sheet["note"]) == (title, button, note)
+        assert sheet["rule"] is None and sheet["rule_heading"] is None
+        assert sheet["deny"] is (kind == "deny")
+
+    def test_a_kind_it_does_not_know_reads_as_once(self):
+        assert self.sheet("other")["button"] == "Allow once"
+
+    def test_the_waiting_sentence_says_answer_it_here(self):
+        row = session("w", signals=[sig("waiting", "permission")],
+                      hosts=[host(attention=waiting("permission"))])
+        going = panel.view(doc(row))["details"]["K|w"]["going_on"][0]
+        assert going.endswith("Answer it here or on the Mac.")
+
+    def test_the_phone_rules_row_counts_them_while_there_are_any(self):
+        assert panel.view(doc())["phone_rules"] is None
+        assert panel.view(doc(), phone_rules=0)["phone_rules"] is None
+        assert panel.view(doc(), phone_rules=1)["phone_rules"] == {
+            "title": "Phone rules", "line": "1 rule added from phones"}
+        assert panel.view(doc(), phone_rules=3)["phone_rules"]["line"] == (
+            "3 rules added from phones")

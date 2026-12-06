@@ -133,8 +133,7 @@ class _Window:
             monotonic=lambda: self.now,
         )
         return LandingSeams(host=host, landing=lambda: self.landing,
-                            attention=self.attention, write=lambda outcome: None,
-                            wall=lambda: 1_800_000_000.0 + self.now)
+                            attention=self.attention, write=lambda outcome: None)
 
 
 def test_BUG_166_finished_and_stopped_background_work_leaves_the_ledger_so_the_landing_ends(

@@ -1,7 +1,7 @@
 # invariant's own guidelines ruleset (ADR-012 D3, IDEA_031 A3 increment 9).
 # The checklist beside it is generated: edit this file, then run
 # `invariant guidelines render`.
-version: 2
+version: 3
 catalogue: patterns.yaml
 sections:
   - id: layers
@@ -14,6 +14,8 @@ sections:
     title: SOLID principles
   - id: patterns
     title: Design patterns
+  - id: plugins
+    title: Plug-ins
 layers:
   # Innermost first. Map each layer's folders or globs in paths; an inner
   # layer never imports an outer one, and one rule per layer is derived from
@@ -33,6 +35,174 @@ layers:
     - id: frameworks-drivers
       title: Frameworks & Drivers
       paths: ["src/invariant/oracle/**", "src/invariant/cli/**"]
+plugins:
+  # Every feature (a screen, a tool, a command, an in-screen feature) and
+  # every cross-cutting domain style is a plug-in named in map. Fill the keys
+  # as the project gains the structure: an empty map derives nothing, and
+  # each filled key turns part of plugins.features-are-plugins into a check.
+  owner: user
+  origin: {set: defaults, version: 2, digest: "e6dd005e2c53"}
+  severity: blocker
+  evidence: imports          # imports | fitness | judgement
+  host:
+    composition_root: ["src/invariant/cli/main.py"]     # globs: the only host code that imports a plug-in's entry
+    sdk:
+      surface: []            # globs: the only host code a plug-in imports
+      version: null          # the surface's semantic version, MAJOR.MINOR.PATCH
+      compat_test: null      # the selector of the surface's compatibility check
+    ports:
+      entitlements: []       # globs of the licence port
+      flags: []              # globs of an optional runtime-flag port
+    slots: []                # the host's extension points: [{id, title}]
+  kit:                       # named parts, globs relative to a plug-in's root
+    tests: ["test_*.py", "*/test_*.py", "*_test.py", "conftest.py", "*/conftest.py", "tests", "*/tests", "test", "*/test"]
+  namespaces: []             # [{kind, in, key}]: settings, words, routes, data
+  separator: "."
+  registries:                # the project's own files listing the plug-ins
+    presence: {"path": "src/invariant/cli/main.py", "entry": "(?<![\\w.])sub\\.add_parser\\(\\s*\"(?P<id>[a-z0-9]+(?:-[a-z0-9]+)*)\""}
+    tiers: {path: null, entry: null}
+  capabilities: [network, storage, files, purchases, notifications, location, camera, microphone]
+  capability_surfaces: {}    # capability: [SDK globs that hand it out]
+  tiers: []                  # [{id, grants: [entitlement, ...]}]
+  build_profiles: []         # [{id, plugins, tier}]; all and none are implied
+  removal_test:
+    selector: "tests/test_plugin_removal.py::test_{mode}_{plugin}"           # a test selector template naming {plugin} and {mode}
+  map:                    # the plug-ins: [{id, title, root, paths, ...}]
+    - id: "init"
+      title: "invariant init"
+      root: "src/invariant/cli/commands/init"
+      paths: ["src/invariant/cli/commands/init/**", "src/invariant/cli/configure.py"]
+      entry: ["src/invariant/cli/commands/init/__init__.py"]
+    - id: "doctor"
+      title: "invariant doctor"
+      root: "src/invariant/cli/commands/doctor"
+      paths: ["src/invariant/cli/commands/doctor/**"]
+      entry: ["src/invariant/cli/commands/doctor/__init__.py"]
+    - id: "uninstall"
+      title: "invariant uninstall"
+      root: "src/invariant/cli/commands/uninstall"
+      paths: ["src/invariant/cli/commands/uninstall/**"]
+      entry: ["src/invariant/cli/commands/uninstall/__init__.py"]
+    - id: "assets"
+      title: "invariant assets"
+      root: "src/invariant/cli/commands/assets"
+      paths: ["src/invariant/cli/commands/assets/**"]
+      entry: ["src/invariant/cli/commands/assets/__init__.py"]
+    - id: "agents"
+      title: "invariant agents"
+      root: "src/invariant/cli/commands/agents"
+      paths: ["src/invariant/cli/commands/agents/**"]
+      entry: ["src/invariant/cli/commands/agents/__init__.py"]
+    - id: "docs"
+      title: "invariant docs"
+      root: "src/invariant/cli/commands/docs"
+      paths: ["src/invariant/cli/commands/docs/**"]
+      entry: ["src/invariant/cli/commands/docs/__init__.py"]
+    - id: "store"
+      title: "invariant store"
+      root: "src/invariant/cli/commands/store"
+      paths: ["src/invariant/cli/commands/store/**"]
+      entry: ["src/invariant/cli/commands/store/__init__.py"]
+    - id: "config"
+      title: "invariant config"
+      root: "src/invariant/cli/commands/config"
+      paths: ["src/invariant/cli/commands/config/**"]
+      entry: ["src/invariant/cli/commands/config/__init__.py"]
+    - id: "session"
+      title: "invariant session"
+      root: "src/invariant/cli/commands/session"
+      paths: ["src/invariant/cli/commands/session/**"]
+      entry: ["src/invariant/cli/commands/session/__init__.py"]
+    - id: "pipeline"
+      title: "invariant pipeline"
+      root: "src/invariant/cli/commands/pipeline"
+      paths: ["src/invariant/cli/commands/pipeline/**"]
+      entry: ["src/invariant/cli/commands/pipeline/__init__.py"]
+    - id: "queue"
+      title: "invariant queue"
+      root: "src/invariant/cli/commands/queue"
+      paths: ["src/invariant/cli/commands/queue/**"]
+      entry: ["src/invariant/cli/commands/queue/__init__.py"]
+    - id: "item"
+      title: "invariant item"
+      root: "src/invariant/cli/commands/item"
+      paths: ["src/invariant/cli/commands/item/**"]
+      entry: ["src/invariant/cli/commands/item/__init__.py"]
+    - id: "memory"
+      title: "invariant memory"
+      root: "src/invariant/cli/commands/memory"
+      paths: ["src/invariant/cli/commands/memory/**"]
+      entry: ["src/invariant/cli/commands/memory/__init__.py"]
+    - id: "stats"
+      title: "invariant stats"
+      root: "src/invariant/cli/commands/stats"
+      paths: ["src/invariant/cli/commands/stats/**"]
+      entry: ["src/invariant/cli/commands/stats/__init__.py"]
+    - id: "sweep"
+      title: "invariant sweep"
+      root: "src/invariant/cli/commands/sweep"
+      paths: ["src/invariant/cli/commands/sweep/**"]
+      entry: ["src/invariant/cli/commands/sweep/__init__.py"]
+    - id: "guidelines"
+      title: "invariant guidelines"
+      root: "src/invariant/cli/commands/guidelines"
+      paths: ["src/invariant/cli/commands/guidelines/**"]
+      entry: ["src/invariant/cli/commands/guidelines/__init__.py"]
+    - id: "step"
+      title: "invariant step"
+      root: "src/invariant/cli/commands/step"
+      paths: ["src/invariant/cli/commands/step/**"]
+      entry: ["src/invariant/cli/commands/step/__init__.py"]
+    - id: "rules"
+      title: "invariant rules"
+      root: "src/invariant/cli/commands/rules"
+      paths: ["src/invariant/cli/commands/rules/**"]
+      entry: ["src/invariant/cli/commands/rules/__init__.py"]
+    - id: "check"
+      title: "invariant check"
+      root: "src/invariant/cli/commands/check"
+      paths: ["src/invariant/cli/commands/check/**"]
+      entry: ["src/invariant/cli/commands/check/__init__.py"]
+    - id: "privacy"
+      title: "invariant privacy"
+      root: "src/invariant/cli/commands/privacy"
+      paths: ["src/invariant/cli/commands/privacy/**"]
+      entry: ["src/invariant/cli/commands/privacy/__init__.py"]
+    - id: "state"
+      title: "invariant state"
+      root: "src/invariant/cli/commands/state"
+      paths: ["src/invariant/cli/commands/state/**"]
+      entry: ["src/invariant/cli/commands/state/__init__.py"]
+    - id: "oracle"
+      title: "invariant oracle"
+      root: "src/invariant/cli/commands/oracle"
+      paths: ["src/invariant/cli/commands/oracle/**", "src/invariant/oracle/tui.py"]
+      entry: ["src/invariant/cli/commands/oracle/__init__.py"]
+    - id: "hooks"
+      title: "invariant hooks"
+      root: "src/invariant/cli/commands/hooks"
+      paths: ["src/invariant/cli/commands/hooks/**"]
+      entry: ["src/invariant/cli/commands/hooks/__init__.py"]
+    - id: "hook"
+      title: "invariant hook"
+      root: "src/invariant/cli/commands/hook"
+      paths: ["src/invariant/cli/commands/hook/**"]
+      entry: ["src/invariant/cli/commands/hook/__init__.py"]
+    - id: "override"
+      title: "invariant override"
+      root: "src/invariant/cli/commands/override"
+      paths: ["src/invariant/cli/commands/override/**"]
+      entry: ["src/invariant/cli/commands/override/__init__.py"]
+    - id: "standdown"
+      title: "invariant standdown"
+      root: "src/invariant/cli/commands/standdown"
+      paths: ["src/invariant/cli/commands/standdown/**"]
+      entry: ["src/invariant/cli/commands/standdown/__init__.py"]
+    - id: "context"
+      title: "invariant context"
+      root: "src/invariant/cli/commands/context"
+      paths: ["src/invariant/cli/commands/context/**"]
+      entry: ["src/invariant/cli/commands/context/__init__.py"]
 rules:
   - id: layers.only-the-cli-imports-the-oracle
     section: layers
@@ -341,3 +511,36 @@ rules:
       The design documents are where the next change starts; a design
       written after the code records what was built, not what was decided.
     origin: {set: defaults, version: 1, digest: "bbd2a61ee39c"}
+  - id: plugins.features-are-plugins
+    section: plugins
+    title: Features are plug-ins
+    statement: |
+      Every feature a change adds or edits (a screen, a tool, a command, an
+      in-screen feature) and every cross-cutting domain style is a plug-in in
+      the ruleset's plugins map: it brings its own screens, settings, words,
+      entitlements and tests, reaches the host only through the SDK surface,
+      reaches another plug-in only through a declared requirement or a slot,
+      and can be removed without breaking the build or the tests.
+
+      Fix: move the feature's files under its own plug-in paths, register it
+      at the composition root and in the registries, and replace each direct
+      reference with a slot contribution or a declared requirement.
+    severity: blocker
+    owner: user
+    phases: [design, review, landing]
+    applies_to:
+      - "**/*.py"
+    check:
+      kind: judgement
+      evidence: citation
+      scope: diff
+      not_applicable_when:
+        - id: no_executable_change
+          mechanical: {no_executable_change: true}
+    rationale: >
+      A feature that is a plug-in is added, sold by tier and removed as a
+      unit, and its removal is proven by a build without it. The plugins map
+      names each plug-in and what it needs; as the map is filled, the parts
+      of this rule an import graph, a registry or a test can see become
+      mechanical rules derived from it.
+    origin: {set: defaults, version: 2, digest: "d132b809d9e5"}

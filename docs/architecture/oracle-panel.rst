@@ -26,13 +26,20 @@ way. ADR-027's increment 5 put the backlog on the queue: a queue row now also
 says an entry came from the backlog, what it serves and how its reproduction
 went, and a reproducing start says so ("As built for ADR-027 increment 5"
 below), with no new screen. ADR-029 (IDEA_060, accepted 2026-11-20) is the
-page talking to running sessions. Its increment 1 is built: a live window's
-last message on its card, its leftover row and its detail ("As built for
-ADR-029 increment 1" below), the Conversation screen (increment 2), sending
-a message (increment 3) and Stop and slash commands (increment 4) are built
-too, each in its "As built for ADR-029" section below. Answering prompts and
-a Phone rules screen are planned ("Planned: talking to sessions" below). Until it is built, every "never
-answers prompts" on this page describes the panel as it is.
+page talking to running sessions, and all seven of its increments are
+built: a live window's last message on its card, its leftover row and its
+detail ("As built for ADR-029 increment 1" below), the Conversation screen
+(increment 2), sending a message (increment 3), Stop and slash commands
+(increment 4), answering a question (increment 5) and answering a permission
+prompt with the Phone rules screen (increment 6), each in its "As built for
+ADR-029" section below; increment 7, ``doctor``'s drift row, draws nothing on
+the page ("Talking to sessions: the design of record" below). A "never
+answers prompts" earlier on this page describes the panel before ADR-029
+(:need:`DEC_ADR_029_D10`). ADR-031's
+increment 4 (:need:`DEC_ADR_031_D13`) words a landed window that ends itself,
+counts the windows kept open beside the chain and the day's starts, and says
+the chain goes on beside a kept window ("As built for ADR-031 increment 4"
+below), with no new screen, component or action.
 
 **Visual reference.** The approved mockup is a private claude.ai artifact of
 six 390-pixel-wide phone screens. The scratch files it was drawn from did not
@@ -70,7 +77,7 @@ It imports nothing that runs anything: no ``actions``, no ``webactions``, no
            SIGNALS["signals / recommend (inc 6, shipped: orphan classes, close host)"]
            SCAN["scan (inc 6, shipped: rooted_here, claimed_elsewhere)"]
            START["startsession (IDEA_030 inc 2: Starter, find_started)"]
-           CHAINVIEW["chainview (ADR-027 inc 3: ChainReader, offers, derive)"]
+           CHAINVIEW["chainview (ADR-027 inc 3: ChainReader, offers, derive; ADR-031 inc 4: kept, start counts)"]
            PUSH["push (ADR-027 inc 4: the key, this device's subscription)"]
            TALK["talk (ADR-029 inc 1: SessionTalk, last_message)"]
        end
@@ -87,6 +94,7 @@ It imports nothing that runs anything: no ``actions``, no ``webactions``, no
        PANEL --> START
        CLI -. injects the Starter into .-> WEBACT
        CLI -. injects the ChainReader into .-> WEBACT
+       CLI -. injects the session count into .-> CHAINVIEW
        WEBACT --> CHAINVIEW
        PANEL --> CHAINVIEW
        WEB -- "the Notifications row's facts; subscribe, unsubscribe" --> PUSH
@@ -110,6 +118,9 @@ ADR-027's increment 3 adds ``webactions → chainview`` (the reader the CLI
 injects, read for every state, confirm and action, and ``derive``) and
 ``panel → chainview`` (the action names only: the panel words the read it is
 handed and reads nothing itself).
+ADR-031's increment 4 adds no module arrow: the CLI hands the reader it
+builds a ``sessions`` count (the one ``oracle chain status`` makes), so
+``chainview`` counts a project's sessions without reading its records itself.
 ADR-029's increment 1 adds ``web → talk``: the web server reads each live
 window's last message through the ``SessionTalk`` the CLI injects and hands
 the texts to ``panel.view``. The panel names which window each row's text is
@@ -485,9 +496,11 @@ detail screen's spacing (18 px between blocks):
    in a row that wraps.
    While the chain follows no start but the window of the last one that
    landed is still open (ruling 21), Now shows that window instead: "Q4 ·
-   <ref>" and its line ("Landed · asked whether its window may close"), and,
-   once its notice was sent, "Close…" (primary) and "Leave open…"
-   (secondary).
+   <ref>" and its line ("Landed · asked whether its window may close",
+   "Landed · ending its own window", "Landed · work is still running in its
+   window; the chain waits until it finishes"), and, once its notice was
+   sent, "Close…" (primary) and "Leave open…" (secondary). A window that
+   ended itself, and a window the user keeps, are not shown (ADR-031 D13).
 5. **Proposed**: a list of 64 px rows, the proposal's ref (or a backlog
    item's title) over where it came from, each with a "Start…" pill.
 6. **Queue**: a list row per queued entry, in order: "Q5 · <ref>" (16 px),
@@ -808,9 +821,9 @@ States (chips and sentences)
 +======================+===================+=========+===================+
 | ``waiting``,         | Waiting for your  | needs   | Claude asked for  |
 | permission           | permission        |         | permission N min  |
-|                      |                   |         | ago. Answer it in |
-|                      |                   |         | Claude on your    |
-|                      |                   |         | Mac or phone.     |
+|                      |                   |         | ago. Answer it    |
+|                      |                   |         | here or on the    |
+|                      |                   |         | Mac.              |
 +----------------------+-------------------+---------+-------------------+
 | ``waiting``,         | Waiting for your  | needs   | Claude asked you  |
 | question             | answer            |         | a question N min  |
@@ -966,9 +979,9 @@ States (chips and sentences)
 
 **As built with ADR-029 increment 5** (:need:`DEC_ADR_029_D45`). "This panel
 never answers prompts." is gone from every waiting sentence: the panel answers
-a question and replies to a window waiting for input. The permission
-sentence keeps "Answer it in Claude on your Mac or phone." until increment 6
-answers permission prompts and words it "Answer it here or on the Mac.".
+a question and replies to a window waiting for input. **As built with
+increment 6** (:need:`DEC_ADR_029_D55`) the permission sentence is "Answer
+it here or on the Mac." too, since the panel answers permission prompts.
 
 Lanes and phases
 ~~~~~~~~~~~~~~~~
@@ -1236,9 +1249,8 @@ project:
 | ``oracle chain    | Leave open…   | Leave Q5's       | Keeps the window where      | Leave open   |
 | leave-open        |               | window open?     | <ref> landed open. The      |              |
 | <key>``           |               |                  | oracle does not ask it      |              |
-| (ruling 21)       |               |                  | again, and the chain in     |              |
-|                   |               |                  | <project> waits until you   |              |
-|                   |               |                  | close the window yourself.  |              |
+| (ruling 21)       |               |                  | again. The chain goes on    |              |
+|                   |               |                  | beside it. (ADR-031 D13)    |              |
 +-------------------+---------------+------------------+-----------------------------+--------------+
 
 Fixed strings
@@ -2302,21 +2314,25 @@ two sheets. Every word below is ``panel``'s chain set.
 | Needs-you card                   | Kicker the project's name, title the work's  |
 |                                  | ref, one needs chip "Window open", and a     |
 |                                  | note: the why, then "Close ends it; Leave    |
-|                                  | open keeps it, and the chain waits." The     |
-|                                  | whys: "It landed, but did not answer when    |
-|                                  | asked whether its window may close." / "It   |
-|                                  | landed, and said not yet N times:            |
-|                                  | “<note>”." / "It landed, but the             |
+|                                  | open keeps it, and the chain goes on beside  |
+|                                  | it." (ADR-031 D13; it said "and the chain    |
+|                                  | waits." before). The whys: "It landed, but   |
+|                                  | did not answer when asked whether its window |
+|                                  | may close." / "It landed, and said not yet N |
+|                                  | times: “<note>”." / "It landed, but the      |
 |                                  | oracle could not ask it: its Terminal tab    |
 |                                  | was not found, or typing failed." / "It      |
 |                                  | landed, and the oracle cannot tell whether   |
 |                                  | you typed in its window since." / "It agreed |
-|                                  | to close, but closing its window failed." /  |
-|                                  | "It landed, and its window still holds the   |
-|                                  | project." Close… and Leave open… sit with    |
+|                                  | to close, but closing its window failed."    |
+|                                  | The fallback why "It landed, and its window  |
+|                                  | still holds the project." is gone (D13): a   |
+|                                  | why the table does not know shows the note   |
+|                                  | alone. Close… and Leave open… sit with       |
 |                                  | Details in the stall card's two-column grid; |
 |                                  | it ranks with a stall, its age from the      |
-|                                  | notice                                       |
+|                                  | notice. Fallback only: a window that ends    |
+|                                  | itself never gets a notice                   |
 +----------------------------------+----------------------------------------------+
 | When it is a card                | Only once the oracle sent its notice (no     |
 |                                  | answer, the last "not yet", an ask that      |
@@ -2332,11 +2348,12 @@ two sheets. Every word below is ``panel``'s chain set.
 |                                  | "Landed · asked whether its window may       |
 |                                  | close" / "Landed · closing its window, as it |
 |                                  | agreed" / "Landed · its window is still open |
-|                                  | and waits for you" / "Landed · left open by  |
-|                                  | you; the chain waits until you close it" /   |
-|                                  | "Landed · you typed in its window, so it is  |
-|                                  | yours; the chain waits until you close it".  |
-|                                  | Shown only while the chain follows no start  |
+|                                  | and waits for you". Shown only while the     |
+|                                  | chain follows no start. ADR-031 increment 4  |
+|                                  | adds the lines for ``ending`` and            |
+|                                  | ``ongoing`` and drops the two for a window   |
+|                                  | left open or the user's, which are kept and  |
+|                                  | no longer shown (below)                      |
 +----------------------------------+----------------------------------------------+
 | Close…                           | The destructive sheet (ruling 14, D37's):    |
 |                                  | "Close Q5's window?", "This ends" with the   |
@@ -2348,12 +2365,77 @@ two sheets. Every word below is ``panel``'s chain set.
 |                                  | you press Close window"                      |
 +----------------------------------+----------------------------------------------+
 | Leave open…                      | The safe sheet, "Leave Q5's window open?",   |
-|                                  | its place "In <project> › main checkout"     |
+|                                  | its place "In <project> › main checkout";    |
+|                                  | its sentence ends "The chain goes on beside  |
+|                                  | it." (ADR-031 D13)                           |
 +----------------------------------+----------------------------------------------+
 | Keys                             | ``<project key>|chain:close-window`` and     |
 |                                  | ``|chain:leave-open``, offered only while    |
 |                                  | the landed window waits for the user; the    |
 |                                  | deeds are "Close window" and "Leave open"    |
++----------------------------------+----------------------------------------------+
+
+As built for ADR-031 increment 4: a window that ends itself
+-----------------------------------------------------------
+
+A chained session's final landing now ends its own window, and a landed
+window the user keeps no longer holds the chain (ADR-031 rulings 1 and 2).
+The phone's words for it (:need:`DEC_ADR_031_D13`, readings in
+:need:`DEC_ADR_031_I4`), from the panel's existing components with no mockup
+round (ADR-027 ruling 16): no new screen, component or action, and
+``oracle/webpage`` is unchanged. Every word below is ``panel``'s chain set.
+
++----------------------------------+----------------------------------------------+
+| Where                            | As built                                     |
++==================================+==============================================+
+| The chain read                   | Each project's chain gains ``kept`` (how     |
+|                                  | many windows the ledger's ``kept`` lists),   |
+|                                  | ``chained_today`` (the ledger's starts on    |
+|                                  | the local day, the daily cap's number;       |
+|                                  | ``null`` when the ledger cannot be read) and |
+|                                  | ``sessions_today`` (every session started    |
+|                                  | in the project that day, counted by the      |
+|                                  | CLI's injected ``sessions`` reader, read     |
+|                                  | again once a minute; ``null`` without a      |
+|                                  | reader or a count). ``landed.state`` carries |
+|                                  | ``ending`` and ``ongoing``; ``landed``       |
+|                                  | gains ``outcome``, the landing record's      |
+|                                  | outcome                                      |
++----------------------------------+----------------------------------------------+
+| Now card, the step's line        | "Landed · ending its own window" while       |
+|                                  | ``ending``; "Landed · work is still running  |
+|                                  | in its window; the chain waits until it      |
+|                                  | finishes" while ``ongoing``. Neither has a   |
+|                                  | button. Shown only while the chain follows   |
+|                                  | no start                                     |
++----------------------------------+----------------------------------------------+
+| Not shown on Now                 | A window that ended itself (its closer       |
+|                                  | recorded ``ended``, or the step ended the    |
+|                                  | landing ``ended_itself``), and a window the  |
+|                                  | user keeps (``kept``, and a landed record an |
+|                                  | earlier build left in ``users`` or           |
+|                                  | ``left_open``, which the step moves to       |
+|                                  | ``kept`` on its next tick)                   |
++----------------------------------+----------------------------------------------+
+| The project's chain line         | After the queued and proposed counts, " · 1  |
+|                                  | window kept open" or " · N windows kept      |
+|                                  | open", when any is kept: "Chain: waiting · 2 |
+|                                  | queued · 1 window kept open"                 |
++----------------------------------+----------------------------------------------+
+| The Window open card             | Fallback only. Its note is the why, then     |
+|                                  | "Close ends it; Leave open keeps it, and the |
+|                                  | chain goes on beside it." Its whys are       |
+|                                  | unchanged; "It landed, and its window still  |
+|                                  | holds the project." is gone                  |
++----------------------------------+----------------------------------------------+
+| The Leave open sheet             | "Keeps the window where <ref> landed open.   |
+|                                  | The oracle does not ask it again. The chain  |
+|                                  | goes on beside it."                          |
++----------------------------------+----------------------------------------------+
+| What is going on                 | Last, on a chain whose ledger was read: "N   |
+|                                  | started today (M chained)."; with the        |
+|                                  | sessions not counted, "M chained started     |
+|                                  | today; the others cannot be counted."        |
 +----------------------------------+----------------------------------------------+
 
 As built for BUG_089: the oracle out of date
@@ -2750,28 +2832,136 @@ prompt here — use the Mac.", "Claude is no longer waiting on that question."
 and "That answer does not fit the question."; the waiting sentences are
 those of "States" above.
 
-Planned: talking to sessions (ADR-029)
---------------------------------------
+As built for ADR-029 increment 6: answering a permission prompt
+----------------------------------------------------------------
 
-**Planned, not built, after increments 1 to 5.** ADR-029 (IDEA_060) is
-accepted (2026-11-20) and its increments 6 and 7 are queued; increments 1 to
-5 are built (above). Its screens are built from this page's tokens and
-components, with no mockup round, as ADR-027 ruling 16 did for the chain, and
-the user reviewed them with the plan (:need:`DEC_ADR_029_D13`). The server
-side is :doc:`oracle.md </architecture/oracle>`, "Planned: talking to
-sessions". "Inc" below is ADR-029's increment.
+Screen 9's permission block, the sheet "Confirm a permission answer", screen
+10 · Phone rules and the waiting card's "Answer…" on a permission prompt
+(:need:`DEC_ADR_029_D9`, :need:`DEC_ADR_029_D10`, :need:`DEC_ADR_029_D48`,
+:need:`DEC_ADR_029_D50`, :need:`DEC_ADR_029_D54`, :need:`DEC_ADR_029_D55`),
+from this page's tokens and components. The server side is :doc:`oracle.md
+</architecture/oracle>`, "Shipped: answering a permission prompt".
+
++----------------------------------+----------------------------------------------+
+| Where                            | As built                                     |
++==================================+==============================================+
+| Needs you card waiting on a      | A primary button, "Answer…", before Details, |
+| permission, **Answer…**          | where the page answers, the row has a live   |
+|                                  | window and the server read its prompt; it    |
+|                                  | opens the Conversation at the prompt. The    |
+|                                  | card's note is the first line of what the    |
+|                                  | prompt asks (the session's text, at most 200 |
+|                                  | characters, set as text). A prompt that      |
+|                                  | cannot be read keeps ADR-009 D8's card, its  |
+|                                  | note "Can't read this prompt here — use the  |
+|                                  | Mac."                                        |
++----------------------------------+----------------------------------------------+
+| 4 · What Claude is waiting on    | After the turns and the sends, a card on     |
+|                                  | ``tile-needs``: "Claude asks to use          |
+|                                  | ``<tool>``" in 17 px semibold, what it asks  |
+|                                  | in a 13 px monospace inset scroller, then    |
+|                                  | one 48 px secondary button per choice, full  |
+|                                  | width, in the prompt's order, its words as   |
+|                                  | the prompt has them. A tap opens the sheet   |
++----------------------------------+----------------------------------------------+
+| The sheet                        | Screen 3's bottom sheet: the title by the    |
+|                                  | choice's kind ("Allow Claude to run this     |
+|                                  | once?", "Always allow this?", "Allow this    |
+|                                  | for this session?", "Deny this?"), "In       |
+|                                  | ``<project>`` › ``<title>``.", an inset with |
+|                                  | the tool and what it asks in monospace, an   |
+|                                  | inset **Your choice** with the choice's      |
+|                                  | words, and for an always an inset **Adds     |
+|                                  | this rule** (the rule in monospace, "Kept in |
+|                                  | this project's Claude settings. Listed under |
+|                                  | Phone rules, where you can remove it."), for |
+|                                  | a session choice "Lasts until this Claude    |
+|                                  | window ends. Nothing is saved." The deed     |
+|                                  | ("Allow once", "Always allow", "Allow for    |
+|                                  | this session" primary, "Deny" secondary)     |
+|                                  | over Cancel, which holds focus, and the      |
+|                                  | expiry line. No Copy                         |
++----------------------------------+----------------------------------------------+
+| A send                           | The block goes, and the answer shows as a    |
+|                                  | "You" quiet card with the choice's words and |
+|                                  | a send's state line, as a message's, with no |
+|                                  | Undo and no Cancel                           |
++----------------------------------+----------------------------------------------+
+| Refused                          | On the sheet, or on the answer's card: "Not  |
+|                                  | sent: ``<reason>``": "Claude is no longer    |
+|                                  | waiting on that prompt.", "Someone is typing |
+|                                  | on the Mac.", "The session changed since you |
+|                                  | looked." with what changed                   |
++----------------------------------+----------------------------------------------+
+| Off: cannot read                 | A quiet card, "Can't read this prompt here — |
+|                                  | use the Mac.", in the block's place          |
++----------------------------------+----------------------------------------------+
+| Overview, **Phone rules**        | A 64 px list row in its own section after    |
+|                                  | Notifications, "Phone rules" over "N rules   |
+|                                  | added from phones", with a chevron; no row   |
+|                                  | while there are none                         |
++----------------------------------+----------------------------------------------+
+| 10 · Phone rules                 | The back link "‹ Sessions", the title "Phone |
+|                                  | rules", "Every 'always allow' given from a   |
+|                                  | phone. Rules added at the Mac are not listed |
+|                                  | here.", then one 64 px row per rule: the     |
+|                                  | rule in 15 px monospace (a scroller) over    |
+|                                  | "``<project>`` · from ``<device>`` ·         |
+|                                  | ``<date>``", with a "Remove…" pill           |
++----------------------------------+----------------------------------------------+
+| Remove…                          | Screen 4's destructive sheet: "Remove this   |
+|                                  | rule?", **This deletes** "The rule           |
+|                                  | ``<rule>`` from ``<project>``'s Claude       |
+|                                  | settings", Cancel first and focused, then    |
+|                                  | "Remove rule". Its result says "Removed." or |
+|                                  | "It was already gone from the Mac's          |
+|                                  | settings." and the row goes; a failure says  |
+|                                  | why and the row stays                        |
++----------------------------------+----------------------------------------------+
+| Text                             | What the prompt asks, each choice's words    |
+|                                  | and each rule set with ``textContent``,      |
+|                                  | never markup                                 |
++----------------------------------+----------------------------------------------+
+
+The labels join ``panel.WORDS``: "Claude asks to use {tool}", "Allow Claude
+to run this once?", "Always allow this?", "Allow this for this session?",
+"Deny this?", "Your choice", "Adds this rule", the two notes above, "Allow
+once", "Always allow", "Allow for this session", "Deny", "Phone rules", "N
+rules added from phones", the screen's intro, "Remove…", "Remove this
+rule?", "Remove rule", the removal's results, "Claude is no longer waiting
+on that prompt.", "The Mac could not read this project's Claude settings.",
+and the three reasons an always is not confirmed (no rule appeared, several
+did, one of another tool did); the waiting sentence for a permission is the
+design's, "Claude asked for permission N min ago. Answer it here or on the
+Mac." (States above).
+
+Talking to sessions: the design of record (ADR-029)
+---------------------------------------------------
+
+**Built, increments 1 to 7.** ADR-029 (IDEA_060) is accepted (2026-11-20);
+the screens below are all built (the "As built" sections above say how), and
+its increment 7, ``doctor``'s ``oracle talk`` row (:need:`DEC_ADR_029_D59`),
+is built and draws nothing on the page: a session the page cannot read
+already shows the cannot-read card here, and ``doctor`` names the shape and
+its Claude Code version on the Mac. The
+screens are built from this page's tokens and components, with no mockup
+round, as ADR-027 ruling 16 did for the chain, and the user reviewed them
+with the plan (:need:`DEC_ADR_029_D13`). The server side is :doc:`oracle.md
+</architecture/oracle>`, from "Shipped: a window's last message" to
+"Shipped: answering a permission prompt". "Inc" below is ADR-029's
+increment.
 
 .. mermaid::
 
    stateDiagram-v2
        Overview --> Detail: tap a card
-       Overview --> Conversation: Reply… (inc 3, built), Answer… on a question (inc 5, built) or on a permission (inc 6)
+       Overview --> Conversation: Reply… (inc 3, built), Answer… on a question (inc 5, built) or on a permission (inc 6, built)
        Detail --> Conversation: Open conversation (inc 2, built)
        Conversation --> Conversation: Send and Undo (inc 3, built), Stop (inc 4, built), a question's answer (inc 5, built)
-       Conversation --> Confirm: a permission choice (inc 6)
+       Conversation --> Confirm: a permission choice (inc 6, built)
        Confirm --> Conversation: Allow or Deny, or Cancel
        Conversation --> Detail: back
-       Overview --> PhoneRules: Phone rules row (inc 6)
+       Overview --> PhoneRules: Phone rules row (inc 6, built)
        PhoneRules --> Destructive: Remove…
        Destructive --> PhoneRules: Cancel, or Done after the result
        PhoneRules --> Overview: back
@@ -2786,8 +2976,8 @@ ADR-029 increment 2" above); item 5 without Stop, "Reply…", a send's states
 and "Off, and why" are built (increment 3, "As built for ADR-029 increment
 3" above); Stop is built (increment 4, "As built for ADR-029 increment 4"
 above); a question's block and "Answer…" are built (increment 5, "As built
-for ADR-029 increment 5" above); a permission prompt's block is planned. Top
-to bottom:
+for ADR-029 increment 5" above); a permission prompt's block is built
+(increment 6, "As built for ADR-029 increment 6" above). Top to bottom:
 
 1. The freshness line, then the back link "‹ ``<title>``" to the detail,
    44 px.
@@ -2802,7 +2992,7 @@ to bottom:
    the bottom and stays there as turns arrive, unless the person scrolled
    up; then a pill, "New messages", floats above the composer and scrolls
    down.
-4. **What Claude is waiting on** (inc 5, built for a question; inc 6), the
+4. **What Claude is waiting on** (inc 5 and 6, built), the
    last block, with the needs tone (``tile-needs`` ground):
 
    - A question (built, "As built for ADR-029 increment 5" above): its text
@@ -2811,9 +3001,10 @@ to bottom:
      "Send answer". "Other…" opens a 16 px text field and "Send". Several
      questions in one prompt are stacked, and one "Send answer" sends them
      together.
-   - A permission prompt: "Claude asks to use ``<tool>``", what it asks in a
-     monospace inset block (a scroller), and one 48 px button per choice
-     the prompt offers, in its order. Each opens the confirm sheet below.
+   - A permission prompt (built, "As built for ADR-029 increment 6" above):
+     "Claude asks to use ``<tool>``", what it asks in a monospace inset block
+     (a scroller), and one 48 px button per choice the prompt offers, in its
+     order. Each opens the confirm sheet below.
 
 5. **The composer** (inc 3, built), fixed above the bottom safe area on
    ``surface-sheet``: a text area (16 px, so iOS does not zoom; 44 px tall,
@@ -2863,27 +3054,29 @@ is delivered or gone; a reload forgets it (ADR-009 D17).
   turns are cleared from the screen and from memory; coming back shows
   "Reading again…" until the next read.
 
-Confirm a permission answer (inc 6)
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+Confirm a permission answer (inc 6, built)
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
 Screen 3's sheet, over the Conversation:
 
 1. The title, the choice's question: "Allow Claude to run this once?",
-   "Always allow this?", "Deny this?". The sentence names the session: "In
-   ``<project>`` › ``<title>``."
+   "Always allow this?", "Deny this?", and, for a choice that lasts until the
+   window ends (:need:`DEC_ADR_029_D48`), "Allow this for this session?".
+   The sentence names the session: "In ``<project>`` › ``<title>``."
 2. What it asks: the tool and its input in a monospace inset block.
 3. For an allow-always, an inset block **Adds this rule**: the rule as the
    prompt words it in monospace, and "Kept in this project's Claude
    settings. Listed under Phone rules, where you can remove it."
 4. The deed button, named for the choice: "Allow once", "Always allow",
-   "Deny" (primary; Deny secondary), over Cancel, which holds focus, and
-   the expiry line. There is no Copy: nothing here is a command.
+   "Allow for this session", "Deny" (primary; Deny secondary), over Cancel,
+   which holds focus, and the expiry line. There is no Copy: nothing here
+   is a command.
 
 The result returns to the Conversation, where the answer's state shows as a
 send's does.
 
-10 · Phone rules (inc 6)
-~~~~~~~~~~~~~~~~~~~~~~~~
+10 · Phone rules (inc 6, built)
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
 Reached from a 64 px list row after **Notifications** on the overview,
 "Phone rules" over "N rules added from phones" (no row while there are
@@ -2901,24 +3094,27 @@ none):
 Words
 ~~~~~
 
-The fixed strings still planned join ``panel.WORDS`` when their increment is
-built; the built ones are listed under each "As built" section above.
+Every fixed string below is built and in ``panel.WORDS``; each increment's
+are listed under its "As built" section above.
 
 +----------------------------------+-----------------------------------+
 | Where                            | Text                              |
 +==================================+===================================+
-| Waiting card button (inc 6)      | Answer… (a permission)            |
+| Waiting card button (inc 6,      | Answer… (a permission)            |
+| built)                           |                                   |
 +----------------------------------+-----------------------------------+
 | Waiting sentence, replacing the  | Claude asked for permission N min |
-| built one (inc 6)                | ago. Answer it here or on the     |
+| one before it (inc 6, built)     | ago. Answer it here or on the     |
 |                                  | Mac.                              |
 +----------------------------------+-----------------------------------+
-| Permission block (inc 6)         | Claude asks to use ``<tool>``     |
+| Permission block (inc 6, built)  | Claude asks to use ``<tool>``     |
 +----------------------------------+-----------------------------------+
 | Permission sheet                 | Allow Claude to run this once? ·  |
-|                                  | Always allow this? · Deny this? · |
-|                                  | Adds this rule · Allow once ·     |
-|                                  | Always allow · Deny               |
+|                                  | Always allow this? · Allow this   |
+|                                  | for this session? · Deny this? ·  |
+|                                  | Your choice · Adds this rule ·    |
+|                                  | Allow once · Always allow · Allow |
+|                                  | for this session · Deny           |
 +----------------------------------+-----------------------------------+
 | Phone rules                      | Phone rules · N rules added from  |
 |                                  | phones · Remove this rule? ·      |
@@ -2999,11 +3195,11 @@ confirmed first, no path to answer a prompt, auto-refresh with "updated N s
 ago" and the stale flag, and every asset inline under the nonce CSP.
 ADR-029 (accepted; increment 1, the last message, increment 2, the
 conversation, increment 3, sending a message, increment 4, Stop and slash
-commands, and increment 5, answering a question, built) changes two of these
-for its own path, not for actions, from its increments 3 to 6: a message, an
-interrupt and a question answer take one tap with Undo (built), and the page
-gains a path that answers prompts (a question's built, a permission prompt's
-in increment 6). Its increments are in ADR-029, "Increments".
+commands, increment 5, answering a question, and increment 6, answering a
+permission prompt, built) changes two of these for its own path, not for
+actions, from its increments 3 to 6: a message, an interrupt and a question
+answer take one tap with Undo, a permission answer its confirm sheet, and the
+page has a path that answers prompts. Its increments are in ADR-029, "Increments".
 
 Open questions
 --------------

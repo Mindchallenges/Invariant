@@ -4680,6 +4680,7 @@ def _guidelines_mechanical_clean(ctx: RuleContext) -> Verdict:
         history=_change_history(ctx, tree, changed.base, adapters),
         registries=ruleset.registries,
         fitness=_fitness_reads(ctx, tree),
+        sdk_base=_sdk_base_reads(ctx, tree, changed.base),
     )
     ratcheted = findings_reader.ratchet(
         evaluation.findings, _active_entries(ruleset, baseline or ()),
@@ -4943,6 +4944,27 @@ def _fitness_reads(ctx: RuleContext, tree: Path) -> findings_reader.Fitness:
         if not signed:
             signed.append(git.tree_signature(tree))
         return findings_reader.fitness_answer(runs, selector, signed[0])
+
+    return answer
+
+
+def _sdk_base_reads(ctx: RuleContext, tree: Path, base: str) -> findings_reader.SdkBase:
+    """The base branch's host SDK version, read once and only when asked: when
+    ``plugins.sdk-semver``'s compat run is red (ADR-033 D22, DEC_ADR_033_I5).
+    The base's ruleset is read where ``guidelines.user_rules_ruled`` reads
+    it; one that cannot be read says why."""
+    read: list[findings_reader.BaseVersion] = []
+
+    def answer() -> findings_reader.BaseVersion:
+        if not read:
+            block = _base_plugin_map(ctx, tree, base)
+            if isinstance(block, Verdict):
+                read.append(findings_reader.BaseVersion(None, block.message))
+            else:
+                read.append(findings_reader.BaseVersion(
+                    None if block is None else block.host.sdk_version
+                ))
+        return read[0]
 
     return answer
 
@@ -7028,6 +7050,11 @@ def _guidelines_user_rules_ruled(ctx: RuleContext) -> Verdict:
                 (
                     "for an exception, the user runs: invariant guidelines except "
                     "<rule-id> <path> --by <who> --reason <why>"
+                ),
+                (
+                    "for a plug-in, the user runs: invariant guidelines plugins essential "
+                    "<id> --reason <why> --by <who>, or invariant guidelines plugins "
+                    "approve <id> --by <who> --reason <why> (ADR-033 D21, D23)"
                 ),
             ),
         )

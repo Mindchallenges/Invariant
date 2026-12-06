@@ -62,6 +62,22 @@ only after the fresh scan finds the same question waiting and a fresh
 ``pending`` reads the same call. Its receipt is the answered tool's hook,
 the sidecar's ``received``, or the window's evidence where none came.
 
+**Increment 6 answers a permission prompt** (ADR-029 D9, D47 to D53). The
+seam's ``pending`` names the prompt the window waits on too, of the kind
+:data:`KIND_PERMISSION`: the call it asks about, the tool, what it asks and
+each choice with its kind (:data:`CHOICE_KINDS`), which ``/api/session``
+serves as plain words. A choice opens a confirm sheet:
+:meth:`Talker.confirm` reads it fresh and issues a confirm nonce bound to the
+device, the row, the choice, the fingerprint and the prompt. The answer that
+spends it has no Undo window and is never queued; it waits for the prompt on
+the tab to sit untouched, is typed by the host (``SessionTalk.answer_permission``)
+only after the fresh scan finds the same prompt waiting and a fresh
+``pending`` reads the same call and choices, and is confirmed by the window's
+evidence (``SessionTalk.receipt``), since no hook fires for it. An always is
+confirmed by the one rule that appeared in the window's Claude settings
+(``SessionTalk.rules``), which is handed to ``rules_book``, the phone-rule list
+(``oracle/phonerules``).
+
 **Fail closed.** A host stops its read at an entry it cannot read and returns
 only what is newer (``unreadable`` says why). What is newer stands; anything
 the rule would need from further back is not guessed at. An entry of a role
@@ -207,6 +223,19 @@ class SessionTalk(Protocol):
     the answered tool's receipt will carry. ``quiet`` then also says what the
     tab ``shows``: Claude's input box (``input``) or a question
     (``question``), whose ``empty`` is that nothing on it is chosen yet.
+
+    Increment 6 adds what a permission answer needs (D49 to D53): ``pending``
+    may name a permission prompt (``id``, ``kind`` ``permission``, ``tool``,
+    ``asks``, ``question`` and ``choices``, each with its ``label``, ``kind``
+    and, for an always, its ``rule``); ``quiet`` may show ``permission``,
+    whose ``empty`` is that its first choice is highlighted; ``receipt`` of the
+    kind ``permission`` is the window's evidence of the answer;
+    ``answer_permission`` types the choice by its index; ``permission_digest``
+    is the hash that evidence carries for it; ``rules`` the rules the window's
+    Claude settings hold now, as ``rules``, a sequence of ``(file, rule)``, or
+    ``Unreadable``; ``remove_rule`` takes one rule out of the file it is in
+    and answers ``(code, detail)``, ``removed`` or ``gone`` when it is not
+    there.
     """
 
     def conversation(self, host: TalkHost) -> Conversation: ...
@@ -228,6 +257,15 @@ class SessionTalk(Protocol):
     def answer(self, host: TalkHost, pending: Any, picks: Sequence[Pick]) -> tuple[str, str]: ...
 
     def answer_digest(self, pending: Any, picks: Sequence[Pick]) -> str: ...
+
+    def answer_permission(self, host: TalkHost, pending: Any,
+                          choice: int) -> tuple[str, str]: ...
+
+    def permission_digest(self, pending: Any, choice: int) -> str: ...
+
+    def rules(self, host: TalkHost) -> Any: ...
+
+    def remove_rule(self, settings: str, rule: str) -> tuple[str, str]: ...
 
 
 @dataclass(frozen=True)
@@ -331,17 +369,31 @@ def offered(live: bool, unreadable: bool) -> dict[str, Any]:
 
 # -- sending a message (ADR-029 increment 3) -------------------------------------------
 
-#: The inputs typed so far (D1): a message (increment 3), an interrupt, the
-#: interrupt key with no text (increment 4), and a question's answer
-#: (increment 5). The permission answer is increment 6's.
+#: The inputs typed (D1): a message (increment 3), an interrupt, the
+#: interrupt key with no text (increment 4), a question's answer (increment
+#: 5), and a permission prompt's answer (increment 6).
 KIND_MESSAGE = "message"
 KIND_INTERRUPT = "interrupt"
 KIND_QUESTION = "question"
-KINDS = (KIND_MESSAGE, KIND_INTERRUPT, KIND_QUESTION)
+KIND_PERMISSION = "permission"
+KINDS = (KIND_MESSAGE, KIND_INTERRUPT, KIND_QUESTION, KIND_PERMISSION)
+#: The prompts the page answers: what the attention record's ``waiting``
+#: kind names, and the kind of what ``pending`` reads.
+PROMPT_KINDS = (KIND_QUESTION, KIND_PERMISSION)
 
-#: What a tab shows on one look (D41): Claude's input box, or a question.
+#: What a permission choice does (D48): allow this call; allow it and save a
+#: rule; allow what the window does until it ends, saving nothing; decline.
+CHOICE_ONCE = "once"
+CHOICE_ALWAYS = "always"
+CHOICE_SESSION = "session"
+CHOICE_DENY = "deny"
+CHOICE_KINDS = (CHOICE_ONCE, CHOICE_ALWAYS, CHOICE_SESSION, CHOICE_DENY)
+
+#: What a tab shows on one look (D41, D51): Claude's input box, a question,
+#: or a permission prompt.
 SHOWS_INPUT = "input"
 SHOWS_QUESTION = "question"
+SHOWS_PERMISSION = "permission"
 
 #: The Undo window, held on the server (D2).
 HOLD_SECONDS = 5.0
@@ -418,6 +470,16 @@ WHY_ASKING = "asking"
 WHY_ANSWERED = "answered"
 #: An answer that does not fit the question the read saw (D42).
 WHY_ANSWER = "answer"
+#: A permission answer's own refusal (D51): the prompt it answers no longer
+#: waits, was replaced, or was answered at the Mac.
+WHY_PROMPT = "prompt"
+#: An always whose rules could not be read before the keys (D53).
+WHY_SETTINGS = "settings"
+#: An always not confirmed by one new rule of its tool (D53): none appeared,
+#: several did, or one of another tool.
+WHY_NO_RULE = "no_rule"
+WHY_RULES = "rules"
+WHY_OTHER_RULE = "other_rule"
 
 #: What changed under a fingerprint (D3).
 CHANGED_WINDOW = "window"
@@ -618,8 +680,15 @@ class Send:
     picks: tuple[Pick, ...] = ()
     question: Any = None
     #: The answer as the audit line records it (D42): each question's choice
-    #: indexes, "Other" as the index after the last choice; never a label.
-    choice: list[list[int]] = field(default_factory=list)
+    #: indexes, "Other" as the index after the last choice; never a label. A
+    #: permission answer's is its choice's index alone (D50).
+    choice: list[Any] = field(default_factory=list)
+    #: A permission answer (increment 6): the choice's index and kind.
+    choice_index: int | None = None
+    choice_kind: str | None = None
+    #: An always's rules before its key, which the rule it adds is found
+    #: against (D53).
+    rules_before: frozenset[tuple[str, str]] | None = None
 
     def to_dict(self) -> dict[str, Any]:
         """The page's view: never the text, never the hash."""
@@ -640,6 +709,8 @@ class Issued:
     title: str
     expires: float
     pending: Any = None
+    #: A confirm nonce's choice (D50): the permission answer it lets through.
+    choice: int | None = None
 
 
 @dataclass(frozen=True)
@@ -661,7 +732,9 @@ class Talker:
     reads one window's record (:func:`read_attention`); ``typist`` holds a
     tab's lock (:func:`typist`); ``alert`` says a send was not confirmed,
     naming its project and session; ``paired`` whether a device is still
-    paired. ``spawn`` runs a delivery and ``background`` the loop.
+    paired; ``rules_book`` records an always's rule on the phone-rule list;
+    ``inputs`` the input kinds' strategies (:data:`INPUTS`). ``spawn`` runs a
+    delivery and ``background`` the loop.
     """
 
     talk: SessionTalk
@@ -671,6 +744,11 @@ class Talker:
     typist: Callable[[str], Any] | None = None
     alert: Callable[[str, str], None] | None = None
     paired: Callable[[str], bool] | None = None
+    #: Records an always's rule on the phone-rule list (D53, ``oracle/phonerules``).
+    rules_book: Callable[[dict[str, Any]], Any] | None = None
+    #: Each input kind's strategy (D56): what is checked at the tap and how
+    #: it is delivered.
+    inputs: Mapping[str, Any] = field(default_factory=lambda: dict(INPUTS))
     clock: Callable[[], float] = time.time
     timer: Callable[[], float] = time.monotonic
     sleep: Callable[[float], None] = time.sleep
@@ -682,6 +760,8 @@ class Talker:
     def __post_init__(self) -> None:
         self._sends: dict[str, Send] = {}
         self._nonces: dict[tuple[str, str], Issued] = {}
+        #: The confirm nonces of permission answers (D50), by device and row.
+        self._confirms: dict[tuple[str, str], Issued] = {}
         #: What a window's tab answered that keeps send off, by window and pid.
         self._marks: dict[tuple[str, int | None], str] = {}
         #: Each window's ``turn_since`` when a send was last typed into it: the
@@ -707,12 +787,14 @@ class Talker:
             self._nonces[(device, row)] = issued
         return issued.nonce
 
-    def _spend(self, device: str, row: str, nonce: str) -> Issued | str:
+    def _spend(self, device: str, row: str, nonce: str,
+               book: dict[tuple[str, str], Issued] | None = None) -> Issued | str:
+        book = self._nonces if book is None else book
         with self._lock:
-            issued = self._nonces.get((device, row))
+            issued = book.get((device, row))
             if issued is None or not nonce or not secrets.compare_digest(issued.nonce, nonce):
                 return "this page's read is old or already used; nothing was sent. It reads again"
-            del self._nonces[(device, row)]
+            del book[(device, row)]
         if issued.expires <= self.timer():
             return "this page's read expired; nothing was sent. It reads again"
         return issued
@@ -728,9 +810,10 @@ class Talker:
         Stop is offered while a turn runs in a Terminal tab where Claude runs,
         with no question or permission prompt open. It stays when the session
         cannot be read (ruling 11): only a tab without Claude turns it off.
-        An answer is offered while the attention record says a question
-        waits, in a Terminal tab nothing has turned off, when the session and
-        the question both read; an unreadable one turns it off (D11).
+        An answer is offered while the attention record says a question or
+        a permission prompt waits, in a Terminal tab nothing has turned off,
+        when the session and the prompt of that kind both read; an unreadable
+        one turns it off (D11, D44, D51).
         """
         why: str | None = None
         mark: str | None = None
@@ -744,10 +827,11 @@ class Talker:
                 why = WHY_NO_TAB
         stop = bool(live and fp is not None and fp.tty is not None and not fp.ready
                     and not fp.asking and mark not in (WHY_NO_TAB, WHY_NO_CLAUDE))
+        prompt = asked.question if asked is not None else None
         answer = bool(live and fp is not None and fp.tty is not None
-                      and fp.waiting == KIND_QUESTION and mark is None and not unreadable
-                      and asked is not None and asked.question is not None
-                      and not asked.unreadable)
+                      and fp.waiting in PROMPT_KINDS and mark is None and not unreadable
+                      and prompt is not None and not asked.unreadable  # type: ignore[union-attr]
+                      and getattr(prompt, "kind", KIND_QUESTION) == fp.waiting)
         return {"send": why is None, "answer": answer, "interrupt": stop, "why": why,
                 "running": bool(fp is not None and not fp.ready)}
 
@@ -763,50 +847,38 @@ class Talker:
     # -- a tap, and its Undo ----------------------------------------------------------
 
     def post(self, device: Any, row: str, nonce: str, kind: Any, text: Any,
-             answers: Any = None) -> Reply:
+             answers: Any = None, choice: Any = None) -> Reply:
         """Hold one message, interrupt or question's answer for its Undo
-        window, or refuse it with one reason."""
-        if kind not in KINDS:
+        window, or a permission answer its confirm nonce lets through, or
+        refuse it with one reason. The input's own checks are its strategy's
+        (:data:`INPUTS`, D56)."""
+        strategy = self.inputs.get(kind) if isinstance(kind, str) else None
+        if strategy is None:
             return _no(HTTPStatus.BAD_REQUEST, "only a message, a stop or an answer is sent "
                                                "from here; nothing was sent", "kind")
-        if kind in (KIND_INTERRUPT, KIND_QUESTION):
-            if text not in (None, ""):
-                what = "a stop" if kind == KIND_INTERRUPT else "an answer"
-                return _no(HTTPStatus.BAD_REQUEST, f"{what} carries no text of its own; "
-                                                   "nothing was sent", "text")
-            text = ""
-        else:
-            checked = _message_problem(text)
-            if checked is not None:
-                return checked
-        issued = self._spend(device.id, row, nonce)
-        if isinstance(issued, str):
-            return _no(HTTPStatus.FORBIDDEN, issued, "nonce")
-        fp = issued.fp
-        chosen: tuple[Pick, ...] = ()
-        if kind == KIND_QUESTION and issued.pending is not None:
-            found = picks(issued.pending, answers)
-            if isinstance(found, str):
-                return _no(HTTPStatus.BAD_REQUEST, f"{found}; nothing was sent", WHY_ANSWER)
-            chosen = found
-        typed = "".join(p.other or "" for p in chosen)
-        send = Send(self.token(), device.id, device.name, row, issued.project,
-                    issued.project_name, issued.title, kind, text,
-                    len(typed) if kind == KIND_QUESTION else len(text),
-                    _picks_hash(chosen) if kind == KIND_QUESTION else text_hash(text),
-                    fp, self.clock(), self.timer() + HOLD_SECONDS,
-                    picks=chosen, question=issued.pending,
-                    choice=_choice_line(issued.pending, chosen))
-        if kind == KIND_INTERRUPT:
-            refused = self._stop_refusal(fp)
-        elif kind == KIND_QUESTION:
-            refused = self._answer_refusal(fp, issued.pending)
-        else:
-            refused = self.offered(fp, True, False)["why"] or self._refuses(kind, text)
+        prepared = strategy.prepare(self, device, row, nonce, text, answers, choice)
+        if isinstance(prepared, Reply):
+            return prepared
+        send, refused = prepared
+        return self._hold(send, refused)
+
+    def _new_send(self, device: Any, row: str, issued: Issued, kind: str, text: str,
+                  length: int, digest: str, due: float | None = None, **more: Any) -> Send:
+        """A send of ``kind`` from ``device`` to ``row``, bound to what the
+        nonce it spent bound; due after the Undo window unless ``due`` says."""
+        return Send(self.token(), device.id, device.name, row, issued.project,
+                    issued.project_name, issued.title, kind, text, length, digest,
+                    issued.fp, self.clock(),
+                    self.timer() + HOLD_SECONDS if due is None else due, **more)
+
+    def _hold(self, send: Send, refused: str | None) -> Reply:
+        """Refuse ``send`` with its reason, or hold it within the ring's bounds
+        under its ``talk-held`` line: no record, no send (D5, D7)."""
         if refused:
             send.state, send.reason, send.text, send.picks = REFUSED, refused, "", ()
             self._record(send)
             return _no(HTTPStatus.CONFLICT, f"not sent: {refused}", refused)
+        fp = send.fp
         with self._lock:
             mine = [s for s in self._sends.values()
                     if s.fp.host == fp.host and s.state in (HELD, QUEUED)]
@@ -836,13 +908,42 @@ class Talker:
         self._ensure_loop()
         return Reply(HTTPStatus.ACCEPTED, {"send": send.to_dict(), "boot": self.boot})
 
+    def confirm(self, device: Any, row: str, fp: Fingerprint | None, live: bool,
+                unreadable: bool, asked: QuestionRead | None, choice: Any, project: str,
+                project_name: str, title: str) -> Reply:
+        """A permission choice's confirm sheet (D50): the prompt as read now and
+        a confirm nonce bound to the device, the row, the choice, the
+        fingerprint and the prompt, good for :data:`NONCE_TTL`; or why the
+        prompt cannot be answered from here."""
+        prompt = asked.question if asked is not None else None
+        shown = self.offered(fp, live, unreadable, asked)
+        if (not shown["answer"] or fp is None
+                or getattr(prompt, "kind", None) != KIND_PERMISSION):
+            why = shown["why"] or (WHY_UNREADABLE if asked is not None and asked.unreadable
+                                   else WHY_PROMPT)
+            return _no(HTTPStatus.CONFLICT, f"not offered: {why}", why)
+        choices = list(prompt.choices)  # type: ignore[union-attr]
+        if type(choice) is not int or not 0 <= choice < len(choices):
+            return _no(HTTPStatus.BAD_REQUEST, "a choice the prompt does not offer", WHY_ANSWER)
+        issued = Issued(self.token(), fp, project, project_name, title,
+                        self.timer() + NONCE_TTL, prompt, choice)
+        with self._lock:
+            now = self.timer()
+            for key in [k for k, v in self._confirms.items() if v.expires <= now]:
+                del self._confirms[key]
+            self._confirms[(device.id, row)] = issued
+        return Reply(HTTPStatus.OK, {"row": row, "choice": choice, "nonce": issued.nonce,
+                                     "expires_in": NONCE_TTL, "pending": pending_view(asked),
+                                     "chosen": _choice_view(choices[choice])})
+
     def cancel(self, device: Any, send_id: Any) -> Reply:
-        """Undo a held send, or remove a queued one, for the device that made it."""
+        """Undo a held send, or remove a queued one, for the device that made it.
+        A permission answer has no Undo (D50)."""
         with self._lock:
             send = self._sends.get(send_id) if isinstance(send_id, str) else None
             if send is None or send.device != device.id:
                 return _no(HTTPStatus.NOT_FOUND, "no such message from this device", "unknown")
-            if send.state not in (HELD, QUEUED):
+            if send.state not in (HELD, QUEUED) or not self.inputs[send.kind].undo:
                 return _no(HTTPStatus.CONFLICT, "it is already being sent and can no longer "
                                                 "be undone", "late")
             self._end(send, CANCELLED, None)
@@ -859,12 +960,13 @@ class Talker:
         return None if shown["interrupt"] else (shown["why"] or WHY_NO_TAB)
 
     def _answer_refusal(self, fp: Fingerprint, pending: Any) -> str | None:
-        """Why the question the person's read saw cannot be answered from here
-        (D44): the read saw none, or the window is not one an answer is typed
-        into."""
-        if pending is None or fp.waiting != KIND_QUESTION:
-            return WHY_ANSWERED
-        shown = self.offered(fp, True, False, QuestionRead(pending, False))
+        """Why the question or permission prompt the person's read saw cannot
+        be answered from here (D44, D51): the read saw none, or the window is
+        not one an answer is typed into."""
+        kind = getattr(pending, "kind", KIND_QUESTION)
+        if pending is None or fp.waiting != kind:
+            return WHY_PROMPT if kind == KIND_PERMISSION else WHY_ANSWERED
+        shown = self.offered(fp, True, False, QuestionRead(pending, False, kind))
         return None if shown["answer"] else (shown["why"] or WHY_NO_TAB)
 
     def _refuses(self, kind: str, text: str) -> str | None:
@@ -907,7 +1009,7 @@ class Talker:
                         self._end(send, DROPPED, WHY_REVOKED)
                         ended.append(send)
         for send in self._held_due(now):
-            if send.kind in (KIND_INTERRUPT, KIND_QUESTION):
+            if not self.inputs[send.kind].queued:
                 # Never queued (D7): typed at once, unless the window has a
                 # delivery under way, which it waits one beat for.
                 if send.fp.host not in self._inflight:
@@ -988,12 +1090,11 @@ class Talker:
                 self._inflight.discard(send.fp.host)
 
     def _attempt(self, send: Send, now_mode: bool) -> None:
-        if send.kind == KIND_INTERRUPT:
-            self._attempt_interrupt(send)
-            return
-        if send.kind == KIND_QUESTION:
-            self._attempt_answer(send)
-            return
+        self.inputs[send.kind].attempt(self, send, now_mode)
+
+    def _attempt_message(self, send: Send, now_mode: bool) -> None:
+        """A message (D3, D6, D28): quiet, then under the tab's lock the fresh
+        check and the typing, then the receipt."""
         host = TalkHost(send.fp.host, send.fp.tty)
         if not self._wait_quiet(send, host):
             return
@@ -1015,10 +1116,11 @@ class Talker:
         """Until the tab has looked the same, its input empty, for
         :data:`QUIET_SECONDS`; busy past :data:`BUSY_LIMIT` refuses (D6).
 
-        The tab must show what the send is typed into (D41): Claude's input
-        box for a message, the question for an answer. A question on the tab
-        is never quiet for a message; the input box back for an answer means
-        the question was answered or dismissed at the Mac."""
+        The tab must show what the send is typed into (D41, D51): Claude's
+        input box for a message, the question or the permission prompt for an
+        answer. A prompt on the tab is never quiet for a message; the input
+        box back for an answer means the prompt was answered or dismissed at
+        the Mac."""
         began = self.timer()
         digest: str | None = None
         since = 0.0
@@ -1038,8 +1140,8 @@ class Talker:
                 return False
             readable = look is not None and hasattr(look, "digest") and look.empty is not None
             seen = getattr(look, "shows", SHOWS_INPUT) if readable else None
-            if shows == SHOWS_QUESTION and seen == SHOWS_INPUT:
-                self._refuse(send, WHY_ANSWERED)
+            if shows != SHOWS_INPUT and seen == SHOWS_INPUT:
+                self._refuse(send, WHY_PROMPT if shows == SHOWS_PERMISSION else WHY_ANSWERED)
                 return False
             if not readable or seen != shows:
                 self._mark(send.fp, WHY_UNREADABLE)
@@ -1213,6 +1315,151 @@ class Talker:
         self._record(send)
         return True
 
+    # -- one permission answer: quiet, the fresh check and read, the key, the receipt -----
+
+    def _attempt_permission(self, send: Send) -> None:
+        """A permission answer (D51 to D53): the prompt untouched on the tab,
+        then under the tab's lock the fresh check and read and the key, then
+        the window's evidence and, for an always, the rule that appeared."""
+        host = TalkHost(send.fp.host, send.fp.tty, send.fp.pid)
+        if not self._wait_quiet(send, host, SHOWS_PERMISSION):
+            return
+        if self.typist is None or send.fp.tty is None:
+            self._refuse(send, WHY_NO_TAB)
+            return
+        try:
+            with self.typist(send.fp.tty):
+                if not self._answer_permission(send):
+                    return
+                self.sleep(TYPED_SETTLE)
+        except StateError:
+            if send.state == DUE:
+                self._refuse(send, WHY_TYPING)
+            return
+        self._permission_receipt(send)
+
+    def _answer_permission(self, send: Send) -> bool:
+        """Under the tab's lock: the same window still waits on the prompt the
+        person confirmed, and a fresh read is the same call and choices; for
+        an always, its rules read first; then the key. ``False`` when nothing
+        was typed."""
+        try:
+            document = self.fresh()
+        except Exception:  # noqa: BLE001 - a machine that cannot be read is not typed into
+            self._refuse(send, WHY_FAILED)
+            return False
+        from .webactions import find_row
+
+        now = fingerprint(find_row(document, send.row))
+        if now is None:
+            self._refuse(send, WHY_GONE)
+            return False
+        changed = identity_change(send.fp, now)
+        if changed is not None:
+            self._refuse(send, WHY_CHANGED, changed)
+            return False
+        if now.waiting != KIND_PERMISSION or now.since != send.fp.since:
+            self._refuse(send, WHY_PROMPT)
+            return False
+        host = TalkHost(now.host, now.tty, now.pid)
+        asked = read_prompt(self.talk, host, KIND_PERMISSION)
+        if asked.unreadable:
+            self._mark(send.fp, WHY_UNREADABLE)
+            self._refuse(send, WHY_UNREADABLE)
+            return False
+        if asked.question is None or pending_view(asked) != pending_view(
+                QuestionRead(send.question, False, KIND_PERMISSION)):
+            self._refuse(send, WHY_PROMPT)
+            return False
+        if send.choice_kind == CHOICE_ALWAYS:
+            send.rules_before = self._read_rules(host)
+            if send.rules_before is None:
+                self._refuse(send, WHY_SETTINGS)
+                return False
+        digest = self.talk.permission_digest(asked.question, send.choice_index)
+        typed_at = self.clock()
+        try:
+            code, _ = self.talk.answer_permission(host, asked.question, send.choice_index)
+        except Exception:  # noqa: BLE001 - it may have typed: the receipt decides
+            code = WHY_FAILED
+        if code not in ("typed", WHY_FAILED):
+            if code == "busy":
+                self._refuse(send, WHY_TYPING)
+            elif code == WHY_ANSWERED:
+                self._refuse(send, WHY_PROMPT)
+            elif code == "unknown_shape":
+                self._mark(send.fp, WHY_UNREADABLE)
+                self._refuse(send, WHY_UNREADABLE)
+            else:
+                self._refuse_code(send, code)
+            return False
+        with self._lock:
+            send.state = TYPED
+            send.typed_at, send.typed_timer = typed_at, self.timer()
+            send.digest = digest
+            send.reason = None if code == "typed" else WHY_FAILED
+        self._record(send)
+        return True
+
+    def _read_rules(self, host: TalkHost) -> frozenset[tuple[str, str]] | None:
+        """The rules the window's Claude settings hold now; ``None`` when the
+        host cannot say."""
+        try:
+            found = getattr(self.talk.rules(host), "rules", None)
+            return None if found is None else frozenset((str(f), str(r)) for f, r in found)
+        except Exception:  # noqa: BLE001 - settings that cannot be read say nothing
+            return None
+
+    def _permission_receipt(self, send: Send) -> None:
+        """The window's evidence of the answer within :data:`RECEIPT_SECONDS`
+        (D52): the call's id and verdict is delivered, anything else not
+        confirmed; an always is then held to the one rule that appeared (D53)."""
+        deadline = send.typed_timer + RECEIPT_SECONDS
+        while True:
+            digest = self._host_evidence(send)
+            if digest is not None:
+                break
+            if self.timer() >= deadline:
+                self._not_confirmed(send, WHY_NO_RECEIPT)
+                return
+            self.sleep(RECEIPT_STEP)
+        if digest != send.digest:
+            self._not_confirmed(send, WHY_OTHER_HASH)
+        elif send.choice_kind != CHOICE_ALWAYS:
+            self._finish(send, DELIVERED, None)
+        else:
+            self._rule_receipt(send, deadline)
+
+    def _rule_receipt(self, send: Send, deadline: float) -> None:
+        """The rules that appeared since the key: one of the call's tool is
+        delivered and recorded; none, several or another tool's is not
+        confirmed, and every one that appeared is recorded all the same."""
+        host = TalkHost(send.fp.host, send.fp.tty, send.fp.pid)
+        while True:
+            after = self._read_rules(host)
+            new = sorted(after - (send.rules_before or frozenset())) if after else []
+            if new or self.timer() >= deadline:
+                break
+            self.sleep(RECEIPT_STEP)
+        for settings, rule in new:
+            self._book(send, settings, rule)
+        tool = str(getattr(send.question, "tool", "") or "")
+        if len(new) == 1 and _names_tool(new[0][1], tool):
+            self._finish(send, DELIVERED, None)
+        else:
+            self._not_confirmed(send, WHY_NO_RULE if not new
+                                else WHY_RULES if len(new) > 1 else WHY_OTHER_RULE)
+
+    def _book(self, send: Send, settings: str, rule: str) -> None:
+        if self.rules_book is None:
+            return
+        try:
+            self.rules_book({"device": send.device, "device_name": send.device_name,
+                             "project": send.project_name, "session": send.row.split("|", 1)[-1],
+                             "host": send.fp.host, "rule": rule, "settings": settings})
+        except Exception:  # noqa: BLE001, S110 - the rule stands in the settings either way
+            pass
+
     # -- one interrupt: the fresh check, one look, the key, the receipt (D35, D36) -------
 
     def _attempt_interrupt(self, send: Send) -> None:
@@ -1384,8 +1631,10 @@ class Talker:
             "event": EVENTS[send.state], "send": send.id, "device": send.device,
             "device_name": send.device_name, "row": send.row, "host": send.fp.host,
             "kind": send.kind, "length": send.length, "hash": send.hash}
-        if send.kind == KIND_QUESTION and send.question is not None:
+        if send.choice:
             line["choice"] = send.choice
+        if send.choice_kind:
+            line["choice_kind"] = send.choice_kind
         if send.reason:
             line["reason"] = send.reason
         if send.what:
@@ -1408,6 +1657,149 @@ def _no(status: int, error: str, reason: str) -> Reply:
     return Reply(status, {"error": error, "reason": reason})
 
 
+# -- each input kind is a strategy (ADR-029 D56) -----------------------------------------
+
+class InputKind(Protocol):
+    """One input kind's rules (D56, ``gof.strategy``): ``prepare`` checks a tap
+    and builds its send and refusal; ``attempt`` delivers a send that fell
+    due; ``queued`` says whether it may wait in the ring for a turn's end, and
+    ``undo`` whether it can be cancelled while held."""
+
+    kind: str
+    queued: bool
+    undo: bool
+
+    def prepare(self, talker: Talker, device: Any, row: str, nonce: str, text: Any,
+                answers: Any, choice: Any) -> Any: ...
+
+    def attempt(self, talker: Talker, send: Send, now_mode: bool) -> None: ...
+
+
+def _textless(what: str, text: Any) -> Reply | None:
+    """An input other than a message carries no text (D2)."""
+    if text not in (None, ""):
+        return _no(HTTPStatus.BAD_REQUEST, f"{what} carries no text of its own; nothing was "
+                                           "sent", "text")
+    return None
+
+
+def _spent(talker: Talker, device: Any, row: str, nonce: str) -> Issued | Reply:
+    issued = talker._spend(device.id, row, nonce)
+    return _no(HTTPStatus.FORBIDDEN, issued, "nonce") if isinstance(issued, str) else issued
+
+
+class MessageInput:
+    """A message or a slash command (D1, D26, D37): text at the tap, held for
+    Undo, queued while a turn runs."""
+
+    kind, queued, undo = KIND_MESSAGE, True, True
+
+    def prepare(self, talker: Talker, device: Any, row: str, nonce: str, text: Any,
+                answers: Any, choice: Any) -> Any:
+        checked = _message_problem(text)
+        if checked is not None:
+            return checked
+        issued = _spent(talker, device, row, nonce)
+        if isinstance(issued, Reply):
+            return issued
+        send = talker._new_send(device, row, issued, self.kind, text, len(text),
+                                text_hash(text), question=issued.pending,
+                                choice=_choice_line(issued.pending, ()))
+        refused = talker.offered(issued.fp, True, False)["why"] or talker._refuses(self.kind,
+                                                                                  text)
+        return send, refused
+
+    def attempt(self, talker: Talker, send: Send, now_mode: bool) -> None:
+        talker._attempt_message(send, now_mode)
+
+
+class InterruptInput:
+    """Stop (D34 to D36): no text, held for Undo, typed at once into the turn
+    the person saw."""
+
+    kind, queued, undo = KIND_INTERRUPT, False, True
+
+    def prepare(self, talker: Talker, device: Any, row: str, nonce: str, text: Any,
+                answers: Any, choice: Any) -> Any:
+        refused = _textless("a stop", text)
+        if refused is not None:
+            return refused
+        issued = _spent(talker, device, row, nonce)
+        if isinstance(issued, Reply):
+            return issued
+        send = talker._new_send(device, row, issued, self.kind, "", 0, text_hash(""),
+                                question=issued.pending,
+                                choice=_choice_line(issued.pending, ()))
+        return send, talker._stop_refusal(issued.fp)
+
+    def attempt(self, talker: Talker, send: Send, now_mode: bool) -> None:
+        talker._attempt_interrupt(send)
+
+
+class QuestionInput:
+    """A question's answer (D42, D44): its picks checked against the question
+    the read saw, held for Undo, never queued."""
+
+    kind, queued, undo = KIND_QUESTION, False, True
+
+    def prepare(self, talker: Talker, device: Any, row: str, nonce: str, text: Any,
+                answers: Any, choice: Any) -> Any:
+        refused = _textless("an answer", text)
+        if refused is not None:
+            return refused
+        issued = _spent(talker, device, row, nonce)
+        if isinstance(issued, Reply):
+            return issued
+        chosen: tuple[Pick, ...] = ()
+        if (issued.pending is not None
+                and getattr(issued.pending, "kind", KIND_QUESTION) == KIND_QUESTION):
+            found = picks(issued.pending, answers)
+            if isinstance(found, str):
+                return _no(HTTPStatus.BAD_REQUEST, f"{found}; nothing was sent", WHY_ANSWER)
+            chosen = found
+        typed = "".join(p.other or "" for p in chosen)
+        send = talker._new_send(device, row, issued, self.kind, "", len(typed),
+                                _picks_hash(chosen), picks=chosen, question=issued.pending,
+                                choice=_choice_line(issued.pending, chosen))
+        return send, talker._answer_refusal(issued.fp, issued.pending)
+
+    def attempt(self, talker: Talker, send: Send, now_mode: bool) -> None:
+        talker._attempt_answer(send)
+
+
+class PermissionInput:
+    """A permission answer (D50, D51): its confirm nonce binds the choice; due
+    at the next beat with no Undo, never queued."""
+
+    kind, queued, undo = KIND_PERMISSION, False, False
+
+    def prepare(self, talker: Talker, device: Any, row: str, nonce: str, text: Any,
+                answers: Any, choice: Any) -> Any:
+        refused = _textless("an answer", text)
+        if refused is not None:
+            return refused
+        issued = talker._spend(device.id, row, nonce, talker._confirms)
+        if isinstance(issued, str):
+            return _no(HTTPStatus.FORBIDDEN, issued, "nonce")
+        if type(choice) is not int or choice != issued.choice:
+            return _no(HTTPStatus.FORBIDDEN, "the sheet was for another choice; nothing was "
+                                             "sent", "choice")
+        chosen = issued.pending.choices[choice]
+        send = talker._new_send(device, row, issued, self.kind, "", 0,
+                                text_hash(json.dumps([choice])), due=talker.timer(),
+                                question=issued.pending, choice=[choice], choice_index=choice,
+                                choice_kind=str(chosen.kind))
+        return send, talker._answer_refusal(issued.fp, issued.pending)
+
+    def attempt(self, talker: Talker, send: Send, now_mode: bool) -> None:
+        talker._attempt_permission(send)
+
+
+#: Each input kind's strategy, by kind (D56): what ``Talker`` dispatches to.
+INPUTS: dict[str, InputKind] = {s.kind: s for s in (MessageInput(), InterruptInput(),
+                                                    QuestionInput(), PermissionInput())}
+
+
 def _message_problem(text: Any) -> Reply | None:
     """Why a message's text is refused at the tap (D2, D26), or ``None``."""
     if not isinstance(text, str) or not text.strip():
@@ -1425,6 +1817,8 @@ def _message_problem(text: Any) -> Reply | None:
 
 #: The most of a question's first line a card carries as its note (D45).
 NOTE_CHARS = 200
+#: The most of what a permission prompt asks the page is served (D49).
+PERMISSION_ASKS = 4000
 
 
 @dataclass(frozen=True)
@@ -1438,38 +1832,60 @@ class Pick:
 
 @dataclass(frozen=True)
 class QuestionRead:
-    """What a read found the window waiting on: a question the host read, or
+    """What a read found the window waiting on: a prompt of ``kind`` (a
+    question, or since increment 6 a permission prompt) the host read, or
     nothing, and whether the read could not say (``unreadable``)."""
 
     question: Any
     unreadable: bool
+    kind: str = KIND_QUESTION
 
 
-def read_question(talk: SessionTalk, host: TalkHost) -> QuestionRead:
-    """The question the window waits on now, read through the host; a read
-    that raises or answers ``Unreadable`` is unreadable (ruling 11), and a
-    pending prompt that is no question is nothing here (increment 6 reads
-    permission prompts)."""
+def read_prompt(talk: SessionTalk, host: TalkHost, kind: str) -> QuestionRead:
+    """The prompt of ``kind`` the window waits on now, read through the host;
+    a read that raises or answers ``Unreadable`` is unreadable (ruling 11),
+    and a pending prompt of another kind is nothing here."""
     try:
         found = talk.pending(host)
     except Exception:  # noqa: BLE001 - fail closed: the page says it cannot read it
-        return QuestionRead(None, True)
+        return QuestionRead(None, True, kind)
     if found is None:
-        return QuestionRead(None, False)
-    if not hasattr(found, "questions") and hasattr(found, "reason"):
-        return QuestionRead(None, True)
-    if getattr(found, "kind", None) != KIND_QUESTION:
-        return QuestionRead(None, False)
-    return QuestionRead(found, False)
+        return QuestionRead(None, False, kind)
+    named = getattr(found, "kind", None)
+    if named is None:
+        return QuestionRead(None, hasattr(found, "reason"), kind)
+    return QuestionRead(found if named == kind else None, False, kind)
+
+
+def read_question(talk: SessionTalk, host: TalkHost) -> QuestionRead:
+    """The question the window waits on now (:func:`read_prompt`)."""
+    return read_prompt(talk, host, KIND_QUESTION)
+
+
+def _choice_view(choice: Any) -> dict[str, Any]:
+    rule = getattr(choice, "rule", None)
+    return {"label": str(choice.label), "kind": str(choice.kind),
+            "rule": rule if isinstance(rule, str) else None}
+
+
+def _names_tool(rule: str, tool: str) -> bool:
+    """Whether a settings rule is one of ``tool``'s: ``Bash`` or ``Bash(…)``."""
+    return bool(tool) and (rule == tool or rule.startswith(f"{tool}("))
 
 
 def pending_view(asked: QuestionRead | None) -> dict[str, Any] | None:
-    """The question as the page is served it: plain words, the host's
-    objects never (ADR-009 D17); ``None`` when none waits."""
+    """The prompt as the page is served it: plain words, the host's objects
+    never (ADR-009 D17); ``None`` when none waits."""
     if asked is None or (asked.question is None and not asked.unreadable):
         return None
     if asked.question is None:
-        return {"kind": KIND_QUESTION, "unreadable": True}
+        return {"kind": asked.kind, "unreadable": True}
+    if getattr(asked.question, "kind", KIND_QUESTION) == KIND_PERMISSION:
+        prompt = asked.question
+        return {"kind": KIND_PERMISSION, "id": str(prompt.id), "unreadable": False,
+                "tool": str(prompt.tool), "asks": str(prompt.asks)[:PERMISSION_ASKS],
+                "question": str(prompt.question),
+                "choices": [_choice_view(c) for c in prompt.choices]}
     question = asked.question
     other = bool(getattr(question, "other", True))
     return {"kind": KIND_QUESTION, "id": str(question.id), "unreadable": False,
@@ -1481,10 +1897,17 @@ def pending_view(asked: QuestionRead | None) -> dict[str, Any] | None:
 
 
 def first_line(asked: QuestionRead | None) -> str | None:
-    """The waiting question's first line, a card's note (D45)."""
-    if asked is None or asked.question is None or not asked.question.questions:
+    """The waiting question's first line, or the first line of what a
+    permission prompt asks: a card's note (D45, D55)."""
+    if asked is None or asked.question is None:
         return None
-    lines = asked.question.questions[0].text.strip().splitlines()
+    if getattr(asked.question, "kind", KIND_QUESTION) == KIND_PERMISSION:
+        text = str(asked.question.asks)
+    elif asked.question.questions:
+        text = asked.question.questions[0].text
+    else:
+        return None
+    lines = text.strip().splitlines()
     return lines[0][:NOTE_CHARS] if lines else None
 
 
@@ -1549,6 +1972,13 @@ class RecordedLook:
 
 
 @dataclass(frozen=True)
+class RecordedRules:
+    """Rules the recorder answers ``rules`` with: each ``(file, rule)``."""
+
+    rules: tuple[tuple[str, str], ...] = ()
+
+
+@dataclass(frozen=True)
 class RecordedReceipt:
     """Evidence the recorder answers ``receipt`` with: a digest and its time."""
 
@@ -1566,7 +1996,12 @@ class RecordingTalk:
     order. ``questions`` is what ``pending`` reads per host id, and
     ``answered`` keeps each ``(host, tty, picks)`` it was asked to type,
     answering ``answer_code``; a window with a question shows it on a look.
-    ``osascript`` is never run.
+    ``permissions`` is the permission prompt ``pending`` reads where no
+    question is; ``chose`` keeps each ``(host, tty, choice)`` it was asked to
+    type, answering ``permission_code``; ``rule_sets`` are what ``rules``
+    answers in turn, the last one again; ``removed`` keeps each ``(settings,
+    rule)`` it was asked to remove, answering ``remove_code``. ``osascript``
+    is never run and no settings file is touched.
     """
 
     def __init__(self) -> None:
@@ -1581,6 +2016,12 @@ class RecordingTalk:
         self.questions: dict[str, Any] = {}
         self.answered: list[tuple[str, str | None, tuple[Pick, ...]]] = []
         self.answer_code = "typed"
+        self.permissions: dict[str, Any] = {}
+        self.chose: list[tuple[str, str | None, int]] = []
+        self.permission_code = "typed"
+        self.rule_sets: list[Any] = []
+        self.removed: list[tuple[str, str]] = []
+        self.remove_code = "removed"
 
     def conversation(self, host: TalkHost) -> Any:
         self.asked.append(host.host_id)
@@ -1589,8 +2030,11 @@ class RecordingTalk:
     def quiet(self, host: TalkHost) -> Any:
         if self.looks:
             return self.looks.pop(0)
-        asking = self.questions.get(host.host_id) is not None
-        return RecordedLook(shows=SHOWS_QUESTION if asking else SHOWS_INPUT)
+        if self.questions.get(host.host_id) is not None:
+            return RecordedLook(shows=SHOWS_QUESTION)
+        if self.permissions.get(host.host_id) is not None:
+            return RecordedLook(shows=SHOWS_PERMISSION)
+        return RecordedLook()
 
     def deliver(self, host: TalkHost, text: str) -> tuple[str, str]:
         self.typed.append((host.host_id, host.tty, text))
@@ -1610,7 +2054,8 @@ class RecordingTalk:
         return self.receipts.pop(0) if self.receipts else None
 
     def pending(self, host: TalkHost) -> Any:
-        return self.questions.get(host.host_id)
+        question = self.questions.get(host.host_id)
+        return question if question is not None else self.permissions.get(host.host_id)
 
     def answer(self, host: TalkHost, pending: Any, picks: Sequence[Pick]) -> tuple[str, str]:
         self.answered.append((host.host_id, host.tty, tuple(picks)))
@@ -1619,6 +2064,23 @@ class RecordingTalk:
     def answer_digest(self, pending: Any, picks: Sequence[Pick]) -> str:
         return text_hash(json.dumps([getattr(pending, "id", None),
                                      [[list(p.choices), p.other] for p in picks]]))
+
+    def answer_permission(self, host: TalkHost, pending: Any, choice: int) -> tuple[str, str]:
+        self.chose.append((host.host_id, host.tty, choice))
+        return self.permission_code, ""
+
+    def permission_digest(self, pending: Any, choice: int) -> str:
+        verdict = "deny" if pending.choices[choice].kind == CHOICE_DENY else "allow"
+        return text_hash(json.dumps([pending.id, verdict]))
+
+    def rules(self, host: TalkHost) -> Any:
+        if not self.rule_sets:
+            return RecordedRules()
+        return self.rule_sets.pop(0) if len(self.rule_sets) > 1 else self.rule_sets[0]
+
+    def remove_rule(self, settings: str, rule: str) -> tuple[str, str]:
+        self.removed.append((settings, rule))
+        return self.remove_code, ""
 
 
 @dataclass(frozen=True)

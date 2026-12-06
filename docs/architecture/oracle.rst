@@ -34,9 +34,13 @@ prompts. Its record, ADR-029, is accepted; its increment 1, a live window's
 last message on its card and in its detail, has shipped ("Shipped: a
 window's last message" below), and so has increment 2, the live
 conversation view ("Shipped: a window's conversation" below), increment 3,
-sending a message ("Shipped: sending to a window" below), and increment 4's
+sending a message ("Shipped: sending to a window" below), increment 4's
 interrupt and slash commands ("Shipped: stopping a turn and slash commands"
-below); increments 5 to 7 are planned ("Planned: talking to sessions" below).
+below), increment 5, answering a question ("Shipped: answering a question"
+below), and increment 6, answering a permission prompt and the phone-rule
+list ("Shipped: answering a permission prompt" below), and increment 7,
+Claude Code drift in ``doctor`` ("Shipped: Claude Code drift in doctor"
+below). All seven are built.
 
 +---+----------------------------------------------------+-------------+
 | # | Increment                                          | Status      |
@@ -1347,7 +1351,8 @@ table that holds wins.
 ``recommend`` never answers a prompt, and ADR-029 keeps that: the answers
 the phone gives are typed through a path of their own (``oracle/talk``),
 never offered as a step here (a question's since increment 5, "Shipped:
-answering a question" below; a permission prompt's in increment 6).
+answering a question" below; a permission prompt's since increment 6,
+"Shipped: answering a permission prompt" below).
 
 The close guards are ADR-009 D7's and D15's: the host is alive by a
 verified source (``pid_source`` ``record`` or ``both``, or ``attention+ps`` since
@@ -2092,9 +2097,9 @@ does not run the other.
 
 ``refusal`` refuses a runnable step on a row whose host is waiting on a prompt:
 no confirmed action answers one, and a waiting row recommends nothing to run in
-the first place. As built the oracle answers no prompt at all; ADR-029
-(proposed) plans answers from the phone on a separate path, and this refusal
-stays as it is. It also refuses an ``argv`` that is not an ``invariant``
+the first place. No confirmed action answers a prompt; since ADR-029
+increments 5 and 6 the phone answers questions and permission prompts on a
+separate path (``oracle/talk``), and this refusal stays as it is. It also refuses an ``argv`` that is not an ``invariant``
 command, a ``cwd`` that does not exist, and a kind it does not know, because
 the snapshot is a file and a file is not a reason to run a program.
 
@@ -2206,9 +2211,12 @@ ADR-008's. The person-facing setup is the guide's
 |                | changes; restart once invariant     |                          |
 |                | changes under it, after the running |                          |
 |                | actions finish (BUG_089); its       |                          |
-|                | report, ``oracle/web.json``;        |                          |
-|                | ``web_status``, ``cert_text`` and   |                          |
-|                | their wording, which                |                          |
+|                | report, ``oracle/web.json``, with   |                          |
+|                | what the page could not read        |                          |
+|                | (ADR-029 inc 7);                    |                          |
+|                | ``web_status``, ``cert_text``,      |                          |
+|                | ``talk_text`` and their wording,    |                          |
+|                | which                               |                          |
 |                | ``oracle status`` and ``doctor``    |                          |
 |                | read                                |                          |
 +----------------+-------------------------------------+--------------------------+
@@ -2382,9 +2390,10 @@ A card in needs you or problems whose step is ``run`` or ``terminal`` has a
 primary button named from the wording table ("Re-run tests…", "Merge…",
 "Resume…"), and so does the step in its detail. An ``info`` step, a row with no
 step and a step the table does not know have none. A row waiting on a prompt
-has no button at all: its card opens its detail (ADR-009 D8). ADR-029
-(proposed, not built) plans an "Answer…" or "Reply…" button on such a row,
-which opens the session's conversation rather than a step's confirm. The actions are
+has no step button: since ADR-029 increments 3, 5 and 6 it carries "Reply…"
+or "Answer…" instead, which opens the session's conversation rather than a
+step's confirm, and one whose prompt cannot be read opens its detail
+(ADR-009 D8). The actions are
 the TUI's, under the TUI's rules (ADR-007 D18, ADR-008 D8–D13):
 
 +----------------------------------+----------------------------------+
@@ -2509,10 +2518,10 @@ it lives in ``web/``. The format is in :doc:`state_model.md </architecture/state
 **What the server never does.** It does not run an ``argv``, ``cwd`` or
 environment a client sent, and it does not trust the snapshot for an action.
 It does not answer a permission prompt, and it does not run a step on a row
-that waits on one. Both hold for the action routes as built. ADR-029
-(proposed) plans talk routes that do answer prompts, under their own
-fingerprint, receipt and confirm ("Planned: talking to sessions" below); the
-action routes keep this rule.
+that waits on one. Both hold for the action routes. ADR-029's talk routes
+do answer prompts, under their own fingerprint, receipt and confirm
+("Shipped: answering a question" and "Shipped: answering a permission
+prompt" below); the action routes keep this rule.
 
 **The listener.** Each connection reads with a 10-second socket timeout,
 carries at most 40 headers (431 past that), and at most 32 are served at
@@ -2667,7 +2676,10 @@ so no test sleeps.
 checks its pid with ``scan.pid_exists``, counts the paired devices and reads the
 audit log's last line (``AuditLog.last``, the last 8 KiB only). ``oracle status``
 prints that under the watcher's lines, and ``doctor`` adds ``oracle web interpreter`` and ``oracle web page`` when the web plist exists, asking launchd
-nothing (ADR-008 D17).
+nothing (ADR-008 D17). Since ADR-029 increment 7 the report also carries
+``talk``, what the page's reads of running sessions could not read, which
+``doctor``'s ``oracle talk`` row names ("Shipped: Claude Code drift in
+doctor" below).
 
 **A restart when invariant changes** (BUG_089). The loop is handed the scan
 cache's ``BuildWatch`` and the page's ``RemoteActions``. Each step first checks
@@ -2830,12 +2842,12 @@ tokens, wording, the increment plan) is
   join Needs you, each project's row gains a chain line that opens its Chain
   screen, and every chain action runs the CLI's own verb through the confirm
   and the action above ("The chain on the phone" below).
-- **IDEA_060's increment 1 has shipped** (ADR-029, accepted): each live
-  window's last message on its card, its leftover row and its detail,
-  IDEA_029's Read half ("Shipped: a window's last message" below).
-  Increments 2 to 7, the conversation, sending, interrupting and answering
-  its questions and permission prompts, are planned ("Planned: talking to
-  sessions" below).
+- **IDEA_060's increments 1 to 7 have shipped** (ADR-029, accepted): each
+  live window's last message, its conversation, sending, interrupting, and
+  answering its questions and permission prompts, with the phone-rule list
+  ("Shipped: a window's last message" and the sections after it below), and
+  ``doctor``'s ``oracle talk`` row, what the page could not read with the
+  Claude Code version ("Shipped: Claude Code drift in doctor" below).
 - **Increment 7** adds the clean-up and unstick actions (IDEA_017). Each
   destructive action is confirmed, re-checks its precondition at confirm
   time, runs as an ``invariant`` command with no refusal override, and is
@@ -3032,6 +3044,12 @@ inside the 600-second limit on a page action's run (``RUN_TIMEOUT_SECONDS``).
 |                                  | close one tab of several from a  |
 |                                  | script (``<error>``).            |
 +----------------------------------+----------------------------------+
+| ``self_closing`` (the process's  | Claude ended; its Terminal       |
+| environment carries              | window closes itself, as a       |
+| ``INVARIANT_TAB=self_closing``,  | window invariant launched does.  |
+| read before the signal; ADR-031  | (No tab is asked about.)         |
+| D16)                             |                                  |
++----------------------------------+----------------------------------+
 | ``not_allowed`` (error -1743,    | Claude ended; macOS has not      |
 | "Not authorized", or a prompt    | allowed the oracle to control    |
 | nobody answered in 30 s)         | Terminal, so the window was left |
@@ -3047,7 +3065,7 @@ inside the 600-second limit on a page action's run (``RUN_TIMEOUT_SECONDS``).
 gains ``tab``, the code of its last line (``closehost.outcome_word``):
 ``closed_tab``, ``closed_window``, ``not_allowed``, ``no_tty``, ``not_terminal``,
 ``unknown_app``, ``busy``, ``no_tab`` (also for ``not_running``, which says the same
-sentence), ``tab_not_closable`` or ``failed``. Only the fixed words before a
+sentence), ``tab_not_closable``, ``self_closing`` or ``failed``. Only the fixed words before a
 reason's detail are matched, so the processes, the tty and any error stay
 out of the log (:doc:`state_model.md </architecture/state_model>`, "The web actions' audit
 log"). A refused or failed close, and every other step, has no ``tab``.
@@ -3056,8 +3074,9 @@ log"). A refused or failed close, and every other step, has no ``tab``.
 ``_oracle_host_seams``, a ``HostSeams`` of Claude Code's built by
 ``host_close.claude_code_seams``: ``ClaudeCodeProbe``'s
 ``host_processes`` and ``process_facts``, ``scan.pid_exists``,
-``closehost.send_sigterm``, ``runs_in_terminal_app`` and
-``TerminalTabCloser().close``. The binding check and, for a pid no record
+``closehost.send_sigterm``, ``runs_in_terminal_app``,
+``TerminalAppTabs().close`` (``TerminalTabCloser``, behind the terminal-app
+port) and ``terminal_tabs.self_closing``. The binding check and, for a pid no record
 names, the attention check read one fresh scan through ``_oracle_cache``,
 made once per run. The suite replaces ``_oracle_host_seams`` for every test with
 seams that know no process, so the command refuses before it signals
@@ -3085,16 +3104,18 @@ shell text; the tab closer finds it on ``PATH``. The suite replaces
 ``_handoff_closer`` everywhere, and BUG_100's repro runs the real detached
 process with ``ps``, ``osascript`` and its signals faked.
 
-**With a window that ends with Claude (IDEA_035).** A window invariant
-launched runs the launch shell in place of its own (the typed line is
-``exec``-ed, "Start a session" below), so once the SIGTERM has ended Claude
-the launch file exits without waiting (a status above 128 is an ending by
-a signal) and the tab's process is gone. The closer then finds no tab on
-the tty, the window having closed by the user's Terminal profile, or a
-finished tab with nothing but a shell, which it closes. Both rules above
-stand unchanged; the ``no_tab`` line now says the window closed with Claude
-rather than that it was left open. Close host meets the same window the
-same way.
+**With a window that closes itself (IDEA_035, ADR-031 D16).** A window
+invariant launched runs the launch shell in place of its own (the typed line
+is ``exec``-ed, "Start a session" below), and since ADR-031 increment 6 its
+launch file closes its own tab once Claude has ended by any route. Its
+``claude`` carries ``INVARIANT_TAB=self_closing``, which
+``end_then_close_tab`` reads from the process's environment
+(``HostSeams.self_closing``) before the signal, for a window with a tty under
+Terminal.app; such a window gets no tab close from the closer, whose last
+line is ``self_closing``. Any other window (started by hand, by an older
+launch file, or one whose environment cannot be read) gets the tab close
+above unchanged: it is the fallback for windows invariant did not launch.
+Close host, the handoff's closer and the landing closer meet it alike.
 
 .. mermaid::
 
@@ -3110,7 +3131,7 @@ same way.
        Det->>Det: sleep the delay
        Det->>Seams: ps again: still claude, same start, same tty?
        Note over Det: any mismatch: left alone, nothing signalled
-       Det->>Det: end_then_close_tab(pid, tty): parent chain, SIGTERM, wait, settled tab close
+       Det->>Det: end_then_close_tab(pid, tty): parent chain and INVARIANT_TAB, SIGTERM, wait, settled tab close (none for a self-closing window)
 
 Start a session (IDEA_030)
 --------------------------
@@ -3136,13 +3157,20 @@ It is the core the panel's "New session" sheet and the TUI's ``n`` run
 |                              | with optional locks off),       |                      |
 |                              | ``fact_lines``                  |                      |
 +------------------------------+---------------------------------+----------------------+
+| ``hosts/terminal_tabs``      | ``TerminalTabs`` and            | Close a tab by tty   |
+|                              | ``TerminalAppTabs``: the arm    | alone from a launch  |
+|                              | lines, the arm helper and the   | file; act from the   |
+|                              | detached settle (ADR-031 D16)   | oracle               |
++------------------------------+---------------------------------+----------------------+
 | ``hosts/claude_code_launch`` | ``plan_launch`` with an         | Decide the project,  |
 |                              | optional prompt; the            | the name or whether  |
 |                              | ``exec``-ed typed line and the  | to start             |
 |                              | launch file that pauses on a    |                      |
-|                              | failed Claude                   |                      |
+|                              | failed start                    |                      |
 |                              | (``launch_script``,             |                      |
-|                              | ``LAUNCH_PAUSE``, IDEA_035);    |                      |
+|                              | ``LAUNCH_PAUSE``, IDEA_035) and |                      |
+|                              | ends with the port's arm lines  |                      |
+|                              | (ADR-031 D16);                  |                      |
 |                              | ``require_default_permissions`` |                      |
 |                              | and ``PERMISSION_FLAGS``;       |                      |
 |                              | ``LAUNCH_UNSET`` (the host      |                      |
@@ -3219,14 +3247,21 @@ a new ``claude`` carrying the name's flags still alive 3 s after it appeared,
 within 15 s. Otherwise the command fails, removes the launch file, and
 prints the line to run by hand.
 
-**When the window ends** (IDEA_035). The typed line is ``cd <root> && exec env -u … /bin/sh <launch file>``: the window's shell is replaced, so when
-Claude exits no prompt is left, and the window closes or shows itself
-finished, by the user's Terminal profile. The launch file runs ``claude`` as
-its child. When Claude fails (a non-zero exit up to 128) at a terminal, it
+**When the window ends** (IDEA_035, ADR-031 D16). The typed line is ``exec env -u … INVARIANT_TAB=self_closing /bin/sh <launch file>``: the window's shell is replaced, so when
+Claude exits no prompt is left. The launch file runs ``claude`` as
+its child. When Claude fails to start (a non-zero exit up to 128 within
+``LAUNCH_PAUSE_SECONDS``, 30 s, of starting) at a terminal, it
 prints "claude exited with status N. Press Return to close this window." and
-waits, so a start-up crash does not vanish with the window; an ending by a
-signal, such as a close's SIGTERM, never waits. Every path exits 0, which a
-default profile closes. A launch that fails before Claude starts is the same
+waits, so a start-up crash does not vanish with the window; a later failure
+or an ending by a signal, such as a close's SIGTERM, never waits. Then the
+launch file runs the terminal-app port's arm helper with its tty: while the
+file still holds the tty, the helper asks Terminal for the ``id`` of the
+window whose tab is on it, starts a detached settle (a session of its own, no
+terminal, no streams) and returns; the file exits 0, and the settle closes
+that tab, only in that window, on that tty and with no process left (the
+window whole when it is the only tab). No "[Process completed]" tab is left,
+whichever route ended Claude, and the person's Terminal profiles are not
+touched. A checkout the file cannot enter keeps its window, as before. A launch that fails before Claude starts is the same
 failure as before: the watch sees no successor, and the by-hand line, which
 is never ``exec``-ed, is printed to paste into a shell that is already up. The
 same holds for the panel's start, the dashboard's ``n`` and its terminal
@@ -4041,8 +4076,8 @@ under the queue's lock, writing only when something changed. An item in a
 state its machine marks ``mirror`` (the shipped bug machine ``filed`` and
 ``reproduced``; ideas ``proposed``, ``accepted`` and ``in_progress``), or one
 ``oracle.chain.mirror_states`` names, gets one entry ``added_by: backlog``,
-before the first queued mirrored entry whose item ranks after it, else at the
-end. It is skipped while any entry names it in any state, while a live entry
+before the first queued ranked entry (a mirrored one, or one a session placed
+by rank, :need:`DEC_ADR_031_I3`) that ranks after it, else at the end. It is skipped while any entry names it in any state, while a live entry
 serves it, while a live session names it in its name or an open deliverable,
 and once the mirror has added it in its current open spell (the queue's
 ``mirrored``), so an entry the user removed stays off. A queued mirrored
@@ -4224,21 +4259,23 @@ replaces each, so no test types into a terminal or closes a window.
 Finished sessions end their own window (IDEA_064, ADR-031)
 -----------------------------------------------------------
 
-**Increments 1 and 2 built, increments 3 to 5 planned.** ADR-031 is accepted
-(2026-11-25, :ref:`ruling 13 <adr-031-ruling-13>`); its five increments are
-queued, one session each. Increment 1 (:need:`DEC_ADR_031_I1`) built the
+**Increments 1, 2 and 6 built, increments 3 to 5 planned.** ADR-031 is accepted
+(2026-11-25, :ref:`ruling 13 <adr-031-ruling-13>`), and amended by rulings 14
+and 15 (2026-11-26, IDEA_068); its increments are queued, one session each. Increment 1 (:need:`DEC_ADR_031_I1`) built the
 landing record, the exit seam and the landing closer, and the start counts in
 ``oracle chain status``. Increment 2 (:need:`DEC_ADR_031_I2`) built the chain
 step's reading of the record: ``ending``, ``ended_itself`` with no wait,
 ``ongoing`` held until idle, the ledger's ``kept`` that one at a time passes
-over, and ruling 21 as the fallback. This section says where each part lives
-and how it joins what is built.
+over, and ruling 21 as the fallback. Increment 6 (:need:`DEC_ADR_031_I6`)
+made the closer end the window the way a handoff does, with the person's
+prompt as its only guard (:need:`DEC_ADR_031_D15`), and a window invariant
+launched close itself when its Claude ends (:need:`DEC_ADR_031_D16`). This
+section says where each part lives and how it joins what is built.
 
 A chained session's final teardown records its consent to close on the
-session record and schedules its own exit; the closer ends the window once
-the landing's own work is over (its turn, and the background task that
-carried the teardown, which the host names), no other work is open and the
-person's prompt count is unchanged, and the
+session record and schedules its own exit; the closer ends the window
+``CLOSE_DELAY_SECONDS`` after the teardown unless the person's prompt count
+has moved since the landing, whatever background work is still open, and the
 chain step sees the window gone and starts the next entry on the next tick
 (:need:`DEC_ADR_031_D1` to :need:`DEC_ADR_031_D6`). A landed chained window
 the user keeps (typed into after the landing, or left open) stays open and no
@@ -4253,10 +4290,10 @@ one with other work still running holds it only until that work is over
 |                                | the final teardown's save; its        | ``hosts/``; end a process |
 |                                | ``outcome``, written by the closer    |                           |
 +--------------------------------+---------------------------------------+---------------------------+
-| CLI (``session teardown``,     | ``oracle.chain.end_window``, the      | Decide what runs next     |
-| ``cli/host_close``)            | stamp read from the attention record, |                           |
-|                                | the ``_landing_closer`` seam, the     |                           |
-|                                | detached closer's wait, check and end |                           |
+| CLI (``session teardown``,     | ``oracle.chain.end_window``, the      | Decide what runs next;    |
+| ``cli/host_close``)            | stamp read from the attention record, | wait on the background    |
+|                                | the ``_landing_closer`` seam, the     | ledger; launch a          |
+|                                | detached closer's delay, check and end| successor                 |
 +--------------------------------+---------------------------------------+---------------------------+
 | ``chainstep``, ``chain``       | the landing record on ``landed``      | Import ``hosts/``; end a  |
 |                                | (``chain.session_landing``, the       | window on this path; read |
@@ -4287,9 +4324,10 @@ one with other work still running holds it only until that work is over
        T->>D: torn_down, and the landing record (at, host, prompts, background, exit, wait)
        T->>K: start the closer (CLAUDE_PID through the host seam)
        T->>D: the host hook adds the carrier (main, or the background task that ran teardown)
-       Note over K: waits for the landing's own work (its turn and its carrier task) to end, at most end_window_wait
-       K->>K: prompts above the stamp is users, other work open is ongoing, unreadable is unread
-       K->>D: outcome (ended, users, ongoing, unread or failed)
+       Note over K: sleeps CLOSE_DELAY_SECONDS, then reads the stamp and the attention record once
+       K->>K: prompts above the stamp is users, an unreadable stamp or record is unread
+       K->>K: count again, same claude (pid, start, tty), then end_then_close_tab (a launched tab closes itself)
+       K->>D: outcome (ended, users, unread or failed)
        S->>D: read the landing record (inert store)
        S->>S: exit scheduled: ending; nothing asked or typed
        S->>S: window gone after ended: ended_itself on that tick; nothing holds, so the next start comes under the usual limits
@@ -4298,17 +4336,24 @@ one with other work still running holds it only until that work is over
 
 The settings are ``oracle.chain.end_window`` (``chained``, ``all`` or
 ``off``) and ``oracle.chain.end_window_wait`` (minutes), per project
-(:need:`DEC_ADR_031_D3`). **The closer** (``cli/host_close``'s landing mode, built) looks first
-``CLOSE_DELAY_SECONDS`` after the teardown, past the budget of the hook that
-writes the carrier, then every ``LOOK_SECONDS``, until ``end_window_wait`` has
-passed. Its outcomes are :need:`DEC_ADR_031_D5`'s table: ``users`` (a prompt
-above the stamp), ``ongoing`` (other work at or after the landing, or the
-landing's own work not over in time), ``unread`` (no stamp, or a record that
-cannot be read), ``ended``, ``failed`` (the end raised, or the process is not
-the same ``claude``). Chain status counts every session started in the
+(:need:`DEC_ADR_031_D3`); since increment 6 ``end_window_wait`` bounds only
+the chain step's ``ending`` state (``wait`` + 120 s). **The closer**
+(``cli/host_close``'s landing mode, as amended by :need:`DEC_ADR_031_D15`)
+sleeps ``CLOSE_DELAY_SECONDS`` after the teardown, past the budget of the hook
+that records the teardown's call, then decides once. Its outcomes: ``users``
+(a prompt above the stamp), ``unread`` (no stamp, no host, a ``null`` prompt
+count, or an attention record that is missing or cannot be read), ``ended``,
+``failed`` (the process gone or not the same ``claude`` just before the
+signal, or the end raised). It no longer reads the background ledger, the
+carrier or the turn, and never writes ``ongoing``; the stamp's
+``background`` and the hook's ``carrier`` are still written, as facts nothing
+decides on. A background task still running is cut off with the window
+(:need:`DEC_ADR_031_D15` says why that is fine after a final teardown). It
+launches no successor: the chain step starts the next entry. Chain status counts every session started in the
 project beside the chained ones (:need:`DEC_ADR_031_D12`). A session's
 follow-up goes on the queue by rank, and ``session handoff`` is deprecated
-(:need:`DEC_ADR_031_D10`, :need:`DEC_ADR_031_D11`).
+(:need:`DEC_ADR_031_D10`, :need:`DEC_ADR_031_D11`; built in increment 3,
+:need:`DEC_ADR_031_I3`).
 
 Shipped: a window's last message (ADR-029 increment 1)
 ------------------------------------------------------
@@ -4853,46 +4898,184 @@ and never a label, and the receipt's hash.
 is the card's note and the page offers "Answer…"; one that cannot be read
 says so (:need:`DEC_ADR_029_D45`).
 
-Planned: talking to sessions (IDEA_060, ADR-029)
-------------------------------------------------
+Shipped: answering a permission prompt (ADR-029 increment 6)
+------------------------------------------------------------
 
-**Planned, not built, after increments 1 to 5.** ADR-029 is accepted
-(2026-11-20) and its increments 6 and 7 are queued. This section is the plan's
-architecture for what is left: permission answers, the phone rules and
-``doctor``'s drift row. Increments 1 to 5, the last message, the
-conversation, sending a message, the interrupt and slash commands, and
-answering a question, have shipped (above); every "never answers a
-permission prompt" above describes the oracle as built.
+A paired device answers the permission prompt a live Claude window waits on,
+with any choice the prompt offers, each through a confirm sheet that names
+it (:need:`DEC_ADR_029_D9`, :need:`DEC_ADR_029_D47` to D55, ADR-029 rulings
+5, 6 and 12). Every "always allow" given this way is on the phone-rule list,
+on the page and in ``invariant oracle web rules``, each removable; revoking
+a device lists its rules. The Needs you card waiting on a permission prompt
+offers "Answer…" (:need:`DEC_ADR_029_D10`). The screens and words are
+:doc:`oracle-panel.md </architecture/oracle-panel>`'s "As built for ADR-029
+increment 6".
+
++--------------------------------+---------------------------------------+---------------------------+
+| Module                         | Owns (increment 6)                    | Never does                |
++================================+=======================================+===========================+
+| ``talk``                       | ``INPUTS``, one strategy per input    | Import ``hosts/``; branch |
+|                                | kind (D56); the ``permission`` kind:  | on an input's kind; queue |
+|                                | ``read_prompt``, the prompt's view    | or retry an answer; type  |
+|                                | and card line, ``offered``'s answer   | one into a prompt that    |
+|                                | for it, the confirm nonce bound to    | changed; log a label or a |
+|                                | the choice (``Talker.confirm``), no   | rule                      |
+|                                | hold, the fresh check and read, the   |                           |
+|                                | window's receipt, an always's rule    |                           |
+|                                | found by the settings' diff           |                           |
++--------------------------------+---------------------------------------+---------------------------+
+| ``phonerules`` (new)           | ``web/phone-rules.json``: add, list,  | Import ``hosts/``; edit a |
+|                                | a device's rules, remove through the  | settings file itself;     |
+|                                | injected ``remove_rule``; the page's  | log a rule's text         |
+|                                | removal nonce                         |                           |
++--------------------------------+---------------------------------------+---------------------------+
+| ``web``                        | ``GET /api/talk/confirm``, ``choice`` | Read anything for an      |
+|                                | on ``POST /api/talk``; ``GET          | unpaired request; take a  |
+|                                | /api/rules``, ``POST                  | removal from another      |
+|                                | /api/rules/remove``; ``prompts``      | origin                    |
+|                                | reads a waiting permission prompt for |                           |
+|                                | its card; the view's phone-rule count |                           |
++--------------------------------+---------------------------------------+---------------------------+
+| ``panel``, ``webpage``         | "Answer…" and the note on a           | Render the prompt or a    |
+|                                | permission card; the prompt's block,  | rule as markup            |
+|                                | the confirm sheet, the Phone rules    |                           |
+|                                | row and screen and its removal sheet; |                           |
+|                                | the words                             |                           |
++--------------------------------+---------------------------------------+---------------------------+
+| ``hosts/claude_code_talk``     | ``permission_screen`` (the prompt in  | Import the oracle; name a |
+|                                | the tab), ``PERMISSION_CHOICES``,     | choice it does not know;  |
+|                                | ``open_calls`` and                    | read a subagent's prompt; |
+|                                | ``permission_prompt``, the keys       | write a settings file but |
+|                                | (``answer_permission``),              | to remove a phone rule    |
+|                                | ``permission_digest``, the receipt    |                           |
+|                                | (``permission_after``, Claude Code's  |                           |
+|                                | status), ``rules`` and                |                           |
+|                                | ``remove_rule``                       |                           |
++--------------------------------+---------------------------------------+---------------------------+
+| CLI                            | ``_oracle_talker`` hands ``talk`` the | Decide anything ``talk``  |
+|                                | phone-rule book; ``oracle web rules`` | decides                   |
+|                                | and ``rules remove``; ``revoke``'s    |                           |
+|                                | listing                               |                           |
++--------------------------------+---------------------------------------+---------------------------+
+
+.. mermaid::
+
+   sequenceDiagram
+       participant Page as Phone (Conversation, a permission prompt waiting)
+       participant Web as web
+       participant Talk as talk.Talker
+       participant Host as SessionTalk (ClaudeCodeTalk, injected)
+       participant Rules as phonerules
+       Page->>Web: GET /api/session?row=K
+       Web->>Host: pending(host): the open tool call in the transcript, the prompt in the tab
+       Web-->>Page: turns, pending (tool, what it asks, each choice and its kind), offered.answer
+       Page->>Web: GET /api/talk/confirm?row=K&choice=N
+       Web->>Host: pending(host) again, fresh
+       Web-->>Page: the sheet's words, a confirm nonce bound to device, row, choice and prompt (120 s)
+       Page->>Web: POST /api/talk {row, nonce, kind: permission, choice: N}
+       Web->>Talk: post: spend the nonce, the same choice, no Undo
+       Talk->>Talk: due at the next beat, never queued
+       loop until unchanged 3 s with the highlight on the first choice, refused when busy 60 s
+           Talk->>Host: quiet(host): shows permission
+       end
+       Talk->>Talk: take locks/type-TTY.lock; fresh scan: same window, process, terminal, the same permission since
+       Talk->>Host: pending(host): the same call, the same choices
+       Talk->>Host: rules(host): an always's settings before
+       Talk->>Host: answer_permission(host, prompt, N): arrow keys and Return, read until it closes
+       Talk->>Host: receipt(host, permission, since): the call's result, or Claude Code's status busy
+       Talk->>Talk: the call's id and verdict: Delivered; else Not confirmed and one alert
+       Talk->>Host: rules(host) after, for an always: the one rule that appeared
+       Talk->>Rules: add {device, project, session, host, rule, settings, at}
+
+**When it is offered and typed.** While the attention record says a
+permission prompt waits, in a Terminal tab where Claude runs, when the
+session and the prompt both read (:need:`DEC_ADR_029_D51`). A choice opens a
+confirm sheet; its deed posts the answer, which is due at once with no Undo,
+typed after the prompt on the tab has sat unchanged with its first choice
+highlighted for 3 seconds, and only if the fresh scan finds the same prompt
+waiting and a fresh read the same call and choices; otherwise "Claude is no
+longer waiting on that prompt.".
+
+**What is read** (:need:`DEC_ADR_029_D49`). The window's own open tool call
+in its transcript, tied to the prompt drawn at the bottom of its tab by what
+it asks; the prompt's choices from the tab, each named once, always, for
+this session or deny by its words (:need:`DEC_ADR_029_D48`). A prompt for a
+tool the host layer has no field for, a subagent's prompt, or a choice of
+words it does not know is unreadable, and the page sends the person to the
+Mac.
+
+**The keys and the receipt** (:need:`DEC_ADR_029_D47`,
+:need:`DEC_ADR_029_D52`). One Terminal script of arrow keys whose Return
+picks the choice, as Claude Code 2.1.332 was seen to take them; the tab is
+read until the prompt closes. No hook fires when a permission is answered,
+so the receipt is the window's evidence: the call's result in the transcript
+(a deny's at once), or Claude Code's own status moving to busy (an allow's,
+while its tool runs).
+
+**An always's rule** (:need:`DEC_ADR_029_D53`). The rules in the window's
+project's Claude settings and the Claude home's are read before the keys and
+after the receipt: the one rule that appeared, of the call's tool, is added
+to ``web/phone-rules.json`` (``phonerules``, :doc:`state_model.md
+</architecture/state_model>`). None or several is "Not confirmed", the
+several recorded all the same.
+
+**The phone-rule list** (:need:`DEC_ADR_029_D54`). ``invariant oracle web
+rules`` lists every entry with its ``rules remove`` line; ``invariant oracle
+web rules remove <id>`` and the page's "Remove…" take the rule out of the
+settings file through ``SessionTalk.remove_rule`` and drop the entry, or
+report it gone. ``invariant oracle web revoke <id>`` prints the device's
+rules with their remove lines and removes none.
+
+**Each input is a strategy** (:need:`DEC_ADR_029_D56`, patterns.rst
+``gof.strategy``). ``talk.INPUTS`` maps each kind to its strategy
+(``MessageInput``, ``InterruptInput``, ``QuestionInput``,
+``PermissionInput``): ``prepare`` checks the tap and builds the send or its
+refusal, ``attempt`` delivers it, and ``queued`` and ``undo`` say whether it
+may wait for a turn's end and whether it can be undone. ``Talker.post``,
+``tick``, ``cancel`` and the delivery dispatch through it with no branch on the
+kind; the ring, the hold, the audit lines and the receipt stay ``Talker``'s.
+
+**What is written.** The talk audit lines in ``web/actions.log`` with the
+choice's index and kind (``choice``, ``choice_kind``), never a label or a
+rule; ``rule-removed`` lines for a removal from the page, with the entry's
+id and the outcome; ``web/phone-rules.json``; and, through the host, the
+removal of a rule from a Claude settings file. Nothing of the prompt is kept.
+
+Shipped: Claude Code drift in doctor (ADR-029 increment 7)
+----------------------------------------------------------
+
+**Built.** ADR-029 is accepted (2026-11-20) and all seven of its increments
+have shipped: the last message, the conversation, sending a message, the
+interrupt and slash commands, answering a question, answering a permission
+prompt with the phone-rule list (above), and this one, ``doctor``'s view of
+what the page could not read (ruling 11, :need:`DEC_ADR_029_D11`'s last
+bullet). It draws nothing on the page: each session the page cannot read
+already says so there and turns send and answer off.
 
 The action path, ``refusal`` and ``recommend`` stay unchanged
 (:need:`DEC_ADR_029_D1`).
 
 +--------------------------------+---------------------------------------+---------------------------+
-| Module (inc 6 and 7, planned)  | Owns                                  | Never does                |
+| Module (inc 7)                 | Owns                                  | Never does                |
 +================================+=======================================+===========================+
-| ``talk``                       | the ``permission`` kind: ``pending``  | Import ``hosts/``; answer |
-|                                | for a prompt, the confirm nonce bound | a permission with no      |
-|                                | to the choice, no Undo hold           | confirm sheet             |
+| ``talkdrift`` (new)            | ``NotingTalk``, the decorator on the  | Note a session's text; an |
+|                                | ``SessionTalk`` the page and the      | exception's message; keep |
+|                                | ``Talker`` are handed: every call     | anything on disk itself;  |
+|                                | forwarded unchanged, and what a read  | change what a read        |
+|                                | could not read noted; ``TalkDrift``,  | answers; import           |
+|                                | the bounded in-memory ledger of those | ``hosts/``                |
+|                                | (reason, Claude Code version, first   |                           |
+|                                | and last met), and its report         |                           |
 +--------------------------------+---------------------------------------+---------------------------+
-| ``web``                        | ``/api/talk/confirm``,                | Read anything for an      |
-|                                | ``/api/rules``,                       | unpaired request          |
-|                                | ``/api/rules/remove``                 |                           |
+| ``webservice``                 | ``talk`` in ``oracle/web.json``, from | Write the report on a     |
+|                                | the ledger's report it is handed,     | read; ask the host        |
+|                                | written when it changes;              | anything                  |
+|                                | ``web_status``'s ``talk`` and         |                           |
+|                                | ``talk_text``, the row's words        |                           |
 +--------------------------------+---------------------------------------+---------------------------+
-| ``panel``, ``webpage``         | the permission block and its confirm  | Render the prompt as      |
-|                                | sheet, the Phone rules screen, their  | markup                    |
-|                                | words                                 |                           |
-+--------------------------------+---------------------------------------+---------------------------+
-| ``webactions``                 | the phone-rule removal's confirm      | Record a rule's text in   |
-|                                |                                       | the log                   |
-+--------------------------------+---------------------------------------+---------------------------+
-| ``hosts/claude_code_talk``     | the permission prompt read from the   | Import the oracle; offer  |
-|                                | tab and the pending tool call, its    | a choice it cannot name   |
-|                                | keys, Claude Code's permission        | exactly                   |
-|                                | settings                              |                           |
-+--------------------------------+---------------------------------------+---------------------------+
-| CLI                            | ``oracle web rules`` and ``rules      | Decide anything ``talk``  |
-|                                | remove``; ``revoke``'s rule listing;  | decides                   |
-|                                | ``doctor``'s ``oracle talk`` row      |                           |
+| CLI                            | The ledger and the decorator, built   | Fail ``doctor`` on it; it |
+|                                | in ``oracle web``; ``doctor``'s       | is a warning              |
+|                                | ``oracle talk`` row, from the report  |                           |
 +--------------------------------+---------------------------------------+---------------------------+
 
 .. mermaid::
@@ -4901,73 +5084,116 @@ The action path, ``refusal`` and ``recommend`` stay unchanged
        CLI["cli: oracle web, oracle web rules, doctor"]
        subgraph oracle["oracle/"]
            WEB[web]
+           WSVC["webservice: oracle/web.json, talk_text"]
+           DRIFT["talkdrift (inc 7): NotingTalk, TalkDrift"]
            PANEL[panel]
            WEBPAGE[webpage]
            WEBACT[webactions]
-           TALK["talk (ADR-029; inc 1 to 5 built: conversation, last_message, turns, Talker, interrupt, question answers)"]
+           TALK["talk (ADR-029; inc 1 to 6: conversation, last_message, turns, Talker, interrupt, question and permission answers)"]
+           PHONE["phonerules (inc 6)"]
            SCAN[scan]
            ATTN[attention]
            HOME[home]
        end
        subgraph hosts["hosts/"]
-           HTALK["claude_code_talk (inc 1 to 5 built: conversation, tool lines, quiet, deliver, digest, interrupt, receipt, pending question, answer)"]
+           HTALK["claude_code_talk (inc 1 to 6: conversation, tool lines, quiet, deliver, digest, interrupt, receipt, pending question and permission, answers, rules)"]
            LAUNCH["claude_code_launch: TerminalTyper (keys), TerminalReader"]
            TELEM["claude_code_telemetry: tail reader"]
        end
        CLI --> WEB
        CLI -. "injects SessionTalk (_oracle_talk) from" .-> HTALK
-       WEB -- "/api/session, /api/talk, /api/rules" --> TALK
-       WEB -- "excerpts and waiting questions from the live read" --> PANEL
+       CLI -- "wraps the SessionTalk in NotingTalk; hands TalkDrift.report to the loop (inc 7)" --> DRIFT
+       CLI -- "oracle web --wait; doctor's oracle talk row: web_status, talk_text (inc 7)" --> WSVC
+       CLI -- "oracle web rules, rules remove, revoke" --> PHONE
+       DRIFT -- "implements SessionTalk; reads Unreadable's reason and version" --> TALK
+       WEB -- "/api/session, /api/talk, /api/talk/confirm" --> TALK
+       WEB -- "/api/rules, /api/rules/remove" --> PHONE
+       WEB -- "excerpts and waiting prompts from the live read" --> PANEL
+       WSVC --> WEB
        TALK -- "fingerprint: a fresh scan" --> SCAN
        TALK -- "waiting, turn, received" --> ATTN
-       TALK -- "locks/type-TTY.lock, web/phone-rules.json" --> HOME
+       TALK -- "locks/type-TTY.lock" --> HOME
+       TALK -- "an always's rule" --> PHONE
+       PHONE -- "web/phone-rules.json, locks/phone-rules.lock" --> HOME
        TALK -- "talk audit lines" --> WEBACT
        HTALK --> LAUNCH
        HTALK --> TELEM
 
-The arrows from ``talk`` to ``hosts/`` do not exist: the CLI hands ``talk``
-the ``SessionTalk`` it builds (:need:`DEC_ADR_029_D4`), as it hands the scan
-its ``HostProbe`` (ADR-007 D11). The chain's nudge (ADR-027 D28) keeps its
-own path through ``ChainHands`` and takes the same per-tab lock.
+The arrows from ``talk``, ``talkdrift`` and ``phonerules`` to ``hosts/`` do
+not exist: the CLI hands ``talk`` the ``SessionTalk`` it builds
+(:need:`DEC_ADR_029_D4`), wrapped in ``NotingTalk``, and ``phonerules`` the
+seam's ``remove_rule``, as it hands the scan its ``HostProbe`` (ADR-007 D11).
+``webservice`` does not import ``talkdrift`` either: it is handed the ledger's
+report as a function. The chain's nudge (ADR-027 D28) keeps its own path
+through ``ChainHands`` and takes the same per-tab lock.
 
-**A permission answer** (:need:`DEC_ADR_029_D2`, :need:`DEC_ADR_029_D9`)
-joins the same path as the inputs built (above): refused unless its prompt
-waits now, through the confirm sheet, with no hold.
+**What is noted** (:need:`DEC_ADR_029_D57`). After each read through the seam
+(``conversation``, ``pending``, ``quiet``, ``rules``), ``NotingTalk`` notes a
+conversation that stopped at a shape it did not know, an ``Unreadable``
+answer, or a read that raised, then hands the answer back, or raises again,
+unchanged. A note is the host's reason, cut at 200 characters, and the Claude
+Code version the read named (ADR-029 D16), or none; a read that raised is
+noted by its exception's type only. ``TalkDrift`` keeps one entry per reason
+and version, at most 16, and drops one not met again for 24 hours. It is
+memory only, and a restart starts empty.
+
+.. mermaid::
+
+   sequenceDiagram
+       participant Phone as Paired device
+       participant Web as WebApp (or Talker)
+       participant Noting as talkdrift.NotingTalk
+       participant Host as SessionTalk (claude_code_talk)
+       participant Drift as talkdrift.TalkDrift
+       participant Loop as WebService (oracle web --wait)
+       participant Doctor as invariant doctor
+       Phone->>Web: /api/state, /api/session, a send
+       Web->>Noting: conversation / pending / quiet / rules
+       Noting->>Host: the same call
+       Host-->>Noting: the answer, Unreadable(reason, version), or a raise
+       Noting->>Drift: note(reason, version) when it could not read
+       Noting-->>Web: the answer, unchanged
+       Loop->>Drift: report() on each look
+       Loop->>Loop: write oracle/web.json when talk changed
+       Doctor->>Loop: web_status reads oracle/web.json, its pid alive
+       Doctor->>Doctor: oracle talk row: passes, or warns per Claude Code version
+
+**The report and the row** (:need:`DEC_ADR_029_D58`,
+:need:`DEC_ADR_029_D59`). ``oracle/web.json`` gains ``talk``, each entry's
+reason, version and when it was first met (:doc:`state_model.md
+</architecture/state_model>`), written within one look of a change and never
+on a read. ``doctor`` shows ``oracle talk`` with the other web rows, when the
+report is a living page's. It never fails: with nothing noted it passes, and
+with something noted it warns, grouped by Claude Code version, saying that
+send and answer are off for those sessions and interrupt stays. A version the
+read did not name is said so, never taken from the installed Claude Code. A
+report without ``talk``, from a page older than this increment, passes as not
+reported.
 
 **What is read, and what is kept** (ADR-009 D17, :need:`DEC_ADR_029_D11`).
-Built in increments 1, 2 and 5 (above): the conversation and a waiting
-question are read from the host's transcript when the person opens a session
-or reloads, and every 2 seconds while it is open and visible. Neither enters
-the ``assess`` document, so the watcher's snapshot, ``oracle list`` and the
-TUI never carry it, and no oracle file, log, notification or push payload
-holds it. A shape the host layer does not know turns send and answer off for
-that session, and interrupt stays (built). Increment 6 reads a permission
-prompt the same way.
+Built in increments 1, 2, 5 and 6 (above): the conversation and a waiting
+question or permission prompt are read from the host's transcript and tab
+when the person opens a session or reloads, and every 2 seconds while it is
+open and visible. None enters the ``assess`` document, so the watcher's
+snapshot, ``oracle list`` and the TUI never carry it, and no oracle file,
+log, notification or push payload holds it. A shape the host layer does not
+know turns send and answer off for that session, and interrupt stays;
+``doctor`` says which shapes, with the Claude Code version, and ``web.json``
+holds only those shapes' names, never a session's text.
 
-**What is written.** Built: the talk audit lines in ``web/actions.log``
-(device, row, host, kind, length, hash, a question's choice indexes; ADR-008
-D13's log, :need:`DEC_ADR_029_D5`) and ``received`` on the host's attention
-sidecar, written by the hook (ADR-007 D5), both in :doc:`state_model.md
-</architecture/state_model>`. Planned: ``web/phone-rules.json``, a record of
-every "allow always" given from the phone, with the exact rule the receipt
-found in Claude Code's settings (:need:`DEC_ADR_029_D9`), which
-``state_model.md`` gains with increment 6.
+**What is written.** The talk audit lines in ``web/actions.log`` (device,
+row, host, kind, length, hash, a question's choice indexes, a permission
+answer's choice index and kind; ADR-008 D13's log, :need:`DEC_ADR_029_D5`),
+``received`` on the host's attention sidecar, written by the hook (ADR-007
+D5), ``web/phone-rules.json`` (:need:`DEC_ADR_029_D54`), and ``talk`` in
+``oracle/web.json`` (:need:`DEC_ADR_029_D58`), all in :doc:`state_model.md
+</architecture/state_model>`.
 
 **Routes.** Every one behind the token, every ``POST`` with an action's
 ``Origin`` rules; a refusal is a 409 with one plain reason. ``GET
-/api/session``, ``POST /api/talk`` and ``POST /api/talk/cancel`` are built
-(increments 2 to 5: the conversation, the pending question, what is offered
-and why not, this device's sends, the talk nonce, a message, a stop, an
-answer and their Undo); the routes below are planned.
-
-+------------------------------------------+------------------------------------------------------------+
-| Request                                  | Paired                                                     |
-+==========================================+============================================================+
-| ``GET /api/talk/confirm?row=…&choice=…`` | a permission answer's sheet and its 120-second nonce       |
-+------------------------------------------+------------------------------------------------------------+
-| ``GET /api/rules``,                      | the phone-rule list; a removal, through a confirm sheet    |
-| ``POST /api/rules/remove``               |                                                            |
-+------------------------------------------+------------------------------------------------------------+
+/api/session``, ``POST /api/talk``, ``POST /api/talk/cancel``, ``GET
+/api/talk/confirm``, ``GET /api/rules`` and ``POST /api/rules/remove`` are
+built (increments 2 to 6). Increment 7 adds none.
 
 **Where it may type.** A live Claude window the fresh scan verifies, with a
 pid, a start token and a tty, in a Terminal.app tab where Claude runs. A
@@ -4978,7 +5204,7 @@ the fingerprint, which names the window and not the project, holds for it.
 
 The increments, their order and what each waits for are ADR-029's
 "Increments"; the screens and words are :doc:`oracle-panel.md
-</architecture/oracle-panel>`'s "Planned: talking to sessions".
+</architecture/oracle-panel>`'s "Talking to sessions: the design of record".
 
 Known gap: a host rooted in another repository (BUG_040)
 --------------------------------------------------------

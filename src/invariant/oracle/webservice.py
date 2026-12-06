@@ -35,7 +35,11 @@ by launchd in a loop. :class:`WebService` waits instead (D16):
 
 It says what it is doing in ``<oracle home>/oracle/web.json`` (D17), the
 watcher's derived directory: a report, not a record, removed when the loop
-stops and safe to delete. :func:`web_status` reads it, with the paired-device
+stops and safe to delete. Since ADR-029 increment 7 the report also carries
+``talk``, what the page's reads of running sessions could not read, from the
+``talk_report`` it is handed (``oracle/talkdrift``'s ledger, D58), written
+when it changes and never on a read; :func:`talk_text` words it for
+``doctor``'s ``oracle talk`` row (D59). :func:`web_status` reads it, with the paired-device
 count and the audit log's last line, for ``oracle status`` and ``doctor``.
 """
 
@@ -130,6 +134,7 @@ class WebService:
         certificates: Certificates | None = None,
         build: BuildWatch | None = None,
         remote: RemoteActions | None = None,
+        talk_report: Callable[[], list[dict[str, Any]]] | None = None,
     ) -> None:
         self.discover = discover
         self.serve = serve
@@ -152,6 +157,9 @@ class WebService:
         self._cert_said: str | None = None
         self.build = build
         self.remote = remote
+        #: What the page could not read, as ``talkdrift.TalkDrift.report``
+        #: answers it (ADR-029 D58); without one the report's ``talk`` is null.
+        self.talk_report = talk_report
         #: Set when :meth:`run` returned because invariant changed under it.
         self.restarting = False
         self._draining: int | None = None
@@ -306,7 +314,8 @@ class WebService:
         """Report ``state`` when it, or the certificate served, changed; log the first."""
         said = (state, error, tuple(self.bound))
         tls = self._tls_report()
-        reported = (said, json.dumps(tls, sort_keys=True))
+        talk = self.talk_report() if self.talk_report is not None else None
+        reported = (said, json.dumps(tls, sort_keys=True), json.dumps(talk, sort_keys=True))
         if reported == self._reported:
             return
         if said != self._said and message:
@@ -319,6 +328,7 @@ class WebService:
             "scheme": "https" if self.listening is not None else "http",
             "certificate": tls,
             "build": self.build.started.to_dict() if self.build is not None else None,
+            "talk": talk,
         }
         try:
             self.store.write(WEB_STATE_FILE, report)
@@ -336,7 +346,7 @@ def web_status(home: Path, alive: Callable[[int | None], bool] = pid_exists) -> 
         "path": str(home / WEB_STATE_FILE), "exists": (home / WEB_STATE_FILE).is_file(),
         "state": None, "pid": None, "running": False, "addresses": [], "port": None,
         "urls": [], "since": None, "error": None, "unreadable": None,
-        "scheme": None, "certificate": None, "build": None,
+        "scheme": None, "certificate": None, "build": None, "talk": None,
     }
     try:
         report = HomeStore(home).read(WEB_STATE_FILE)
@@ -346,7 +356,7 @@ def web_status(home: Path, alive: Callable[[int | None], bool] = pid_exists) -> 
         status["unreadable"] = f"{WEB_STATE_FILE} is not an object"
     elif isinstance(report, dict):
         for key in ("state", "pid", "addresses", "port", "urls", "since", "error", "scheme",
-                    "certificate", "build"):
+                    "certificate", "build", "talk"):
             if key in report:
                 status[key] = report[key]
         status["running"] = bool(alive(status["pid"]))
@@ -430,3 +440,44 @@ def last_action_text(entry: dict[str, Any] | None) -> str:
     if entry.get("exit") is None:
         return f"{at}: {command} (launched)" if entry.get("ok") else f"{at}: {command} (failed)"
     return f"{at}: {command} (exit {entry['exit']})"
+
+
+#: The ``oracle talk`` row's words (ADR-029 D59).
+TALK_NOTHING = "nothing the page could not read in the last 24 hours"
+TALK_NOT_REPORTED = "not reported by the running page"
+TALK_OFF = ("In those sessions send and answer are off and interrupt stays, until an "
+            "invariant that knows the shape reads it.")
+
+
+def talk_text(status: dict[str, Any]) -> tuple[str, bool]:
+    """``doctor``'s ``oracle talk`` row: its words, and whether it warns.
+
+    What the page could not read (``talk`` in the report), grouped by Claude
+    Code version, the group met first first, a version the read did not name
+    said so and last. It never fails; it warns when there is anything to name.
+    """
+    entries = status.get("talk")
+    if not isinstance(entries, list):
+        return TALK_NOT_REPORTED, False
+    if not entries:
+        return TALK_NOTHING, False
+    groups: dict[str | None, list[dict[str, Any]]] = {}
+    for entry in entries:
+        if isinstance(entry, dict) and isinstance(entry.get("reason"), str):
+            version = entry.get("version")
+            groups.setdefault(version if isinstance(version, str) else None, []).append(entry)
+    bad = len(entries) - sum(len(found) for found in groups.values())
+    named = sorted((v for v in groups if v is not None),
+                   key=lambda v: min(str(e.get("since")) for e in groups[v]))
+    parts = []
+    for version in [*named, None] if None in groups else named:
+        shown = sorted(groups[version], key=lambda e: str(e.get("since")))
+        head = (f"Claude Code {version}" if version is not None
+                else "A version the read did not name")
+        parts.append(f"{head}: " + "; ".join(
+            f"{e['reason']} (since {e.get('since')})" for e in shown) + ".")
+    words = ["could not read: " + " ".join(parts)] if parts else []
+    if bad:
+        words.append(f"{bad} {'entry' if bad == 1 else 'entries'} of the report could not "
+                     "be read.")
+    return " ".join([*words, TALK_OFF]), True

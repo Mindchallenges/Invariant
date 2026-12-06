@@ -112,6 +112,13 @@ Produce a design plan with the following sections (this becomes section `DESIGN`
 
    A principle the change does not exercise says so in one line, with the reason. A principle the design cannot meet is a finding: redesign, or propose the exception (Phase 4). Where the ruleset does not carry a `solid.*` rule (the user retired or paused it, or it was never adopted), name the principle as not in the ruleset; it owes no verdict, and the user's ruleset decides.
 3c. **Patterns** (`patterns.named-or-declined`) — for each new abstraction (an interface, protocol, base class, or a type that mediates between two others), the catalogue pattern it applies, by its id on the catalogue page (`patterns.rst#<id>`), or one sentence on why none fits. Where the ruleset names no catalogue, write `no catalogue configured` and still say in one sentence what the abstraction is for. No new abstraction: say "none".
+3d. **Plug-ins** (`plugins.features-are-plugins`) — which plug-in each change belongs to, read from the ruleset's plugins map:
+   - **Which plug-in.** The rules Phase 1c printed say it, as the layer rules say a layer: a file that brings `plugins.<id>.imports-declared` into play is plug-in `<id>`'s, one that brings `plugins.host-imports-entry-only` is host code, and one that brings `plugins.composition-root-entry-only` is the composition root; `invariant guidelines show --phase design --files <path>...` places a file you are not sure of. A file no plug-in holds is host. Where the load notes that the plugins map names no plug-in, or the ruleset has no plugins block, say so and never invent a plug-in: only the judgement rule holds, and the design names the plug-in the feature would be.
+   - **A new plug-in.** A feature the change adds gets its map entry: `id`, `root`, `paths`, `entry`, `surface`, `requires`, the slots it `contributes` and `offers`, `entitlements`, `capabilities`, its `data` policy (`on_remove`, `on_lock`, `migrations`) and the parts of the block's `kit` it brings. Where the map already names plug-ins, the entry, and any map change that describes the design (a declared `requires`, a `surface`, an `exclude` for a file two plug-ins hold), is part of the change. Where it names none, filling it is the project's: propose the entry rather than writing it.
+   - **Registries, composition root, SDK surface.** The presence and tier registry files the change touches (`plugins.presence-registry`, `plugins.tier-registry`), the composition root that registers an entry, and any change to `host.sdk.surface`, which brings `plugins.sdk-semver` into play.
+   - **The removal runs it will owe** (`plugins.removal_proven`), by the engine's keys: `absent:<id>` and `locked:<id>` for each plug-in whose paths it touches and each transitive dependant, `empty` when it touches host source, the SDK surface or the composition root, `profile:<id>` for each build profile it adds or edits, or "none". After the code, `invariant check plugins.removal_proven` gives the engine's own list, and Phase 6 records it.
+
+   A finding the design cannot meet goes to "Propose, never waive" (Phase 4), never N/A. With no ruleset, whether each feature the change adds is a plug-in is reviewed by hand as a checklist line; where the ruleset does not carry `plugins.features-are-plugins`, name it as not in the ruleset.
 4. **Data flow** — if the change alters an end-to-end flow, sketch the new flow (textual sequence is fine; the diagram edit is a design document, so it lands with item 8, before the code).
 5. **Schema / model deltas** — any persistent-schema change. If yes, you must use the project's documented safe-migration pattern (see Phase 4 and BAIL gate B4) — never a destructive in-place alteration.
 6. **Touched-file list (Boy-Scout scope)** — every source file you will edit. For each, mark:
@@ -178,6 +185,16 @@ Some rules are the user's alone to set aside: `guidelines show` marks them `Owne
    ```
 
 Never run any of the three commands yourself: they ask for the user at a terminal. Where the project has no ruleset there is nothing to except; a finding you cannot fix is `[NEEDS-USER]`, and the report names `invariant guidelines adopt` as how the project gets the default rules.
+
+**A rule derived from the plugins map** (`guidelines show` says "Derived from the plugins map") is the block's, not its own, and `guidelines except`, `loosen` and `retire` refuse it, so never propose those lines for one. `plugins.features-are-plugins` itself is an ordinary user-owned rule and takes the three routes above. Past a finding on a derived rule, fixing the code is yours, a map change that describes the design included (Phase 2, item 3d); everything else is the user's, proposed under `PROPOSED EXCEPTIONS` with the line for the user to run:
+
+```
+invariant guidelines plugins essential <plugin-id> --reason <why> --by <who>
+invariant guidelines plugins approve <plugin-id> --by <who> --reason <why>
+invariant guidelines baseline --record --rule <rule-id>
+```
+
+The first where a plug-in should be in every build, the second where an external plug-in's declared capabilities await approval, the third only for findings older than the change: a baseline never holds a finding the change introduces, and you record none yourself. A narrowing of the block (a `kit_skip`, a lower `severity` or `off`, a changed `evidence`, a kit part, namespace or capability surface dropped, a registry's `path` unset) is the user's hand edit to the ruleset carrying a new `ruled: {by, date, reason}`: name the edit, never write it.
 
 If the docs keep a duplication registry, cross-check every touched file against it — an OPEN contained entry is a REFACTOR-TODO for that file, a scoped-refactor entry is a Phase-3 bail (B3), an advisory entry is informational; strike a file from the registry doc when you resolve it.
 
@@ -324,6 +341,16 @@ Exclusions (allowed below the floor, document in report):
 
 If a touched file is below the floor and doesn't match an exclusion: loop back to Phase 5 and write more tests. Up to 2 passes. If still below after 2 passes, bail with `[NEEDS-USER]` listing the uncovered branches and why they resisted testing.
 
+### The removal runs the change owes
+
+Where the ruleset's plugins map names a plug-in, ask the engine which removal runs the change owes:
+
+```bash
+invariant check plugins.removal_proven
+```
+
+It names each owed run by its key and, for each one missing or red over the final tree, the line that records it: `invariant pipeline test --selector <filled>`. Run each line as printed, one scoped selector at a time (never the whole matrix, which the sweep runs), then the check again until it passes. A red run is fixed in the code like any failing test; the gate is never forced. Do this before the recorded coverage run below, so that run stays your last act on the tree. Its N/A (no plug-in in the map, or the block paused) is the engine's: paste it as printed.
+
 ### Gate receipt (lets compliance-reviewer skip a redundant rebuild)
 
 You and `compliance-reviewer` share one gate build directory (e.g. `.build/gate`
@@ -447,6 +474,13 @@ DESIGN
     Dependency inversion    the view model receives its store through injection
   Patterns:
     - DetailsSheetPresenting   patterns.rst#gof.strategy  (or: why none fits)
+  Plug-ins:
+    - DetailsSheet, SettingsScreen          plug-in example-settings
+    - ManagementViewModel                   host
+    New map entry:     none  (or the entry: id, root, paths, entry, surface, requires, slots, entitlements, capabilities, data, kit)
+    Registries / root: none touched
+    Removal owed:      absent:example-settings, locked:example-settings, empty
+    (or: the plugins map names no plug-in)
   Data flow:
     (textual sequence if changed)
   Schema deltas:
@@ -474,6 +508,8 @@ BOY-SCOUT REFACTORS (pre-existing violations fixed in touched files)
 PROPOSED EXCEPTIONS (the user's to run; never applied by this agent)
   - solid.open-closed  src/legacy/Router.<ext>: <the finding>; <why an exception is right here>
       invariant guidelines except solid.open-closed src/legacy/Router.<ext> --by <who> --reason "<why>"
+  - plugins.example-settings.removal-test  <the finding, older than the change>; <why>
+      invariant guidelines baseline --record --rule plugins.example-settings.removal-test
   (or "none")
 
 IMPLEMENTATION
@@ -488,6 +524,7 @@ GATES
             ManagementViewModels.<ext>    91.0% OK
             SettingsScreen.<ext>          90.3% OK
   Docs:    rebuilt clean (1 warning, 0 errors)
+  Removal: <as printed by invariant check plugins.removal_proven>
 
 RISK PREVIEW
   Blast radius:   3 UI files, 2 test files, 1 doc

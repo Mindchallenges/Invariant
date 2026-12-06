@@ -1463,6 +1463,397 @@ As built
    - **Not in this increment:** the user's rulings on the block (5), the
      agent steps (6), invariant's own map and harness (7).
 
+.. dec:: ADR-033 increment 5 as built: the user's rulings on the map at a terminal, user_rules_ruled over the block, the SDK's semver and the flag port
+   :id: DEC_ADR_033_I5
+   :status: accepted
+   :part_of: DEC_ADR_033
+   :affects: COMP_CORE_GUIDELINES, COMP_CORE_FINDINGS, COMP_CORE_RULES, COMP_DOMAINS_GUIDELINES, COMP_CMD_GUIDELINES
+
+   The build settles what D21, D22, D23 and D24 left open for the user's
+   rulings on the map. Every item below is a *design reading*; none changes
+   a ruling.
+
+   - **The two commands (D21, D23).** ``invariant guidelines plugins
+     essential <id> --reason <why> --by <who>`` writes the map entry's
+     ``essential: {reason, ruled: {by, date: today, reason}}``, the one
+     ``--reason`` serving both, as ``guidelines except`` writes its entry.
+     ``invariant guidelines plugins approve <id> --by <who> --reason <why>``
+     writes an external entry's ``approved: {capabilities, ruled}``, its
+     capabilities the entry's declared ones as they stand, in their order:
+     approving fewer than are declared would leave the finding standing, so
+     there is no option naming a subset. Each replaces the entry's older
+     value (a changed reason, an approval voided by widening). Both share
+     ``rules loosen``' confirmation (a terminal on stdin, no ``--json``, no
+     ``--yes``), the line edit read back as exactly the ruleset meant, the
+     validation against the registry, the docs lock and the "changed since
+     the plan" refusal of :need:`DEC_ADR_032_I2` (``RulingEdit``,
+     ``write_edit``). Refused, exit 2, naming the fix: no ruleset or one that
+     does not load, no plugins block, a plug-in id the map lacks, an
+     essential plug-in with entitlements, an approval for an in-repo
+     plug-in, the same essential reason or an approval already covering
+     exactly the declared capabilities (nothing to record), and a result
+     that does not validate (a build profile leaving out the plug-in made
+     essential is named by the load's own refusal). An agent's hand edit of
+     either is already denied by ``config.rulings_by_user``, which reads every
+     ``ruled`` mapping in the ruleset (``plugins.map[<id>].essential.ruled``
+     and ``.approved.ruled`` among them); this increment adds no hook.
+   - **The line edit.** ``core/guidelines.set_plugin_ruling`` replaces one
+     key's value in one map entry, or appends the key at the entry's end,
+     every other byte kept; a block, map or entry written in flow style is
+     ``EditUnwritable`` and the entry is printed to add by hand.
+   - **``guidelines.user_rules_ruled`` over the block (D21, D23, D6).**
+     ``unruled_changes`` reads the plugins block beside the layer map. Whatever
+     the block's owner, since these keys are the user's rulings by their
+     nature: an ``essential`` added or changed (reason or ruling), an
+     ``approved`` added or changed, and a ``kit_skip`` gaining a part each
+     need their own ``ruled`` (the essential's, the approval's, the entry's)
+     set and equal to none the base's block held anywhere (the block's, an
+     entry's, an essential's or an approval's), as an exception added needs
+     one (:need:`DEC_ADR_032_I2`). Removing an essential or an approval needs
+     nothing: the plug-in then owes more, not less. Where the base's block is
+     ``owner: user``, the block narrowed needs the block's ``ruled`` set and
+     different from the base's: the block removed, its ``severity`` lowered,
+     made the project's, its ``evidence`` or ``test`` changed,
+     ``host.sdk.compat_test`` dropped, a kit part, a namespace or a
+     capability surface dropped, a capability surface losing a glob, or a
+     registry's ``path`` unset. Adding or removing a plug-in, and editing an
+     entry's paths, needs nothing: the map is the project's list of its
+     features, and its rules follow it. The derived rules stay the block's,
+     never ruled one by one (:need:`DEC_ADR_033_I2`).
+   - **``plugins.<id>.sdk-range`` (D22)**, one per plug-in, in-repo and
+     external, derived when ``host.sdk.version`` is set, since a range is a
+     range over that version; with none set the load notes that no range
+     rule is derived. Its check is a derived-only tree kind, ``ranged``,
+     anchored where ``plugins.<id>.removal-test`` is (the plug-in's root, an
+     external one's at the ruleset's own file): no ``sdk`` is one finding,
+     "declares no sdk range"; a range excluding the version is one finding
+     naming both. The excluded finding is fingerprinted with the version too,
+     so a baseline taken at one version does not hold it at the next. Asked
+     once, like ``declared``, when the change touches the plug-in's paths or
+     the ruleset; baselined.
+   - **``plugins.<id>.approved`` (D23)**, one per external plug-in, on a
+     derived-only tree kind ``approved`` anchored at the ruleset's own file:
+     each declared capability the entry's ``approved`` does not list is one
+     finding naming them ("capabilities camera are not approved by the
+     user"), "not approved yet" where there is no approval; none declared is
+     clean. Its fingerprint carries the unapproved names, so widening an
+     approved plug-in's capabilities is a new finding, never held by a
+     baseline of the old one: the approval is void until ``approve`` runs
+     again. Baselined, asked once when the change touches the ruleset.
+   - **``plugins.sdk-semver`` (D22)**, derived when the map names a plug-in
+     and ``host.sdk.surface`` names a glob, applying to the surface. With
+     ``host.sdk.compat_test`` it is a derived-only kind ``semver`` (its
+     ``test`` the compat selector): ``core/findings`` asks it as a fitness
+     boundary is, the latest recorded run of the selector over the final
+     tree (``fitness_answer``), and, only on a red run, the base branch's SDK
+     version through a new injected callable (``SdkBase``, answering a
+     ``BaseVersion``: the version, or why the base cannot be read), which
+     ``core/rules`` reads where ``guidelines.user_rules_ruled`` reads the
+     base's ruleset. A pass is clean; no run over the final tree is
+     unanswerable with the ``invariant pipeline test --selector`` line; a red
+     run is clean when the major version rose over the base's (major zero
+     included: the major number must rise), and is otherwise one finding,
+     "the compatibility test is red and host.sdk.version did not rise a
+     major version", naming both versions; a base with no block or no
+     version counts as no rise, and a base that cannot be read is
+     unanswerable. With the bump, each plug-in whose range now excludes the
+     version is a finding of its ``plugins.<id>.sdk-range`` in the same
+     change, which edits the ruleset and so asks them: that is how the pass
+     names the plug-ins the range leaves. Not baselined, as a fitness rule
+     is not; only ``guidelines.mechanical_clean`` hands the two readers, so
+     every other scan leaves it unasked. Without a compat test it is a
+     judgement rule (citation, scope diff) whose statement asks the reviewer
+     to cite the surface diff and the version change. A ``compat_test`` with
+     no ``host.sdk.version`` is refused at load: a red run could not be told
+     from a break.
+   - **``plugins.flags-only-narrow`` (D24)**, derived when the map names a
+     plug-in and ``host.ports.flags`` names a glob: a judgement rule
+     (citation, scope diff), phases design and review, severity and owner
+     the block's, applying to the project's source files (a flag is read
+     where a feature is, not only in the port), N/A by the mechanical
+     ``no_executable_change``, as ``plugins.features-are-plugins`` is.
+   - **Patterns.** ``ranged``, ``approved`` and ``semver`` are entries in
+     the existing evaluator seam (Strategy, ``patterns.rst#gof.strategy``),
+     derived as the other plug-in rules are (Interpreter,
+     ``patterns.rst#gof.interpreter``); ``BaseVersion`` is a value object
+     (``patterns.rst#domain.value-object``) and ``SdkBase`` dependency
+     injection (``patterns.rst#enterprise.dependency-injection``), as
+     ``Fitness`` is. No module and no arrow is added.
+   - **The rules page** names the SDK's compat test and the flag port in the
+     plug-in map section, and each plug-in's sdk range, capabilities and
+     approved capabilities.
+   - **Not in this increment:** a ``loosen plugins`` route for the block's
+     severity (a hand edit by the user is the route, as ADR-032 D7 allows),
+     the agent steps (6), invariant's own map (7).
+
+.. dec:: ADR-033 increment 6 as built: the architect and the reviewer name each change's plug-in, the derived rules and the removal proof, and propose every ruling on the map
+   :id: DEC_ADR_033_I6
+   :status: accepted
+   :part_of: DEC_ADR_033
+   :affects: COMP_DATA_AGENTS
+
+   The build settles what :need:`DEC_ADR_033_D25` left open, in the shape
+   :need:`DEC_ADR_032_I4` gave the default guidelines' steps. Only the two
+   sources under ``data/agents`` change, and the installed copies are
+   re-rendered from them; no engine code changes, so the steps quote the
+   engine's rule ids, notes and commands and compute nothing. Every item
+   below is a *design reading*; none changes a ruling.
+
+   - **Where a plug-in comes from.** The map, as the rules ``guidelines
+     show`` prints at the design phase say it, as a layer comes from the
+     layer map's rules (:need:`DEC_ADR_032_I4`): a file that brings
+     ``plugins.<id>.imports-declared`` into play is plug-in ``<id>``'s, one
+     that brings ``plugins.host-imports-entry-only`` is host code, one that
+     brings ``plugins.composition-root-entry-only`` is the composition root,
+     and ``guidelines show --phase design --files <path>`` places one file.
+     A file no plug-in holds is host. A ruleset whose map names no plug-in
+     (the load's note "the plugins map names no plug-in"), or that has no
+     plugins block, is said so; no plug-in is invented, and only the
+     judgement rule ``plugins.features-are-plugins`` holds.
+   - **The architect's design** (Phase 2) gains a **Plug-ins** item beside
+     the SOLID block and the patterns line: the plug-in each touched file
+     belongs to (or host, or the composition root); the map entry a new
+     feature adds, by D25's keys (``id``, ``root``, ``paths``, ``entry``,
+     ``surface``, ``requires``, the slots it ``contributes`` and ``offers``,
+     ``entitlements``, ``capabilities``, its ``data`` policy and its kit
+     parts); the presence and tier registries, the composition root and
+     the SDK surface it touches; and the removal runs it will owe, named by
+     the engine's modes and keys (``absent:<id>``, ``locked:<id>``,
+     ``empty``, ``profile:<id>``).
+   - **Filling an empty map is the project's.** Where the map names no
+     plug-in, the design names the entry the feature would be and proposes
+     it rather than writing it: the first entry turns every derived rule on
+     for the whole project, which is the project's adoption
+     (:need:`DEC_ADR_033_D8`). Where the map already names plug-ins, the
+     entry a new feature adds, and a map change that describes the design
+     (a declared ``requires``, a ``surface``, an ``exclude`` for a file two
+     plug-ins hold), is part of the change, shown in the design and judged
+     at review; none of these carries a ruling (:need:`DEC_ADR_033_I5`).
+   - **The owed removal runs are the engine's list.** The design names the
+     runs from D16's modes; after the code, ``invariant check
+     plugins.removal_proven`` is authoritative: it names each owed run, and
+     each missing or red one with the line that records it (``invariant
+     pipeline test --selector <filled>``). The architect runs each printed
+     line, one scoped selector at a time and never the matrix, before its
+     recorded coverage run, so that run stays its last act on the tree
+     (:need:`DEC_ADR_026_D3`). A red run is fixed in the code; the gate is
+     never forced.
+   - **The reviewer's review** (Phase 2, step 5) gains a **Plug-ins** item:
+     a cited verdict on ``plugins.features-are-plugins`` judged against the
+     architect's Plug-ins block; every finding of the derived plug-in rules
+     out of ``guidelines.mechanical_clean``, by rule, path and line, at the
+     block's severity; the judgement forms of derived rules (the block's
+     ``evidence: judgement``, ``plugins.flags-only-narrow``,
+     ``plugins.sdk-semver`` without a compat test) answered by verdicts
+     like any owed rule; and ``invariant check plugins.removal_proven``
+     pasted as printed, a missing run recorded with the line it prints and
+     a red one a blocker, never forced past.
+   - **Propose, never waive, for the plug-in rules.**
+     ``plugins.features-are-plugins`` is an ordinary ``owner: user`` rule,
+     so :need:`DEC_ADR_032_I4`'s three routes and lines stand for it. A rule
+     derived from the plugins map is the block's: ``guidelines except``,
+     ``loosen`` and ``retire`` refuse it (:need:`DEC_ADR_033_I2`), so the
+     templates never offer those lines for it. Past such a finding, fixing
+     the code (a map change that describes the design included) is the
+     agent's; everything else is proposed under **PROPOSED EXCEPTIONS** for
+     the user: ``invariant guidelines plugins essential <plugin-id>
+     --reason <why> --by <who>``, ``invariant guidelines plugins approve
+     <plugin-id> --by <who> --reason <why>``, a narrowing of the block (a
+     ``kit_skip``, a lower ``severity`` or ``off``, a changed ``evidence``,
+     a kit part, namespace or capability surface dropped, a registry's
+     ``path`` unset) named as the user's hand edit carrying a new ``ruled:
+     {by, date, reason}``, and, only for findings older than the change,
+     ``invariant guidelines baseline --record --rule <rule-id>``, the line
+     the engine's refusal names. A baseline never holds a finding the
+     change introduces, and the agent records none: holding a finding is
+     the user's ruling, whatever the command's own reach. The agent runs
+     none of these.
+   - **Degrading.** With no ruleset, whether each feature the change adds is
+     a plug-in is reviewed by hand as a checklist line beside the five
+     principles, at ``[WARN]`` where the checklist names no severity, and
+     the report names ``invariant guidelines adopt``. A ruleset that does not
+     carry ``plugins.features-are-plugins`` reports it as not in the ruleset,
+     owing nothing. ``plugins.removal_proven``'s N/A (no map naming a
+     plug-in, the block paused) is the engine's, pasted as printed.
+   - **Pinned** by ``tests/test_agent_plugin_steps.py`` over both sources and
+     their rendered form, by ``tests/test_agent_bodies.py``' command scan,
+     which parses every line above, and by the golden rendering's declared
+     rewrites (``tests/test_agent_rendering.py``).
+
+.. dec:: ADR-033 increment 7 as built: invariant adopts the rule, one plug-in per command group, through the merge writer, with its removal harness and a baseline
+   :id: DEC_ADR_033_I7
+   :status: accepted
+   :part_of: DEC_ADR_033
+   :affects: COMP_CORE_GUIDELINES, COMP_DOMAINS_GUIDELINES, COMP_CLI_MAIN
+
+   The build settles what :need:`DEC_ADR_033_D8` and ruling
+   :ref:`25 <adr-033-ruling-25>` left open for invariant's own adoption.
+   Every item below is a *design reading*; none changes a ruling.
+
+   - **The map is merged, not typed.** As :need:`DEC_ADR_032_I1B` did for
+     the layer map, no key of the plugins block is written into
+     ``docs/guidelines/ruleset.yaml`` by hand. ``core/guidelines``'
+     ``merge_defaults`` takes ``plugins``, a fill of the block it adds: each
+     key, dotted (``map``, ``host.composition_root``,
+     ``registries.presence``, ``removal_test.selector``), must be one the
+     defaults' block writes on a line of its own with an empty value
+     (``[]``, ``{}``, ``null``, or a flow mapping of those), and its value
+     is written in that place. A list of mappings (the ``map``) is written
+     as a block list, one entry a block mapping with each value in flow
+     style, so the user's later line edits (``guidelines plugins
+     essential``, :need:`DEC_ADR_033_I5`) reach each entry; any other value
+     is written in flow style on the key's line, its comment kept. Refused
+     whole: a fill where the project already has a block, or the defaults
+     have none; a key the defaults' block does not write empty on its own
+     line; a value that is not plain YAML data; and a result that does not
+     read back as the project's ruleset plus the block so filled. A filled
+     block's ``origin.digest`` is the digest of the block as shipped, not of
+     the filled copy, so ``default_standings`` reads it as the project's
+     (diverged) and it is never offered to ``--update``, as
+     :need:`DEC_ADR_033_I1` says of a filled block. ``DefaultsMerged.filled``
+     names the keys filled. ``GuidelinesDomain.merge_defaults`` passes the
+     fill through and validates and writes as before. No command takes a
+     fill: ``guidelines adopt`` keeps ``--layer`` only, and filling a map
+     stays the project's own edit; the writer was driven once over
+     invariant's ruleset, which raised it to version 3 and added the
+     section ``plugins``, the judgement rule ``plugins.features-are-plugins``
+     and the filled block.
+   - **One plug-in per top-level command group** (ruling 25): the
+     twenty-seven groups the parser in ``cli/main.py`` names, in its order,
+     each plug-in's id its command name (``init``, ``doctor``, ...,
+     ``context``). The presence registry (D5) is that parser itself:
+     ``registries.presence`` names ``src/invariant/cli/main.py`` with an
+     ``entry`` matching each top-level ``sub.add_parser("<id>"``, so a
+     command group added to the parser without a map entry, or a map entry
+     naming no group, is a finding of ``plugins.presence-registry``. No tier
+     registry, no tiers, no entitlements and no capabilities: invariant
+     sells nothing.
+   - **A plug-in's paths: the modules only its group uses, read
+     strictly.** A module is a group's when every importer of it, other
+     than ``cli/main.py``, is the group's too, and ``cli/main.py`` reaches
+     it only from that group's handlers. Read over the import graph on
+     2026-11-26, two modules qualify: ``cli/configure.py`` (``init``) and
+     ``oracle/tui.py`` (``oracle``). Every other module, ``domains/`` and
+     ``core/`` included, is reached by more than one group (chiefly through
+     ``core/rules``, which every command's gates reach, and the shared
+     helpers of ``cli/main.py``), so it is host. Placing a shared module in
+     one group would make every other group's import of it a finding and
+     that group's ``absent`` run red, which would block every change
+     touching it (D16) until the split: a map that cannot be proven is not
+     the map ruling 25 asked for. So every plug-in also names the home its
+     group's code moves to: ``root`` ``src/invariant/cli/commands/<id>``,
+     ``paths`` that folder's ``**`` (plus the module it owns today), and
+     ``entry`` ``src/invariant/cli/commands/<id>/__init__.py``, the one
+     module the composition root will import to register the group's
+     parser. This is D8's "a module per group registering its parser at the
+     composition root", and the migration items fill those folders.
+   - **The host.** ``cli/main.py`` is host and ``host.composition_root``,
+     and stays the presence registry. ``host.sdk.surface`` is empty: invariant
+     has no plug-in SDK yet, so the load notes that a plug-in may import no
+     host code, and the first migration item names the surface (D8: "the
+     domains reached only through an SDK surface"). ``host.sdk.version`` is
+     unset, so no ``sdk-range`` rule is derived. No command is ``essential``:
+     that is the user's, with a reason (D21).
+   - **The removal harness** (D3, D15, D16) is
+     ``tests/test_plugin_removal.py``, and ``removal_test.selector`` is
+     ``tests/test_plugin_removal.py::test_{mode}_{plugin}``: one test per
+     plug-in and mode, generated from the map, so each filled selector is an
+     exact node id with no character a shell reads (``empty`` fills it as
+     ``test_empty_``). Each runs a fresh interpreter. ``absent`` removes the
+     plug-in and its transitive dependants: their modules are excluded from
+     the build's inputs (importing one fails), every other module of the
+     package is imported, and the composition root builds its parser without
+     their registration (``build_parser(without=...)``, which leaves those
+     top-level groups out of the parser it builds; ``main`` never passes it,
+     so the product has no runtime switch). It then holds that the parser's
+     commands are the presence registry's less the removed ones. ``locked``
+     builds everything with nothing granted: invariant has no entitlement
+     port, so its locked build is its present one, with the group present.
+     ``empty`` removes every plug-in: the host modules import and the
+     parser builds with no command group. The proof is the build's: the
+     remaining tests run where they always run, scoped per change and whole
+     on the daily sweep (ADR-010 D10), never inside a removal run.
+   - **The baseline.** ``invariant guidelines baseline --record --rule
+     <id>``, once per derived plug-in rule, recorded their findings in
+     ``docs/guidelines/baseline.txt``: sixty-eight entries beside the twelve
+     layer entries, which are unchanged. Fifty-four are every plug-in's
+     ``entry`` and ``kit-tests`` (no home folder exists yet); three are
+     ``cli/main.py``'s four import lines of ``cli/configure.py`` and
+     ``oracle/tui.py`` (two lines read alike, so one entry counts two);
+     eleven are those two modules' imports of host code (five and six),
+     since the SDK surface is empty. ``plugins.presence-registry`` has no
+     finding: the parser and the map name the same groups. The test modules
+     under ``tests/`` that import ``oracle/tui.py`` or ``cli/configure.py``
+     are no finding today: the Python adapter resolves an absolute import
+     from outside ``src/`` against the file's own roots, where ``invariant``
+     is no project package, so it reads them as a package's import. A new
+     import from ``cli/main.py``, or from any host module under ``src/``,
+     into a group's files is a new finding.
+   - **Patterns.** ``build_parser``'s ``_LeftOut`` stands in for the
+     top-level subparsers and answers a left-out group's registration with a
+     detached parser: a Proxy (``patterns.rst#gof.proxy``). The fill is part
+     of the merge writer, no new abstraction.
+   - **Rendered, never hand-edited.** The rules page and the checklist were
+     written by ``invariant guidelines render``.
+   - **The migration** is filed as backlog items, one per batch of groups
+     that share code in ``cli/main.py``, the first of them naming the SDK
+     surface and the registration seam over a pilot batch. This record does
+     not schedule them (D8).
+
+.. dec:: ADR-033 increment 8 as built: the rollout is one queued session per other managed project, each brief written for that project
+   :id: DEC_ADR_033_I8
+   :status: accepted
+   :part_of: DEC_ADR_033
+   :affects: COMP_CMD_QUEUE
+
+   The build settles what :need:`DEC_ADR_033_D8` left open for the rollout,
+   in the shape ADR-032's own rollout took. Every item below is a *design
+   reading*; none changes a ruling.
+
+   - **No engine code.** Everything a rollout runs already landed:
+     ``guidelines adopt`` copying the judgement rule and the empty block
+     (:need:`DEC_ADR_033_I1`), the derived rules
+     (:need:`DEC_ADR_033_I2`, :need:`DEC_ADR_033_I3`), the removal proof and
+     its gate (:need:`DEC_ADR_033_I4`), the user's rulings on the map
+     (:need:`DEC_ADR_033_I5`), the agents' plug-in steps
+     (:need:`DEC_ADR_033_I6`) and the merge writer's fill, with invariant's
+     own adoption as the worked example (:need:`DEC_ADR_033_I7`). Increment
+     8 changes no source, test or template.
+   - **One queue entry per other registered project**, added from this
+     increment's session with ``invariant queue add --project <key>``, in
+     auto mode (no ``--propose``): the user asked for the rollout, so the
+     oracle starts each entry when that project's queue reaches it. The
+     session runs in that project, never from this repository (D8).
+   - **Each brief is written for its project**, from that project's own
+     state: its ecosystem's evidence for the import rules (the ``imports``
+     engine where its adapter has one, otherwise ``fitness`` or
+     ``judgement``, chosen with that project's user), its own test runner
+     for the removal harness's ``removal_test.selector`` (one test per
+     plug-in and mode, ``absent`` excluding the plug-in's files and
+     registrations from the build, never a runtime flag, D15), the map
+     filled only as far as the project already has it, interviewing that
+     project's user before any map entry is written, and a baseline per
+     derived rule. Filling the rest of each map is that project's own work.
+   - **Placed where that project's plans put it**, not at a fixed position:
+     at the end of a queue with no plug-in work ahead, otherwise where the
+     project's own order needs it. By the user's ruling of 2026-11-26, one
+     project's rollout sits after its pending release and ahead of its own
+     plug-in work, because the judgement rule holds every change at once;
+     that project's ADR-032 rollout, whose queued session had failed and
+     was never retried, is queued again just before it, since the plug-in
+     rule's paths sit in the layers the earlier rollout maps.
+   - **Every brief carries this increment's deliverable test**:
+     ``guidelines.ruleset_valid`` and the strict docs build pass with the
+     rule, the map as far as filled, a baseline, and the removal harness's
+     ``empty`` run green, recorded with ``invariant pipeline test
+     --selector``.
+   - **The briefs live only in each project's queue.** This record names no
+     project and copies no brief, and no other project's map or content is
+     recorded here (D8).
+   - **IDEA_067 stays accepted** until every rollout lands; each project's
+     map-filling beyond its rollout is that project's own work, not this
+     idea's.
+
 Consequences
 ------------
 

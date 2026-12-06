@@ -880,7 +880,8 @@ class TestTheExcerpt:
         monkeypatch.setattr(cli_main, "_oracle_talk", lambda: talk)
         oracle_web.addresses = [TS4]
         run_cli(capsys, "oracle", "web")
-        assert oracle_web.servers[0].app.talk is talk
+        # Wrapped in the decorator that notes what it could not read (ADR-029 D57).
+        assert oracle_web.servers[0].app.talk.talk is talk
 
     def test_the_real_reader_is_claude_codes(self):
         from invariant.hosts.claude_code_talk import ClaudeCodeTalk
@@ -2197,8 +2198,8 @@ class TestSending:
         oracle_web.addresses = [TS4]
         run_cli(capsys, "oracle", "web")
         app = oracle_web.servers[0].app
-        assert app.talk is _no_real_talk and app.sender is not None
-        assert app.sender.talk is _no_real_talk
+        assert app.talk.talk is _no_real_talk and app.sender is not None
+        assert app.sender.talk is app.talk
 
 
 class TestTheTalkerSeams:
@@ -2397,3 +2398,185 @@ class TestAnswering:
         card = json.loads(_get(_sending_app(store, sent), "/api/state",
                                token=token).body)["view"]["groups"][0]["cards"][0]
         assert card["note"] == "Can't read this prompt here — use the Mac."
+
+
+# -- answering a permission prompt (ADR-029 increment 6) ---------------------------------
+
+
+def _prompting_document() -> dict:
+    document = _sending_document(waiting="permission")
+    host = document["projects"][0]["rows"][0]["hosts"][0]
+    host["status"] = "waiting"
+    host["attention"] = {"turn": "running", "turn_since": "2026-11-20T10:00:00+00:00",
+                         "waiting": {"kind": "permission",
+                                     "since": "2026-11-20T10:01:00+00:00"}}
+    return document
+
+
+def _permission(call="toolu_b1", asks="python3 -c 'print(6*7)'\nmore"):
+    from types import SimpleNamespace as NS
+
+    return NS(id=call, kind="permission", tool="Bash", asks=asks,
+              question="Do you want to proceed?",
+              choices=(NS(label="Yes", kind="once", rule=None),
+                       NS(label="Yes, and don’t ask again for: python3 *", kind="always",
+                          rule="python3 *"),
+                       NS(label="No", kind="deny", rule=None)))
+
+
+def _prompting(prompt=None):
+    sent = Sent(_prompting_document())
+    sent.talk.permissions[LIVE_HOST] = prompt if prompt is not None else _permission()
+    return sent
+
+
+class _Rules:
+    """A phone-rule desk the app is handed: what it was asked, and its answers."""
+
+    def __init__(self, count=2):
+        self.n = count
+        self.removed: list[tuple[str, str, str]] = []
+
+    def count(self):
+        return self.n
+
+    def listing(self, device):
+        return {"rules": [{"id": "r1", "rule": "Bash(python3 *)"}], "nonce": "rn",
+                "expires_in": 120.0, "error": None}
+
+    def remove(self, device, rule_id, nonce):
+        self.removed.append((device.id, rule_id, nonce))
+        return 200, {"outcome": "removed"}
+
+
+class TestAnsweringAPermission:
+    def _read(self, app, token):
+        return json.loads(_get(app, "/api/session?row=K%7Cs1", token=token).body)
+
+    def _confirm(self, app, token, choice="1", row="K%7Cs1"):
+        return _get(app, f"/api/talk/confirm?row={row}&choice={choice}", token=token)
+
+    def test_the_read_serves_the_prompt_and_offers_an_answer(self, store):
+        token = _paired(store)
+        body = self._read(_sending_app(store, _prompting()), token)
+        assert body["offered"]["answer"] is True
+        assert body["pending"]["kind"] == "permission"
+        assert [c["kind"] for c in body["pending"]["choices"]] == ["once", "always", "deny"]
+
+    def test_the_sheet_names_the_choice_and_carries_its_nonce(self, store):
+        token = _paired(store)
+        response = self._confirm(_sending_app(store, _prompting()), token)
+        assert response.status == 200
+        body = json.loads(response.body)
+        assert body["choice"] == 1 and body["nonce"] == "t0"
+        assert body["words"]["title"] == "Always allow this?"
+        assert body["words"]["sentence"] == "In Heap › Ship."
+        assert body["words"]["rule"] == "python3 *"
+        assert response.header("Cache-Control") == "no-store"
+
+    @pytest.mark.parametrize("query, status", [
+        ("row=K%7Cs1", 400), ("row=K%7Cs1&choice=x", 400), ("choice=1", 400),
+        ("row=K%7Cnope&choice=1", 404), ("row=K%7Cs1&choice=9", 400)])
+    def test_a_sheet_for_no_such_row_or_choice_is_refused(self, store, query, status):
+        token = _paired(store)
+        response = _get(_sending_app(store, _prompting()), f"/api/talk/confirm?{query}",
+                        token=token)
+        assert response.status == status
+
+    def test_a_window_not_waiting_on_a_prompt_gets_no_sheet(self, store):
+        token = _paired(store)
+        response = self._confirm(_sending_app(store, Sent()), token)
+        assert response.status == 409 and json.loads(response.body)["reason"] == "prompt"
+
+    def test_a_load_that_fails_is_503(self, store):
+        token = _paired(store)
+        sent = _prompting()
+
+        def broken():
+            raise OSError("down")
+
+        app = WebApp(store, broken, [TS4], clock=Clock(), nonce=lambda: "n", talk=sent.talk,
+                     sender=sent.sender)
+        assert self._confirm(app, token).status == 503
+
+    def test_the_answer_spends_the_sheets_nonce_and_is_audited_by_index(self, store):
+        token = _paired(store)
+        sent = _prompting()
+        app = _sending_app(store, sent)
+        nonce = json.loads(self._confirm(app, token).body)["nonce"]
+        response = _talk_post(app, "/api/talk", {"row": "K|s1", "nonce": nonce,
+                                                 "kind": "permission", "choice": 1}, token)
+        assert response.status == 202
+        assert (sent.lines[0]["choice"], sent.lines[0]["choice_kind"]) == ([1], "always")
+        assert "python3" not in repr(sent.lines)
+
+    def test_the_talk_reads_nonce_does_not_bind_a_permission(self, store):
+        token = _paired(store)
+        sent = _prompting()
+        app = _sending_app(store, sent)
+        self._read(app, token)
+        issued = sent.sender._nonces[(store.devices()[0].id, "K|s1")]
+        assert issued.pending is None
+
+    def test_no_sheet_and_no_rules_without_a_sender_or_a_desk(self, store):
+        token = _paired(store)
+        sent = _prompting()
+        app = WebApp(store, lambda: _loaded(sent.document), [TS4], clock=Clock(),
+                     nonce=lambda: "n", talk=sent.talk)
+        assert self._confirm(app, token).status == 404
+        assert _get(app, "/api/rules", token=token).status == 404
+
+    def test_the_card_offers_answer_with_what_it_asks(self, store):
+        token = _paired(store)
+        view = json.loads(_get(_sending_app(store, _prompting()), "/api/state",
+                               token=token).body)["view"]
+        card = view["groups"][0]["cards"][0]
+        assert card["answer"] == {"text": "Answer…"}
+        assert card["note"] == "python3 -c 'print(6*7)'"
+
+
+class TestThePhoneRules:
+    def _app(self, store, rules):
+        sent = Sent()
+        return WebApp(store, lambda: _loaded(sent.document), [TS4], clock=Clock(),
+                      nonce=lambda: "n", talk=sent.talk, sender=sent.sender, rules=rules)
+
+    def test_the_list_and_its_nonce(self, store):
+        token = _paired(store)
+        body = json.loads(_get(self._app(store, _Rules()), "/api/rules", token=token).body)
+        assert body["nonce"] == "rn" and body["rules"][0]["id"] == "r1"
+
+    def test_the_overview_counts_them(self, store):
+        token = _paired(store)
+        view = json.loads(_get(self._app(store, _Rules(2)), "/api/state",
+                               token=token).body)["view"]
+        assert view["phone_rules"]["line"] == "2 rules added from phones"
+
+    def test_a_removal_from_this_page_reaches_the_desk(self, store):
+        token = _paired(store)
+        rules = _Rules()
+        response = _talk_post(self._app(store, rules), "/api/rules/remove",
+                              {"id": "r1", "nonce": "rn"}, token)
+        assert response.status == 200 and json.loads(response.body) == {"outcome": "removed"}
+        assert rules.removed == [(store.devices()[0].id, "r1", "rn")]
+
+    @pytest.mark.parametrize("origin, body, method, status", [
+        (None, {"id": "r1", "nonce": "rn"}, "POST", 403),
+        ("http://evil.example", {"id": "r1", "nonce": "rn"}, "POST", 403),
+        (f"http://{TS4}:7341", {"nonce": "rn"}, "POST", 400),
+        (f"http://{TS4}:7341", {"id": "r1", "nonce": "rn"}, "GET", 405),
+    ])
+    def test_a_removal_from_elsewhere_or_malformed_is_refused(self, store, origin, body,
+                                                               method, status):
+        token = _paired(store)
+        rules = _Rules()
+        app = self._app(store, rules)
+        if method == "GET":
+            response = _get(app, "/api/rules/remove", token=token)
+        else:
+            response = _talk_post(app, "/api/rules/remove", body, token, origin=origin)
+        assert response.status == status and rules.removed == []
+
+    def test_an_unpaired_device_sees_no_rules(self, store):
+        response = _get(self._app(store, _Rules()), "/api/rules")
+        assert response.status == 401
