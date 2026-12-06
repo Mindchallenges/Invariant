@@ -89,8 +89,9 @@ essential`, `plugins approve`) in its report for you to run.
 
 Once you have registered a passkey and added yourself as a signer
 ([Signed rulings](signed-rulings.md)), a ruling the change cannot land
-without is run by `feature-architect` or `compliance-reviewer` itself, and
-signed by you on the oracle page. The agent says on the oracle that it is
+without is asked for by `feature-architect` or `compliance-reviewer` itself
+(the command with `--to <your signer name>`), and signed by you on the oracle
+page. The agent says on the oracle that it is
 waiting, and waits, rerunning the same command until you sign; it never goes
 on without the signature and never writes the ruling by hand. A refusal is
 handed back to you. Optional proposals stay lines in the report.

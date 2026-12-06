@@ -289,6 +289,10 @@ Decisions
       list holds an agent's model, and the agent gates read that membership;
       the test permutes everything else and shows membership alone moving an
       outcome.*
+      *Amended 2026-12-06 by* :need:`DEC_ADR_040_D6` (ADR-040 ruling 3, the
+      user's; built in its increment 2): a judge role joins the role gates
+      as ``agents.judge_agent_ran``, which asks only that a judge ran;
+      nothing reads who recorded a verdict.
    3. **What an agent needs from a model is a capability tier, never a model
       id.** A tier is a hint the host adapter may act on (D9). No shipped asset
       depends on a model. ``core/stats``' price table names models to put a price on
@@ -1872,6 +1876,16 @@ Decisions
    refused (only the engine's mechanical N/A conditions answer one), and
    ``guidelines.blocking_verdicts`` holds a blocker rule's missing, stale or
    failing verdict at ``block`` in ``standard``.
+
+   *Amended 2026-12-06 by* :need:`DEC_ADR_040_D6` *and*
+   :need:`DEC_ADR_040_D2` (ADR-040, the user's rulings 2, 3 and 8). From
+   ADR-040 increment 2 a verdict is accepted in a state carrying the judge
+   role as well as the review role (DN-2 widened), and the judge, not the
+   reviewer, records the verdicts where ``agents.roles.judge`` is
+   configured. From increment 1, ``guidelines verdict`` and ``verdicts
+   submit`` print the oversight paragraph's verdicts line after what they
+   recorded, ``oversight`` under ``--json``; the first line, the token's,
+   is unchanged.
 
    **The schema.** One verdict per applicable judgement rule, submitted through
    the CLI, so any host, a script or a person can produce one:

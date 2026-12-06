@@ -55,15 +55,15 @@ def propose(args) -> int:
     def waiting(request) -> None:
         print("\n".join([
             *proposal.shown(),
-            (f"waiting for a signature: request {request.id}, signed by {request.who} on "
-             f"the oracle page (up to {minutes:g} min)"),
+            (f"waiting for a signature: request {request.id} asks {request.who} to sign "
+             f"it on the oracle page (up to {minutes:g} min)"),
         ]), file=sys.stderr, flush=True)
 
     flow = VerdictSigning(signing_home(), signers, cli._signing_announce,
                           clock=cli._signing_clock, sleep=cli._signing_sleep,
                           wait_seconds=minutes * 60, waiting=waiting)
     try:
-        outcome = flow.confirm(_confirmation(ctx, proposal), by=getattr(args, "by", None))
+        outcome = flow.confirm(_confirmation(ctx, proposal), by=getattr(args, "signer", None))
     except SigningRefused as exc:
         return _refused(args, f"{exc}; nothing was recorded")
     if isinstance(outcome, Waiting):

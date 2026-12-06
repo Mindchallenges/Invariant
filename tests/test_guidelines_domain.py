@@ -308,8 +308,11 @@ OURS = "# Our project\n\nHand-written guidance.\n"
 
 
 def index_body(text=WITH_ALWAYS, max_lines=40):
+    """The block a render writes: the oversight paragraph is on by default
+    (ADR-040 D2)."""
     return guidelines.render_index_block(
-        guidelines.parse(text, registered=REGISTERED), source=RULESET_REL, max_lines=max_lines
+        guidelines.parse(text, registered=REGISTERED), source=RULESET_REL, max_lines=max_lines,
+        oversight=guidelines.OVERSIGHT,
     )
 
 
@@ -536,7 +539,9 @@ class TestInstructionBlockRefusals:
             privacy={"enabled": False, "extra": [r"always\): Never skip"]},
         )
         error = self.refused(dom, insert=(INDEX,), dry_run=True)
-        assert f"{CLAUDE} ({INDEX} block, line 3)" in str(error)
+        # The header, the oversight paragraph set off by two empty lines
+        # (ADR-040 D2), then the always rule.
+        assert f"{CLAUDE} ({INDEX} block, line 8)" in str(error)
         assert "Never skip" not in str(error)
         self.refused(dom, insert=(INDEX,))
         assert (blocks_tree / CLAUDE).read_text(encoding="utf-8") == OURS

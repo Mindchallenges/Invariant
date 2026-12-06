@@ -80,9 +80,13 @@ class NonceLedger(Protocol):
     def spend_nonce(self, nonce: str) -> None: ...
 
 
-def pick_signer(signers: Sequence[Signer], by: str | None) -> tuple[str, list[Signer]]:
-    """Who signs (ADR-037 D7): the signer ``by`` names, else the only one;
-    the name and every key registered under it."""
+def pick_signer(
+    signers: Sequence[Signer], by: str | None, *, flag: str = "--to"
+) -> tuple[str, list[Signer]]:
+    """Who signs (ADR-037 D7, ADR-040 D4): the signer ``by`` names, else the
+    only one; the name and every key registered under it. ``flag`` is the
+    command's option that named it, for the refusals: a ruling's ``--to``,
+    a queue entry's ``--by``."""
     if not signers:
         raise SigningRefused("no signer is registered, so nothing can be signed")
     names = sorted({s.name for s in signers})
@@ -90,13 +94,13 @@ def pick_signer(signers: Sequence[Signer], by: str | None) -> tuple[str, list[Si
         mine = [s for s in signers if s.name == by.strip()]
         if not mine:
             raise SigningRefused(
-                f"--by {by.strip()!r} names no registered signer (registered: "
+                f"{flag} {by.strip()!r} names no registered signer (registered: "
                 f"{', '.join(names)}), so its ruling cannot carry their signature")
         return by.strip(), mine
     if len(names) > 1:
         raise SigningRefused(
             f"several signers are registered ({', '.join(names)}) and this command "
-            f"names none; run it at a terminal")
+            f"names none; name the one asked with {flag}, or run it at a terminal")
     return names[0], list(signers)
 
 
@@ -140,6 +144,7 @@ class RulingSigning:
         wait_seconds: float = 600.0,
         poll_seconds: float = POLL_SECONDS,
         waiting: Callable[[SigningRequest], None] | None = None,
+        flag: str = "--to",
     ) -> None:
         self.desk = desk
         self.signers = list(signers)
@@ -150,10 +155,12 @@ class RulingSigning:
         self.poll_seconds = poll_seconds
         #: Told the request before the wait begins, new or found (the CLI says it).
         self.waiting = waiting
+        #: The command's option naming the signer, for the refusals.
+        self.flag = flag
 
     def signer_keys(self, by: str | None) -> tuple[str, list[Signer]]:
         """Who signs (ADR-037 D7): the signer ``by`` names, else the only one."""
-        return pick_signer(self.signers, by)
+        return pick_signer(self.signers, by, flag=self.flag)
 
     def confirm(self, confirmation: Confirmation, *, by: str | None,
                 log: SignedLog) -> Signed | Waiting | Declined:

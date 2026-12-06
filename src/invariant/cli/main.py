@@ -1855,6 +1855,7 @@ def cmd_init(args) -> int:
         actions.append(_not_installed_line())
     if planned is None:
         actions.append("add the state root to .gitignore")
+    actions.append(_INIT_BLOCK_PLANNED)
     actions.append("register this project in the oracle index")
     venv = None
     if starter is not None:
@@ -1975,6 +1976,10 @@ def cmd_init(args) -> int:
         JsonStore(resolved.state_root).ensure_root()
     if install:
         _init_install(root, resolved)
+    actions.remove(_INIT_BLOCK_PLANNED)
+    block = _init_guidelines_block(root, resolved)
+    block_lines, block_note = _init_block_lines(block)
+    actions.extend(block_lines)
     registration = _register_after_init(root)
     note = (
         f"\n\nNot registered in the oracle index: {registration['error']}\n"
@@ -1993,6 +1998,8 @@ def cmd_init(args) -> int:
     if eco_notes:
         after.append("\n".join(eco_notes))
     after.extend(notes_after)
+    if block_note:
+        after.append(block_note)
     # A file holding comments is never rewritten (it would lose them): what
     # init would have written is printed to add by hand, and init carries on.
     by_hand = store.by_hand() if store is not None else None
@@ -2012,6 +2019,7 @@ def cmd_init(args) -> int:
         "docs_venv": venv,
         "host_install": _host_install_payload(install),
         "home": home.payload(),
+        "guidelines_block": block,
     }
     # Each core question's resolved value and where it came from (ADR-017
     # D9), the home first, after everything else. Only where nothing was
@@ -2029,13 +2037,65 @@ def cmd_init(args) -> int:
             "linked\nworktree, and a worktree checks out a commit — an uncommitted "
             "manifest\nis invisible from inside one."
             if store is None
-            else "\n\nNothing of invariant's is in the repository. Review and commit "
-            f"the store's\nfiles in the store, {store.root}: the configuration "
-            "lives there, not in\nthe repository."
+            else _store_home_closing(store.root, block)
         )
         + note
         + "".join(f"\n\n{text}" for text in after if text),
     )
+
+
+#: The dry run's line for the block `init` inserts (ADR-040 D3): which file
+#: is the configuration's to say once it is written.
+_INIT_BLOCK_PLANNED = (
+    "insert the guidelines/index block into the host's instruction file, where a "
+    "ruleset is configured"
+)
+_INIT_BLOCK_FIX = "invariant guidelines render --insert guidelines/index"
+
+
+def _init_guidelines_block(root: Path, resolved) -> list[dict] | dict | None:
+    """The ``guidelines/index`` block inserted into each instruction file
+    (ADR-040 D3): one ``{path, status, written}`` per file, ``None`` with no
+    ruleset or a configuration that does not load, or ``{refused, fix}``. A
+    refusal is never a failed ``init``."""
+    if not isinstance(resolved, Manifest):
+        return None
+    context = RuleContext(manifest=resolved, cwd=root,
+                          host_instruction_files=host_instruction_files(resolved))
+    try:
+        blocks = _guidelines_domain_over(context).insert_index()
+    except InvariantError as exc:
+        return {"refused": getattr(exc, "reason", str(exc)), "fix": _INIT_BLOCK_FIX}
+    if blocks is None:
+        return None
+    return [{"path": b.relpath, "status": b.status, "written": b.written} for b in blocks]
+
+
+def _init_block_lines(block) -> tuple[list[str], str | None]:
+    """``(actions, note)`` for what :func:`_init_guidelines_block` did."""
+    if isinstance(block, dict):
+        return [], (f"The guidelines/index block was not inserted: {block['refused']}\n"
+                    f"  Once that is fixed: {block['fix']}")
+    verbs = {"new": "insert the guidelines/index block into",
+             "current": "render the guidelines/index block in",
+             "stale": "render the guidelines/index block in"}
+    lines = [f"{verbs[b['status']]} {b['path']}" for b in block or () if b["written"]]
+    skipped = [b["path"] for b in block or () if b["status"] == "edited"]
+    note = (f"Skipped the hand-edited guidelines/index block in {', '.join(skipped)}; "
+            f"'invariant guidelines render --overwrite-local' replaces it."
+            if skipped else None)
+    return lines, note
+
+
+def _store_home_closing(store_root: Path, block) -> str:
+    """What `init` says last in a store home: nothing of invariant's is in the
+    repository but the guidelines block it inserted (ADR-040 D3)."""
+    files = [b["path"] for b in block if b["written"]] if isinstance(block, list) else []
+    head = (f"Nothing of invariant's is in the repository but the guidelines/index "
+            f"block in {', '.join(files)}; commit it there." if files
+            else "Nothing of invariant's is in the repository.")
+    return (f"\n\n{head} Review and commit the store's\nfiles in the store, "
+            f"{store_root}: the configuration lives there, not in\nthe repository.")
 
 
 def _docs_in_store(planned: _PlannedStore, stored: Manifest | None) -> bool:
@@ -4906,24 +4966,23 @@ def cmd_override(args) -> int:
 
     by = signed = None
     if get_rule(args.rule) is None and user_owned_guideline(ctx.rule_context(), args.rule):
-        # ADR-032 D7: only the user passes a guideline marked owner: user.
-        if not (args.by or "").strip():
-            raise UsageError(
-                f"{args.rule} is owner: user, so its grant names who gives it: add "
-                f"--by <who>, and confirm it at a terminal"
-            )
+        # ADR-032 D7: only the user passes a guideline marked owner: user; the
+        # name is the person's at a terminal, the signer's otherwise (ADR-040 D4).
+        go, name = _ruler(args)
+        if not go:
+            return 1
         shown = [
             f"override {args.rule}: a guideline only the user rules on",
             f"  reason: {args.reason}",
-            f"  by: {args.by}",
+            f"  by: {name}",
             f"  session: {session.id}",
         ]
-        payload = {"rule": args.rule, "reason": args.reason, "by": args.by}
+        payload = {"rule": args.rule, "reason": args.reason, "by": name}
         confirmed = _confirmed(args, shown, payload, "Grant this override?", ctx=ctx,
-                               command="override", by=args.by)
+                               command="override", by=name)
         if confirmed is None:
             return 1
-        by = args.by.strip()
+        by = confirmed.who or name
         signed = confirmed.signed
     updated = ctx.sessions.grant_override(
         session.id, args.rule, args.reason, calls=args.calls, cwd=ctx.cwd, by=by,
@@ -8608,19 +8667,26 @@ def _submit_verdicts(args, submission) -> int:
         result = GuidelinesDomain(ctx.rule_context(), pipelines=ctx.pipelines).submit_verdicts(
             submission
         )
+    from ..core.rules import oversight_on_submit
+
     noun = "verdict" if len(result.records) == 1 else "verdicts"
+    # The oversight paragraph's verdicts line closes the output (ADR-040 D2);
+    # the first line stays the one a host reads the token from.
+    oversight = oversight_on_submit(ctx.manifest)
     lines = [
         (
             f"recorded {len(result.records)} {noun} (ruleset {result.ruleset}, "
             f"state {result.state}, token {result.token})"
         ),
         *(f"  {r['rule']} {r['status']}" for r in result.records),
+        *([oversight] if oversight else []),
     ]
     return emit(args, {
         "recorded": list(result.records),
         "ruleset": result.ruleset,
         "state": result.state,
         "token": result.token,
+        "oversight": oversight,
     }, "\n".join(lines))
 
 
@@ -8635,12 +8701,66 @@ _NOT_AT_A_TERMINAL = (
 )
 
 
+#: What the signing route says to --by (ADR-040 D4): the name of whoever
+#: gives a ruling is theirs to type at a terminal, never an agent's.
+_BY_ON_THE_SIGNING_ROUTE = (
+    "--by is the ruler's own name at a terminal; to ask a signer, add --to <signer>, "
+    "or nothing when one signer is registered"
+)
+
+
 @dataclass(frozen=True)
 class _Confirmed:
     """The user's yes: at a terminal (``signed`` ``None``), or the signed
-    record's id (ADR-037 ruling 1)."""
+    record's id and its signer (ADR-037 ruling 1, ADR-040 D4)."""
 
     signed: str | None = None
+    who: str | None = None
+
+
+def _at_a_terminal(args) -> bool:
+    """Whether a ruling is confirmed at a terminal rather than signed."""
+    return not getattr(args, "json", False) and _stdin_is_terminal()
+
+
+def _ruler(args, *, needs_name: bool = True) -> tuple[bool, str | None]:
+    """``(go, name)``: the name a ruling records, by route (ADR-040 D4).
+
+    At a terminal it is ``--by``, the person's own (required where
+    ``needs_name``), and ``--to`` is refused. On the signing route it is the
+    signer asked: ``--to``'s, else the only one; ``--by`` is refused, and with
+    no signer registered the no-terminal refusal stands. A refusal on that
+    route is printed here and answers ``go`` false."""
+    by = (getattr(args, "by", None) or "").strip() or None
+    to = (getattr(args, "signer", None) or "").strip() or None
+    if _at_a_terminal(args):
+        if to is not None:
+            raise UsageError(
+                "--to asks a signer on the oracle page; at a terminal, give your own "
+                "name with --by")
+        if needs_name and by is None:
+            raise UsageError("--by is required at a terminal: your own name, as the one "
+                             "giving this ruling")
+        return True, by
+    from ..core.home import load_user_config, signers_of
+    from ..core.signing import SigningRefused
+    from ..domains.signing import pick_signer
+
+    refused = {"written": False, "signed": None}
+    signers = signers_of(load_user_config())
+    if not signers:
+        emit(args, {**refused, "refused": "no terminal"}, _NOT_AT_A_TERMINAL)
+        return False, None
+    if by is not None:
+        why = _BY_ON_THE_SIGNING_ROUTE
+        emit(args, {**refused, "refused": why}, f"refused: {why}. Nothing was written.")
+        return False, None
+    try:
+        name, _keys = pick_signer(signers, to)
+    except SigningRefused as exc:
+        emit(args, {**refused, "refused": str(exc)}, f"refused: {exc}. Nothing was written.")
+        return False, None
+    return True, name
 
 
 def _signing_clock() -> float:
@@ -8701,8 +8821,8 @@ def _signed(args, shown, payload, question, config, *, ctx, command, files, by, 
     def waiting(request) -> None:
         print("\n".join([
             *shown,
-            (f"waiting for a signature: request {request.id}, signed by {request.who} on "
-             f"the oracle page (up to {minutes:g} min)"),
+            (f"waiting for a signature: request {request.id} asks {request.who} to sign "
+             f"it on the oracle page (up to {minutes:g} min)"),
         ]), file=sys.stderr, flush=True)
 
     flow = RulingSigning(signing_home(), signers_of(config), _signing_announce,
@@ -8727,7 +8847,7 @@ def _signed(args, shown, payload, question, config, *, ctx, command, files, by, 
         emit(args, {**payload, **declined_document(declined)}, f"{declined}. Nothing was written.")
         return None
     print(f"signed by {outcome.record.who}: record {outcome.record.id}", file=sys.stderr)
-    return _Confirmed(outcome.record.id)
+    return _Confirmed(outcome.record.id, outcome.record.who)
 
 
 def declined_document(declined) -> dict:
@@ -8783,15 +8903,18 @@ def _today():
     return datetime.datetime.now().astimezone().date()
 
 
-def _write_ruling_edit(args, ctx: Context, plan, question: str, *, command: str,
-                       by: str | None) -> int:
-    """Confirm and write one ruling. ``plan(signed)`` plans it: once without
-    ``signed``, which is shown and signed, and once more with the record's
-    id when it was signed (ADR-037 D4), written only over the file the first
-    plan read."""
+def _write_ruling_edit(args, ctx: Context, plan, question: str, *, command: str) -> int:
+    """Confirm and write one ruling. ``plan(by, signed)`` plans it: once with
+    the name the route gives (:func:`_ruler`) and no ``signed``, which is
+    shown and signed, and once more with the signer and the record's id when
+    it was signed (ADR-037 D4, ADR-040 D4), written only over the file the
+    first plan read."""
     from ..domains.guidelines import EditRefused
 
-    edit = plan(None)
+    go, by = _ruler(args)
+    if not go:
+        return 1
+    edit = plan(by, None)
     shown = [
         f"guidelines {edit.what}: in {edit.relpath}",
         "  the entry written:",
@@ -8807,7 +8930,7 @@ def _write_ruling_edit(args, ctx: Context, plan, question: str, *, command: str,
         print(f"not written: {edit.why}. Add the entry to {edit.relpath} by hand:\n{edit.entry}")
         return 1
     if confirmed.signed is not None:
-        signed = plan(confirmed.signed)
+        signed = plan(confirmed.who or by, confirmed.signed)
         if signed.before != edit.before or signed.after is None:
             raise EditRefused(
                 f"{edit.relpath} changed since the plan was signed, so it was not written",
@@ -8827,25 +8950,41 @@ def cmd_guidelines_except(args) -> int:
     domain = _guidelines_domain(ctx)
     return _write_ruling_edit(
         args, ctx,
-        lambda signed: domain.plan_except(
-            args.rule, args.path, fingerprint=args.fingerprint, by=args.by,
+        lambda by, signed: domain.plan_except(
+            args.rule, args.path, fingerprint=args.fingerprint, by=by,
             reason=args.reason, today=_today(), signed=signed,
         ),
-        "Record this exception?", command="guidelines except", by=args.by)
+        "Record this exception?", command="guidelines except")
+
+
+def _loosen_level(args) -> str:
+    """``guidelines loosen``'s severity, ``--level`` (ADR-040 ruling 12).
+
+    ``--to`` names the signer asked, as on every ruling command; the old
+    ``--to warn|off`` has no alias and is refused naming ``--level``."""
+    if args.level is not None:
+        return args.level
+    signer = (args.signer or "").strip()
+    if signer in ("warn", "off"):
+        raise UsageError(
+            f"the severity loosen lowers to is --level {signer}; --to names the signer "
+            "asked on the signing route")
+    raise UsageError("--level is required: warn, or off to pause the rule")
 
 
 def cmd_guidelines_loosen(args) -> int:
-    """Lower a guideline to warn and record the user's ruling, confirmed at a
-    terminal (ADR-032 D7)."""
+    """Lower a guideline to warn or off and record the user's ruling,
+    confirmed at a terminal or signed (ADR-032 D7, ADR-040 D4)."""
+    level = _loosen_level(args)
     ctx = Context(session_id=args.id)
     domain = _guidelines_domain(ctx)
     return _write_ruling_edit(
         args, ctx,
-        lambda signed: domain.plan_loosen(
-            args.target, to=args.to, by=args.by, reason=args.reason, today=_today(),
+        lambda by, signed: domain.plan_loosen(
+            args.target, level=level, by=by, reason=args.reason, today=_today(),
             signed=signed,
         ),
-        "Record this ruling?", command="guidelines loosen", by=args.by)
+        "Record this ruling?", command="guidelines loosen")
 
 
 def cmd_guidelines_retire(args) -> int:
@@ -8855,10 +8994,10 @@ def cmd_guidelines_retire(args) -> int:
     domain = _guidelines_domain(ctx)
     return _write_ruling_edit(
         args, ctx,
-        lambda signed: domain.plan_retire(
-            args.rule, by=args.by, reason=args.reason, today=_today(), signed=signed
+        lambda by, signed: domain.plan_retire(
+            args.rule, by=by, reason=args.reason, today=_today(), signed=signed
         ),
-        "Retire this rule?", command="guidelines retire", by=args.by)
+        "Retire this rule?", command="guidelines retire")
 
 
 def cmd_guidelines_plugins_essential(args) -> int:
@@ -8868,10 +9007,10 @@ def cmd_guidelines_plugins_essential(args) -> int:
     domain = _guidelines_domain(ctx)
     return _write_ruling_edit(
         args, ctx,
-        lambda signed: domain.plan_essential(
-            args.plugin, by=args.by, reason=args.reason, today=_today(), signed=signed
+        lambda by, signed: domain.plan_essential(
+            args.plugin, by=by, reason=args.reason, today=_today(), signed=signed
         ),
-        "Mark this plug-in essential?", command="guidelines plugins essential", by=args.by)
+        "Mark this plug-in essential?", command="guidelines plugins essential")
 
 
 def cmd_guidelines_plugins_approve(args) -> int:
@@ -8881,10 +9020,10 @@ def cmd_guidelines_plugins_approve(args) -> int:
     domain = _guidelines_domain(ctx)
     return _write_ruling_edit(
         args, ctx,
-        lambda signed: domain.plan_approve(
-            args.plugin, by=args.by, reason=args.reason, today=_today(), signed=signed
+        lambda by, signed: domain.plan_approve(
+            args.plugin, by=by, reason=args.reason, today=_today(), signed=signed
         ),
-        "Approve these capabilities?", command="guidelines plugins approve", by=args.by)
+        "Approve these capabilities?", command="guidelines plugins approve")
 
 
 #: What ``guidelines signer add`` says when it may not ask (ADR-037 ruling 2).
@@ -9112,8 +9251,12 @@ def cmd_guidelines_adopt(args) -> int:
     files = [_file_change(ctx, tree / plan.relpath, plan.before, plan.text)]
     if plan.catalogue_rel is not None and plan.catalogue_text is not None:
         files.append(_file_change(ctx, tree / plan.catalogue_rel, None, plan.catalogue_text))
+    go, signer = _ruler(args, needs_name=False)
+    if not go:
+        return 1
     confirmed = _confirmed(args, lines, payload, "Adopt the defaults?", ctx=ctx,
-                           command="guidelines adopt", files=files, log_rel=plan.relpath)
+                           command="guidelines adopt", files=files, by=signer,
+                           log_rel=plan.relpath)
     if confirmed is None:
         return 1
     written = _guidelines_domain(ctx).write_adoption(plan)
@@ -13041,21 +13184,30 @@ def build_parser(without: Collection[str] = ()) -> argparse.ArgumentParser:
     q.add_argument("rule", help="the guideline's id, a rule derived from the layer map included")
     q.add_argument("path", help="the project-relative path or glob the exception sets aside")
     q.add_argument("--fingerprint", help="excuse one finding (twelve hex) rather than the file")
-    q.add_argument("--by", required=True, help="who gives the ruling")
+    q.add_argument("--by", help="at a terminal, your own name as the one giving the "
+                   "ruling; refused on the signing route (ADR-040 D4)")
+    q.add_argument("--to", dest="signer", metavar="SIGNER",
+                   help="on the signing route, the registered signer asked to sign "
+                   "(default: the only one); refused at a terminal (ADR-040 D4)")
     q.add_argument("--reason", required=True, help="why")
     q.set_defaults(func=cmd_guidelines_except)
     q = guide.add_parser(
         "loosen",
-        help="lower a guideline to warn and record the user's ruling, confirmed at a "
-        "terminal (ADR-032 D7)",
+        help="lower a guideline to warn or off and record the user's ruling, confirmed "
+        "at a terminal (ADR-032 D7)",
         parents=[session_arg],
     )
     q.add_argument("target", metavar="rule-id", help="the guideline's id, or 'layers' for the map")
     q.add_argument(
-        "--to", required=True, choices=("warn", "off"),
-        help="the severity it is lowered to; off pauses it (ADR-032 ruling 13)",
+        "--level", choices=("warn", "off"),
+        help="the severity it is lowered to, required; off pauses it (ADR-032 "
+        "ruling 13, ADR-040 ruling 12)",
     )
-    q.add_argument("--by", required=True, help="who gives the ruling")
+    q.add_argument("--by", help="at a terminal, your own name as the one giving the "
+                   "ruling; refused on the signing route (ADR-040 D4)")
+    q.add_argument("--to", dest="signer", metavar="SIGNER",
+                   help="on the signing route, the registered signer asked to sign "
+                   "(default: the only one); refused at a terminal (ADR-040 D4)")
     q.add_argument("--reason", required=True, help="why")
     q.set_defaults(func=cmd_guidelines_loosen)
     q = guide.add_parser(
@@ -13065,7 +13217,11 @@ def build_parser(without: Collection[str] = ()) -> argparse.ArgumentParser:
         parents=[session_arg],
     )
     q.add_argument("rule", help="the declared guideline's id")
-    q.add_argument("--by", required=True, help="who gives the ruling")
+    q.add_argument("--by", help="at a terminal, your own name as the one giving the "
+                   "ruling; refused on the signing route (ADR-040 D4)")
+    q.add_argument("--to", dest="signer", metavar="SIGNER",
+                   help="on the signing route, the registered signer asked to sign "
+                   "(default: the only one); refused at a terminal (ADR-040 D4)")
     q.add_argument("--reason", required=True, help="why")
     q.set_defaults(func=cmd_guidelines_retire)
     q = guide.add_parser(
@@ -13081,7 +13237,11 @@ def build_parser(without: Collection[str] = ()) -> argparse.ArgumentParser:
     )
     q.add_argument("plugin", help="the plug-in's id in the plugins map")
     q.add_argument("--reason", required=True, help="why it is essential")
-    q.add_argument("--by", required=True, help="who gives the ruling")
+    q.add_argument("--by", help="at a terminal, your own name as the one giving the "
+                   "ruling; refused on the signing route (ADR-040 D4)")
+    q.add_argument("--to", dest="signer", metavar="SIGNER",
+                   help="on the signing route, the registered signer asked to sign "
+                   "(default: the only one); refused at a terminal (ADR-040 D4)")
     q.set_defaults(func=cmd_guidelines_plugins_essential)
     q = plugin_rulings.add_parser(
         "approve",
@@ -13090,7 +13250,11 @@ def build_parser(without: Collection[str] = ()) -> argparse.ArgumentParser:
         parents=[session_arg],
     )
     q.add_argument("plugin", help="the external plug-in's id in the plugins map")
-    q.add_argument("--by", required=True, help="who gives the ruling")
+    q.add_argument("--by", help="at a terminal, your own name as the one giving the "
+                   "ruling; refused on the signing route (ADR-040 D4)")
+    q.add_argument("--to", dest="signer", metavar="SIGNER",
+                   help="on the signing route, the registered signer asked to sign "
+                   "(default: the only one); refused at a terminal (ADR-040 D4)")
     q.add_argument("--reason", required=True, help="why")
     q.set_defaults(func=cmd_guidelines_plugins_approve)
     q = guide.add_parser(
@@ -13133,6 +13297,9 @@ def build_parser(without: Collection[str] = ()) -> argparse.ArgumentParser:
     q.add_argument(
         "--dry-run", action="store_true", help="print the plan and write nothing",
     )
+    q.add_argument("--to", dest="signer", metavar="SIGNER",
+                   help="on the signing route, the registered signer asked to sign "
+                   "(default: the only one); refused at a terminal (ADR-040 D4)")
     q.set_defaults(func=cmd_guidelines_adopt)
     q = guide.add_parser(
         "verdict",
@@ -13178,7 +13345,9 @@ def build_parser(without: Collection[str] = ()) -> argparse.ArgumentParser:
         parents=[session_arg],
     )
     q.add_argument("file", help="a JSON file holding a list of verdict objects")
-    q.add_argument("--by", help="the registered signer who signs (default: the only one)")
+    q.add_argument("--to", dest="signer", metavar="SIGNER",
+                   help="on the signing route, the registered signer asked to sign "
+                   "(default: the only one); refused at a terminal (ADR-040 D4)")
     q.set_defaults(func=cmd_guidelines_verdicts_propose)
     q = verdicts.add_parser(
         "show",
@@ -13455,9 +13624,12 @@ def build_parser(without: Collection[str] = ()) -> argparse.ArgumentParser:
     q.add_argument("--reason", help="required unless --clear")
     q.add_argument(
         "--by",
-        help="who grants it; required, with a terminal, for a guideline marked "
-        "owner: user (ADR-032 D7)",
+        help="who grants it; required, at a terminal, for a guideline marked "
+        "owner: user (ADR-032 D7), and refused on the signing route (ADR-040 D4)",
     )
+    q.add_argument("--to", dest="signer", metavar="SIGNER",
+                   help="on the signing route, the registered signer asked to sign "
+                   "(default: the only one); refused at a terminal (ADR-040 D4)")
     q.add_argument(
         "--calls", type=int, default=1,
         help="how many calls it covers; a guideline grant covers one",

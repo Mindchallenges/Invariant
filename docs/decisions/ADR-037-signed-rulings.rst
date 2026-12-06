@@ -57,6 +57,13 @@ ADR-037 — Signed rulings: a ruling the user confirms with a passkey on the ora
      :ref:`10 <adr-037-ruling-10>`, :need:`DEC_ADR_037_I4`'s "Declining",
      :need:`DEC_ADR_037_D1`'s wait, :need:`DEC_ADR_037_D23`'s exits and
      :need:`DEC_ADR_037_D25`'s continuation.
+   - **Amended 2026-12-06** (ADR-040, agents' judgements overseen after
+     the fact): the user's rulings of 2026-12-06, recorded there. On the
+     signing route ``--to`` names the signer asked and ``--by`` is refused
+     (:need:`DEC_ADR_040_D4`, amending D7); the reviewer's propose
+     fallback leaves its template (:need:`DEC_ADR_040_D5`, amending D20
+     and D21); ``verdicts propose`` and its card retire in ADR-040's last
+     increment (:need:`DEC_ADR_040_D10`, amending D17 to D19).
    - **Date:** 2026-11-30
    - **Backlog:** none; the work is queue entry Q238 (a free label), an
      emergency the user raised.
@@ -618,7 +625,12 @@ Decisions
    :affects: COMP_DOMAINS_SIGNING
 
    *Design reading.* ``who`` is in the challenge, so it is fixed when the
-   request is filed.
+   request is filed. *Amended 2026-12-06 by* :need:`DEC_ADR_040_D4`
+   (ADR-040 ruling 9, the user's): on the signing route ``--by`` is
+   refused and ``--to`` names the signer asked, else the only one;
+   ``--by`` stays the person's own name at a terminal. ``adopt`` takes
+   ``--to`` too, and so does ``loosen``, whose severity is ``--level``
+   (ADR-040 ruling 12). The ruling's ``by`` is the signer's.
 
    - A command carrying ``--by`` (``except``, ``loosen``, ``retire``,
      ``plugins essential``, ``approve``, ``override``) is signed by the
@@ -982,7 +994,10 @@ Decisions
 
    Rulings :ref:`12 <adr-037-ruling-12>` and :ref:`14 <adr-037-ruling-14>`,
    the user's; the command, the plan, the binding, the exits and the place
-   of the record are *design readings*.
+   of the record are *design readings*. *Amended 2026-12-06 by*
+   :need:`DEC_ADR_040_D4` and :need:`DEC_ADR_040_D10` (ADR-040 rulings 9
+   and 10): the signer is named with ``--to``, not ``--by``; the command is
+   retired in ADR-040 increment 5, after-the-fact review taking its place.
 
    - **The command.** ``invariant guidelines verdicts propose <file.json>
      [--by <signer>]``, ``--json`` as everywhere. The file is
@@ -1068,7 +1083,10 @@ Decisions
    :affects: COMP_ORACLE_SIGNING, COMP_ORACLE_WEB, COMP_ORACLE_WEBPAGE, COMP_ORACLE_PANEL, COMP_CORE_SIGNINGSTORE
 
    *Design reading*, drawn from the panel's tokens and components as D9 and
-   D15 were, with no mockup round (the brief).
+   D15 were, with no mockup round (the brief). *Amended 2026-12-06 by*
+   :need:`DEC_ADR_040_D10` (ADR-040 ruling 10): the verdict card is retired
+   in ADR-040 increment 5; the Recent reviews feed of
+   :need:`DEC_ADR_040_D8` shows recorded verdicts after the fact.
 
    - **The view.** A request carries ``kind``. A verdicts request also
      carries ``verdicts``, each ``{rule, status, evidence, note, read,
@@ -1122,6 +1140,9 @@ Decisions
    :affects: COMP_CLI_SIGNED_VERDICTS, COMP_CLI_MAIN, COMP_DOMAINS_SIGNING, COMP_DOMAINS_GUIDELINES, COMP_DOMAINS_PIPELINE, COMP_CORE_SIGNING, COMP_CORE_SIGNINGSTORE, COMP_CORE_VERDICTS, COMP_CORE_RULES, COMP_CORE_GUIDELINES, COMP_ORACLE_SIGNING, COMP_ORACLE_WEB
 
    *Design reading.* Each behaviour stays with the owner D6 gave its kind.
+   *Amended 2026-12-06 by* :need:`DEC_ADR_040_D10`: ``cli/signed_verdicts``
+   and the verdict flow of ``domains/signing`` are retired in ADR-040
+   increment 5.
 
    - **``core/verdicts``** (Entities): ``judged_alike``,
      ``pinned_judgement`` and ``refused_on_pin`` (D16); ``signed`` on
@@ -1202,7 +1223,9 @@ Decisions
 
    Rulings :ref:`13 <adr-037-ruling-13>` and :ref:`14 <adr-037-ruling-14>`,
    the user's; where the file lives and the no-signer case are *design
-   readings*. *Amended by* :need:`DEC_ADR_037_D21` (ruling
+   readings*. *Amended 2026-12-06 by* :need:`DEC_ADR_040_D5` (ADR-040
+   ruling 10): the fallback below leaves the template. *Amended by*
+   :need:`DEC_ADR_037_D21` (ruling
    :ref:`15 <adr-037-ruling-15>`): the reviewer records its verdicts with
    ``verdicts submit`` and proceeds; what follows holds only for the
    exception, a submission its host refused for permission.
@@ -1239,7 +1262,12 @@ Decisions
 
    Ruling :ref:`15 <adr-037-ruling-15>`, the user's (IDEA_085). What
    "refused for permission" means for a verdict, and that the engine is
-   left as it is, are *design readings*.
+   left as it is, are *design readings*. *Amended 2026-12-06 by*
+   :need:`DEC_ADR_040_D5` (ADR-040 ruling 10): "The exception" below
+   leaves the template; a submission the host denies bails
+   ``[NEEDS-USER]`` naming the submit line, and the report's ``SIGNED
+   VERDICTS`` block goes. From ADR-040 increment 2 a judge records the
+   verdicts and the reviewer lands (:need:`DEC_ADR_040_D6`).
 
    - **The reviewer records its own verdicts.** Phase 2 step 4 of
      ``compliance-reviewer`` writes every owed verdict standing ``missing``

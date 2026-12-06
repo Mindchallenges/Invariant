@@ -59,14 +59,16 @@ class TestTheAgentsWait:
 
     def test_only_a_blocking_ruling_is_run(self, rendered, name):
         text = rendered[name]
-        assert "Only a blocking ruling is run by you" in text
+        assert "Only a blocking ruling is asked for by you" in text
         assert "every other proposal stays a line under `PROPOSED EXCEPTIONS`" in text
 
     def test_the_command_runs_under_json_by_the_signer(self, rendered, name):
         text = rendered[name]
         assert "`--json`" in text
         assert "never answers a ruling's `[y/N]`" in text
-        assert "`--by` is the signer's name exactly as `signer list` prints it" in text
+        # ADR-040 D4: the agent asks the signer, never names the ruler.
+        assert "`--to <signer>` names the signer the request asks" in text
+        assert "Never pass `--by` here" in text
 
     def test_the_oracle_is_told(self, rendered, name):
         text = rendered[name]

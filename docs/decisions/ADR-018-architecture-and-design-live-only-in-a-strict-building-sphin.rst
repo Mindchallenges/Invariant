@@ -1810,7 +1810,7 @@ D13; the accepted text above stays as written.
      ecosystem row says when detection now disagrees with the manifest,
      naming both.
    - **Two content trees still ask** (ADR-015 D1), whatever the precedence.
-   - **As built (2026-12-04, e39bdba).** BUG_118's fix landed as
+   - **As built (2026-12-04).** BUG_118's fix landed as
      :need:`DEC_ADR_015_B118`, which keeps the rule and moves the seam: the
      base adapter gains ``holds`` and ``yields_to``, the sphinx adapter
      answers ``holds``, and the python adapter opts in with
@@ -1982,8 +1982,8 @@ Increment 8's builds, each its own session:
 | 8a        | BUG_118 in the bugfix lane      | The red test first (``bug-reproducer``): a root   |
 |           | (I8B): the precedence in        | ``conf.py`` plus a Sphinx-only ``pyproject.toml`` |
 |           | ``adapters.detect``. **Landed** | detects ``sphinx`` alone; adding ``src/pkg``      |
-|           | 2026-12-04 (e39bdba,            | gives ``python`` then ``sphinx``; a content       |
-|           | DEC_ADR_015_B118); the          | ``docs/conf.py`` detects ``sphinx``; an           |
+|           | 2026-12-04 (DEC_ADR_015_B118);  | gives ``python`` then ``sphinx``; a content       |
+|           | the                             | ``docs/conf.py`` detects ``sphinx``; an           |
 |           | ``doctor`` row moved to 8b.     | ``_ext/`` beside a root ``conf.py`` is not code.  |
 +-----------+---------------------------------+---------------------------------------------------+
 | 8b        | I8C and I8D: the in-repo home   | An in-repo docs project under a root ``conf.py``  |

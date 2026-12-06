@@ -499,6 +499,11 @@ Decisions
    Ruling :ref:`10 <adr-032-ruling-10>`. The ruling's record has the shape
    ADR-021 D6 already gives a loosening (``by``, ``date``, ``reason``),
    recorded by the user at a terminal as ADR-021 D7 records one.
+   *Amended 2026-12-06 by* :need:`DEC_ADR_040_D4` (ADR-040 ruling 12, the
+   user's): ``guidelines loosen`` takes its severity as ``--level
+   warn|off``, and its ``--to`` names the signer asked on the signing
+   route; the ``--to warn|off`` below is the spelling before that ruling,
+   and is refused now, naming ``--level``.
 
    - **``owner: user``.** A rule key in version 2, default ``project``.
      Every rule this record adds carries ``owner: user``, the layer map

@@ -11173,7 +11173,6 @@ is a decision need, linked by id.
         to: fixed
         reason: null
         forced: false
-        evidence: the commit after 72a03af
 
 .. bug:: init creates and gitignores .claude/invariant/state while the engine's state root is the git common directory
    :id: BUG_116
@@ -11248,21 +11247,19 @@ is a decision need, linked by id.
 
    **Fix sketch / next step:** Run ``bug-reproducer`` first: two red tests on toy repositories in the adapter tests, (a) root ``conf.py`` plus a Sphinx-only ``pyproject.toml`` asserting ``detect()`` puts ``sphinx`` first, (b) ``docs/conf.py`` asserting ``sphinx`` is detected. The fix is a design call for ``feature-architect`` alongside ADR-018 increment 8: whether a detected Sphinx content tree outranks a Python packaging file (for example when the package declares no importable source beyond Sphinx dependencies, or the ``conf.py`` loads ``sphinx_needs``), and how the skip of the docs project's source directory is resolved against D13's store default rather than the default ``paths.docs``. A second ``conf.py`` still asks rather than guesses (ADR-015 D1).
 
-   **Repro proof:** ``tests/test_adapters_sphinx.py::TestDetection::test_BUG_118_a_sphinx_needs_repository_with_a_sphinx_only_pyproject_is_sphinx_first``, committed ce57c79 (2026-12-04), strict xfail — cause 1: asserts ``detect()``, given a root ``conf.py`` loading ``sphinx_needs`` beside a ``pyproject.toml`` that declares only Sphinx dependencies and a new project's docs srcdir (``invariant-docs/``), puts ``sphinx`` first; today it returns ``['python', 'sphinx']``, so ``init`` makes ``python`` the primary.
+   **Repro proof:** ``tests/test_adapters_sphinx.py::TestDetection::test_BUG_118_a_sphinx_needs_repository_with_a_sphinx_only_pyproject_is_sphinx_first`` (2026-12-04), strict xfail — cause 1: asserts ``detect()``, given a root ``conf.py`` loading ``sphinx_needs`` beside a ``pyproject.toml`` that declares only Sphinx dependencies and a new project's docs srcdir (``invariant-docs/``), puts ``sphinx`` first; today it returns ``['python', 'sphinx']``, so ``init`` makes ``python`` the primary.
 
    **Repro attempt 2026-12-04 (cause 2):** no longer fires. A ``docs/conf.py`` content tree, with or without a ``pyproject.toml``, is detected as ``sphinx`` when ``detect()`` is handed ``init``'s new-project docs srcdir (``invariant-docs/``); skipping ``docs/`` instead loses it, so the check sees the surface. Fixed by ADR-020 increment 1 (:need:`DEC_ADR_020_D8`, pre-rewrite commit eb7ff19 of 2026-11-10, now inside the squashed history); red with that commit's parent, so revert-red: yes. Left for the fix: an existing project whose manifest resolves its docs project to ``docs/`` (the D13 case) still has that tree skipped.
 
    .. invariant-history:
       - from: filed
         to: reproduced
-        reason: 'strict-xfail repro ce57c79 (tests/test_adapters_sphinx.py::TestDetection::test_BUG_118_a_sphinx_needs_repository_with_a_sphinx_only_pyproject_is_sphinx_first) is red on cause 1: detect() returns [''python'', ''sphinx''] for a root Sphinx-needs conf.py beside a Sphinx-only pyproject.toml; cause 2 no longer fires (ADR-020 D8)'
+        reason: 'strict-xfail (tests/test_adapters_sphinx.py::TestDetection::test_BUG_118_a_sphinx_needs_repository_with_a_sphinx_only_pyproject_is_sphinx_first) is red on cause 1: detect() returns [''python'', ''sphinx''] for a root Sphinx-needs conf.py beside a Sphinx-only pyproject.toml; cause 2 no longer fires (ADR-020 D8)'
         forced: false
-        evidence: ce57c79bbfb7c7426b4f3344a6918f900bb1f3e0
       - from: reproduced
         to: fixed
         reason: 'DEC_ADR_015_B118: Sphinx tree outranks a Python packaging file'
         forced: false
-        evidence: e39bdba88c9670ff774ae1f39eb90c0965de3ed6
 
 .. bug:: A privacy exemption marker stops covering its code block once docs migrate converts the page to rST
    :id: BUG_119
@@ -11964,7 +11961,6 @@ is a decision need, linked by id.
         to: fixed
         reason: null
         forced: false
-        evidence: 68f73bca4a8e9e6dac805abcc78c97192e3532a0
 
 .. bug:: In a store project the store's invariant.yaml is not under the docs lock
    :id: BUG_143
@@ -12029,20 +12025,18 @@ is a decision need, linked by id.
 
    **Ruling (2026-12-04):** the user ruled fail closed. A merged session whose branch git can no longer read is held by a failing or unrun ``block`` ``session.after_merge`` step, like every other route that runs no step under :need:`DEC_ADR_001_D25`; the fix amends the fail-open clause of :need:`DEC_ADR_021_I2`.
 
-   **Repro proof:** ``tests/test_adr_021_steps.py::TestAfterMerge::test_BUG_144_teardown_is_held_when_the_branch_was_deleted_by_hand``, committed 75c8333 (2026-12-04), strict xfail — asserts ``session teardown`` is refused (exit 1, naming ``step.install``, worktree kept) after a merge whose ``block`` after-merge step failed and a hand deletion of the session branch; today it exits 0 and removes the worktree. ``test_a_branch_git_cannot_read_holds_nothing`` pins the old fail-open behaviour and is inverted by the fix.
+   **Repro proof:** ``tests/test_adr_021_steps.py::TestAfterMerge::test_BUG_144_teardown_is_held_when_the_branch_was_deleted_by_hand`` (2026-12-04), strict xfail — asserts ``session teardown`` is refused (exit 1, naming ``step.install``, worktree kept) after a merge whose ``block`` after-merge step failed and a hand deletion of the session branch; today it exits 0 and removes the worktree. ``test_a_branch_git_cannot_read_holds_nothing`` pins the old fail-open behaviour and is inverted by the fix.
 
    .. invariant-history:
       - from: filed
         to: reproduced
-        reason: 'strict-xfail repro 75c8333 (tests/test_adr_021_steps.py::TestAfterMerge::test_BUG_144_teardown_is_held_when_the_branch_was_deleted_by_hand) is red: teardown exits 0 and removes the worktree after a hand-deleted branch; user ruled 2026-12-04 that this route fails closed (DEC_ADR_021_I2 fail-open clause to be amended by the fix)'
+        reason: 'strict-xfail (tests/test_adr_021_steps.py::TestAfterMerge::test_BUG_144_teardown_is_held_when_the_branch_was_deleted_by_hand) is red: teardown exits 0 and removes the worktree after a hand-deleted branch; user ruled 2026-12-04 that this route fails closed (DEC_ADR_021_I2 fail-open clause to be amended by the fix)'
         forced: false
         ruling: 'user, 2026-12-04: fail closed'
-        evidence: 75c833399f834dee1bb3c99e5d81b0e4607df759
       - from: reproduced
         to: fixed
         reason: fail closed per user ruling 2026-12-04; DEC_ADR_021_B144 amends DEC_ADR_021_I2
         forced: false
-        evidence: 02f70cbcf714106e67fb8346482d25d80d86c4db
 
 .. bug:: item set accepts an affects value naming an unknown COMP id; only the strict docs build catches it
    :id: BUG_145
@@ -12372,7 +12366,7 @@ is a decision need, linked by id.
 
    **Won't fix 2026-11-21 — not a defect** (ruling: user, 2026-11-21, "Close as not a defect").
 
-   **Cause:** The user-level Claude Code settings named haiku as the default model. Every Claude Code window started on that default, the oracle's chained starts included: oracle start-session passes no model, which is correct under the model-agnostic design. Subagents dispatched without a model inherit the model of the window that dispatched them. So the observed model claude-haiku-5-5 in the pipeline audit was a true record: the agents really did run on Haiku. The commits named Opus 5.5 only because the Co-Authored-By trailer is fixed text by the user's ruling, not a statement of which model ran. Neither candidate under Suspected cause holds: the audit reads the subagent's own transcript correctly, and no agent definition pinned haiku (at the time the rendered agents carried no model field; the re-render in the commit after 72a03af now writes model: opus from the user-level tier map). Fixed outside the engine: the user-level setting names opus since 2026-11-21. Evidence from the same day: a session in another managed project shows its main loop on claude-haiku-5-5 until the switch, then claude-opus-5-5, and the audit recorded both.
+   **Cause:** The user-level Claude Code settings named haiku as the default model. Every Claude Code window started on that default, the oracle's chained starts included: oracle start-session passes no model, which is correct under the model-agnostic design. Subagents dispatched without a model inherit the model of the window that dispatched them. So the observed model claude-haiku-5-5 in the pipeline audit was a true record: the agents really did run on Haiku. The commits named Opus 5.5 only because the Co-Authored-By trailer is fixed text by the user's ruling, not a statement of which model ran. Neither candidate under Suspected cause holds: the audit reads the subagent's own transcript correctly, and no agent definition pinned haiku (at the time the rendered agents carried no model field; the re-render now writes model: opus from the user-level tier map). Fixed outside the engine: the user-level setting names opus since 2026-11-21. Evidence from the same day: a session in another managed project shows its main loop on claude-haiku-5-5 until the switch, then claude-opus-5-5, and the audit recorded both.
 
    **Symptom:** The pipeline audit records claude-haiku-5-5 as the observed model for feature-architect and compliance-reviewer, while the commits those agents produced carry a Co-Authored-By line naming Claude Opus 5.5.
 
@@ -12419,19 +12413,17 @@ is a decision need, linked by id.
 
    **Related:** :need:`BUG_155 <BUG_155>` (fixed) is a different defect on the same chain path (the watcher lacks claude on PATH). It does not explain this one, because the failure here is a missing session row, not a missing program.
 
-   **Repro proof:** ``tests/test_adr_027_chain.py::test_BUG_158_default_first_prompt_carries_a_session_start`` and ``::test_BUG_158_a_default_prompt_start_binds_a_session``, each over the chain, triage and reproduce defaults, committed in the commit after 72a03af (2026-11-21), strict xfail. The first asserts the rendered default first prompt carries an ``invariant session start`` step (none of the three does). The second follows a default-prompt start with a fake window that runs the session start only when its prompt says so; all three fail with "no invariant session was bound 10 minutes after the window appeared". A control on the same harness, a user-written brief carrying the step, binds.
+   **Repro proof:** ``tests/test_adr_027_chain.py::test_BUG_158_default_first_prompt_carries_a_session_start`` and ``::test_BUG_158_a_default_prompt_start_binds_a_session``, each over the chain, triage and reproduce defaults, committed (2026-11-21), strict xfail. The first asserts the rendered default first prompt carries an ``invariant session start`` step (none of the three does). The second follows a default-prompt start with a fake window that runs the session start only when its prompt says so; all three fail with "no invariant session was bound 10 minutes after the window appeared". A control on the same harness, a user-written brief carrying the step, binds.
 
    .. invariant-history:
       - from: filed
         to: reproduced
-        reason: 'Repro proof: tests/test_adr_027_chain.py::test_BUG_158_default_first_prompt_carries_a_session_start and ::test_BUG_158_a_default_prompt_start_binds_a_session (chain, triage, reproduce), committed in the commit after 72a03af (2026-11-21), strict xfail; the default first prompts carry no invariant session start, and a window that runs only what its prompt says fails at the bind timeout with no invariant session was bound 10 minutes after the window appeared'
+        reason: 'Repro proof: tests/test_adr_027_chain.py::test_BUG_158_default_first_prompt_carries_a_session_start and ::test_BUG_158_a_default_prompt_start_binds_a_session (chain, triage, reproduce), committed (2026-11-21), strict xfail; the default first prompts carry no invariant session start, and a window that runs only what its prompt says fails at the bind timeout with no invariant session was bound 10 minutes after the window appeared'
         forced: false
-        evidence: the commit after 72a03af
       - from: reproduced
         to: fixed
-        reason: 'Fixed in the commit after 72a03af: DEFAULT_CHAIN_PROMPT, DEFAULT_TRIAGE_PROMPT and DEFAULT_REPRODUCE_PROMPT open with invariant session start, session isolate --execute and session plan add (DEC_ADR_027_D62); the six BUG_158 repro tests in tests/test_adr_027_chain.py pass with the strict-xfail marker removed'
+        reason: 'Fixed: DEFAULT_CHAIN_PROMPT, DEFAULT_TRIAGE_PROMPT and DEFAULT_REPRODUCE_PROMPT open with invariant session start, session isolate --execute and session plan add (DEC_ADR_027_D62); the six BUG_158 repro tests in tests/test_adr_027_chain.py pass with the strict-xfail marker removed'
         forced: false
-        evidence: the commit after 72a03af
 
 .. bug:: Nothing stops development on Haiku: oracle windows and agents inherit the host's default model
    :id: BUG_159
@@ -12472,7 +12464,6 @@ is a decision need, linked by id.
         to: fixed
         reason: null
         forced: false
-        evidence: the commit after 72a03af
 
 .. bug:: Oracle Needs-you proposal cards show with no action, and the chain keeps following a start whose host ended
    :id: BUG_160
@@ -12552,7 +12543,7 @@ is a decision need, linked by id.
    **Related:** IDEA_066, BUG_160, IDEA_064, ADR-027, ADR-031. Filed from triage session 6664efab (queue entry Q148, triage of Q135).
 
    **Repro proof:** ``tests/test_bug_162_repro.py::test_BUG_162_work_free_abandon_of_a_chained_session_is_not_a_failure``,
-   committed in the commit after 72a03af (2026-11-23) — drives the real chain step over the real
+   committed (2026-11-23) — drives the real chain step over the real
    ``chain.session_end`` and ``QueueDomain`` hands: an entry is started, its
    window's session registers (no worktree, plan or files), binds, and is moved
    registered -> abandoned. Asserts the entry is not marked failed and no triage
@@ -12572,7 +12563,7 @@ is a decision need, linked by id.
         date: '2026-11-23'
       - from: filed
         to: reproduced
-        reason: red repro committed in the commit after 72a03af
+        reason: red repro committed
         forced: false
       - field: severity
         was: medium
@@ -12593,7 +12584,6 @@ is a decision need, linked by id.
         to: fixed
         reason: work-free abandon yields; yield and done verbs; ADR-027 ruling 23
         forced: false
-        evidence: a76d483fd8bfd3cb2d725b6a066c4950cd70c09b
 
 .. bug:: guidelines.instruction_files cannot express no instruction files, so a project exempting CLAUDE.md from isolation can neither render nor be checked
    :id: BUG_161
@@ -12627,7 +12617,6 @@ is a decision need, linked by id.
         to: fixed
         reason: instruction_files [] now means no instruction file; DEC_ADR_012_B161
         forced: false
-        evidence: the commit after 72a03af
 
 .. bug:: A chained start with a user-written brief fails at the 10-minute bind timeout while its window is alive and in use
    :id: BUG_163
@@ -12637,7 +12626,7 @@ is a decision need, linked by id.
    :area: oracle/chain
    :affects: COMP_ORACLE_CHAINSTEP, COMP_ORACLE_CHAIN
 
-   **Symptom:** A chained start of a queue entry whose brief is a user-written one that talks to the user first was marked failed with "no invariant session was bound 10 minutes after the window appeared", although its window was alive and in active use. Seen 2026-11-24 on Q160 (ref plugin-modularity-default-rule, added_by user): the user held the interview the brief asked for in that window and kept working there (IDEA_067 was filed from it, commit 1bfcf09; the queue was edited there: the retry Q164 and Q166 removed, Q169 added). The failure queued triage Q165.
+   **Symptom:** A chained start of a queue entry whose brief is a user-written one that talks to the user first was marked failed with "no invariant session was bound 10 minutes after the window appeared", although its window was alive and in active use. Seen 2026-11-24 on Q160 (ref plugin-modularity-default-rule, added_by user): the user held the interview the brief asked for in that window and kept working there (IDEA_067 was filed from it; the queue was edited there: the retry Q164 and Q166 removed, Q169 added). The failure queued triage Q165.
 
    **Expected:** A start whose window is alive and in use is not declared failed for lack of a bound session. A brief-carrying start is bound, or the chain does not fail it while its window is working.
 
@@ -12657,7 +12646,7 @@ is a decision need, linked by id.
 
    **Related:** BUG_158 (fixed: the default prompts omitted the session start; this is the brief-carrying variant), BUG_162 (a work-free session counted as a failure), BUG_160 (the chain follows a start whose host ended), ADR-027, IDEA_064 / ADR-031. Filed from triage session abf28f06 (queue entry Q165, triage of Q160).
 
-   **Repro proof:** tests/test_bug_163_repro.py::test_BUG_163_a_brief_start_whose_window_is_alive_is_not_failed_at_the_bind_timeout, committed 9e73650 (2026-11-24) — asserts that a start on a user-written brief with no session-start line, its window alive on every tick, is not failed and not triaged; today it is failed at 600 s with "no invariant session was bound 10 minutes after the window appeared" and triage plus retry are queued. Wrapped in a strict xfail. Note for the fix: the documented contract (oracle.rst, "The start" and the failure table) currently prescribes this failure ("A brief ... must carry the same step to bind"), so the fix needs a design change first.
+   **Repro proof:** tests/test_bug_163_repro.py::test_BUG_163_a_brief_start_whose_window_is_alive_is_not_failed_at_the_bind_timeout (2026-11-24) — asserts that a start on a user-written brief with no session-start line, its window alive on every tick, is not failed and not triaged; today it is failed at 600 s with "no invariant session was bound 10 minutes after the window appeared" and triage plus retry are queued. Wrapped in a strict xfail. Note for the fix: the documented contract (oracle.rst, "The start" and the failure table) currently prescribes this failure ("A brief ... must carry the same step to bind"), so the fix needs a design change first.
 
    .. invariant-history:
       - field: affects
@@ -12669,12 +12658,10 @@ is a decision need, linked by id.
         to: reproduced
         reason: 'red: tests/test_bug_163_repro.py, failed at 600 s with the bind-timeout reason while its window was alive'
         forced: false
-        evidence: 9e73650bd357f75267992e9d0ffb7d15b0ccf759
       - from: reproduced
         to: fixed
         reason: null
         forced: false
-        evidence: 142a4f6c5bfcdde2a5faab7093caa75528f384d3
 
 .. bug:: A subagent's hand-back is not seen as its background work ending, and counts as the person's prompt, so a final landing never ends its window
    :id: BUG_164
@@ -12684,7 +12671,7 @@ is a decision need, linked by id.
    :area: hosts/claude_code/attention
    :affects: COMP_HOSTS_CLAUDE_CODE,COMP_ORACLE_ATTENTION
 
-   **Symptom:** A finished background subagent's hand-back is not seen as its background work ending, and it counts as the person's prompt. Observed 2026-11-26 on the first live run of ADR-031 increment 1 (113d9fe), the landing of that increment itself: this Claude Code version delivers a finished background subagent's result to the main turn as a user prompt that begins "Another Claude session sent a message:" followed by an agent-message element naming the agent and a "[Subagent hand-back]" text, not as a prompt that begins with the task-notification marker (that notice appears only attached elsewhere). Two effects followed. First, both finished agents stayed in the attention record's background map for good. Second, each hand-back incremented the prompt count (2 at teardown, 4 later, with one real user message between). The landing record then got outcome ongoing 20 s after the teardown, because the stale feature-architect entry counted as other work at the landing; had it not, the reviewer's later hand-back would have read as the person typing (users). The window stayed open, and the chain would have been held too.
+   **Symptom:** A finished background subagent's hand-back is not seen as its background work ending, and it counts as the person's prompt. Observed 2026-11-26 on the first live run of ADR-031 increment 1, the landing of that increment itself: this Claude Code version delivers a finished background subagent's result to the main turn as a user prompt that begins "Another Claude session sent a message:" followed by an agent-message element naming the agent and a "[Subagent hand-back]" text, not as a prompt that begins with the task-notification marker (that notice appears only attached elsewhere). Two effects followed. First, both finished agents stayed in the attention record's background map for good. Second, each hand-back incremented the prompt count (2 at teardown, 4 later, with one real user message between). The landing record then got outcome ongoing 20 s after the teardown, because the stale feature-architect entry counted as other work at the landing; had it not, the reviewer's later hand-back would have read as the person typing (users). The window stayed open, and the chain would have been held too.
 
    **Expected:** A subagent hand-back (an agent-message from a background agent the ledger holds) closes that agent's ledger entry and is not counted as a person's prompt. A finished agent leaves the background ledger however its completion reaches the host.
 
@@ -12710,7 +12697,6 @@ is a decision need, linked by id.
         to: fixed
         reason: null
         forced: false
-        evidence: 10f9d9c71a8088d29e84bd4d24135ef080c281ba
 
 .. bug:: The every-command-a-rule-names parse test fails on main: the removal-proof rule's command text carries an unrendered template
    :id: BUG_165
@@ -12720,7 +12706,7 @@ is a decision need, linked by id.
    :area: core/rules
    :affects: COMP_CORE_RULES
 
-   **Symptom:** tests/test_cli.py::TestEveryCommandARuleNamesCanBeRun::test_every_command_the_rules_name_parses fails on unchanged main since ef5c08e (ADR-033 increment 4). The parser rejects the command text with "unrecognized arguments: or )}".
+   **Symptom:** tests/test_cli.py::TestEveryCommandARuleNamesCanBeRun::test_every_command_the_rules_name_parses fails on unchanged main (ADR-033 increment 4). The parser rejects the command text with "unrecognized arguments: or )}".
 
    **Expected:** Every command a rule names parses. The test passes on main.
 
@@ -12732,22 +12718,20 @@ is a decision need, linked by id.
 
    **Fix sketch / next step:** Find where the test collects command text and whether the removal_proven message is rendered before it is collected. Fix the collector or the rule so a rendered command is what gets parsed. Scoped runs have been deselecting this test, so re-run it by id after the fix.
 
-   **Repro attempt 2026-12-03:** passes on the main branch (d9a82ee); fixed by 93c2456 (BUG_172, 2026-11-28), which moved the shlex.quote call out of the f-string into a precomputed quoted mapping, so the source-scanning collector no longer reads template text as command arguments. Revert-red: yes. Restoring only that rules.py hunk turns the test red again with "unrecognized arguments: or )}" (the full commit does not revert cleanly on head; the hunk is the whole of its rules.py change for this rule). The repro test is the existing test named above; no new test was written.
+   **Repro attempt 2026-12-03:** passes on the main branch; fixed (BUG_172, 2026-11-28), which moved the shlex.quote call out of the f-string into a precomputed quoted mapping, so the source-scanning collector no longer reads template text as command arguments. Revert-red: yes. Restoring only that rules.py hunk turns the test red again with "unrecognized arguments: or )}" (the full commit does not revert cleanly on head; the hunk is the whole of its rules.py change for this rule). The repro test is the existing test named above; no new test was written.
 
    .. invariant-history:
       - from: filed
         to: reproduced
-        reason: red with 93c2456's rules.py hunk reverted; passes on head
+        reason: red the rules.py hunk reverted; passes on head
         forced: false
         ruling: Mohsen Sadeghipour, 2026-12-04
-        evidence: 93c2456b540e6501ad19ceb1047321ba8ea3a590
         intermediate: true
       - from: reproduced
         to: fixed
-        reason: red with 93c2456's rules.py hunk reverted; passes on head
+        reason: red the rules.py hunk reverted; passes on head
         forced: false
         ruling: Mohsen Sadeghipour, 2026-12-04
-        evidence: 93c2456b540e6501ad19ceb1047321ba8ea3a590
 
 .. bug:: Finished or stopped background work stays in the attention ledger, so a final landing never ends its window
    :id: BUG_166
@@ -12771,19 +12755,17 @@ is a decision need, linked by id.
 
    **Severity note:** high for IDEA_064 and ADR-031: every landing whose window ran earlier background work stays open.
 
-   **Repro proof:** ``tests/test_bug_166_repro.py::test_BUG_166_finished_and_stopped_background_work_leaves_the_ledger_so_the_landing_ends``, committed 012e3ca (2026-11-26) under a strict xfail — drives the real hook command (prompt, a background Agent and a background Bash launch, the agent's completion absorbed mid-turn and written only to the transcript as Claude Code writes it, a PostToolUse of TaskStop on the command, Stop), stamps the landing with the teardown's own reader and judges it with the landing closer over an idle ``claude``; asserts the ledger and the stamp are empty and the outcome is ``ended``. Today both entries stay in the ledger and the stamp, and the outcome is ``ongoing`` ("other work was open at the landing"). A control run with both completions delivered as prompt-time task-notifications reaches ``ended``, so the harness can go green.
+   **Repro proof:** ``tests/test_bug_166_repro.py::test_BUG_166_finished_and_stopped_background_work_leaves_the_ledger_so_the_landing_ends`` (2026-11-26) under a strict xfail — drives the real hook command (prompt, a background Agent and a background Bash launch, the agent's completion absorbed mid-turn and written only to the transcript as Claude Code writes it, a PostToolUse of TaskStop on the command, Stop), stamps the landing with the teardown's own reader and judges it with the landing closer over an idle ``claude``; asserts the ledger and the stamp are empty and the outcome is ``ended``. Today both entries stay in the ledger and the stamp, and the outcome is ``ongoing`` ("other work was open at the landing"). A control run with both completions delivered as prompt-time task-notifications reaches ``ended``, so the harness can go green.
 
    .. invariant-history:
       - from: filed
         to: reproduced
         reason: 'red: tests/test_bug_166_repro.py, an absorbed agent completion and a TaskStop''d command stay in the ledger; the final landing reads ongoing'
         forced: false
-        evidence: 012e3ca3069a45955ec21c47378bb464bd6f8ded
       - from: reproduced
         to: fixed
         reason: null
         forced: false
-        evidence: 546229ed859b841291df75521323b4a2e25b5e9a
 
 .. bug:: BUG_164's hand-back reader requires the transcript's rendered preamble, which the hook's prompt does not carry
    :id: BUG_167
@@ -12793,7 +12775,7 @@ is a decision need, linked by id.
    :area: hosts/claude_code/attention
    :affects: COMP_HOSTS_CLAUDE_CODE,COMP_ORACLE_ATTENTION
 
-   **Symptom:** A subagent's hand-back is still counted as the person's prompt and its ledger entry stays, after the BUG_164 fix is merged and live. Observed 2026-11-26 on the landing of BUG_164's fix itself (commits 10f9d9c and 1bf20ec): the compliance reviewer's hand-back moved the prompt count from 3 to 4 and left the reviewer in the ledger. The landing record read exit scheduled, carrier task the reviewer, outcome ongoing (also driven by stale entries, BUG_166). The window did not end itself.
+   **Symptom:** A subagent's hand-back is still counted as the person's prompt and its ledger entry stays, after the BUG_164 fix is merged and live. Observed 2026-11-26 on the landing of BUG_164's fix itself: the compliance reviewer's hand-back moved the prompt count from 3 to 4 and left the reviewer in the ledger. The landing record read exit scheduled, carrier task the reviewer, outcome ongoing (also driven by stale entries, BUG_166). The window did not end itself.
 
    **Expected:** The hand-back is recognised in the form the hook receives: an agent-message element at the very start of the prompt, whose sender is an agent the ledger holds. It closes that agent's ledger entry and is not the person's prompt. An unknown sender stays the person's prompt, and a mid-text mention stays the person's prompt.
 
@@ -12807,19 +12789,17 @@ is a decision need, linked by id.
 
    **Severity note:** high: every landing by a background reviewer still fails to end its window.
 
-   **Repro proof:** ``tests/test_bug_167_repro.py::test_BUG_167_a_hand_back_in_the_hooks_form_closes_its_ledger_entry_and_is_not_the_persons_prompt``, committed 3d3e99f (2026-11-26) under a strict xfail — drives the real hook command (prompt, a background Agent launch, Stop, then the agent's hand-back as a UserPromptSubmit whose prompt has the enqueued shape copied from a real transcript's queue-operation enqueue record: the agent-message element first, a newline, "[Subagent hand-back]", no preamble; placeholder report body); asserts the agent leaves the ledger and prompts stays 1. Today the agent stays in the ledger and prompts moves to 2. tests/test_bug_164_repro.py, the same harness fed the rendered form with the preamble, passes in the same run, so the harness can go green.
+   **Repro proof:** ``tests/test_bug_167_repro.py::test_BUG_167_a_hand_back_in_the_hooks_form_closes_its_ledger_entry_and_is_not_the_persons_prompt`` (2026-11-26) under a strict xfail — drives the real hook command (prompt, a background Agent launch, Stop, then the agent's hand-back as a UserPromptSubmit whose prompt has the enqueued shape copied from a real transcript's queue-operation enqueue record: the agent-message element first, a newline, "[Subagent hand-back]", no preamble; placeholder report body); asserts the agent leaves the ledger and prompts stays 1. Today the agent stays in the ledger and prompts moves to 2. tests/test_bug_164_repro.py, the same harness fed the rendered form with the preamble, passes in the same run, so the harness can go green.
 
    .. invariant-history:
       - from: filed
         to: reproduced
         reason: 'red: tests/test_bug_167_repro.py, a hand-back in the hook''s form (agent-message first, no preamble) from a ledger-held agent leaves the entry and counts as a prompt'
         forced: false
-        evidence: 3d3e99f601a358eab2478595a1ec759ebe49399a
       - from: reproduced
         to: fixed
         reason: null
         forced: false
-        evidence: cda29061da653a377925531277c148617f8b80db
 
 .. bug:: A stale background ledger entry never lapses at the landing, so a final landing stays ongoing
    :id: BUG_168
@@ -12841,22 +12821,20 @@ is a decision need, linked by id.
 
    **Fix sketch / next step:** Run bug-reproducer first: a red test with a stale, never-closed ledger entry and a final landing that asserts the outcome is ended once the entry is past the lapse. Then feature-architect designs how the landing passes the last-activity time into the shared lapse rule, reusing the oracle's rule rather than a second copy. Land after BUG_166's fix, which touches the same reader.
 
-   **Repro attempt 2026-12-05:** passes on the main branch; fixed by 3c9facf (ADR-031 inc 6, ruling 14 / :need:`DEC_ADR_031_D15`: the landing closer no longer reads the background ledger or the turn), and ce2d44b (ADR-038 inc 1) later replaced that closer with ``end_landed_window``, which reads only the prompt guard and never returns ongoing. Revert-red: yes, by tree: a symptom test (a never-closed ledger entry open at a final landing, expecting ended) is red on the parent of 3c9facf (outcome ongoing) and green on 3c9facf; a literal git revert of 3c9facf on today's tree conflicts and was not run. Today's tree pins it in ``tests/test_adr_031_landing_closer.py::TestEnded::test_the_ledger_carrier_and_turn_decide_nothing``. The two surviving ledger readers (the chain step's ongoing for an older record, and the panel's background count) both read the turn state from ``recommend.assess`` with the row's last activity and lapse at ``stuck_minutes``: an end-to-end test (a scanned row with a stale, never-closed agent entry fed to the chain step) holds while the host is fresh and lets the landing go past the lapse; its inverted assertion fails.
+   **Repro attempt 2026-12-05:** passes on the main branch; fixed (ADR-031 inc 6, ruling 14 / :need:`DEC_ADR_031_D15`: the landing closer no longer reads the background ledger or the turn), (ADR-038 inc 1) later replaced that closer with ``end_landed_window``, which reads only the prompt guard and never returns ongoing. Revert-red: yes, by tree: a symptom test (a never-closed ledger entry open at a final landing, expecting ended) is red on the parent (outcome ongoing) and green; a literal git revert on today's tree conflicts and was not run. Today's tree pins it in ``tests/test_adr_031_landing_closer.py::TestEnded::test_the_ledger_carrier_and_turn_decide_nothing``. The two surviving ledger readers (the chain step's ongoing for an older record, and the panel's background count) both read the turn state from ``recommend.assess`` with the row's last activity and lapse at ``stuck_minutes``: an end-to-end test (a scanned row with a stale, never-closed agent entry fed to the chain step) holds while the host is fresh and lets the landing go past the lapse; its inverted assertion fails.
 
    .. invariant-history:
       - from: filed
         to: reproduced
-        reason: 'already fixed by 3c9facf (ADR-031 inc 6): symptom test red on its parent, green on it; bug-reproducer verdict ALREADY-FIXED, session 48392c1e'
+        reason: 'already fixed (ADR-031 inc 6): symptom test red on its parent, green on it; bug-reproducer verdict ALREADY-FIXED, session 48392c1e'
         forced: false
         ruling: Mohsen Sadeghipour, 2026-12-05
-        evidence: 3c9facfd8fc26e20846c42ba49ce6879f3c36688
         intermediate: true
       - from: reproduced
         to: fixed
-        reason: 'already fixed by 3c9facf (ADR-031 inc 6): symptom test red on its parent, green on it; bug-reproducer verdict ALREADY-FIXED, session 48392c1e'
+        reason: 'already fixed (ADR-031 inc 6): symptom test red on its parent, green on it; bug-reproducer verdict ALREADY-FIXED, session 48392c1e'
         forced: false
         ruling: Mohsen Sadeghipour, 2026-12-05
-        evidence: 3c9facfd8fc26e20846c42ba49ce6879f3c36688
 
 .. bug:: docs.ahead_of_code refuses a bugfix whose design docs were written while reproducing, so every bugfix landing needs a force
    :id: BUG_169
@@ -12891,7 +12869,6 @@ is a decision need, linked by id.
         to: fixed
         reason: design snapshot taken at the first edge into a build-role state (DEC_ADR_032_B169)
         forced: false
-        evidence: 000437ae10f8d2264869931a1eeb45dd456ceb98
 
 .. bug:: The oracle conversation view shows Claude's replies as raw markdown instead of rendering it
    :id: BUG_170
@@ -12923,7 +12900,7 @@ is a decision need, linked by id.
    :area: oracle/chain
    :affects: COMP_ORACLE_CHAINSTEP
 
-   **Symptom:** A chained session can land with less than its queue entry's brief asked for, and the oracle marks the entry done anyway with nothing on the queue or backlog carrying the rest. Seen 2026-11-27: entry Q149 (free label "Move the oracle queue into invariant's store"; brief: set records.queue to store, carry the existing entries over with their ids and states, prove a queue write leaves main clean). Its session wrote its own plan with one deliverable (an accepted ADR-035) and landed only that decision record (commit e8f1dca), then was torn down. The chain step marked Q149 done because the session was torn down. Nothing was moved: config show still reports records.queue as repo. The commit message says "increments queued" and ADR-035's Increments table lists five increments accepted with the record, but none was on the queue, and the ADR still says "the work is queue entry Q149". The next entry, Q150 (nightly sweep LaunchAgent, brief: start only after the queue has moved into the store), was started on a dirty main and its window had to stop. The increments were queued by hand afterwards as Q215 to Q219.
+   **Symptom:** A chained session can land with less than its queue entry's brief asked for, and the oracle marks the entry done anyway with nothing on the queue or backlog carrying the rest. Seen 2026-11-27: entry Q149 (free label "Move the oracle queue into invariant's store"; brief: set records.queue to store, carry the existing entries over with their ids and states, prove a queue write leaves main clean). Its session wrote its own plan with one deliverable (an accepted ADR-035) and landed only that decision record, then was torn down. The chain step marked Q149 done because the session was torn down. Nothing was moved: config show still reports records.queue as repo. The commit message says "increments queued" and ADR-035's Increments table lists five increments accepted with the record, but none was on the queue, and the ADR still says "the work is queue entry Q149". The next entry, Q150 (nightly sweep LaunchAgent, brief: start only after the queue has moved into the store), was started on a dirty main and its window had to stop. The increments were queued by hand afterwards as Q215 to Q219.
 
    **Expected:** (1) An entry whose session lands only part of its brief is not marked done unless the rest is carried by queued work; the session declares what it left, or the entry stays open. (2) An accepted decision record that lists build increments does not land unless each increment is on the queue or the backlog; a claim such as "increments queued" that is false does not pass review.
 
@@ -12935,19 +12912,17 @@ is a decision need, linked by id.
 
    **Fix sketch / next step:** Run bug-reproducer first: a red test where a chained session lands part of its brief with no remainder queued, expecting the entry not to be marked done; and a review-side test where an accepted decision's increment list names increments absent from the queue and backlog. Design of the declaration and the check is for feature-architect.
 
-   **Repro proof:** tests/test_bug_172_repro.py::test_BUG_172_partial_landing_does_not_mark_the_entry_done and ::test_BUG_172_accepted_decision_with_unqueued_increments_does_not_land, committed 4c2fd0f (2026-11-27), both strict xfail. The first asserts that a chained entry whose torn-down session landed one deliverable of a three-part brief, with nothing queued for the rest, is not marked done; today the entry reads done. The second asserts that some gate on the way to the landing blocks and names the increments of an accepted decision record that are on neither the queue nor the backlog; today every docs gate passes and none mentions increments.
+   **Repro proof:** tests/test_bug_172_repro.py::test_BUG_172_partial_landing_does_not_mark_the_entry_done and ::test_BUG_172_accepted_decision_with_unqueued_increments_does_not_land (2026-11-27), both strict xfail. The first asserts that a chained entry whose torn-down session landed one deliverable of a three-part brief, with nothing queued for the rest, is not marked done; today the entry reads done. The second asserts that some gate on the way to the landing blocks and names the increments of an accepted decision record that are on neither the queue nor the backlog; today every docs gate passes and none mentions increments.
 
    .. invariant-history:
       - from: filed
         to: reproduced
-        reason: 'red repro committed 4c2fd0f: tests/test_bug_172_repro.py, two strict-xfail tests'
+        reason: 'red repro: tests/test_bug_172_repro.py, two strict-xfail tests'
         forced: false
-        evidence: 4c2fd0f7aff63ed32fefb6444954e50dd93f101f
       - from: reproduced
         to: fixed
         reason: null
         forced: false
-        evidence: 93c2456b540e6501ad19ceb1047321ba8ea3a590
 
 .. bug:: A store to repo move leaves the plan page modified in the working tree, so four ADR-014 migrate tests fail on main
    :id: BUG_173
@@ -12957,11 +12932,11 @@ is a decision need, linked by id.
    :area: core/stores, domains/queue (store migrate --to repo, plan page render)
    :affects: COMP_CMD_QUEUE,COMP_CORE_STORES
 
-   **Symptom:** After a store project's store migrate --to repo move, the plan page (invariant-docs/plan.rst) is left modified in the repository's working tree, so git status is not clean. Four tests in tests/test_adr_014_migrate_to_repo.py fail on main at f7323e6, each with the same assertion, that the porcelain status equals the empty string but is " M invariant-docs/plan.rst": test_an_edited_local_agent_is_committed_as_edited_and_named, test_the_round_trip_resolves_the_same_values_labelled_store_then_repo, test_a_project_with_no_wiring_installed_gets_none, test_a_failed_repo_merge_is_half_landed_and_resume_finishes_it. Found 2026-11-29 during ADR-035 increment 5 (session f06d4677); not caused by it.
+   **Symptom:** After a store project's store migrate --to repo move, the plan page (invariant-docs/plan.rst) is left modified in the repository's working tree, so git status is not clean. Four tests in tests/test_adr_014_migrate_to_repo.py fail on main, each with the same assertion, that the porcelain status equals the empty string but is " M invariant-docs/plan.rst": test_an_edited_local_agent_is_committed_as_edited_and_named, test_the_round_trip_resolves_the_same_values_labelled_store_then_repo, test_a_project_with_no_wiring_installed_gets_none, test_a_failed_repo_merge_is_half_landed_and_resume_finishes_it. Found 2026-11-29 during ADR-035 increment 5 (session f06d4677); not caused by it.
 
    **Expected:** A completed store to repo move leaves the working tree clean: whatever the move re-renders is either committed with the move or not rewritten at all.
 
-   **Repro:** At f7323e6 run the module with the host handoff unset, Python 3.14 and PYTHONPATH=src: pytest tests/test_adr_014_migrate_to_repo.py. The four tests above fail; the rest of the module passes.
+   **Repro:** Run the module with the host handoff unset, Python 3.14 and PYTHONPATH=src: pytest tests/test_adr_014_migrate_to_repo.py. The four tests above fail; the rest of the module passes.
 
    **Suspected cause:** Unverified. The plan page render added or changed by ADR-035 increment 2 or 4 (the landing's re-render, or the QueueHome factory re-locating the project; DEC_ADR_035_I2, DEC_ADR_035_I4) may run after the --to repo move and write the page without it being committed. ADR-032's plan page (DEC_ADR_032_I6) is the other candidate. A bisect between those commits and the module's last green commit would settle it.
 
@@ -12969,7 +12944,7 @@ is a decision need, linked by id.
 
    **Fix sketch / next step:** Run bug-reproducer first: the four existing tests are already red on main, so confirm and record one as the proof. Bisect to the commit that introduced the dirty page, then feature-architect decides whether the re-render belongs inside the move's commit or must be skipped for a project that has just left the store. Red suite on main; the next sweep will report it too.
 
-   **Repro proof:** tests/test_bug_173_repro.py::test_BUG_173_a_completed_move_to_repo_leaves_the_working_tree_clean, committed 5ae31f1 (2026-12-04), one strict-xfail test: a project init'ed in-repo (no wiring), clean, moved to a store and landed, then moved back with store migrate --to repo (walked in the move's worktree, merged from the main checkout) expects git status --porcelain to be empty; today it reads " M invariant-docs/plan.rst". Confirmed at e62a9ac (2026-12-04): the same four tests in tests/test_adr_014_migrate_to_repo.py still fail with that line (33 run, 4 failed). Not bisected.
+   **Repro proof:** tests/test_bug_173_repro.py::test_BUG_173_a_completed_move_to_repo_leaves_the_working_tree_clean, committed 5ae31f1 (2026-12-04), one strict-xfail test: a project init'ed in-repo (no wiring), clean, moved to a store and landed, then moved back with store migrate --to repo (walked in the move's worktree, merged from the main checkout) expects git status --porcelain to be empty; today it reads " M invariant-docs/plan.rst". Confirmed (2026-12-04): the same four tests in tests/test_adr_014_migrate_to_repo.py still fail with that line (33 run, 4 failed). Not bisected.
 
    .. invariant-history:
       - from: filed
@@ -12981,7 +12956,6 @@ is a decision need, linked by id.
         to: fixed
         reason: null
         forced: false
-        evidence: a9409da2646c3619ce7f24013b702f69c16edfeb
 
 .. bug:: The test suite writes into the caller's repository when GIT_DIR is exported, as under git bisect run
    :id: BUG_174
@@ -12991,7 +12965,7 @@ is a decision need, linked by id.
    :area: tests/conftest.py, test git helpers, core/git.py
    :affects: COMP_CORE_GIT
 
-   **Symptom:** Running the test suite under git bisect run, which exports repository-locating GIT_* variables such as GIT_DIR to the script it runs, makes the tests' own throwaway git repositories write into the real repository. A stream of commits titled init landed on the bisect worktree's detached HEAD, and the main repository's .git/config got core.bare = true, after which the main checkout refused every git command with "this operation must be run in a work tree". The assistant restored core.bare to false; no refs, tags or stashes leaked. Observed 2026-12-01 in session eba92f24 with tests/test_adr_014_migrate_to_repo.py::test_a_project_with_no_wiring_installed_gets_none, at many commits between 72a03af and a76d483, while bisecting BUG_173.
+   **Symptom:** Running the test suite under git bisect run, which exports repository-locating GIT_* variables such as GIT_DIR to the script it runs, makes the tests' own throwaway git repositories write into the real repository. A stream of commits titled init landed on the bisect worktree's detached HEAD, and the main repository's .git/config got core.bare = true, after which the main checkout refused every git command with "this operation must be run in a work tree". The assistant restored core.bare to false; no refs, tags or stashes leaked. Observed 2026-12-01 in session eba92f24 with tests/test_adr_014_migrate_to_repo.py::test_a_project_with_no_wiring_installed_gets_none, at many commits between 72a03af, while bisecting BUG_173.
 
    **Expected:** The suite isolates every git subprocess it spawns from the caller's git environment, so running it from a git hook, git bisect run, git rebase --exec or similar can never touch the repository it runs in.
 
@@ -13015,7 +12989,6 @@ is a decision need, linked by id.
         to: fixed
         reason: null
         forced: false
-        evidence: f77b0d3bade8d06ea37b06e2e478e05c651bb9ef
 
 .. bug:: Register passkey shows a name prompt and then does nothing: the credential create runs after the tap's user activation is spent
    :id: BUG_175
@@ -13027,7 +13000,7 @@ is a decision need, linked by id.
    :decided_by: DEC_ADR_037_I1
    :residue: iPhone leg after the fix: on an iPhone in Safari (or the home-screen app) paired to the oracle over HTTPS with signing available and no passkey registered, tap Register... in the Signatures section\; the iOS passkey sheet must open from that tap, Face ID must create the passkey, and the row must show the pending registration and its guidelines signer add line. Then, with a signing request open, tap Sign... on its card\; the Face ID sheet must open from that tap and the card must say Signed. Any failure must be shown prominently with its reason.
 
-   **Symptom:** On the iPhone oracle page, tapping Register... in the signing section shows a name prompt; after a name is entered no passkey sheet (Face ID) appears and nothing visible happens. Observed 2026-12-01 on the first real use of ADR-037 increment 1 (commit 8829efd). Two registration challenges issued on the one evening sit in the signing challenges folder, one per attempt, and no pending registration was ever posted, so the GET of the registration options succeeded and the flow stopped at the browser's credential create call.
+   **Symptom:** On the iPhone oracle page, tapping Register... in the signing section shows a name prompt; after a name is entered no passkey sheet (Face ID) appears and nothing visible happens. Observed 2026-12-01 on the first real use of ADR-037 increment 1. Two registration challenges issued on the one evening sit in the signing challenges folder, one per attempt, and no pending registration was ever posted, so the GET of the registration options succeeded and the flow stopped at the browser's credential create call.
 
    **Expected:** Register... opens the iOS passkey sheet on the tap, Face ID creates the passkey, and the page shows the pending registration and the exact guidelines signer add line for it. Any failure is shown prominently, with its reason.
 
@@ -13039,7 +13012,7 @@ is a decision need, linked by id.
 
    **Fix sketch / next step:** Run bug-reproducer first, then feature-architect. Fetch the registration options before the gesture (on page load or when the signing section renders, refreshed when used), or split into two taps with an inline name field so the create call is the first thing the second tap does. No modal prompt. Show errors prominently with their reason. Tests must cover that the create call is made with no await before it in the tap handler, and that the Sign... handler obeys the same rule.
 
-   **Repro proof:** ``tests/test_bug_175_passkey_user_activation.py::test_BUG_175_credential_call_runs_inside_the_taps_user_activation``, committed 6c0cd2d (2026-12-01), the register case under a strict xfail — a static check over the served page script: the tap handler must reach the credential call with no await, no modal prompt (prompt, confirm, alert) and no .then before it. Today registerPasskey reaches navigator.credentials.create after ['await #1', 'await #2', 'modal prompt()'] (window.prompt for the name, the awaited options fetch and its json). The signRequest case (navigator.credentials.get) passes in the same run, so the check can go green. Real Safari behaviour is not provable in-target; the iPhone leg is recorded as residue.
+   **Repro proof:** ``tests/test_bug_175_passkey_user_activation.py::test_BUG_175_credential_call_runs_inside_the_taps_user_activation`` (2026-12-01), the register case under a strict xfail — a static check over the served page script: the tap handler must reach the credential call with no await, no modal prompt (prompt, confirm, alert) and no .then before it. Today registerPasskey reaches navigator.credentials.create after ['await #1', 'await #2', 'modal prompt()'] (window.prompt for the name, the awaited options fetch and its json). The signRequest case (navigator.credentials.get) passes in the same run, so the check can go green. Real Safari behaviour is not provable in-target; the iPhone leg is recorded as residue.
 
    .. invariant-history:
       - field: affects
@@ -13061,12 +13034,10 @@ is a decision need, linked by id.
         to: reproduced
         reason: 'red: tests/test_bug_175_passkey_user_activation.py, registerPasskey reaches navigator.credentials.create only after a modal prompt and two awaits (the options fetch and its json), so the tap''s user activation is spent; signRequest reaches the credential get with none'
         forced: false
-        evidence: 6c0cd2df4888e242531dae8a122549479cc1808d
       - from: reproduced
         to: fixed
         reason: inline name field, options fetched before the tap, prominent failures, typing hold ends on any touch off the field (DEC_ADR_037_B175)
         forced: false
-        evidence: 88beedd88292d215c2a7beea15b992a3282a0272
 
 .. bug:: A permission wait cut off by a second window taking over the session stays on the Needs you card for days
    :id: BUG_176
@@ -13098,9 +13069,8 @@ is a decision need, linked by id.
         evidence: ff0c75b9670dbda2387e421be80af46c04f908a9
       - from: reproduced
         to: fixed
-        reason: Fixed in cfb9649; DEC_ADR_007_B176
+        reason: Fixed; DEC_ADR_007_B176
         forced: false
-        evidence: cfb9649cb7cc2cadb918ab195bb84a625a65e6c8
 
 .. bug:: docs.increments_carried demands a queue entry for rows the ruling put out of scope (ADR-010 Fast follow, ADR-014 Later)
    :id: BUG_177
@@ -13110,7 +13080,7 @@ is a decision need, linked by id.
    :area: core/rules
    :affects: COMP_CORE_RULES,COMP_CORE_DOCFORMAT
 
-   **Symptom:** The BUG_172 fix (commit 93c2456, ADR-031 D20 docs.increments_carried and its backfill) reads every row of an accepted decision record's Increments table as an increment owed to the queue. Rows that are not increments were counted too, and the backfill queued them on 2026-12-02: Q223 "ADR-010 fast follow" (increment DEC_ADR_010#Fast follow; the row reads "Automatic bisect of a new red to its commit (out of v1 by ruling)") and Q224 "ADR-014 later" (increment DEC_ADR_014#Later; the row reads "More than one repo leg per session (ruling 6)", "Not built here"). The user removed both from the queue the same day.
+   **Symptom:** The BUG_172 fix (ADR-031 D20 docs.increments_carried and its backfill) reads every row of an accepted decision record's Increments table as an increment owed to the queue. Rows that are not increments were counted too, and the backfill queued them on 2026-12-02: Q223 "ADR-010 fast follow" (increment DEC_ADR_010#Fast follow; the row reads "Automatic bisect of a new red to its commit (out of v1 by ruling)") and Q224 "ADR-014 later" (increment DEC_ADR_014#Later; the row reads "More than one repo leg per session (ruling 6)", "Not built here"). The user removed both from the queue the same day.
 
    **Expected:** A row that a ruling puts out of scope ("out of v1 by ruling", "Not built here", a Later or Fast follow row) is not an increment that must be carried. docs.increments_carried does not demand it be queued, and removing Q223 and Q224 does not make the check fail for the next session that declares or changes ADR-010 or ADR-014.
 
@@ -13134,18 +13104,16 @@ is a decision need, linked by id.
         to: fixed
         reason: docs.increments_carried skips rows a ruling put out of scope (DEC_ADR_031_B177)
         forced: false
-        evidence: c3ef28d3cbda565f11b497b376c6ad4445d8b145
 
 .. bug:: Sweep: tests/test_adr_014_migrate_to_repo.py::test_a_failed_repo_merge_is_half_landed_and_resume_finishes_it fails
    :id: BUG_178
    :status: fixed
    :sweep_key: test:tests/test_adr_014_migrate_to_repo.py::test_a_failed_repo_merge_is_half_landed_and_resume_finishes_it
-   :sweep_range: a1fb5f8b4886..80b2ac863b05
    :affects: COMP_CORE_STOREMIGRATE
 
    The 2026-12-03 sweep ran `commands.coverage`: 14503 executed, 4 failing. `tests/test_adr_014_migrate_to_repo.py::test_a_failed_repo_merge_is_half_landed_and_resume_finishes_it` failed in the whole-suite run and again when re-run alone.
 
-   Commit range since the last sweep: `a1fb5f8b4886..80b2ac863b05`. Filed by `invariant sweep run`; this key is not filed again while this item is open.
+   Filed by `invariant sweep run`; this key is not filed again while this item is open.
 
    .. invariant-history:
       - field: affects
@@ -13157,23 +13125,20 @@ is a decision need, linked by id.
         to: reproduced
         reason: null
         forced: false
-        evidence: 88147f68ca2597c5c424413e1fd922d5ec9be6be
       - from: reproduced
         to: fixed
         reason: null
         forced: false
-        evidence: a9409da2646c3619ce7f24013b702f69c16edfeb
 
 .. bug:: Sweep: tests/test_adr_014_migrate_to_repo.py::test_a_project_with_no_wiring_installed_gets_none fails
    :id: BUG_179
    :status: fixed
    :sweep_key: test:tests/test_adr_014_migrate_to_repo.py::test_a_project_with_no_wiring_installed_gets_none
-   :sweep_range: a1fb5f8b4886..80b2ac863b05
    :affects: COMP_CORE_STOREMIGRATE
 
    The 2026-12-03 sweep ran `commands.coverage`: 14503 executed, 4 failing. `tests/test_adr_014_migrate_to_repo.py::test_a_project_with_no_wiring_installed_gets_none` failed in the whole-suite run and again when re-run alone.
 
-   Commit range since the last sweep: `a1fb5f8b4886..80b2ac863b05`. Filed by `invariant sweep run`; this key is not filed again while this item is open.
+   Filed by `invariant sweep run`; this key is not filed again while this item is open.
 
    .. invariant-history:
       - field: affects
@@ -13185,23 +13150,20 @@ is a decision need, linked by id.
         to: reproduced
         reason: null
         forced: false
-        evidence: 88147f68ca2597c5c424413e1fd922d5ec9be6be
       - from: reproduced
         to: fixed
         reason: null
         forced: false
-        evidence: a9409da2646c3619ce7f24013b702f69c16edfeb
 
 .. bug:: Sweep: tests/test_adr_014_migrate_to_repo.py::test_an_edited_local_agent_is_committed_as_edited_and_named fails
    :id: BUG_180
    :status: fixed
    :sweep_key: test:tests/test_adr_014_migrate_to_repo.py::test_an_edited_local_agent_is_committed_as_edited_and_named
-   :sweep_range: a1fb5f8b4886..80b2ac863b05
    :affects: COMP_CORE_STOREMIGRATE
 
    The 2026-12-03 sweep ran `commands.coverage`: 14503 executed, 4 failing. `tests/test_adr_014_migrate_to_repo.py::test_an_edited_local_agent_is_committed_as_edited_and_named` failed in the whole-suite run and again when re-run alone.
 
-   Commit range since the last sweep: `a1fb5f8b4886..80b2ac863b05`. Filed by `invariant sweep run`; this key is not filed again while this item is open.
+   Filed by `invariant sweep run`; this key is not filed again while this item is open.
 
    .. invariant-history:
       - field: affects
@@ -13213,23 +13175,20 @@ is a decision need, linked by id.
         to: reproduced
         reason: null
         forced: false
-        evidence: 88147f68ca2597c5c424413e1fd922d5ec9be6be
       - from: reproduced
         to: fixed
         reason: null
         forced: false
-        evidence: a9409da2646c3619ce7f24013b702f69c16edfeb
 
 .. bug:: Sweep: tests/test_adr_014_migrate_to_repo.py::test_the_round_trip_resolves_the_same_values_labelled_store_then_repo fails
    :id: BUG_181
    :status: fixed
    :sweep_key: test:tests/test_adr_014_migrate_to_repo.py::test_the_round_trip_resolves_the_same_values_labelled_store_then_repo
-   :sweep_range: a1fb5f8b4886..80b2ac863b05
    :affects: COMP_CORE_STOREMIGRATE
 
    The 2026-12-03 sweep ran `commands.coverage`: 14503 executed, 4 failing. `tests/test_adr_014_migrate_to_repo.py::test_the_round_trip_resolves_the_same_values_labelled_store_then_repo` failed in the whole-suite run and again when re-run alone.
 
-   Commit range since the last sweep: `a1fb5f8b4886..80b2ac863b05`. Filed by `invariant sweep run`; this key is not filed again while this item is open.
+   Filed by `invariant sweep run`; this key is not filed again while this item is open.
 
    .. invariant-history:
       - field: affects
@@ -13241,12 +13200,10 @@ is a decision need, linked by id.
         to: reproduced
         reason: null
         forced: false
-        evidence: 88147f68ca2597c5c424413e1fd922d5ec9be6be
       - from: reproduced
         to: fixed
         reason: null
         forced: false
-        evidence: a9409da2646c3619ce7f24013b702f69c16edfeb
 
 .. bug:: A session needing a user-only command hands the user a line to type instead of filing a signing request, and an override of guidelines.user_rules_ruled needs no signature
    :id: BUG_182
@@ -13277,7 +13234,7 @@ is a decision need, linked by id.
    :area: cli,tests
    :affects: COMP_CMD_SESSION
 
-   **Symptom.** tests/test_idea_042_session_id_arg.py::TestTheParserWalk::test_the_shared_id_is_on_no_command_that_resolves_nothing fails on main at 3be3672, before IDEA_087 touched anything. The stray command it names is guidelines verdicts propose: the parser walk finds the shared --id option on a command that resolves no session.
+   **Symptom.** tests/test_idea_042_session_id_arg.py::TestTheParserWalk::test_the_shared_id_is_on_no_command_that_resolves_nothing fails on main, before IDEA_087 touched anything. The stray command it names is guidelines verdicts propose: the parser walk finds the shared --id option on a command that resolves no session.
 
    **Expected.** The shared --id appears only on commands that resolve a session, as IDEA_042 requires; the walk passes.
 
@@ -17390,7 +17347,6 @@ is a decision need, linked by id.
         to: done
         reason: null
         forced: false
-        evidence: f1976e2bedb6ad5eb7e5c403a9fa605bf93dbf04
 
 .. idea:: Every managed project documents its requirements and links them to what satisfies them
    :id: IDEA_061
@@ -17631,17 +17587,15 @@ is a decision need, linked by id.
         forced: false
       - from: accepted
         to: in_progress
-        reason: 'ADR-032 complete: increments 0-6 landed in invariant (last the commit after 72a03af); increment 7 rollouts landed in Heap, Darvag and Dang 2026-11-23. Heap''s red strict docs build is unrelated to ADR-032 and has its own follow-up.'
+        reason: 'ADR-032 complete: increments 0-6 landed in invariant; increment 7 rollouts landed in Heap, Darvag and Dang 2026-11-23. Heap''s red strict docs build is unrelated to ADR-032 and has its own follow-up.'
         forced: false
         ruling: user, 2026-11-23
-        evidence: the commit after 72a03af
         intermediate: true
       - from: in_progress
         to: done
-        reason: 'ADR-032 complete: increments 0-6 landed in invariant (last the commit after 72a03af); increment 7 rollouts landed in Heap, Darvag and Dang 2026-11-23. Heap''s red strict docs build is unrelated to ADR-032 and has its own follow-up.'
+        reason: 'ADR-032 complete: increments 0-6 landed in invariant; increment 7 rollouts landed in Heap, Darvag and Dang 2026-11-23. Heap''s red strict docs build is unrelated to ADR-032 and has its own follow-up.'
         forced: false
         ruling: user, 2026-11-23
-        evidence: the commit after 72a03af
 
 .. idea:: The oracle queue has a proposal flow: accept, defer or send to backlog bottom
    :id: IDEA_066
@@ -17712,7 +17666,6 @@ is a decision need, linked by id.
         to: accepted
         reason: null
         forced: false
-        evidence: 7d020564882da305fc380873e1164ca01b63b6b8
 
 .. idea:: A final landing ends its window the way session handoff does, with only the person's-prompt guard
    :id: IDEA_068
@@ -17767,14 +17720,12 @@ is a decision need, linked by id.
         reason: null
         forced: false
         ruling: 'user, 2026-11-26: Handoff-style, keep one guard'
-        evidence: 3c9facfd8fc26e20846c42ba49ce6879f3c36688
         intermediate: true
       - from: in_progress
         to: done
         reason: null
         forced: false
         ruling: 'user, 2026-11-26: Handoff-style, keep one guard'
-        evidence: 3c9facfd8fc26e20846c42ba49ce6879f3c36688
 
 .. idea:: Plug-in seam: the SDK surface and the registration contract, piloted on six groups
    :id: IDEA_069
@@ -18235,12 +18186,10 @@ is a decision need, linked by id.
         to: in_progress
         reason: null
         forced: false
-        evidence: e4d8ef79056b0c8af97cadba786cb9d31bec0eaa
       - from: in_progress
         to: done
         reason: null
         forced: false
-        evidence: e4d8ef79056b0c8af97cadba786cb9d31bec0eaa
 
 .. idea:: Yield and Done for a chained entry from the phone
    :id: IDEA_083
@@ -18300,7 +18249,7 @@ is a decision need, linked by id.
    * The oracle page still lets the user sign those requests.
    * The rendered compliance-reviewer agent and its source template carry the new behaviour in every managed project.
 
-   **Related:** ADR-037 (needs an amendment before code), its inc 5 signed verdicts (09db659), core/verdicts.py, the compliance-reviewer agent template and its source template, IDEA_084.
+   **Related:** ADR-037 (needs an amendment before code), its inc 5 signed verdicts, core/verdicts.py, the compliance-reviewer agent template and its source template, IDEA_084.
 
    **Why now / why this tier:** user-asked; it blocks every landing that carries judged verdicts.
 
@@ -18314,14 +18263,12 @@ is a decision need, linked by id.
         reason: null
         forced: false
         ruling: user, 2026-12-04
-        evidence: 82b87863cd3bbdda6be8a38d8af5b96372e0c98f
         intermediate: true
       - from: in_progress
         to: done
         reason: null
         forced: false
         ruling: user, 2026-12-04
-        evidence: 82b87863cd3bbdda6be8a38d8af5b96372e0c98f
 
 .. idea:: A forced pipeline advance has a signed route, so a blocked run waits for the user's signature
    :id: IDEA_086
@@ -18484,3 +18431,9 @@ is a decision need, linked by id.
    **Why now / why this tier:** High value for the consumer: it is one of the spikes its go/no-go waits on. Effort L: a new gate across ecosystems plus new adapter seams. Goes ADR first, then increments.
 
    **Related:** ADR-019, ADR-010, ADR-012, ADR-013, ADR-032, ADR-033, IDEA_036, IDEA_038, BUG_018; folds IDEA_046 and IDEA_047.
+
+.. idea:: Host allow rules for unattended invariant steps, a last resort after ADR-040's live auto-mode check
+   :id: IDEA_092
+   :status: proposed
+
+   Left over from the init-host-permissions brief (Q277). ADR-040 ruling 1: no allow rule is designed unless a live auto-mode run still refuses once increment 1 is built; the user then decides, informed. Carries the brief's remainder: narrow one-subcommand allow rules installed through the host adapter by init and configure, doctor drift check, uninstall removing only what init wrote.

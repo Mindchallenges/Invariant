@@ -9,7 +9,7 @@ and works docs-first: read the documentation, update the design documents,
 then implement. This way the design documents always stay equal to or ahead of
 the code. At least feature-architect and compliance-reviewer enforce these
 rules. This page compares that request with what invariant shipped and held on
-that date (main at the commit after 72a03af). The ADR that closes the gap records the user's
+that date (main). The ADR that closes the gap records the user's
 rulings.
 
 What invariant ships to a new project

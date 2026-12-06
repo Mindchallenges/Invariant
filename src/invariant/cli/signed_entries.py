@@ -107,7 +107,7 @@ class CliEntryModels:
 
         flow = RulingSigning(signing_home(), signers, cli._signing_announce,
                              clock=cli._signing_clock, sleep=cli._signing_sleep,
-                             wait_seconds=minutes * 60, waiting=waiting)
+                             wait_seconds=minutes * 60, waiting=waiting, flag="--by")
         outcome = flow.confirm(confirmation, by=by, log=_Kept())
         if isinstance(outcome, Waiting):
             raise NotSigned(outcome.request.id, outcome.note)

@@ -587,7 +587,7 @@ class TestLoosen:
     def test_confirmed_it_lowers_the_rule_and_records_the_ruling(self, repo, capsys, terminal, monkeypatch):
         monkeypatch.chdir(repo)
         asked = terminal("y")
-        code, text = run(capsys, "guidelines", "loosen", OCP, "--to", "warn",
+        code, text = run(capsys, "guidelines", "loosen", OCP, "--level", "warn",
                          "--by", "owner", "--reason", "too strict for scripts")
         assert code == 0, text
         assert asked and "?" in asked[0]
@@ -598,30 +598,30 @@ class TestLoosen:
 
     def test_it_refuses_without_a_terminal(self, repo, capsys, no_terminal, monkeypatch):
         monkeypatch.chdir(repo)
-        code, _text = run(capsys, "guidelines", "loosen", OCP, "--to", "warn", "--by", "o", "--reason", "r")
+        code, _text = run(capsys, "guidelines", "loosen", OCP, "--level", "warn", "--by", "o", "--reason", "r")
         assert code == 1
 
     def test_the_layer_map_is_lowered_as_a_whole(self, repo):
         domain = GuidelinesDomain(context(repo))
-        domain.write_edit(domain.plan_loosen("layers", to="warn", by="o", reason="r",
+        domain.write_edit(domain.plan_loosen("layers", level="warn", by="o", reason="r",
                                              today=datetime.date(2026, 11, 22)))
         ruleset = parse((repo / RULESET_REL).read_text())
         assert ruleset.layers.severity == "warn" and ruleset.layers.ruled is not None
         assert ruleset.by_id("layers.inner-depends-inward").severity == "warn"
 
     def test_a_derived_rule_names_the_map_route(self, repo):
-        with pytest.raises(EditRefused, match="loosen layers"):
+        with pytest.raises(EditRefused, match="loosen layers --level warn"):
             GuidelinesDomain(context(repo)).plan_loosen(
-                "layers.inner-depends-inward", to="warn", by="o", reason="r",
+                "layers.inner-depends-inward", level="warn", by="o", reason="r",
                 today=datetime.date(2026, 11, 22))
 
     def test_a_rule_at_warn_is_refused(self, repo):
         domain = GuidelinesDomain(context(repo))
-        domain.write_edit(domain.plan_loosen(OCP, to="warn", by="o", reason="r",
+        domain.write_edit(domain.plan_loosen(OCP, level="warn", by="o", reason="r",
                                              today=datetime.date(2026, 11, 22)))
         with pytest.raises(EditRefused, match="already"):
             GuidelinesDomain(context(repo)).plan_loosen(
-                OCP, to="warn", by="o", reason="r", today=datetime.date(2026, 11, 22))
+                OCP, level="warn", by="o", reason="r", today=datetime.date(2026, 11, 22))
 
 
 # -- guidelines adopt (D8) -------------------------------------------------------------------------
@@ -798,28 +798,28 @@ class TestEditRefusals:
         git_project(root, {"version": 1, "project": PYTHON})
         with pytest.raises(EditRefused, match="guidelines adopt"):
             GuidelinesDomain(context(root)).plan_loosen(
-                OCP, to="warn", by="o", reason="r", today=DAY)
+                OCP, level="warn", by="o", reason="r", today=DAY)
 
     def test_a_ruleset_that_does_not_load_is_refused(self, repo):
         write(repo, RULESET_REL, RULESET.replace("severity: blocker", "severity: loud", 1))
         with pytest.raises(EditRefused):
             GuidelinesDomain(context(repo)).plan_loosen(
-                OCP, to="warn", by="o", reason="r", today=DAY)
+                OCP, level="warn", by="o", reason="r", today=DAY)
 
     def test_a_level_that_is_no_lowering_is_refused(self, repo):
         with pytest.raises(EditRefused, match="not a level"):
             GuidelinesDomain(context(repo)).plan_loosen(
-                OCP, to="loud", by="o", reason="r", today=DAY)
+                OCP, level="loud", by="o", reason="r", today=DAY)
 
     def test_an_unknown_rule_and_a_map_absent_are_refused(self, repo):
         domain = GuidelinesDomain(context(repo))
         with pytest.raises(EditRefused, match="no guideline"):
-            domain.plan_loosen("solid.nope", to="warn", by="o", reason="r", today=DAY)
+            domain.plan_loosen("solid.nope", level="warn", by="o", reason="r", today=DAY)
         write(repo, RULESET_REL, RULESET.split("layers:\n")[0] + "rules:\n"
               + RULESET.split("rules:\n", 1)[1])
         with pytest.raises(EditRefused, match="no layer map"):
             GuidelinesDomain(context(repo)).plan_loosen(
-                "layers", to="warn", by="o", reason="r", today=DAY)
+                "layers", level="warn", by="o", reason="r", today=DAY)
 
     def test_an_inline_list_is_added_by_hand(self, repo, capsys, terminal, monkeypatch):
         write(repo, RULESET_REL, RULESET.replace(
@@ -857,7 +857,7 @@ class TestEditRefusals:
             "title: Open/closed\n", "title: Open/closed\n    ruled: {by: x, date: '2026-01-01', "
             "reason: older}\n", 1))
         domain = GuidelinesDomain(context(repo))
-        domain.write_edit(domain.plan_loosen(OCP, to="warn", by="o", reason="new", today=DAY))
+        domain.write_edit(domain.plan_loosen(OCP, level="warn", by="o", reason="new", today=DAY))
         assert parse((repo / RULESET_REL).read_text()).by_id(OCP).ruled.reason == "new"
 
 
@@ -1100,7 +1100,7 @@ class TestRuling13:
 
     def test_loosen_off_writes_severity_off_with_ruled_and_the_rule_is_not_owed(self, repo):
         domain = GuidelinesDomain(context(repo))
-        domain.write_edit(domain.plan_loosen(OCP, to="off", by="owner", reason="paused", today=DAY))
+        domain.write_edit(domain.plan_loosen(OCP, level="off", by="owner", reason="paused", today=DAY))
         ruleset = parse((repo / RULESET_REL).read_text())
         assert ruleset.by_id(OCP) is None
         paused = ruleset.any_rule(OCP)
@@ -1144,7 +1144,7 @@ class TestRuling13:
     def test_the_commands_at_a_terminal(self, repo, capsys, terminal, monkeypatch):
         monkeypatch.chdir(repo)
         terminal("y", "y")
-        code, text = run(capsys, "guidelines", "loosen", SRP, "--to", "off", "--by", "o", "--reason", "r")
+        code, text = run(capsys, "guidelines", "loosen", SRP, "--level", "off", "--by", "o", "--reason", "r")
         assert code == 0, text
         code, text = run(capsys, "guidelines", "retire", OCP, "--by", "o", "--reason", "r")
         assert code == 0, text
@@ -1157,7 +1157,7 @@ class TestRuling13:
         assert code == 1
 
     def test_a_derived_rule_is_not_retired(self, repo):
-        with pytest.raises(EditRefused, match="loosen layers --to off"):
+        with pytest.raises(EditRefused, match="loosen layers --level off"):
             GuidelinesDomain(context(repo)).plan_retire(
                 "layers.inner-depends-inward", by="o", reason="r", today=DAY)
 
@@ -1167,17 +1167,17 @@ class TestRuling13:
 
     def test_a_paused_rule_can_be_raised_and_excepted(self, repo):
         domain = GuidelinesDomain(context(repo))
-        domain.write_edit(domain.plan_loosen(OCP, to="off", by="o", reason="r", today=DAY))
+        domain.write_edit(domain.plan_loosen(OCP, level="off", by="o", reason="r", today=DAY))
         planned = GuidelinesDomain(context(repo)).plan_except(OCP, "app/m.py", by="o", reason="r", today=DAY)
         assert planned.after is not None
         with pytest.raises(EditRefused, match="already"):
-            GuidelinesDomain(context(repo)).plan_loosen(OCP, to="off", by="o", reason="r", today=DAY)
+            GuidelinesDomain(context(repo)).plan_loosen(OCP, level="off", by="o", reason="r", today=DAY)
 
     def test_adopt_re_adds_neither(self, toy, capsys, terminal):
         terminal("y")
         assert run(capsys, "guidelines", "adopt")[0] == 0
         domain = GuidelinesDomain(context(toy))
-        domain.write_edit(domain.plan_loosen(SRP, to="off", by="o", reason="r", today=DAY))
+        domain.write_edit(domain.plan_loosen(SRP, level="off", by="o", reason="r", today=DAY))
         domain = GuidelinesDomain(context(toy))
         domain.write_edit(domain.plan_retire(OCP, by="o", reason="r", today=DAY))
         manifest = Manifest.locate(toy)

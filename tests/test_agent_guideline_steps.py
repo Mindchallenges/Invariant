@@ -45,7 +45,7 @@ EXCEPT_LINE = (
     "invariant guidelines except <rule-id> <path> [--fingerprint <fp>] "
     "--by <who> --reason <why>"
 )
-LOOSEN_LINE = "invariant guidelines loosen <rule-id> --to warn|off --by <who> --reason <why>"
+LOOSEN_LINE = "invariant guidelines loosen <rule-id> --level warn|off --by <who> --reason <why>"
 RETIRE_LINE = "invariant guidelines retire <rule-id> --by <who> --reason <why>"
 
 #: Host and model names the sources never carry (DEC_ADR_032_D10).

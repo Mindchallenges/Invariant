@@ -27,8 +27,8 @@ Open the oracle page. The Sessions screen has a **Signatures** section with
 a row "This device's passkey".
 
 1. Type your name in the field "Your name, as rulings are given (--by)".
-   Use the name you give rulings under; it is the `--by` of every ruling
-   this key signs.
+   Use the name you give rulings under at a terminal; it is the name every
+   ruling this key signs records, and the name an agent asks with `--to`.
 2. Tap **Register…** and confirm the passkey with your face, finger or
    passcode. If it says "Getting the passkey ready", tap Register… again a
    moment later.
@@ -145,8 +145,11 @@ For a blocking ruling, with a signer registered, the agent:
 1. tells the oracle it is waiting: the session reports `needs-user`, naming
    the command, so the page shows it as needing you; the chain waits on it,
    and nothing is paused;
-2. runs the command with `--json` and `--by` set to your signer's name, so
-   it never answers a question at a terminal;
+2. runs the command with `--json` and `--to` set to your signer's name, so
+   it asks you rather than acting as you, and never answers a question at a
+   terminal. On this route the command refuses `--by`: that is your own
+   name, given at a terminal. `loosen` takes its severity as
+   `--level warn|off`, so its `--to` names the signer too;
 3. waits for the command's own wait to end, and runs the same command again
    each time it ends unsigned, so it finds the same request and does not
    push it twice, until you sign;
@@ -175,12 +178,18 @@ with `invariant guidelines verdicts submit`, and goes on with the landing. The
 verdicts are evidence in the pipeline's record, and the gate checks them like
 any other.
 
-A "Verdicts to sign" card appears on the page only where the agent could not
-record them itself: its host refused its `verdicts submit` for permission.
-Then it files them with `invariant guidelines verdicts propose`, reports that
-it waits, and you keep or reject each verdict and sign the ones you keep, as
-for a ruling. A forced advance is never the agent's: where a run cannot land
-without one, it hands you the exact line to run.
+Your instruction file says so, where it carries the `guidelines/index` block
+(which `invariant init` inserts, and `invariant guidelines render` keeps
+current; a store project's local wiring has none yet). The block opens with a
+short paragraph, "How agents are overseen here", stating your ruling and the
+checks the engine makes on every verdict; the agent's brief opens with the
+same paragraph, and `verdicts submit` repeats its verdicts line after what it
+recorded. `guidelines.injection.oversight: false` turns the paragraph off.
+
+Where the host denies the agent its `verdicts submit`, the agent stops and
+hands you the exact submit line to run; it no longer files the verdicts for
+signing. A forced advance is never the agent's either: where a run cannot
+land without one, it hands you the exact line to run.
 
 ## Queue entries on a costly model
 
@@ -246,7 +255,8 @@ an agent's edit of the `signing` block is refused.
 | "This browser cannot use passkeys." | Use the device's own browser, or the page added to the home screen. |
 | "No passkey was made: …" | The reason follows. Type your name first, then tap Register… once the page says it is ready. |
 | The command says "refused: a ruling on a guideline is the user's to record … at a terminal" | No signer is registered. Register a passkey and add the signer (steps 1 and 2), or run the command at a terminal. |
-| "refused: … names no registered signer" | The ruling's `--by` must be a signer's name exactly as `invariant guidelines signer list` prints it. |
+| "refused: … names no registered signer" | The command's `--to` must be a signer's name exactly as `invariant guidelines signer list` prints it. |
+| "refused: --by is the ruler's own name at a terminal" | Without a terminal, or under `--json`, the command asks a signer instead: give `--to <signer>`, or nothing when one signer is registered. At a terminal, `--by` is your own name. |
 | "Not signed: …" on the card | The page refused the signature, naming why: an expired request, a revoked key, or a cancelled passkey sheet. Sign again, or rerun the command for a fresh request. |
 | The command says "declined on the oracle page" at once | The request was declined within the last 24 hours. Change the command (another path, reason or rule) for a new request, or wait for it to expire. |
 | `invariant doctor` warns on its signing requests row | A request or a registration is waiting for you: sign or approve it on the page, or run the terminal line it names. |

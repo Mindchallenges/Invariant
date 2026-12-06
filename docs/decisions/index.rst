@@ -47,3 +47,4 @@ renumbered, and a superseded one stays, linked through ``supersedes``.
    ADR-037-signed-rulings
    ADR-038-a-finished-session-launches-its-successor-from-the-queue-and
    ADR-039-effort-is-chosen-per-role-and-per-kind-of-work-configured-be
+   ADR-040-agents-judgements-are-overseen-after-the-fact

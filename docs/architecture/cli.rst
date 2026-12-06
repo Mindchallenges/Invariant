@@ -548,6 +548,23 @@ Setup
        `docs` step still asks no format. `init --force` over an enforced
        manifest keeps the keys that make it enforced.
 
+       ADR-040 increment 1 (DEC_ADR_040_D3): after its writes and the host
+       install, `init` inserts the guidelines/index block into each
+       instruction file `guidelines render` would write, wherever a ruleset
+       is configured (the starter's, or the project's own), through the
+       guidelines domain's `insert_index`: the render is planned as `render
+       --insert guidelines/index` plans it and only the blocks are written.
+       The block carries the oversight paragraph (`guidelines render`,
+       below). No ruleset, an empty guidelines.instruction_files, or
+       records.agents: local with no configured file inserts nothing. A
+       render refusal is reported with its fix, `invariant guidelines render
+       --insert guidelines/index`, and is never a failed `init`. Each block
+       written is an action line ("insert the guidelines/index block into
+       CLAUDE.md"); `--dry-run` lists the step generically; `--json` carries
+       `guidelines_block`: a list of {path, status, written}, or {refused,
+       fix}, or null. In a store home the closing note names the block as
+       the one thing of invariant's in the repository.
+
        Fixed (BUG_147, DEC_ADR_018_B147): `init --force` over an in-repo
        manifest also keeps the docs project's description, in any state:
        `docs.format`, `docs.needs.srcdir`, `docs.needs.types`,
@@ -3640,7 +3657,15 @@ else; a verdict writes only the pipeline's evidence, under the state root;
        naming the ruleset, then one line per rule, the `always` rules first with
        their statements, then every other rule's id and title. It is capped at
        guidelines.injection.max_lines lines, and past the cap its last line is
-       "N more: `invariant guidelines show`". The block sits between two marker
+       "N more: `invariant guidelines show`". Between the header and the rule
+       lines, set off by an empty line on each side, sits the oversight
+       paragraph (ADR-040 D2, DEC_ADR_040_D2): the engine's own text, held in
+       one place (`core/guidelines.OVERSIGHT`), saying how agents are
+       overseen here, the user's standing ruling on verdicts and the engine's
+       checks, and that a ruling only the user gives is asked for, never
+       given, by an agent. The cap never counts or cuts it. It is on by
+       default; guidelines.injection.oversight: false renders the block as
+       before. The block sits between two marker
        lines, and the begin marker holds the digest of the body:
 
          <!-- invariant:begin guidelines/index digest=<12 hex> -->
@@ -3649,7 +3674,8 @@ else; a verdict writes only the pipeline's evidence, under the state root;
 
        Only the text between the markers is render's. Each block's status:
          absent   no block there, and none inserted. Render never inserts one
-                  unasked: --insert guidelines/index appends it after the
+                  unasked (`init` asks it, ADR-040 D3): --insert
+                  guidelines/index appends it after the
                   project's text (creating the file if it is missing), and the
                   operator moves it where they want it. After that it is found
                   by name wherever it sits.
@@ -3784,7 +3810,7 @@ else; a verdict writes only the pipeline's evidence, under the state root;
        rule that is not pattern or boundary each fail guidelines.mechanical_clean
        rather than yield a smaller record.
 
-   invariant guidelines except <rule-id> <path> [--fingerprint <fp>] --by <who> --reason <why>
+   invariant guidelines except <rule-id> <path> [--fingerprint <fp>] (--by <who> | --to <signer>) --reason <why>
        Built (ADR-032 D7, increment 2; DEC_ADR_032_I2). Record the user's
        exception to a guideline: an entry under the rule's `exceptions`
        (for a rule derived from the layer map, under its layer's in the
@@ -3809,7 +3835,7 @@ else; a verdict writes only the pipeline's evidence, under the state root;
        project-relative, a malformed fingerprint, and an exception the rule
        already carries.
 
-   invariant guidelines loosen <rule-id | layers> --to warn|off --by <who> --reason <why>
+   invariant guidelines loosen <rule-id | layers> --level warn|off (--by <who> | --to <signer>) --reason <why>
        Built (ADR-032 D7, increment 2; ruling 13). Lower a guideline and
        record the user's ruling on it: `severity: warn` or `severity: off`
        and `ruled: {by, date: today, reason}` on the rule, replacing an older
@@ -3821,17 +3847,24 @@ else; a verdict writes only the pipeline's evidence, under the state root;
        route. The same terminal confirmation, in-place write and refusals as
        `except`, and refused too: a rule already at or below the level asked
        for (raising needs nothing). A version-1 ruleset refuses `off`.
+       The severity is --level (ADR-040 ruling 12, DEC_ADR_040_D4), so --to
+       names the signer asked on the signed route, as on every ruling
+       command. No alias keeps the old spelling: without --level, `--to warn`
+       or `--to off` is refused, exit 2, nothing written, "the severity
+       loosen lowers to is --level warn; --to names the signer asked on the
+       signing route"; no --level at all is refused, exit 2, "--level is
+       required: warn, or off to pause the rule".
 
-   invariant guidelines retire <rule-id> --by <who> --reason <why>
+   invariant guidelines retire <rule-id> (--by <who> | --to <signer>) --reason <why>
        Built (ADR-032 ruling 13, increment 2). Take a declared rule out of the
        ruleset for good: its lines are removed and `{id, ruled: {by, date:
        today, reason}}` is appended to the version-2 top-level `retired`
        list, the ruling guidelines.user_rules_ruled reads for the removal;
        `guidelines adopt` never adds a retired id back. The same terminal
        confirmation, in-place write and refusals as `except`; a derived
-       rule's id is refused naming `loosen layers --to off`.
+       rule's id is refused naming `loosen layers --level off`.
 
-   invariant guidelines plugins essential <plugin-id> --reason <why> --by <who>
+   invariant guidelines plugins essential <plugin-id> --reason <why> (--by <who> | --to <signer>)
        Built (ADR-033 D21, increment 5; DEC_ADR_033_I5). Mark a plug-in of
        the plugins map essential: its map entry's essential: {reason, ruled:
        {by, date: today, reason}}, the one --reason serving both, replacing
@@ -3847,7 +3880,7 @@ else; a verdict writes only the pipeline's evidence, under the state root;
        entitlements, the same reason it already carries, and a result that
        does not validate (a build profile leaving the plug-in out is named).
 
-   invariant guidelines plugins approve <plugin-id> --by <who> --reason <why>
+   invariant guidelines plugins approve <plugin-id> (--by <who> | --to <signer>) --reason <why>
        Built (ADR-033 D23, increment 5; DEC_ADR_033_I5). Approve an external
        plug-in's capabilities: its map entry's approved: {capabilities,
        ruled: {by, date: today, reason}}, the capabilities those the entry
@@ -3859,7 +3892,7 @@ else; a verdict writes only the pipeline's evidence, under the state root;
        approval belongs to an external one) and an approval already covering
        exactly the declared capabilities.
 
-   invariant guidelines adopt [--layer <id>=<glob>]... [--update <id>]... [--dry-run]
+   invariant guidelines adopt [--layer <id>=<glob>]... [--update <id>]... [--to <signer>] [--dry-run]
        Built (ADR-032 D8, increment 2). Copy invariant's default guidelines
        into this project. With no ruleset configured it writes the default
        set at the docs project's guidelines folder (ADR-020 D10), the
@@ -3918,9 +3951,20 @@ else; a verdict writes only the pipeline's evidence, under the state root;
        the signer's key), its nonce is spent, and the record is appended to
        signed-rulings.jsonl beside the ruleset; then the command writes, the
        ruled entry carrying `signed: <record id>` (an override grant carries
-       it beside `by`; adopt has no ruled entry). The signer is the one
-       --by names, or for adopt the only one; another --by is refused,
-       naming the signers. A signature that does not verify, a spent nonce
+       it beside `by`; adopt has no ruled entry). Who is asked (ADR-040
+       D4, DEC_ADR_040_D4, amending DEC_ADR_037_D7): on this route --to
+       names the signer, else the only one; a --to naming no registered
+       signer, or none with several registered, is refused, naming the
+       signers. --by is refused on this route, exit 1, nothing written:
+       "--by is the ruler's own name at a terminal; to ask a signer, add
+       --to <signer>, or nothing when one signer is registered". The name is
+       resolved before the plan, so the entry shown and signed carries the
+       signer's name as its `by`. At a terminal --by is required (the person
+       giving the ruling) and --to is refused, exit 2. `loosen` takes --to
+       too, its severity being --level (ADR-040 ruling 12). The stderr line
+       reads "waiting
+       for a signature: request <id> asks <who> to sign it on the oracle
+       page (up to N min)". A signature that does not verify, a spent nonce
        and a plan changed since the signature are refused, exit 1, writing
        nothing. On timeout it exits 1 naming the request ("sign it on the
        oracle page, then run the same command again"); a later run over the
@@ -3953,8 +3997,9 @@ else; a verdict writes only the pipeline's evidence, under the state root;
 
        Since ruling 15 (IDEA_085, DEC_ADR_037_D21) a verdict request is the
        exception: a review agent records its verdicts itself with `verdicts
-       submit` and proceeds, and proposes them for signing only where its
-       host refuses that command for permission.
+       submit` and proceeds. Since ADR-040 increment 1 (DEC_ADR_040_D5) no
+       template proposes them: a submission the host denies bails, naming
+       the submit line, and increment 5 retires the command.
 
    invariant guidelines signer add <pending-id>
    invariant guidelines signer list
@@ -4084,7 +4129,11 @@ else; a verdict writes only the pipeline's evidence, under the state root;
        "cli", the submission's token, and no clock time. Nothing is written
        into the tree. The text's first line is "recorded N verdicts (ruleset
        <digest>, state <state>, token <hex>)". --json carries recorded (the
-       records), ruleset, state and token.
+       records), ruleset, state and token. After the records the text ends
+       with the oversight paragraph's verdicts line (ADR-040 D2,
+       `core/guidelines.OVERSIGHT_ON_SUBMIT`), and --json carries it as
+       oversight; guidelines.injection.oversight: false leaves both out
+       (oversight null).
 
        The token is 32 random hex digits, one per accepted submission, on
        every record it wrote (A4 increment 8). It is the engine's: an object
@@ -4098,7 +4147,7 @@ else; a verdict writes only the pipeline's evidence, under the state root;
        model is refused as an unknown key too. No gate reads the agent, the
        model or the token (ADR-012 DN-12); pipeline status --json prints them.
 
-   invariant guidelines verdicts propose <file.json> [--by <signer>]
+   invariant guidelines verdicts propose <file.json> [--to <signer>]
        Built (ADR-037 rulings 12 to 14, DEC_ADR_037_D17, increment 5). The
        verdicts are filed as one signing request for the owner to sign on
        the oracle page, and recorded only once signed. The file is
@@ -4119,8 +4168,8 @@ else; a verdict writes only the pipeline's evidence, under the state root;
        keep?" and the payload {session, state, verdicts}: each verdict as it
        would be recorded, with its read. The token and the clock are not in
        it, so the same file over the same tree finds the same request. The
-       signer is --by's, or the only one (DEC_ADR_037_D7). The wait is the
-       signed route's.
+       signer is --to's, or the only one (DEC_ADR_037_D7 as DEC_ADR_040_D4
+       amends it; --by is no longer taken). The wait is the signed route's.
 
        Once the owner signs, the assertion is verified over the kept set's
        challenge, the file is checked again and the confirmation rebuilt: a
@@ -4152,8 +4201,8 @@ else; a verdict writes only the pipeline's evidence, under the state root;
        Since ruling 15 (IDEA_085, DEC_ADR_037_D21) this is the exception's
        route, not the review's: `compliance-reviewer` records its verdicts
        with `verdicts submit` and proceeds, refusing no caller and filing no
-       request, and runs `propose` only where its host refused that
-       submission for permission. The command itself is unchanged.
+       request. Since ADR-040 increment 1 (DEC_ADR_040_D5) no template runs
+       `propose`; increment 5 retires it with its card (DEC_ADR_040_D10).
 
    invariant guidelines verdicts show
        Show what guidelines.verdicts_complete sees over the change in hand
@@ -4521,7 +4570,7 @@ Rules and gates
        discoverable only by noticing that nothing is stopping you.
 
    invariant override <rule-id> --reason "<why>" [--calls N] [--id <sid>]
-   invariant override <guideline-id> --reason "<why>" [--by <who>] [--id <sid>]
+   invariant override <guideline-id> --reason "<why>" [--by <who> | --to <signer>] [--id <sid>]
    invariant override <rule-id | guideline-id> --clear [--id <sid>]
        Pass a rule that fires at a HOOK, deliberately, with the decision
        recorded. The next N evaluations of that rule at `pre-tool-use` or `stop`

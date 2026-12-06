@@ -1683,7 +1683,12 @@ the landing: the gates only read it.
 The same render keeps one managed block, ``guidelines/index``, in each
 instruction file (A2 increment 4, ADR-012 D3 and DN-C): the rule index plus
 the ``always`` rules, capped by ``guidelines.injection.max_lines``, between a
-begin marker holding the body's digest and an end marker. ``core/guidelines``
+begin marker holding the body's digest and an end marker. After the header
+the body carries the engine's oversight paragraph (:need:`DEC_ADR_040_D2`),
+held once in ``core/guidelines.OVERSIGHT``, never counted or cut by the cap,
+and left out under ``guidelines.injection.oversight: false``; ``init``
+inserts the block wherever a ruleset is configured (:need:`DEC_ADR_040_D3`,
+``GuidelinesDomain.insert_index``). ``core/guidelines``
 renders the body and reads the pairs back (``render_index_block``,
 ``find_blocks``, ``block_state``, ``replace_block``, ``append_block``), refusing a
 malformed pair by line. The render plan decides the rest: a block is
@@ -2367,7 +2372,10 @@ Component responsibilities
    **Owns:** The rule registry: each rule is an id, a bound host event, an evaluation
    function, and a level; the guidelines render plan (``plan_render``,
    ``RenderRefused``), because ``guidelines.generated_current`` asks what
-   ``guidelines render`` would write; what a pipeline pins of the ruleset at
+   ``guidelines render`` would write, and the one reading of
+   ``guidelines.injection.oversight`` it and the verdict submission share
+   (``oversight_lines``, ``oversight_on_submit``, :need:`DEC_ADR_040_D2`);
+   what a pipeline pins of the ruleset at
    ``start`` (``ruleset_pin``), read as ``ruleset_valid`` reads it; every read
    ``guidelines.mechanical_clean`` needs (the changed files from the tree in
    hand, their bytes, the adapters' masks, references and executable text, and
@@ -3172,7 +3180,10 @@ Component responsibilities
    of a given directive and prefix, its need-id links and amendments as
    ``decided_by``, both pages rendered from no ruleset too, as the docs starter
    writes them, and two rule ids that give one need id refused at load; the
-   managed instruction-file block (``render_index_block``), its begin/end
+   managed instruction-file block (``render_index_block``) and the oversight
+   paragraph it carries after its header (``OVERSIGHT``, whose verdicts line
+   is ``OVERSIGHT_ON_SUBMIT``, the one place its words live,
+   :need:`DEC_ADR_040_D2`), its begin/end
    markers, finding the pairs and refusing a malformed one by line
    (``find_blocks``, ``BlockError``), the three-way state (``block_state``),
    and rewriting or appending one (``replace_block``, ``append_block``); the
@@ -4045,6 +4056,9 @@ advance it. They are the only place where "what a session is" is encoded.
    the effects of the project's guidelines ruleset (ADR-012
    D12). Not an FSM. Today it renders the human checklist and the managed
    ``guidelines/index`` block in each instruction file (``guidelines render``),
+   inserts that block alone for ``init`` (``insert_index``, writing only the
+   blocks the same plan decided with the block inserted,
+   :need:`DEC_ADR_040_D3`),
    and shows the checklist text without writing it (``guidelines show``). It
    writes what ``core/rules``' render plan (``plan_render``) decided, from the
    ruleset in the policy tree and into that tree: the tree in hand, or the
@@ -5992,7 +6006,9 @@ The state machines under ``data/machines`` are the elements of :doc:`state_model
    signer list`` names one signer, ``feature-architect`` and
    ``compliance-reviewer`` run a ruling the change cannot land without
    (a finding of an ``Owner: user`` rule that blocks and that they cannot
-   fix) themselves, under ``--json``, with ``--by`` the signer's name; they
+   fix) themselves, under ``--json``, with ``--to`` the signer's name and
+   never ``--by``, which the signing route refuses (:need:`DEC_ADR_040_D4`);
+   they
    record ``invariant session report --outcome needs-user`` naming the
    wait (the one report a subagent makes, amending :need:`DEC_ADR_027_D22`),
    keep running the same command until the command's own wait
@@ -6009,10 +6025,13 @@ The state machines under ``data/machines`` are the elements of :doc:`state_model
    owed verdict into one file outside the tree and runs ``invariant
    guidelines verdicts submit`` itself; a refusal names the predicate it
    fixes, and an accepted submission lets the review proceed with no
-   signing request. Only where its host refuses that command for permission
-   does it file the verdicts with ``guidelines verdicts propose``, report
-   ``needs-user`` and wait, as for a blocking ruling. Its report's ``SIGNED
-   VERDICTS`` block reads "none" on every other run.
+   signing request. Where its host denies that command, it bails
+   ``[NEEDS-USER]`` naming the submit line for the user; no template runs
+   ``guidelines verdicts propose`` and the report has no ``SIGNED VERDICTS``
+   block (:need:`DEC_ADR_040_D5`). Its parent instruction opens the
+   invocation prompt with the oversight paragraph of the instruction
+   file's ``guidelines/index`` block (:need:`DEC_ADR_040_D2`), so the
+   user's ruling is in the brief the subagent reads.
 
    The design agent follows a signed entry's model (:need:`ADR-037
    <DEC_ADR_037_D27>` ruling 24, IDEA_087): ``feature-architect``'s parent

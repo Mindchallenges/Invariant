@@ -511,6 +511,25 @@ class GuidelinesDomain:
             patterns_status=None if plan.patterns is None else plan.patterns.status,
         )
 
+    def insert_index(self) -> tuple[BlockRendered, ...] | None:
+        """The ``guidelines/index`` block inserted into each instruction file,
+        for ``init`` (ADR-040 D3); ``None`` with no ruleset configured.
+
+        The render is planned as ``render --insert guidelines/index`` plans it,
+        every refusal raised before a write, and only the blocks are written:
+        the checklist and the generated pages are ``render``'s. The instruction
+        files are the repository's, so nothing is written into a store's
+        policy and nothing is admitted.
+        """
+        plan = plan_render(self.ctx, insert=(guidelines.INDEX_BLOCK,))
+        if plan is None:
+            return None
+        for block in plan.blocks:
+            if block.text is not None:
+                block.path.parent.mkdir(parents=True, exist_ok=True)
+                block.path.write_text(block.text, encoding="utf-8")
+        return tuple(block.result for block in plan.blocks)
+
     def show(self) -> Shown:
         """The checklist text, in markdown, without its marker. Writes nothing.
 
@@ -762,17 +781,17 @@ class GuidelinesDomain:
         )
 
     def plan_loosen(
-        self, target: str, *, to: str, by: str, reason: str, today: date,
+        self, target: str, *, level: str, by: str, reason: str, today: date,
         signed: str | None = None,
     ) -> RulingEdit:
         """The ruled lowering ``guidelines loosen`` writes (ADR-032 D7): a
-        declared rule, or ``layers`` for the map, to ``warn`` or ``off`` (paused,
-        ruling 13), with its ``ruled``. A derived rule's severity is the map's,
-        so its id is refused naming ``layers``. Every refusal is
-        :class:`EditRefused`."""
-        if to not in ("warn", guidelines.OFF):
-            raise EditRefused(f"--to {to} is not a level a guideline is lowered to",
-                              "--to warn, or --to off to pause it")
+        declared rule, or ``layers`` for the map, to ``level``, ``warn`` or
+        ``off`` (paused, ruling 13), with its ``ruled``. A derived rule's
+        severity is the map's, so its id is refused naming ``layers``. Every
+        refusal is :class:`EditRefused`."""
+        if level not in ("warn", guidelines.OFF):
+            raise EditRefused(f"--level {level} is not a level a guideline is lowered to",
+                              "--level warn, or --level off to pause it")
         ruleset, text, rel, path = self._ruled_source()
         _need_words(by, reason)
         if target == guidelines.LAYERS_KEY:
@@ -791,21 +810,21 @@ class GuidelinesDomain:
                 raise EditRefused(
                     f"{target} is derived from the layer map, whose severity every "
                     f"derived rule takes",
-                    "lower the map: invariant guidelines loosen layers --to warn "
+                    "lower the map: invariant guidelines loosen layers --level warn "
                     "--by <who> --reason <why>",
                 )
             severity, rule = found.severity, target
         rank = guidelines.SEVERITY_RANK
-        if rank.get(severity, 0) <= rank[to]:
+        if rank.get(severity, 0) <= rank[level]:
             raise EditRefused(
-                f"{target} is already at {severity}, not above {to}; raising a severity "
+                f"{target} is already at {severity}, not above {level}; raising a severity "
                 f"needs nothing",
                 "nothing to record",
             )
         ruled = self._ruled(by, reason, today, signed)
-        what = f"loosen {target} from {severity} to {to}"
+        what = f"loosen {target} from {severity} to {level}"
         try:
-            edit = guidelines.lower_severity(text, ruled, rule=rule, to=to)
+            edit = guidelines.lower_severity(text, ruled, rule=rule, to=level)
         except guidelines.EditUnwritable as exc:
             return RulingEdit(
                 what=what, relpath=rel, path=path, before=text, after=None,
@@ -837,7 +856,7 @@ class GuidelinesDomain:
         if rule.layer is not None:
             raise EditRefused(
                 f"{rule_id} is derived from the layer map, so it is not retired on its own",
-                "pause the map: invariant guidelines loosen layers --to off --by <who> "
+                "pause the map: invariant guidelines loosen layers --level off --by <who> "
                 "--reason <why>",
             )
         ruled = self._ruled(by, reason, today, signed)

@@ -574,7 +574,7 @@ class TestTheUsersRoutes:
         with pytest.raises(EditRefused, match="derived from the plugins map"):
             domain.plan_except(HOST, "src/host/util.py", by="o", reason="r", today=DAY)
         with pytest.raises(EditRefused, match="derived from the plugins map"):
-            domain.plan_loosen(HOST, to="warn", by="o", reason="r", today=DAY)
+            domain.plan_loosen(HOST, level="warn", by="o", reason="r", today=DAY)
         with pytest.raises(EditRefused, match="derived from the plugins map"):
             domain.plan_retire(HOST, by="o", reason="r", today=DAY)
 

@@ -91,7 +91,7 @@ import operator
 import posixpath
 import re
 import string
-from collections.abc import Callable, Collection, Iterable, Mapping
+from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, fields, is_dataclass, replace
 from datetime import date
 from difflib import get_close_matches
@@ -5826,6 +5826,31 @@ _BEGIN = re.compile(r"<!-- invariant:begin (\S+) digest=([0-9a-f]{12}) -->")
 _END = re.compile(r"<!-- invariant:end (\S+) -->")
 _SHOW = "invariant guidelines show"
 
+#: The oversight paragraph (ADR-040 D2): how agents are overseen in a
+#: managed project, said where the host reads its standing instructions. The
+#: one place its words live; the block, the command output and the agents'
+#: briefs read it, none copies it. One line per part: what it is, the
+#: verdicts, the rulings. It says only what the engine does today, and grows
+#: with each increment that makes another sentence true. Proposed wording,
+#: owed the user's confirmation (ADR-040 ruling 8).
+OVERSIGHT: tuple[str, ...] = (
+    "How agents are overseen here (the user's standing ruling; invariant enforces it).",
+    (
+        "Guideline verdicts are judgements an agent records itself with invariant guidelines "
+        "verdicts submit. The user ruled that they need no signature. The engine checks every "
+        "one before recording it: each cited line exists in a touched file, each cited test "
+        "ran in this pipeline, and N/A is allowed only on a condition the rule declares."
+    ),
+    (
+        "A ruling only the user can give (an exception, a loosened or retired rule, an "
+        "approval) is never given by an agent. The agent asks the user to sign it (--to "
+        "<signer>), and nothing is written until the user's passkey signature verifies."
+    ),
+)
+#: What a verdict submission prints after its records (ADR-040 D2): the
+#: paragraph's verdicts line, the part that speaks for what it just did.
+OVERSIGHT_ON_SUBMIT = OVERSIGHT[1]
+
 
 class BlockError(InvariantError):
     """A malformed begin/end pair. It names the line, and render writes
@@ -5848,13 +5873,18 @@ class Block:
     body: str
 
 
-def render_index_block(ruleset: Ruleset, *, source: str, max_lines: int) -> str:
-    """The body of the ``guidelines/index`` block, at most ``max_lines`` lines.
+def render_index_block(
+    ruleset: Ruleset, *, source: str, max_lines: int, oversight: Sequence[str] = ()
+) -> str:
+    """The body of the ``guidelines/index`` block.
 
     A header line naming the ruleset, then one line per rule: the ``always``
     rules first, each with its statement, then every other rule as its id and
     title (ruling 8). Past the cap the last line says how many rules were left
     out and where to read them (DN-C), so the cap never hides that it cut.
+    The header and the rule lines are at most ``max_lines``. ``oversight``,
+    the paragraph's lines (ADR-040 D2), sits between them, set off by an
+    empty line on each side, and the cap never counts or cuts it.
     """
     if max_lines < 2:
         raise ValueError(
@@ -5878,7 +5908,8 @@ def render_index_block(ruleset: Ruleset, *, source: str, max_lines: int) -> str:
     if 1 + len(lines) > max_lines:
         kept = max_lines - 2
         lines = [*lines[:kept], f"- {len(lines) - kept} more: {code(_SHOW)}"]
-    return "\n".join([header, *lines]) + "\n"
+    paragraph = ["", *oversight, ""] if oversight else []
+    return "\n".join([header, *paragraph, *lines]) + "\n"
 
 
 def block_text(name: str, body: str) -> str:

@@ -63,7 +63,7 @@ def signed(repo, capsys, no_terminal, monkeypatch, _no_real_notifier):
     auth = Authenticator()
     _config([_signer(auth)])
     Phone(auth, monkeypatch)
-    code, text = run(capsys, "guidelines", "except", SRP, "app/m.py", "--by", "owner",
+    code, text = run(capsys, "guidelines", "except", SRP, "app/m.py", "--to", "owner",
                      "--reason", "retired next release")
     assert code == 0, text
     return auth

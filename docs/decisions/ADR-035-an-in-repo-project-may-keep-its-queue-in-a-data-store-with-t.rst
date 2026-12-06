@@ -65,7 +65,7 @@ sweep run``, the whole-suite run on a cadence (ADR-010), is refused "with
 a tracked change", so the queue's own writes keep the sweep from running
 on invariant's main checkout.
 
-What the code allows today, read at ``f1976e2``:
+What the code allows today, read:
 
 - ``records.queue: store`` is a valid value (``core/manifest``,
   ``RECORD_LOCATIONS``), but only for a project that has a store. An
@@ -1152,7 +1152,7 @@ As built
      name>``, :need:`DEC_ADR_035_D11`) with no remote, installed its privacy
      hooks (``pre-commit``, ``commit-msg``, ``pre-push``) and landed the
      store leg at ``a2bade17a2a4``. The repository leg was a commit on the
-     parked chore session ``36531415``, ``e5407bef449a``: ``records.queue:
+     parked chore session ``36531415``: ``records.queue:
      store`` in ``.claude/invariant.yaml``, ``docs/queue.json`` and
      ``docs/plan.rst`` deleted, the ``Plan`` toctree out of
      ``docs/index.rst``. It was reviewed and merged. The merge said it

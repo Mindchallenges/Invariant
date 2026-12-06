@@ -358,7 +358,7 @@ class TestTheRoundTrip:
         auth = Authenticator()
         _config([_signer(auth)])
         owner = Owner(auth, monkeypatch, [_signer(auth)])
-        code, body, text = _propose(capsys, tmp_path, BOTH, "--by", "owner")
+        code, body, text = _propose(capsys, tmp_path, BOTH, "--to", "owner")
         assert code == 0, text
         assert body["rejected"] == []
         record_id = body["signed"]
@@ -423,7 +423,7 @@ class TestTheRoundTrip:
         auth = Authenticator()
         _config([_signer(auth)])
         Owner(auth, monkeypatch, [_signer(auth)])
-        code, body, _text = _propose(capsys, tmp_path, BOTH, "--by", "nobody")
+        code, body, _text = _propose(capsys, tmp_path, BOTH, "--to", "nobody")
         assert code == 1 and "names no registered signer" in body["refused"]
         assert signing_home().open_requests(int(NOW)) == []
 
@@ -718,14 +718,12 @@ AGENTS = Path(cli_main.__file__).resolve().parent.parent / "data" / "agents"
 
 
 class TestTheReviewer:
-    def test_for_the_exception_it_files_its_verdicts_for_signing_and_waits(self):
-        # Since ruling 15 (DEC_ADR_037_D21) only where its host refused its own
-        # verdicts submit for permission; tests/test_idea_085_* hold the rest.
+    def test_it_no_longer_files_its_verdicts_for_signing(self):
+        # ADR-040 D5 (ruling 10): the propose fallback leaves the template; a
+        # submission the host denies bails, naming the submit line.
         text = re.sub(r"\s+", " ", (AGENTS / "compliance-reviewer.md").read_text())
-        assert "invariant guidelines verdicts propose" in text
+        assert "invariant guidelines verdicts propose" not in text
         assert "outside the project tree" in text
-        assert "returned by the owner" in text or "rejected" in text
-        assert "only the reworked verdicts" in text
         assert "invariant guidelines verdict <rule-id> --status pass" not in text
 
 

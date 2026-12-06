@@ -56,6 +56,14 @@ the hook entries in `.claude/settings.local.json`, the seven shims in
 `.claude/hooks/` and the four library agents in `.claude/agents/`. Under
 `--home repo` they are committed (`.claude/settings.json`).
 
+**The guidelines block goes into `CLAUDE.md`.** Wherever the project has a
+guidelines ruleset (the starter writes one), `init` inserts the
+`guidelines/index` block into the host's instruction file: the rule index,
+the `always` rules, and a short paragraph saying how agents are overseen
+here, the one thing of invariant's it puts in the repository in a store
+project. Commit it with the rest; `invariant guidelines render` keeps it
+current.
+
 Pass `--ecosystem`, `--name`, `--profile strict|standard|loose`, `--home
 store|repo` or `--store <path>` to override; `--dry-run` prints what would be
 written, the store it would create included, and writes nothing.

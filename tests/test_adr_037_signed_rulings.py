@@ -181,7 +181,7 @@ class TestSignedKey:
         assert 'signed: "sr-aaaaaaaaaaaa"' in edit.after
         unsigned = domain.plan_except(SRP, "app/m.py", by="owner", reason="r", today=day)
         assert "signed" not in unsigned.after
-        loosened = domain.plan_loosen(OCP, to="warn", by="owner", reason="r", today=day,
+        loosened = domain.plan_loosen(OCP, level="warn", by="owner", reason="r", today=day,
                                       signed="sr-bbbbbbbbbbbb")
         assert 'signed: "sr-bbbbbbbbbbbb"' in loosened.after
         retired = domain.plan_retire(OCP, by="owner", reason="r", today=day,
@@ -219,7 +219,7 @@ class TestSignedExcept:
         auth = Authenticator()
         _config([_signer(auth)])
         phone = Phone(auth, monkeypatch)
-        code, text = run(capsys, "guidelines", "except", SRP, "app/m.py", "--by", "owner",
+        code, text = run(capsys, "guidelines", "except", SRP, "app/m.py", "--to", "owner",
                          "--reason", "retired next release")
         assert code == 0, text
         (record,) = _log(repo)
@@ -242,7 +242,7 @@ class TestSignedExcept:
         auth = Authenticator()
         _config([_signer(auth)])
         Phone(auth, monkeypatch)
-        code, _text = run(capsys, "guidelines", "loosen", OCP, "--to", "warn", "--by", "owner",
+        code, _text = run(capsys, "guidelines", "loosen", OCP, "--level", "warn",
                           "--reason", "r", "--json")
         assert code == 0
         (record,) = _log(repo)
@@ -258,12 +258,12 @@ class TestSignedExcept:
         _config([_signer(auth)], wait_minutes=1)
         phone = Phone(auth, monkeypatch, sign=False)
         before = (repo / RULESET_REL).read_text()
-        code, text = run(capsys, "guidelines", "retire", OCP, "--by", "owner", "--reason", "r")
+        code, text = run(capsys, "guidelines", "retire", OCP, "--to", "owner", "--reason", "r")
         assert code == 1 and "run the same command again" in text
         (request,) = signing_home().open_requests(int(phone.now))
         assert request.id in text and (repo / RULESET_REL).read_text() == before
         phone.sign_open()
-        code, text = run(capsys, "guidelines", "retire", OCP, "--by", "owner", "--reason", "r")
+        code, text = run(capsys, "guidelines", "retire", OCP, "--to", "owner", "--reason", "r")
         assert code == 0, text
         assert [r["id"] for r in _log(repo)] == ["sr-" + request.id]
 
@@ -271,7 +271,7 @@ class TestSignedExcept:
         monkeypatch.chdir(repo)
         _config([_signer(Authenticator())])
         Phone(None, monkeypatch, sign=False)
-        code, text = run(capsys, "guidelines", "except", SRP, "app/m.py", "--by", "agent",
+        code, text = run(capsys, "guidelines", "except", SRP, "app/m.py", "--to", "agent",
                          "--reason", "r")
         assert code == 1 and "names no registered signer" in text
         assert _log(repo) == []
@@ -291,7 +291,7 @@ class TestSignedExcept:
             path.write_text(path.read_text() + "# an edit while it waited\n")
 
         monkeypatch.setattr(cli_main, "_signing_sleep", sign_then_edit)
-        code, text = run(capsys, "guidelines", "except", SRP, "app/m.py", "--by", "owner",
+        code, text = run(capsys, "guidelines", "except", SRP, "app/m.py", "--to", "owner",
                          "--reason", "r")
         assert code != 0 and "changed" in text
         assert "exceptions" not in (repo / RULESET_REL).read_text()
@@ -302,7 +302,7 @@ class TestSignedExcept:
         auth = Authenticator()
         _config([_signer(auth)])
         Phone(auth, monkeypatch)
-        code, text = run(capsys, "guidelines", "plugins", "essential", "nope", "--by", "owner",
+        code, text = run(capsys, "guidelines", "plugins", "essential", "nope", "--to", "owner",
                          "--reason", "r")
         assert code == 2 and "plugins" in text
 
@@ -335,7 +335,7 @@ class TestSignedOverride:
         auth = Authenticator()
         _config([_signer(auth)])
         Phone(auth, monkeypatch)
-        code, text = run(capsys, "override", SRP, "--reason", "it is fine", "--by", "owner",
+        code, text = run(capsys, "override", SRP, "--reason", "it is fine", "--to", "owner",
                          "--json")
         assert code == 0, text
         (record,) = _log(session_repo)

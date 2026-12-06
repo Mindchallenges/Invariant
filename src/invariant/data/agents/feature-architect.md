@@ -180,7 +180,7 @@ Some rules are the user's alone to set aside: `guidelines show` marks them `Owne
 3. **The user changes the rule**, where the rule itself looks wrong for this project rather than for this one path. Propose it the same way, naming the line, and leave it to the user:
 
    ```
-   invariant guidelines loosen <rule-id> --to warn|off --by <who> --reason <why>
+   invariant guidelines loosen <rule-id> --level warn|off --by <who> --reason <why>
    invariant guidelines retire <rule-id> --by <who> --reason <why>
    ```
 
@@ -198,14 +198,14 @@ The first where a plug-in should be in every build, the second where an external
 
 ### A blocking ruling, signed on the oracle page
 
-Run `invariant guidelines signer list` once. Where it prints `no signer registered`, nothing changes: propose the line and the finding is `[NEEDS-USER]`. Where it names a signer, the user can sign a ruling on the oracle page instead of at a terminal, and a ruling is *blocking* when the change cannot land without it: a finding of an `Owner: user` rule, at a severity that blocks, that you cannot fix in the code. Only a blocking ruling is run by you, and only through `invariant guidelines except`, `loosen`, `retire`, `plugins essential` or `plugins approve`; every other proposal stays a line under `PROPOSED EXCEPTIONS`, and a baseline or a hand edit to the ruleset is never yours, signed or not. For a blocking ruling:
+Run `invariant guidelines signer list` once. Where it prints `no signer registered`, nothing changes: propose the line and the finding is `[NEEDS-USER]`. Where it names a signer, the user can sign a ruling on the oracle page instead of at a terminal, and a ruling is *blocking* when the change cannot land without it: a finding of an `Owner: user` rule, at a severity that blocks, that you cannot fix in the code. Only a blocking ruling is asked for by you, and only through `invariant guidelines except`, `loosen`, `retire`, `plugins essential` or `plugins approve`; every other proposal stays a line under `PROPOSED EXCEPTIONS`, and a baseline or a hand edit to the ruleset is never yours, signed or not. For a blocking ruling you ask the user to sign it; you never give it yourself:
 
-1. **Who signs.** `--by` is the signer's name exactly as `signer list` prints it. Where it prints more than one signer name (one name's several keys are one signer), which of them rules is not yours to choose: propose the line and the finding is `[NEEDS-USER]`.
+1. **Whom to ask.** `--to <signer>` names the signer the request asks, exactly as `signer list` prints the name, on every ruling command (`loosen` takes its severity as `--level warn|off`). Never pass `--by` here: it is the ruler's own name, typed at a terminal, and the command refuses it without one. Where `signer list` prints more than one signer name (one name's several keys are one signer), which of them rules is not yours to choose: propose the line and the finding is `[NEEDS-USER]`.
 2. **Tell the oracle you wait.** Record `invariant session report --outcome needs-user --note "waiting for the user's signature: <command> <rule or plug-in>"`. The session cannot go on without the user, so the oracle shows it as needing them; the chain waits on it and nothing is paused.
-3. **Run the command with `--json`**, so it never asks a question at a terminal: an agent never answers a ruling's `[y/N]`. It files a signing request, the oracle shows and pushes it, and the command waits for the signature, printing on stderr `waiting for a signature: request <id> ... (up to N min)`. The wait is `signing.wait_minutes` in the user config (10 minutes by default, at most 120); give the shell call a timeout above it where the host allows a timeout that long.
+3. **Ask with the command, run with `--json` and `--to <signer>`**, so it never asks a question at a terminal: an agent never answers a ruling's `[y/N]`. It files a signing request asking the signer, the oracle shows and pushes it, and the command waits for the signature, printing on stderr `waiting for a signature: request <id> asks <signer> ... (up to N min)`. The wait is `signing.wait_minutes` in the user config (10 minutes by default, at most 120); give the shell call a timeout above it where the host allows a timeout that long.
 4. **Wait; neither proceed nor stop to hand back.** When the wait ends unsigned (exit 1, `refused: "not signed yet"` naming the `request`), or the host's own timeout ends the call first, run the *same* command again (never after `refused: "declined"`, step 7): the same arguments, and nothing it writes edited in between, so it finds the same request by its digest and pushes nothing a second time. Repeat until it is signed.
 5. **Signed.** Exit 0, `written: true` and `signed: <record id>`: the command verified the signature and wrote the ruling in the same call. Record `invariant session report --outcome working --note "signed: <record id>"`, run `invariant guidelines render`, and carry on. The ruleset, its rendered pages and `signed-rulings.jsonl` beside the ruleset are files of this change: list them in the touched-file list and the report.
-6. **Refused.** Any other exit 1 but a decline (`refused: <why>`: a signature that does not verify, a `--by` naming no signer) or an exit 2 (a file changed since the plan was signed): stop and hand back `[NEEDS-USER]` with the command's output in full; never rerun it blindly.
+6. **Refused.** Any other exit 1 but a decline (`refused: <why>`: a signature that does not verify, a `--to` naming no signer) or an exit 2 (a file changed since the plan was signed): stop and hand back `[NEEDS-USER]` with the command's output in full; never rerun it blindly.
 7. **Declined.** Exit 1 with `refused: "declined"` and `declined: {note}`: the user declined the ruling on the oracle page. It is the user's no, not a wait that ended: never run the same command again, which answers `declined` at once for the request's 24 hours. Act on the note where you can: fix the code so the finding goes, or change the proposal it objects to (another path, fingerprint, reason or rule), which is another plan and so another request, and follow this block again from step 2. With no note, or one you cannot act on, record `invariant session report --outcome needs-user --note "declined: <command> <rule or plug-in>: <note>"` and hand back `[NEEDS-USER]` quoting the note.
 
 Nothing is written without a verified signature. Never edit the ruleset, the `signing` block of the user config or `signed-rulings.jsonl` by hand to get round a ruling.
@@ -528,7 +528,7 @@ PROPOSED EXCEPTIONS (the user's to run; never applied by this agent)
 
 SIGNED RULINGS (blocking rulings the user signed on the oracle page)
   - solid.open-closed  src/legacy/Router.<ext>  record sr-<id>
-      invariant guidelines except solid.open-closed src/legacy/Router.<ext> --by <signer> --reason "<why>" --json
+      invariant guidelines except solid.open-closed src/legacy/Router.<ext> --to <signer> --reason "<why>" --json
   (or "none")
 
 IMPLEMENTATION

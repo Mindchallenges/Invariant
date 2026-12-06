@@ -3559,7 +3559,7 @@ def _ruled_by_user(target: Path, before: str, after: str) -> Verdict:
                 "ask the user to run: invariant guidelines except <rule-id> <path> "
                 "--by <who> --reason <why>"
             ),
-            "or: invariant guidelines loosen <rule-id> --to warn --by <who> --reason <why>",
+            "or: invariant guidelines loosen <rule-id> --level warn --by <who> --reason <why>",
         ),
     )
 
@@ -4247,7 +4247,8 @@ def _turn_guidelines(ctx: RuleContext) -> guidelines_reader.TurnIndex | None:
     chosen = always
     changed: _ChangedSet | None = None
     if pipeline:
-        files, unknown = _selection_scope(ctx, _changed_set(ctx))
+        changed = _changed_set(ctx)
+        files, unknown = _selection_scope(ctx, changed)
         chosen += tuple(
             rule for rule in guidelines_reader.select(ruleset, roles, files)
             if "always" not in rule.phases
@@ -4425,7 +4426,8 @@ def plan_render(
     patterns = _plan_patterns_page(ctx, ruleset, tree, scanner)
 
     body = guidelines_reader.render_index_block(
-        ruleset, source=source, max_lines=manifest.get("guidelines.injection.max_lines")
+        ruleset, source=source, max_lines=manifest.get("guidelines.injection.max_lines"),
+        oversight=oversight_lines(manifest),
     )
     # The instruction files are the repository's, whatever tree the policy
     # records live in (ADR-014 D9, increment 4c-2).
@@ -4458,6 +4460,20 @@ def plan_render(
         rules=rules,
         patterns=patterns,
     )
+
+
+def oversight_lines(manifest: Manifest) -> tuple[str, ...]:
+    """The oversight paragraph's lines where ``guidelines.injection.oversight``
+    is on, else none (ADR-040 D2)."""
+    if manifest.get("guidelines.injection.oversight") is False:
+        return ()
+    return guidelines_reader.OVERSIGHT
+
+
+def oversight_on_submit(manifest: Manifest) -> str | None:
+    """What a verdict submission prints after its records (ADR-040 D2): the
+    paragraph's verdicts line, or ``None`` with the switch off."""
+    return guidelines_reader.OVERSIGHT_ON_SUBMIT if oversight_lines(manifest) else None
 
 
 def _docs_project_relpath(ctx: RuleContext, tree: Path) -> str | None:
@@ -7398,7 +7414,7 @@ def _guidelines_user_rules_ruled(ctx: RuleContext) -> Verdict:
             fixes=(
                 (
                     "undo the change, or ask the user to record it at a terminal: invariant "
-                    "guidelines loosen <rule-id> --to warn --by <who> --reason <why>"
+                    "guidelines loosen <rule-id> --level warn --by <who> --reason <why>"
                 ),
                 (
                     "for an exception, the user runs: invariant guidelines except "

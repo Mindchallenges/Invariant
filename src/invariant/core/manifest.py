@@ -583,6 +583,9 @@ DEFAULTS: dict[str, Any] = {
     # every injected guideline text. `injection.on_edit` says whether an
     # edit carries the statements of the judgement rules that apply to it
     # (the A5 ruling D7); the findings an edit adds are advised either way.
+    # `injection.oversight` says whether that block carries the engine's
+    # oversight paragraph after its header, and whether a verdict submission
+    # prints its verdicts line (ADR-040 D2).
     # `baseline` is the ratchet's record of pre-existing pattern and boundary
     # findings (D6); null means no baseline, and every such finding is new
     # (DN-1). A configured path whose file does not exist is an error. It is
@@ -595,7 +598,7 @@ DEFAULTS: dict[str, Any] = {
         "baseline": None,
         "checklist": None,
         "instruction_files": None,
-        "injection": {"max_lines": 40, "on_edit": True},
+        "injection": {"max_lines": 40, "on_edit": True, "oversight": True},
         "verdicts": {"note_max_chars": 280},
     },
     # What `init` and `invariant configure` ask (ADR-017 D11): `core` and
@@ -700,7 +703,7 @@ _GUIDELINES_KEYS = (
 #: Those of them that are null or one path.
 _GUIDELINES_PATH_KEYS = ("ruleset", "baseline", "checklist")
 #: The `guidelines.injection` keys this build reads.
-_INJECTION_KEYS = ("max_lines", "on_edit")
+_INJECTION_KEYS = ("max_lines", "on_edit", "oversight")
 #: The `guidelines.verdicts` keys this build reads (A4 increment 1).
 _VERDICTS_KEYS = ("note_max_chars",)
 
@@ -1756,8 +1759,9 @@ class Manifest:
         refused by name. `ruleset`, `baseline` and `checklist` are null or a
         non-empty path, `instruction_files` null (the host default) or a list
         of them, empty meaning none (BUG_161),
-        `injection.max_lines` an integer of at least 2, `injection.on_edit` a
-        boolean, and `verdicts.note_max_chars` a positive integer. Where a path
+        `injection.max_lines` an integer of at least 2, `injection.on_edit` and
+        `injection.oversight` booleans, and `verdicts.note_max_chars` a positive
+        integer. Where a path
         points is checked by whatever reads it, against the tree in hand.
         """
         section = self.data.get("guidelines")
@@ -1802,13 +1806,14 @@ class Manifest:
                 f"guidelines.injection.max_lines must be an integer of at least 2, "
                 f"got {cap!r}"
             )
-        on_edit = injection.get("on_edit")
-        if not isinstance(on_edit, bool):
-            # A string such as "no" would read as true, and null as false: each
-            # turns the edit layer the opposite way from what was written.
-            raise ManifestError(
-                f"guidelines.injection.on_edit must be a boolean, got {on_edit!r}"
-            )
+        for key in ("on_edit", "oversight"):
+            value = injection.get(key)
+            if not isinstance(value, bool):
+                # A string such as "no" would read as true, and null as false:
+                # each turns the switch the opposite way from what was written.
+                raise ManifestError(
+                    f"guidelines.injection.{key} must be a boolean, got {value!r}"
+                )
         verdicts = section.get("verdicts")
         if not isinstance(verdicts, Mapping):
             raise ManifestError(f"guidelines.verdicts must be a mapping, got {verdicts!r}")

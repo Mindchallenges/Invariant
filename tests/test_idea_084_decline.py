@@ -441,7 +441,7 @@ class TestARulingCommand:
         _config([_signer(Authenticator())], wait_minutes=1)
         Phone(monkeypatch)
         before = (repo / RULESET_REL).read_text()
-        code, text = run(capsys, "guidelines", "retire", OCP, "--by", "owner", "--reason", "r",
+        code, text = run(capsys, "guidelines", "retire", OCP, "--to", "owner", "--reason", "r",
                          "--json")
         out = json.loads(text[text.index("{"):text.rindex("}") + 1])
         assert code == 1
@@ -454,7 +454,7 @@ class TestARulingCommand:
         monkeypatch.chdir(repo)
         _config([_signer(Authenticator())], wait_minutes=1)
         Phone(monkeypatch)
-        code, text = run(capsys, "guidelines", "retire", OCP, "--by", "owner", "--reason", "r")
+        code, text = run(capsys, "guidelines", "retire", OCP, "--to", "owner", "--reason", "r")
         assert code == 1
         assert ("declined on the oracle page: narrow it to app/m.py. Nothing was written."
                 in text)
@@ -464,7 +464,7 @@ class TestARulingCommand:
         monkeypatch.chdir(repo)
         _config([_signer(Authenticator())], wait_minutes=1)
         Phone(monkeypatch, note=None)
-        code, text = run(capsys, "guidelines", "retire", OCP, "--by", "owner", "--reason", "r")
+        code, text = run(capsys, "guidelines", "retire", OCP, "--to", "owner", "--reason", "r")
         assert code == 1 and "declined on the oracle page. Nothing was written." in text
 
     def test_a_rerun_answers_declined_at_once_until_the_expiry(
@@ -473,7 +473,7 @@ class TestARulingCommand:
         monkeypatch.chdir(repo)
         _config([_signer(Authenticator())], wait_minutes=1)
         phone = Phone(monkeypatch)
-        argv = ("guidelines", "retire", OCP, "--by", "owner", "--reason", "r")
+        argv = ("guidelines", "retire", OCP, "--to", "owner", "--reason", "r")
         assert run(capsys, *argv)[0] == 1
         assert len(phone.announced) == 1
         phone.decline = False

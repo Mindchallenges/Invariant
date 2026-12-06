@@ -274,6 +274,10 @@ Full schema
        on_edit: true              # an edit carries the statements of the
                                   # judgement rules that apply to it (ADR-012
                                   # D7, the A5 ruling D7); a boolean
+       oversight: true            # the guidelines/index block carries the
+                                  # engine's oversight paragraph after its
+                                  # header, and verdict submissions print its
+                                  # verdicts line (ADR-040 D2); a boolean
      verdicts:
        note_max_chars: 280        # cap on a judgement verdict's inert note, a
                                   # positive integer (ADR-012 D5, A4 increment 1)
@@ -291,6 +295,19 @@ alone: the new pattern and boundary findings an edit adds are advised either
 way, since they are what the landing gate will hold. With it false the edit
 layer reads nothing for the statements. It is a boolean; a string, a number
 or null is refused at load, since ``"no"`` would read as true and null as false.
+
+``guidelines.injection.oversight`` (ADR-040 D2, :need:`DEC_ADR_040_D2`)
+says whether the ``guidelines/index`` block carries the oversight paragraph:
+the engine's own text, held once in ``core/guidelines.OVERSIGHT``, stating
+how agents are overseen in the project (the user's standing ruling that
+verdicts need no signature, the engine's checks on each verdict, and that a
+ruling only the user gives is asked for by an agent, never given). It sits
+after the block's header and is never counted or cut by ``max_lines``. The
+same switch decides whether ``guidelines verdict`` and ``verdicts submit``
+end their output with the paragraph's verdicts line. It defaults to true and
+resolves through the levels like every key, so a user's ``defaults:`` can
+turn it off everywhere; false renders the block as it was before ADR-040.
+It is a boolean, refused otherwise at load, as ``on_edit`` is.
 
 ``guidelines.verdicts.note_max_chars`` caps the note a judgement verdict
 carries (A4 increment 1). The note is inert: recorded for audit and read by
@@ -2597,8 +2614,9 @@ only ever warns, and the engine holds that ruling at load rather than in prose.
 list of them, empty meaning none (BUG_161); a bare string is refused, as for every declared list.
 ``records`` is checked as "Records and their locations" above describes.
 ``injection`` is a mapping whose keys are ``max_lines``, an integer of at least
-2 (the block's header and the line that counts what the cap left out), and
-``on_edit``, a boolean; any other key is refused by name. Where
+2 (the block's header and the line that counts what the cap left out),
+``on_edit``, a boolean, and ``oversight``, a boolean (ADR-040 D2); any other
+key is refused by name. Where
 the checklist and the instruction files point is checked by ``guidelines render``, against the tree in hand, not at load. The ruleset's
 own contents are not read at load: a manifest is read on every command, and a
 ruleset that does not validate is ``guidelines.ruleset_valid``'s verdict, at

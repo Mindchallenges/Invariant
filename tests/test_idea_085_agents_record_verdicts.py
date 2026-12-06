@@ -7,8 +7,9 @@ ADR-037 ruling 15, DEC_ADR_037_D21 (amending D20 and ruling 14).
   signing request, writes no ``signed`` and satisfies
   ``guidelines.verdicts_complete``. Nothing waits on a signature.
 - **The reviewer** (its package-data source and this repository's rendered
-  copy) runs ``verdicts submit`` itself and proceeds, and proposes for
-  signing only where its host refused that command for permission.
+  copy) runs ``verdicts submit`` itself and proceeds. Since ADR-040 D5
+  (ruling 10) a submission its host denies bails ``[NEEDS-USER]`` naming
+  the submit line; nothing is proposed for signing.
 """
 
 from __future__ import annotations
@@ -34,7 +35,6 @@ from invariant.core.agents import parse
 from invariant.core.signingstore import signing_home
 
 SUBMIT = "invariant guidelines verdicts submit <file.json> --json"
-PROPOSE = "invariant guidelines verdicts propose <file.json> --by <signer> --json"
 RENDERED = (
     Path(__file__).resolve().parents[1]
     / ".claude"
@@ -71,31 +71,32 @@ class TestTheEngineNeedsNoSignature:
 
 
 class TestTheReviewerRecordsItsOwnVerdicts:
-    def test_step_four_submits_first_and_proposes_only_after(self):
+    def test_step_four_submits_and_proposes_nothing(self):
         named = commands_in(section("compliance-reviewer", "phase-2"))
         assert SUBMIT in named
-        assert named.index(SUBMIT) < named.index(PROPOSE)
+        assert not any("verdicts propose" in command for command in named)
 
-    def test_it_proceeds_and_never_waits_on_an_accepted_submission(self):
+    def test_it_proceeds_and_bails_only_on_a_denied_call(self):
         text = flat(section("compliance-reviewer", "phase-2"))
         assert "for a verdict on your own review" not in text
-        assert "refused for permission" in text
+        assert "Denied by your host" in text
         assert "files no signing request" in text
+        assert "never ask the user to sign them" in text
 
-    def test_the_report_says_none_signed_by_default(self):
+    def test_the_report_has_no_signed_verdicts_block(self):
         text = flat(section("compliance-reviewer", "phase-9"))
-        assert "not signed: no signer registered" not in text
-        assert "none: recorded with verdicts submit" in text
+        assert "SIGNED VERDICTS" not in text
 
-    def test_the_description_waits_on_verdicts_only_for_a_permission_refusal(self):
+    def test_the_description_never_waits_on_verdicts(self):
         description = parse(
             source_text("compliance-reviewer"), "compliance-reviewer"
         ).description
         assert "never reports, but while" not in description
-        assert "refused its own verdict submission for permission" in description
+        assert "never waits on the user for them" in description
+        assert "refused its own verdict submission for permission" not in description
 
-    def test_the_rendered_copy_carries_the_new_route(self):
+    def test_the_rendered_copy_carries_the_route(self):
         text = flat(RENDERED.read_text(encoding="utf-8"))
         assert SUBMIT in text
         assert "for a verdict on your own review" not in text
-        assert "none: recorded with verdicts submit" in text
+        assert "verdicts propose" not in text
