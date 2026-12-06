@@ -331,8 +331,8 @@ class TestTheWrite:
         domain.remove("Q1")
         assert [r[1] for r in _entry_rows(_page(project))] == ["Q2"]
         domain.requeue("Q2")
-        domain.fail("Q2", "it broke", triage=None, retry=True)
-        assert [r[1] for r in _entry_rows(_page(project))] == ["Q3", "Q2"]
+        domain.fail("Q2", "it broke")
+        assert [r[1] for r in _entry_rows(_page(project))] == ["Q2"]
         assert queue_record.page_standing(_page(project), domain.list()) == \
             queue_record.CURRENT
 

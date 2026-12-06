@@ -358,6 +358,10 @@ rank, starts a bug-reproducer session first, never at filing time:
   queued; a second HARNESS-BLIND becomes a propose entry.
 - Neither of the last two pauses the chain.
 
+**Amended by** :ref:`ruling 24 <adr-027-ruling-24>`: a DEVICE-ONLY entry,
+and a second HARNESS-BLIND, leave the queue; the bug stays on the backlog
+(:need:`DEC_ADR_027_D78`).
+
 .. _adr-027-ruling-21:
 
 **Ruling 21 — a finished chained window is closed once its session consents
@@ -490,6 +494,33 @@ as gone (D72); a triage that yields is not a failed triage, so nothing pauses;
 the yield is in the machine-local ledger only, and the daily cap still counts
 the start; the phone gains no Yield or Done button in this ruling.
 
+.. _adr-027-ruling-24:
+
+**Ruling 24 — invariant writes no proposal (2026-12-02, 2026-12-04).**
+Amends rulings 20 and 22 and D4, D51 and D65. In the user's words: "stop
+putting proposals". Nothing in invariant makes a queue entry a proposal on its
+own any more: work goes on the queue as a normal entry, or stays on the
+backlog. The user's answers of 2026-12-04, each the first option offered:
+
+- **The modes stay, the user's alone.** ``queue add --propose`` and the chain
+  setting ``propose`` (``oracle.chain.queue``, ``oracle.chain.backlog``) stay
+  as options the user sets by hand. No engine path, agent template or default
+  brief writes either.
+- **A wait that can never finish fails its entry.** The entry is marked
+  ``failed`` with its reason, the user gets one notice, and the chain goes on;
+  a work item it names stays on the backlog.
+- **An owed or twice-blind reproduction leaves the queue.** The entry is taken
+  off the queue and the bug stays on the backlog with its residue or attempts
+  recorded; one notice says so.
+
+Settled by inference and stated (:need:`DEC_ADR_027_D78`): outside an
+``oracle.chain.hours`` window the user set, an ``auto`` start is withheld (a
+``wait`` naming ``hours``), as :need:`DEC_ADR_038_D4` already reads, rather
+than proposed. The triage prompt and the retry that copied a failed entry's
+mode were withdrawn by :ref:`ADR-038 ruling 5 <adr-038-ruling-5>`, so nothing
+of theirs is left to change. Nothing here pauses the chain
+(:ref:`ADR-038 ruling 8 <adr-038-ruling-8>`).
+
 Decisions recorded
 ------------------
 
@@ -580,6 +611,8 @@ Decisions recorded
      **Amended by** :ref:`ruling 22 <adr-027-ruling-22>`: a queued entry
      with an unmet dependency is passed over, and one that can never finish
      is made a proposal (:need:`DEC_ADR_027_D63`, :need:`DEC_ADR_027_D65`).
+     **Amended by** :ref:`ruling 24 <adr-027-ruling-24>`: one that can never
+     finish is marked failed (:need:`DEC_ADR_027_D78`).
 
 .. dec:: A project's chain setting is the standing confirmation for a chained start
    :id: DEC_ADR_027_D4
@@ -618,7 +651,9 @@ Decisions recorded
      oracle-started sessions across all projects, in the oracle home's own
      configuration.
    - **Active hours:** ``oracle.chain.hours``, default always; outside the
-     window an ``auto`` start becomes a proposal.
+     window an ``auto`` start becomes a proposal. **Amended by**
+     :ref:`ruling 24 <adr-027-ruling-24>`: outside it an ``auto`` start is
+     withheld, never proposed (:need:`DEC_ADR_027_D78`).
    - **Weekly usage:** at or above ``chain.weekly_usage_max`` (default 95 %)
      of the plan's weekly usage, no auto-start and no proposal is made, and
      one notice says why. The reading comes through the host probe (ADR-007
@@ -1013,6 +1048,9 @@ Decisions made building increment 2
    - **Amended by** :ref:`ruling 22 <adr-027-ruling-22>`: an entry whose
      wait can never finish becomes a propose entry where it stands, its
      ``reason`` saying why (:need:`DEC_ADR_027_D65`).
+   - **Amended by** :ref:`ruling 24 <adr-027-ruling-24>`: invariant makes no
+     entry a proposal; only the user's ``--propose`` and chain setting do
+     (:need:`DEC_ADR_027_D78`).
 
 .. dec:: Chain notices are owed until delivered
    :id: DEC_ADR_027_D21
@@ -1698,6 +1736,8 @@ Decisions made building increment 5
      entry where it stands; ``blind`` adds one to its ``blind`` and puts it
      at the head, and a second makes it a propose entry. One entry carries
      a bug from reproduction to fix; the ledger's starts keep each session.
+     **Amended by** :ref:`ruling 24 <adr-027-ruling-24>`: ``owed`` and a
+     second ``blind`` take the entry off the queue (:need:`DEC_ADR_027_D78`).
    - A verdict that cannot be read, or hands without ``reproduced``, mark
      the entry done as before. A reproduce session that fails is ruling 9's.
      Nothing here pauses the chain.
@@ -1998,7 +2038,7 @@ Decisions made building IDEA_082 (ruling 22)
 
 .. dec:: A wait that can never finish makes its entry a proposal where it stands
    :id: DEC_ADR_027_D65
-   :status: accepted
+   :status: superseded
    :part_of: DEC_ADR_027
    :affects: COMP_ORACLE_CHAIN, COMP_ORACLE_CHAINSTEP, COMP_DOMAINS_QUEUE, COMP_CMD_ORACLE
 
@@ -2302,6 +2342,37 @@ Decisions made building BUG_162 (ruling 23)
      failed entry's brief, and without ``--waits-on`` its waits (D68), with
      its mode, since a retry is the same work.
    - ``queue list`` shows "(retry of Qn)" and "(triage of Qn)" on an entry.
+
+.. dec:: invariant writes no proposal: a never-finishing wait fails, an owed reproduction leaves the queue, closed hours withhold
+   :id: DEC_ADR_027_D78
+   :status: accepted
+   :part_of: DEC_ADR_027
+   :amends: DEC_ADR_027_D4, DEC_ADR_027_D51
+   :supersedes: DEC_ADR_027_D65
+   :affects: COMP_ORACLE_CHAIN, COMP_ORACLE_CHAINSTEP, COMP_DOMAINS_QUEUE, COMP_CMD_ORACLE, COMP_CMD_QUEUE
+
+   :ref:`Ruling 24 <adr-027-ruling-24>`.
+
+   - ``decide`` still carries a queued entry with a ``never`` dependency, of
+     no propose mode, as ``stranded``. The chain step has the hands strand
+     it: ``domains/queue.strand`` marks a ``queued`` entry ``failed`` with
+     the reason, under the queue's lock; an entry no longer queued is left
+     as it is. One notice: "Q220 <ref> can never start: <reason>. It is
+     marked failed; its work item, if any, stays on the backlog". Nothing
+     is offered and nothing pauses.
+   - ``domains/queue.after_reproduce``: ``owed``, and a ``blind`` that
+     reaches ``BLIND_RUNS``, remove the entry from the queue (its id is never
+     issued again); the bug's residue or attempt is on the item already. The
+     bug is remembered as mirrored in its open spell, so the backlog mirror
+     does not put it straight back, as with an entry the user removed. An
+     entry another entry waits on by id is removed all the same: that waiter
+     then waits on a removed entry and is failed as above. The notice says
+     the entry is off the queue and the bug stays on the backlog.
+   - ``decide``: outside ``oracle.chain.hours`` an ``auto`` start is a
+     ``wait`` with ``limit`` ``hours`` and the reason "outside
+     oracle.chain.hours (s-e), so it waits", never a ``propose`` start.
+   - Entry mode ``propose`` (``queue add --propose``) and chain mode
+     ``propose`` keep their meaning; they are set only by the user.
 
 Increments
 ----------

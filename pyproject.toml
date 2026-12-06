@@ -10,17 +10,17 @@ readme = "README.md"
 requires-python = ">=3.10"
 license = { text = "PolyForm-Noncommercial-1.0.0" }
 keywords = ["agents", "workflow", "state-machine", "claude-code"]
-dependencies = ["PyYAML>=6.0"]
+# `cryptography` is a core dependency since ADR-037 ruling 3: a ruling signed
+# with the user's passkey is verified (ECDSA P-256) wherever a ruling command
+# runs, and web push (ADR-027 increment 4) uses it for P-256 and AES-GCM.
+dependencies = ["PyYAML>=6.0", "cryptography>=44"]
 
 [project.optional-dependencies]
 # The oracle's dashboard, `invariant oracle tui` (IDEA_012, ADR-007 D19). An
-# extra, so the core install stays PyYAML-only: everything else the oracle
-# does — the index, the scan, the watcher, notifications, the LaunchAgent —
-# needs nothing beyond the standard library. `cryptography` is web push
-# (ADR-027 increment 4, ruling 17): the RFC 8291 encryption and the VAPID
-# signature need P-256 and AES-GCM, which the standard library lacks. Without
-# it the Mac banner still works, and the page says why it offers no push.
-oracle = ["textual>=8.0", "cryptography>=44"]
+# extra, so the core install stays without a TUI toolkit: everything else the
+# oracle does — the index, the scan, the watcher, notifications, web push, the
+# LaunchAgent — needs nothing beyond the core dependencies.
+oracle = ["textual>=8.0"]
 
 [project.urls]
 Homepage = "https://github.com/Mindchallenges/invariant"

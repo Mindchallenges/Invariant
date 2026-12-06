@@ -11,10 +11,14 @@ This module is the one place that says what it shows and what may be done:
   ``RemoteActions``; a server without one shows no chain and offers nothing.
 * **What is offered** (``offered`` on each project, and the machine's): the
   queue's up, down and remove, the proposals' start, pause or resume, and the
-  stall's Continue, Retry and Close where D29's verbs accept them, a landed
-  window's Close and Leave open once its notice was sent (ruling 21), and the
   greenlight only while the hold is ``unknown`` (D25). ``oracle/panel`` words
-  what is offered and draws a button for nothing else.
+  what is offered and draws a button for nothing else. The stall's Continue,
+  Retry and Close and a landed window's Close and Leave open were withdrawn
+  by ADR-038 increment 2 (D7).
+* **What the user is told, and does in the session** (ADR-038 D7, D8): each
+  project's ``stuck`` sessions, read from the scan's rows (the ``stuck``
+  signal with cause ``reported``), and its waiting window, a kept window whose
+  hand-over was withheld, with the entries it was told of.
 * **What a landing left** (ADR-031 increment 4, D13): a landed window's
   ``ending`` and ``ongoing`` states and its landing's ``outcome``, the
   windows kept open beside the chain, and the day's starts: the chained
@@ -45,7 +49,8 @@ from typing import Any
 from ..core.errors import InvariantError
 from ..core.queue import PROPOSE as ENTRY_PROPOSE
 from ..core.queue import QUEUED, Queue, waiters, waiting
-from .scan import ROW_HOST, ROW_SESSION
+from .scan import ROW_SESSION
+from .signals import STUCK, STUCK_REPORTED
 from .usage import DEFAULT_WEEKLY_MAX, UNKNOWN, PlanUsage, hold, spent
 
 CLI = "invariant"
@@ -62,16 +67,8 @@ START_ITEM = "start_item"
 PAUSE = "pause"
 RESUME = "resume"
 GREENLIGHT = "greenlight"
-CONTINUE = "continue"
-RETRY = "retry"
-CLOSE = "close"
-STALL_ACTIONS = (CONTINUE, RETRY, CLOSE)
-#: A landed window's answers to its notice (ruling 21), named as the CLI's verbs.
-CLOSE_WINDOW = "close-window"
-LEAVE_OPEN = "leave-open"
-LANDED_ACTIONS = (CLOSE_WINDOW, LEAVE_OPEN)
 _WITH_ARG = frozenset({MOVE_UP, MOVE_DOWN, REMOVE, START, START_ITEM})
-_BARE = frozenset({PAUSE, RESUME, GREENLIGHT, *STALL_ACTIONS, *LANDED_ACTIONS})
+_BARE = frozenset({PAUSE, RESUME, GREENLIGHT})
 
 #: A project's chain, in one word: what the Projects row and the screen say.
 RUNNING = "running"
@@ -92,8 +89,8 @@ PATH_SECONDS = 60.0
 
 #: A chained start still opening its window (``oracle/chainstep``).
 _LAUNCHING = "launching"
-#: A landed window waiting on the user's Close or Leave open (``oracle/chainstep``).
-_NOTIFIED = "notified"
+#: A kept window whose hand-over was withheld: the waiting window (ADR-038 D8).
+_WITHHELD = "withheld"
 
 
 def action_key(project: str, action: str, arg: str | None = None) -> str:
@@ -243,7 +240,8 @@ class ChainReader:
                 continue
             if only is not None and key != only:
                 continue
-            projects[key] = self._project(entry, ledger, error, usage, now)
+            projects[key] = self._project(entry, ledger, error, usage, now,
+                                          project.get("rows") or [])
         offered = ([_offer(MACHINE, GREENLIGHT)]
                    if error is None and usage["hold"] == UNKNOWN else [])
         return {"now": now, "error": error, "usage": usage, "offered": offered,
@@ -280,14 +278,16 @@ class ChainReader:
         }
 
     def _project(self, entry: Mapping[str, Any], ledger: dict[str, Any] | None,
-                 error: str | None, usage: dict[str, Any], now: float) -> dict[str, Any]:
+                 error: str | None, usage: dict[str, Any], now: float,
+                 rows: list[dict[str, Any]] | tuple = ()) -> dict[str, Any]:
         key, root = entry["key"], entry["root"]
         out: dict[str, Any] = {
             "key": key, "name": entry.get("name") or "", "root": root, "status": UNREAD,
             "error": error, "error_from": FROM_LEDGER if error else None, "entries": [],
             "queued": [], "paused": None, "current": None, "proposals": [], "offered": [],
             "landed": None, "kept": 0, "chained_today": None,
-            "sessions_today": self.sessions_of(root, now),
+            "sessions_today": self.sessions_of(root, now), "stuck": _stuck(rows),
+            "waiting_window": None,
         }
         if ledger is None:
             return out
@@ -308,11 +308,12 @@ class ChainReader:
         out.update(
             entries=entries, queued=[e["id"] for e in queued], paused=paused,
             current=_current(current) if current else None, proposals=proposals,
-            offered=_offers(key, queued, paused, current, proposals, landed),
+            offered=_offers(key, queued, paused, current, proposals),
             status=_status(paused, current, queued, usage),
             landed=_landed(landed) if landed else None,
             kept=sum(1 for k in state.get("kept") or [] if isinstance(k, dict)),
             chained_today=_started_today(state, now),
+            waiting_window=_waiting(state.get("kept") or []),
         )
         return out
 
@@ -372,27 +373,45 @@ def _entry(entry, position: int, unmet=None, waited_on: bool = False) -> dict[st
 
 
 def _current(current: Mapping[str, Any]) -> dict[str, Any]:
-    stall = current.get("stall")
     return {"id": current.get("id"), "entry": current.get("entry"), "ref": current.get("ref"),
             "state": current.get("state"), "name": current.get("name"),
-            "session": current.get("session"), "stall": stall if isinstance(stall, dict) else None,
-            "reproduce": bool(current.get("reproduce"))}
+            "session": current.get("session"), "reproduce": bool(current.get("reproduce"))}
 
 
 def _landed(landed: Mapping[str, Any]) -> dict[str, Any]:
-    """A landed window as the phone shows it: its state, the notice's why, the last note."""
-    notice = landed.get("notice") if isinstance(landed.get("notice"), dict) else {}
-    answers = [a for a in landed.get("answers") or [] if isinstance(a, dict)]
-    notes = [a.get("note") for a in answers if a.get("note")]
-    asks = [a for a in landed.get("asks") or [] if isinstance(a, dict)]
+    """A landed window as the phone shows it: its state and its landing's outcome."""
     record = landed.get("exit") if isinstance(landed.get("exit"), dict) else {}
     return {"id": landed.get("id"), "entry": landed.get("entry"), "ref": landed.get("ref"),
             "name": landed.get("name"), "pid": landed.get("pid"),
             "session": landed.get("session"), "state": landed.get("state"),
-            "why": notice.get("why"), "since": notice.get("at"),
-            "note": notes[-1] if notes else None,
-            "asks": sum(1 for a in asks if a.get("code") in ("typed", "sending")),
-            "answered": len(answers), "outcome": record.get("outcome")}
+            "outcome": record.get("outcome")}
+
+
+def _stuck(rows) -> list[dict[str, Any]]:
+    """The project's sessions that reported they are stuck (ADR-038 ruling 8):
+    the rows carrying the ``stuck`` signal of cause ``reported``."""
+    found = []
+    for row in rows:
+        if row.get("kind") != ROW_SESSION:
+            continue
+        if not any(s.get("kind") == STUCK and s.get("cause") == STUCK_REPORTED
+                   for s in row.get("signals") or []):
+            continue
+        report = row.get("report") or {}
+        found.append({"session": row.get("session_id"), "name": row.get("name"),
+                      "outcome": report.get("outcome"), "note": report.get("note")})
+    return found
+
+
+def _waiting(kept) -> dict[str, Any] | None:
+    """The waiting window as the phone shows it (ADR-038 D8), else ``None``."""
+    found = [k for k in kept if isinstance(k, dict) and k.get("why") == _WITHHELD
+             and k.get("gone_since_epoch") is None]
+    if not found:
+        return None
+    window = found[-1]
+    return {"name": window.get("name"), "session": window.get("session"),
+            "told": [t.get("entry") for t in window.get("told") or [] if isinstance(t, dict)]}
 
 
 def _status(paused, current, queued: list[dict[str, Any]], usage: Mapping[str, Any]) -> str:
@@ -406,8 +425,7 @@ def _status(paused, current, queued: list[dict[str, Any]], usage: Mapping[str, A
 
 
 def _offers(key: str, queued: list[dict[str, Any]], paused, current,
-            proposals: list[dict[str, Any]],
-            landed: Mapping[str, Any] | None = None) -> list[dict[str, Any]]:
+            proposals: list[dict[str, Any]]) -> list[dict[str, Any]]:
     offered = []
     last = len(queued) - 1
     for n, entry in enumerate(queued):
@@ -427,10 +445,6 @@ def _offers(key: str, queued: list[dict[str, Any]], paused, current,
         for proposal in proposals:
             if proposal["source"] == "backlog":
                 offered.append(_offer(key, START_ITEM, proposal["ref"]))
-    elif isinstance(current.get("stall"), dict):
-        offered.extend(_offer(key, action) for action in STALL_ACTIONS)
-    if landed and landed.get("state") == _NOTIFIED:
-        offered.extend(_offer(key, action) for action in LANDED_ACTIONS)
     return offered
 
 
@@ -456,7 +470,7 @@ def derive(read: Mapping[str, Any], document: Mapping[str, Any], key: str,
     """The step ``key`` runs now, from a fresh ``read``; a refusal's reason otherwise.
 
     Only an action the read offers is derived. ``document`` is the same fresh
-    scan, for a stall's window; ``home`` is where the greenlight runs.
+    scan the read was made from; ``home`` is where the greenlight runs.
     """
     parsed = parse_key(key)
     if parsed is None:
@@ -498,50 +512,7 @@ def derive(read: Mapping[str, Any], document: Mapping[str, Any], key: str,
         argv = (CLI, "oracle", "chain", START, project, "--item", arg)
     else:
         argv = (CLI, "oracle", "chain", action, project)
-        current = state["current"] or {}
-        if action in STALL_ACTIONS:
-            facts.update(entry=current.get("entry"), ref=current.get("ref"),
-                         **_window(document, project, current.get("session")))
-        elif action in LANDED_ACTIONS:
-            landed = state["landed"] or {}
-            facts.update(entry=landed.get("entry"), ref=landed.get("ref"),
-                         **_landed_window(document, project, landed))
     return Derived(action, arg, project, state["name"], argv, state["root"], facts)
-
-
-def _window(document: Mapping[str, Any], project: str, session: str | None) -> dict[str, Any]:
-    """The stalled session's current window, as the fresh scan saw it."""
-    for scanned in document.get("projects") or []:
-        if (scanned.get("project") or {}).get("key") != project:
-            continue
-        for row in scanned.get("rows") or []:
-            if row.get("kind") != ROW_SESSION or not session or row.get("session_id") != session:
-                continue
-            hosts = row.get("hosts") or []
-            host = next((h for h in hosts if h.get("current", True)), None)
-            if host is not None and host.get("alive") is not False:
-                return {"window": str(host.get("host_session_id") or "")[:8] or None,
-                        "pid": host.get("pid"), "last_activity": row.get("last_activity")}
-    return {"window": None, "pid": None, "last_activity": None}
-
-
-def _landed_window(document: Mapping[str, Any], project: str,
-                   landed: Mapping[str, Any]) -> dict[str, Any]:
-    """The landed window, by its launched name or pid, as the fresh scan saw it."""
-    name, pid = landed.get("name"), landed.get("pid")
-    for scanned in document.get("projects") or []:
-        if (scanned.get("project") or {}).get("key") != project:
-            continue
-        for row in scanned.get("rows") or []:
-            if row.get("kind") not in (ROW_SESSION, ROW_HOST):
-                continue
-            for host in row.get("hosts") or []:
-                ours = ((name and host.get("launched_name") == name)
-                        or (pid is not None and host.get("pid") == pid))
-                if ours and host.get("alive") is True:
-                    return {"window": str(host.get("host_session_id") or "")[:8] or None,
-                            "pid": host.get("pid"), "last_activity": row.get("last_activity")}
-    return {"window": None, "pid": None, "last_activity": None}
 
 
 def _why_not(state: Mapping[str, Any], action: str, arg: str | None) -> str:
@@ -558,17 +529,7 @@ def _why_not(state: Mapping[str, Any], action: str, arg: str | None) -> str:
         return "the chain is not paused"
     if action == PAUSE:
         return "the chain is already paused"
-    if action in LANDED_ACTIONS:
-        landed = state.get("landed")
-        if not landed:
-            return "no landed window is open in this project; nothing was done"
-        return (f"no answer waits for you on the window of {landed.get('entry')} now; "
-                f"nothing was done")
-    if action in (START, START_ITEM):
-        if current:
-            return (f"the chain already follows {current.get('entry') or current.get('ref')}; "
-                    f"start this once that ends")
-        return f"{arg} is not offered to start now"
-    if not current:
-        return "no stall is recorded: the chain follows no start now"
-    return "no stall is recorded on the chain's current start"
+    if current:
+        return (f"the chain already follows {current.get('entry') or current.get('ref')}; "
+                f"start this once that ends")
+    return f"{arg} is not offered to start now"

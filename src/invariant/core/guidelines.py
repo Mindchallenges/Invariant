@@ -92,7 +92,7 @@ import posixpath
 import re
 import string
 from collections.abc import Callable, Collection, Iterable, Mapping
-from dataclasses import dataclass, field, replace
+from dataclasses import dataclass, field, fields, is_dataclass, replace
 from datetime import date
 from difflib import get_close_matches
 from pathlib import Path
@@ -303,6 +303,8 @@ _EXCEPTION_REQUIRED = ("path", "reason")
 _EXCEPTION_OPTIONAL = frozenset({"fingerprint"})
 _EXCEPTION_OPTIONAL_V2 = _EXCEPTION_OPTIONAL | {"ruled"}
 _RULED_KEYS = ("by", "date", "reason")
+#: A ruled entry's optional fourth key: the signed record's id (ADR-037 D4).
+RULED_SIGNED = "signed"
 _ORIGIN_KEYS = ("set", "version", "digest")
 _LAYERS_KEYS = frozenset(
     {"map", "severity", "phases", "evidence", "test", "owner", "ruled", "origin"}
@@ -466,6 +468,9 @@ class Ruling:
     by: str
     date: str
     reason: str
+    #: The signed record's id when the ruling was signed on the oracle page
+    #: rather than confirmed at a terminal (ADR-037 D4); counts the same.
+    signed: str | None = None
 
 
 @dataclass(frozen=True)
@@ -2267,9 +2272,20 @@ def _quoted(value: Any) -> str:
     return json.dumps(str(value), ensure_ascii=False)
 
 
+def _ruled_keys(ruled: Mapping) -> tuple[str, ...]:
+    """The keys a ruled entry is written with: ``signed`` only when given."""
+    return (*_RULED_KEYS, RULED_SIGNED) if ruled.get(RULED_SIGNED) else _RULED_KEYS
+
+
+def _ruled_value(ruled: Mapping) -> dict[str, str]:
+    """``ruled`` as its written lines read back."""
+    return {key: str(ruled[key]) for key in _ruled_keys(ruled)}
+
+
 def _ruled_lines(ruled: Mapping, indent: int) -> list[str]:
     pad = " " * indent
-    return [f"{pad}ruled:\n", *(f"{pad}  {key}: {_quoted(ruled[key])}\n" for key in _RULED_KEYS)]
+    return [f"{pad}ruled:\n",
+            *(f"{pad}  {key}: {_quoted(ruled[key])}\n" for key in _ruled_keys(ruled))]
 
 
 def _exception_lines(exception: Mapping, indent: int) -> list[str]:
@@ -2354,7 +2370,7 @@ def lower_severity(
         else next(r for r in expected["rules"] if r.get("id") == rule)
     )
     node["severity"] = to
-    node["ruled"] = {key: str(ruled[key]) for key in _RULED_KEYS}
+    node["ruled"] = _ruled_value(ruled)
 
     def span() -> tuple[int, int, int]:
         return _layers_span(lines) if rule is None else _rule_span(lines, data, rule)
@@ -2398,7 +2414,7 @@ def retire_rule(text: str, rule_id: str, ruled: Mapping) -> RulesetEdit:
     expected["rules"] = [r for r in expected.get("rules") or [] if r.get("id") != rule_id]
     expected["retired"] = [
         *(expected.get("retired") or []),
-        {"id": rule_id, "ruled": {key: str(ruled[key]) for key in _RULED_KEYS}},
+        {"id": rule_id, "ruled": _ruled_value(ruled)},
     ]
     start, end, _indent = _rule_span(lines, data, rule_id)
     del lines[start:_last_content(lines, start, end)]
@@ -2446,7 +2462,7 @@ def _value_lines(key: str, value: Mapping, indent: int) -> list[str]:
 def _spelled_value(value: Mapping) -> dict:
     """``value`` as the written lines read back: every scalar a string."""
     return {
-        name: {k: str(item[k]) for k in _RULED_KEYS} if name == "ruled"
+        name: _ruled_value(item) if name == "ruled"
         else [str(v) for v in item] if isinstance(item, list | tuple)
         else str(item)
         for name, item in value.items()
@@ -2618,6 +2634,62 @@ def unruled_changes(before: Ruleset | None, after: Ruleset) -> tuple[str, ...]:
         found += _map_unruled(before.layers, after.layers)
     found += _plugins_unruled(before.plugins, after.plugins)
     return tuple(found)
+
+
+def rulings_in(ruleset: Ruleset) -> tuple[tuple[str, Ruling], ...]:
+    """Every :class:`Ruling` ``ruleset`` holds, each with where it sits, in
+    the order read (DEC_ADR_037_I2): a rule's, an exception's, the layer
+    map's, a retired entry's, the plugins block's and any other, so a ruling
+    in a place added later is found too. A list item is named by its ``id``,
+    else its ``path``, else its position. Pure."""
+    found: list[tuple[str, Ruling]] = []
+
+    def walk(node: Any, where: str) -> None:
+        if isinstance(node, Ruling):
+            found.append((where, node))
+        elif is_dataclass(node) and not isinstance(node, type):
+            for spec in fields(node):
+                walk(getattr(node, spec.name), f"{where}.{spec.name}" if where else spec.name)
+        elif isinstance(node, Mapping):
+            for key, value in node.items():
+                walk(value, f"{where}[{key}]")
+        elif isinstance(node, (list, tuple)):
+            for position, item in enumerate(node):
+                label = getattr(item, "id", None) or getattr(item, "path", None) or position
+                walk(item, f"{where}[{label}]")
+
+    walk(ruleset, "")
+    return tuple(found)
+
+
+def plan_holds_ruling(plan: Mapping[str, Any], ruling: Ruling) -> bool:
+    """Does a signed plan's ``entry`` (the lines its command showed and wrote)
+    hold a ``ruled`` with exactly ``ruling``'s ``by``, ``date`` and ``reason``
+    (DEC_ADR_037_I2)? An entry that does not read as YAML holds none. Pure."""
+    payload = plan.get("payload") if isinstance(plan, Mapping) else None
+    entry = payload.get("entry") if isinstance(payload, Mapping) else None
+    if not isinstance(entry, str):
+        return False
+    try:
+        data = yaml.safe_load(entry)
+    except yaml.YAMLError:
+        return False
+    wanted = (ruling.by, ruling.date, ruling.reason)
+
+    def holds(node: Any) -> bool:
+        if isinstance(node, Mapping):
+            ruled = node.get("ruled")
+            if isinstance(ruled, Mapping):
+                when = ruled.get("date")
+                when = when.isoformat() if isinstance(when, date) else when
+                if (ruled.get("by"), when, ruled.get("reason")) == wanted:
+                    return True
+            return any(holds(value) for value in node.values())
+        if isinstance(node, list):
+            return any(holds(item) for item in node)
+        return False
+
+    return holds(data)
 
 
 def _derived(rule: Guideline) -> bool:
@@ -3196,7 +3268,7 @@ class _Reader:
         if not isinstance(raw, Mapping):
             self.problem(f"{at} must be a mapping with by, date and reason")
             return None
-        self.unknown(at, raw, frozenset(_RULED_KEYS))
+        self.unknown(at, raw, frozenset((*_RULED_KEYS, RULED_SIGNED)))
         absent = [key for key in _RULED_KEYS if key not in raw]
         if absent:
             self.problem(f"{at}: missing {', '.join(absent)}")
@@ -3207,8 +3279,12 @@ class _Reader:
         elif not (isinstance(when, str) and _ISO_DATE.fullmatch(when)):
             self.problem(f"{at}: date {when!r} must be a date, YYYY-MM-DD")
             when = ""
+        signed = raw.get(RULED_SIGNED)
+        if RULED_SIGNED in raw and not (isinstance(signed, str) and signed.strip()):
+            self.problem(f"{at}: signed must name the signed record's id, a non-empty string")
+            signed = None
         return Ruling(by=self.text(at, raw, "by"), date=str(when),
-                      reason=self.text(at, raw, "reason"))
+                      reason=self.text(at, raw, "reason"), signed=signed)
 
     def origin(self, where: str, raw: Any) -> Origin | None:
         at = f"{where} origin"

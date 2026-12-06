@@ -32,13 +32,14 @@ browser:
 
 * **The chain needs you on cards, and has a screen per project** (ADR-027
   increment 3, rulings 14 to 16). Given the chain's read
-  (``oracle/chainview.ChainReader``), a proposal the step made, a stall its
-  nudge did not clear or could not make, a paused chain and the weekly-usage
-  hold the step said are cards under Needs you; each project's row under
-  Projects carries a chain line and opens its Chain screen: the queue with
-  up, down and remove, the proposals with Start, Pause or Resume, and the
-  current chained start with its stall actions. A button is drawn only for an
-  action the read offers, and every word is spelled here.
+  (``oracle/chainview.ChainReader``), a proposal the step made, a session
+  that reported it is stuck, a paused chain and the weekly-usage hold the step
+  said are cards under Needs you; each project's row under Projects carries a
+  chain line and opens its Chain screen: the queue with up, down and remove,
+  the proposals with Start, Pause or Resume, and the current chained start or
+  the window waiting for work (ADR-038 increment 2, which withdrew the stall's
+  and the landed window's buttons). A button is drawn only for an action the
+  read offers, and every word is spelled here.
 
 * **A live window's last message** (ADR-029 increment 1, ADR-009 D17).
   :func:`excerpt_hosts` names the window each row's excerpt is read from;
@@ -120,6 +121,7 @@ from .signals import (
     STRANDED,
     STUCK,
     STUCK_BACKGROUND,
+    STUCK_REPORTED,
     TEARDOWN_PENDING,
     TURN_BACKGROUND,
     TURN_BUSY,
@@ -222,6 +224,34 @@ WORDS: dict[str, str] = {
     "audit_error": "The audit line for its end could not be written: {error}",
     "new_session": "New session…",
     "projects": "Projects",
+    # Signed rulings (ADR-037 increment 1, DEC_ADR_037_D9).
+    "signatures": "Signatures",
+    "signing_http": "Signing needs the page over HTTPS.",
+    "signing_unsupported": "This browser cannot use passkeys.",
+    "sign": "Sign…",
+    "signing_signed": "Signed. The command writes it now.",
+    "signing_by": "Signed by {who}",
+    "signing_passkey": "This device's passkey",
+    "signing_passkey_line": "Register a passkey to sign rulings from here.",
+    "signing_register": "Register…",
+    # The registered signers, named in the passkey row (DEC_ADR_037_S1).
+    "signing_registered": "Signs as {names}. Register… adds another device.",
+    "signing_signer": "{name} (added {added})",
+    # The name is typed inline and the tap creates at once (BUG_175, DEC_ADR_037_B175).
+    "signing_name": "Your name, as rulings are given (--by)",
+    "signing_name_needed": "Type your name above, then tap Register…",
+    "signing_preparing": "Getting the passkey ready. Tap Register… again in a moment.",
+    "signing_register_failed": "No passkey was made: {error}",
+    "signing_register_line": "invariant guidelines signer add {id}",
+    "signing_pending_line": "Run this at a terminal on the Mac to add {name}'s key:",
+    "signing_busy": "Waiting for the passkey…",
+    "signing_failed": "Not signed: {error}",
+    # A further device's key approved by a key of the same name (ADR-037 D12, D15).
+    "signing_approve": "Approve…",
+    "signing_approve_line": "Approve on a device that signs as {name}, or run this at a "
+                            "terminal on the Mac:",
+    "signing_approved": "Approved: {name}'s new key signs from now on.",
+    "signing_approve_failed": "Not approved: {error}",
     # Web push, this device's own setting (ADR-027 increment 4, DEC_ADR_027_D42).
     "notifications": "Notifications",
     "push_title": "Alerts on this device",
@@ -392,6 +422,10 @@ _FACTS: dict[tuple[str, str], tuple[str, str, str, str]] = {
         "No progress for {age}", TONE_PROBLEM,
         "Claude has been working for {age} with no sign of progress.",
         "Claude has been working with no sign of progress."),
+    (STUCK, STUCK_REPORTED): (
+        "Stuck", TONE_PROBLEM,
+        "It reported that it is stuck: {note}",
+        "It reported that it is stuck."),
     (STUCK, STUCK_BACKGROUND): (
         "No progress for {age}", TONE_PROBLEM,
         "Its background work has shown no sign of progress for {age}.",
@@ -608,8 +642,8 @@ _STEPS = {
 #: The chain's actions from the phone (ADR-027 increment 3), by
 #: ``oracle/chainview``'s action. Their titles and sentences are filled with the
 #: entry, its ref, its neighbour, the project and, for a start, what it is
-#: about. Retry and Close end a window, so their sheet is the destructive one
-#: (ruling 14); every other is the safe sheet.
+#: about. Every one is the safe sheet: the stall's Retry and Close and a landed
+#: window's Close, which ended a window, were withdrawn (ADR-038 D7).
 _CHAIN_STEPS = {
     cv.MOVE_UP: StepWords(
         "Move up…", "Move {entry} up?",
@@ -627,47 +661,23 @@ _CHAIN_STEPS = {
     cv.START: StepWords(
         "Start…", "Start {what} now?",
         "A new Terminal window on the Mac runs Claude with Remote Control in {project}'s "
-        "main folder, on {about}. The chain follows it as its next session.",
+        "main folder, on {about}. The chain follows it, and it hands over to the next "
+        "queued work when it is done.",
         "Start session"),
     cv.PAUSE: StepWords(
         "Pause chain…", "Pause the chain in {project}?",
-        "Nothing more starts on its own in {project} until you resume it. A session "
-        "already running goes on.", "Pause chain"),
+        "A session that finishes in {project} hands over to nothing until you resume it. "
+        "A session already running goes on.", "Pause chain"),
     cv.RESUME: StepWords(
         "Resume chain…", "Resume the chain in {project}?",
-        "The chain starts queued work in {project} again. Nothing that failed is retried.",
+        "Finished sessions in {project} hand over to queued work again. Nothing that "
+        "failed is retried.",
         "Resume chain"),
     cv.GREENLIGHT: StepWords(
         "Go ahead…", "Let the chain go ahead?",
         "The plan's weekly usage cannot be read, so nothing starts on its own. Go ahead "
         "lets every project's chain start queued work until a fresh reading arrives, "
         "which judges again.", "Go ahead"),
-    cv.CONTINUE: StepWords(
-        "Continue…", "Type continue again?",
-        "Types one more \u201ccontinue\u201d into the Claude window working on {ref} and "
-        "watches it again from now. Nothing is closed.", "Type continue"),
-    cv.RETRY: StepWords(
-        "Retry…", "Close the window and start {entry} afresh?",
-        "Ends Claude in the stalled window and closes its Terminal tab, then puts {entry}, "
-        "{ref}, back at the head of {project}'s queue to start in a new window. The "
-        "session stays parked for you to land or abandon.", "Close and retry",
-        destructive=True, ends=True),
-    cv.CLOSE: StepWords(
-        "Close…", "Close the stalled window?",
-        "Ends Claude in the window working on {ref} and closes its Terminal tab, then "
-        "marks {entry} failed, closed by you. Nothing is retried; the chain goes on to "
-        "the next queued work. The session stays parked for you to land or abandon.",
-        "Close and mark failed", destructive=True, ends=True),
-    # ruling 21: a landed window's notice, answered by the user
-    cv.CLOSE_WINDOW: StepWords(
-        "Close…", "Close {entry}'s window?",
-        "Ends Claude in the window where {ref} landed and closes its Terminal tab. Its work "
-        "is merged; the chain in {project} goes on to the next queued work.",
-        "Close window", destructive=True, ends=True),
-    cv.LEAVE_OPEN: StepWords(
-        "Leave open…", "Leave {entry}'s window open?",
-        "Keeps the window where {ref} landed open. The oracle does not ask it again. The "
-        "chain goes on beside it.", "Leave open"),
 }
 _CHAIN_STEPS[cv.START_ITEM] = _CHAIN_STEPS[cv.START]
 
@@ -702,18 +712,6 @@ _DELETES = {
 #: What a close's "Checked just now" says it verified, and that it will again.
 _CHECKED_CLOSE = (
     "No invariant session is using this Claude window",
-    "Checked again the moment you press {deed}",
-)
-
-#: What a chain's Retry or Close says it verified (D29's stall, D37).
-_CHECKED_STALL = (
-    "It is still the chain's current start, and still stalled",
-    "Checked again the moment you press {deed}",
-)
-
-#: What a landed window's Close says it verified (ruling 21).
-_CHECKED_LANDED = (
-    "It is still the window where {entry} landed, and it still waits for you",
     "Checked again the moment you press {deed}",
 )
 
@@ -1067,6 +1065,8 @@ def _fill(signal: dict[str, Any], row: dict[str, Any], now: float, which: int) -
     elif kind == GATE_BLOCKED:
         rules = _known_rules(row)
         values["rules"] = ", ".join(rules) if rules else None
+    elif kind == STUCK and signal.get("cause") == STUCK_REPORTED:
+        values["note"] = (row.get("report") or {}).get("note")
     elif kind in (STUCK, STALLED):
         values["age"] = _stuck_age(row, now)
     elif kind == WAITING:
@@ -1950,6 +1950,16 @@ _CHAIN = {
     "proposed": " · {n} proposed",
     "kept_one": " · 1 window kept open",
     "kept": " · {n} windows kept open",
+    # ADR-038 increment 2: the waiting window and the stuck sessions
+    "waiting_window": " · a window waits for work",
+    "stuck_one": " · 1 stuck",
+    "stuck_many": " · {n} stuck",
+    "stuck_chip": "Stuck",
+    "stuck_note": "It reported {outcome}: {note}. The chain waits on it; nothing is paused.",
+    "stuck_note_bare": "It reported {outcome}. The chain waits on it; nothing is paused.",
+    "waiting_title": "A window waits for work",
+    "waiting_line": ("{name} runs invariant session next when the oracle tells it the queue "
+                     "has work"),
     # what is going on: the day's starts (ADR-031 D12, D13)
     "started": "{n} started today ({m} chained).",
     "started_chained": "{m} chained started today; the others cannot be counted.",
@@ -1963,12 +1973,13 @@ _CHAIN = {
     "kicker": "Chain",
     "going_running": "The chain started {entry}, {ref}, and follows it until its session ends.",
     "going_starting": "The chain is opening a window on the Mac for {entry}, {ref}.",
-    "going_paused": ("The chain is paused. {why} Nothing starts on its own until you resume "
-                     "it."),
+    "going_paused": ("The chain is paused. {why} No finished session hands over until you "
+                     "resume it."),
     "going_held": "The plan's weekly usage holds the chain, so queued work waits. {why}",
-    "going_waiting_one": "1 entry is queued. It starts when nothing else runs in {project}.",
-    "going_waiting": ("{n} entries are queued. The next one starts when nothing else runs in "
-                      "{project}."),
+    "going_waiting_one": ("1 entry is queued. The session that finishes next in {project} "
+                          "hands over to it."),
+    "going_waiting": ("{n} entries are queued. The session that finishes next in {project} "
+                      "hands over to the first."),
     "going_idle": "Nothing is queued in {project}.",
     "going_unread": "invariant cannot read this project's chain now.",
     "paused_by": {
@@ -1996,50 +2007,15 @@ _CHAIN = {
     "now_running": "Running in a window on the Mac",
     "now_reproducing": "Reproducing in a window on the Mac",
     "now_starting": "Opening its window on the Mac",
-    "stall": {"limit": "Stalled at a usage limit", "error": "Stalled on an error"},
-    "stall_other": "Stalled",
-    "nudged": " · nudged {age} ago",
-    "nudged_now": " · nudged just now",
-    "still": " · still stalled after one nudge",
-    "waits_reset": " · nudged once it resets",
-    "not_nudged": " · not nudged",
-    # a landed window (ruling 21)
+    # a landed window (ADR-031 D13): ending itself, or still working
     "landed": {
-        "watching": "Landed · its window is asked to close once it is quiet",
-        "asking": "Landed · asked whether its window may close",
-        "asked": "Landed · asked whether its window may close",
-        "consented": "Landed · closing its window, as it agreed",
-        "closing": "Landed · closing its window, as it agreed",
-        "notified": "Landed · its window is still open and waits for you",
-        # ADR-031 D13: a window ending itself, or still working
         "ending": "Landed · ending its own window",
         "ongoing": ("Landed · work is still running in its window; the chain waits until it "
                     "finishes"),
     },
-
-    "landed_not_yet": "Landed · said not yet: \u201c{note}\u201d; asked again later",
     "landed_other": "Landed",
-    "landed_chip": "Window open",
-    "landed_close": "Close ends it; Leave open keeps it, and the chain goes on beside it.",
-    "landed_why": {
-        "no_answer": "It landed, but did not answer when asked whether its window may close.",
-        "not_yet": "It landed, and said not yet {n} times: \u201c{note}\u201d.",
-        "not_typed": ("It landed, but the oracle could not ask it: its Terminal tab was not "
-                      "found, or typing failed."),
-        "unread": ("It landed, and the oracle cannot tell whether you typed in its window "
-                   "since."),
-        "close_failed": "It agreed to close, but closing its window failed.",
-    },
     # the cards
     "proposed_chip": "Proposed",
-    "stall_still_chip": "Still stalled",
-    "stall_not_nudged_chip": "Not nudged",
-    "stall_still_note": ("One nudge did not move it. Continue types once more; Retry and Close "
-                         "end its window."),
-    "stall_no_tab": ("It could not be nudged: its Terminal tab was not found. Continue, "
-                     "Retry or Close."),
-    "stall_failed": ("It could not be nudged: typing into its tab failed. Continue, Retry or "
-                     "Close."),
     "paused_title": "The chain is paused",
     "paused_chip": "Chain paused",
     "usage_project": "Every project",
@@ -2049,12 +2025,10 @@ _CHAIN = {
     "usage_missing": "No reading yet: the status line that records it is not installed.",
     "usage_no_weekly": "The last reading has no weekly figure.",
     "usage_stale": "The last reading is {age} old.",
-    "usage_unknown": ("{why} Nothing starts on its own until a fresh reading arrives; Go "
-                      "ahead lets the chain start queued work until then."),
-    "usage_over": ("{weekly}% of the week is used, at or over the cap of {cap}%. Nothing "
-                   "starts on its own until it falls; a start by hand still runs."),
-    # what the destructive sheet names
-    "gone": "Its window has already closed; nothing is ended",
+    "usage_unknown": ("{why} No finished session hands over until a fresh reading arrives; "
+                      "Go ahead lets the chain go on until then."),
+    "usage_over": ("{weekly}% of the week is used, at or over the cap of {cap}%. No finished "
+                   "session hands over until it falls; a start by hand still runs."),
     # technical details
     "tech_current": "Chain start {id} · state {state} · session {session} · window {name}",
     "tech_paused": "Paused by {by} since {since}: {reason}",
@@ -2068,15 +2042,15 @@ _CHAIN = {
     "tech_greenlight": "Go ahead given {at}",
 }
 
-#: Landed states an earlier build left that Now does not show: the step moves them to
-#: ``kept`` on its next tick, and a kept window holds nothing (ADR-031 D13).
-_LANDED_KEPT = ("users", "left_open")
+#: The landed states Now shows: a window ending itself, or still working (ADR-031 D13).
+#: Every other is kept on the step's next tick and holds nothing (ADR-038 D7).
+_LANDED_SHOWN = ("ending", "ongoing")
 
 #: Ended entries listed under Technical details, newest last.
 CHAIN_ENDED_SHOWN = 5
 
 #: Where a chain card's condition ranks among the Needs-you cards.
-_CHAIN_RANK = {"stall": 1, "landed": 1, "paused": 2, "usage": 2, "proposal": 3}
+_CHAIN_RANK = {"stuck": 1, "paused": 2, "usage": 2, "proposal": 3}
 
 #: The chain's own cards: their row keys, which no scan row can have.
 CHAIN_USAGE_ROW = f"{cv.MACHINE}|{cv.SUBJECT}:card:usage"
@@ -2113,6 +2087,11 @@ def chain_line(state: Mapping[str, Any]) -> str:
     kept = state.get("kept") or 0
     if kept:
         text += _CHAIN["kept_one"] if kept == 1 else _CHAIN["kept"].format(n=kept)
+    if state.get("waiting_window"):
+        text += _CHAIN["waiting_window"]
+    stuck = len(state.get("stuck") or [])
+    if stuck:
+        text += _CHAIN["stuck_one"] if stuck == 1 else _CHAIN["stuck_many"].format(n=stuck)
     return text
 
 
@@ -2131,30 +2110,6 @@ def _paused_why(paused: Mapping[str, Any]) -> str:
     return _CHAIN["paused_by"].get(paused.get("by") or "", _CHAIN["paused_other"])
 
 
-def _stall_card(state: Mapping[str, Any]) -> tuple[str, str] | None:
-    """The stall's chip and note when it needs the user: the nudge did not clear it, or
-    could not be made. A stall still waiting for its nudge is no card."""
-    stall = (state.get("current") or {}).get("stall")
-    if not isinstance(stall, dict):
-        return None
-    nudge = stall.get("nudge")
-    if stall.get("still") or stall.get("still_said"):
-        return _CHAIN["stall_still_chip"], _CHAIN["stall_still_note"]
-    if nudge in (None, "sending", "typed"):
-        return None
-    note = _CHAIN["stall_no_tab" if nudge == "no_tab" else "stall_failed"]
-    return _CHAIN["stall_not_nudged_chip"], note
-
-
-def _landed_note(landed: Mapping[str, Any]) -> str:
-    """A landed window's card: why it still waits, then what Close and Leave open do."""
-    why = _CHAIN["landed_why"].get(landed.get("why") or "")
-    if why is None:
-        return _CHAIN["landed_close"]
-    return (why.format(n=landed.get("asks") or 0, note=landed.get("note") or "")
-            + " " + _CHAIN["landed_close"])
-
-
 def _landed_shown(landed: Mapping[str, Any] | None) -> bool:
     """Whether Now shows a landed window: not one that ended itself, nor one the user
     keeps (ADR-031 D13)."""
@@ -2162,14 +2117,18 @@ def _landed_shown(landed: Mapping[str, Any] | None) -> bool:
         return False
     if landed.get("state") == "ending" and landed.get("outcome") == "ended":
         return False
-    return landed.get("state") not in _LANDED_KEPT
+    return landed.get("state") in _LANDED_SHOWN
 
 
 def _landed_line(landed: Mapping[str, Any]) -> str:
-    phase = landed.get("state") or ""
-    if phase == "watching" and landed.get("note"):
-        return _CHAIN["landed_not_yet"].format(note=landed["note"])
-    return _CHAIN["landed"].get(phase, _CHAIN["landed_other"])
+    return _CHAIN["landed"].get(landed.get("state") or "", _CHAIN["landed_other"])
+
+
+def _stuck_note(stuck: Mapping[str, Any]) -> str:
+    """A stuck session's card note: what it reported, and that nothing paused."""
+    if stuck.get("note"):
+        return _CHAIN["stuck_note"].format(outcome=stuck.get("outcome"), note=stuck["note"])
+    return _CHAIN["stuck_note_bare"].format(outcome=stuck.get("outcome"))
 
 
 def _chain_card(row: str, project: str, title: str, chip: str, note: str,
@@ -2203,24 +2162,11 @@ def _chain_cards(chains: Mapping[str, Any], now: float,
             _usage_sentence(usage), button, None)))
     for key, state in (chains.get("projects") or {}).items():
         name = state["name"]
-        stall = _stall_card(state)
-        if stall is not None:
-            current = state["current"]
-            since = current["stall"].get("since_epoch")
-            age, began = _age_since(since if isinstance(since, (int, float)) else None, now)
-            actions = [b for b in (_chain_button(state, a, None, acting)
-                                   for a in cv.STALL_ACTIONS) if b]
-            cards.append((_CHAIN_RANK["stall"], began, _chain_card(
-                f"{key}|{cv.SUBJECT}:card:stall", name, current.get("ref") or "", stall[0],
-                stall[1], None, key, actions, age)))
-        landed = state.get("landed")
-        if landed and landed.get("state") == "notified":
-            age, began = _age_since(_epoch(landed.get("since")), now)
-            actions = [b for b in (_chain_button(state, a, None, acting)
-                                   for a in cv.LANDED_ACTIONS) if b]
-            cards.append((_CHAIN_RANK["landed"], began, _chain_card(
-                f"{key}|{cv.SUBJECT}:card:landed", name, landed.get("ref") or "",
-                _CHAIN["landed_chip"], _landed_note(landed), None, key, actions, age)))
+        for stuck in state.get("stuck") or []:
+            cards.append((_CHAIN_RANK["stuck"], math.inf, _chain_card(
+                f"{key}|{cv.SUBJECT}:card:stuck:{stuck.get('session')}", name,
+                stuck.get("name") or stuck.get("session") or "", _CHAIN["stuck_chip"],
+                _stuck_note(stuck), None, key)))
         if state.get("paused"):
             age, began = _age_since(_epoch(state["paused"].get("since")), now)
             cards.append((_CHAIN_RANK["paused"], began, _chain_card(
@@ -2278,24 +2224,10 @@ def _entry_line(entry: Mapping[str, Any]) -> str:
     return " · ".join(parts)
 
 
-def _now_line(current: Mapping[str, Any], now: float) -> str:
+def _now_line(current: Mapping[str, Any]) -> str:
     if current.get("state") == "launching":
         return _CHAIN["now_starting"]
-    stall = current.get("stall")
-    if not isinstance(stall, dict):
-        return _CHAIN["now_reproducing" if current.get("reproduce") else "now_running"]
-    line = _CHAIN["stall"].get(stall.get("cause") or "", _CHAIN["stall_other"])
-    nudge = stall.get("nudge")
-    if stall.get("still") or stall.get("still_said"):
-        return line + _CHAIN["still"]
-    if nudge in ("typed", "sending"):
-        nudged = stall.get("nudged_epoch")
-        if isinstance(nudged, (int, float)) and now - nudged >= 60:
-            return line + _CHAIN["nudged"].format(age=age_text(now - nudged))
-        return line + _CHAIN["nudged_now"]
-    if nudge is None:
-        return line + (_CHAIN["waits_reset"] if stall.get("waiting_said") else "")
-    return line + _CHAIN["not_nudged"]
+    return _CHAIN["now_reproducing" if current.get("reproduce") else "now_running"]
 
 
 def _chain_technical(state: Mapping[str, Any]) -> dict[str, Any]:
@@ -2359,19 +2291,20 @@ def _chain_screen(state: Mapping[str, Any], usage: Mapping[str, Any], now: float
         if button:
             control = {**button, "primary": primary}
     now_card = None
+    waiting = state.get("waiting_window")
     if current:
-        actions = [b for b in (_chain_button(state, a, None, acting)
-                               for a in cv.STALL_ACTIONS) if b]
         now_card = {"title": _CHAIN["entry_title"].format(entry=current.get("entry"),
                                                           ref=current.get("ref")),
-                    "line": _now_line(current, now), "actions": actions}
+                    "line": _now_line(current), "actions": []}
     elif _landed_shown(state.get("landed")):
         landed = state["landed"]
-        actions = [b for b in (_chain_button(state, a, None, acting)
-                               for a in cv.LANDED_ACTIONS) if b]
         now_card = {"title": _CHAIN["entry_title"].format(entry=landed.get("entry"),
                                                           ref=landed.get("ref")),
-                    "line": _landed_line(landed), "actions": actions}
+                    "line": _landed_line(landed), "actions": []}
+    elif waiting:
+        now_card = {"title": _CHAIN["waiting_title"],
+                    "line": _CHAIN["waiting_line"].format(name=waiting.get("name")),
+                    "actions": []}
     proposed = []
     seen: set[str] = set()
     for proposal in state.get("proposals") or []:
@@ -2449,25 +2382,13 @@ def chain_confirm_words(action: str, project: str, facts: Mapping[str, Any],
     """What the confirm sheet says for a chain action (ruling 14), as :func:`confirm_words`.
 
     ``facts`` are ``oracle/chainview.derive``'s: the entry and its ref, the
-    neighbour a move passes, a backlog item's title, and for Retry and Close
-    the stalled window as a fresh scan saw it, which the red panel names.
+    neighbour a move passes, a backlog item's title. No chain action ends a
+    window since ADR-038 increment 2, so none names what it ends.
     """
     words = _CHAIN_STEPS[action]
     values = {**facts, "project": project,
               "what": facts.get("entry") or facts.get("ref"),
               "about": facts.get("title") or facts.get("ref")}
-    deletes: list[str] = []
-    checked: list[str] = []
-    if words.ends:
-        if facts.get("window"):
-            window = {"host_session_id": facts["window"], "pid": facts.get("pid"),
-                      "current": True}
-            deletes = _ends({"hosts": [window], "last_activity": facts.get("last_activity")},
-                            project, now)
-        else:
-            deletes = [_CHAIN["gone"]]
-        lines = _CHECKED_LANDED if action in cv.LANDED_ACTIONS else _CHECKED_STALL
-        checked = [_fill_words(line, {**values, "deed": words.run}) for line in lines]
     place = (_PLACE["machine"] if action == cv.GREENLIGHT
              else _PLACE["main"].format(project=project))
     return {
@@ -2480,9 +2401,9 @@ def chain_confirm_words(action: str, project: str, facts: Mapping[str, Any],
         "env": [],
         "launch": None,
         "destructive": words.destructive,
-        "deletes_heading": WORDS["this_ends" if words.ends else "this_deletes"],
-        "deletes": deletes,
-        "checked": checked,
+        "deletes_heading": WORDS["this_deletes"],
+        "deletes": [],
+        "checked": [],
     }
 
 

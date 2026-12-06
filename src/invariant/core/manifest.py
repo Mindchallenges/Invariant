@@ -520,11 +520,14 @@ DEFAULTS: dict[str, Any] = {
     # `chain.queue` and `chain.backlog` each take auto, propose or off: work
     # from the queue, and work the oracle picks from the backlog when the
     # queue is empty. `chain.hours` is null (always) or [start, end], two
-    # whole local hours from 0 to 24; outside it an auto start is proposed
-    # instead. `chain.daily_cap` bounds the chained starts a local day
-    # (increment 2); `chain.prompt` is a start's first prompt when its entry has
-    # no brief, and `chain.triage_prompt` the brief of the triage entry a failed
-    # start queues (ADR-027 ruling 9). The watcher's chain step acts on them.
+    # whole local hours from 0 to 24; outside it an auto start waits (never
+    # proposed: ADR-027 ruling 24); `propose` is a mode only the user sets.
+    # `chain.daily_cap` bounds the chained starts a local day
+    # (increment 2), null for no cap (ADR-038 D4, ruling 13); `chain.prompt` is
+    # a start's first prompt when its entry has no brief. The triage prompt was
+    # withdrawn by ADR-038 ruling 5. `chain.bind_wait` is the seconds a
+    # finished session's hand-over waits for its successor to bind (ADR-038 D2).
+    # The watcher's chain step and `session next` act on them.
     # `chain.stall_after` is the hours a live session may go without activity
     # before it reads `stalled` (ADR-027 ruling 11, increment 2b).
     # Increment 5 (rulings 18 to 20): `chain.mirror` puts every open backlog
@@ -533,11 +536,11 @@ DEFAULTS: dict[str, Any] = {
     # now auto. `chain.reproduce_first` starts a filed bug's entry with
     # `chain.reproduce_prompt` (null: the shipped one) before anyone fixes it.
     # On for every project; a project opts out here.
-    # Ruling 21 (IDEA_062): a landed chained session's window is asked once it
-    # has been quiet `chain.close_ask_after` minutes, asked again
-    # `chain.close_ask_again` minutes after a "not yet", `chain.close_asks`
-    # times in all, and a notice goes to the user when no answer came
-    # `chain.close_answer_within` minutes after an ask.
+    # Ruling 21's `chain.close_*` settings were withdrawn with its ask by
+    # ADR-038 increment 2 (D7). `chain.health_after` is the seconds a live
+    # session runs before the oracle's one health check, and
+    # `chain.health_reply` the seconds the check waits for the session's
+    # report before it notifies the user (ADR-038 D9).
     # ADR-031 (D3): `chain.end_window` says whose final landing ends its own
     # window, `chained` (the session bound to the ledger's current chained
     # start), `all` or `off`; `chain.end_window_wait` is the minutes, plus
@@ -548,13 +551,12 @@ DEFAULTS: dict[str, Any] = {
     # states in which a queue entry waiting on such an item is met (null:
     # each item machine's `delivered` role).
     "oracle": {"chain": {
-        "queue": "auto", "backlog": "auto", "hours": None, "daily_cap": 20,
-        "prompt": None, "triage_prompt": None, "stall_after": 2,
+        "queue": "auto", "backlog": "auto", "hours": None, "daily_cap": None,
+        "prompt": None, "bind_wait": 600, "stall_after": 2,
         "mirror": True, "mirror_states": None, "delivered_states": None,
         "reproduce_first": True,
         "reproduce_prompt": None,
-        "close_ask_after": 5, "close_ask_again": 30, "close_asks": 3,
-        "close_answer_within": 10,
+        "health_after": 14400, "health_reply": 900,
         "end_window": "chained", "end_window_wait": 10,
     }},
     # The project's coding guidelines (ADR-012 D3, D13). `ruleset` is the
@@ -604,21 +606,32 @@ _HOST_KEYS = ("kind", "tier_map", "window_model", "forbidden_models")
 #: The `oracle` keys this build reads, and those of `oracle.chain`
 #: (ADR-027 D4, D5; increment 1).
 _ORACLE_KEYS = ("chain",)
-_CHAIN_KEYS = ("queue", "backlog", "hours", "daily_cap", "prompt", "triage_prompt",
+_CHAIN_KEYS = ("queue", "backlog", "hours", "daily_cap", "prompt", "bind_wait",
                "stall_after", "mirror", "mirror_states", "delivered_states",
                "reproduce_first",
-               "reproduce_prompt", "close_ask_after", "close_ask_again", "close_asks",
-               "close_answer_within", "end_window", "end_window_wait")
+               "reproduce_prompt", "health_after", "health_reply", "end_window",
+               "end_window_wait")
 #: Whose final landing ends its own window (ADR-031 D3, ruling 8).
 CHAIN_END_WINDOW = ("chained", "all", "off")
-#: The minutes `oracle.chain` times a landed window's asks by (ruling 21).
-CHAIN_CLOSE_MINUTES = ("close_ask_after", "close_ask_again", "close_answer_within")
+#: The seconds `oracle.chain` times the health check by (ADR-038 D9).
+CHAIN_HEALTH_SECONDS = {
+    "health_after": "a live session runs before the oracle's health check",
+    "health_reply": "the health check waits for the session's report",
+}
 #: What `oracle.chain.queue` and `oracle.chain.backlog` may say.
 CHAIN_MODES = ("auto", "propose", "off")
-#: The placeholders `oracle.chain.prompt` and `oracle.chain.triage_prompt` may
-#: name (ADR-027 increment 2, ruling 9).
+#: The placeholders `oracle.chain.prompt` may name (ADR-027 increment 2).
 CHAIN_PROMPT_FIELDS = ("ref", "title", "entry")
-TRIAGE_PROMPT_FIELDS = ("ref", "entry", "reason")
+#: The `oracle.chain` keys a later ruling withdrew, and the words a manifest
+#: still naming one is refused with (ADR-038 ruling 5).
+WITHDRAWN_CHAIN_KEYS = {
+    "triage_prompt": "was withdrawn by ADR-038 ruling 5: a failure queues no "
+                     "triage. Remove it",
+    **{key: "was withdrawn by ADR-038 increment 2 (D7): the oracle no longer asks a "
+            "landed window whether it may close. Remove it"
+       for key in ("close_ask_after", "close_ask_again", "close_asks",
+                   "close_answer_within")},
+}
 #: Placeholders a template may no longer name, and what stands in their place.
 #: ``{retry}`` baked the retry's id into the brief, which a later queue edit
 #: left naming nothing (ADR-027 ruling 23, D77): the retry is found from the
@@ -630,8 +643,8 @@ RETIRED_PROMPT_FIELDS = {
 #: The placeholders `oracle.chain.reproduce_prompt` may name (increment 5):
 #: ``{attempt}`` is 1, or 2 for the run after one that recorded nothing.
 REPRODUCE_PROMPT_FIELDS = ("ref", "title", "entry", "attempt")
-#: A chained start's first prompt when its entry has no brief, and the triage
-#: brief, when the project sets neither (null). One line each: a brief is.
+#: A chained start's first prompt when its entry has no brief, when the
+#: project sets none (null). One line: a brief is.
 #: Each default opens with the session start (BUG_158, DEC_ADR_027_D62): the
 #: chain step binds a window only to a session row, and only the window's own
 #: ``invariant session start`` creates one. The task name carries the entry, so
@@ -642,26 +655,17 @@ DEFAULT_CHAIN_PROMPT = (
     "this project's queue ({entry}: {title}). Run it through the project's pipeline; "
     "before its merge, say what of this brief landed: invariant session brief met, or "
     "invariant session brief left '<what did not>' --carried-by <the entry or item you "
-    "queued for it>; once it has landed, queue what comes next with invariant queue add."
+    "queued for it>; queue what comes next with invariant queue add before the "
+    "teardown, which starts the next session from the queue (invariant session next) "
+    "and closes this window once it runs. To go on with this session's own plan in a "
+    "fresh window, run invariant session next."
 )
-DEFAULT_TRIAGE_PROMPT = (
-    "First run invariant session start triage-{entry}, invariant session isolate "
-    "--execute and invariant session plan add for the triage. Then triage: the "
-    "oracle's chained start of {ref} ({entry}) failed: {reason}. File the "
-    "failure as a bug with the backlog-curator agent, with the evidence from invariant "
-    "queue list and invariant oracle chain status; prove it with the bug-reproducer "
-    "agent; then judge whether carrying on with other sessions would harm this project. "
-    "If the bug is severe, queue its fix at the head as a proposal (invariant queue add "
-    "<bug id> --propose --at 1) and take the retry of {entry} off the queue (invariant "
-    "queue remove --retry-of {entry}). If carrying on is not safe, run invariant session "
-    "report --outcome needs-user --note '<why>', which pauses the chain for the user. "
-    "Otherwise leave the retry of {entry} where it is (invariant queue list shows it as "
-    "retry of {entry}): it is the one retry; one taken off by mistake goes back with "
-    "invariant queue add {ref} --retry-of {entry}. When no entry retries {entry}, this "
-    "work failed twice and is not tried again, or part of it landed: then compare its "
-    "brief with what landed and queue the rest (invariant queue add <ref> --brief "
-    "'<the rest>' --priority <p>). Before this triage's merge, run invariant session "
-    "brief met."
+#: The first prompt of a session's continuation in a new window (ADR-038 D5):
+#: ``{session}`` is the session's name. No setting: the hand-over writes it.
+DEFAULT_CONTINUE_PROMPT = (
+    "First run invariant session resume {session}, then carry on with its plan "
+    "(invariant session plan show) in its worktree, through the project's pipeline. "
+    "This window replaces the one that ran it before."
 )
 #: A filed bug's first prompt when its turn comes (ADR-027 ruling 20). The agent
 #: names live here, in a template, never in engine code (D19).
@@ -2221,6 +2225,9 @@ class Manifest:
         chain = section.get("chain")
         if not isinstance(chain, Mapping):
             raise ManifestError(f"oracle.chain must be a mapping, got {chain!r}")
+        for key, why in WITHDRAWN_CHAIN_KEYS.items():
+            if key in chain:
+                raise ManifestError(f"oracle.chain.{key} {why}")
         _refuse_unknown("oracle.chain", chain, _CHAIN_KEYS)
         for key in ("queue", "backlog"):
             if chain.get(key) not in CHAIN_MODES:
@@ -2229,10 +2236,16 @@ class Manifest:
                     f"{', '.join(CHAIN_MODES)}"
                 )
         cap = chain.get("daily_cap")
-        if isinstance(cap, bool) or not isinstance(cap, int) or cap < 1:
+        if cap is not None and (isinstance(cap, bool) or not isinstance(cap, int) or cap < 1):
             raise ManifestError(
-                f"oracle.chain.daily_cap is {cap!r}; give a whole number of at least 1, "
-                f"the chained starts a local day may make"
+                f"oracle.chain.daily_cap is {cap!r}; leave it null for no cap, or give a "
+                f"whole number of at least 1, the chained starts a local day may make"
+            )
+        bind = chain.get("bind_wait")
+        if isinstance(bind, bool) or not isinstance(bind, int) or bind < 1:
+            raise ManifestError(
+                f"oracle.chain.bind_wait is {bind!r}; give the seconds, a whole number of "
+                f"at least 1, a hand-over waits for its successor to bind (ADR-038 D2)"
             )
         stall = chain.get("stall_after")
         if isinstance(stall, bool) or not isinstance(stall, (int, float)) or stall <= 0:
@@ -2240,13 +2253,12 @@ class Manifest:
                 f"oracle.chain.stall_after is {stall!r}; give the hours, a number above 0, "
                 f"a live session may go without activity before it reads stalled"
             )
-        for key in CHAIN_CLOSE_MINUTES:
-            minutes = chain.get(key)
-            if (isinstance(minutes, bool) or not isinstance(minutes, (int, float))
-                    or minutes <= 0):
+        for key, what in CHAIN_HEALTH_SECONDS.items():
+            seconds = chain.get(key)
+            if isinstance(seconds, bool) or not isinstance(seconds, int) or seconds < 1:
                 raise ManifestError(
-                    f"oracle.chain.{key} is {minutes!r}; give the minutes, a number above 0 "
-                    f"(ADR-027 ruling 21)"
+                    f"oracle.chain.{key} is {seconds!r}; give the seconds, a whole number "
+                    f"of at least 1, {what} (ADR-038 D9)"
                 )
         if chain.get("end_window") not in CHAIN_END_WINDOW:
             raise ManifestError(
@@ -2259,12 +2271,6 @@ class Manifest:
                 f"oracle.chain.end_window_wait is {wait!r}; give the minutes, a number "
                 f"above 0, the chain step lets a landed window end in"
             )
-        asks = chain.get("close_asks")
-        if isinstance(asks, bool) or not isinstance(asks, int) or asks < 1:
-            raise ManifestError(
-                f"oracle.chain.close_asks is {asks!r}; give a whole number of at least 1, "
-                f"the times a landed window is asked whether it may close"
-            )
         for key in ("mirror", "reproduce_first"):
             if not isinstance(chain.get(key), bool):
                 raise ManifestError(
@@ -2275,7 +2281,6 @@ class Manifest:
         _check_item_states("delivered_states", chain.get("delivered_states"),
                            "delivered role", "in which a wait on its items is met")
         for key, fields in (("prompt", CHAIN_PROMPT_FIELDS),
-                            ("triage_prompt", TRIAGE_PROMPT_FIELDS),
                             ("reproduce_prompt", REPRODUCE_PROMPT_FIELDS)):
             problem = _prompt_problem(chain.get(key), fields)
             if problem:

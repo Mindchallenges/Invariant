@@ -15,6 +15,7 @@ import json
 import os
 import re
 import shlex
+import subprocess
 import sys
 import time
 from collections.abc import Collection, Mapping, Sequence
@@ -65,6 +66,7 @@ from ..domains.pipeline import (
 )
 from ..domains.session import (
     LANDING_RULE,
+    REPORT_OUTCOMES,
     Session,
     SessionDomain,
     name_ambiguity_message,
@@ -2332,9 +2334,18 @@ def cmd_doctor(args) -> int:
     # Machine-wide, so outside the manifest block: an installed oracle agent
     # names an absolute interpreter, and an editable install can move. Reads
     # the plist only; launchd is not asked.
+    checks.append(_python_dependencies_row())
+    # The signers and the open signing requests, machine-wide as the signing
+    # home is (ADR-037 D14). They never fail; they warn while the user owes a
+    # step, or the state cannot be read.
+    for label, ok, detail, warns in _signing_rows():
+        checks.append((label, ok, detail))
+        if warns:
+            warned.add(label)
     agent = _oracle_installer().interpreter_check()
     if agent is not None:
-        checks.append(("oracle agent interpreter", *agent))
+        checks.append(("oracle agent interpreter",
+                       *_with_dependencies(agent, _oracle_installer().remedy)))
         checks.extend(_oracle_watcher_build_check())
     checks.extend(_oracle_web_checks(warned))
     # Each agent's baked PATH against the programs it needs (BUG_155). It
@@ -2365,6 +2376,70 @@ def docs_assessment_row(
     """`doctor`'s `docs assessment` row: (label, ok, detail, warns), or ``None``
     when `docs.assessment` is off (ADR-016 D3)."""
     return _doctor_rule_row(manifest, rule_ctx, "docs.assessment", "docs assessment")
+
+
+def _signing_rows() -> list[tuple[str, bool, str, bool]]:
+    """``doctor``'s ``signers`` and ``signing requests`` rows (ADR-037 D14):
+    (label, ok, detail, warns). Neither fails."""
+    from ..core.home import load_user_config, revoked_of, signers_of
+    from ..core.signing import Registration, SigningRefused
+    from ..core.signingstore import signing_home
+    from ..domains.signing import approval_refusal
+
+    try:
+        config = load_user_config()
+        signers, revoked = signers_of(config), revoked_of(config)
+    except InvariantError as exc:
+        signers, revoked = [], {}
+        rows = [("signers", True, f"could not be read: {exc}", True)]
+    else:
+        rows = [("signers", True, _signers_detail(signers, revoked), False)]
+    now = int(time.time())
+    try:
+        desk = signing_home()
+        requests = desk.open_requests(now)
+        signed = {r.id for r in requests if desk.signature(r.id) is not None}
+        parts, owed = [], False
+        for request in requests:
+            state = "signed" if request.id in signed else "unsigned"
+            owed = owed or state == "unsigned"
+            parts.append(f"request {request.id} {request.plan.get('command', '')} "
+                         f"({request.plan.get('project', '')}), {state}")
+        for entry in desk.registrations():
+            owed = True
+            try:
+                approvable = approval_refusal(
+                    Registration.from_dict(entry), signers, revoked=revoked, now=now,
+                    spent=desk.nonce_spent) is None
+            except SigningRefused:
+                approvable = False
+            how = ("approvable on the oracle page" if approvable
+                   else f"invariant guidelines signer add {entry['id']}")
+            parts.append(f"registration {entry['id']} {entry.get('name', '')}: {how}")
+    except InvariantError as exc:
+        rows.append(("signing requests", True, f"could not be read: {exc}", True))
+        return rows
+    if not parts:
+        rows.append(("signing requests", True, "none open", False))
+    else:
+        rows.append(("signing requests", True, "; ".join(parts)
+                     + ("; sign or approve on the oracle page" if owed else ""), owed))
+    return rows
+
+
+def _signers_detail(signers, revoked: Mapping[str, str]) -> str:
+    gone = (f"; {len(revoked)} key{'s' if len(revoked) != 1 else ''} revoked"
+            if revoked else "")
+    if not signers:
+        return ("none registered: a ruling with no terminal is refused until a passkey is "
+                "registered on the oracle page and added at a terminal" + gone)
+    names: dict[str, list] = {}
+    for signer in signers:
+        names.setdefault(signer.name, []).append(signer)
+    each = ", ".join(
+        f"{name} ({len(keys)} key{'s' if len(keys) != 1 else ''}, bound to "
+        f"{', '.join(sorted({k.rp_id for k in keys}))})" for name, keys in names.items())
+    return f"{each}{gone}; invariant guidelines signer list"
 
 
 def plan_page_row(manifest: Manifest, rule_ctx) -> tuple[str, bool, str, bool] | None:
@@ -3115,7 +3190,9 @@ def _oracle_web_checks(warned: set[str]) -> list[tuple[str, bool, str]]:
     )
     detail = (f"{page_text(status)}; {devices}; "
               f"last action {last_action_text(status['last_action'])}")
-    rows = [("oracle web interpreter", *interpreter), ("oracle web page", page_ok(status), detail)]
+    rows = [("oracle web interpreter",
+             *_with_dependencies(interpreter, _oracle_web_installer().remedy)),
+            ("oracle web page", page_ok(status), detail)]
     build = _web_build(status, stamp())
     if build["text"] is not None:
         rows.append(("oracle web build", not build["older"], build["text"]))
@@ -4579,7 +4656,7 @@ def cmd_override(args) -> int:
             f"withdrew any unspent override for {args.rule}",
         )
 
-    by = None
+    by = signed = None
     if get_rule(args.rule) is None and user_owned_guideline(ctx.rule_context(), args.rule):
         # ADR-032 D7: only the user passes a guideline marked owner: user.
         if not (args.by or "").strip():
@@ -4591,13 +4668,18 @@ def cmd_override(args) -> int:
             f"override {args.rule}: a guideline only the user rules on",
             f"  reason: {args.reason}",
             f"  by: {args.by}",
+            f"  session: {session.id}",
         ]
         payload = {"rule": args.rule, "reason": args.reason, "by": args.by}
-        if not _confirmed(args, shown, payload, "Grant this override?"):
+        confirmed = _confirmed(args, shown, payload, "Grant this override?", ctx=ctx,
+                               command="override", by=args.by)
+        if confirmed is None:
             return 1
         by = args.by.strip()
+        signed = confirmed.signed
     updated = ctx.sessions.grant_override(
-        session.id, args.rule, args.reason, calls=args.calls, cwd=ctx.cwd, by=by
+        session.id, args.rule, args.reason, calls=args.calls, cwd=ctx.cwd, by=by,
+        signed=signed,
     )
     if get_rule(args.rule) is None:
         gate = guideline_gate_of(ctx.rule_context(), args.rule) or MECHANICAL_RULE
@@ -5138,7 +5220,7 @@ def _window_model(root, chosen: str | None = None) -> tuple[str, tuple[str, ...]
 
 
 def _open_claude_window(name: str, prompt: str | None, cwd, token: str | None = None,
-                        after: str = "", model: str | None = None):
+                        after: str = "", model: str | None = None, resume: str | None = None):
     """The one way invariant opens a new Claude window: ``(plan, successor pid)``.
 
     A new macOS Terminal window in ``cwd`` running ``claude --name <name>
@@ -5151,14 +5233,16 @@ def _open_claude_window(name: str, prompt: str | None, cwd, token: str | None = 
     with the line to run by hand, off macOS; refused without ``claude`` on
     PATH. Nothing here records or ends anything. Every window runs on
     ``--model``: ``model`` when the person chose one, else the configured
-    window model (``_window_model``, DEC_ADR_030_D6).
+    window model (``_window_model``, DEC_ADR_030_D6). ``resume`` names a host
+    session whose conversation the window resumes (ADR-038 D10).
     """
     from ..hosts import claude_code_launch as launch
 
     model, forbidden = _window_model(cwd, model)
     if launch.host_platform() != "darwin":
         preview = launch.plan_launch(launch.CLAUDE_BINARY, name, prompt, cwd, token,
-                                     stage=False, model=model, forbidden=forbidden)
+                                     stage=False, model=model, forbidden=forbidden,
+                                     resume=resume)
         raise InvariantError(
             "opening a Terminal window needs macOS. Run it by hand:\n"
             f"    {preview.by_hand}"
@@ -5167,7 +5251,7 @@ def _open_claude_window(name: str, prompt: str | None, cwd, token: str | None = 
     if claude is None:
         raise InvariantError(f"no claude on PATH to start; {launch.CLAUDE_BINARY} was not found")
     plan = launch.plan_launch(claude, name, prompt, cwd, token, model=model,
-                              forbidden=forbidden, tabs=_terminal_tabs())
+                              forbidden=forbidden, tabs=_terminal_tabs(), resume=resume)
     return plan, _launch_successor(launch, plan, after)
 
 
@@ -5276,7 +5360,8 @@ def _dismiss_handoff(args) -> int:
 #: text names it.
 HANDOFF_DEPRECATED = (
     "invariant session handoff is deprecated (ADR-031 ruling 10): a successor goes "
-    "on the queue with invariant queue add, and the oracle starts it."
+    "on the queue with invariant queue add, and the finished session's hand-over "
+    "(invariant session next) starts it."
 )
 
 
@@ -5493,7 +5578,8 @@ def _event_session(ctx: Context, explicit: str | None):
 
 
 def cmd_session_report(args) -> int:
-    """Record how this session ended: done, blocked or needs-user (ADR-027 D1).
+    """Record how this session stands: done, working, stuck, blocked or needs-user
+    (ADR-027 D1, ADR-038 D9).
 
     An event, as a handoff is: legal in every state, a ``reports`` entry and a
     standstill row. The oracle reads it; nothing is started or stopped here.
@@ -5517,6 +5603,174 @@ def cmd_session_report(args) -> int:
         {"session": updated.id, "session_name": updated.name, "report": report},
         "\n".join(lines),
     )
+
+
+def cmd_session_next(args) -> int:
+    """Hand this window over to the next session (ADR-038 D1 to D6).
+
+    The session is the one ``session report`` resolves. Live with
+    deliverables open it hands over to its own continuation; torn down, to the
+    queue's first runnable entry; live with nothing open it is refused (exit
+    2). ``--dry-run`` prints the choice and changes nothing; ``--wait`` runs the
+    hand-over here; by default it is started detached and this returns. Never
+    prints ``session <id> (``.
+    """
+    from .session_next import kind_of
+
+    ctx = Context(session_id=args.id)
+    session = _event_session(ctx, args.id)
+    if session is None:
+        raise UsageError(
+            "no session to hand over: none is registered at or above this directory.\n"
+            "  Name one: invariant session next --id <id>"
+        )
+    kind_of(session, ctx.sessions.machine)
+    window = _this_window(ctx, session)
+    exit_, why = _window_ends(ctx, session, window, args.keep_open)
+    final = session.final_landing is not None
+    order = _hand_over_order(ctx, session, window, end=exit_ == "scheduled", final=final)
+    document = {"session": session.id, "verdict": None, "candidate": None, "reasons": [],
+                "order": order.to_dict(), "started": False, "outcome": None}
+    if args.dry_run:
+        hands, _wait = _hand_over_hands(order)
+        verdict = hands.choose(order)
+        candidate = verdict.candidate
+        document.update(verdict=verdict.verdict, reasons=list(verdict.reasons),
+                        candidate=({"ref": candidate.ref, "entry": candidate.entry,
+                                    "resumes": candidate.resumes} if candidate else None))
+        named = f"{candidate.entry or 'new'} {candidate.ref}" if candidate else "nothing"
+        lines = [f"would hand {session.name} over to {named} ({verdict.verdict})", "  why:"]
+        lines += [f"    - {reason}" for reason in verdict.reasons]
+        lines.append("  nothing was started (--dry-run)")
+        return emit(args, document, "\n".join(lines))
+    if args.wait:
+        result = run_hand_over(order)
+        document.update(result.to_dict(), started=True)
+        return emit(args, document, "\n".join(result.lines))
+    _handoff_closer().hand_over(order)
+    document["started"] = True
+    ends = ("this window ends once it is running" if exit_ == "scheduled"
+            else f"this window stays open: {why}")
+    return emit(args, document, f"handing {session.name} over to the next session, "
+                                f"detached; {ends}")
+
+
+def run_hand_over(order):
+    """Run one hand-over here, with the real hands (ADR-038 D1): its result."""
+    from .session_next import HandOver
+
+    hands, bind_wait = _hand_over_hands(order)
+    result = HandOver(order, hands, bind_wait).run()
+    result.lines += hands.parts.said
+    return result
+
+
+def _hand_over_limits(manifest, session_id: str) -> dict:
+    """What withholds a hand-over, from the chain ledger (ADR-038 D4): the
+    user's pause, the weekly-usage hold, the day's starts and the machine's
+    live chains (this session's own start not counted), and the machine cap.
+    A seam: the suite replaces it where a test asks the real choice."""
+    from ..core.home import load_user_config
+    from ..oracle import chainstep
+    from ..oracle.usage import weekly_max
+
+    index = _project_index()
+    config = load_user_config()
+    limits = chainstep.limits(index.home, str(manifest.state_root), time.time(),
+                              reading=_oracle_plan_usage(index)(), cap=weekly_max(config))
+    own = (limits.get("current") or {}).get("session") == session_id
+    return {"paused": limits["paused"], "usage": limits["usage"],
+            "started_today": limits["started_today"],
+            "machine_live": max(0, limits["machine_live"] - (1 if own else 0)),
+            "machine_cap": chainstep.machine_cap(config)}
+
+
+def _real_hand_over_probe():
+    from ..hosts.claude_code_launch import ClaudeCodeProbe
+
+    def host_of(pid: int) -> str | None:
+        for record in ClaudeCodeProbe().host_processes():
+            if record.pid == pid:
+                return record.session_id
+        return None
+
+    return host_of
+
+
+def _hand_over_probe():
+    """The host session id a process runs, from the host's per-process records
+    (ADR-038 D2). A seam: no test reads the real ``~/.claude``."""
+    return _real_hand_over_probe()
+
+
+def _hand_over_hands(order):
+    """The real hands of a hand-over and its bind wait (ADR-038 D1): the
+    composition root's join of the project's records, the ledger and the host."""
+    from ..core.manifest import DEFAULT_CONTINUE_PROMPT
+    from ..domains.session import record_landing_outcome
+    from ..oracle import chain
+    from ..oracle.closehost import end_then_close_tab
+    from ..oracle.notify import Notification
+    from ..oracle.scan import pid_exists
+    from ..oracle.talk import typist
+    from . import host_close
+    from .session_next import CliHandOverHands, HandOverParts
+
+    manifest = Manifest.locate(Path(order.root))
+    index = _project_index()
+    key = str(manifest.state_root)
+    entry = index.get(key)
+    if entry is None:
+        raise UsageError(
+            f"{order.root} is not registered with the oracle, whose ledger a hand-over "
+            f"records in; register it with invariant oracle projects add {order.root}"
+        )
+    store = JsonStore(manifest.state_root)
+    sessions = SessionDomain(manifest, store)
+    step = _oracle_chain_step(index, _oracle_notifier())
+    seams = _oracle_host_seams()
+    attention = host_close.window_seams(manifest.state_root).attention
+
+    def session():
+        found = sessions.get(order.session_id)
+        if found is None:
+            raise UsageError(f"session {order.session_id} is not on record here")
+        return found
+
+    def end_process(pid: int) -> list[str]:
+        facts = seams.facts(pid)
+        if facts is None or not facts.is_host:
+            return [f"process {pid} is not Claude; nothing was ended"]
+        return end_then_close_tab(pid, facts.tty, seams)
+
+    def facts(pid: int):
+        found = seams.facts(pid)
+        return (found.start, found.tty) if found is not None else (None, None)
+
+    def type_line(tty: str, line: str):
+        with typist(index.home, tty):
+            return _chain_typer()(tty, line)
+
+    def notify(line: str) -> None:
+        _oracle_notifier().notify(Notification(title=f"invariant: {entry.name}",
+                                               subtitle="hand-over", message=line,
+                                               sound="Glass"))
+
+    parts = HandOverParts(
+        key=key, name=entry.name, root=order.root, session=session,
+        machine=sessions.machine, sessions=lambda: sessions,
+        queue=lambda: _queue_of(manifest), step=step,
+        limits=lambda: _hand_over_limits(manifest, order.session_id),
+        inputs=lambda: chain.read_inputs(order.root), start=step.hands.start,
+        host_of=_hand_over_probe(), alive=pid_exists, end_process=end_process,
+        end_window=lambda o: host_close.end_landed_window(
+            o.pid, o.host, o.prompts, host_close.WindowSeams(host=seams, attention=attention)),
+        facts=facts, type=type_line, notify=notify,
+        record=lambda outcome: record_landing_outcome(store, order.session_id, outcome),
+        continue_prompt=DEFAULT_CONTINUE_PROMPT,
+    )
+    bind_wait = chain.ChainSettings.from_manifest(manifest).bind_wait
+    return CliHandOverHands(parts), bind_wait
 
 
 def cmd_session_brief(args) -> int:
@@ -6257,22 +6511,17 @@ def cmd_session_push(args) -> int:
     return emit(args, {"pushed": True}, f"pushed {session.base} to {args.remote}")
 
 
-def _session_chained(state_root, session_id: str) -> bool:
-    """Whether ``session_id`` is its project's current chained start (ADR-031 D3).
+def _session_chained(manifest, session_id: str) -> bool:
+    """Whether ``session_id`` was started from a queue entry (ADR-038 D6).
 
-    Read from the oracle's ledger without its lock, as ``oracle next`` reads
-    it. No oracle home, or a ledger that cannot be read, is not chained.
+    An entry of the project's queue whose ``session`` is the session, in any
+    state. A queue that cannot be read is not chained: the window stays.
     """
-    from ..oracle import chainstep
-    from ..oracle.home import oracle_home
-
     try:
-        ledger = chainstep.read_ledger(oracle_home())
-    except Exception:  # noqa: BLE001 - an unreadable ledger errs toward an open window
+        queue = _queue_of(manifest).list()
+    except Exception:  # noqa: BLE001 - an unreadable queue errs toward an open window
         return False
-    state = ledger.get("projects", {}).get(str(state_root)) or {}
-    current = state.get("current") if isinstance(state, dict) else None
-    return isinstance(current, dict) and current.get("session") == session_id
+    return any(entry.session == session_id for entry in queue.entries)
 
 
 def _landing_attention(ctx, host_id: str | None):
@@ -6297,67 +6546,113 @@ def _landing_attention(ctx, host_id: str | None):
     return prompts, tuple(sorted(ledger)), record.pid
 
 
-def _landing_decision(ctx, session, keep_open: bool):
-    """The stamp of a final landing, the closer and pid to end, and the line to print.
+@dataclass(frozen=True)
+class _Window:
+    """The window a landing or a hand-over is about: its host session, the
+    closer of its host kind, the pid that closer names (``None`` and why
+    when none), and the prompt stamp read from its attention record."""
 
-    D3's order (DEC_ADR_031_I1): ``--keep-open``, ``end_window: off``, not
-    chained under ``chained``, then the host kind's closer and whether it will
-    end the bound host.
+    host: str | None
+    closer: Any
+    pid: int | None
+    why: str
+    prompts: int | None
+    background: tuple[str, ...] | None
+
+
+def _this_window(ctx, session) -> _Window:
+    """The window that runs ``session``'s host (ADR-031 D4, ADR-038 D1)."""
+    host = session.host_session_id
+    prompts, background, recorded_pid = _landing_attention(ctx, host)
+    kind = ctx.manifest.get("host.kind")
+    closer = _landing_closer(kind) if host else None
+    why = "no host session is bound to it" if not host else f"host.kind {kind} has no closer"
+    pid = None
+    if closer is not None:
+        pid, why = closer.host_to_end(host, recorded_pid)
+    return _Window(host, closer, pid, why, prompts, background)
+
+
+def _window_ends(ctx, session, window: _Window, keep_open: bool) -> tuple[str, str]:
+    """``(exit, why)``: whether ``window`` ends once a successor runs (ADR-031 D3).
+
+    The order: ``--keep-open``, ``end_window: off``, not chained under
+    ``chained`` (no queue entry names the session, ADR-038 D6), no window the
+    closer will end; else ``scheduled``.
+    """
+    mode = ctx.manifest.get("oracle.chain.end_window")
+    if keep_open:
+        return "kept_open", "--keep-open"
+    if mode == "off":
+        return "off", "oracle.chain.end_window: off"
+    if mode == "chained" and not _session_chained(ctx.manifest, session.id):
+        return "not_chained", "not a chained session (oracle.chain.end_window: chained)"
+    if window.pid is None:
+        return "no_closer", window.why
+    return "scheduled", ""
+
+
+def _landing_decision(ctx, session, keep_open: bool):
+    """The stamp of a final landing, and the window it names (ADR-031 D2, D3).
+
+    The landing's ``wait`` covers the hand-over: ``end_window_wait`` or two
+    bind waits and the close delay, whichever is longer (DEC_ADR_038_I1), so
+    the chain step does not fall back while the hand-over still waits.
     """
     from ..domains.session import LandingStamp
     from ..hosts.claude_code_launch import CLOSE_DELAY_SECONDS
 
-    mode = ctx.manifest.get("oracle.chain.end_window")
     minutes = ctx.manifest.get("oracle.chain.end_window_wait")
-    wait = max(1, round(float(minutes) * 60))
-    host = session.host_session_id
-    prompts, background, recorded_pid = _landing_attention(ctx, host)
-    closer, pid = None, None
-    if keep_open:
-        exit_, line = "kept_open", "this window stays open: --keep-open"
-    elif mode == "off":
-        exit_, line = "off", "this window stays open: oracle.chain.end_window: off"
-    elif mode == "chained" and not _session_chained(ctx.manifest.state_root, session.id):
-        exit_, line = "not_chained", (
-            "this window stays open: not a chained session "
-            "(oracle.chain.end_window: chained)")
-    else:
-        closer = _landing_closer(ctx.manifest.get("host.kind")) if host else None
-        why = ("no host session is bound to it" if not host
-               else f"host.kind {ctx.manifest.get('host.kind')} has no closer")
-        if closer is not None:
-            pid, why = closer.host_to_end(host, recorded_pid)
-        if pid is None:
-            exit_, line = "no_closer", f"this window stays open: {why}"
-        else:
-            exit_, line = "scheduled", (
-                f"this window ends itself about {CLOSE_DELAY_SECONDS} s after this teardown; "
-                f"a prompt typed in it keeps it")
-    stamp = LandingStamp(prompts=prompts, background=background, exit=exit_, wait=wait)
-    return stamp, closer, pid, line
+    bind = ctx.manifest.get("oracle.chain.bind_wait") or 600
+    wait = max(1, round(float(minutes) * 60), 2 * int(bind) + CLOSE_DELAY_SECONDS)
+    window = _this_window(ctx, session)
+    exit_, why = _window_ends(ctx, session, window, keep_open)
+    stamp = LandingStamp(prompts=window.prompts, background=window.background, exit=exit_,
+                         wait=wait)
+    return stamp, window, why
 
 
-def _schedule_landing_exit(ctx, session, stamp, closer, pid) -> str | None:
-    """Start the landing closer; on failure record ``failed`` and say why."""
-    from .host_close import LandingOrder
+def _hand_over_order(ctx, session, window: _Window, end: bool, final: bool):
+    """The order a hand-over is started with (ADR-038 D1)."""
+    from ..core.queue import main_root
+    from .session_next import HandOverOrder
 
-    order = LandingOrder(pid=pid, session_id=session.id,
-                         state_root=str(ctx.manifest.state_root),
-                         prompts=stamp.prompts, wait=stamp.wait)
+    return HandOverOrder(root=str(main_root(Path(ctx.manifest.root))), session_id=session.id,
+                         pid=window.pid, host=window.host, prompts=window.prompts, end=end,
+                         final=final)
+
+
+def _start_landing_hand_over(ctx, session, stamp, window: _Window, why: str) -> list[str]:
+    """Start the hand-over after a final teardown; the lines to print (ADR-038 D1).
+
+    It starts only for a window the closer names: the window hands over.
+    One that cannot be started records the outcome ``failed``.
+    """
+    kept = f"this window stays open: {why}"
+    if window.pid is None or window.closer is None:
+        none = (f"no next session is started from here: {window.why}; "
+                f"invariant session next starts one")
+        return [kept, none]
+    order = _hand_over_order(ctx, session, window, end=stamp.exit == "scheduled", final=True)
     try:
-        closer.schedule(order)
+        window.closer.schedule(order)
     except Exception as exc:  # noqa: BLE001 - the teardown stands; the window stays
         ctx.sessions.record_landing_outcome(session.id, "failed")
-        return f"this window stays open: the closer could not start ({exc})"
-    return None
+        return [f"this window stays open: the hand-over could not start ({exc})"]
+    started = ("the next session starts from the queue once this teardown returns "
+               "(invariant session next)")
+    if stamp.exit == "scheduled":
+        ends = "this window ends once it is running, unless a prompt was typed in it"
+        return [f"{started}; {ends}"]
+    return [f"{started}; {kept}"]
 
 
 def cmd_session_teardown(args) -> int:
     ctx = Context(session_id=args.id)
     session = ctx.require_session()
-    stamp = closer = pid = line = None
+    stamp = window = why = None
     if not session.plan_open:
-        stamp, closer, pid, line = _landing_decision(ctx, session, args.keep_open)
+        stamp, window, why = _landing_decision(ctx, session, args.keep_open)
     try:
         updated = ctx.sessions.teardown(
             session.id,
@@ -6384,12 +6679,10 @@ def cmd_session_teardown(args) -> int:
         removed.append(f"branch {session.branch}")
     detail = f" ({', '.join(removed)} removed)" if removed else ""
     lines = [f"session {updated.id} torn down{detail}"]
-    final = updated.final_landing
-    if final is not None:
-        if final["exit"] == "scheduled":
-            line = _schedule_landing_exit(ctx, updated, stamp, closer, pid) or line
-            updated = ctx.sessions.get(updated.id) or updated
-        lines.append(f"  {line}")
+    if updated.final_landing is not None:
+        said = _start_landing_hand_over(ctx, updated, stamp, window, why)
+        updated = ctx.sessions.get(updated.id) or updated
+        lines += [f"  {line}" for line in said]
     return emit(args, updated.to_dict(), "\n".join(lines))
 
 
@@ -6879,6 +7172,7 @@ def _queue_lines(queue) -> list[str]:
         extra += f" (waits on {', '.join(entry.waits_on)})" if entry.waits_on else ""
         extra += f" (retry of {entry.retry_of})" if entry.retry_of else ""
         extra += f" (triage of {entry.triage_of})" if entry.triage_of else ""
+        extra += f" (resumes {entry.resumes})" if entry.resumes else ""
         extra += " (by rank)" if entry.placed else ""
         lines.append(
             f"  {position}. {entry.id}  {entry.state:<8} {entry.ref}{extra}  "
@@ -7083,6 +7377,33 @@ def cmd_queue_done(args) -> int:
     if dropped is not None:
         lines.append(f"the chain let go of {entry.id}: session {dropped.get('session')} is "
                      f"released; its window is left open")
+    return emit(args, document, "\n".join([*lines, *_queue_lines(queue)]))
+
+
+def cmd_queue_prune(args) -> int:
+    """The user's one-time removal of ruling 9's triage entries (ADR-038 D3).
+
+    Every entry with ``triage_of`` set is taken off, in any state; one a
+    queued entry waits on is kept and named. Nothing runs this on its own.
+    """
+    if not args.triage:
+        raise UsageError("queue prune removes the triage entries ruling 9 left: name "
+                         "--triage")
+    domain = (_registered_queue(args.project) if args.project
+              else _queue_domain(Context()))
+    out = domain.prune_triage()
+    _page_notes(domain)
+    queue = domain.list()
+    document = {"removed": [{"entry": e.id, "ref": e.ref} for e in out["removed"]],
+                "kept": [{"entry": e.id, "ref": e.ref, "waiters": waiters}
+                         for e, waiters in out["kept"]],
+                **_queue_document(domain, queue)}
+    if not out["removed"] and not out["kept"]:
+        lines = ["nothing to prune: no entry is a triage"]
+    else:
+        lines = [f"removed {e.id}: {e.ref}" for e in out["removed"]]
+        lines += [f"kept {e.id}: {e.ref}, which {', '.join(w)} wait on"
+                  for e, w in out["kept"]]
     return emit(args, document, "\n".join([*lines, *_queue_lines(queue)]))
 
 
@@ -7967,22 +8288,134 @@ _NOT_AT_A_TERMINAL = (
 )
 
 
-def _confirmed(args, shown: list[str], payload: dict, question: str) -> bool:
-    """Print ``shown`` and ask ``question`` at a terminal; ``False`` (with the
-    refusal printed) with no terminal, under --json, or on anything but yes."""
-    if getattr(args, "json", False) or not _stdin_is_terminal():
+@dataclass(frozen=True)
+class _Confirmed:
+    """The user's yes: at a terminal (``signed`` ``None``), or the signed
+    record's id (ADR-037 ruling 1)."""
+
+    signed: str | None = None
+
+
+def _signing_clock() -> float:
+    """The signed route's clock; a seam the suite replaces (ADR-037 I1)."""
+    return time.time()
+
+
+def _signing_sleep(seconds: float) -> None:
+    """The signed route's wait between two reads; a seam the suite replaces."""
+    time.sleep(seconds)
+
+
+def _confirmed(
+    args, shown: list[str], payload: dict, question: str, *, ctx: Context, command: str,
+    files: Sequence = (), by: str | None = None, log_rel: str | None = None,
+) -> _Confirmed | None:
+    """The user's confirmation of a ruling (ADR-032 D7, ADR-037 ruling 1).
+
+    At a terminal, and not under --json: print ``shown`` and ask ``question``.
+    Otherwise, with no signer registered, the refusal stands; with one, the
+    planned confirmation is signed on the oracle page (:func:`_signed`).
+    ``None`` (the refusal or the decline printed) when there is no yes."""
+    if not getattr(args, "json", False) and _stdin_is_terminal():
+        print("\n".join(shown))
+        try:
+            answer = input(f"{question} [y/N] ")
+        except EOFError:
+            answer = ""
+        if answer.strip().lower() not in ("y", "yes"):
+            print("declined: nothing was written")
+            return None
+        return _Confirmed()
+    from ..core.home import load_user_config, signers_of
+
+    config = load_user_config()
+    if not signers_of(config):
         emit(args, {**payload, "written": False, "refused": "no terminal"},
              "\n".join([*shown, _NOT_AT_A_TERMINAL]))
-        return False
-    print("\n".join(shown))
+        return None
+    return _signed(args, shown, payload, question, config, ctx=ctx, command=command,
+                   files=files, by=by, log_rel=log_rel)
+
+
+def _signed(args, shown, payload, question, config, *, ctx, command, files, by, log_rel):
+    """The signed route (ADR-037 D1): the request filed or found, announced,
+    waited for, verified and logged by ``domains/signing``."""
+    from ..core.home import signers_of, wait_minutes
+    from ..core.signing import Confirmation, SigningRefused
+    from ..core.signingstore import signing_home
+    from ..domains.signing import RulingSigning, Waiting
+
+    minutes = wait_minutes(config)
+    confirmation = Confirmation(
+        command=command, project=_project_identity(ctx), files=tuple(files),
+        shown=tuple(shown), question=question, payload=payload)
+
+    def waiting(request) -> None:
+        print("\n".join([
+            *shown,
+            (f"waiting for a signature: request {request.id}, signed by {request.who} on "
+             f"the oracle page (up to {minutes:g} min)"),
+        ]), file=sys.stderr, flush=True)
+
+    flow = RulingSigning(signing_home(), signers_of(config), _signing_announce,
+                         clock=_signing_clock, sleep=_signing_sleep,
+                         wait_seconds=minutes * 60, waiting=waiting)
     try:
-        answer = input(f"{question} [y/N] ")
-    except EOFError:
-        answer = ""
-    if answer.strip().lower() not in ("y", "yes"):
-        print("declined: nothing was written")
-        return False
-    return True
+        outcome = flow.confirm(confirmation, by=by, log=_ruling_log(ctx, log_rel))
+    except SigningRefused as exc:
+        emit(args, {**payload, "written": False, "refused": str(exc), "signed": None},
+             "\n".join([*shown, f"refused: {exc}. Nothing was written."]))
+        return None
+    if isinstance(outcome, Waiting):
+        note = f" ({outcome.note})" if outcome.note else ""
+        emit(args, {**payload, "written": False, "refused": "not signed yet",
+                    "request": outcome.request.id, "signed": None},
+             f"not signed: request {outcome.request.id} still waits on the oracle page"
+             f"{note}. Sign it on the oracle page, then run the same command again; "
+             f"nothing was written.")
+        return None
+    print(f"signed by {outcome.record.who}: record {outcome.record.id}", file=sys.stderr)
+    return _Confirmed(outcome.record.id)
+
+
+def _signing_announce(request) -> None:
+    """Tell the phone a signature is wanted (ADR-037 D1), through the
+    oracle's notifier: the Mac banner and web push, never a path."""
+    from ..oracle.notify import Notification
+
+    plan = request.plan
+    _oracle_notifier().notify(Notification(
+        title=f"invariant: {plan.get('project', '')}",
+        subtitle="signature wanted",
+        message=f"{plan.get('command', '')}: {plan.get('question', '')}"))
+
+
+def _project_identity(ctx: Context) -> str:
+    """The project's identity for a signed plan: the repository's, else its
+    folder's name."""
+    from ..core.identity import repo_identity
+
+    identity = repo_identity(Path(ctx.manifest.root))
+    return identity.key if identity is not None else Path(ctx.manifest.root).name
+
+
+def _file_change(ctx: Context, path: Path, before: str | None, after: str | None):
+    from ..core.signing import file_change
+
+    spelled = os.path.relpath(Path(path).resolve(), Path(ctx.cwd).resolve())
+    return file_change(Path(spelled).as_posix(), before, after)
+
+
+def _ruling_log(ctx: Context, relpath: str | None):
+    """The project's ``signed-rulings.jsonl`` beside ``relpath``, the ruleset
+    (ADR-037 D4), written under the docs lock as the ruleset is."""
+    from ..core.rules import guidelines_tree, policy_relpath
+    from ..core.signingstore import LOG_NAME, RulingLog
+
+    rc = ctx.rule_context()
+    rel = relpath or policy_relpath(rc, ctx.manifest.get("guidelines.ruleset")) or "."
+    return RulingLog(guidelines_tree(rc) / Path(str(rel)).parent / LOG_NAME,
+                     admit=_store_policy_writes(ctx))
 
 
 def _today():
@@ -7991,72 +8424,245 @@ def _today():
     return datetime.datetime.now().astimezone().date()
 
 
-def _write_ruling_edit(args, ctx: Context, edit, question: str) -> int:
+def _write_ruling_edit(args, ctx: Context, plan, question: str, *, command: str,
+                       by: str | None) -> int:
+    """Confirm and write one ruling. ``plan(signed)`` plans it: once without
+    ``signed``, which is shown and signed, and once more with the record's
+    id when it was signed (ADR-037 D4), written only over the file the first
+    plan read."""
+    from ..domains.guidelines import EditRefused
+
+    edit = plan(None)
     shown = [
         f"guidelines {edit.what}: in {edit.relpath}",
         "  the entry written:",
         *(f"    {line}" for line in edit.entry.splitlines()),
     ]
     payload = {"file": edit.relpath, "entry": edit.entry}
-    if not _confirmed(args, shown, payload, question):
+    confirmed = _confirmed(
+        args, shown, payload, question, ctx=ctx, command=command, by=by,
+        files=(_file_change(ctx, edit.path, edit.before, edit.after),), log_rel=edit.relpath)
+    if confirmed is None:
         return 1
     if edit.after is None:
         print(f"not written: {edit.why}. Add the entry to {edit.relpath} by hand:\n{edit.entry}")
         return 1
+    if confirmed.signed is not None:
+        signed = plan(confirmed.signed)
+        if signed.before != edit.before or signed.after is None:
+            raise EditRefused(
+                f"{edit.relpath} changed since the plan was signed, so it was not written",
+                "run the command again, and sign the new plan",
+            )
+        edit = signed
     _guidelines_domain(ctx).write_edit(edit)
-    print(f"written: {edit.relpath}. Run 'invariant guidelines render', review and commit it.")
-    return EXIT_OK
+    return emit(args, {**payload, "written": True, "signed": confirmed.signed},
+                f"written: {edit.relpath}. Run 'invariant guidelines render', review and "
+                f"commit it.")
 
 
 def cmd_guidelines_except(args) -> int:
     """Record the user's exception to a guideline, confirmed at a terminal
     (ADR-032 D7): an agent proposes this line, the user runs it."""
     ctx = Context(session_id=args.id)
-    edit = _guidelines_domain(ctx).plan_except(
-        args.rule, args.path, fingerprint=args.fingerprint, by=args.by,
-        reason=args.reason, today=_today(),
-    )
-    return _write_ruling_edit(args, ctx, edit, "Record this exception?")
+    domain = _guidelines_domain(ctx)
+    return _write_ruling_edit(
+        args, ctx,
+        lambda signed: domain.plan_except(
+            args.rule, args.path, fingerprint=args.fingerprint, by=args.by,
+            reason=args.reason, today=_today(), signed=signed,
+        ),
+        "Record this exception?", command="guidelines except", by=args.by)
 
 
 def cmd_guidelines_loosen(args) -> int:
     """Lower a guideline to warn and record the user's ruling, confirmed at a
     terminal (ADR-032 D7)."""
     ctx = Context(session_id=args.id)
-    edit = _guidelines_domain(ctx).plan_loosen(
-        args.target, to=args.to, by=args.by, reason=args.reason, today=_today()
-    )
-    return _write_ruling_edit(args, ctx, edit, "Record this ruling?")
+    domain = _guidelines_domain(ctx)
+    return _write_ruling_edit(
+        args, ctx,
+        lambda signed: domain.plan_loosen(
+            args.target, to=args.to, by=args.by, reason=args.reason, today=_today(),
+            signed=signed,
+        ),
+        "Record this ruling?", command="guidelines loosen", by=args.by)
 
 
 def cmd_guidelines_retire(args) -> int:
     """Retire a guideline into the ruleset's ``retired`` list with the user's
     ruling, confirmed at a terminal (ADR-032 ruling 13)."""
     ctx = Context(session_id=args.id)
-    edit = _guidelines_domain(ctx).plan_retire(
-        args.rule, by=args.by, reason=args.reason, today=_today()
-    )
-    return _write_ruling_edit(args, ctx, edit, "Retire this rule?")
+    domain = _guidelines_domain(ctx)
+    return _write_ruling_edit(
+        args, ctx,
+        lambda signed: domain.plan_retire(
+            args.rule, by=args.by, reason=args.reason, today=_today(), signed=signed
+        ),
+        "Retire this rule?", command="guidelines retire", by=args.by)
 
 
 def cmd_guidelines_plugins_essential(args) -> int:
     """Mark a plug-in essential with the user's ruling, confirmed at a
     terminal (ADR-033 D21): an agent proposes this line, the user runs it."""
     ctx = Context(session_id=args.id)
-    edit = _guidelines_domain(ctx).plan_essential(
-        args.plugin, by=args.by, reason=args.reason, today=_today()
-    )
-    return _write_ruling_edit(args, ctx, edit, "Mark this plug-in essential?")
+    domain = _guidelines_domain(ctx)
+    return _write_ruling_edit(
+        args, ctx,
+        lambda signed: domain.plan_essential(
+            args.plugin, by=args.by, reason=args.reason, today=_today(), signed=signed
+        ),
+        "Mark this plug-in essential?", command="guidelines plugins essential", by=args.by)
 
 
 def cmd_guidelines_plugins_approve(args) -> int:
     """Approve an external plug-in's declared capabilities with the user's
     ruling, confirmed at a terminal (ADR-033 D23)."""
     ctx = Context(session_id=args.id)
-    edit = _guidelines_domain(ctx).plan_approve(
-        args.plugin, by=args.by, reason=args.reason, today=_today()
-    )
-    return _write_ruling_edit(args, ctx, edit, "Approve these capabilities?")
+    domain = _guidelines_domain(ctx)
+    return _write_ruling_edit(
+        args, ctx,
+        lambda signed: domain.plan_approve(
+            args.plugin, by=args.by, reason=args.reason, today=_today(), signed=signed
+        ),
+        "Approve these capabilities?", command="guidelines plugins approve", by=args.by)
+
+
+#: What ``guidelines signer add`` says when it may not ask (ADR-037 ruling 2).
+_SIGNER_NOT_AT_A_TERMINAL = (
+    "refused: a signer is the user's to add (ADR-037 ruling 2), and this command "
+    "confirms it at a terminal. Nothing was written. Run it yourself, in a terminal "
+    "of your own."
+)
+
+
+def _signer_writer(signer) -> None:
+    """Write ``signer`` into the user config, or refuse naming the block to
+    add by hand."""
+    from ..core.home import add_signer
+    from ..core.signing import SigningRefused
+
+    written = add_signer(signer)
+    if not written.written:
+        raise SigningRefused(f"{written.reason}. Add it by hand:\n{written.by_hand}")
+
+
+def cmd_guidelines_signer_add(args) -> int:
+    """Add the signer a registration on the oracle page filed, confirmed at a
+    terminal only (ADR-037 ruling 2, D2)."""
+    from ..core.home import load_user_config, revoked_of, signers_of
+    from ..core.signing import SigningRefused
+    from ..core.signingstore import signing_home
+    from ..domains.signing import SignerEnrolment
+
+    if getattr(args, "json", False) or not _stdin_is_terminal():
+        print(_SIGNER_NOT_AT_A_TERMINAL)
+        return 1
+    enrol = SignerEnrolment(signing_home(), _signer_writer)
+    try:
+        pending = enrol.pending(args.pending)
+        print("\n".join([
+            f"guidelines signer add: {pending.get('name')}",
+            f"  key: {pending.get('key_id')}",
+            f"  bound to: {pending.get('rp_id')}",
+            "  written under signing.signers in the user config",
+        ]))
+        try:
+            answer = input("Add this signer? [y/N] ")
+        except EOFError:
+            answer = ""
+        if answer.strip().lower() not in ("y", "yes"):
+            print("declined: nothing was written")
+            return 1
+        config = load_user_config()
+        enrolled = enrol.add(args.pending, existing=signers_of(config),
+                             today=_today().isoformat(), revoked=revoked_of(config))
+    except SigningRefused as exc:
+        print(f"refused: {exc}")
+        return 2
+    print(f"written: signer {enrolled.signer.name}, key {enrolled.signer.key_id}. Rulings "
+          f"may now be signed on the oracle page.")
+    return EXIT_OK
+
+
+def cmd_guidelines_signer_list(args) -> int:
+    """The registered signers and the pending registrations (ADR-037 D2)."""
+    from ..core.home import load_user_config, revoked_of, signers_of
+    from ..core.signingstore import signing_home
+
+    config = load_user_config()
+    signers = signers_of(config)
+    revoked = revoked_of(config)
+    pending = signing_home().registrations()
+    lines = [f"signer   {s.name}  key {s.key_id}  bound to {s.rp_id}  added {s.added}"
+             for s in signers] or ["no signer registered"]
+    lines += [f"revoked  {key}  on {date}" for key, date in revoked.items()]
+    lines += [f"pending  {p['id']}  {p.get('name')}: invariant guidelines signer add {p['id']}"
+              for p in pending]
+    return emit(args, {"signers": [s.to_dict() for s in signers],
+                       "revoked": [{"key_id": k, "revoked": d} for k, d in revoked.items()],
+                       "pending": [{k: p.get(k) for k in ("id", "name", "key_id", "rp_id")}
+                                   for p in pending]}, "\n".join(lines))
+
+
+#: What ``guidelines signer revoke`` says when it may not ask (ADR-037 ruling 7).
+_REVOKE_NOT_AT_A_TERMINAL = (
+    "refused: revoking a signer's key is the user's (ADR-037 ruling 7), and this "
+    "command confirms it at a terminal. Nothing was written. Run it yourself, in a "
+    "terminal of your own."
+)
+
+
+def cmd_guidelines_signer_revoke(args) -> int:
+    """Revoke a signer's key at a terminal only, and remember it (ADR-037
+    ruling 7, D13): it verifies nothing from then on."""
+    from ..core.home import load_user_config, revoke_signer, revoked_of, signers_of
+    from ..core.signing import SigningRefused
+    from ..domains.signing import revocable
+
+    if getattr(args, "json", False) or not _stdin_is_terminal():
+        print(_REVOKE_NOT_AT_A_TERMINAL)
+        return 1
+    config = load_user_config()
+    signers = signers_of(config)
+    try:
+        signer = revocable(args.key, signers, revoked_of(config))
+    except SigningRefused as exc:
+        print(f"refused: {exc}")
+        return 2
+    others = [s for s in signers if s.key_id != signer.key_id]
+    shown = [
+        f"guidelines signer revoke: {signer.name}",
+        f"  key: {signer.key_id}",
+        f"  bound to: {signer.rp_id}",
+        f"  added: {signer.added}",
+        ("  removed from signing.signers and recorded under signing.revoked in the user "
+         "config; it verifies nothing from then on"),
+    ]
+    if not others:
+        shown.append("  this is the last registered key: a ruling with no terminal is "
+                     "refused until a signer is added again")
+    elif not any(s.name == signer.name for s in others):
+        shown.append(f"  this is {signer.name}'s last key")
+    print("\n".join(shown))
+    try:
+        answer = input("Revoke this key? [y/N] ")
+    except EOFError:
+        answer = ""
+    if answer.strip().lower() not in ("y", "yes"):
+        print("declined: nothing was written")
+        return 1
+    try:
+        written = revoke_signer(signer.key_id, _today().isoformat())
+    except SigningRefused as exc:
+        print(f"refused: {exc}")
+        return 2
+    if not written.written:
+        print(f"refused: {written.reason}. Add this by hand:\n{written.by_hand}")
+        return 2
+    print(f"written: key {signer.key_id} of {signer.name} revoked; it verifies nothing "
+          f"from now on.")
+    return EXIT_OK
 
 
 def _layer_map_arg(values) -> dict[str, list[str]]:
@@ -8141,7 +8747,15 @@ def cmd_guidelines_adopt(args) -> int:
     }
     if plan.status == "nothing" or args.dry_run:
         return emit(args, {**payload, "written": False}, "\n".join(lines))
-    if not _confirmed(args, lines, payload, "Adopt the defaults?"):
+    from ..core.rules import guidelines_tree
+
+    tree = guidelines_tree(ctx.rule_context())
+    files = [_file_change(ctx, tree / plan.relpath, plan.before, plan.text)]
+    if plan.catalogue_rel is not None and plan.catalogue_text is not None:
+        files.append(_file_change(ctx, tree / plan.catalogue_rel, None, plan.catalogue_text))
+    confirmed = _confirmed(args, lines, payload, "Adopt the defaults?", ctx=ctx,
+                           command="guidelines adopt", files=files, log_rel=plan.relpath)
+    if confirmed is None:
         return 1
     written = _guidelines_domain(ctx).write_adoption(plan)
     if plan.settings:
@@ -9109,7 +9723,6 @@ def cmd_oracle_next(args) -> int:
         windows=windows,
         now=datetime.fromtimestamp(now, timezone.utc).astimezone(),
         paused=ledger["paused"],
-        resumed=ledger["resumed"],
         started_today=ledger["started_today"],
         machine_live=ledger["machine_live"],
         machine_cap=cap,
@@ -9154,8 +9767,9 @@ def cmd_oracle_next(args) -> int:
         lines.append(f"  brief: {candidate.brief}")
     lines.append("  why:")
     lines += [f"    - {reason}" for reason in verdict.reasons]
-    lines.append("  nothing was started: oracle next only decides; the watcher's chain step "
-                 "acts on it, and `invariant oracle chain start` starts it by hand")
+    lines.append("  nothing was started: oracle next only decides; a finished session's "
+                 "`invariant session next` acts on it, and `invariant oracle chain start` "
+                 "starts it by hand")
     return emit(args, document, "\n".join(lines))
 
 
@@ -9184,8 +9798,8 @@ def _real_chain_hands(index):
     def mark(key: str, entry: str, state: str, session=None, reason=None):
         return queue_of(key).mark(entry, state, session, reason)
 
-    def fail(key: str, entry: str, reason: str, template, retry: bool) -> dict:
-        return queue_of(key).fail(entry, reason, template, retry)
+    def fail(key: str, entry: str, reason: str):
+        return queue_of(key).fail(entry, reason)
 
     def requeue(key: str, entry: str, to: int | None = None):
         return queue_of(key).requeue(entry, to)
@@ -9201,7 +9815,7 @@ def _real_chain_hands(index):
 
     return ChainHands(start=start, begin=begin, mark=mark, fail=fail, nudge=_chain_typer(),
                       close=_chain_closer(index), requeue=requeue, mirror=mirror,
-                      reproduced=reproduced, strand=strand)
+                      reproduced=reproduced, strand=strand, resume=_chain_resumer(index))
 
 
 def _real_chain_typer():
@@ -9211,12 +9825,36 @@ def _real_chain_typer():
 
 
 def _chain_typer():
-    """What types the stall's "continue" into a Terminal tab (ADR-027 D7).
+    """What types a line into a Terminal tab for the chain step: the waiting
+    window's line and the health check (ADR-038 D8, D9).
 
     A seam, like ``_oracle_host_seams``: the suite replaces it where a test
-    nudges, so no test types into a terminal.
+    types, so no test types into a terminal.
     """
     return _real_chain_typer()
+
+
+def _real_chain_resumer(index):
+    from ..oracle import startsession
+
+    def resume(key: str, cwd: str, host: str, label: str, line: str) -> dict:
+        entry = index.match(key)
+        name = startsession.session_name(entry.name, label, _oracle_names_in_use())
+        plan, pid = _open_claude_window(name, line, cwd, resume=host)
+        return {"name": plan.name, "pid": pid}
+
+    return resume
+
+
+def _chain_resumer(index):
+    """What reopens a crashed chained window on its own conversation (ADR-038 D10).
+
+    ``_open_claude_window`` with ``resume``: a new Terminal window in the
+    session's worktree running ``claude --resume <host session id>``, named as
+    an ``oracle start-session`` window is and under the window model's guard
+    (ADR-030 D6). A seam: the suite replaces it, so no test opens a window.
+    """
+    return _real_chain_resumer(index)
 
 
 def _chain_closer(index):
@@ -9249,15 +9887,15 @@ def _chain_hands(index):
 
 
 def _oracle_chain_step(index, notifier):
-    """The watcher's chain step, with the machine cap from the user config."""
+    """The watcher's chain step, with the usage seam and the weekly cap from the
+    user config. It judges no daily, machine or hours limit (ADR-038 D7)."""
     from ..core.home import load_user_config
-    from ..oracle.chainstep import ChainStep, machine_cap
+    from ..oracle.chainstep import ChainStep
     from ..oracle.usage import weekly_max
 
     config = load_user_config()
     return ChainStep(index.home, _chain_hands(index), notifier,
-                     machine_cap=machine_cap(config), usage=_oracle_plan_usage(index),
-                     weekly_max=weekly_max(config))
+                     usage=_oracle_plan_usage(index), weekly_max=weekly_max(config))
 
 
 def _oracle_plan_usage(index):
@@ -9353,7 +9991,7 @@ def cmd_oracle_chain_status(args) -> int:
         lines.append(f"{entry.name}: " + (f"PAUSED: {paused}" if paused else "running")
                      + f"; {following}; "
                      + f"{'?' if sessions_today is None else sessions_today} started today "
-                     + f"({chained} chained), daily cap {cap}")
+                     + f"({chained} chained), daily cap {'none' if cap is None else cap}")
         if unread:
             lines.append(f"  queue not read: {unread}")
         lines += [f"  {w['entry']} waits on " + ", ".join(x["why"] for x in w["waits"])
@@ -9372,7 +10010,8 @@ def cmd_oracle_chain_status(args) -> int:
                             if landed.get("notice") else ""))
     config = load_user_config()
     cap = chainstep.machine_cap(config)
-    lines.append(f"machine: {ledger['machine_live']} of {cap} chained sessions live"
+    lines.append(f"machine: {ledger['machine_live']} of "
+                 f"{'no cap' if cap is None else cap} chained sessions live"
                  + (f"; {ledger['notices_owed']} notices owed" if ledger["notices_owed"] else ""))
     most = usage.weekly_max(config)
     reading = _oracle_plan_usage(index)()
@@ -9455,7 +10094,7 @@ def cmd_oracle_chain_greenlight(args) -> int:
     return emit(args, out, text)
 
 
-def _real_chain_stalled_host(index, entry, current: dict) -> dict | None:
+def _real_chain_session_host(index, entry, current: dict) -> dict | None:
     from ..oracle.recommend import assess
     from ..oracle.scan import ROW_SESSION, scan_all
 
@@ -9469,29 +10108,10 @@ def _real_chain_stalled_host(index, entry, current: dict) -> dict | None:
     return None
 
 
-def _chain_stalled_host(index, entry, current: dict) -> dict | None:
-    """The live window of a chained start's session, from a fresh scan; ``None`` when gone."""
-    return _real_chain_stalled_host(index, entry, current)
-
-
-def cmd_oracle_chain_stall(args) -> int:
-    """Continue, Retry or Close a stalled chained session (ADR-027 ruling 12).
-
-    ``continue`` types one more "continue" and re-arms the fuse; ``retry``
-    closes the window and puts the same work back at the head of the queue;
-    ``close`` closes the window and marks the work failed, with no triage.
-    Refused (exit 2) without a chained start whose stall the watcher recorded.
-    """
-    index = _project_index()
-    entry = _chain_entry(index, args.project)
-    step = _oracle_chain_step(index, _oracle_notifier())
-    current = step.current(entry.key)
-    if not current:
-        raise UsageError(f"{entry.name} has no chained start to act on")
-    host = _chain_stalled_host(index, entry, current) if current.get("session") else None
-    actions = step.stall_action(entry.key, entry.name, args.stall, host, time.time())
-    return emit(args, {"project": entry.to_dict(), "actions": actions},
-                "\n".join(_chain_line(a) for a in actions))
+def _chain_session_host(index, entry, current: dict) -> dict | None:
+    """The live window of a chained start's session, from a fresh scan; ``None``
+    when gone. What a yield closes (ADR-027 D74)."""
+    return _real_chain_session_host(index, entry, current)
 
 
 def cmd_oracle_chain_yield(args) -> int:
@@ -9515,7 +10135,7 @@ def cmd_oracle_chain_yield(args) -> int:
         if not 1 <= args.to <= size:
             raise UsageError(f"position {args.to} is outside the queue: use 1 to {size}; "
                              f"nothing was done")
-    host = _chain_stalled_host(index, entry, current) if current.get("session") else None
+    host = _chain_session_host(index, entry, current) if current.get("session") else None
     actions = step.yield_start(entry.key, entry.name, entry.root, host, args.to)
     session = current["session"]
     sessions = SessionDomain(
@@ -9531,113 +10151,17 @@ def cmd_oracle_chain_yield(args) -> int:
 _YIELD_REASON = "yielded to the queue by the user"
 
 
-def cmd_oracle_chain_consent(args) -> int:
-    """A landed session's answer to the oracle's ask (ADR-027 ruling 21).
-
-    Run by the session in the window the oracle asked: ``--close`` consents
-    to its window being closed, which the watcher's next tick does through
-    close-host's path; ``--not-yet --note TEXT`` keeps it, and the oracle asks
-    again later. The note is one line and privacy-scanned, as a handoff note
-    is. An engine record in the chain ledger: consent is never read from the
-    transcript. Refused (exit 2) when the oracle has not asked this project's
-    landed window, when the window is the user's, or when ``CLAUDE_PID``
-    names another Claude than the one asked.
-    """
-    from ..domains.session import vet_line
-    from ..hosts import claude_code_launch as launch
-    from ..oracle import chainstep
-
-    index = _project_index()
-    entry = _chain_entry(index, args.project)
-    if args.close and args.note is not None:
-        raise UsageError("--note goes with --not-yet: a consent to close needs no reason")
-    note = None
-    if args.not_yet:
-        if args.note is None:
-            raise UsageError("--not-yet needs --note \"<why, one line>\"")
-        note = vet_line(Manifest.locate(Path(entry.root)), args.note, noun="consent note",
-                        one_line="a consent note is one line, saying why the window is still "
-                                 "needed",
-                        refused="nothing was recorded", again="answer again")
-    raw = (os.environ.get(launch.HOST_PID_ENV) or "").strip()
-    pid = int(raw) if raw.isdigit() else None
-    answer = chainstep.ANSWER_CLOSE if args.close else chainstep.ANSWER_NOT_YET
-    out = chainstep.consent(index.home, entry.key, entry.name, answer, note, pid, time.time())
-    if answer == chainstep.ANSWER_CLOSE:
-        text = ("recorded: this window may close; the oracle closes it within a minute. "
-                "Nothing more to do here" if not out["already"]
-                else "already recorded: this window may close")
-    elif out["state"] == chainstep.NOTIFIED:
-        text = ("recorded: not yet. The oracle asks no more; the user decides whether this "
-                "window closes")
-    else:
-        text = "recorded: not yet. The oracle asks again later, once this window is quiet"
-    return emit(args, {"project": entry.to_dict(), **out}, text)
-
-
-def _real_oracle_landed_rows(index, entry) -> list[dict]:
-    from ..oracle.recommend import assess
-    from ..oracle.scan import scan_all
-
-    snapshots = scan_all(index, cache=_oracle_cache(), select=entry.key)
-    rows: list[dict] = []
-    for project in assess(snapshots, time.time())["projects"]:
-        rows.extend(project.get("rows") or [])
-    return rows
-
-
-def _oracle_landed_rows(index, entry) -> list[dict]:
-    """One fresh scan's rows of a project, where a landed window is looked for."""
-    return _real_oracle_landed_rows(index, entry)
-
-
-def _chain_landed_host(index, entry, landed: dict) -> dict | None:
-    """A landed window's live host, by its launched name or pid; ``None`` when gone."""
-    from ..oracle.scan import ROW_HOST, ROW_SESSION
-
-    name, pid = landed.get("name"), landed.get("pid")
-    for row in _oracle_landed_rows(index, entry):
-        if row.get("kind") not in (ROW_SESSION, ROW_HOST):
-            continue
-        for host in row.get("hosts") or []:
-            ours = (name and host.get("launched_name") == name) or (
-                pid is not None and host.get("pid") == pid)
-            if ours and host.get("alive") is True:
-                return host
-    return None
-
-
-def cmd_oracle_chain_landed(args) -> int:
-    """Close or Leave open a landed window the oracle could not settle (ADR-027 ruling 21).
-
-    ``close-window`` ends the window through close-host's path, every fact
-    checked again, and the chain goes on; ``leave-open`` keeps it: it is never
-    asked again, and the chain goes on beside it (ADR-031 D9). Refused (exit 2) unless the
-    project's landed window waits for the user, after its notice.
-    """
-    index = _project_index()
-    entry = _chain_entry(index, args.project)
-    step = _oracle_chain_step(index, _oracle_notifier())
-    landed = step.landed(entry.key)
-    if not landed:
-        raise UsageError(f"{entry.name} has no landed window open; nothing was done")
-    host = (_chain_landed_host(index, entry, landed)
-            if args.landed == "close-window" else None)
-    actions = step.landed_action(entry.key, entry.name, args.landed, host, time.time())
-    return emit(args, {"project": entry.to_dict(), "actions": actions},
-                "\n".join(_chain_line(a) for a in actions))
-
-
 def cmd_oracle_chain_start(args) -> int:
-    """Start a project's next work now, as the user (ADR-027 ruling 4, ruling 9).
+    """Start one session of a project's chain, as the user (ADR-038 ruling 1).
 
     Accepts a proposal: the named ``--entry``, or the named ready backlog
     ``--item`` no entry names (a backlog proposal, ADR-027 increment 3), else
     the queue's first queued entry whatever its mode, else the backlog's first
-    ready item. No limit
-    holds it (D5); it is recorded as a chained start, so the chain follows
-    it. Refused (exit 2) with nothing to start, or while the project already
-    has a chained start. A launch that fails exits 1 and is triaged.
+    ready item. No limit holds it (D5); it is recorded as a chained start by
+    the user, and from then on sessions hand over to each other. Refused (exit
+    2) with nothing to start, or while the project has a live chained window:
+    a chained start the ledger follows, or a waiting window (``start_now``).
+    A launch that fails exits 1 and is marked failed.
     """
     from ..oracle import chain
 
@@ -10058,7 +10582,8 @@ def cmd_oracle_status(args) -> int:
         agent_line = (
             f"installed, {'loaded' if agent.loaded else 'NOT loaded'} ({agent.plist_path})"
         )
-    lines = [f"  agent        {agent_line}", *_agent_lines(agent, "interpreter", "programs")]
+    agent_lines, dependencies = _agent_lines(agent, "interpreter", "programs")
+    lines = [f"  agent        {agent_line}", *agent_lines]
     if not snapshot["exists"]:
         lines.append(f"  snapshot     no snapshot yet ({snapshot['path']})")
     else:
@@ -10075,8 +10600,8 @@ def cmd_oracle_status(args) -> int:
         lines.append(f"  build        {watcher_build['text']}")
     web, web_lines = _oracle_web_status(installed)
     build = {"installed": installed.to_dict(), "watcher": watcher_build, "web": web.pop("build")}
-    return emit(args, {"agent": agent.to_dict(), "snapshot": snapshot, "web": web,
-                       "build": build},
+    return emit(args, {"agent": {**agent.to_dict(), "dependencies": dependencies},
+                       "snapshot": snapshot, "web": web, "build": build},
                 "\n".join(lines + web_lines))
 
 
@@ -10111,20 +10636,99 @@ def _web_build(page: dict, installed) -> dict:
             "text": build_text(reported, installed, "the page")}
 
 
-def _agent_lines(agent, label: str, programs: str) -> list[str]:
-    """The interpreter line, and a programs line when the agent's PATH misses one."""
+def _agent_lines(agent, label: str, programs: str) -> tuple[list[str], dict | None]:
+    """The interpreter line, and a programs line when the agent's PATH misses one.
+
+    An interpreter that exists is judged against what the installed invariant
+    declares (ADR-007 D20); the check comes back beside the lines for
+    ``--json``, ``None`` when there was no interpreter to probe.
+    """
     from ..oracle.launchd import REMEDIES, missing_text
 
-    lines = []
+    lines, dependencies = [], None
     if agent.error:
         lines.append(f"  {label:<12} {agent.error}")
+    elif agent.interpreter is not None and not agent.interpreter_exists:
+        lines.append(f"  {label:<12} MISSING  {agent.interpreter}")
     elif agent.interpreter is not None:
-        state = "ok" if agent.interpreter_exists else "MISSING"
-        lines.append(f"  {label:<12} {state}  {agent.interpreter}")
+        ok, tail, dependencies = _interpreter_dependencies(agent.interpreter,
+                                                           REMEDIES[agent.label])
+        lines.append(f"  {label:<12} {'ok' if ok else 'INCOMPLETE'}  {agent.interpreter}{tail}")
     if agent.missing_programs:
         lines.append(f"  {programs:<12} MISSING  "
                      f"{missing_text(agent.missing_programs, REMEDIES[agent.label])}")
-    return lines
+    return lines, dependencies
+
+
+#: Seconds another interpreter has to answer the dependency probe.
+PROBE_SECONDS = 30.0
+
+
+def _python_probe(python: str) -> dict:
+    """What ``python``'s environment holds, as ``core/pydeps`` reads it (ADR-007 D20).
+
+    The seam the dependency rows and lines reach it through. The interpreter
+    running this process answers in process; another runs the probe isolated.
+    Raises ``ProbeError`` when it does not run or does not answer in shape.
+    """
+    from ..core import pydeps
+
+    if python == sys.executable:
+        return pydeps.probe_here()
+    try:
+        done = subprocess.run(pydeps.probe_argv(python), capture_output=True, text=True,
+                              timeout=PROBE_SECONDS, check=False)
+    except (OSError, subprocess.SubprocessError) as exc:
+        raise pydeps.ProbeError(f"{python} did not run: {exc}") from exc
+    if done.returncode != 0:
+        last = (done.stderr or "").strip().splitlines()
+        raise pydeps.ProbeError(f"{python} exited {done.returncode}"
+                                + (f": {last[-1]}" if last else ""))
+    return pydeps.read_probe(done.stdout)
+
+
+def _interpreter_dependencies(python: str, remedy: str) -> tuple[bool, str, dict]:
+    """An agent's interpreter judged against invariant's requirements: whether it
+    holds them, the text that follows its path, and the check for ``--json``.
+
+    A probe that cannot run passes, saying so: the existence check already
+    passed, and an unread environment is no evidence of a broken one.
+    """
+    from ..core import pydeps
+
+    try:
+        result = pydeps.check(_python_probe(python))
+    except pydeps.ProbeError as exc:
+        return True, f" (dependencies not checked: {exc})", {"ok": None, "error": str(exc)}
+    if result.ok:
+        return True, "", result.to_dict()
+    return (False, f": {result.problem_text()}, then '{remedy}' to restart the agent",
+            result.to_dict())
+
+
+def _with_dependencies(check: tuple[bool, str], remedy: str) -> tuple[bool, str]:
+    """``doctor``'s interpreter row with the environment judged: a row that
+    passed (its detail is the interpreter) fails when a dependency is missing."""
+    ok, detail = check
+    if not ok:
+        return check
+    holds, tail, _ = _interpreter_dependencies(detail, remedy)
+    return holds, detail + tail
+
+
+def _python_dependencies_row() -> tuple[str, bool, str]:
+    """``doctor``'s ``python dependencies`` row: the interpreter running it,
+    judged against what the installed invariant declares (ADR-007 D20)."""
+    from ..core import pydeps
+
+    label, python = "python dependencies", sys.executable
+    try:
+        result = pydeps.check(_python_probe(python))
+    except pydeps.ProbeError as exc:
+        return label, True, f"{python}: not checked: {exc}"
+    if result.ok:
+        return label, True, f"{python}: {result.summary()}"
+    return label, False, f"{python}: {result.problem_text()}"
 
 
 def _oracle_web_status(installed) -> tuple[dict, list[str]]:
@@ -10138,7 +10742,8 @@ def _oracle_web_status(installed) -> tuple[dict, list[str]]:
     agent = _oracle_web_installer().status()
     page = web_status(oracle_home())
     web_build = _web_build(page, installed)
-    body = {"agent": agent.to_dict(), "page": page, "build": web_build}
+    body = {"agent": {**agent.to_dict(), "dependencies": None}, "page": page,
+            "build": web_build}
     if not agent.installed and not page["exists"]:
         return body, [(f"  web agent    not installed ({agent.plist_path}); "
                        f"'invariant oracle install --web' serves the page on the tailnet")]
@@ -10146,7 +10751,9 @@ def _oracle_web_status(installed) -> tuple[dict, list[str]]:
     state = f"installed, {loaded}" if agent.installed else "not installed"
     port = f", port {agent.port}" if agent.port is not None else ""
     lines = [f"  web agent    {state}{port} ({agent.plist_path})"]
-    lines += _agent_lines(agent, "web python", "web programs")
+    agent_lines, body["agent"]["dependencies"] = _agent_lines(agent, "web python",
+                                                               "web programs")
+    lines += agent_lines
     devices = (
         _plural(page["devices"], "paired device") if page["devices"] is not None
         else f"cannot read: {page['devices_error']}"
@@ -10385,6 +10992,7 @@ def cmd_oracle_web(args) -> int:
     # Web push (ADR-027 increment 4): the book where cryptography is installed,
     # else the reason the page gives for offering none.
     book = push.PushBook(index.home) if push.unavailable() is None else None
+    signing = _oracle_signing_page(AuditLog(index.home).record)
 
     def listener(bound: list[str], served=None):
         insecure = None
@@ -10393,7 +11001,7 @@ def cmd_oracle_web(args) -> int:
         app = WebApp(devices, lambda: load(index.home, time.time(), scan), bound,
                      remote=remote, served=served, insecure=insecure, push=book,
                      push_why=None if book is not None else "extra", talk=talk,
-                     sender=sender, rules=rules)
+                     sender=sender, rules=rules, signing=signing)
         return _oracle_web_server()(app, bound, port, served=served)
 
     if args.wait:
@@ -10421,6 +11029,21 @@ def cmd_oracle_web(args) -> int:
     finally:
         server.close()
     return EXIT_OK
+
+
+def _oracle_signing_page(audit=None):
+    """The page's side of signed rulings (ADR-037 D9): the signing home, and
+    the signers and the revoked keys read from the user config at each use,
+    so ``guidelines signer add`` and ``revoke`` take effect without a restart.
+    An approved key is written with ``core/home.add_signer`` and audited
+    (ADR-037 D12)."""
+    from ..core.home import load_user_config, revoked_of, signers_of
+    from ..core.signingstore import signing_home
+    from ..oracle.signing import SigningPage
+
+    return SigningPage(signing_home(), lambda: signers_of(load_user_config()),
+                       revoked=lambda: revoked_of(load_user_config()),
+                       write=_signer_writer, audit=audit)
 
 
 def _plain_http_warning(error: str | None) -> str:
@@ -11378,7 +12001,8 @@ def build_parser(without: Collection[str] = ()) -> argparse.ArgumentParser:
     q = session.add_parser(
         "handoff",
         help="deprecated: a successor goes on the queue with invariant queue add, "
-        "and the oracle starts it. Hands the work to a fresh Claude Code session",
+        "and the finished session's hand-over (invariant session next) starts it. Hands "
+        "the work to a fresh Claude Code session",
         description=(
             f"{HANDOFF_DEPRECATED} "
             "Privacy-scan and record --note on this session (any state, torn "
@@ -11417,17 +12041,39 @@ def build_parser(without: Collection[str] = ()) -> argparse.ArgumentParser:
 
     q = session.add_parser(
         "report",
-        help="record how this session ended: done, blocked or needs-user",
+        help="record how this session stands: done, working, stuck, blocked or needs-user",
         description=(
             "Record an outcome on this session (any state, torn down included) "
-            "for the oracle to read (ADR-027 D1). done: my part is finished; "
-            "blocked and needs-user pause the project's chain. Starts nothing."
+            "for the oracle to read (ADR-027 D1, ADR-038 D9). done: my part is "
+            "finished; working: the answer to the oracle's health check; stuck, "
+            "blocked and needs-user raise the stuck status and notify the user. "
+            "Nothing pauses the chain but the user. Starts nothing."
         ),
         parents=[session_arg],
     )
-    q.add_argument("--outcome", required=True, choices=["done", "blocked", "needs-user"])
+    q.add_argument("--outcome", required=True, choices=list(REPORT_OUTCOMES))
     q.add_argument("--note", default=None, help="one line saying why; privacy-scanned")
     q.set_defaults(func=cmd_session_report)
+
+    q = session.add_parser(
+        "next",
+        help="hand this window over to the next session from the queue, or to this "
+             "session's own continuation, and end it once that one runs (ADR-038)",
+        description=(
+            "Start the next session: this session's continuation while deliverables "
+            "are open, else the queue's first runnable entry. It waits until that "
+            "session is bound, launches once more if not, then ends this window "
+            "(asking first when you typed in it). Detached by default."
+        ),
+        parents=[session_arg],
+    )
+    q.add_argument("--wait", action="store_true",
+                   help="run the hand-over here instead of detached")
+    q.add_argument("--keep-open", action="store_true",
+                   help="launch the next session and keep this window")
+    q.add_argument("--dry-run", action="store_true",
+                   help="print what would be handed over, and why; change nothing")
+    q.set_defaults(func=cmd_session_next)
 
     q = session.add_parser(
         "brief",
@@ -11695,6 +12341,14 @@ def build_parser(without: Collection[str] = ()) -> argparse.ArgumentParser:
     q.add_argument("--project", default=None,
                    help="another registered project's queue, by its key, root or name")
     q.set_defaults(func=cmd_queue_done)
+    q = queue.add_parser(
+        "prune", help="remove the triage entries ADR-027 ruling 9 left, by the user's hand "
+                      "(ADR-038 ruling 5)")
+    q.add_argument("--triage", action="store_true",
+                   help="every entry with triage_of set; one a queued entry waits on is kept")
+    q.add_argument("--project", default=None,
+                   help="another registered project's queue, by its key, root or name")
+    q.set_defaults(func=cmd_queue_prune)
     q = queue.add_parser("move", help="put an entry at another position")
     q.add_argument("entry", help="the entry's id, Q<n>")
     q.add_argument("--to", type=int, required=True, help="its new position, counting from 1")
@@ -12002,6 +12656,29 @@ def build_parser(without: Collection[str] = ()) -> argparse.ArgumentParser:
     q.add_argument("--reason", required=True, help="why")
     q.set_defaults(func=cmd_guidelines_plugins_approve)
     q = guide.add_parser(
+        "signer",
+        help="the signers whose passkeys may sign a ruling on the oracle page (ADR-037)",
+    )
+    signers = q.add_subparsers(dest="signer_cmd", required=True)
+    q = signers.add_parser(
+        "add",
+        help="add the signer a registration on the oracle page filed, confirmed at a "
+        "terminal only (ADR-037 ruling 2)",
+    )
+    q.add_argument("pending", help="the pending registration's id, as the page shows it")
+    q.set_defaults(func=cmd_guidelines_signer_add)
+    q = signers.add_parser(
+        "list", help="the registered signers, the revoked keys and the pending registrations",
+    )
+    q.set_defaults(func=cmd_guidelines_signer_list)
+    q = signers.add_parser(
+        "revoke",
+        help="revoke a signer's key, confirmed at a terminal only; it verifies nothing "
+        "after (ADR-037 ruling 7)",
+    )
+    q.add_argument("key", help="the key's id, as guidelines signer list shows it")
+    q.set_defaults(func=cmd_guidelines_signer_revoke)
+    q = guide.add_parser(
         "adopt",
         help="copy invariant's default guidelines into this project, confirmed at a "
         "terminal (ADR-032 D8)",
@@ -12231,14 +12908,6 @@ def build_parser(without: Collection[str] = ()) -> argparse.ArgumentParser:
         help="let the chain go ahead while the plan's weekly usage cannot be read, until "
         "a fresh reading arrives (ADR-027 ruling 10)")
     q.set_defaults(func=cmd_oracle_chain_greenlight)
-    for verb, words in (
-        ("continue", "type one more \"continue\" into a stalled chained session"),
-        ("retry", "close a stalled chained session's window and start its work afresh"),
-        ("close", "close a stalled chained session's window and mark its work failed"),
-    ):
-        q = chain_cmd.add_parser(verb, help=f"{words} (ADR-027 ruling 12)")
-        q.add_argument("project", help="a registered project, by its key, root or name")
-        q.set_defaults(func=cmd_oracle_chain_stall, stall=verb)
     q = chain_cmd.add_parser(
         "yield",
         help="put a chained start whose session did no work back on the queue, closing "
@@ -12248,26 +12917,6 @@ def build_parser(without: Collection[str] = ()) -> argparse.ArgumentParser:
                    help="the position to put it at, counting from 1 (default: where it "
                         "stands)")
     q.set_defaults(func=cmd_oracle_chain_yield)
-    q = chain_cmd.add_parser(
-        "consent",
-        help="answer the oracle's ask in a landed session's window: may it close? "
-        "(ADR-027 ruling 21)")
-    q.add_argument("project", help="a registered project, by its key, root or name")
-    answer = q.add_mutually_exclusive_group(required=True)
-    answer.add_argument("--close", action="store_true",
-                        help="nothing more to do here: the oracle may close this window")
-    answer.add_argument("--not-yet", action="store_true",
-                        help="this window is still needed; give --note saying why")
-    q.add_argument("--note", default=None, help="why not yet, one line")
-    q.set_defaults(func=cmd_oracle_chain_consent)
-    for verb, words in (
-        ("close-window", "close a landed session's window the oracle could not settle"),
-        ("leave-open", ("keep a landed session's window open; it is not asked again, "
-                        "and the chain goes on beside it")),
-    ):
-        q = chain_cmd.add_parser(verb, help=f"{words} (ADR-027 ruling 21)")
-        q.add_argument("project", help="a registered project, by its key, root or name")
-        q.set_defaults(func=cmd_oracle_chain_landed, landed=verb)
     q = oracle.add_parser("notify-test", help="post one notification, to check delivery")
     q.set_defaults(func=cmd_oracle_notify_test)
     q = oracle.add_parser(

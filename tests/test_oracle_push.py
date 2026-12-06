@@ -555,7 +555,7 @@ class TestWithoutCryptography:
     def test_push_says_why_it_is_not_available(self, monkeypatch):
         monkeypatch.setitem(sys.modules, "cryptography", None)
         assert "cryptography" in push.unavailable()
-        assert "invariant[oracle]" in push.unavailable()
+        assert "reinstall invariant" in push.unavailable()
 
     def test_with_it_push_is_available(self):
         assert push.unavailable() is None

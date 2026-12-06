@@ -104,7 +104,8 @@ def state_root(root: Path) -> Path:
 class TestTheLandingRecord:
     def test_the_vocabularies(self):
         assert LANDING_EXITS == ("scheduled", "kept_open", "no_closer", "off", "not_chained")
-        assert LANDING_OUTCOMES == ("users", "ongoing", "unread", "ended", "failed")
+        assert LANDING_OUTCOMES == ("users", "ongoing", "unread", "ended", "failed",
+                                    "withheld", "unbound", "asked")
 
     def test_an_exit_outside_the_vocabulary_is_refused(self):
         with pytest.raises(ValueError):
@@ -327,12 +328,14 @@ def set_chain(root: Path, **values) -> None:
 
 
 def chain_current(root: Path, session_id: str | None) -> None:
-    """The oracle's ledger, its project's current chained start bound to ``session_id``."""
-    store = HomeStore(oracle_home())
-    store.write(chainstep.LEDGER_FILE, {
-        "version": chainstep.LEDGER_VERSION, "notices": [],
-        "projects": {str(state_root(root)): {"current": {"id": "C1", "session": session_id}}},
-    })
+    """A queue entry started for ``session_id``: what makes a session chained since
+    ADR-038 D6 (it was the oracle ledger's current start before)."""
+    from invariant.domains.queue import QueueDomain
+
+    manifest = Manifest.locate(root)
+    domain = QueueDomain(manifest, JsonStore(manifest.state_root))
+    entry = domain.add(f"chained {len(domain.list().entries) + 1}")
+    domain.mark(entry.id, "started", session=session_id)
 
 
 def attention(root: Path, prompts=None, background=None, pid=None) -> None:
@@ -368,12 +371,14 @@ class TestTheTeardownCommand:
         landing = doc["landing"]
         assert landing["exit"] == "scheduled"
         assert landing["prompts"] == 2 and landing["background"] == ["t1", "t9"]
-        assert landing["host"] == HOST and landing["wait"] == 600
+        # ADR-038: the wait covers the hand-over's two bind waits and the close delay
+        assert landing["host"] == HOST and landing["wait"] == 2 * 600 + 20
         assert closer["kinds"] == ["claude_code"]
         assert closer["closer"].asked == [(HOST, 4242)]
         order = closer["closer"].orders[0]
-        assert (order.pid, order.session_id, order.prompts, order.wait) == (4242, sid, 2, 600)
-        assert Path(order.state_root) == state_root(repo)
+        assert (order.pid, order.session_id, order.prompts, order.end, order.final) == (
+            4242, sid, 2, True, True)
+        assert Path(order.root) == repo
 
     def test_the_line_says_the_window_ends_itself(self, repo, monkeypatch, capsys, closer):
         sid = merged(repo, monkeypatch)
@@ -382,8 +387,9 @@ class TestTheTeardownCommand:
         code, text = teardown_text(capsys, sid)
         assert code == 0
         assert f"session {sid} torn down" in text
-        assert "this window ends itself about 20 s after this teardown" in text
-        assert "a prompt typed in it keeps it" in text
+        assert "the next session starts from the queue" in text
+        assert "this window ends once it is running" in text
+        assert "unless a prompt was typed in it" in text
         assert "min)" not in text
 
     def test_keep_open(self, repo, monkeypatch, capsys, closer):
@@ -391,7 +397,7 @@ class TestTheTeardownCommand:
         chain_current(repo, sid)
         code, doc, _ = teardown(capsys, sid, "--keep-open")
         assert code == 0 and doc["landing"]["exit"] == "kept_open"
-        assert closer["closer"].orders == []
+        assert [o.end for o in closer["closer"].orders] == [False]  # ADR-038 D6
 
     def test_off(self, repo, monkeypatch, capsys, closer):
         set_chain(repo, end_window="off")
@@ -400,14 +406,14 @@ class TestTheTeardownCommand:
         code, text = teardown_text(capsys, sid)
         assert code == 0 and "this window stays open" in text and "end_window: off" in text
         assert domain(repo).get(sid).final_landing["exit"] == "off"
-        assert closer["closer"].orders == []
+        assert [o.end for o in closer["closer"].orders] == [False]  # ADR-038 D6
 
     def test_not_chained_under_chained(self, repo, monkeypatch, capsys, closer):
         sid = merged(repo, monkeypatch)
         chain_current(repo, "someone-else")
         _code, doc, _ = teardown(capsys, sid)
         assert doc["landing"]["exit"] == "not_chained"
-        assert closer["closer"].orders == [] and closer["kinds"] == []
+        assert [o.end for o in closer["closer"].orders] == [False]  # ADR-038 D6
 
     def test_no_ledger_reads_as_not_chained(self, repo, monkeypatch, capsys, closer):
         sid = merged(repo, monkeypatch)
@@ -426,7 +432,7 @@ class TestTheTeardownCommand:
         set_chain(repo, end_window="all", end_window_wait=0.5)
         sid = merged(repo, monkeypatch)
         _code, doc, _ = teardown(capsys, sid)
-        assert doc["landing"]["exit"] == "scheduled" and doc["landing"]["wait"] == 30
+        assert doc["landing"]["exit"] == "scheduled" and doc["landing"]["wait"] == 1220
         assert len(closer["closer"].orders) == 1
 
     def test_no_closer_for_the_host_kind(self, repo, monkeypatch, capsys):

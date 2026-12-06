@@ -16,8 +16,8 @@ over an inert store. The queue itself is read through ``core/queue``.
 Increment 2 adds what the watcher's chain step (``oracle/chainstep``) needs
 to act without deciding anything twice: the caps and the resume time in
 ``decide``, an entry's own ``propose`` mode, the first prompt and the window's
-label (:func:`render_prompt`, :func:`label_for`), and ruling 9's answer to a
-failed start (:func:`on_failure`). Nothing here imports ``hosts/`` (D9).
+label (:func:`render_prompt`, :func:`label_for`). Nothing here imports
+``hosts/`` (D9).
 
 Increment 5 (rulings 18 to 20): an entry the backlog mirror wrote
 (``added_by: backlog``) starts under ``oracle.chain.backlog``, not
@@ -26,18 +26,31 @@ state starts reproduce-first, with ``oracle.chain.reproduce_prompt``
 (:func:`reproducing`); and :func:`reproduce_outcome` reads that session's
 verdict back from the item once it has landed.
 
-Ruling 21 (IDEA_062): a landed session's window is asked whether it may
-close. The line typed into its tab is :func:`ask_line`; how long the window
-must be quiet, when it is asked again, how many times and how long an answer
-is waited for are ``oracle.chain.close_*`` (:class:`ChainSettings`); and
-:func:`session_landed` reads when the session was torn down, against which a
-turn the user typed since is told.
+Ruling 21 (IDEA_062) asked a landed session's window whether it may close;
+ADR-038 increment 2 withdrew the ask and its ``oracle.chain.close_*``
+settings. :func:`session_landed` still reads when the session was torn down,
+against which a turn the user typed since is told.
 
 Ruling 22 (IDEA_082): a queued entry with a dependency not yet finished is
 passed over, judged by ``core/queue.waiting`` against the work items' standing
 :func:`read_inputs` reads (only when some entry waits); the verdict names each
 as ``waiting``, and each whose wait can never finish as ``stranded``, which the
-step has the hands make a proposal. :func:`by_hand` skips a waiting entry too.
+step has the hands mark failed (ruling 24, D78). :func:`by_hand` skips a waiting
+entry too.
+
+ADR-038 increment 1: :func:`successor`, what a finished session hands over to
+(D4, D5): its continuation, else the first runnable entry, withheld by the
+user's pause, the weekly-usage hold, a daily or machine cap that is set, or a
+set ``oracle.chain.hours`` window that is closed. The caps are off unless set
+(ruling 13), in :func:`decide` too; ruling 9's ``on_failure`` and the triage
+prompt are gone (ruling 5).
+
+ADR-038 increment 2 (D7 to D10): :func:`decide` no longer answers ``paused``
+for a session's report (only the user pauses, ruling 8); the lines the
+watcher's chain step types are here, pure: :data:`HEALTH_LINE` (D9),
+:func:`waiting_line` (D8) and :func:`crash_line` (D10); and the health
+check's two settings, ``oracle.chain.health_after`` and ``health_reply``,
+read through :func:`read_settings`.
 """
 
 from __future__ import annotations
@@ -49,11 +62,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
-from ..core.manifest import (
-    DEFAULT_CHAIN_PROMPT,
-    DEFAULT_REPRODUCE_PROMPT,
-    DEFAULT_TRIAGE_PROMPT,
-)
+from ..core.manifest import DEFAULT_CHAIN_PROMPT, DEFAULT_REPRODUCE_PROMPT
 from ..core.queue import (
     BACKLOG,
     NEVER,
@@ -73,6 +82,7 @@ from ..core.queue import (
 )
 from ..core.queue import PROPOSE as ENTRY_PROPOSE
 from .scan import ROW_SESSION
+from .signals import STUCK_REPORTS
 
 START = "start"
 WAIT = "wait"
@@ -88,11 +98,14 @@ READY_ROLE = "ready"
 #: The state role marking an item that is reproduced before it is fixed
 #: (ruling 20): the shipped bug machine's ``filed``.
 REPRODUCE_ROLE = "reproduce"
-#: The report outcomes that stop a project's chain (D1).
-STOPS = ("blocked", "needs-user")
 #: The caps a wait may name (D5).
 DAILY_CAP = "daily_cap"
 MACHINE_CAP = "machine_cap"
+#: A set ``oracle.chain.hours`` window that is closed, which withholds a
+#: hand-over (ADR-038 D4).
+HOURS = "hours"
+#: The seconds a hand-over waits for its successor to bind (ADR-038 D2).
+BIND_WAIT = 600
 #: The plan's weekly usage, which holds a proposal too (ruling 10).
 WEEKLY_USAGE = "weekly_usage"
 #: A chained window's label is the work's ref, cut to this many characters.
@@ -107,13 +120,24 @@ END_MISSING = "missing"
 #: remainder nothing carries (ADR-031 D18).
 END_PARTIAL = "partial"
 
-#: The line typed into a landed session's tab (ruling 21): the user's words,
-#: with the project's registered name for ``{project}``.
-ASK_LINE = (
-    "invariant oracle: this session has landed and the chain wants its window back. "
-    "If you have nothing more to do, run: invariant oracle chain consent {project} --close"
-    "   Otherwise run: invariant oracle chain consent {project} --not-yet --note "
-    "\"<why, one line>\"   Answer only with that command."
+#: The seconds a live session runs before its health check, and the seconds
+#: the check waits for the session's report (ADR-038 D9).
+HEALTH_AFTER = 14400
+HEALTH_REPLY = 900
+#: What the health check types into a session's window (ADR-038 D9).
+HEALTH_LINE = (
+    "Health check from the oracle: are you still making progress, and are all "
+    "running tasks working? Reply with invariant session report --outcome "
+    "working|stuck --note '<one line>'."
+)
+#: What a waiting window is told once per runnable entry (ADR-038 D8).
+WAITING_LINE = "The queue has {work}. Run invariant session next."
+#: The first line of a window reopened on a crashed session's conversation
+#: (ADR-038 D10), naming the invariant session to resume when it is unbound.
+CRASH_LINE = (
+    "The oracle reopened this conversation: its window crashed or was closed before "
+    "the session landed. Carry on where you stopped; if invariant says this window is "
+    "not bound, run invariant session resume {session} first."
 )
 
 
@@ -126,25 +150,23 @@ class ChainSettings:
     backlog: str = AUTO
     #: ``None`` for always, else ``(start, end)`` whole local hours.
     hours: tuple[int, int] | None = None
-    #: The most chained starts one local day may make (D5).
-    daily_cap: int = 20
+    #: The most chained starts one local day may make (D5); ``None``, the
+    #: default since ADR-038 ruling 13, is no cap.
+    daily_cap: int | None = None
     #: A start's first prompt when its entry carries no brief.
     prompt: str = DEFAULT_CHAIN_PROMPT
-    #: The brief of the triage entry a failed start queues (ruling 9).
-    triage_prompt: str = DEFAULT_TRIAGE_PROMPT
+    #: The seconds a hand-over waits for its successor to bind (ADR-038 D2).
+    bind_wait: int = BIND_WAIT
     #: Whether open backlog items are mirrored onto the queue (ruling 18).
     mirror: bool = True
     #: Whether a filed bug's entry starts reproduce-first (ruling 20).
     reproduce_first: bool = True
     #: The first prompt of a reproduce-first start.
     reproduce_prompt: str = DEFAULT_REPRODUCE_PROMPT
-    #: Ruling 21, in minutes but ``close_asks``: how long a landed window is
-    #: quiet before it is asked, when it is asked again after a "not yet",
-    #: how many asks in all, and how long an answer is waited for.
-    close_ask_after: float = 5
-    close_ask_again: float = 30
-    close_asks: int = 3
-    close_answer_within: float = 10
+    #: The health check's seconds (ADR-038 D9): a live session's run before
+    #: it is asked, and the wait for its report.
+    health_after: int = HEALTH_AFTER
+    health_reply: int = HEALTH_REPLY
 
     @classmethod
     def from_manifest(cls, manifest) -> ChainSettings:
@@ -154,22 +176,16 @@ class ChainSettings:
             queue=str(manifest.get("oracle.chain.queue") or AUTO),
             backlog=str(manifest.get("oracle.chain.backlog") or AUTO),
             hours=tuple(hours) if hours else None,
-            daily_cap=int(cap) if cap else 20,
+            daily_cap=int(cap) if cap else None,
             prompt=manifest.get("oracle.chain.prompt") or DEFAULT_CHAIN_PROMPT,
-            triage_prompt=manifest.get("oracle.chain.triage_prompt") or DEFAULT_TRIAGE_PROMPT,
+            bind_wait=int(manifest.get("oracle.chain.bind_wait") or BIND_WAIT),
             mirror=manifest.get("oracle.chain.mirror") is not False,
             reproduce_first=manifest.get("oracle.chain.reproduce_first") is not False,
             reproduce_prompt=(manifest.get("oracle.chain.reproduce_prompt")
                               or DEFAULT_REPRODUCE_PROMPT),
-            close_ask_after=_number(manifest.get("oracle.chain.close_ask_after"), 5),
-            close_ask_again=_number(manifest.get("oracle.chain.close_ask_again"), 30),
-            close_asks=int(_number(manifest.get("oracle.chain.close_asks"), 3)),
-            close_answer_within=_number(manifest.get("oracle.chain.close_answer_within"), 10),
+            health_after=int(manifest.get("oracle.chain.health_after") or HEALTH_AFTER),
+            health_reply=int(manifest.get("oracle.chain.health_reply") or HEALTH_REPLY),
         )
-
-
-def _number(value: Any, default: float) -> float:
-    return value if isinstance(value, (int, float)) and not isinstance(value, bool) else default
 
 
 @dataclass(frozen=True)
@@ -212,6 +228,8 @@ class Candidate:
     residue: int | None = None
     #: The entry's reproduce runs that recorded nothing so far.
     blind: int = 0
+    #: A session's continuation (ADR-038 D5): the session it resumes.
+    resumes: str | None = None
 
 
 @dataclass
@@ -223,8 +241,8 @@ class Verdict:
     mode: str | None = None
     candidate: Candidate | None = None
     reasons: list[str] = field(default_factory=list)
-    #: The limit a ``wait`` is held by, ``daily_cap``, ``machine_cap`` or
-    #: ``weekly_usage``; else ``None``.
+    #: The limit a ``wait`` is held by, ``daily_cap``, ``machine_cap``,
+    #: ``weekly_usage`` or, for a hand-over, ``hours``; else ``None``.
     limit: str | None = None
     #: Queued entries whose own mode is ``propose``: offered, never auto-started.
     proposals: list[Candidate] = field(default_factory=list)
@@ -232,7 +250,7 @@ class Verdict:
     #: ``{"entry", "ref", "waits": [{"on", "state", "why"}]}``.
     waiting: list[dict[str, Any]] = field(default_factory=list)
     #: Of those, the ones of no propose mode whose wait can never finish:
-    #: ``{"entry", "ref", "reason"}``, to be made proposals (D65).
+    #: ``{"entry", "ref", "reason"}``, to be marked failed (D78).
     stranded: list[dict[str, Any]] = field(default_factory=list)
 
     def to_dict(self) -> dict[str, Any]:
@@ -260,7 +278,6 @@ def decide(
     windows: int,
     now: datetime,
     paused: str | None = None,
-    resumed: float | None = None,
     started_today: int = 0,
     machine_live: int = 0,
     machine_cap: int | None = None,
@@ -270,15 +287,16 @@ def decide(
 ) -> Verdict:
     """One verdict for one project, and why.
 
-    In order: a pause (the ledger's, then a live session that reported it is
-    blocked or needs the user after the last ``resumed``); the candidate (the
+    In order: the user's pause (a session's report pauses nothing since
+    ADR-038 increment 2, ruling 8); the candidate (the
     first queued entry whose own mode is not ``propose``, else the
     highest-ranked ready item no queue entry names) and whether its setting is
     ``off``; one at a time (a live session or window holds it); the caps,
     which hold an ``auto`` start (``started_today`` against the daily cap,
     ``machine_live`` against ``machine_cap``); then the active hours, which
-    turn an ``auto`` start into a proposal. Entries of mode ``propose`` ride
-    every verdict as ``proposals``.
+    hold an ``auto`` start too, never propose it (ADR-027 ruling 24, D78).
+    Entries of mode ``propose``, which only the user sets, ride every verdict
+    as ``proposals``.
 
     ``usage_hold`` is why the plan's weekly usage holds the chain (ruling 10,
     ``oracle/usage.hold``). Judged after one at a time and before the caps,
@@ -312,17 +330,6 @@ def decide(
 
     if paused:
         return verdict(PAUSED, reasons=[f"the chain is paused: {paused}"])
-    for session in live:
-        report = session.report or {}
-        if report.get("outcome") in STOPS and not _before(report, resumed):
-            note = f": {report['note']}" if report.get("note") else ""
-            return verdict(
-                PAUSED,
-                reasons=[
-                    f"session {_label(session)} reported {report['outcome']}{note}",
-                    "the chain stays paused while that session is live",
-                ],
-            )
 
     candidate, mode, reasons = _candidate(queue, ready, settings, waits)
     reasons[:0] = [f"{w['entry']} waits on " + ", ".join(x["why"] for x in w["waits"])
@@ -354,44 +361,102 @@ def decide(
                        limit=WEEKLY_USAGE)
 
     if mode == AUTO:
-        if started_today >= settings.daily_cap:
-            reasons.append(
-                f"the daily cap holds it: {started_today} chained starts today, "
-                f"oracle.chain.daily_cap is {settings.daily_cap}"
-            )
-            return verdict(WAIT, mode=mode, candidate=candidate, reasons=reasons,
-                           limit=DAILY_CAP)
-        if machine_cap is not None and machine_live >= machine_cap:
-            reasons.append(
-                f"the machine cap holds it: {machine_live} chained sessions live on this "
-                f"machine, chain.machine_cap is {machine_cap}"
-            )
-            return verdict(WAIT, mode=mode, candidate=candidate, reasons=reasons,
-                           limit=MACHINE_CAP)
+        capped = _caps(settings, started_today, machine_live, machine_cap)
+        if capped is not None:
+            limit, why = capped
+            return verdict(WAIT, mode=mode, candidate=candidate, reasons=reasons + [why],
+                           limit=limit)
 
     if mode == AUTO and not in_hours(settings.hours, now):
         start, end = settings.hours or (0, 24)
-        reasons.append(
-            f"outside oracle.chain.hours ({start}-{end}), so it is proposed, not "
-            f"started"
-        )
-        mode = PROPOSE
+        why = f"outside oracle.chain.hours ({start}-{end}), so it waits"
+        return verdict(WAIT, mode=mode, candidate=candidate, reasons=reasons + [why],
+                       limit=HOURS)
     return verdict(START, mode=mode, candidate=candidate, reasons=reasons)
 
 
-def _before(report: dict[str, Any], resumed: float | None) -> bool:
-    """Was ``report`` made at or before the last resume, so it no longer pauses?"""
-    if resumed is None:
-        return False
-    at = report.get("at")
-    return isinstance(at, (int, float)) and not isinstance(at, bool) and at <= resumed
+def _caps(settings: ChainSettings, started_today: int, machine_live: int,
+          machine_cap: int | None) -> tuple[str, str] | None:
+    """The cap that holds a start, ``(limit, why)``, or ``None``. A cap that is
+    ``None`` is off and holds nothing (ADR-038 ruling 13)."""
+    if settings.daily_cap is not None and started_today >= settings.daily_cap:
+        return DAILY_CAP, (f"the daily cap holds it: {started_today} chained starts today, "
+                           f"oracle.chain.daily_cap is {settings.daily_cap}")
+    if machine_cap is not None and machine_live >= machine_cap:
+        return MACHINE_CAP, (f"the machine cap holds it: {machine_live} chained sessions "
+                             f"live on this machine, chain.machine_cap is {machine_cap}")
+    return None
+
+
+def successor(
+    *,
+    queue: Queue,
+    ready: Sequence[Ready],
+    settings: ChainSettings,
+    now: datetime,
+    paused: str | None = None,
+    started_today: int = 0,
+    machine_live: int = 0,
+    machine_cap: int | None = None,
+    usage_hold: str | None = None,
+    unreproduced: Mapping[str, int] | None = None,
+    items: Mapping[str, tuple[str, str]] | None = None,
+    continuation: Candidate | None = None,
+) -> Verdict:
+    """What a finished session hands over to, and why (ADR-038 D4, D5).
+
+    ``continuation``, a session's own continuation, comes first; else the
+    candidate :func:`decide` would name (the first queued entry of no
+    ``propose`` mode that waits on nothing, the mirror's entries under
+    ``oracle.chain.backlog``, else the first ready backlog item), reproduce-
+    first for a filed bug. Only an ``auto`` candidate is runnable: a
+    proposal, or a source set to ``propose`` or ``off``, is ``idle``. Then
+    what withholds it: the user's pause (``paused``), the weekly-usage hold,
+    the daily and machine caps where set, and a set ``hours`` window that is
+    closed, each a ``wait`` naming its limit; ``hours`` withholds rather
+    than proposes. ``start`` with mode ``auto`` otherwise. Pure.
+    """
+    waits = waiting(queue, items)
+    held, stranded = _waits_said(queue, waits)
+
+    def verdict(kind: str, **rest) -> Verdict:
+        return Verdict(kind, waiting=held, stranded=stranded, **rest)
+
+    if paused:
+        return verdict(PAUSED, reasons=[f"the chain is paused: {paused}"])
+    if continuation is not None:
+        candidate, mode = continuation, AUTO
+        reasons = [f"this session continues in a new window: {continuation.ref}"]
+    else:
+        candidate, mode, reasons = _candidate(queue, ready, settings, waits)
+        if candidate is not None:
+            candidate = reproducing(candidate, unreproduced or {}, settings)
+    if candidate is None:
+        return verdict(IDLE, reasons=reasons)
+    if mode != AUTO:
+        by_hand = f"only {AUTO} work is handed over; this is {mode}, started by hand"
+        return verdict(IDLE, candidate=candidate, reasons=reasons + [by_hand])
+    if usage_hold:
+        return verdict(WAIT, mode=mode, candidate=candidate, reasons=reasons + [usage_hold],
+                       limit=WEEKLY_USAGE)
+    capped = _caps(settings, started_today, machine_live, machine_cap)
+    if capped is not None:
+        return verdict(WAIT, mode=mode, candidate=candidate, reasons=reasons + [capped[1]],
+                       limit=capped[0])
+    if not in_hours(settings.hours, now):
+        start, end = settings.hours or (0, 24)
+        closed = (f"outside oracle.chain.hours ({start}-{end}), so nothing is handed over "
+                  f"until it opens")
+        return verdict(WAIT, mode=mode, candidate=candidate, limit=HOURS,
+                       reasons=reasons + [closed])
+    return verdict(START, mode=mode, candidate=candidate, reasons=reasons)
 
 
 def entry_candidate(entry) -> Candidate:
     """A queue entry as the work a verdict, or a start by hand, is about."""
     return Candidate("queue", entry.ref, entry=entry.id, brief=entry.brief,
                      triage_of=entry.triage_of, retry_of=entry.retry_of,
-                     blind=entry.blind or 0)
+                     blind=entry.blind or 0, resumes=entry.resumes)
 
 
 def reproducing(candidate: Candidate, unreproduced: Mapping[str, int],
@@ -505,6 +570,12 @@ def _one_at_a_time(live: Sequence[Live], windows: int) -> list[str]:
             reasons.append(
                 f"one at a time: session {_label(session)} reported done and waits "
                 f"for its teardown"
+            )
+        elif report.get("outcome") in STUCK_REPORTS:
+            note = f": {report['note']}" if report.get("note") else ""
+            reasons.append(
+                f"one at a time: session {_label(session)} is live and reported "
+                f"{report['outcome']}{note}; the chain waits on it, nothing is paused"
             )
         else:
             reasons.append(
@@ -845,12 +916,26 @@ def session_landing(root: str | Path, session_id: str) -> dict | None:
     return dict(landing) if landing is not None else None
 
 
-def ask_line(project: str) -> str:
-    """The line asking a landed session whether its window may close (ruling 21)."""
-    return ASK_LINE.format(project=project)
+def read_settings(root: str | Path) -> ChainSettings:
+    """``oracle.chain`` of the project at ``root``, and nothing else: what the
+    health check reads on each check (ADR-038 D9)."""
+    from ..core.manifest import Manifest
+
+    return ChainSettings.from_manifest(Manifest.locate(Path(root)))
 
 
-# -- what a start says, and what a failure owes ----------------------------------------
+def waiting_line(candidate: Candidate) -> str:
+    """What the waiting window is told of ``candidate`` (ADR-038 D8)."""
+    work = f"{candidate.entry} {candidate.ref}" if candidate.entry else candidate.ref
+    return WAITING_LINE.format(work=work)
+
+
+def crash_line(session: str) -> str:
+    """The first line of the window reopened on ``session``'s conversation (D10)."""
+    return CRASH_LINE.format(session=session)
+
+
+# -- what a start says ----------------------------------------------------------------
 
 
 def render_prompt(settings: ChainSettings, candidate: Candidate) -> str:
@@ -888,15 +973,3 @@ def label_for(candidate: Candidate) -> str:
     if not any(ch.isalnum() for ch in label):
         return candidate.entry or "chain"
     return label
-
-
-def on_failure(triage_of: str | None, retry_of: str | None) -> tuple[str, bool]:
-    """What a failed chained start owes (ADR-027 ruling 9): ``(action, retry)``.
-
-    A triage that fails leaves nobody to judge, so it pauses the chain
-    (``pause``). Any other failure is triaged (``triage``), and retried once:
-    a retry that fails again is triaged but not retried.
-    """
-    if triage_of:
-        return "pause", False
-    return "triage", not retry_of

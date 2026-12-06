@@ -1915,6 +1915,21 @@ in a well-known directory and a warning naming each it found nowhere, and
 ``doctor``'s ``oracle agent programs`` row warns of the same, and never fails
 (BUG_155, ADR-028). See :doc:`cli.md </architecture/cli>`, "Oracle".
 
+Both also judge the interpreter's environment (:need:`DEC_ADR_007_D20`).
+An interpreter that exists is probed (``core/pydeps``; another interpreter in
+a subprocess, ``<python> -I -c``, through the CLI's ``_python_probe`` seam)
+and checked against the requirements the installed invariant declares: the
+source ``pyproject.toml`` when the install is editable, else its metadata.
+``status``'s ``interpreter`` and ``web python`` lines read ``INCOMPLETE`` in
+place of ``ok`` while a distribution is missing or outside its specifier,
+naming each and the repair (the ``uv tool install`` line the venv's receipt
+reproduces, else ``pip install``) and then the agent's remedy, which
+restarts it; ``--json`` carries the check as the agent's ``dependencies``.
+``doctor``'s ``oracle agent interpreter`` and ``oracle web interpreter`` rows
+fail the same way. A probe that cannot run leaves the line ``ok`` and says
+the dependencies were not checked. Nothing is reinstalled, and neither
+process checks itself at start-up.
+
 Both also say whether the processes run the installed invariant (BUG_089).
 ``status`` stamps the installed tree (``build.stamp``) and compares it with the
 ``build`` a fresh snapshot carries, and with the page's report: ``build current (<digest>)``, or ``OLDER than the installed invariant``, which a fresh
@@ -2152,7 +2167,12 @@ ADR-008's. The person-facing setup is the guide's
 |                | rules (only the certificate's name  |                          |
 |                | as ``Host``, the ``https`` origin,  |                          |
 |                | the ``Secure`` cookie), the         |                          |
-|                | plain-HTTP warning, and             |                          |
+|                | plain-HTTP warning, the 500 that    |                          |
+|                | answers a request whose handling    |                          |
+|                | raised (its reason in ``error``,    |                          |
+|                | the traceback to the web log), the  |                          |
+|                | quiet end of a connection whose     |                          |
+|                | client has gone, and                |                          |
 |                | ``RecordingWeb`` for tests          |                          |
 +----------------+-------------------------------------+--------------------------+
 | ``panel``      | The control panel's view model      | Import ``actions``,      |
@@ -2300,6 +2320,19 @@ Who gets an answer
 +--------------------------------+----------------------+---------------------------------------------------------------------+
 | anything else                  | 401                  | 404, or 405 for a method that is not ``GET``                        |
 +--------------------------------+----------------------+---------------------------------------------------------------------+
+
+**A request that raises** (:need:`DEC_ADR_008_D25`). Whatever a route's
+handling raises past its own answers, ``WebApp.handle`` answers 500 with
+``{"error": "<exception type>: <message>"}``, for example
+``ModuleNotFoundError: No module named 'cryptography'`` from a passkey
+registration on a Mac without the ``extra``, so the page's ``body.error``
+names the reason instead of the browser's bare "Load failed". The traceback
+goes to standard error, the web log under ``oracle install --web``, with no
+request line, path or query (a ``/pair?code=`` is never logged). The reason
+reaches only a paired device: the token is checked before any route runs. A
+client that has gone while the answer is written (a broken pipe, a reset, a
+TLS write on a closed connection) ends that connection quietly: no
+traceback, and no second answer on a connection whose headers were sent.
 
 The token is the ``invariant_oracle`` cookie (``HttpOnly; SameSite=Strict``, and
 ``Secure`` over HTTPS), or an ``Authorization: Bearer`` header. The token is checked before anything is
@@ -3523,7 +3556,8 @@ is ``wait``, naming the candidate it holds back; a session that reported ``done`
 its teardown. Then the caps, which hold an ``auto`` start as a ``wait`` naming
 the ``limit``: the day's chained starts against ``oracle.chain.daily_cap``,
 the machine's live chains against ``chain.machine_cap``. Last,
-``oracle.chain.hours``: outside it an ``auto`` start is proposed instead.
+``oracle.chain.hours``: outside it an ``auto`` start is a ``wait`` naming
+``hours``, never a proposal (:need:`DEC_ADR_027_D78`).
 
 +-------------+---------------------------------------------------------------+
 | Verdict     | When                                                          |
@@ -3531,7 +3565,8 @@ the machine's live chains against ``chain.machine_cap``. Last,
 | ``start``   | a candidate, its setting ``auto`` or ``propose``, nothing     |
 |             | live in the project                                           |
 +-------------+---------------------------------------------------------------+
-| ``wait``    | a candidate, and a live session, a window or a cap holds it   |
+| ``wait``    | a candidate, and a live session, a window, a cap or a closed  |
+|             | ``oracle.chain.hours`` window holds it                        |
 +-------------+---------------------------------------------------------------+
 | ``paused``  | the ledger's pause, or a live session's stop report           |
 +-------------+---------------------------------------------------------------+
@@ -3553,6 +3588,11 @@ that cannot be read is reported as a pause, as the step treats it.
 
 The chain step (IDEA_057, ADR-027 increment 2)
 -----------------------------------------------
+
+**Amended by ADR-038 increment 2** (:need:`DEC_ADR_038_D7`): the step no
+longer starts anything, fails a start on a timer, pauses on a report or nudges
+a stall; "The oracle only keeps the queue" below says what it does now. What
+follows is the step as ADR-027 built it, for reading the ledgers it left.
 
 Every ``oracle watch`` tick, after the alerts, runs the chain step: it
 follows the start it made in each project, decides what runs next and acts on
@@ -3578,8 +3618,8 @@ aside yields its entry back to the queue, which is no failure
 |                  | time and ``proposals``;               | anything                  |
 |                  | ``read_inputs``, ``session_end``,     |                           |
 |                  | ``work_free``, ``render_prompt``,     |                           |
-|                  | ``label_for``, ``by_hand``,           |                           |
-|                  | ``on_failure``                        |                           |
+|                  | ``label_for``, ``by_hand``            |                           |
+|                  | (``on_failure`` until ADR-038)        |                           |
 +------------------+---------------------------------------+---------------------------+
 | CLI              | ``_chain_hands`` (a seam):            | Decide anything the step  |
 |                  | ``start`` is ``_start_prepare`` and   | decides                   |
@@ -3601,7 +3641,7 @@ aside yields its entry back to the queue, which is no failure
        S->>L: lock, read (unreadable: do nothing, say so once)
        loop each project the tick read
            S->>S: follow the current start: bind, done, or failed
-           Note over S,H: failed: H.fail marks it, queues triage Qn at the head and one retry behind it; a failed triage pauses
+           Note over S,H: failed: H.fail marks it and one notice says why (ADR-038 ruling 5: no triage, no retry, no pause)
            Note over S,H: yielded (abandoned work-free): H.requeue puts the same entry back at its place; no triage
            S->>S: a blocked or needs-user report after the last resume: pause
            Note over S: paused, a start to follow, a live session or window: nothing more
@@ -3688,8 +3728,16 @@ a teardown or a report".
        WF -- "yes" --> Y["yielded: the entry back at its place, queued; no triage, no retry"]
        WF -- "no" --> F["failed: ruling 9's triage and one retry"]
 
+**Ruling 9, withdrawn by ADR-038 ruling 5** (:need:`DEC_ADR_038_D3`,
+:need:`DEC_ADR_038_I1`). Since ADR-038 increment 1 a failure marks the entry
+``failed`` with its reason through ``ChainHands.fail``, sends one notice and
+does nothing more: no triage, no retry, and no pause, since only the user
+pauses (:ref:`ADR-038 ruling 8 <adr-038-ruling-8>`). The triage entries already on a
+queue are removed by the user's ``invariant queue prune --triage``. What
+follows is how ruling 9 worked until then, for reading the entries it left.
+
 **Ruling 9** (:need:`DEC_ADR_027_D18`, :need:`DEC_ADR_027_D23`). A failure
-marks the entry ``failed`` and, through ``ChainHands.fail``, queues in one
+marked the entry ``failed`` and, through ``ChainHands.fail``, queued in one
 locked edit a retry of the same work at the head (``retry_of``; none when the
 failed entry was already a retry) and the triage ``triage Qn`` in front of it
 (``triage_of``), whose brief is ``oracle.chain.triage_prompt``. The triage
@@ -3703,21 +3751,29 @@ is needed (``core/queue.live_retry``), so ``queue remove --retry-of Qn``
 takes it off after any edit of the queue, and ``queue add <ref> --retry-of
 Qn`` puts one back with its link.
 
-**What stops the chain:** a ``blocked`` or ``needs-user`` report made after
+**What stops the chain:** since ADR-038 increment 2 only ``oracle chain
+pause``, the user's (:ref:`ruling 8 <adr-038-ruling-8>`); a ``blocked`` or
+``needs-user`` report raises the ``stuck`` status instead. Until then: a
+``blocked`` or ``needs-user`` report made after
 the last resume (the pause outlives the session), a failed triage, ``oracle
 chain pause``, and nothing left to start. ``oracle chain resume`` lifts a
 pause and retries nothing (:need:`DEC_ADR_027_D17`).
 
-**The limits** (:need:`DEC_ADR_027_D16`). A day's starts, counted by the
+**The limits** (:need:`DEC_ADR_027_D16`). Since ADR-038 increment 2 the
+step applies none of them: ``session next`` does (:need:`DEC_ADR_038_D4`).
+A day's starts, counted by the
 machine's local calendar day, against ``oracle.chain.daily_cap``; the
 projects with a start to follow against the user config's
 ``chain.machine_cap``. Either turns an ``auto`` start into a ``wait``, said
-once per cap and day. A proposal is never held, and neither is ``oracle chain
+once per cap and day. Since ADR-038 increment 1 both are off unless set
+(:need:`DEC_ADR_038_D4`, :ref:`ruling 13 <adr-038-ruling-13>`): a null cap
+holds nothing. A proposal is never held, and neither is ``oracle chain
 start``.
 
-**Proposals.** A backlog item under ``oracle.chain.backlog: propose``, any
-start outside ``oracle.chain.hours``, and every queued entry of its own
-``propose`` mode (:need:`DEC_ADR_027_D20`) is said once, naming ``invariant
+**Proposals.** Only the user makes one (:need:`DEC_ADR_027_D78`): a backlog
+item under ``oracle.chain.backlog: propose``, a start under
+``oracle.chain.queue: propose``, and every queued entry of its own
+``propose`` mode (``queue add --propose``, :need:`DEC_ADR_027_D20`) is said once, naming ``invariant
 oracle chain start <project> [--entry Qn]``. The first entry of no mode behind
 a proposed one runs meanwhile.
 
@@ -3825,7 +3881,10 @@ as an entry with ``isApiErrorMessage``, an ``error`` code and, for a usage
 limit, ``quotaLimits`` (``rateLimitType``, ``resetsAt``). A hand-started
 session's stall is the watcher's alert and nothing more.
 
-**The nudge** (:need:`DEC_ADR_027_D28`). Only the session bound to a
+**The nudge** (:need:`DEC_ADR_027_D28`), **withdrawn by ADR-038 increment
+2** with Continue, Retry and Close: the health check (:need:`DEC_ADR_038_D9`)
+asks a long-running session instead, and the ``stalled`` signal stays the
+watcher's alert. Until then, only the session bound to a
 project's chained start, with no report made:
 
 .. mermaid::
@@ -3884,8 +3943,9 @@ The chain on the phone (IDEA_057, ADR-027 increment 3)
 The phone shows each project's chain and acts on it through the verbs
 increments 2 and 2b built (:ref:`rulings 14 to 16 <adr-027-ruling-14>`,
 :need:`DEC_ADR_027_D31` to :need:`DEC_ADR_027_D37`). Every action is
-confirmed with its command, nonce and expiry; Retry and Close on the
-destructive sheet. The screens and every word are
+confirmed with its command, nonce and expiry. Since ADR-038 increment 2
+no stall action and no landed window's Close or Leave open is offered; the
+read carries the stuck sessions and the waiting window instead. The screens and every word are
 :doc:`oracle-panel.md </architecture/oracle-panel>`'s.
 
 +------------------+---------------------------------------+---------------------------+
@@ -3950,18 +4010,14 @@ destructive sheet. The screens and every word are
 |                               | --if-queued-at <its position>``                   |
 +-------------------------------+---------------------------------------------------+
 | Start                         | No chained start to follow, and a queued          |
-|                               | propose-mode entry or a proposal the step made.   |
+|                               | propose-mode entry the user queued, or a backlog  |
+|                               | proposal under ``chain.backlog: propose``.        |
 |                               | ``oracle chain start <key> --entry Qn``, or       |
 |                               | ``--item <id>`` for a backlog proposal            |
 +-------------------------------+---------------------------------------------------+
 | Pause, Resume                 | Pause while not paused, Resume while paused.      |
 |                               | ``oracle chain pause <key>`` or ``oracle chain    |
 |                               | resume <key>``                                    |
-+-------------------------------+---------------------------------------------------+
-| Continue, Retry, Close        | A stall recorded on the project's current chained |
-|                               | start (D29). ``oracle chain continue <key>``,     |
-|                               | ``retry`` or ``close``. A hand-started session's  |
-|                               | stall offers none                                 |
 +-------------------------------+---------------------------------------------------+
 | Go ahead (the greenlight)     | The weekly hold is ``unknown`` (D25). ``oracle    |
 |                               | chain greenlight``, in the oracle home            |
@@ -4060,7 +4116,7 @@ when the paired devices cannot be read.
 
 **When it is offered** (:need:`DEC_ADR_027_D41`). Only over HTTPS (a service
 worker and the Push API need a secure context) and only where
-``cryptography``, in the ``invariant[oracle]`` extra, is installed on the Mac.
+``cryptography`` (a core dependency since ADR-037 ruling 3) is installed on the Mac.
 Otherwise the page's Notifications row says why and offers nothing. An
 endpoint is kept only when it is https on port 443 at one of the push services
 browsers use (``push.apple.com``, ``fcm.googleapis.com``,
@@ -4088,6 +4144,135 @@ example reproduced byte for byte, a round trip through a browser key made in
 the test, and the VAPID signature verified with the public key the page is
 given. The page's script and the service worker run whole under ``node`` or
 ``jsc`` against fakes of the push API.
+
+Signed rulings (ADR-037 increment 1)
+------------------------------------
+
+A ruling command run with no terminal (an agent's, in a chained session)
+files a signing request instead of only refusing, once the user has
+registered a passkey (:need:`DEC_ADR_037`, rulings 1 to 4). The page is where
+the passkey is made and where each request is signed; the command verifies
+the signature itself before it writes.
+
++------------------------+----------------------------------------+---------------------------+
+| Module                 | Owns                                   | Never does                |
++========================+========================================+===========================+
+| ``signing``            | ``SigningPage``: the Signatures view,  | Write a ruling; write a   |
+|                        | the creation options, the attestation  | signer but by an approval |
+|                        | and the assertion, each checked with   | that verified; revoke a   |
+|                        | ``core/signing`` before it is kept;    | key; offer signing over   |
+|                        | since increment 3 a further key's      | plain HTTP; import        |
+|                        | approval, asked of                     | ``hosts/``                |
+|                        | ``domains/signing.SignerApproval``     |                           |
++------------------------+----------------------------------------+---------------------------+
+| ``web``                | ``GET`` and ``POST                     | Accept a POST from        |
+|                        | /api/signing/register``, ``POST        | another origin            |
+|                        | /api/signing/sign`` and ``POST         |                           |
+|                        | /api/signing/approve``;                |                           |
+|                        | ``view.signing`` in ``/api/state``     |                           |
++------------------------+----------------------------------------+---------------------------+
+| ``webpage``, ``panel`` | the Signatures section, its words      | Hold a word of its own    |
++------------------------+----------------------------------------+---------------------------+
+| CLI                    | the request, its push and the wait     | Trust the page's check:   |
+|                        | (``_confirmed``); ``guidelines signer  | it verifies again         |
+|                        | add``, ``list`` and ``revoke``;        |                           |
+|                        | ``oracle web`` hands the page its      |                           |
+|                        | ``SigningPage`` with the signer writer |                           |
+|                        | and the audit; ``doctor``'s two rows   |                           |
++------------------------+----------------------------------------+---------------------------+
+
+.. mermaid::
+
+   sequenceDiagram
+       participant A as agent's command (no terminal)
+       participant H as <home>/signing/
+       participant N as notifier (Mac banner, web push)
+       participant P as Phone (the page)
+       participant W as oracle web
+       participant U as the user, at a terminal (once)
+       P->>W: GET /api/signing/register, before the tap (a name being typed): options, a challenge, its seconds
+       W->>H: issue_challenge: expired challenges dropped, the new one kept
+       P->>P: the tap: navigator.credentials.create first (Face ID), with the held options
+       P->>W: POST /api/signing/register {attestation, client data, name}
+       W->>H: read_registration checks it; a pending registration
+       U->>H: invariant guidelines signer add <id>: the key into the user config
+       A->>A: plan the ruling; the digest of the planned confirmation
+       A->>H: find the open request for the digest, else file one (nonce, who, when)
+       A->>N: "signature wanted": project, command
+       P->>W: GET /api/state: view.signing, the request, its lines and challenge
+       P->>P: navigator.credentials.get (Face ID)
+       P->>W: POST /api/signing/sign {request, assertion}
+       W->>H: verify_assertion with the signer's key; the signature kept
+       A->>H: the signature, read every 2 s for up to 10 min
+       A->>A: verify again; spend the nonce; append the record to signed-rulings.jsonl
+       A->>A: write the ruling, ruled: {..., signed: <record id>}
+
+**What the page shows** (:need:`DEC_ADR_037_D9`). ``view.signing`` is
+``null`` from a server built without a ``SigningPage``. Otherwise it says
+whether this server offers signing now and why not (plain HTTP has no RP id
+and no secure context), each open request with its project, command, signer,
+shown lines, question, challenge, RP id and allowed key ids, and each pending
+registration with the line to run. The words are ``panel.WORDS``'.
+
+**What is checked where.** The page's POSTs come from its own origin and carry
+the device token, as every action does. The Mac checks an attestation's client
+data (``webauthn.create``, the challenge it issued within 5 minutes, an
+``https`` origin on its own name), the RP id hash, the user present, user
+verified and attested-data flags, and the COSE key (EC2, ES256, P-256); the
+attestation statement is not checked, since a key is trusted only once the
+user adds it at a terminal. It checks an assertion against the request's
+challenge and the signer's key before keeping it, so a bad one is refused at
+once, and the command checks it again before it writes.
+
+**A further device's key** (ADR-037 increment 3, :need:`DEC_ADR_037_D12`,
+:need:`DEC_ADR_037_D15`). A pending registration under a name that already
+has a signer is approved on the page by a key of that name, with no
+terminal: the registration was filed with a nonce, and the view carries the
+approval's challenge (``sha256(digest | nonce | name | created)``, the digest
+over ``{approve, name, key_id, public_key, rp_id}``), the name's keys bound
+to this RP id and the expiry (24 h), never the new key. ``POST
+/api/signing/approve`` ``{pending, assertion}`` is guarded as ``sign`` is.
+``SignerApproval`` checks the registration (filed with a nonce, not expired,
+its key neither revoked nor registered), that the assertion's key is one of
+the name's and verifies over the challenge, spends the nonce, writes the
+signer with ``core/home.add_signer`` (the writer the CLI injects) and drops
+the registration; the approval is audited as a confirmed action
+(``signer-approved``, amending :need:`DEC_ADR_009_D1`). A user config
+holding comments is not written: the answer names ``invariant guidelines
+signer add <id>``, and the registration stays for it. A first key, or a key
+under a new name, is still added at a terminal (ruling 6).
+
+.. mermaid::
+
+   sequenceDiagram
+       participant P as Phone, already a signer of the name
+       participant N as New device (the page)
+       participant W as oracle web
+       participant S as SigningPage, SignerApproval
+       participant H as <home>/signing/
+       participant C as user config
+       N->>W: POST /api/signing/register {attestation, name}
+       W->>H: a pending registration with a nonce and its created time
+       P->>W: GET /api/state: the registration approvable, its challenge, the name's keys
+       P->>P: Approve…: navigator.credentials.get first (Face ID)
+       P->>W: POST /api/signing/approve {pending, assertion}
+       W->>S: approve: the registration, the name's key, verify_assertion
+       S->>H: spend_nonce (one use)
+       S->>C: add_signer: the new key under signing.signers
+       S->>H: drop the registration; audit signer-approved
+
+**A revoked key** (:need:`DEC_ADR_037_D13`) is no longer among the signers,
+so it signs and approves nothing here, and the view drops it from a request's
+allowed keys.
+
+**The tap's user activation** (BUG_175, :need:`DEC_ADR_037_B175`). WebKit
+opens the passkey sheet only when the credential call runs inside the tap's
+transient user activation, so the page fetches a registration's options before
+the tap and holds them while they can outlast the sheet; the options carry
+the challenge's ``seconds`` (``CHALLENGE_SECONDS``). A challenge is single
+use, and one an attempt left behind is never taken; each issue drops every
+expired one, so prefetching keeps at most the live few in
+``signing/challenges/``.
 
 The backlog on the queue (IDEA_057, ADR-027 increment 5)
 --------------------------------------------------------
@@ -4146,7 +4331,7 @@ project opts out in its manifest (``oracle.chain.mirror``,
        Note over W: the session lands (torn down, plan complete)
        W->>C: reproduce_outcome(root, bug, residue at the start)
        W->>H: reproduced(key, Qn, red|closed|owed|blind)
-       H->>Q: after_reproduce: red at the head, closed done, owed or a second blind a proposal, blind at the head
+       H->>Q: after_reproduce: red at the head, closed done, owed or a second blind off the queue, blind at the head
 
 **The mirror** (:need:`DEC_ADR_027_D44` to :need:`DEC_ADR_027_D47`). One
 idempotent reconcile over the backlog of the main checkout (or the store),
@@ -4187,11 +4372,11 @@ the item says the verdict:
 +--------------------------------------+------------+--------------------------------------+
 | in no ``reproduce`` state, or gone   | ``closed`` | done                                 |
 +--------------------------------------+------------+--------------------------------------+
-| unreproduced, owing more residue     | ``owed``   | a propose entry where it stands,     |
-| than at the start                    |            | for the user's live repro            |
+| unreproduced, owing more residue     | ``owed``   | off the queue; the bug stays on the  |
+| than at the start                    |            | backlog for the user's live repro    |
 +--------------------------------------+------------+--------------------------------------+
 | unreproduced, nothing more owed      | ``blind``  | at the head for one more run; after  |
-|                                      |            | a second, a propose entry            |
+|                                      |            | a second, off the queue              |
 +--------------------------------------+------------+--------------------------------------+
 
 A verdict that cannot be read marks the entry done. A reproduce session that
@@ -4204,6 +4389,12 @@ checkout's queue.
 
 A landed window asks to close (IDEA_062, ADR-027 ruling 21)
 ------------------------------------------------------------
+
+**Withdrawn by ADR-038 increment 2** (:need:`DEC_ADR_038_D7`): the oracle no
+longer asks a landed window, and ``oracle chain consent``, ``close-window``
+and ``leave-open`` are gone; a landed window that did not end itself is kept
+open for the user ("The oracle only keeps the queue" below). What follows is
+how the ask worked until then.
 
 A chained session that lands (torn down with its plan complete) leaves its
 Claude window open, and a live window holds its project under one at a time
@@ -4387,7 +4578,7 @@ chain passes it over until each is finished
        M --> S{all met?}
        P --> W[passed over; the next entry runs]
        S -->|yes| G[starts like any entry, under the limits]
-       N --> X[made a proposal where it stands: one notice]
+       N --> X[marked failed with its reason: one notice]
        N2 --> X
        N3 --> X
 
@@ -4410,12 +4601,12 @@ consulted. Waiting is silent: ``oracle next`` names it in its reasons and
 dependency is finished the entry is the head again and starts on the next
 tick under the usual limits.
 
-**Can never finish** (:need:`DEC_ADR_027_D65`). A dependency that is failed
-with no retry left, removed, or an item closed in a state that does not
-deliver it, strands its entry: ``decide`` names it in ``stranded``, the step
-has the hands' ``strand`` make it a propose entry where it stands with the
-reason, and says so in one notice. The chain is not paused. The user starts
-it (``oracle chain start --entry``) or removes it.
+**Can never finish** (:need:`DEC_ADR_027_D78`, superseding
+:need:`DEC_ADR_027_D65`). A dependency that is failed with no retry left,
+removed, or an item closed in a state that does not deliver it, strands its
+entry: ``decide`` names it in ``stranded``, the step has the hands' ``strand``
+mark it ``failed`` with the reason, and says so in one notice. The chain is
+not paused, and a work item the entry names stays on the backlog.
 
 **Written once, checked first** (:need:`DEC_ADR_027_D67`,
 :need:`DEC_ADR_027_D68`). ``queue add --waits-on`` and ``queue wait-on``
@@ -4518,11 +4709,317 @@ carrier or the turn, and never writes ``ongoing``; the stamp's
 ``background`` and the hook's ``carrier`` are still written, as facts nothing
 decides on. A background task still running is cut off with the window
 (:need:`DEC_ADR_031_D15` says why that is fine after a final teardown). It
-launches no successor: the chain step starts the next entry. Chain status counts every session started in the
+launches no successor: the chain step starts the next entry. Since ADR-038
+increment 1 the teardown starts the hand-over instead of this closer, and
+the hand-over ends the window only once its successor is bound ("A finished
+session starts its successor", below). Chain status counts every session started in the
 project beside the chained ones (:need:`DEC_ADR_031_D12`). A session's
 follow-up goes on the queue by rank, and ``session handoff`` is deprecated
 (:need:`DEC_ADR_031_D10`, :need:`DEC_ADR_031_D11`; built in increment 3,
 :need:`DEC_ADR_031_I3`).
+
+A finished session starts its successor (ADR-038 increment 1)
+-------------------------------------------------------------
+
+A session that has landed starts the next one itself, from the queue, and
+closes its own window only once that one runs (:ref:`ADR-038 rulings 2 to 7
+<adr-038-ruling-2>`, :need:`DEC_ADR_038_D1` to :need:`DEC_ADR_038_D6`, as
+built: :need:`DEC_ADR_038_I1`). The hand-over records its start in the same
+ledger, under the same lock, so one at a time holds; since increment 2 the
+step starts nothing at all.
+
++-----------------------------+---------------------------------------+---------------------------+
+| Module                      | Owns                                  | Never does                |
++=============================+=======================================+===========================+
+| ``cli/session_next``        | ``HandOver`` (the Command and its     | Decide what runs next;    |
+|                             | steps), ``HandOverOrder``,            | end a window before its   |
+|                             | ``HandOverHands``,                    | successor is bound; queue |
+|                             | ``CliHandOverHands``; the detached    | a triage or a retry       |
+|                             | run (``main``)                        |                           |
++-----------------------------+---------------------------------------+---------------------------+
+| ``oracle/chain``            | ``successor``: the continuation, else | Read a store or a clock   |
+|                             | the first runnable entry, and what    |                           |
+|                             | withholds it                          |                           |
++-----------------------------+---------------------------------------+---------------------------+
+| ``oracle/chainstep``        | ``session_start``,                    | Launch the successor;     |
+|                             | ``session_launched``,                 | import ``hosts/``         |
+|                             | ``session_bound``,                    |                           |
+|                             | ``session_failed`` under              |                           |
+|                             | ``locks/chain.lock``                  |                           |
++-----------------------------+---------------------------------------+---------------------------+
+| ``domains/queue``           | ``add_continuation``, ``begin``,      | Read the ledger           |
+|                             | ``mark``; ``prune_triage``            |                           |
++-----------------------------+---------------------------------------+---------------------------+
+| ``cli/host_close``          | ``LandingCloser.schedule`` starting   | Launch anything           |
+|                             | the hand-over                         |                           |
+|                             | (``DetachedCloser.hand_over``);       |                           |
+|                             | ``end_landed_window``                 |                           |
++-----------------------------+---------------------------------------+---------------------------+
+| CLI (``session next``,      | the order (pid through the landing    | Decide anything           |
+| ``session teardown``)       | closer, the prompt stamp), the        | ``successor`` decides     |
+|                             | detached start, ``--wait``,           |                           |
+|                             | ``--dry-run``; ``_hand_over_hands``   |                           |
++-----------------------------+---------------------------------------+---------------------------+
+
+.. mermaid::
+
+   sequenceDiagram
+       participant T as session teardown, or session next
+       participant N as HandOver (cli/session_next, detached)
+       participant C as oracle/chain.successor
+       participant L as chainstep (oracle/chain.json, locks/chain.lock)
+       participant Q as domains/queue
+       participant W as start-session's launch
+       participant P as the host's per-process records
+       participant K as cli/host_close
+       T->>N: HandOverOrder (root, session, pid, host, prompts, end, final)
+       N->>C: successor(queue, ready, settings, pause, usage hold, caps, hours, continuation?)
+       Note over N: withheld or nothing runnable: one notice, one line typed into this window; it stays (rulings 7, 9)
+       N->>Q: a continuation: add_continuation at the head (resumes)
+       N->>L: session_start: this session's own start followed to its end, then the successor reserved (by session)
+       L->>Q: begin: the entry started
+       N->>W: launch (the model guard, the successor watch)
+       N->>L: session_launched (name, pid)
+       loop every 5 s, up to oracle.chain.bind_wait
+           N->>P: the successor's pid names a host session
+           N->>N: a live invariant session bound to it (the resumed one, for a continuation)
+       end
+       Note over N,W: not bound, or the launch raised: close that window, launch once more
+       Note over N,Q: a second failure: the entry failed, one notice, a line in this window, it stays (ruling 4)
+       N->>L: session_bound; Q: the entry started with the session (a continuation's done)
+       N->>K: end_landed_window: the prompt stamp, the same claude, end_then_close_tab
+       Note over N: the person typed since the landing: a line asks this window to close instead (ruling 10)
+
+**The order** (:need:`DEC_ADR_038_D1`). A final ``session teardown`` (plan
+complete) starts it detached for the window that ran it, the pid the host
+kind's landing closer names (Claude Code: ``CLAUDE_PID``, accepted only for
+the landing's own host); with none, nothing starts and the line names
+``invariant session next``. ``invariant session next`` starts it detached
+too, and returns; ``--wait`` runs it in place, ``--keep-open`` keeps this
+window, ``--dry-run`` prints the choice and changes nothing. The order says
+whether the window ends once the successor is bound: under
+``oracle.chain.end_window`` ``chained``, only a window whose session a queue
+entry names (D6); ``all``, every one; ``off`` and ``--keep-open``, none. A
+window kept this way still launches its successor.
+
+**What it launches** (:need:`DEC_ADR_038_D4`, :need:`DEC_ADR_038_D5`). A
+session still live with deliverables open hands over to its own
+continuation: an entry at the head (``ref`` its name, ``resumes`` its id)
+whose prompt runs ``invariant session resume`` and carries on the plan in
+the same worktree. A landed session hands over to the first runnable entry,
+chosen as ``oracle next`` chooses one (queued, not waiting, not a proposal,
+the mirror's entries under ``oracle.chain.backlog``), reproduce-first for a
+filed bug. A live session with no deliverable open is refused (exit 2): it
+lands first. Withheld: the user's pause, the weekly-usage hold
+(``chain.weekly_usage_max``, ``oracle chain greenlight``), and, only where set,
+``oracle.chain.daily_cap``, ``chain.machine_cap`` and a closed
+``oracle.chain.hours`` window. Any of them, or nothing runnable, keeps the
+window open with one notice and one line typed into it, and records the
+landing's outcome ``withheld``.
+
+**Running** (:need:`DEC_ADR_038_D2`). The window appearing is not enough:
+the successor is running once its pid names a host session in the host's
+per-process records and a live invariant session in the project is bound to
+it, other than the finished one (for a continuation, the resumed session's
+host is the new window's). It is polled every 5 s for
+``oracle.chain.bind_wait`` seconds (600); a successor process gone ends the
+wait early.
+
+**One retry** (:need:`DEC_ADR_038_D3`). A launch that raises, or a
+successor not bound in the wait, has its window ended (``end_then_close_tab``)
+and is launched once more. A second failure marks the entry ``failed`` with
+the reason (``QueueDomain.mark``), sends one notice and types the reason into
+the finished window, which stays (outcome ``unbound``). Nothing is queued.
+
+**The end** (:need:`DEC_ADR_038_D6`). Once bound, the entry is marked
+``started`` with the bound session (a continuation's entry ``done``), and the
+finished window ends the way the landing closer ended it: the prompt count
+against the landing's stamp, the same ``claude`` (pid, start, tty), then
+``end_then_close_tab``, the launched tab closing itself (ADR-031 D16). A
+prompt above the stamp means the person typed: a line typed into the window
+names the running successor and asks it to close with ``invariant oracle
+close-host`` on the person's yes (outcome ``asked``, ruling 10). The outcome
+is written on the landing record for a final landing; the chain step keeps a
+window ``withheld``, ``unbound`` or ``asked`` and lets it hold nothing.
+
+**The ledger.** ``ChainStep.session_start`` runs under ``locks/chain.lock``:
+the finished session's own chained start, if it is the project's
+``current``, is followed to its end by the tick's own rules first (done,
+partial, failed or yielded, the reproduce-first verdict routed), so its entry
+is marked as the step would have marked it; another start in the project
+withholds the hand-over. The successor is reserved as the step reserves one,
+its start recorded with ``by: session``; a continuation renews the window of
+the start it continues and adds a ``starts`` row. ``session_launched``,
+``session_bound`` and ``session_failed`` record the rest. Since increment 2
+the step follows that start without a timer of its own: the hand-over owns
+the bind, and a start no launcher owns is let go.
+
+**The seams** are ``CliHandOverHands``'s, built by ``_hand_over_hands``: the
+launch is ``_start_prepare`` and ``_start_launch`` (``_handoff_launcher``,
+``_handoff_successor``), the per-process records ``_hand_over_probe``, the
+window's end ``_oracle_host_seams``, the typer ``_chain_typer``, the
+notifier ``_oracle_notifier``; the detached start goes through
+``_handoff_closer``. The suite replaces each, so no test opens, types into or
+ends a window.
+
+The oracle only keeps the queue (ADR-038 increment 2)
+-----------------------------------------------------
+
+Since increment 2 the oracle launches no successor, pauses nothing and nudges
+nothing (:ref:`ADR-038 rulings 1, 8, 11 and 12 <adr-038-ruling-1>`,
+:need:`DEC_ADR_038_D7` to :need:`DEC_ADR_038_D10`, as built:
+:need:`DEC_ADR_038_I2`). Sessions hand over to each other ("A finished
+session starts its successor", above); the watcher's chain step keeps the
+ledger, the backlog mirror, the user's pause and resume, the weekly-usage
+hold and its greenlight, and the views, and adds three things it only
+watches and says: the waiting window, the health check and the crashed
+window.
+
++-----------------------------+---------------------------------------+---------------------------+
+| Module                      | Owns                                  | Never does                |
++=============================+=======================================+===========================+
+| ``oracle/chainstep``        | following a start (bound, ended, let  | Launch a successor; pause;|
+|                             | go), the landed window's end, the     | fail a start for a timer; |
+|                             | waiting window's line (D8), the       | close a window on a       |
+|                             | health check (D9), the crash resume   | health answer; import     |
+|                             | (D10), ``ChainHands.resume``          | ``hosts/``                |
++-----------------------------+---------------------------------------+---------------------------+
+| ``oracle/chain``            | ``HEALTH_LINE``, ``waiting_line``,    | Read a clock or a store   |
+|                             | ``crash_line``; ``health_after``,     |                           |
+|                             | ``health_reply``, ``read_settings``;  |                           |
+|                             | ``decide`` no longer pausing on a     |                           |
+|                             | report (a stuck one is named in one   |                           |
+|                             | at a time's reason)                   |                           |
++-----------------------------+---------------------------------------+---------------------------+
+| ``oracle/signals``          | ``STUCK_REPORTS``,                    | Read the ledger           |
+|                             | ``reported_stuck``; ``stuck`` with    |                           |
+|                             | cause ``reported`` on a session row   |                           |
+|                             | whose last report is stuck, blocked   |                           |
+|                             | or needs-user                         |                           |
++-----------------------------+---------------------------------------+---------------------------+
+| ``oracle/chainview``,       | ``stuck`` sessions and the waiting    | Offer Continue, Retry,    |
+| ``oracle/panel``            | window in the read; the stuck card;   | Close, Close window or    |
+|                             | the waiting window on the Chain       | Leave open                |
+|                             | screen and the Projects line          |                           |
++-----------------------------+---------------------------------------+---------------------------+
+| CLI                         | ``_real_chain_hands``' ``resume``:    | Decide anything the step  |
+|                             | ``_open_claude_window(resume=...)``   | decides                   |
+|                             | under the model guard (ADR-030);      |                           |
+|                             | ``session report``'s ``working`` and  |                           |
+|                             | ``stuck``; ``oracle chain start``'s   |                           |
+|                             | refusal while a chained window lives  |                           |
++-----------------------------+---------------------------------------+---------------------------+
+| ``hosts/claude_code_launch``| ``plan_launch(resume=...)``: ``claude | Import the oracle         |
+|                             | --resume <host session id>``          |                           |
++-----------------------------+---------------------------------------+---------------------------+
+
+.. mermaid::
+
+   sequenceDiagram
+       participant W as watcher tick
+       participant S as chainstep
+       participant L as oracle/chain.json (locks/chain.lock)
+       participant H as ChainHands (the CLI)
+       W->>S: step(assess document, now)
+       S->>L: lock, read
+       loop each project the tick read
+           S->>S: follow the current start: bind; the session's end (done, partial, yielded, failed); let go a start no launcher owns
+           S->>S: a bound session's window gone 60 s, no landing, no successor: reserve a resume (once per host session; a pause withholds it)
+           S->>S: the landed window: ending, ongoing, else kept (no ask)
+           S->>S: each live session past oracle.chain.health_after: reserve one health check
+           Note over S: paused, a start to follow, a live session or window: nothing more
+           S->>S: mirror, decide (no caps, no hours): proposals, stranded
+           S->>S: a runnable entry and a waiting window not told of it: reserve its line
+       end
+       S->>L: write, unlock
+       S->>H: nudge(tty, line) under the tab's typist lock: the health check, the waiting window's line
+       S->>H: resume(key, cwd, host, label, crash_line): claude --resume in a new window
+       S->>L: lock: what was typed or opened, the notices owed
+       S->>S: deliver the notices
+
+**Only the user pauses** (:ref:`ruling 8 <adr-038-ruling-8>`). ``oracle chain
+pause`` is the only pause. A ``blocked``, ``needs-user`` or ``stuck`` report
+raises the ``stuck`` status: ``oracle/signals`` adds the ``stuck`` signal
+with cause ``reported`` to the session's row (an alert, so the watcher
+notifies once per report), and the phone's chain read lists the session as
+stuck on its project. The chain does not pause; it waits on that session as
+on any live one, and a later ``working`` or ``done`` report clears it.
+``decide`` no longer answers ``paused`` for a report.
+
+**Following a start.** The step still binds a start to the session its window
+started and follows that session to its end by its record (done, partial,
+yielded, failed: "The chain step" above). It no longer fails a start on a
+timer: the hand-over owns the bind (:need:`DEC_ADR_038_D2`). A start no
+launcher owns any more is *let go*: a ``launching`` reservation older than
+120 s or whose launcher's process is gone, or an unbound window whose
+launcher's process is gone and which is gone itself (60 s) or never seen alive
+10 minutes after it appeared. Its entry goes back ``queued`` at its place
+(``ChainHands.requeue``), the start's outcome is ``let_go``, nothing is marked
+failed and one notice says so.
+
+**The landed window.** ``ending`` and ``ongoing`` stay; ruling 21's ask is
+withdrawn, and with it ``oracle chain consent``, ``close-window`` and
+``leave-open``. A landed window that did not end itself (no landing record,
+an exit not scheduled, the closer's ``unread`` or ``failed``, or no end by
+``wait`` + 120 s) moves to ``kept`` (``why``: ``open``) with one notice that
+it stays open for the user; the user's window (``users``) is kept as before.
+
+**The waiting window** (:need:`DEC_ADR_038_D8`). A kept window whose landing
+outcome was ``withheld`` (nothing runnable, or a limit) is the project's
+waiting window while it lives. When ``decide`` names an ``auto`` start and the
+chain is not paused and the weekly usage holds nothing, the step types
+``chain.waiting_line`` into it once per entry ("The queue has <entry> <ref>.
+Run invariant session next."), reserved under the lock (``kept.told``) and typed
+outside it through ``ChainHands.nudge`` under the tab's typist lock. It
+launches nothing. A line that cannot be typed is one notice. With no waiting
+window, the user starts the chain.
+
+**The health check** (:need:`DEC_ADR_038_D9`). Every live session with a
+live window, chained or not, is checked once ``oracle.chain.health_after``
+seconds (14400) have passed since its window started (its host's
+``started``), or since its last check. The step types ``HEALTH_LINE`` into
+its tab, reserved under the lock and typed outside it as above. The answer is
+the session's report made after the ask: ``working`` closes the check and
+stops nothing; ``stuck``, ``blocked`` or ``needs-user`` notify the user with
+the note and the session's last activity. No report within
+``oracle.chain.health_reply`` seconds (900), a tab that cannot be found or a
+line that cannot be typed notify the user too. Nothing is closed, retried or
+launched. While the window's last turn ended at a usage limit whose reset is
+ahead (``HostView.turn_end``), the check waits until 60 s past the reset.
+Each check is recorded on the ledger's ``health``, by session, once per
+window and interval.
+
+**The crashed window** (:need:`DEC_ADR_038_D10`). A bound chained session
+whose every host is seen not alive for 60 s, with no other Claude window in
+the project, no final landing (its row is live) and no successor started
+after its start, is reopened: the step reserves the resume under the lock
+and, outside it, has ``ChainHands.resume`` open a window in the session's
+worktree (else the main checkout) running ``claude --resume <host session
+id>``, its first line ``chain.crash_line`` (naming ``invariant session resume``
+for a window that comes up unbound). The CLI opens it through
+``_open_claude_window``, under the window model and its forbidden list
+(ADR-030 D6). Once per host session (``current.resumed_hosts``, the new
+window's host added once seen); gone again, one notice and nothing more. A
+pause withholds it until the user resumes. Without the hand, or without a
+host session id, one notice.
+
+**``oracle chain start``** (:ref:`ruling 1 <adr-038-ruling-1>`). It starts
+the queue's top runnable entry (or the ``--entry`` or ``--item`` named) as
+one session recorded ``by: user``, and is refused (exit 2) while the project
+has a live chained window: a start the ledger follows, or a waiting window,
+whose name the refusal gives with ``invariant session next`` to run there.
+
+**Withdrawn.** ``ChainStep.stall_action`` and ``oracle chain
+continue|retry|close``; ``consent``, ``landed_action`` and ``oracle chain
+consent|close-window|leave-open``; the report pause; the step's auto start,
+its daily, machine and hours limits and its ``held`` notices; ``chain.ask_line``
+and the ``oracle.chain.close_*`` settings, refused at load with the
+withdrawal's words. The ``stalled`` signal stays the watcher's alert.
+
+**The seams** are the hands' ``nudge`` (``_chain_typer``) and ``resume``
+(``_chain_resumer``, over ``_open_claude_window``), the step's ``settings``
+(``chain.read_settings``); the suite replaces each, so no test types into a
+terminal or opens a window.
 
 Shipped: a window's last message (ADR-029 increment 1)
 ------------------------------------------------------

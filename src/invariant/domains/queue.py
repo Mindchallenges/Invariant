@@ -8,8 +8,13 @@ queue's lock. The CLI writes through it; the oracle only reads the record.
 Increment 2 adds the chain's writes, which the CLI makes on the watcher's
 behalf (D9): :meth:`QueueDomain.begin` (an entry ``started``, or a backlog
 start minted as one), :meth:`QueueDomain.mark` and :meth:`QueueDomain.fail`,
-which marks a failed start and queues ruling 9's triage, and its one retry,
-at the head in the same locked edit.
+which marked a failed start and queued ruling 9's triage and one retry.
+
+ADR-038 increment 1 (ruling 5, D3, D5): :meth:`QueueDomain.fail` only marks
+the entry failed with its reason; :meth:`QueueDomain.prune_triage` is the
+user's one-time removal of the triage entries ruling 9 left; and
+:meth:`QueueDomain.add_continuation` puts a session's continuation at the
+head, ``resumes`` naming it, for the hand-over to launch.
 
 Increment 3 adds the guard the phone's confirmed edits carry: ``move`` and
 ``remove`` with ``expect_at`` refuse, writing nothing, unless the entry is
@@ -48,8 +53,8 @@ refused, writing nothing; an entry whose ref is a work item is stored as the
 item, and a finished one is accepted; both are said in
 :attr:`QueueDomain.told`. :meth:`QueueDomain.remove` refuses an entry a queued
 entry waits on, the mirror keeps one, ``fail``'s retry carries the failed
-entry's waits, and :meth:`QueueDomain.strand` makes an entry whose wait can
-never finish a proposal where it stands: the chain's write.
+entry's waits, and :meth:`QueueDomain.strand` marks an entry whose wait can
+never finish failed (ADR-027 ruling 24, D78): the chain's write.
 
 ADR-027 ruling 23 (BUG_162, D73 to D77): :meth:`QueueDomain.requeue` takes a
 position (none keeps the entry where it stands: a work-free session's yield);
@@ -105,7 +110,6 @@ from ..core.queue import (
     NEVER,
     OPEN_STATES,
     PRIORITIES,
-    PROPOSE,
     QUEUED,
     RANK,
     REPRO_BLIND,
@@ -130,10 +134,9 @@ from .workitem import ITEM_TYPES, WorkItemDomain
 REF_MAX = 200
 #: A ``brief`` is a first prompt, bounded as a handoff note is.
 BRIEF_MAX = HANDOFF_NOTE_MAX
-#: Who added an entry the chain wrote: a backlog start, a triage, a retry.
+#: Who added an entry the chain wrote: a backlog start (a triage and a retry,
+#: until ADR-038 ruling 5).
 ORACLE = "oracle"
-#: A triage entry's ``ref``: the failed entry it looks at.
-TRIAGE_REF = "triage {entry}"
 #: How an entry the user closed done says why (ADR-027 D76).
 USER_RULING = "done by the user's ruling: "
 #: The state role an item machine marks the states the mirror puts on the
@@ -529,18 +532,17 @@ class QueueDomain:
         return deps
 
     def strand(self, entry_id: str, reason: str) -> Entry:
-        """Make queued entry ``entry_id`` a proposal where it stands, saying why.
+        """Mark queued entry ``entry_id`` failed, saying why.
 
         The chain's write for an entry whose wait can never finish (ADR-027
-        D65): it is offered, never started on its own, until the user starts
-        or removes it. An entry no longer queued, or already a proposal, is
-        left as it is.
+        ruling 24, D78, superseding D65): invariant writes no proposal, so the
+        entry fails and a work item it names stays on the backlog. An entry no
+        longer queued is left as it is.
         """
         with self._editing("strand", entry_id) as queue:
             entry = queue.find(entry_id)
-            if entry.state == QUEUED and entry.mode != PROPOSE:
-                entry.mode = PROPOSE
-                entry.reason = reason
+            if entry.state == QUEUED:
+                return queue.mark(entry_id, FAILED, reason=reason)
             return entry
 
     # -- a session's account of its brief (ADR-031 D17) ----------------------
@@ -579,34 +581,58 @@ class QueueDomain:
         with self._editing("mark", entry_id, tail=state) as queue:
             return queue.mark(entry_id, state, session=session, reason=reason)
 
-    def fail(self, entry_id: str, reason: str, triage: str | None,
-             retry: bool) -> dict[str, str | None]:
-        """Mark ``entry_id`` failed and queue what ruling 9 owes, in one edit.
+    def fail(self, entry_id: str, reason: str) -> Entry:
+        """Mark ``entry_id`` failed with ``reason``; nothing else is queued.
 
-        With ``retry``, the failed work goes back on the queue once, at the
-        head, as an entry naming the one it retries (``retry_of``, the first
-        entry of that work). With a ``triage`` template, a triage entry goes
-        in front of it, its brief the template filled with ``{entry}``,
-        ``{ref}`` and ``{reason}`` and vetted as any brief is. The brief never
-        names the retry's id (ADR-027 D77): the retry is found from the
-        failed entry when it is needed. A refusal writes nothing.
+        ADR-038 ruling 5 (D3): a failure is marked and the user is told; no
+        triage and no retry goes on the queue. A refusal writes nothing.
         """
         with self._editing("fail", entry_id) as queue:
-            failed = queue.mark(entry_id, FAILED, reason=reason)
-            retried = None
-            if retry:
-                retried = queue.add(failed.ref, added_by=ORACLE, brief=failed.brief, at=1,
-                                    mode=failed.mode, retry_of=failed.retry_of or failed.id,
-                                    waits_on=failed.waits_on)
-            triaged = None
-            if triage is not None:
-                brief = self._vet_brief(triage.format(
-                    entry=failed.id, ref=failed.ref, reason=reason,
-                ))
-                triaged = queue.add(TRIAGE_REF.format(entry=failed.id), added_by=ORACLE,
-                                    brief=brief, at=1, triage_of=failed.id)
-            return {"failed": failed.id, "triage": triaged.id if triaged else None,
-                    "retry": retried.id if retried else None}
+            return queue.mark(entry_id, FAILED, reason=reason)
+
+    def prune_triage(self) -> dict[str, list]:
+        """Remove every entry with ``triage_of`` set: the user's one-time cleanup.
+
+        ADR-038 ruling 5 (D3's design reading): the triage entries ruling 9
+        queued, in any state, are taken off, their ids never issued again. One
+        a queued entry waits on is kept, with its waiters, as :meth:`remove`
+        would refuse it. Nothing is written when nothing is removed. Returns
+        ``{"removed": [Entry], "kept": [(Entry, [waiter ids])]}``.
+        """
+        if not any(e.triage_of for e in self.list().entries):
+            return {"removed": [], "kept": []}
+        removed: list[Entry] = []
+        kept: list[tuple[Entry, list[str]]] = []
+        with self._editing("prune") as queue:
+            for entry in [e for e in queue.entries if e.triage_of]:
+                waiting = record.waiters(queue, entry.id)
+                if waiting:
+                    kept.append((entry, [w.id for w in waiting]))
+                    continue
+                removed.append(queue.remove(entry.id))
+        return {"removed": removed, "kept": kept}
+
+    def add_continuation(self, session_id: str, name: str, brief: str) -> Entry:
+        """A session's continuation at the head of the queue (ADR-038 D5).
+
+        ``ref`` is the session's name, ``resumes`` its id, ``added_by`` the
+        session, ``brief`` the first prompt of the window that resumes it,
+        vetted as any brief is. A continuation of the same session already
+        queued is moved to the head and returned; one already started is
+        refused. A refusal writes nothing.
+        """
+        brief = self._vet_brief(brief)
+        with self._editing("continue") as queue:
+            open_ = next((e for e in queue.entries if e.resumes == session_id
+                          and e.state in OPEN_STATES), None)
+            if open_ is not None and open_.state != QUEUED:
+                raise UsageError(f"{open_.id} already resumes session {session_id} "
+                                 f"({open_.state}); nothing was queued")
+            if open_ is not None:
+                queue.move(open_.id, 1)
+                return open_
+            return queue.add(name, added_by=session_id, brief=brief, at=1,
+                             resumes=session_id)
 
     def requeue(self, entry_id: str, to: int | None = None) -> Entry:
         """Put an entry back ``queued`` with no session, at ``to``, in one edit.
@@ -833,10 +859,10 @@ class QueueDomain:
         ``red``: the same entry back at the head, ``queued`` with no session,
         so the fix starts on the next tick. ``closed``: the verdict closed the
         item, so the entry is ``done``. ``owed``: a live-environment leg is
-        owed, so the entry stays where it is as a proposal for the user.
-        ``blind``: nothing was recorded, so it runs once more at the head; a
-        second such run makes it a proposal where it is. Neither pauses the
-        chain.
+        owed, so the entry leaves the queue and the bug stays on the backlog
+        with its residue (ADR-027 ruling 24, D78). ``blind``: nothing was
+        recorded, so it runs once more at the head; a second such run takes it
+        off the queue the same way. Neither pauses the chain.
         """
         if outcome not in REPRO_OUTCOMES:
             raise UsageError(
@@ -846,20 +872,31 @@ class QueueDomain:
         with self._editing("reproduced", entry_id) as queue:
             if outcome == REPRO_CLOSED:
                 return queue.mark(entry_id, DONE)
+            if outcome == REPRO_OWED or (
+                    outcome == REPRO_BLIND
+                    and (queue.find(entry_id).blind or 0) + 1 >= BLIND_RUNS):
+                return self._to_backlog(queue, entry_id)
             entry = queue.mark(entry_id, QUEUED)
             entry.session = None
             if outcome == REPRO_RED:
                 entry.mode = None
-                queue.move(entry_id, 1)
-            elif outcome == REPRO_OWED:
-                entry.mode = PROPOSE
-            elif outcome == REPRO_BLIND:
+            else:
                 entry.blind = (entry.blind or 0) + 1
-                if entry.blind >= BLIND_RUNS:
-                    entry.mode = PROPOSE
-                else:
-                    queue.move(entry_id, 1)
+            queue.move(entry_id, 1)
             return entry
+
+    @staticmethod
+    def _to_backlog(queue: Queue, entry_id: str) -> Entry:
+        """Take ``entry_id`` off the queue, its bug left on the backlog (D78).
+
+        The bug is remembered as mirrored in its open spell, so the backlog
+        mirror does not put it straight back, as with an entry the user
+        removed.
+        """
+        entry = queue.remove(entry_id)
+        if entry.ref not in queue.mirrored:
+            queue.mirrored.append(entry.ref)
+        return entry
 
     # -- the plan page (ADR-032 increment 6) -------------------------------
 

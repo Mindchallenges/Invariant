@@ -80,6 +80,21 @@ calling Claude session must do around it. Two of them matter to you directly:
    it marks none — it will not guess which line of a checklist a diff
    discharged.
 
+## When they need your ruling
+
+A finding on a rule you own (`Owner: user` in `invariant guidelines show`)
+that an agent cannot fix is yours to rule on. The agent proposes the exact
+line (`invariant guidelines except …`, `loosen`, `retire`, `plugins
+essential`, `plugins approve`) in its report for you to run.
+
+Once you have registered a passkey and added yourself as a signer
+([Signed rulings](signed-rulings.md)), a ruling the change cannot land
+without is run by `feature-architect` or `compliance-reviewer` itself, and
+signed by you on the oracle page. The agent says on the oracle that it is
+waiting, and waits, rerunning the same command until you sign; it never goes
+on without the signature and never writes the ruling by hand. A refusal is
+handed back to you. Optional proposals stay lines in the report.
+
 ## How the engine sees them
 
 Two pipeline states carry a role: the design state is owned by

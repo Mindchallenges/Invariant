@@ -25,6 +25,9 @@ ADR-007 — A machine-wide, read-only oracle
    - **Amended 2026-11-26 for BUG_166** by :need:`DEC_ADR_007_B166`: a
      task the main turn stopped, and a completion absorbed into a running
      turn, close their ledger entries without starting a turn.
+   - **Amended 2026-12-01** by :need:`DEC_ADR_007_D20`: ``oracle status``
+     and ``doctor`` judge each agent's interpreter, and the one running
+     ``doctor``, against the requirements the installed invariant declares.
    - **Date:** 2026-10-22
    - **Supersedes:** nothing. This record adds the first state this library keeps
      outside any project.
@@ -733,3 +736,52 @@ Decisions recorded
      (``_PROMPT_READERS``) and the CLI's write table; only the hand-back
      reader's pattern changes. A hand-back absorbed into a running turn
      fires no hook and is still not read (:need:`DEC_ADR_007_B166`).
+
+.. dec:: An interpreter is judged against the requirements invariant declares, read from the source pyproject.toml when the install is editable
+   :id: DEC_ADR_007_D20
+   :status: accepted
+   :part_of: DEC_ADR_007
+   :amends: DEC_ADR_007_D17
+   :affects: COMP_CORE_PYDEPS, COMP_ORACLE_LAUNCHD, COMP_CLI_MAIN
+
+   Asked for directly by the user on 2026-12-01. ADR-037 added
+   ``cryptography>=44`` to ``[project].dependencies``. The machine's install is
+   an editable ``uv tool`` install against the main checkout, so the merged
+   code went live at once and the dependency never arrived: the web page's
+   agent crashed on a passkey registration with ``ModuleNotFoundError``,
+   while ``oracle status`` read "web python ok" and "build current". Existence
+   of the interpreter (D17) and the build stamp (BUG_089) say nothing about
+   the environment the interpreter carries.
+
+   - **What is judged.** The environment of an interpreter: each agent's, as
+     its plist names it, and the one running ``doctor``. A probe, stdlib only
+     so a broken environment can still answer, lists its distributions, its
+     marker environment and the ``invariant`` distribution's own requirements
+     and ``direct_url.json``. Another interpreter is probed in a subprocess
+     (``<python> -I -c <probe>``); the running one in process.
+   - **Against what.** When ``direct_url.json`` marks the install editable,
+     the requirements are the source tree's ``pyproject.toml``
+     (``[project].dependencies`` and ``optional-dependencies``), not the
+     installed metadata: an editable install's metadata is written at install
+     time and goes stale with the source, which is exactly the drift that
+     went unseen. Otherwise, or when the source cannot be read, the installed
+     metadata's ``Requires-Dist``. Markers are evaluated in the probed
+     interpreter's own environment. An optional group's requirement is judged
+     only when its distribution is present (its version floor); an absent one
+     was not installed and is not missing. A requirement or marker the reader
+     cannot judge is named as unjudged and fails nothing.
+   - **What it says.** A missing distribution or a version outside the
+     declared specifier turns ``oracle status``'s ``interpreter`` and ``web
+     python`` lines from ``ok`` to ``INCOMPLETE``, and fails ``doctor``'s
+     ``oracle agent interpreter`` and ``oracle web interpreter`` rows, each
+     naming what is missing and the exact repair: the ``uv tool install``
+     line the venv's ``uv-receipt.toml`` reproduces (``--editable``, each
+     ``--with``, ``--python``, ``--force``), else ``<python> -m pip install``,
+     then the agent's own remedy to restart it. ``doctor`` gains a ``python
+     dependencies`` row for its own interpreter. A probe that cannot run
+     leaves the line ``ok`` and says the dependencies were not checked.
+   - **What it does not do.** It never reinstalls anything, and the oracle's
+     processes do not check themselves at start-up: a process missing a
+     module already fails loudly in its log, and the place the user looks is
+     ``status`` and ``doctor``. No new dependency: the requirement and marker
+     reader is a stdlib subset of PEP 508 and PEP 440 in ``core/pydeps``.

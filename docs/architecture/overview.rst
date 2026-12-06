@@ -111,13 +111,14 @@ group into its home is backlog work, paid down by the Boy-Scout rule.
            ODEV[devices]
            OCLOSE["closehost (IDEA_027 inc 6)"]
            OCHAIN["chain: decide, what runs next (ADR-027 D3, D12)"]
-           OCHAINSTEP["chainstep: follow, decide, start (ADR-027 inc 2, ruling 9); the usage hold, stalls, release (inc 2b); a landed window asked and closed on consent (ruling 21)"]
+           OCHAINSTEP["chainstep: the ledger, follow, the usage hold, release (ADR-027); since ADR-038 inc 2 no start, no pause, no nudge: the waiting window's line, the health check, the crash resume"]
            OUSAGE["usage: the plan_usage fact, its file, the hold (ADR-027 ruling 10)"]
            OCHAINVIEW["chainview: the chain as the phone reads it, its offers and steps (ADR-027 inc 3)"]
            OPUSH["push: web push, its key, subscriptions and notifier (ADR-027 inc 4)"]
            OTALK["talk: the SessionTalk seam, last_message, turns (ADR-029 inc 1, 2); Talker: send, stop, answer (inc 3 to 6)"]
            OPHONE["phonerules: web/phone-rules.json, every allow-always given from a phone (ADR-029 inc 6)"]
            OTDRIFT["talkdrift: NotingTalk, the seam's decorator; TalkDrift, what the page could not read (ADR-029 inc 7)"]
+           OSIGN["signing: SigningPage, the Signatures section's reads and posts, a further key's approval (ADR-037 D9, D12)"]
        end
 
        subgraph core["core/ — host-agnostic engine"]
@@ -152,6 +153,9 @@ group into its home is backlog work, paid down by the Boy-Scout rule.
            CSTEPS["steps (ADR-021 D1 to D4): declarations, the record"]
            CRULINGS["rulings (ADR-021 D6 to D8): loosenings, the in-place write"]
            CQUEUE["queue (ADR-027 D2, D10): the record, its edits"]
+           CSIGNING["signing (ADR-037 D5): Confirmation, the digest, the challenge, the CBOR and WebAuthn checks"]
+           CSIGNSTORE["signingstore (ADR-037 D8): SigningHome, RulingLog"]
+           CPYDEPS["pydeps (ADR-007 D20): the probe, the requirement reader, DependencyCheck"]
        end
 
        subgraph domains["domains/ — the ten state domains"]
@@ -166,6 +170,7 @@ group into its home is backlog work, paid down by the Boy-Scout rule.
            STEPSD["steps (ADR-021 D3, D4): run, record, debts"]
            QUEUED["queue (ADR-027 D2, D10): what may go on it"]
            RECCOMMIT["recordcommit: RecordCommitter, NoCommit (ADR-035 D3; ADR-036 D2)"]
+           SIGNDOM["signing (ADR-037 D1, D2, D12, D13): RulingSigning, SignerEnrolment, SignerApproval, revocable"]
        end
 
        subgraph adapters["adapters/ — ecosystem knowledge"]
@@ -272,6 +277,10 @@ group into its home is backlog work, paid down by the Boy-Scout rule.
        OTLS --> OWEB
        OTLS --> OHOME
        CLI -- close-host and the handoff closer --> OCLOSE
+       CLI -- "session next: successor, the hand-over's choice and limits (ADR-038 inc 1)" --> OCHAIN
+       CLI -- "session next: session_start, session_launched, session_bound, session_failed under locks/chain.lock (ADR-038 inc 1)" --> OCHAINSTEP
+       CLI -- "session next: typist, one line into the finished window (ADR-038 inc 1)" --> OTALK
+       CLI -- "session next: add_continuation, begin, mark; queue prune --triage (ADR-038 inc 1)" --> QUEUED
        OCLOSE --> OSCAN
        CLI -. injects the record reader, ps, SIGTERM and the Terminal tab closer from .-> CCLAUNCH
        CLI -. injects TerminalTabs into plan_launch, and the self-closing reader and tab close from .-> CCTABS
@@ -313,7 +322,7 @@ group into its home is backlog work, paid down by the Boy-Scout rule.
        OCHAIN -- "session_end, session_brief: an ended session's record and its brief, inert store (ADR-031 inc 7)" --> SESSION
        OCHAIN -- "the oracle.chain settings and the default prompts" --> MANIFEST
        OWATCH -- "the chain step, after the alerts" --> OCHAINSTEP
-       OCHAINSTEP -- "decide, follow's answers, render_prompt, on_failure" --> OCHAIN
+       OCHAINSTEP -- "decide, follow's answers, stuck, the health, waiting and crash lines (ADR-038 inc 2)" --> OCHAIN
        OCHAINSTEP -- "HomeStore: oracle/chain.json under locks/chain.lock" --> OINDEX
        OCHAINSTEP -- "chain notices" --> ONOTIFY
        CLI -- "fans the notifier out to the Mac and push; revoke drops a device's subscriptions" --> OPUSH
@@ -346,9 +355,9 @@ group into its home is backlog work, paid down by the Boy-Scout rule.
        CLI -- "hook statusline: record_usage; the read_usage seam; weekly_max" --> OUSAGE
        OUSAGE -- "HomeStore: oracle/usage.json" --> OINDEX
        OCHAINSTEP -- "hold, spent: the weekly-usage hold" --> OUSAGE
-       OCHAINSTEP -- "turn_state's idle: a landed window's quiet (ruling 21)" --> OSIG
-       CLI -. "injects the plan_usage reader, the Terminal typer (nudge) and close-host's close into ChainHands" .-> OCHAINSTEP
-       CLI -- "oracle chain greenlight, continue, retry, close; consent, close-window, leave-open (ruling 21)" --> OCHAINSTEP
+       OCHAINSTEP -- "turn_state's idle: an ongoing landed window's work over" --> OSIG
+       CLI -. "injects the plan_usage reader, the Terminal typer (nudge: the waiting and health lines), close-host's close and the crash resume (claude --resume) into ChainHands" .-> OCHAINSTEP
+       CLI -- "oracle chain greenlight, yield (stall and ruling-21 verbs withdrawn, ADR-038 inc 2)" --> OCHAINSTEP
        CLI -. "injects TerminalTyper from" .-> CCLAUNCH
        CLI -. "injects ChainReader: the plan_usage reader and chain.weekly_usage_max" .-> OWACT
        OWACT -- "read, derive: the chain's offers and the argv an action runs" --> OCHAINVIEW
@@ -366,7 +375,29 @@ group into its home is backlog work, paid down by the Boy-Scout rule.
        OCHAINVIEW -- "read_ledger: oracle/chain.json, without its lock" --> OCHAINSTEP
        OCHAINVIEW -- "read_queue, queue_path: read only" --> CQUEUE
        OCHAINVIEW -- "hold, spent: the weekly-usage hold" --> OUSAGE
+       OCHAINVIEW -- "STUCK, STUCK_REPORTED: the stuck sessions in the read (ADR-038 inc 2)" --> OSIG
+       OCHAIN -- "STUCK_REPORTS: a stuck session's reason in one at a time (ADR-038 inc 2)" --> OSIG
        OCHAINVIEW -- "a backlog proposal's title, read only" --> WORKITEM
+       CLI -- "_confirmed: a ruling's request, push and wait; guidelines signer add (ADR-037 D1, D2)" --> SIGNDOM
+       CLI -. "injects SigningHome, RulingLog, the notifier, the clock and the sleep into (ADR-037 D6)" .-> SIGNDOM
+       CLI -- "Confirmation, Signer: the planned confirmation, the signers (ADR-037 D5)" --> CSIGNING
+       CLI -- "SigningHome, RulingLog (ADR-037 D8)" --> CSIGNSTORE
+       CLI -- "load_user_config's signing block; add_signer (ADR-037 D2); revoke_signer, revoked_of (ADR-037 D13)" --> CHOME
+       CLI -- "doctor's signers and signing requests rows: open_requests, registrations (ADR-037 D14)" --> CSIGNSTORE
+       SIGNDOM -- "challenge, verify_assertion, SignedRecord (ADR-037 D5); Registration, the approval's challenge (ADR-037 D12)" --> CSIGNING
+       OSIGN -- "SignerApproval: a further key approved by a signature of its name's key (ADR-037 D12)" --> SIGNDOM
+       CSIGNSTORE -- "Confirmation, SignedRecord: what a request and a record hold" --> CSIGNING
+       CSIGNSTORE -- "JsonStore: owner-only files under locks/signing.lock" --> STORE
+       CSIGNSTORE -- "invariant_home: <home>/signing/" --> CHOME
+       OWEB -- "/api/signing/register, /api/signing/sign, /api/signing/approve; the Signatures view (ADR-037 D9, D15)" --> OSIGN
+       OSIGN -- "read_registration, verify_assertion, challenge" --> CSIGNING
+       OSIGN -- "requests, registrations, challenges, signatures; the spent nonces (ADR-037 D12)" --> CSIGNSTORE
+       OSIGN -- "load_user_config: the signers and the revoked keys" --> CHOME
+       CLI -- "oracle web hands the page its SigningPage, the signer writer (add_signer) and the audit (ADR-037 D9, D12)" --> OSIGN
+       GDOM -- "the ruled entry's signed key (ADR-037 D4)" --> CGUIDE
+       RULES -- "guidelines.user_rules_ruled: read_record, verify_record, each signed ruling the change adds (ADR-037 inc 2)" --> CSIGNING
+       RULES -- "guidelines.user_rules_ruled: LOG_NAME, RulingLog.records; config.rulings_by_user: LOG_NAME, the log refused (ADR-037 inc 2)" --> CSIGNSTORE
+       RULES -- "guidelines.user_rules_ruled: load_user_config, signers_of, only when a signed ruling is new (ADR-037 inc 2)" --> CHOME
 
        SESSION --> FSM
        PIPELINE --> FSM
@@ -405,6 +436,7 @@ group into its home is backlog work, paid down by the Boy-Scout rule.
        RULES --> adapters
        RULES --> GIT
        RULES -- "lex, git_options: the commit route of privacy.clean" --> CSHELL
+       CLI -- "doctor and oracle status: probe an interpreter, check it against invariant's declared requirements (ADR-007 D20)" --> CPYDEPS
        SESSION --> GIT
        SESSION -- "manifest_tracking: isolate copies a local manifest (ADR-020 D11)" --> MANIFEST
        WORKITEM --> GIT
@@ -469,7 +501,7 @@ group into its home is backlog work, paid down by the Boy-Scout rule.
        GDOM -- record_verdicts --> PIPELINE
        GDOM -- "add_exception, lower_severity, replace_default, fill_defaults, default_standings: except, loosen and adopt (ADR-032 inc 2)" --> CGUIDE
        DOCSD -- "fresh_defaults: the starter's ruleset and catalogue, the adopt writer's (ADR-032 D1, inc 2)" --> GDOM
-       RULES -- "guidelines.user_rules_ruled: unruled_changes against the base's copy (ADR-032 inc 2)" --> CGUIDE
+       RULES -- "guidelines.user_rules_ruled: unruled_changes against the base's copy (ADR-032 inc 2); rulings_in, plan_holds_ruling (ADR-037 inc 2)" --> CGUIDE
        RULES -- plan_verdicts asks parse_submission and check_all, read_standings asks standings and unowed, every read handed in as Facts --> CVERD
        CVERD -- NaAnswer --> CFIND
        CVERD -- Guideline, Ruleset, digest_of, meets --> CGUIDE
@@ -575,7 +607,7 @@ group into its home is backlog work, paid down by the Boy-Scout rule.
        CRULINGS -- "Level, _load_profile, profile_names, location, configured" --> MANIFEST
        CRULINGS -- "user_config_path" --> CHOME
        CRULINGS -- "STORE_MANIFEST, _write_atomic" --> CSTORES
-       RULES -- "config.rulings_by_user: is_config_file, changed_rulings; changed_ruled over the ruleset and catalogue (ADR-032 inc 2)" --> CRULINGS
+       RULES -- "config.rulings_by_user: is_config_file, changed_rulings; changed_ruled over the ruleset and catalogue (ADR-032 inc 2); is_user_config, changed_signing (ADR-037 inc 2)" --> CRULINGS
        CLI -- "rules loosen, rules carry-over, rules list, doctor's rulings row" --> CRULINGS
 
 **Built (:need:`ADR-021 <DEC_ADR_021>` increment 1,
@@ -716,6 +748,15 @@ call for an actor row (ADR-025 D1; ``state_model.rst``, "Attribution"), and
 the rule reads the same lexer for which ``git commit`` a command runs and
 where, so the two cannot disagree about how bash splits a line.
 ``core/shell`` imports nothing of the library.
+
+``CLI --> CPYDEPS`` is the one reader of whether a Python environment holds
+what the installed invariant declares (:need:`DEC_ADR_007_D20`). The CLI runs
+the probe, in process for its own interpreter and as ``<python> -I -c`` for an
+agent's, through the ``_python_probe`` seam the suite replaces, and hands the
+answer to ``core/pydeps.check``. ``doctor``'s interpreter rows, its ``python
+dependencies`` row and ``oracle status``'s ``interpreter`` and ``web python``
+lines all print that one check. ``core/pydeps`` imports nothing of the
+library and runs nothing itself.
 
 ``CC --> PRIVACY`` carries a second name since BUG_127, ``AttributionTrailer``
 (ADR-024 D1). Claude Code asks an agent to end each commit with a
@@ -1163,7 +1204,9 @@ that closes the tab, arrives as ``HostSeams`` (``CLI -. injects the record reade
 ``OWEB`` is the oracle's web page (IDEA_023, ADR-008), the first network
 listener in the library. ``CLI --> OWEB`` serves it in the foreground. The
 server binds only the Mac's Tailscale addresses and answers only paired
-devices. ``OWEB --> ODASH`` reads the document exactly as the TUI does
+devices, every request with an answer: one whose handling raises gets a 500
+naming the exception, its traceback goes to the web log, and a client gone
+mid-answer is let go quietly (:need:`DEC_ADR_008_D25`). ``OWEB --> ODASH`` reads the document exactly as the TUI does
 (``dashboard.load``) and draws its rows with ``dashboard.lines`` and its
 ``freshness`` rule. ``OWEB --> OSCAN`` is the row kinds it folds into a summary,
 and ``OWEB --> OWATCH`` and ``OPAGE --> OWATCH`` are the staleness constants.
@@ -2214,8 +2257,9 @@ Component responsibilities
    records a clone without it cannot read (``unavailable_records``, the
    reason and the link command, :need:`DEC_ADR_035_D12`, increment 1);
    the ``oracle.chain`` keys and their refusals (:need:`DEC_ADR_027_D12`;
-   ``daily_cap``, ``prompt`` and ``triage_prompt`` with the shipped default
-   prompts, :need:`DEC_ADR_027_D19`); ``host.window_model`` and
+   ``daily_cap`` (null since ADR-038, no cap), ``prompt`` with the shipped
+   default prompts, :need:`DEC_ADR_027_D19`, ``bind_wait`` and
+   ``DEFAULT_CONTINUE_PROMPT``, :need:`DEC_ADR_038_I1`); ``host.window_model`` and
    ``host.forbidden_models`` and their refusals, each null for the host
    adapter's default (:need:`DEC_ADR_030_D2`)
 
@@ -2301,10 +2345,18 @@ Component responsibilities
    ``enforcement.rulings`` entry in a file a config level is read from,
    asked of ``core/rulings``, and, since ADR-032 increment 2, a ``ruled``
    entry in the configured guidelines ruleset or the catalogue it names
-   (``changed_ruled``); ``guidelines.user_rules_ruled``, the ruleset
+   (``changed_ruled``), and, since ADR-037 increment 2
+   (:need:`DEC_ADR_037_I2`), any change to the user config's ``signing``
+   block (``changed_signing``) and every edit of the signed-ruling log
+   beside the ruleset; ``guidelines.user_rules_ruled``, the ruleset
    compared with the base branch's copy read where the shrink gate reads
    the baseline's, asking ``core/guidelines.unruled_changes``, the plugins
-   block included (:need:`DEC_ADR_033_I5`); the base branch's SDK version
+   block included (:need:`DEC_ADR_033_I5`), and re-verifying each signed
+   ruling the change adds (``core/guidelines.rulings_in``): its record in
+   the log (``core/signingstore``'s ``RulingLog.records``), verified with
+   the signer's key from the user config (``core/signing.verify_record``,
+   ``core/home.signers_of``) and bound to the ruling
+   (``core/guidelines.plan_holds_ruling``), :need:`DEC_ADR_037_I2`; the base branch's SDK version
    handed to ``core/findings`` as the ``SdkBase`` callable beside
    ``Fitness``, read the same way and only when ``plugins.sdk-semver``'s
    compat run is red; and
@@ -2491,6 +2543,27 @@ Component responsibilities
    a directory means (placing a call is the host's, the commit route the
    rule's)
 
+.. comp:: ``core/pydeps``
+   :id: COMP_CORE_PYDEPS
+
+   **Owns:** Whether a Python environment holds what the installed invariant
+   declares (ADR-007 D20): ``PROBE_SOURCE``, the stdlib-only probe an
+   interpreter runs (its distributions, its PEP 508 marker environment, and
+   the ``invariant`` distribution's requirements and ``direct_url.json``),
+   ``probe_here`` and ``probe_argv`` to run it, ``read_probe`` to read its
+   answer; the declared requirements, from the source ``pyproject.toml`` when
+   the install is editable, else the installed metadata; a stdlib subset of
+   PEP 508 requirements and markers and of PEP 440 specifiers; and
+   ``check``, a ``DependencyCheck`` naming what is missing or outside its
+   specifier, what it could not judge, and the repair command (the
+   ``uv tool install`` line the venv's ``uv-receipt.toml`` reproduces, else
+   ``pip install``)
+
+   **Never does:** Run an interpreter or a command (the CLI runs the probe
+   and hands the answer in); install or repair anything; fail a requirement
+   it cannot read, which is named unjudged; judge an optional group whose
+   distribution is absent
+
 .. comp:: ``core/home``
    :id: COMP_CORE_HOME
 
@@ -2505,6 +2578,16 @@ Component responsibilities
    ``defaults:`` (``write_user_defaults``, ADR-017 D5), merged, a key removed
    with its emptied parents, every other key kept, and never rewriting a file
    holding a comment: it answers the block to add by hand instead
+
+   Since ADR-037 increment 1 (:need:`DEC_ADR_037_D2`): the ``signing`` block
+   (``signers``, each ``{name, key_id, public_key, rp_id, added}``, and
+   ``wait_minutes``), read and checked into ``UserConfig.signing``, and
+   ``add_signer``, which appends one signer under the same comment rule.
+   Since increment 3 (:need:`DEC_ADR_037_D13`): ``signing.revoked``, each
+   ``{key_id, revoked}``, read and checked (a key both a signer and revoked
+   is refused); ``revoked_of``; ``revoke_signer``, which moves a key from
+   the signers to the revoked list under the same rule; and ``add_signer``
+   refuses a revoked key or one registered already before it writes
 
    **Never does:** Merge a level into a configuration (``manifest`` does);
    write ``repos:`` (``stores`` does, for ``store link``); resolve a store
@@ -2825,6 +2908,11 @@ Component responsibilities
    (:need:`DEC_ADR_035_D7`); ``plan_page``'s data-store case, ``plan.rst``
    beside the queue file, no docs project asked (:need:`DEC_ADR_035_D8`).
 
+   Since ADR-038 increment 1 (:need:`DEC_ADR_038_I1`): an entry's
+   ``resumes``, the session a continuation entry resumes (D5); ``triage_of``
+   and ``retry_of`` are read on old entries and no longer written by the
+   chain.
+
    **Never does:** Decide which ``ref`` may go on it or vet a ``brief``
    (``domains/queue`` does); write a clock time; decide what runs next;
    write the plan page, read the docs project's needs or a session
@@ -2853,7 +2941,9 @@ Component responsibilities
    :id: COMP_CORE_GUIDELINES
 
    **Owns:** The project's guidelines ruleset (ADR-012 D3): schema versions 1, 2
-   and 3 (ADR-032 D2, increment 1a; ADR-033 D1, increment 1), the plugins
+   and 3 (ADR-032 D2, increment 1a; ADR-033 D1, increment 1); a ``ruled``
+   entry's optional fourth key, ``signed`` (``Ruling.signed``, read and
+   written, :need:`DEC_ADR_037_D4`); the plugins
    block's model, validation and rendering and its semantic-version ranges
    (``PluginMap`` and its parts, ``SemVer``, ``SemverRange``,
    :need:`DEC_ADR_033_I1`), the block in the defaults merge, ``stamp_origins``
@@ -2922,7 +3012,9 @@ Component responsibilities
    each default's standing against the project's copy (``default_standings``,
    ``DefaultStanding``: current, updatable, diverged), and the changes to an
    ``owner: user`` rule or map no new ruling covers (``unruled_changes``),
-   :need:`DEC_ADR_032_I2`; the pattern
+   :need:`DEC_ADR_032_I2`; every ruling a ruleset holds, by where it sits
+   (``rulings_in``), and whether a signed plan's ``entry`` holds a given
+   ruling (``plan_holds_ruling``), :need:`DEC_ADR_037_I2`; the pattern
    catalogue's schema and validation and its page (``render_patterns``,
    ``PATTERNS_PAGE``), and ``covers`` (under ``applies_to``, outside
    ``exclude``); the validation that collects every problem and refuses the
@@ -3295,10 +3387,50 @@ Component responsibilities
    (``is_config_file``), and which rulings an edit adds or changes
    (``changed_rulings``); which ``ruled`` entries an edit of any YAML file
    adds or changes, each keyed by where it sits (``changed_ruled``, ADR-032
-   increment 2)
+   increment 2); whether a file is the user config (``is_user_config``) and
+   whether an edit changes its ``signing`` block (``changed_signing``),
+   :need:`DEC_ADR_037_I2`
 
    **Never does:** ask for the confirmation (the CLI does, at a terminal);
    decide that an edit is refused (``core/rules`` does, from its answer)
+
+.. comp:: ``core/signing``
+   :id: COMP_CORE_SIGNING
+
+   **Owns:** what a signed ruling is and how it is checked
+   (:need:`DEC_ADR_037_D5`): ``Confirmation`` (the planned confirmation, its
+   canonical JSON and its digest), ``challenge``, ``Signer``,
+   ``SignedRecord``, the CBOR reader the authenticator's bytes need,
+   ``read_registration`` (an attestation checked into a credential: the
+   client data, the RP id hash, the flags, the COSE key) and
+   ``verify_assertion`` (a WebAuthn assertion checked against a signer's
+   key with ``cryptography``); ``read_record`` and ``verify_record``, a
+   logged record re-verified on its own at the landing: its plan's digest,
+   its signer's key, the assertion over the challenge
+   (:need:`DEC_ADR_037_I2`); ``Registration``, a pending registration as a
+   value: its approval plan, digest and challenge, its expiry, the signer
+   it becomes (:need:`DEC_ADR_037_D12`); ``SigningRefused``, naming why
+
+   **Never does:** read or write a file; ask anyone anything; implement a
+   cryptographic primitive (``hashlib`` and ``cryptography`` do)
+
+.. comp:: ``core/signingstore``
+   :id: COMP_CORE_SIGNINGSTORE
+
+   **Owns:** where signing state is kept (:need:`DEC_ADR_037_D8`):
+   ``SigningHome``, a ``JsonStore`` over ``<invariant home>/signing/``,
+   owner-only, holding the requests, their signatures, the pending
+   registrations (each filed with the nonce its approval signs,
+   :need:`DEC_ADR_037_D12`), the page's creation challenges (each issue
+   dropping the expired ones, BUG_175) and the spent-nonce ledger
+   (``spend_nonce``, ``nonce_spent``) under one lock; ``RulingLog``, the append-only ``signed-rulings.jsonl``
+   beside the ruleset, its write admitted by an injected callable
+   (:need:`DEC_ADR_037_D4`), and its read, ``RulingLog.records``: each
+   record by its id, and how many lines did not read
+   (:need:`DEC_ADR_037_I2`)
+
+   **Never does:** verify a signature (``core/signing`` does); decide when a
+   request is filed or a record written (``domains/signing`` does)
 
 .. comp:: ``core/errors``
    :id: COMP_CORE_ERRORS
@@ -3551,6 +3683,25 @@ advance it. They are the only place where "what a session is" is encoded.
    **Never does:** Commit anything itself, or know git: the implementations
    are injected by the CLI
 
+.. comp:: ``domains/signing``
+   :id: COMP_DOMAINS_SIGNING
+
+   **Owns:** the signed route of a ruling (:need:`DEC_ADR_037_D1`,
+   :need:`DEC_ADR_037_D7`): ``RulingSigning`` picks the signer, finds or
+   files the request for a confirmation's digest, has it announced, waits
+   for its signature, verifies it, spends its nonce and appends the record
+   to the log, over the ports it owns (``SigningDesk``, ``SignedLog``) with
+   the clock, the sleep and the notice injected; ``SignerEnrolment`` turns
+   a pending registration into a signer through an injected writer
+   (:need:`DEC_ADR_037_D2`), refusing a revoked key; ``SignerApproval``
+   does the same on a verified signature from a key of the registration's
+   own name, spending its nonce through the ``NonceLedger`` port
+   (:need:`DEC_ADR_037_D12`); ``revocable``, which key a revocation names
+   and why it is refused (:need:`DEC_ADR_037_D13`)
+
+   **Never does:** ask at a terminal or know a file (the CLI and the stores
+   do); write the ruling itself
+
 .. comp:: ``domains/queue``
    :id: COMP_DOMAINS_QUEUE
 
@@ -3578,7 +3729,8 @@ advance it. They are the only place where "what a session is" is encoded.
    is said in ``notes``); ``remove`` refusing an entry a queued entry waits
    on, naming the waiters; the mirror keeping such an entry; ``fail``'s retry
    carrying the failed entry's waits; and ``strand``, the chain's write that
-   makes an entry whose wait can never finish a proposal where it stands.
+   marks an entry whose wait can never finish failed with its reason
+   (:need:`DEC_ADR_027_D78`).
    ADR-032 increment 6 adds the plan page's write (``render``,
    ``PageRendered``, :need:`DEC_ADR_032_I6`): under the queue's lock it
    reads the record, the need ids the docs project declares
@@ -3607,6 +3759,12 @@ advance it. They are the only place where "what a session is" is encoded.
    a failed entry's live retry by that entry (``remove_retry``); and
    ``fail``'s triage brief filled with ``{entry}``, ``{ref}`` and
    ``{reason}`` only, never the retry's id.
+   ADR-038 increment 1 (ruling 5, :need:`DEC_ADR_038_D3`,
+   :need:`DEC_ADR_038_I1`): ``fail`` only marks the entry failed with its
+   reason, queuing no triage and no retry; ``prune_triage`` removes every
+   entry with ``triage_of`` (``queue prune --triage``), keeping and naming
+   one a queued entry waits on; ``add_continuation`` puts a session's
+   continuation at the head, ``resumes`` naming it (:need:`DEC_ADR_038_D5`).
    ADR-035 increment 2 (:need:`DEC_ADR_035_D6`, :need:`DEC_ADR_035_D7`,
    :need:`DEC_ADR_035_I2`): the ``RecordCommitter`` protocol (one
    operation, ``commit(paths, message)``, answering a note when it could not
@@ -3704,6 +3862,10 @@ advance it. They are the only place where "what a session is" is encoded.
    ``write_adoption`` writes the ruleset and the catalogue; the settings,
    the baseline and the render that follow are the CLI's sequence over
    this domain's ``baseline`` and ``render``.
+   ADR-037 increment 1 (:need:`DEC_ADR_037_D4`): each ruling planner takes
+   ``signed``, the signed record's id, and writes it as the ruled entry's
+   fourth key; the CLI plans once without it (what is shown and signed) and
+   again with it once the signature has verified.
 
 .. comp:: ``domains/memorystore``
    :id: COMP_DOMAINS_MEMORYSTORE
@@ -4000,6 +4162,26 @@ over Tailscale (IDEA_023) is shipping in increments; see
    but "not paired"; decide what may run; offer push over plain HTTP; read a
    transcript before the token verifies, or put its text in the document
 
+.. comp:: ``oracle/signing``
+   :id: COMP_ORACLE_SIGNING
+
+   **Owns:** the page's side of signed rulings (:need:`DEC_ADR_037_D9`):
+   ``SigningPage``, the Signatures view (the open requests with what each
+   signs, the pending registrations, the registered signers by name and date
+   and never by key (:need:`DEC_ADR_037_S1`), whether this server offers
+   signing and why not), the creation options and their challenges, and the attestation
+   and the assertion posted back, each checked with ``core/signing`` before
+   it is kept in the signing home. Since increment 3
+   (:need:`DEC_ADR_037_D12`, :need:`DEC_ADR_037_D15`): which pending
+   registrations a registered key of their name may approve, and the
+   approval posted back, asked of ``domains/signing.SignerApproval``, which
+   writes the signer through the writer the CLI injects, audited
+
+   **Never does:** write a ruling (the command does); write a signer other
+   than by an approval that verified; revoke a key (``guidelines signer
+   revoke`` does, at a terminal); offer signing over plain HTTP; import
+   ``hosts/``
+
 .. comp:: ``oracle/talk``
    :id: COMP_ORACLE_TALK
 
@@ -4070,10 +4252,13 @@ over Tailscale (IDEA_023) is shipping in increments; see
    since ADR-029 increment 1, a session's last message drawn as text and its
    "Show all" (:need:`DEC_ADR_009_D17`); since increment 2, the Conversation
    screen, its 2-second read, and the drop of every session text after 60
-   seconds in the background (:need:`DEC_ADR_029_D24`)
+   seconds in the background (:need:`DEC_ADR_029_D24`); since ADR-037
+   increment 1 the Signatures section, and since BUG_175 its passkey
+   registration's options held before the tap, so each credential call is
+   the tap's first deed (:need:`DEC_ADR_037_B175`)
 
    **Never does:** Load anything from another origin; turn a row's text, or a
-   session's, into markup
+   session's, into markup; ask, fetch or wait before a tap's credential call
 
 .. comp:: ``oracle/devices``
    :id: COMP_ORACLE_DEVICES
@@ -4188,7 +4373,8 @@ over Tailscale (IDEA_023) is shipping in increments; see
    and settings for ``oracle next``, ``oracle chain start`` and the step
    alike; ``session_end`` reads an ended session's record through an inert
    store; ``render_prompt``, ``label_for``, ``by_hand`` and ``on_failure``
-   (ruling 9: triage and one retry, a failed triage pauses).
+   (ruling 9: triage and one retry, a failed triage pauses; withdrawn by
+   ADR-038 increment 1).
 
    Since ADR-031 increment 7 (:need:`DEC_ADR_031_D18`): ``session_end``
    reads the session's ``brief`` and answers ``partial`` for a teardown with
@@ -4206,6 +4392,14 @@ over Tailscale (IDEA_023) is shipping in increments; see
    or still, in the machine's initial state, with no worktree, branch, plan
    or files), read from the record alone through an inert store, which the
    chain step asks of an ``abandoned`` end.
+
+   Since ADR-038 increment 1 (:need:`DEC_ADR_038_D4`,
+   :need:`DEC_ADR_038_I1`): ``successor``, the pure choice of what a finished
+   session hands over to: its continuation, else the first runnable entry
+   ``_candidate`` names, withheld by the user's pause, the weekly-usage hold,
+   a daily or machine cap that is set, or a set ``hours`` window that is
+   closed; ``decide`` skips a cap that is null. ``on_failure`` and the
+   triage prompt are gone (ruling 5).
 
    **Never does:** start anything, write the queue or the backlog, or import
    ``hosts/``; ``oracle/chainstep`` acts on its verdict.
@@ -4243,9 +4437,9 @@ over Tailscale (IDEA_023) is shipping in increments; see
    the landed window is still followed; a ``left`` account marks the entry
    done with a reason naming its carriers, read through the ``brief`` seam.
 
-   Since ADR-027 increment 7 (:need:`DEC_ADR_027_D65`): each ``stranded``
-   entry of a verdict is made a proposal through ``ChainHands.strand``, with
-   one notice; the done reason naming carriers is ``core/queue``'s
+   Since ADR-027 increment 7, amended by ruling 24 (:need:`DEC_ADR_027_D78`):
+   each ``stranded`` entry of a verdict is marked failed through
+   ``ChainHands.strand``, with one notice; the done reason naming carriers is ``core/queue``'s
    ``carried_reason``.
 
    Since ADR-027 increment 8 (ruling 23, BUG_162, :need:`DEC_ADR_027_D73` to
@@ -4257,6 +4451,30 @@ over Tailscale (IDEA_023) is shipping in increments; see
    (its ``work_free`` seam, the window closed through the hands, the entry
    requeued at a position); ``drop_done``, the ledger's side of a started
    entry the user closed done; Retry requeues at 1.
+
+   Since ADR-038 increment 1 (:need:`DEC_ADR_038_D1`,
+   :need:`DEC_ADR_038_I1`): a failure marks its entry failed through
+   ``ChainHands.fail`` and notifies, queuing no triage or retry and pausing
+   nothing (ruling 5); the ledger's side of a finished session's hand-over,
+   under the same lock: ``session_start`` (the finished session's own start
+   followed to its end, then the successor reserved with ``by: session``, or
+   a continuation's window renewed on the start it continues),
+   ``session_launched``, ``session_bound`` and ``session_failed``; each
+   start's ``by``; the landing outcomes ``withheld``, ``unbound`` and
+   ``asked`` keep a landed window, holding nothing.
+
+   Since ADR-038 increment 2 (:need:`DEC_ADR_038_D7` to
+   :need:`DEC_ADR_038_D10`, :need:`DEC_ADR_038_I2`): the step starts nothing,
+   pauses nothing and nudges nothing. The auto start, the report pause, the
+   stall's nudge and ``stall_action``, ruling 21's ask with ``consent`` and
+   ``landed_action``, the timer failures and the step's caps are withdrawn. It
+   lets go a start no launcher owns (its entry requeued), keeps a landed
+   window that did not end itself, types the waiting window's line once per
+   runnable entry and the health check into a long-running session through
+   ``ChainHands.nudge`` under the tab's typist lock, notifies the user on a
+   stuck or missing answer, and reopens a crashed chained window once per
+   host session through ``ChainHands.resume``. ``start_now`` is refused
+   while the project has a live chained window.
 
    **Never does:** write a project's record (the CLI's ``ChainHands`` do,
    through ``domains/queue``); open a window itself; type into or close one
@@ -4906,9 +5124,10 @@ also unsets ``INVARIANT_HANDOFF`` (``LAUNCH_UNSET``), before setting a token of
 its own when the launch recorded a note, so a window opened from a host that
 was itself handed off never claims that host's note.
 
-The plan is shared. ``session handoff``, the oracle dashboard's terminal step
-and ``oracle start-session`` (ADR-009 D16) open their window through one CLI
-function, ``_open_claude_window``, over this module's ``plan_launch``, launcher
+The plan is shared. ``session handoff``, the oracle dashboard's terminal step,
+``oracle start-session`` (ADR-009 D16) and ``session next``'s hand-over
+(ADR-038, through ``start-session``'s own two steps) open their window through
+one CLI function, ``_open_claude_window``, over this module's ``plan_launch``, launcher
 and successor watch. The first prompt is optional, and a plan refuses an
 argv that carries a permission flag (``require_default_permissions``), as it
 refuses one without Remote Control: every window invariant opens runs
@@ -5261,10 +5480,40 @@ agent is told to call it.
    ``claude`` through ``end_then_close_tab`` unless a prompt came since the
    landing, writing the one outcome through ``domains/session``.
 
+   Since ADR-038 increment 1 (:need:`DEC_ADR_038_D1`,
+   :need:`DEC_ADR_038_D6`, :need:`DEC_ADR_038_I1`) the landing closer no
+   longer has a detached mode of its own: ``LandingCloser.schedule`` starts
+   the hand-over (``DetachedCloser.hand_over``, ``python -m
+   invariant.cli.session_next``), and ``end_landed_window`` is the end the
+   hand-over asks once its successor is bound: the prompt count against the
+   stamp, the same ``claude`` (pid, start, tty), then ``end_then_close_tab``.
+
    **Never does:** decide which window may close; the close guards do. End
    a window on a doubt: an unreadable stamp or record, a changed process.
    Wait on the background ledger, the carrier or the turn; launch a
-   successor.
+   successor (``cli/session_next`` does).
+
+.. comp:: ``cli/session_next``
+   :id: COMP_CLI_SESSION_NEXT
+
+   **Owns:** a finished session's hand-over to its successor
+   (:need:`ADR-038 <DEC_ADR_038>` increment 1, :need:`DEC_ADR_038_D1` to
+   :need:`DEC_ADR_038_D6`, :need:`DEC_ADR_038_I1`): ``HandOver``, the
+   Command whose ``run`` takes its steps in order (choose, claim, launch,
+   wait for the bind, close an unbound window and launch once more, mark a
+   second failure, end the finished window or ask it); ``HandOverOrder``,
+   the value the teardown and ``session next`` hand it, as argv for the
+   detached run (``main``); ``HandOverHands``, the role it depends on; and
+   ``CliHandOverHands``, the Adapter the composition root builds over
+   ``domains/queue``, ``oracle/chain.successor``, the chain ledger
+   (``ChainStep.session_start`` and its siblings), ``oracle start-session``'s
+   launch, the host's per-process records, ``cli/host_close``'s end, the
+   typer under ``oracle/talk.typist`` and the notifier.
+
+   **Never does:** decide what runs next (``oracle/chain.successor`` does);
+   write the queue but through ``domains/queue``; end a window before its
+   successor is bound, or on a doubt; queue a triage or a retry; pause the
+   chain.
 
 Shipped data
 ~~~~~~~~~~~~
@@ -5286,8 +5535,12 @@ The state machines under ``data/machines`` are the elements of :doc:`state_model
 
    No shipped agent or template names ``session handoff``
    (:need:`DEC_ADR_031_D11`, :need:`DEC_ADR_031_I3`): the
-   compliance-reviewer queues a successor with ``invariant queue add`` and
-   the oracle starts it, and a test fails on the name in the package data.
+   compliance-reviewer queues a successor with ``invariant queue add``
+   before the teardown, and the teardown's hand-over (``invariant session
+   next``) starts it; a session wanting a fresh window for its own
+   continuation runs ``invariant session next``; none names ``oracle
+   close-host`` for its own window (:need:`DEC_ADR_038_I1`); and a test fails
+   on the name in the package data.
 
    ``feature-architect`` and ``compliance-reviewer`` record every run of a
    change scoped to its affected tests, each passed as a ``--selector``: the
@@ -5333,6 +5586,22 @@ The state machines under ``data/machines`` are the elements of :doc:`state_model
    ruling instead: ``guidelines plugins essential`` or ``approve``, a ruled
    edit to the block, or a baseline of findings older than the change. An
    empty or absent map is said so, never filled with an invented plug-in.
+
+   A blocking ruling is signed, not handed back (:need:`ADR-037
+   <DEC_ADR_037_I4>` rulings 8 and 9, I4). Where ``invariant guidelines
+   signer list`` names one signer, ``feature-architect`` and
+   ``compliance-reviewer`` run a ruling the change cannot land without
+   (a finding of an ``Owner: user`` rule that blocks and that they cannot
+   fix) themselves, under ``--json``, with ``--by`` the signer's name; they
+   record ``invariant session report --outcome needs-user`` naming the
+   wait (the one report a subagent makes, amending :need:`DEC_ADR_027_D22`),
+   keep running the same command until the command's own wait
+   (``signing.wait_minutes``) returns a verified signature, then report
+   ``working`` and carry the ruleset and ``signed-rulings.jsonl`` as files
+   of the change. A refusal is handed back ``[NEEDS-USER]``, never rerun.
+   Optional proposals stay lines in the report, and with no signer, or
+   several, every ruling is proposed as before. Neither answers a ruling's
+   question, nor edits the ruleset, the signers or the log by hand.
 
    **Never does:** compute or write the gate receipt
    (:need:`ADR-026 <DEC_ADR_026>` D3). ``feature-architect`` makes its recorded
@@ -5561,6 +5830,8 @@ Where things live at rest
                                the docs project (ADR-020 D10)
        guidelines/patterns.yaml the pattern catalogue the ruleset's
                                `catalogue` names, copied by `init` (ADR-032 D5)
+       guidelines/signed-rulings.jsonl  the signed rulings, one record a
+                               line, appended beside the ruleset (ADR-037 D4)
        agents/<name>.yaml      by convention, an agent overlay agents.overlays
                                names (ADR-012 D8); never read unless named, and
                                never exempt from isolation
@@ -5578,7 +5849,9 @@ per repository:
 
    ~/.invariant/               $INVARIANT_HOME overrides it (ADR-007)
      config.yaml               the user level of the config, when written:
-                               defaults, repos, store_naming (ADR-014 D3)
+                               defaults, repos, store_naming (ADR-014 D3);
+                               signing: the signers' public keys and the wait
+                               (ADR-037 D2)
      stores/<name>/            a store, a git repository, when created by
                                `store init` without a path (ADR-014 D2); its
                                docs lease, untracked, in
@@ -5600,6 +5873,10 @@ per repository:
                                from Tailscale; 0600 in a 0700 directory, safe to
                                delete (asked for again)
      locks/devices.lock        advisory lock for its read-modify-write
+     signing/                  signed rulings' requests, their signatures,
+                               pending registrations, creation challenges and
+                               the spent nonces (ADR-037 D8); 0600 in a 0700
+                               directory, under signing/locks/
      locks/phone-rules.lock    advisory lock for web/phone-rules.json's
 
    ~/Library/LaunchAgents/dev.invariant.oracle.plist

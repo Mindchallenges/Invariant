@@ -640,6 +640,32 @@ def is_config_file(manifest, path: Path) -> bool:
     return False
 
 
+def is_user_config(path: Path) -> bool:
+    """Is ``path`` the user level, the file the ``signing`` block lives in
+    (ADR-037 D2, DEC_ADR_037_I2)?"""
+    try:
+        return Path(path).resolve() == user_config_path().resolve()
+    except OSError:
+        return False
+
+
+def changed_signing(before: str, after: str) -> bool | None:
+    """Does ``after`` change the user config's ``signing`` block over
+    ``before`` in any way: a signer added, changed or removed, the wait, the
+    block added or dropped (DEC_ADR_037_I2)? ``None`` when either text does
+    not read as YAML, so nothing can be told."""
+    try:
+        old = yaml.safe_load(before) if before.strip() else {}
+        new = yaml.safe_load(after) if after.strip() else {}
+    except yaml.YAMLError:
+        return None
+
+    def block(data: Any) -> Any:
+        return data.get("signing") if isinstance(data, Mapping) else None
+
+    return block(old) != block(new)
+
+
 def changed_rulings(before: str, after: str) -> list[str] | None:
     """The ruling keys ``after`` adds or changes over ``before``.
 

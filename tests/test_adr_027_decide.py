@@ -222,14 +222,16 @@ class TestOneAtATime:
 
 
 class TestPaused:
-    @pytest.mark.parametrize("outcome", ["blocked", "needs-user"])
-    def test_a_live_session_reporting_a_stop_pauses(self, outcome):
+    @pytest.mark.parametrize("outcome", ["blocked", "needs-user", "stuck"])
+    def test_a_live_session_reporting_a_stop_waits_and_never_pauses(self, outcome):
+        """ADR-038 ruling 8: only the user pauses; a stuck session holds as any live one."""
         verdict = _decide(
             queue=_queue("a"),
             live=[Live("s1", "work", "working", {"outcome": outcome, "note": "why"})],
         )
-        assert verdict.verdict == "paused"
-        assert any(outcome in r and "why" in r for r in verdict.reasons)
+        assert verdict.verdict == "wait"
+        assert any(outcome in r and "why" in r and "nothing is paused" in r
+                   for r in verdict.reasons)
 
     def test_a_ledger_pause_wins(self):
         verdict = _decide(queue=_queue("a"), paused="a launch failed")
@@ -255,13 +257,15 @@ class TestHours:
     def test_the_window(self, hours, hour, inside):
         assert chain.in_hours(hours, datetime(2026, 11, 18, hour, 30, tzinfo=timezone.utc)) is inside
 
-    def test_outside_the_hours_an_auto_start_is_a_proposal(self):
+    def test_outside_the_hours_an_auto_start_waits_never_a_proposal(self):
+        """ADR-027 ruling 24 (D78): closed hours withhold, they never propose."""
         verdict = _decide(
             queue=_queue("a"), settings=ChainSettings(hours=(9, 18)),
             now=datetime(2026, 11, 18, 20, 0, tzinfo=timezone.utc),
         )
-        assert (verdict.verdict, verdict.mode) == ("start", "propose")
-        assert any("hours" in r for r in verdict.reasons)
+        assert (verdict.verdict, verdict.mode, verdict.limit) == ("wait", "auto", "hours")
+        assert verdict.proposals == []
+        assert any("outside oracle.chain.hours" in r and "waits" in r for r in verdict.reasons)
 
 
 class TestTheVerdictDocument:
@@ -272,7 +276,7 @@ class TestTheVerdictDocument:
         assert doc["candidate"] == {
             "source": "queue", "ref": "a", "entry": "Q1", "brief": "brief of a", "title": None,
             "triage_of": None, "retry_of": None, "reproduce": False, "residue": None,
-            "blind": 0,
+            "blind": 0, "resumes": None,
         }
         assert (doc["limit"], doc["proposals"]) == (None, [])
         assert doc["reasons"]
@@ -356,7 +360,7 @@ class TestTheCommand:
         assert (usage["weekly"], usage["hold"], usage["weekly_usage_max"]) == (10.0, None, 95)
         assert out["facts"] == {"live_sessions": [], "open_windows": 0, "queued": 0,
                                 "ready": 0, "paused": None, "started_today": 0,
-                                "daily_cap": 20, "machine_live": 0, "machine_cap": 10,
+                                "daily_cap": None, "machine_live": 0, "machine_cap": None,
                                 "released": [], "kept": []}
         assert _no_real_terminal_launch.plans == []
 

@@ -364,22 +364,29 @@ class TestAfterReproduce:
         domain.after_reproduce("Q2", queue_record.REPRO_CLOSED)
         assert domain.list().find("Q2").state == "done"
 
-    def test_owed_makes_it_a_proposal_in_its_place(self, project):
-        domain, _ = self._queue(project)
+    def test_owed_takes_the_entry_off_the_queue_and_leaves_the_bug(self, project):
+        """ADR-027 ruling 24 (D78): no proposal; the bug stays on the backlog."""
+        domain, bug = self._queue(project)
         domain.after_reproduce("Q2", queue_record.REPRO_OWED)
-        entries = domain.list().entries
-        assert [e.id for e in entries] == ["Q1", "Q2"]
-        assert (entries[1].state, entries[1].mode) == ("queued", "propose")
+        assert [e.id for e in domain.list().entries] == ["Q1"]
+        assert all(e.mode != "propose" for e in domain.list().entries)
+        assert bug in {i.id for i in domain.items.list(open_only=True)}
 
-    def test_blind_runs_once_more_at_the_head_then_becomes_a_proposal(self, project):
-        domain, _ = self._queue(project)
+    def test_the_mirror_does_not_put_an_owed_bug_straight_back(self, project):
+        domain, bug = self._queue(project)
+        domain.after_reproduce("Q2", queue_record.REPRO_OWED)
+        domain.mirror()
+        assert bug not in {e.ref for e in domain.list().entries}
+
+    def test_blind_runs_once_more_at_the_head_then_leaves_the_queue(self, project):
+        domain, bug = self._queue(project)
         domain.after_reproduce("Q2", queue_record.REPRO_BLIND)
         head = domain.list().entries[0]
         assert (head.id, head.state, head.blind, head.mode) == ("Q2", "queued", 1, None)
         domain.mark("Q2", "started", session="s2")
         domain.after_reproduce("Q2", queue_record.REPRO_BLIND)
-        entry = domain.list().find("Q2")
-        assert (entry.state, entry.blind, entry.mode) == ("queued", 2, "propose")
+        assert [e.id for e in domain.list().entries] == ["Q1"]
+        assert bug in {i.id for i in domain.items.list(open_only=True)}
 
     def test_an_unknown_outcome_is_refused(self, project):
         domain, _ = self._queue(project)
@@ -513,9 +520,8 @@ class Hands:
     def mark(self, key, entry, state, session=None, reason=None):
         self.calls.append(("mark", key, entry, state, session, reason))
 
-    def fail(self, key, entry, reason, template, retry):
+    def fail(self, key, entry, reason):
         self.calls.append(("fail", key, entry))
-        return {"failed": entry, "triage": None, "retry": None}
 
     def mirror(self, key):
         self.calls.append(("mirror", key))
@@ -557,7 +563,7 @@ def _row(sid, name):
 
 def _step(home, hands, inputs, outcome=None, ends=None, mirror=True):
     holder = {"inputs": inputs}
-    step = ChainStep(home, hands.as_hands(mirror), RecordingNotifier(), machine_cap=10,
+    step = ChainStep(home, hands.as_hands(mirror), RecordingNotifier(),
                      reader=lambda root: holder["inputs"],
                      session_end=lambda root, sid: (ends or {}).get(sid, "live"),
                      pid_alive=lambda pid: True, log=lambda message: None,
@@ -567,6 +573,16 @@ def _step(home, hands, inputs, outcome=None, ends=None, mirror=True):
 
 def _state(home) -> dict:
     return json.loads((home / "oracle" / "chain.json").read_text())["projects"][KEY]
+
+
+def _user_start(step, holder):
+    """The user's start of the queue's head, reproduce-first where its bug is
+    filed: the step starts nothing itself since ADR-038 increment 2."""
+    inputs = holder["inputs"]
+    candidate = chain.reproducing(chain.entry_candidate(inputs.queue.entries[0]),
+                                  inputs.unreproduced, inputs.settings)
+    actions, _ = step.start_now(KEY, "demo", "/work/demo", candidate, inputs.settings, NOON)
+    return actions
 
 
 @pytest.fixture
@@ -605,9 +621,8 @@ class TestTheStep:
         hands.mirror = broken
         step, _ = _step(home, hands, Inputs(_mirrored("IDEA_1")))
         step.log = logged.append
-        actions = step.step(_doc(), NOON)
+        assert step.step(_doc(), NOON) == []
         assert any("mirror" in line for line in logged)
-        assert [a["action"] for a in actions] == ["started"]
 
     def test_hands_without_a_mirror_mirror_nothing(self, home):
         hands = Hands()
@@ -617,8 +632,9 @@ class TestTheStep:
 
     def test_a_reproduce_start_is_recorded_and_prompted(self, home):
         hands = Hands()
-        step, _ = _step(home, hands, Inputs(_mirrored("BUG_3"), unreproduced={"BUG_3": 1}))
-        actions = step.step(_doc(), NOON)
+        step, holder = _step(home, hands, Inputs(_mirrored("BUG_3"),
+                                                 unreproduced={"BUG_3": 1}))
+        actions = _user_start(step, holder)
         assert "reproduce" in actions[-1]["detail"]
         current = _state(home)["current"]
         assert (current["reproduce"], current["residue"]) == (True, 1)
@@ -638,7 +654,7 @@ class TestTheStep:
         step, holder = _step(home, hands, Inputs(_mirrored("BUG_3"),
                                                  unreproduced={"BUG_3": 1}),
                              outcome=read, ends={"s9": "done"})
-        step.step(_doc(), NOON)
+        _user_start(step, holder)
         holder["inputs"] = Inputs(Queue())
         step.step(_doc([_row("s9", "demo-BUG_3")]), NOON + 30)
         actions = step.step(_doc(), NOON + 60)
@@ -657,7 +673,7 @@ class TestTheStep:
         step, holder = _step(home, hands, Inputs(_mirrored("BUG_3"),
                                                  unreproduced={"BUG_3": 0}),
                              outcome=broken, ends={"s9": "done"})
-        step.step(_doc(), NOON)
+        _user_start(step, holder)
         holder["inputs"] = Inputs(Queue())
         step.step(_doc([_row("s9", "demo-BUG_3")]), NOON + 30)
         step.step(_doc(), NOON + 60)
@@ -666,7 +682,7 @@ class TestTheStep:
     def test_a_plain_start_ends_done_as_before(self, home):
         hands = Hands()
         step, holder = _step(home, hands, Inputs(_mirrored("IDEA_3")), ends={"s9": "done"})
-        step.step(_doc(), NOON)
+        _user_start(step, holder)
         holder["inputs"] = Inputs(Queue())
         step.step(_doc([_row("s9", "demo-IDEA_3")]), NOON + 30)
         step.step(_doc(), NOON + 60)
@@ -724,7 +740,8 @@ class TestTheCommands:
         assert [ref for _, ref in out["added"]] == [bug]
         _domain(project).begin("Q1", bug)
         hands.reproduced(key, "Q1", queue_record.REPRO_OWED)
-        assert _domain(project).list().find("Q1").mode == "propose"
+        assert [e.id for e in _domain(project).list().entries] == []
+        assert hands.mirror(key)["added"] == []
 
     def test_oracle_next_says_a_filed_bug_is_reproduced_first(self, project, capsys):
         bug = _file("bug", "Broken")
@@ -747,9 +764,9 @@ class TestThePhone:
         assert "saw nothing" in line
 
     def test_the_now_line_says_reproducing(self):
-        assert panel._now_line({"state": "running", "reproduce": True}, NOON) == (
+        assert panel._now_line({"state": "running", "reproduce": True}) == (
             "Reproducing in a window on the Mac")
-        assert panel._now_line({"state": "running"}, NOON) == "Running in a window on the Mac"
+        assert panel._now_line({"state": "running"}) == "Running in a window on the Mac"
 
     def test_the_view_carries_serves_blind_and_reproduce(self):
         q = Queue()

@@ -218,10 +218,10 @@ class TestNow:
         _write(home, _landed(state), kept=_kept(1))
         assert _screen(home)["now"] is None
 
-    def test_the_fallback_lines_are_unchanged(self, home):
+    def test_a_watching_window_an_older_build_left_is_not_on_now(self, home):
+        """ADR-038 D7: only ending and ongoing are shown; the step keeps the rest."""
         _write(home, _landed("watching"))
-        assert _screen(home)["now"]["line"] == (
-            "Landed · its window is asked to close once it is quiet")
+        assert _screen(home)["now"] is None
 
 
 # -- the chain line ---------------------------------------------------------------------------
@@ -250,35 +250,18 @@ class TestTheChainLine:
         assert panel.chain_line(state).endswith(" · 3 windows kept open")
 
 
-# -- the card and the sheet -------------------------------------------------------------------
+# -- the card and the sheet: withdrawn by ADR-038 increment 2 ------------------------------------
 
 
-class TestTheCardAndTheSheet:
-    def _card(self, home, why):
-        _write(home, _landed("notified", why=why))
-        return next(c for c in _needs(_view(home)) if c["row"].endswith("chain:card:landed"))
-
-    def test_the_note_says_the_chain_goes_on(self, home):
-        card = self._card(home, "no_answer")
-        assert card["note"] == (
-            "It landed, but did not answer when asked whether its window may close. "
-            "Close ends it; Leave open keeps it, and the chain goes on beside it.")
-        assert "chain waits" not in card["note"]
-
-    def test_an_unknown_why_shows_the_note_alone(self, home):
-        card = self._card(home, "something_new")
-        assert card["note"] == "Close ends it; Leave open keeps it, and the chain goes on beside it."
-        assert "still holds the project" not in card["note"]
-
-    def test_the_leave_open_sheet(self, home):
+class TestNoLandedCard:
+    def test_a_notified_window_an_older_build_left_has_no_card_and_no_sheet(self, home):
+        """ADR-038 D7: Close and Leave open went with ruling 21's ask."""
         _write(home, _landed("notified", why="no_answer"))
+        assert not [c for c in _needs(_view(home)) if c["row"].endswith("chain:card:landed")]
         document = _doc()
         read = _reader(home).read(document)
-        derived = chainview.derive(read, document, f"{KEY}|chain:leave-open", home)
-        words = panel.chain_confirm_words(derived.action, derived.name, derived.facts,
-                                          derived.argv, derived.cwd, now=NOW)
-        assert words["sentence"] == ("Keeps the window where IDEA_7 landed open. The oracle "
-                                     "does not ask it again. The chain goes on beside it.")
+        assert isinstance(chainview.derive(read, document, f"{KEY}|chain:leave-open", home),
+                          str)
 
 
 # -- what is going on -------------------------------------------------------------------------

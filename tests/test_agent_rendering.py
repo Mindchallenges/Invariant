@@ -1406,14 +1406,14 @@ ADR_031_I7 = {
     "compliance-reviewer": (
         (
             "   In FINAL mode, run `invariant session review` — from the worktree,",
-            '   **Account for the queue entry\'s brief first (FINAL mode, ADR-031 D17, D19).** Run `invariant queue list` and find the `started` entry whose session is this one. If there is one, compare its brief with what this change and the session\'s earlier landings delivered, part by part. Every part landed: `invariant session brief met`. Any part did not: queue the rest first (`invariant queue add <ref> --brief "<the rest>" --priority medium`, with the priority the rest deserves, or name the open backlog item that already carries it), then `invariant session brief left "<what did not land>" --carried-by <Qn or item>`. Never record `met` for a brief only partly delivered, and treat any claim in a commit message or record (such as "increments queued") that the queue does not bear out as a Phase 2 finding. `session.brief_accounted` holds `reviewed` until the account is recorded; no started entry naming this session means nothing is owed. Record the account as `BRIEF` under `PLAN` in the Phase 9 report.\n\n'
-            "   In FINAL mode, run `invariant session review` — from the worktree,",
+            ('   **Account for the queue entry\'s brief first (FINAL mode, ADR-031 D17, D19).** Run `invariant queue list` and find the `started` entry whose session is this one. If there is one, compare its brief with what this change and the session\'s earlier landings delivered, part by part. Every part landed: `invariant session brief met`. Any part did not: queue the rest first (`invariant queue add <ref> --brief "<the rest>" --priority medium`, with the priority the rest deserves, or name the open backlog item that already carries it), then `invariant session brief left "<what did not land>" --carried-by <Qn or item>`. Never record `met` for a brief only partly delivered, and treat any claim in a commit message or record (such as "increments queued") that the queue does not bear out as a Phase 2 finding. `session.brief_accounted` holds `reviewed` until the account is recorded; no started entry naming this session means nothing is owed. Record the account as `BRIEF` under `PLAN` in the Phase 9 report.\n\n'
+            "   In FINAL mode, run `invariant session review` — from the worktree,"),
         ),
         (
             "  marked done: 5\n  plan: 4/5 → 5/5\n",
-            "  marked done: 5\n  plan: 4/5 → 5/5\n"
+            ("  marked done: 5\n  plan: 4/5 → 5/5\n"
             "  brief: Q12 met   (or: Q12 left, carried by Q20; or: no queue entry names "
-            "this session)\n",
+            "this session)\n"),
         ),
     ),
 }
@@ -1424,25 +1424,25 @@ ADR_031_I7 = {
 ADR_027_R22 = {
     "compliance-reviewer": (
         (
-            "`THEN: <ref> | <brief>`, with `in <project>` when it is another project's); "
-            "in FINAL mode",
-            "`THEN: <ref> | <brief>`, with `in <project>` when it is another project's, "
+            ("`THEN: <ref> | <brief>`, with `in <project>` when it is another project's); "
+            "in FINAL mode"),
+            ("`THEN: <ref> | <brief>`, with `in <project>` when it is another project's, "
             "and `| waits-on <entry or item>, ...` whenever the successor needs work that "
             "has not landed yet: the queue entries or work items it must not start before, "
-            "so the chain holds it until they are finished); in FINAL mode",
+            "so the chain holds it until they are finished); in FINAL mode"),
         ),
         (
-            "and `--serves <item>` when it names the item it serves. Queue it before the "
-            "teardown",
-            "and `--serves <item>` when it names the item it serves, and `--waits-on <id>` "
+            ("and `--serves <item>` when it names the item it serves. Queue it before the "
+            "teardown"),
+            ("and `--serves <item>` when it names the item it serves, and `--waits-on <id>` "
             "for each queue entry or work item the `THEN:` line says it waits on (ADR-027 "
             "ruling 22; the chain does not start it before they are finished). Queue it "
-            "before the teardown",
+            "before the teardown"),
         ),
         (
             "A refusal (already queued, a closed item, a privacy finding)",
-            "A refusal (already queued, a closed item, a privacy finding, a wait on an "
-            "unknown entry or item)",
+            ("A refusal (already queued, a closed item, a privacy finding, a wait on an "
+            "unknown entry or item)"),
         ),
     ),
 }
@@ -1453,10 +1453,10 @@ ADR_035_I2 = {
     "compliance-reviewer": (
         (
             "when `invariant config show` reports `records.queue = 'repo'`. Compute",
-            "when `invariant config show` reports `records.queue = 'repo'`. With "
+            ("when `invariant config show` reports `records.queue = 'repo'`. With "
             "`records.queue = 'store'` the queue and its page live in a store, which "
             "commits each queue write where it is made: the sync finds no queue on the "
-            "base branch and makes no `Queue:` commit there. Compute",
+            "base branch and makes no `Queue:` commit there. Compute"),
         ),
     ),
 }
@@ -1688,6 +1688,420 @@ ADR_033_I6 = {
 }
 
 
+#: ADR-038 increment 1 (DEC_ADR_038_I1): the teardown starts the hand-over,
+#: ``invariant session next``, which launches the queued successor and ends the
+#: window once it runs; a session continues in a fresh window with the same verb.
+ADR_038_I1 = {
+    "compliance-reviewer": (
+        (
+            (
+                'Do NOT re-invoke this subagent to "finish the merge", and do not merge or '
+                "tear down by hand. (5)"
+            ),
+            (
+                'Do NOT re-invoke this subagent to "finish the merge", and do not merge or '
+                "tear down by hand. When the session wants a fresh window for its own next "
+                "increment, run `invariant session next`: it queues the session's "
+                "continuation at the head, opens the new window that resumes it, and closes "
+                "this one once that window's session is bound. (5)"
+            ),
+        ),
+        (
+            (
+                "in FINAL mode the subagent puts it on the queue with `invariant queue add` "
+                "before the teardown, and the oracle starts it. Never start the next session "
+                "yourself."
+            ),
+            (
+                "in FINAL mode the subagent puts it on the queue with `invariant queue add` "
+                "before the teardown, and the teardown starts the hand-over (`invariant "
+                "session next`, detached): it launches the queue's first runnable entry and "
+                "closes this window once that session is running. Never start the next "
+                "session yourself, and never close this window yourself."
+            ),
+        ),
+        (
+            (
+                "Queue it before the teardown, so the oracle never sees the project idle in "
+                "between. Never run `invariant oracle start-session` for it: the oracle starts "
+                "queued work."
+            ),
+            (
+                "Queue it before the teardown: the teardown starts the hand-over (`invariant "
+                "session next`, detached), which launches the queue's first runnable entry and "
+                "ends this window only once that session is bound. Never run `invariant oracle "
+                "start-session` for it, and never close the window yourself."
+            ),
+        ),
+    ),
+}
+
+
+#: ADR-038 increment 2 (DEC_ADR_038_I2): a report never pauses the chain; it
+#: marks the session stuck, and ``working`` answers the oracle's health check.
+ADR_038_I2 = {
+    "compliance-reviewer": (
+        (
+            (
+                "`--outcome blocked`. Either pauses the project's chain until the user "
+                "resumes it. The subagent never reports."
+            ),
+            (
+                "`--outcome blocked`. Either marks the session stuck and notifies the user; "
+                "neither pauses the project's chain, which only the user pauses, and the "
+                "chain waits on this session until its blocker is resolved. When the "
+                "oracle's health check asks, answer with `invariant session report "
+                "--outcome working|stuck --note \"<one line>\"`. The subagent never reports."
+            ),
+        ),
+    ),
+}
+
+
+#: ADR-037 increment 4 (DEC_ADR_037_I4, rulings 8 and 9): feature-architect and
+#: compliance-reviewer sign a blocking ruling on the oracle page and wait for it.
+ADR_037_I4 = {
+    'feature-architect': (
+        (
+            (
+                'Never run any of the three commands yourself: they ask for the user at a '
+                'terminal. Where the project has no ruleset there is nothing to except; a '
+                'finding you cannot fix is `[NEEDS-USER]`, and the report names `invariant '
+                'guidelines adopt` as how the project gets the default rules.\n'
+            ),
+            (
+                'Never run any of these commands yourself, but for a blocking ruling the user '
+                "signs (below): each records the user's ruling, given at a terminal or by a "
+                'signature. Where the project has no ruleset there is nothing to except; a '
+                'finding you cannot fix is `[NEEDS-USER]`, and the report names `invariant '
+                'guidelines adopt` as how the project gets the default rules.\n'
+            ),
+        ),
+        (
+            (
+                '\n'
+                'If the docs keep a duplication registry, cross-check every touched file '
+                'against it — an OPEN contained entry is a REFACTOR-TODO for that file, a '
+                'scoped-refactor entry is a Phase-3 bail (B3), an advisory entry is '
+                'informational; strike a file from the registry doc when you resolve it.\n'
+            ),
+            (
+                '\n'
+                '### A blocking ruling, signed on the oracle page\n'
+                '\n'
+                'Run `invariant guidelines signer list` once. Where it prints `no signer '
+                'registered`, nothing changes: propose the line and the finding is '
+                '`[NEEDS-USER]`. Where it names a signer, the user can sign a ruling on the '
+                'oracle page instead of at a terminal, and a ruling is *blocking* when the '
+                'change cannot land without it: a finding of an `Owner: user` rule, at a '
+                'severity that blocks, that you cannot fix in the code. Only a blocking ruling '
+                'is run by you, and only through `invariant guidelines except`, `loosen`, '
+                '`retire`, `plugins essential` or `plugins approve`; every other proposal '
+                'stays a line under `PROPOSED EXCEPTIONS`, and a baseline or a hand edit to '
+                'the ruleset is never yours, signed or not. For a blocking ruling:\n'
+                '\n'
+                "1. **Who signs.** `--by` is the signer's name exactly as `signer list` prints "
+                "it. Where it prints more than one signer name (one name's several keys are "
+                'one signer), which of them rules is not yours to choose: propose the line and '
+                'the finding is `[NEEDS-USER]`.\n'
+                '2. **Tell the oracle you wait.** Record `invariant session report --outcome '
+                'needs-user --note "waiting for the user\'s signature: <command> <rule or '
+                'plug-in>"`. The session cannot go on without the user, so the oracle shows it '
+                'as needing them; the chain waits on it and nothing is paused.\n'
+                '3. **Run the command with `--json`**, so it never asks a question at a '
+                "terminal: an agent never answers a ruling's `[y/N]`. It files a signing "
+                'request, the oracle shows and pushes it, and the command waits for the '
+                'signature, printing on stderr `waiting for a signature: request <id> ... (up '
+                'to N min)`. The wait is `signing.wait_minutes` in the user config (10 minutes '
+                'by default, at most 120); give the shell call a timeout above it where the '
+                'host allows a timeout that long.\n'
+                '4. **Wait; neither proceed nor stop to hand back.** When the wait ends '
+                'unsigned (exit 1, `refused: "not signed yet"` naming the `request`), or the '
+                "host's own timeout ends the call first, run the *same* command again: the "
+                'same arguments, and nothing it writes edited in between, so it finds the same '
+                'request by its digest and pushes nothing a second time. Repeat until it is '
+                'signed.\n'
+                '5. **Signed.** Exit 0, `written: true` and `signed: <record id>`: the command '
+                'verified the signature and wrote the ruling in the same call. Record '
+                '`invariant session report --outcome working --note "signed: <record id>"`, '
+                'run `invariant guidelines render`, and carry on. The ruleset, its rendered '
+                'pages and `signed-rulings.jsonl` beside the ruleset are files of this change: '
+                'list them in the touched-file list and the report.\n'
+                '6. **Refused.** Any other exit 1 (`refused: <why>`: a signature that does not '
+                'verify, a `--by` naming no signer) or an exit 2 (a file changed since the '
+                "plan was signed): stop and hand back `[NEEDS-USER]` with the command's output "
+                'in full; never rerun it blindly.\n'
+                '\n'
+                'Nothing is written without a verified signature. Never edit the ruleset, the '
+                '`signing` block of the user config or `signed-rulings.jsonl` by hand to get '
+                'round a ruling.\n'
+                '\n'
+                'If the docs keep a duplication registry, cross-check every touched file '
+                'against it — an OPEN contained entry is a REFACTOR-TODO for that file, a '
+                'scoped-refactor entry is a Phase-3 bail (B3), an advisory entry is '
+                'informational; strike a file from the registry doc when you resolve it.\n'
+            ),
+        ),
+        (
+            (
+                'IMPLEMENTATION\n'
+            ),
+            (
+                'SIGNED RULINGS (blocking rulings the user signed on the oracle page)\n'
+                '  - solid.open-closed  src/legacy/Router.<ext>  record sr-<id>\n'
+                '      invariant guidelines except solid.open-closed src/legacy/Router.<ext> '
+                '--by <signer> --reason "<why>" --json\n'
+                '  (or "none")\n'
+                '\n'
+                'IMPLEMENTATION\n'
+            ),
+        ),
+    ),
+    'compliance-reviewer': (
+        (
+            (
+                'description: End-to-end pre-commit pipeline. Reviews uncommitted changes '
+                "against the project's guidelines (the engine's guidelines ruleset, or the "
+                'canonical compliance checklist in the architecture docs where a project has '
+                "none, plus the engine's rules), resolves violations (refactor + add tests to "
+                'the configured coverage floor on touched files + update the architecture '
+                'docs), builds, runs tests, produces a risk assessment, commits, and — once '
+                "the session's deliverables plan is complete — merges through the session "
+                'commands, syncs any pending memory/config writes in the shared main checkout, '
+                'and tears down its own worktree AND branch — only if every gate passes. '
+                'Publishing is a separate, optional step that is off by default; a run that '
+                'does not push is a complete run. Use when the user says "ship this", "commit '
+                'this", "pre-commit", "review and commit", "review commit", or hands off any '
+                'change for finalization. PARENT-AGENT INSTRUCTION (read this before '
+                'invoking): (1) Enumerate every file YOU edited/created in THIS session — '
+                "that's the SESSION FILE SET. Pass it to the subagent as an explicit, "
+                'newline-separated list in the invocation prompt under a `SESSION FILES:` '
+                'header. The subagent reviews/commits ONLY those files; any other dirty path '
+                'in the worktree belongs to a different session and must be left untouched. '
+                '(2) When this subagent returns, you MUST paste its final report block '
+                'VERBATIM into the chat — wrapped in a fenced code block — before any summary '
+                'of your own. Do not paraphrase, do not condense, do not "summarize the '
+                'findings". The user has specifically complained that previous runs hid the '
+                'report. The report IS the deliverable. (3) If the session work implements '
+                "(fully or partially) an item in the project's release-plan document, name the "
+                "item ID in the invocation prompt and include the session's rough token spend "
+                'if you know it — the subagent updates the release-dashboard row in the same '
+                'commit. (4) Name the deliverables THIS session finished under a `DELIVERABLES '
+                'DONE:` header (ids from `invariant session plan show`, e.g. `DELIVERABLES '
+                'DONE: 3, 4`); the subagent marks them through the engine and then asks the '
+                'engine whether the plan is complete. Name none and it marks none — it will '
+                'not guess which line of a checklist a diff discharged. Where deliverables are '
+                'still open the run ends at `VERDICT: INCREMENT COMMITTED`, which is a SUCCESS '
+                'and the designed resting state: the commit is on the session branch, every '
+                'worktree already sees it, and the session stays open on purpose. Do NOT '
+                're-invoke this subagent to "finish the merge", and do not merge or tear down '
+                'by hand. When the session wants a fresh window for its own next increment, '
+                "run `invariant session next`: it queues the session's continuation at the "
+                'head, opens the new window that resumes it, and closes this one once that '
+                "window's session is bound. (5) Name the work that should run after this "
+                'session under a `THEN:` header (`THEN: <ref> | <brief>`, with `in <project>` '
+                "when it is another project's, and `| waits-on <entry or item>, ...` whenever "
+                'the successor needs work that has not landed yet: the queue entries or work '
+                'items it must not start before, so the chain holds it until they are '
+                'finished); in FINAL mode the subagent puts it on the queue with `invariant '
+                'queue add` before the teardown, and the teardown starts the hand-over '
+                "(`invariant session next`, detached): it launches the queue's first runnable "
+                'entry and closes this window once that session is running. Never start the '
+                'next session yourself, and never close this window yourself. (6) When you '
+                'stop for the user, run `invariant session report --outcome needs-user --note '
+                '"<why>"`; when the session ends unable to land, `--outcome blocked`. Either '
+                "marks the session stuck and notifies the user; neither pauses the project's "
+                'chain, which only the user pauses, and the chain waits on this session until '
+                "its blocker is resolved. When the oracle's health check asks, answer with "
+                '`invariant session report --outcome working|stuck --note "<one line>"`. The '
+                'subagent never reports.\n'
+            ),
+            (
+                'description: End-to-end pre-commit pipeline. Reviews uncommitted changes '
+                "against the project's guidelines (the engine's guidelines ruleset, or the "
+                'canonical compliance checklist in the architecture docs where a project has '
+                "none, plus the engine's rules), resolves violations (refactor + add tests to "
+                'the configured coverage floor on touched files + update the architecture '
+                'docs), builds, runs tests, produces a risk assessment, commits, and — once '
+                "the session's deliverables plan is complete — merges through the session "
+                'commands, syncs any pending memory/config writes in the shared main checkout, '
+                'and tears down its own worktree AND branch — only if every gate passes. '
+                'Publishing is a separate, optional step that is off by default; a run that '
+                'does not push is a complete run. Use when the user says "ship this", "commit '
+                'this", "pre-commit", "review and commit", "review commit", or hands off any '
+                'change for finalization. PARENT-AGENT INSTRUCTION (read this before '
+                'invoking): (1) Enumerate every file YOU edited/created in THIS session — '
+                "that's the SESSION FILE SET. Pass it to the subagent as an explicit, "
+                'newline-separated list in the invocation prompt under a `SESSION FILES:` '
+                'header. The subagent reviews/commits ONLY those files; any other dirty path '
+                'in the worktree belongs to a different session and must be left untouched. '
+                '(2) When this subagent returns, you MUST paste its final report block '
+                'VERBATIM into the chat — wrapped in a fenced code block — before any summary '
+                'of your own. Do not paraphrase, do not condense, do not "summarize the '
+                'findings". The user has specifically complained that previous runs hid the '
+                'report. The report IS the deliverable. (3) If the session work implements '
+                "(fully or partially) an item in the project's release-plan document, name the "
+                "item ID in the invocation prompt and include the session's rough token spend "
+                'if you know it — the subagent updates the release-dashboard row in the same '
+                'commit. (4) Name the deliverables THIS session finished under a `DELIVERABLES '
+                'DONE:` header (ids from `invariant session plan show`, e.g. `DELIVERABLES '
+                'DONE: 3, 4`); the subagent marks them through the engine and then asks the '
+                'engine whether the plan is complete. Name none and it marks none — it will '
+                'not guess which line of a checklist a diff discharged. Where deliverables are '
+                'still open the run ends at `VERDICT: INCREMENT COMMITTED`, which is a SUCCESS '
+                'and the designed resting state: the commit is on the session branch, every '
+                'worktree already sees it, and the session stays open on purpose. Do NOT '
+                're-invoke this subagent to "finish the merge", and do not merge or tear down '
+                'by hand. When the session wants a fresh window for its own next increment, '
+                "run `invariant session next`: it queues the session's continuation at the "
+                'head, opens the new window that resumes it, and closes this one once that '
+                "window's session is bound. (5) Name the work that should run after this "
+                'session under a `THEN:` header (`THEN: <ref> | <brief>`, with `in <project>` '
+                "when it is another project's, and `| waits-on <entry or item>, ...` whenever "
+                'the successor needs work that has not landed yet: the queue entries or work '
+                'items it must not start before, so the chain holds it until they are '
+                'finished); in FINAL mode the subagent puts it on the queue with `invariant '
+                'queue add` before the teardown, and the teardown starts the hand-over '
+                "(`invariant session next`, detached): it launches the queue's first runnable "
+                'entry and closes this window once that session is running. Never start the '
+                'next session yourself, and never close this window yourself. (6) When you '
+                'stop for the user, run `invariant session report --outcome needs-user --note '
+                '"<why>"`; when the session ends unable to land, `--outcome blocked`. Either '
+                "marks the session stuck and notifies the user; neither pauses the project's "
+                'chain, which only the user pauses, and the chain waits on this session until '
+                "its blocker is resolved. When the oracle's health check asks, answer with "
+                '`invariant session report --outcome working|stuck --note "<one line>"`. The '
+                'subagent never reports, but while it waits for a signature on a blocking '
+                'ruling (Phase 2, step 5).\n'
+            ),
+        ),
+        (
+            (
+                '   Never run any of the three commands yourself: they ask for the user at a\n'
+                '   terminal. Until the user rules, the finding stays a `[BLOCKER]` at its\n'
+                '   severity and the run bails `[NEEDS-USER]` (Phase 3).\n'
+            ),
+            (
+                '   Never run any of these commands yourself, but for a blocking ruling the\n'
+                "   user signs (below): each records the user's ruling, given at a terminal\n"
+                '   or by a signature. Until the user rules, the finding stays a `[BLOCKER]`\n'
+                '   at its severity and the run bails `[NEEDS-USER]` (Phase 3).\n'
+            ),
+        ),
+        (
+            (
+                '\n'
+                '   **With no ruleset**, nothing can be excepted. Review the five principles\n'
+            ),
+            (
+                '\n'
+                '   **A blocking ruling, signed on the oracle page.** Run `invariant\n'
+                '   guidelines signer list` once. Where it prints `no signer registered`,\n'
+                '   nothing changes: propose the line, and the run bails `[NEEDS-USER]` as\n'
+                '   above. Where it names a signer, the user can sign a ruling on the oracle\n'
+                '   page instead of at a terminal, and a ruling is *blocking* when the run\n'
+                '   cannot land without it: a finding of an `owner: user` rule, at a severity\n'
+                '   that blocks, that you cannot fix in the code, the one that would bail the\n'
+                '   run `[NEEDS-USER]`. Only a blocking ruling is run by you, and only through\n'
+                '   `invariant guidelines except`, `loosen`, `retire`, `plugins essential` or\n'
+                '   `plugins approve`; every other proposal stays a line under `PROPOSED\n'
+                '   EXCEPTIONS`, and a baseline or a hand edit to the ruleset is never yours,\n'
+                '   signed or not. For a blocking ruling, in place of the bail:\n'
+                '\n'
+                "   1. **Who signs.** `--by` is the signer's name exactly as `signer list`\n"
+                "      prints it. Where it prints more than one signer name (one name's\n"
+                '      several keys are one signer), which of them rules is not yours to\n'
+                '      choose: propose the line and bail `[NEEDS-USER]`.\n'
+                '   2. **Tell the oracle you wait.** Record `invariant session report\n'
+                '      --outcome needs-user --note "waiting for the user\'s signature: '
+                '<command> <rule or plug-in>"`.\n'
+                '      The session cannot go on without the user, so the oracle shows it as\n'
+                '      needing them; the chain waits on it and nothing is paused.\n'
+                '   3. **Run the command with `--json`**, so it never asks a question at a\n'
+                "      terminal: an agent never answers a ruling's `[y/N]`. It files a\n"
+                '      signing request, the oracle shows and pushes it, and the command waits\n'
+                '      for the signature, printing on stderr `waiting for a signature: request\n'
+                '      <id> ... (up to N min)`. The wait is `signing.wait_minutes` in the user\n'
+                '      config (10 minutes by default, at most 120); give the shell call a\n'
+                '      timeout above it where the host allows a timeout that long.\n'
+                '   4. **Wait; neither proceed nor stop to hand back.** When the wait ends\n'
+                '      unsigned (exit 1, `refused: "not signed yet"` naming the `request`), or\n'
+                "      the host's own timeout ends the call first, run the *same* command\n"
+                '      again: the same arguments, and nothing it writes edited in between, so\n'
+                '      it finds the same request by its digest and pushes nothing a second\n'
+                '      time. Repeat until it is signed.\n'
+                '   5. **Signed.** Exit 0, `written: true` and `signed: <record id>`: the\n'
+                '      command verified the signature and wrote the ruling in the same call.\n'
+                '      Record `invariant session report --outcome working --note "signed: '
+                '<record id>"`,\n'
+                '      run `invariant guidelines render`, and review again (Phase 4): the\n'
+                '      finding is now excepted. The ruleset, its rendered pages and\n'
+                '      `signed-rulings.jsonl` beside the ruleset are files of this change:\n'
+                '      add them to the session file set and commit them with it (Phase 8),\n'
+                '      and list the ruling under `SIGNED RULINGS` in the report.\n'
+                '   6. **Refused.** Any other exit 1 (`refused: <why>`: a signature that does\n'
+                '      not verify, a `--by` naming no signer) or an exit 2 (a file changed\n'
+                "      since the plan was signed): bail `[NEEDS-USER]` with the command's\n"
+                '      output in full; never rerun it blindly.\n'
+                '\n'
+                '   Nothing is written without a verified signature. Never edit the ruleset,\n'
+                '   the `signing` block of the user config or `signed-rulings.jsonl` by hand\n'
+                '   to get round a ruling.\n'
+                '\n'
+                '   **With no ruleset**, nothing can be excepted. Review the five principles\n'
+            ),
+        ),
+        (
+            (
+                '- A finding on an `owner: user` rule that you cannot fix: list it under '
+                '`PROPOSED EXCEPTIONS` with its `invariant guidelines except` line (Phase 2, '
+                'step 5), never as `[N/A]`\n'
+            ),
+            (
+                '- A finding on an `owner: user` rule that you cannot fix: list it under '
+                '`PROPOSED EXCEPTIONS` with its `invariant guidelines except` line (Phase 2, '
+                'step 5), never as `[N/A]`; where a signer is registered, a blocking one is '
+                'signed and waited for instead ("A blocking ruling, signed on the oracle '
+                'page", Phase 2, step 5)\n'
+            ),
+        ),
+        (
+            (
+                '- Then the `DEFAULT GUIDELINES` block (Phase 2, step 5: each `solid.*` rule '
+                'by name, the layer findings, the pattern rule, both docs-first checks, the '
+                "`plugins.features-are-plugins` verdict, the derived plug-in rules' findings "
+                'and `plugins.removal_proven` as printed) and the `PROPOSED EXCEPTIONS` block, '
+                'each finding with its line for the user (`invariant guidelines except`, or '
+                'for a rule derived from the plugins map the `guidelines plugins` or baseline '
+                'line, or the ruled edit), or "none".\n'
+            ),
+            (
+                '- Then the `DEFAULT GUIDELINES` block (Phase 2, step 5: each `solid.*` rule '
+                'by name, the layer findings, the pattern rule, both docs-first checks, the '
+                "`plugins.features-are-plugins` verdict, the derived plug-in rules' findings "
+                'and `plugins.removal_proven` as printed) and the `PROPOSED EXCEPTIONS` block, '
+                'each finding with its line for the user (`invariant guidelines except`, or '
+                'for a rule derived from the plugins map the `guidelines plugins` or baseline '
+                'line, or the ruled edit), or "none", then the `SIGNED RULINGS` block (each '
+                'blocking ruling the user signed, with its record id), or "none".\n'
+            ),
+        ),
+        (
+            (
+                '  (or "none")\n'
+            ),
+            (
+                '  (or "none")\n'
+                '\n'
+                'SIGNED RULINGS (blocking rulings the user signed on the oracle page)\n'
+                '  - <rule-id>  <path>  record sr-<id>  (the command line run, as run)\n'
+                '  (or "none")\n'
+            ),
+        ),
+    ),
+}
+
+
 def source_text(name):
     return (LIBRARY / f"{name}.md").read_text(encoding="utf-8")
 
@@ -1721,6 +2135,9 @@ def expected_render(name):
         *ADR_027_R22.get(name, ()),
         *ADR_035_I2.get(name, ()),
         *ADR_036_I1.get(name, ()),
+        *ADR_038_I1.get(name, ()),
+        *ADR_038_I2.get(name, ()),
+        *ADR_037_I4.get(name, ()),
     ):
         assert text.count(old) == 1, f"{name}: the rewrite no longer matches {old!r}"
         text = text.replace(old, new)

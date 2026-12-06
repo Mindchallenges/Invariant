@@ -25,6 +25,7 @@ import inspect
 import json
 import os
 import shutil
+import ssl
 import subprocess
 import time
 import urllib.parse
@@ -2580,3 +2581,117 @@ class TestThePhoneRules:
     def test_an_unpaired_device_sees_no_rules(self, store):
         response = _get(self._app(store, _Rules()), "/api/rules")
         assert response.status == 401
+
+
+# -- a request that raises (DEC_ADR_008_D25) ------------------------------------------
+
+
+class _Failing(_Rules):
+    """A desk whose listing raises, as the passkey registration did without
+    ``cryptography``."""
+
+    def listing(self, device):
+        raise ModuleNotFoundError("No module named 'cryptography'")
+
+
+class _Gone:
+    """A socket writer whose client has left."""
+
+    def __init__(self, error: BaseException) -> None:
+        self.error = error
+        self.closed = False
+
+    def write(self, data):
+        raise self.error
+
+    def flush(self):
+        return None
+
+
+def _handler(app, path="/api/state", wfile=None):
+    """A ``_Handler`` with no socket: what ``_respond`` reads, set by hand."""
+    import email.message
+    import io
+
+    handler = web._Handler.__new__(web._Handler)
+    handler.server = type("S", (), {"app": app})()
+    handler.command, handler.path = "GET", path
+    handler.request_version = "HTTP/1.1"
+    handler.requestline = f"GET {path} HTTP/1.1"
+    handler.client_address = (LOOPBACK, 1)
+    headers = email.message.Message()
+    headers["Host"] = f"{LOOPBACK}:7341"
+    handler.headers = headers
+    handler.rfile = io.BytesIO()
+    handler.wfile = wfile if wfile is not None else io.BytesIO()
+    handler.close_connection = False
+    return handler
+
+
+class TestARequestThatRaises:
+    def _app(self, store, rules=None):
+        return WebApp(store, lambda: _loaded({"projects": []}), [TS4, LOOPBACK],
+                      clock=Clock(), nonce=lambda: "N0NCE", rules=rules or _Failing())
+
+    def test_it_is_answered_500_with_its_reason(self, store, capsys):
+        token = _paired(store)
+        answer = _get(self._app(store), "/api/rules", token=token)
+        assert answer.status == 500
+        assert answer.header("Content-Type") == "application/json"
+        assert answer.header("Cache-Control") == "no-store"
+        assert json.loads(answer.body) == {
+            "error": "ModuleNotFoundError: No module named 'cryptography'"}
+
+    def test_its_traceback_is_logged_without_the_request(self, store, capsys):
+        token = _paired(store)
+        _get(self._app(store), "/api/rules?code=SECRET", token=token)
+        logged = capsys.readouterr().err
+        assert "Traceback" in logged and "ModuleNotFoundError" in logged
+        assert "/api/rules" not in logged and "SECRET" not in logged
+
+    def test_any_route_is_covered(self, store, capsys, monkeypatch):
+        token = _paired(store)
+
+        def broken(*args, **kwargs):
+            raise RuntimeError("the page could not be drawn")
+
+        monkeypatch.setattr(webpage, "page", broken)
+        answer = _get(self._app(store, _Rules()), "/", token=token)
+        assert answer.status == 500
+        assert json.loads(answer.body)["error"] == "RuntimeError: the page could not be drawn"
+
+    def test_an_unpaired_request_learns_no_reason(self, store, capsys):
+        answer = _get(self._app(store), "/api/rules")
+        assert answer.status == 401 and b"cryptography" not in answer.body
+
+    def test_the_server_answers_it_over_the_socket(self, store, capsys):
+        token = _paired(store)
+        server = WebServer(self._app(store), [LOOPBACK], 0)
+        try:
+            url = server.start()[0]
+            server.serve_in_background()
+            status, body, _ = _http(url + "api/rules",
+                                    headers={"Cookie": f"{COOKIE_NAME}={token}"})
+            assert status == 500
+            assert json.loads(body)["error"].startswith("ModuleNotFoundError")
+        finally:
+            server.close()
+        assert "Exception occurred during processing" not in capsys.readouterr().err
+
+    @pytest.mark.parametrize("error", [
+        BrokenPipeError(32, "Broken pipe"),
+        ConnectionResetError(54, "Connection reset by peer"),
+        ssl.SSLEOFError(8, "EOF occurred in violation of protocol"),
+    ])
+    def test_a_client_gone_ends_the_connection_quietly(self, store, capsys, error):
+        handler = _handler(self._app(store, _Rules()), wfile=_Gone(error))
+        handler._respond()
+        assert handler.close_connection is True
+        assert capsys.readouterr().err == ""
+
+    def test_an_answer_written_is_written_once(self, store, capsys):
+        handler = _handler(self._app(store, _Rules()))
+        handler._respond()
+        written = handler.wfile.getvalue()
+        assert written.split(b"\r\n")[0].endswith(b" 401 Unauthorized")
+        assert written.count(b"Server: invariant-oracle") == 1

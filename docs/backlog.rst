@@ -12676,7 +12676,7 @@ is a decision need, linked by id.
 
 .. bug:: The every-command-a-rule-names parse test fails on main: the removal-proof rule's command text carries an unrendered template
    :id: BUG_165
-   :status: filed
+   :status: fixed
    :severity: medium
    :priority: medium
    :area: core/rules
@@ -12693,6 +12693,23 @@ is a decision need, linked by id.
    **Affected:** COMP_CORE_RULES (the removal-test rule's command text); the test in tests/test_cli.py that parses every command the rules name. Related: ADR-033 increment 4.
 
    **Fix sketch / next step:** Find where the test collects command text and whether the removal_proven message is rendered before it is collected. Fix the collector or the rule so a rendered command is what gets parsed. Scoped runs have been deselecting this test, so re-run it by id after the fix.
+
+   **Repro attempt 2026-12-03:** passes on the main branch (d9a82ee); fixed by 93c2456 (BUG_172, 2026-11-28), which moved the shlex.quote call out of the f-string into a precomputed quoted mapping, so the source-scanning collector no longer reads template text as command arguments. Revert-red: yes. Restoring only that rules.py hunk turns the test red again with "unrecognized arguments: or )}" (the full commit does not revert cleanly on head; the hunk is the whole of its rules.py change for this rule). The repro test is the existing test named above; no new test was written.
+
+   .. invariant-history:
+      - from: filed
+        to: reproduced
+        reason: red with 93c2456's rules.py hunk reverted; passes on head
+        forced: false
+        ruling: Mohsen Sadeghipour, 2026-12-04
+        evidence: 93c2456b540e6501ad19ceb1047321ba8ea3a590
+        intermediate: true
+      - from: reproduced
+        to: fixed
+        reason: red with 93c2456's rules.py hunk reverted; passes on head
+        forced: false
+        ruling: Mohsen Sadeghipour, 2026-12-04
+        evidence: 93c2456b540e6501ad19ceb1047321ba8ea3a590
 
 .. bug:: Finished or stopped background work stays in the attention ledger, so a final landing never ends its window
    :id: BUG_166
@@ -12896,6 +12913,189 @@ is a decision need, linked by id.
    **Affected:** COMP_CMD_QUEUE (queue plan page render), COMP_CORE_STORES (store migrate --to repo landing). The ADR-014 --to repo landing in the migrate command.
 
    **Fix sketch / next step:** Run bug-reproducer first: the four existing tests are already red on main, so confirm and record one as the proof. Bisect to the commit that introduced the dirty page, then feature-architect decides whether the re-render belongs inside the move's commit or must be skipped for a project that has just left the store. Red suite on main; the next sweep will report it too.
+
+.. bug:: The test suite writes into the caller's repository when GIT_DIR is exported, as under git bisect run
+   :id: BUG_174
+   :status: filed
+   :severity: high
+   :priority: high
+   :area: tests/conftest.py, test git helpers, core/git.py
+   :affects: COMP_CORE_GIT
+
+   **Symptom:** Running the test suite under git bisect run, which exports repository-locating GIT_* variables such as GIT_DIR to the script it runs, makes the tests' own throwaway git repositories write into the real repository. A stream of commits titled init landed on the bisect worktree's detached HEAD, and the main repository's .git/config got core.bare = true, after which the main checkout refused every git command with "this operation must be run in a work tree". The assistant restored core.bare to false; no refs, tags or stashes leaked. Observed 2026-12-01 in session eba92f24 with tests/test_adr_014_migrate_to_repo.py::test_a_project_with_no_wiring_installed_gets_none, at many commits between 72a03af and a76d483, while bisecting BUG_173.
+
+   **Expected:** The suite isolates every git subprocess it spawns from the caller's git environment, so running it from a git hook, git bisect run, git rebase --exec or similar can never touch the repository it runs in.
+
+   **Repro:** From a git bisect run script (or any shell that exports GIT_DIR and GIT_WORK_TREE for a real repository), run pytest tests/test_adr_014_migrate_to_repo.py. Check the real repository afterwards for stray commits titled init on the checked-out HEAD and for core.bare = true in its config. A simpler probe: export GIT_DIR to a scratch repository's git directory and run any test that does git init in a temporary directory; the commits land in the scratch repository.
+
+   **Suspected cause:** The test git helpers (one per module, each a def git(cwd, *args) around subprocess) and the product's core/git.py inherit os.environ, so GIT_DIR, GIT_WORK_TREE, GIT_INDEX_FILE and GIT_COMMON_DIR override the cwd-based repository discovery and every git init, commit and config call in a temporary directory acts on the caller's repository. tests/conftest.py strips CLAUDE_PROJECT_DIR and INVARIANT_SESSION_ID but no GIT_* variable (the same kind of gap as BUG_058, one variable family over).
+
+   **Affected:** tests/conftest.py (autouse environment fixtures) and the per-module git helpers in the tests. Product exposure to check: core/git.py (COMP_CORE_GIT) builds its environment as os.environ plus GIT_OPTIONAL_LOCKS in _env(), and the remote helper does the same, so a product call that targets another repository by cwd or -C while invoked from a git hook inherits the hook's GIT_DIR and acts on the hook's repository. Other git spawners to check: domains/session.py, core/shell.py, core/rules.py, oracle/launchd.py, cli/conformance.py, cli/main.py.
+
+   **Fix sketch / next step:** Run bug-reproducer first: a test that sets GIT_DIR and GIT_WORK_TREE to a scratch repository, runs a helper that initialises a temporary repository, and asserts the scratch repository is untouched. Then feature-architect: add an autouse fixture in tests/conftest.py that deletes every repository-locating GIT_* variable (GIT_DIR, GIT_WORK_TREE, GIT_INDEX_FILE, GIT_COMMON_DIR, GIT_OBJECT_DIRECTORY, GIT_ALTERNATE_OBJECT_DIRECTORIES, GIT_NAMESPACE, GIT_PREFIX), and decide whether core/git.py scrubs them for a call that names a different repository than the caller's. Related: BUG_173 (its bisect surfaced this), BUG_058.
+
+.. bug:: Register passkey shows a name prompt and then does nothing: the credential create runs after the tap's user activation is spent
+   :id: BUG_175
+   :status: fixed
+   :severity: high
+   :priority: high
+   :area: oracle web page signing section (registerPasskey)
+   :affects: COMP_ORACLE_WEBPAGE, COMP_ORACLE_SIGNING
+   :decided_by: DEC_ADR_037_I1
+   :residue: iPhone leg after the fix: on an iPhone in Safari (or the home-screen app) paired to the oracle over HTTPS with signing available and no passkey registered, tap Register... in the Signatures section\; the iOS passkey sheet must open from that tap, Face ID must create the passkey, and the row must show the pending registration and its guidelines signer add line. Then, with a signing request open, tap Sign... on its card\; the Face ID sheet must open from that tap and the card must say Signed. Any failure must be shown prominently with its reason.
+
+   **Symptom:** On the iPhone oracle page, tapping Register... in the signing section shows a name prompt; after a name is entered no passkey sheet (Face ID) appears and nothing visible happens. Observed 2026-12-01 on the first real use of ADR-037 increment 1 (commit 8829efd). Two registration challenges issued on the one evening sit in the signing challenges folder, one per attempt, and no pending registration was ever posted, so the GET of the registration options succeeded and the flow stopped at the browser's credential create call.
+
+   **Expected:** Register... opens the iOS passkey sheet on the tap, Face ID creates the passkey, and the page shows the pending registration and the exact guidelines signer add line for it. Any failure is shown prominently, with its reason.
+
+   **Repro:** Open the oracle page on an iPhone in Safari with signing available, tap Register..., enter a name. No sheet appears and no pending registration is recorded.
+
+   **Suspected cause:** registerPasskey in the oracle page script (around line 2280 of src/invariant/oracle/webpage.py) calls the modal name prompt, then awaits a network fetch of the registration options, and only then calls the credential create. WebKit requires a WebAuthn create or get to run inside the transient user activation of the tap; the modal prompt and the awaited round trip spend it, so Safari rejects with NotAllowedError or never shows the sheet. The failure is also hardly surfaced: the error lands only in the small passkey row line (local.error, signing_failed), which the user did not notice. signRequest (Sign...) calls the credential get directly in the tap and is probably fine, but should be checked against the same rule.
+
+   **Affected:** The signing section and registerPasskey in src/invariant/oracle/webpage.py (COMP_AGENT_ORACLE_WEB); decision DEC_ADR_037_I1 (ADR-037 increment 1, signed rulings). The terminal fallback for rulings still works.
+
+   **Fix sketch / next step:** Run bug-reproducer first, then feature-architect. Fetch the registration options before the gesture (on page load or when the signing section renders, refreshed when used), or split into two taps with an inline name field so the create call is the first thing the second tap does. No modal prompt. Show errors prominently with their reason. Tests must cover that the create call is made with no await before it in the tap handler, and that the Sign... handler obeys the same rule.
+
+   **Repro proof:** ``tests/test_bug_175_passkey_user_activation.py::test_BUG_175_credential_call_runs_inside_the_taps_user_activation``, committed 6c0cd2d (2026-12-01), the register case under a strict xfail — a static check over the served page script: the tap handler must reach the credential call with no await, no modal prompt (prompt, confirm, alert) and no .then before it. Today registerPasskey reaches navigator.credentials.create after ['await #1', 'await #2', 'modal prompt()'] (window.prompt for the name, the awaited options fetch and its json). The signRequest case (navigator.credentials.get) passes in the same run, so the check can go green. Real Safari behaviour is not provable in-target; the iPhone leg is recorded as residue.
+
+   .. invariant-history:
+      - field: affects
+        was: COMP_AGENT_ORACLE_WEB
+        now: COMP_AGENT_ORACLE_WEB, COMP_ORACLE_WEBPAGE
+        reason: point at the page component
+        date: '2026-12-01'
+      - field: affects
+        was: COMP_AGENT_ORACLE_WEB, COMP_ORACLE_WEBPAGE
+        now: COMP_AGENT_ORACLE_WEB, COMP_ORACLE_WEBPAGE, COMP_ORACLE_SIGNING
+        reason: signing component
+        date: '2026-12-01'
+      - field: affects
+        was: COMP_AGENT_ORACLE_WEB, COMP_ORACLE_WEBPAGE, COMP_ORACLE_SIGNING
+        now: COMP_ORACLE_WEBPAGE, COMP_ORACLE_SIGNING
+        reason: wrong component, the page owns it
+        date: '2026-12-01'
+      - from: filed
+        to: reproduced
+        reason: 'red: tests/test_bug_175_passkey_user_activation.py, registerPasskey reaches navigator.credentials.create only after a modal prompt and two awaits (the options fetch and its json), so the tap''s user activation is spent; signRequest reaches the credential get with none'
+        forced: false
+        evidence: 6c0cd2df4888e242531dae8a122549479cc1808d
+      - from: reproduced
+        to: fixed
+        reason: inline name field, options fetched before the tap, prominent failures, typing hold ends on any touch off the field (DEC_ADR_037_B175)
+        forced: false
+        evidence: 88beedd88292d215c2a7beea15b992a3282a0272
+
+.. bug:: A permission wait cut off by a second window taking over the session stays on the Needs you card for days
+   :id: BUG_176
+   :status: filed
+   :severity: medium
+   :priority: medium
+   :area: oracle/scan, hosts/claude_code_telemetry, oracle/panel
+   :affects: COMP_ORACLE_SCAN,COMP_HOSTS_CLAUDE_CODE_TELEMETRY,COMP_ORACLE_PANEL,COMP_ORACLE_ATTENTION
+
+   **Symptom:** The oracle keeps a "waiting on a permission" signal for days after the question it came from was cut off. On 2026-11-29 a chained window called AskUserQuestion and the host's attention record went to waiting (kind permission, message "Claude needs your permission"). Within seconds the same Claude session was resumed in a second window; the transcript records the interrupted tool call ("the session ended before this call's result was recorded"), then "No response requested.", then "Remote Control disconnected, another connection took over this session". No prompt has been pending since, yet on 2026-12-02 the oracle snapshot still shows the row's signal as waiting, cause permission, alert true, and the host's pid source reads "conflict" with both pids alive. The phone page shows a false Needs you card ("Claude needs your permission (2877 min)").
+
+   **Expected:** (a) A wait whose tool call was interrupted, or whose session was taken over by another window, is cleared, or shown as something else (for example "two windows hold this session"), never as a pending permission. (b) A wait that came from AskUserQuestion is shown as a question, not as a permission.
+
+   **Repro:** In a Claude Code window let the session call AskUserQuestion and leave it unanswered. Resume the same session in a second window so the first window's call is interrupted. Open the oracle page: the Needs you card for the session stays, its minute count keeps growing, and the host shows a pid conflict.
+
+   **Suspected cause:** Unknown, needs investigation. Candidates: the waiting signal is set from the notification or permission hook and is cleared only by a later prompt, stop or tool-result event, none of which arrives for an interrupted call; the pid conflict (two live pids for one host session) is not treated as a reason to drop or downgrade the wait; the notification message is mapped to cause permission without looking at which tool asked.
+
+   **Affected:** oracle/scan (COMP_ORACLE_SCAN), the host telemetry reader (COMP_HOSTS_CLAUDE_CODE_TELEMETRY), the oracle panel (COMP_ORACLE_PANEL), and the attention record (COMP_ORACLE_ATTENTION), per docs/architecture/overview.rst.
+
+   **Fix sketch / next step:** bug-reproducer first: a red test that a host record whose waiting signal predates an interrupted-tool-call marker, or whose pid source is "conflict", does not render a pending-permission Needs you card; and a red test that an AskUserQuestion wait carries kind question. Start from where scan sets and clears the waiting signal and how the panel turns it into a card. The Darvag session of 2026-11-29 is the live evidence.
+
+.. bug:: docs.increments_carried demands a queue entry for rows the ruling put out of scope (ADR-010 Fast follow, ADR-014 Later)
+   :id: BUG_177
+   :status: filed
+   :severity: medium
+   :priority: medium
+   :area: core/rules
+   :affects: COMP_CORE_RULES,COMP_CORE_DOCFORMAT
+
+   **Symptom:** The BUG_172 fix (commit 93c2456, ADR-031 D20 docs.increments_carried and its backfill) reads every row of an accepted decision record's Increments table as an increment owed to the queue. Rows that are not increments were counted too, and the backfill queued them on 2026-12-02: Q223 "ADR-010 fast follow" (increment DEC_ADR_010#Fast follow; the row reads "Automatic bisect of a new red to its commit (out of v1 by ruling)") and Q224 "ADR-014 later" (increment DEC_ADR_014#Later; the row reads "More than one repo leg per session (ruling 6)", "Not built here"). The user removed both from the queue the same day.
+
+   **Expected:** A row that a ruling puts out of scope ("out of v1 by ruling", "Not built here", a Later or Fast follow row) is not an increment that must be carried. docs.increments_carried does not demand it be queued, and removing Q223 and Q224 does not make the check fail for the next session that declares or changes ADR-010 or ADR-014.
+
+   **Repro:** Read the Increments tables of docs/decisions ADR-010 and ADR-014 through rst_increments. Each yields a row (ids Fast follow and Later) that is neither marked Built nor Dropped. With no queue entry or open backlog item naming DEC_ADR_010#Fast follow or DEC_ADR_014#Later, the rule lists both as carried by nothing. Checked 2026-12-02: the queue holds no entry naming either, and the rule's reading of both pages returns exactly these two unmarked rows. So the removal DOES leave docs.increments_carried (block) failing for any session whose declared decisions or changed pages include ADR-010 or ADR-014, until the rows are marked or the rule learns to skip them.
+
+   **Suspected cause:** rst_increments (core/docformat) treats every first-cell row as an increment, and _docs_increments_carried (core/rules) accepts only built, dropped-with-a-ruling, queued or backlog-named rows. There is no category for a row deferred or put out of scope by a ruling, and the Dropped marker demands a ruling reference that these rows spell in prose. Unverified beyond the reading above.
+
+   **Affected:** :need:`COMP_CORE_RULES` (docs.increments_carried, _docs_increments_carried), :need:`COMP_CORE_DOCFORMAT` (rst_increments, _BUILT, _DROPPED, _RULING_REF). Related: BUG_172 (the fix this regresses from), ADR-031 D20, ADR-010, ADR-014. The 13 simultaneous queue proposals the same backfill made are a separate matter, ruled "no proposals" and covered by Q247.
+
+   **Fix sketch / next step:** Run bug-reproducer first: a red test where an accepted record has a Later or Fast follow row, put out of scope by a ruling, with nothing queued, expecting docs.increments_carried to pass. Design is for feature-architect: either a recognised marker for a deferred row (for example Deferred citing a ruling, as Dropped does) or a rule that rows under a Later or Fast follow id are not increments; then mark or reword the ADR-010 and ADR-014 rows so neither fails the check. The backfill must not queue such rows again.
+
+.. bug:: Sweep: tests/test_adr_014_migrate_to_repo.py::test_a_failed_repo_merge_is_half_landed_and_resume_finishes_it fails
+   :id: BUG_178
+   :status: filed
+   :sweep_key: test:tests/test_adr_014_migrate_to_repo.py::test_a_failed_repo_merge_is_half_landed_and_resume_finishes_it
+   :sweep_range: a1fb5f8b4886..80b2ac863b05
+   :affects: COMP_CORE_STOREMIGRATE
+
+   The 2026-12-03 sweep ran `commands.coverage`: 14503 executed, 4 failing. `tests/test_adr_014_migrate_to_repo.py::test_a_failed_repo_merge_is_half_landed_and_resume_finishes_it` failed in the whole-suite run and again when re-run alone.
+
+   Commit range since the last sweep: `a1fb5f8b4886..80b2ac863b05`. Filed by `invariant sweep run`; this key is not filed again while this item is open.
+
+   .. invariant-history:
+      - field: affects
+        was: null
+        now: COMP_CORE_STOREMIGRATE
+        reason: link the sweep bug to the element its failing test exercises (docs.needs_traceable)
+        date: '2026-12-03'
+
+.. bug:: Sweep: tests/test_adr_014_migrate_to_repo.py::test_a_project_with_no_wiring_installed_gets_none fails
+   :id: BUG_179
+   :status: filed
+   :sweep_key: test:tests/test_adr_014_migrate_to_repo.py::test_a_project_with_no_wiring_installed_gets_none
+   :sweep_range: a1fb5f8b4886..80b2ac863b05
+   :affects: COMP_CORE_STOREMIGRATE
+
+   The 2026-12-03 sweep ran `commands.coverage`: 14503 executed, 4 failing. `tests/test_adr_014_migrate_to_repo.py::test_a_project_with_no_wiring_installed_gets_none` failed in the whole-suite run and again when re-run alone.
+
+   Commit range since the last sweep: `a1fb5f8b4886..80b2ac863b05`. Filed by `invariant sweep run`; this key is not filed again while this item is open.
+
+   .. invariant-history:
+      - field: affects
+        was: null
+        now: COMP_CORE_STOREMIGRATE
+        reason: link the sweep bug to the element its failing test exercises (docs.needs_traceable)
+        date: '2026-12-03'
+
+.. bug:: Sweep: tests/test_adr_014_migrate_to_repo.py::test_an_edited_local_agent_is_committed_as_edited_and_named fails
+   :id: BUG_180
+   :status: filed
+   :sweep_key: test:tests/test_adr_014_migrate_to_repo.py::test_an_edited_local_agent_is_committed_as_edited_and_named
+   :sweep_range: a1fb5f8b4886..80b2ac863b05
+   :affects: COMP_CORE_STOREMIGRATE
+
+   The 2026-12-03 sweep ran `commands.coverage`: 14503 executed, 4 failing. `tests/test_adr_014_migrate_to_repo.py::test_an_edited_local_agent_is_committed_as_edited_and_named` failed in the whole-suite run and again when re-run alone.
+
+   Commit range since the last sweep: `a1fb5f8b4886..80b2ac863b05`. Filed by `invariant sweep run`; this key is not filed again while this item is open.
+
+   .. invariant-history:
+      - field: affects
+        was: null
+        now: COMP_CORE_STOREMIGRATE
+        reason: link the sweep bug to the element its failing test exercises (docs.needs_traceable)
+        date: '2026-12-03'
+
+.. bug:: Sweep: tests/test_adr_014_migrate_to_repo.py::test_the_round_trip_resolves_the_same_values_labelled_store_then_repo fails
+   :id: BUG_181
+   :status: filed
+   :sweep_key: test:tests/test_adr_014_migrate_to_repo.py::test_the_round_trip_resolves_the_same_values_labelled_store_then_repo
+   :sweep_range: a1fb5f8b4886..80b2ac863b05
+   :affects: COMP_CORE_STOREMIGRATE
+
+   The 2026-12-03 sweep ran `commands.coverage`: 14503 executed, 4 failing. `tests/test_adr_014_migrate_to_repo.py::test_the_round_trip_resolves_the_same_values_labelled_store_then_repo` failed in the whole-suite run and again when re-run alone.
+
+   Commit range since the last sweep: `a1fb5f8b4886..80b2ac863b05`. Filed by `invariant sweep run`; this key is not filed again while this item is open.
+
+   .. invariant-history:
+      - field: affects
+        was: null
+        now: COMP_CORE_STOREMIGRATE
+        reason: link the sweep bug to the element its failing test exercises (docs.needs_traceable)
+        date: '2026-12-03'
 
 .. idea:: The links pattern's TLD-like suffix rule drops a punycode IDN top-level domain
    :id: IDEA_001
@@ -17821,3 +18021,14 @@ is a decision need, linked by id.
    **Need:** the phone's Chain screen offers no way to yield a work-free chained start back to the queue, or to close a queued or started entry as done by the user's ruling. Both exist only as CLI verbs since BUG_162 (invariant oracle chain yield, invariant queue done; ADR-027 ruling 23, DEC_ADR_027_D74, DEC_ADR_027_D76), so the user needs the Mac for them.
 
    **Related:** BUG_162, BUG_171, ADR-027 ruling 14 (every chain action from the phone is confirmed).
+
+.. idea:: A Decline on the oracle page ends a waiting signing request
+   :id: IDEA_084
+   :status: proposed
+   :priority: medium
+   :effort: M
+   :area: oracle/signed-rulings
+
+   **Need:** a chained session's agent that needs the user's ruling runs the ruling command and waits, rerunning until the user signs (ADR-037 inc 4, DEC_ADR_037_I4, ruling 10). The page's Signatures section offers only Sign, so the user can decline only by interrupting the session in its window.
+
+   **Related:** ADR-037, docs/guide/signed-rulings.md.

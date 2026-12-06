@@ -22,10 +22,10 @@ from invariant.cli import main as cli_main
 from invariant.cli.main import main
 from invariant.core import queue as record
 from invariant.core.errors import InvariantError, ManifestError, UsageError
-from invariant.core.manifest import DEFAULT_TRIAGE_PROMPT, Manifest
+from invariant.core.manifest import Manifest
 from invariant.core.queue import Queue
 from invariant.core.store import JsonStore
-from invariant.domains.queue import BRIEF_MAX, QueueDomain
+from invariant.domains.queue import QueueDomain
 from invariant.oracle import chain, chainstep
 from invariant.oracle.chain import ChainSettings
 from invariant.oracle.chainstep import ChainHands, ChainStep
@@ -163,9 +163,8 @@ class Hands:
     def mark(self, key, entry, state, session=None, reason=None):
         self.calls.append(("mark", key, entry, state, session, reason))
 
-    def fail(self, key, entry, reason, template, retry):
+    def fail(self, key, entry, reason):
         self.calls.append(("fail", key, entry, reason))
-        return {"failed": entry, "triage": "Q90", "retry": "Q91" if retry else None}
 
     def close(self, host):
         self.calls.append(("close", host.get("pid")))
@@ -206,6 +205,15 @@ def _row(session="s9"):
                        "alive": True, "tty": "ttys004", "process_start": "x"}]}
 
 
+def _start(step, queue):
+    """The user's start of the queue's head: the only start the step follows that a
+    session did not hand over (ADR-038 ruling 1)."""
+    from invariant.oracle import chain
+
+    step.start_now(KEY, "demo", "/work/demo", chain.entry_candidate(queue.entries[0]),
+                   chain.ChainSettings(), NOON)
+
+
 def _bound(home, hands, end="abandoned", work_free=True, triage=False, notifier=None,
            work_free_error=None):
     queue = Queue()
@@ -222,7 +230,7 @@ def _bound(home, hands, end="abandoned", work_free=True, triage=False, notifier=
                      session_end=lambda root, sid: holder["end"],
                      pid_alive=lambda pid: True, log=lambda message: None,
                      work_free=free)
-    step.step(_doc(), NOON)
+    _start(step, queue)
     holder["inputs"] = Inputs()
     step.step(_doc([_row()]), NOON + 10)
     holder["end"] = end
@@ -329,7 +337,7 @@ class TestYieldStart:
                          reader=lambda root: holder["inputs"],
                          session_end=lambda root, sid: "live", pid_alive=lambda pid: True,
                          log=lambda message: None, work_free=lambda root, sid: True)
-        step.step(_doc(), NOON)
+        _start(step, queue)
         with pytest.raises(InvariantError, match="no session bound yet"):
             step.yield_start(KEY, "demo", "/work/demo", None, None)
 
@@ -348,14 +356,10 @@ class TestYieldStart:
         with pytest.raises(InvariantError, match="moved on"):
             step.yield_start(KEY, "demo", "/work/demo", _row()["hosts"][0], None)
 
-    def test_retry_requeues_at_the_head(self, home):
-        hands = Hands()
-        step = _bound(home, hands, end="live")
-        ledger = _ledger(home)
-        ledger["projects"][KEY]["current"]["stall"] = {"since_epoch": 1.0, "nudge": "typed"}
-        (home / "oracle" / "chain.json").write_text(json.dumps(ledger))
-        step.stall_action(KEY, "demo", "retry", None, NOON + 99)
-        assert ("requeue", KEY, "Q1", 1) in hands.calls
+    def test_the_stall_retry_is_withdrawn(self, home):
+        """ADR-038 D7: Retry left with the stall's verbs; the yield and the
+        user's done stay."""
+        assert not hasattr(ChainStep, "stall_action")
 
 
 class TestDropDone:
@@ -397,7 +401,7 @@ class TestQueueDone:
         domain.add("a")
         domain.add("b")
         domain.done("Q1", "ruled")
-        domain.fail("Q2", "gone", None, retry=False)
+        domain.fail("Q2", "gone")
         for entry in ("Q1", "Q2"):
             with pytest.raises(UsageError, match="already"):
                 domain.done(entry, "again")
@@ -410,12 +414,24 @@ class TestQueueDone:
         assert domain.list().find("Q1").state == "queued"
 
 
+def _legacy_fail(domain, entry_id: str, reason: str) -> None:
+    """A failure as ADR-027 ruling 9 left it on the queue, before ADR-038 ruling 5:
+    the entry failed, one retry of its work at the head and the triage in front
+    of it. The retry verbs still read and edit such a queue."""
+    with domain._editing("fail", entry_id) as queue:
+        failed = queue.mark(entry_id, "failed", reason=reason)
+        queue.add(failed.ref, added_by="oracle", brief=failed.brief, at=1, mode=failed.mode,
+                  retry_of=failed.retry_of or failed.id, waits_on=failed.waits_on)
+        queue.add(f"triage {failed.id}", added_by="oracle", brief=f"triage {failed.id}",
+                  at=1, triage_of=failed.id)
+
+
 class TestTheRetryLink:
     def _failed(self, project):
         domain = _domain(project)
         domain.add("work", brief="do the work")
         domain.begin("Q1", "work")
-        domain.fail("Q1", "gone", "triage {entry}", retry=True)
+        _legacy_fail(domain, "Q1", "gone")
         return domain  # Q2 the retry, Q3 the triage
 
     def test_the_triage_brief_names_only_the_failed_entry(self, project):
@@ -454,7 +470,7 @@ class TestTheRetryLink:
     def test_a_retry_of_a_retry_names_the_first_entry(self, project):
         domain = self._failed(project)
         domain.begin("Q2", "work")
-        domain.fail("Q2", "gone again", None, retry=False)
+        domain.fail("Q2", "gone again")
         entry = domain.add("work", retry_of="Q2", brief="other brief")
         assert (entry.retry_of, entry.brief) == ("Q1", "other brief")
 
@@ -476,22 +492,22 @@ class TestTheRetryLink:
         domain.add("dep")
         domain.add("work", mode="propose", waits_on=["Q1"])
         domain.begin("Q2", "work")
-        domain.fail("Q2", "gone", None, retry=False)
+        domain.fail("Q2", "gone")
         entry = domain.add("work", retry_of="Q2")
         assert (entry.mode, entry.waits_on) == ("propose", ["Q1"])
 
 
 class TestTheTemplate:
-    def test_a_template_naming_retry_is_refused_naming_entry(self, tmp_path):
-        with pytest.raises(ManifestError, match=r"names \{retry\}, which is retired.*\{entry\}"):
+    def test_the_triage_template_is_withdrawn(self, tmp_path):
+        """ADR-038 ruling 5: the triage prompt is refused, naming the ruling."""
+        with pytest.raises(ManifestError, match="ADR-038 ruling 5"):
             Manifest.from_raw({"oracle": {"chain": {"triage_prompt": "drop {retry}"}}},
                               root=tmp_path, path=tmp_path / "m.yaml", env={})
 
-    def test_the_shipped_brief_fits_once_filled(self):
-        filled = DEFAULT_TRIAGE_PROMPT.format(
-            entry="Q12345", ref="X" * 200, reason="no invariant session was bound " * 3)
-        assert len(filled) <= BRIEF_MAX
-        assert "invariant queue remove --retry-of Q12345" in filled
+    def test_a_template_naming_retry_is_refused_in_the_chain_prompt(self, tmp_path):
+        with pytest.raises(ManifestError, match=r"names \{retry\}, which is retired"):
+            Manifest.from_raw({"oracle": {"chain": {"prompt": "drop {retry}"}}},
+                              root=tmp_path, path=tmp_path / "m.yaml", env={})
 
 
 # -- the CLI ------------------------------------------------------------------------
@@ -548,7 +564,7 @@ class TestTheCli:
         domain = _domain(project)
         domain.add("work")
         domain.begin("Q1", "work")
-        domain.fail("Q1", "gone", "triage {entry}", retry=True)
+        _legacy_fail(domain, "Q1", "gone")
         capsys.readouterr()
         assert main(["queue", "list"]) == 0
         listed = capsys.readouterr().out
@@ -572,7 +588,7 @@ class TestTheCli:
         host = {"host_session_id": "h1", "pid": 4242, "alive": True, "tty": "t",
                 "process_start": "x"}
         closed = []
-        monkeypatch.setattr(cli_main, "_chain_stalled_host", lambda index, entry, current: host)
+        monkeypatch.setattr(cli_main, "_chain_session_host", lambda index, entry, current: host)
         monkeypatch.setattr(cli_main, "_chain_closer",
                             lambda index: lambda h: closed.append(h["pid"]) or ["closed it"])
         capsys.readouterr()
@@ -595,7 +611,7 @@ class TestTheCli:
         assert main(["session", "start", "work"]) == 0
         sid = cli_main.Context().sessions.list()[0].id
         _current(project, session=sid)
-        monkeypatch.setattr(cli_main, "_chain_stalled_host", lambda index, entry, current: None)
+        monkeypatch.setattr(cli_main, "_chain_session_host", lambda index, entry, current: None)
         capsys.readouterr()
         assert main(["oracle", "chain", "yield", "demo", "--to", "5"]) == 2
         assert "outside the queue" in capsys.readouterr().err
@@ -603,7 +619,7 @@ class TestTheCli:
         capsys.readouterr()
         assert main(["oracle", "chain", "yield", "demo"]) == 2
         err = capsys.readouterr().err
-        assert "did work" in err and "invariant oracle chain close demo" in err
+        assert "did work" in err and "session transition --id" in err
         assert _domain(project).list().find("Q1").state == "started"
 
     def test_the_real_hands_requeue_at_a_position(self, project):

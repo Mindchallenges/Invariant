@@ -28,7 +28,8 @@ the background, the agent's completion absorbed mid-turn (a queue-operation
 ``absorbed_mid_turn`` and a ``queued_command`` attachment, no hook), then a
 TaskStop of the command (its PostToolUse does fire). The landing is then
 stamped by the teardown's own reader (``_landing_attention``) and judged by
-the landing closer (``watch_landing``) over a fake idle ``claude``.
+the landed window's end (``end_landed_window``, the end the hand-over asks
+since ADR-038; ``watch_landing`` before it) over a fake idle ``claude``.
 
 The test asserts the symptom -- what the ledger holds and the landing's
 outcome -- not the suspected cause (that only prompt-time events close an
@@ -51,7 +52,7 @@ from test_oracle_attention import (  # noqa: F401 - governed is a fixture
 )
 
 from invariant.cli import main as cli_main
-from invariant.cli.host_close import LandingOrder, LandingSeams, watch_landing
+from invariant.cli.host_close import WindowSeams, end_landed_window
 from invariant.cli.main import Context
 from invariant.hosts import claude_code_launch as launch
 from invariant.oracle.closehost import HostSeams
@@ -120,7 +121,7 @@ class _Window:
     def terminate(self, pid):
         self.terminated.append(pid)
 
-    def seams(self) -> LandingSeams:
+    def seams(self) -> WindowSeams:
         host = HostSeams(
             records=lambda: [launch.HostProcessRecord(session_id=HOST, pid=PID, start=START,
                                                       status="idle")],
@@ -132,8 +133,7 @@ class _Window:
             sleep=self.sleep,
             monotonic=lambda: self.now,
         )
-        return LandingSeams(host=host, landing=lambda: self.landing,
-                            attention=self.attention, write=lambda outcome: None)
+        return WindowSeams(host=host, attention=self.attention)
 
 
 def test_BUG_166_finished_and_stopped_background_work_leaves_the_ledger_so_the_landing_ends(
@@ -186,10 +186,8 @@ def test_BUG_166_finished_and_stopped_background_work_leaves_the_ledger_so_the_l
                "background": list(background) if background is not None else None,
                "carrier": {"kind": "main"}, "exit": "scheduled", "wait": 600,
                "outcome": None}
-    order = LandingOrder(pid=PID, session_id="s1", state_root=str(tmp_path),
-                         prompts=prompts, wait=600)
     window = _Window(governed, landing)
-    outcome, lines = watch_landing(order, window.seams())
+    outcome, lines = end_landed_window(PID, landing["host"], prompts, window.seams())
 
     held = sorted(json.loads(sidecar(governed).read_text())["background"] or {})
     assert (held, sorted(background or ()), outcome) == ([], [], "ended"), (

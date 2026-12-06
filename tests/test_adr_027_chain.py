@@ -1,11 +1,12 @@
-"""ADR-027 increment 2: the watcher's chain step, its ledger, and ruling 9's triage.
+"""ADR-027 increment 2: the watcher's chain step and its ledger, as ADR-038 left them.
 
-The step follows the chained start it made in each project, decides what comes
-next and acts on it through the hands the CLI injects (D9): it never writes the
-queue itself and never imports a host. A failed start is triaged, not paused
-(ruling 9); only a stop report, a failed triage or nothing left to start stops
-the chain. No test here opens a window: the step's hands are recorders, and the
-CLI's tests run behind the suite's inert launcher and successor watch.
+The step follows the chained start in each project and acts through the hands
+the CLI injects (D9): it never writes the queue itself and never imports a
+host. Since ADR-038 increment 2 it starts nothing (the user's start and the
+finished session's hand-over do), pauses nothing (only the user pauses), and
+lets go a start no launcher owns instead of failing it on a timer. No test
+here opens a window: the step's hands are recorders, and the CLI's tests run
+behind the suite's inert launcher and successor watch.
 """
 
 from __future__ import annotations
@@ -149,47 +150,16 @@ class TestTheDomain:
         domain.mark("Q1", "done")
         assert domain.list().entries[0].state == "done"
 
-    def test_fail_queues_triage_at_the_head_and_one_retry_behind_it(self, project):
+    def test_fail_only_marks_since_adr_038(self, project):
+        """ADR-038 ruling 5: a failure queues no triage and no retry."""
         domain = _domain(project)
         domain.add("first", brief="do the first")
         domain.add("second")
         domain.begin("Q1", "first")
-        out = domain.fail("Q1", "the launch failed", "triage {entry} {ref} {reason}",
-                          retry=True)
+        failed = domain.fail("Q1", "the launch failed")
         entries = domain.list().entries
-        assert [e.id for e in entries] == ["Q4", "Q3", "Q1", "Q2"]
-        triage, retry = entries[0], entries[1]
-        assert (out["triage"], out["retry"]) == ("Q4", "Q3")
-        assert triage.ref == "triage Q1" and triage.triage_of == "Q1"
-        assert triage.brief == "triage Q1 first the launch failed"
-        assert (retry.ref, retry.retry_of, retry.brief) == ("first", "Q1", "do the first")
-        assert (entries[2].state, entries[2].reason) == ("failed", "the launch failed")
-
-    def test_a_retry_that_fails_is_triaged_but_not_retried(self, project):
-        domain = _domain(project)
-        domain.add("first")
-        domain.fail("Q1", "gone", "t {entry}", retry=True)
-        domain.begin("Q2", "first")
-        out = domain.fail("Q2", "gone again", "t {entry}", retry=False)
-        assert out["retry"] is None
-        triage = domain.list().find(out["triage"])
-        assert triage.brief == "t Q2"
-        assert triage.ref == "triage Q2"
-
-    def test_fail_without_a_template_only_marks(self, project):
-        domain = _domain(project)
-        domain.add("t")
-        out = domain.fail("Q1", "the triage failed", None, retry=False)
-        assert out == {"failed": "Q1", "triage": None, "retry": None}
-        assert [e.id for e in domain.list().entries] == ["Q1"]
-
-    def test_a_triage_brief_with_a_privacy_finding_writes_nothing(self, project):
-        domain = _domain(project)
-        domain.add("work")
-        before = domain.list().to_dict()
-        with pytest.raises(InvariantError, match="not queued"):
-            domain.fail("Q1", "x", "mail someone@example.com about {ref}", retry=True)
-        assert domain.list().to_dict() == before
+        assert [e.id for e in entries] == ["Q1", "Q2"]
+        assert (failed.state, failed.reason) == ("failed", "the launch failed")
 
 
 # -- the settings ------------------------------------------------------------------
@@ -199,24 +169,16 @@ class TestTheSettings:
     def test_the_new_defaults(self, tmp_path):
         m = Manifest.from_raw({}, root=tmp_path, path=tmp_path / "m.yaml", env={})
         settings = ChainSettings.from_manifest(m)
-        assert settings.daily_cap == 20
+        assert settings.daily_cap is None  # ADR-038 ruling 13: off unless set
         assert "{ref}" in settings.prompt
-        assert "{retry}" not in settings.triage_prompt
-        assert "invariant queue remove --retry-of {entry}" in settings.triage_prompt
-        assert "--retry-of {entry}" in settings.triage_prompt.split("goes back with")[1]
-        assert "backlog-curator" in settings.triage_prompt
-        assert "bug-reproducer" in settings.triage_prompt
-        assert "needs-user" in settings.triage_prompt
 
     def test_set(self, tmp_path):
         m = Manifest.from_raw(
-            {"oracle": {"chain": {"daily_cap": 3, "prompt": "go {ref}",
-                                  "triage_prompt": "look at {entry}"}}},
+            {"oracle": {"chain": {"daily_cap": 3, "prompt": "go {ref}"}}},
             root=tmp_path, path=tmp_path / "m.yaml", env={},
         )
         settings = ChainSettings.from_manifest(m)
-        assert (settings.daily_cap, settings.prompt, settings.triage_prompt) == (
-            3, "go {ref}", "look at {entry}")
+        assert (settings.daily_cap, settings.prompt) == (3, "go {ref}")
 
     @pytest.mark.parametrize(
         ("chain_keys", "needle"),
@@ -228,8 +190,8 @@ class TestTheSettings:
             ({"prompt": "two\nlines"}, "oracle.chain.prompt"),
             ({"prompt": "go {reff}"}, "oracle.chain.prompt"),
             ({"prompt": "go {ref!r}"}, "oracle.chain.prompt"),
-            ({"triage_prompt": "{title}"}, "oracle.chain.triage_prompt"),
-            ({"triage_prompt": 3}, "oracle.chain.triage_prompt"),
+            ({"triage_prompt": "{title}"}, "ADR-038 ruling 5"),
+            ({"triage_prompt": 3}, "ADR-038 ruling 5"),
             ({"stall_after": "2h"}, "oracle.chain.stall_after"),
         ],
     )
@@ -246,8 +208,9 @@ class TestTheSettings:
         assert load_user_config({"INVARIANT_HOME": str(home)}).chain == {"machine_cap": 3}
         assert chainstep.machine_cap(load_user_config({"INVARIANT_HOME": str(home)})) == 3
 
-    def test_the_machine_cap_defaults_to_ten(self, tmp_path):
-        assert chainstep.machine_cap(load_user_config({"INVARIANT_HOME": str(tmp_path)})) == 10
+    def test_the_machine_cap_is_off_by_default(self, tmp_path):
+        """ADR-038 ruling 13: unset, there is no machine cap."""
+        assert chainstep.machine_cap(load_user_config({"INVARIANT_HOME": str(tmp_path)})) is None
 
     @pytest.mark.parametrize(
         "body", ["chain: 3\n", "chain:\n  machine_cap: 0\n", "chain:\n  machine_cap: true\n",
@@ -280,7 +243,8 @@ def _decide(queue=None, ready=(), settings=None, live=(), windows=0, **kw):
 
 class TestTheDecision:
     def test_the_daily_cap_holds_an_auto_start(self):
-        verdict = _decide(queue=_queue("a"), started_today=20)
+        verdict = _decide(queue=_queue("a"), started_today=20,
+                          settings=ChainSettings(daily_cap=20))
         assert (verdict.verdict, verdict.limit) == ("wait", "daily_cap")
         assert any("daily cap" in r for r in verdict.reasons)
 
@@ -310,11 +274,15 @@ class TestTheDecision:
         assert verdict.verdict == "idle"
         assert [p.entry for p in verdict.proposals] == ["Q1"]
 
-    def test_a_report_before_the_resume_no_longer_pauses(self):
-        live = [Live("s1", "w", "working", {"outcome": "blocked", "at": 100.0})]
-        assert _decide(queue=_queue("a"), live=live).verdict == "paused"
-        assert _decide(queue=_queue("a"), live=live, resumed=100.0).verdict == "wait"
-        assert _decide(queue=_queue("a"), live=live, resumed=99.0).verdict == "paused"
+    def test_a_stuck_report_waits_and_never_pauses(self):
+        """ADR-038 ruling 8: a blocked session holds by one at a time; only the
+        user pauses."""
+        live = [Live("s1", "w", "working", {"outcome": "blocked", "note": "a key",
+                                            "at": 100.0})]
+        verdict = _decide(queue=_queue("a"), live=live)
+        assert verdict.verdict == "wait"
+        assert any("reported blocked: a key" in r and "nothing is paused" in r
+                   for r in verdict.reasons)
 
     def test_the_backlog_skips_an_item_any_entry_names(self):
         q = _queue("IDEA_1")
@@ -353,14 +321,9 @@ class TestThePrompt:
 
 
 class TestTheFailurePolicy:
-    def test_a_first_failure_is_triaged_and_retried(self):
-        assert chain.on_failure(None, None) == ("triage", True)
-
-    def test_a_retry_that_fails_is_triaged_not_retried(self):
-        assert chain.on_failure(None, "Q1") == ("triage", False)
-
-    def test_a_failed_triage_pauses(self):
-        assert chain.on_failure("Q1", None) == ("pause", False)
+    def test_ruling_9s_answer_is_withdrawn(self):
+        """ADR-038 ruling 5: no triage, no retry, no pause on a failure."""
+        assert not hasattr(chain, "on_failure")
 
 
 # -- the step ----------------------------------------------------------------------
@@ -391,10 +354,8 @@ class Hands:
     def mark(self, key, entry, state, session=None, reason=None):
         self.calls.append(("mark", key, entry, state, session, reason))
 
-    def fail(self, key, entry, reason, template, retry):
-        self.calls.append(("fail", key, entry, reason, template is not None, retry))
-        return {"failed": entry, "triage": "Q90" if template else None,
-                "retry": "Q91" if retry else None}
+    def fail(self, key, entry, reason):
+        self.calls.append(("fail", key, entry, reason))
 
     def kinds(self) -> list[str]:
         return [c[0] for c in self.calls]
@@ -438,13 +399,12 @@ def home(tmp_path) -> Path:
     return path
 
 
-def _step(home, hands, inputs=None, notifier=None, ends=None, machine_cap=10, alive=None):
+def _step(home, hands, inputs=None, notifier=None, ends=None, alive=None):
     holder = {"inputs": inputs or Inputs()}
     return ChainStep(
         home,
         hands.as_hands(),
         notifier if notifier is not None else RecordingNotifier(),
-        machine_cap=machine_cap,
         reader=lambda root: holder["inputs"],
         session_end=lambda root, sid: (ends or {}).get(sid, "live"),
         pid_alive=alive or (lambda pid: True),
@@ -460,44 +420,36 @@ def _state(home, key=KEY) -> dict:
     return _ledger(home)["projects"][key]
 
 
-class TestAutoStart:
-    def test_the_queue_head_starts_and_is_recorded(self, home):
-        hands, notifier = Hands(), RecordingNotifier()
-        q = _queue("IDEA_1")
-        step, _ = _step(home, hands, Inputs(q), notifier)
-        actions = step.step(_doc(), NOON)
-        assert [a["action"] for a in actions] == ["started"]
-        assert hands.kinds() == ["begin", "start"]
-        assert hands.calls[0] == ("begin", KEY, "Q1", "IDEA_1")
-        assert hands.calls[1][2] == "IDEA_1"
-        assert "IDEA_1" in hands.calls[1][3]
-        current = _state(home)["current"]
-        assert (current["state"], current["name"], current["pid"], current["entry"]) == (
-            "running", "demo-IDEA_1", 4242, "Q1")
-        assert _state(home)["starts"][0]["day"] == "2026-11-18"
-        assert notifier.sent and "started" in notifier.sent[0].message
+def _start(step, ref="IDEA_1", entry="Q1", now=NOON):
+    """The user's start (``oracle chain start``): the only start the step follows
+    that it did not make itself (ADR-038 ruling 1)."""
+    return step.start_now(KEY, "demo", "/work/demo", Candidate("queue", ref, entry=entry),
+                          ChainSettings(), now)
 
-    def test_a_backlog_auto_start_mints_an_entry(self, home):
+
+class TestNoAutoStart:
+    """ADR-038 D7: the step starts nothing on a free project."""
+
+    def test_the_queue_head_is_not_started(self, home):
+        hands, notifier = Hands(), RecordingNotifier()
+        step, _ = _step(home, hands, Inputs(_queue("IDEA_1")), notifier)
+        assert step.step(_doc(), NOON) == []
+        assert hands.calls == []
+        assert _state(home)["current"] is None and _state(home)["starts"] == []
+
+    def test_a_backlog_item_is_not_started(self, home):
         hands = Hands()
         inputs = Inputs(ready=[Ready("IDEA_5", "Five", "proposed")],
                         settings=ChainSettings(backlog="auto"))
         step, _ = _step(home, hands, inputs)
-        step.step(_doc(), NOON)
-        assert hands.calls[0] == ("begin", KEY, None, "IDEA_5")
-        assert _state(home)["current"]["entry"] == "Q51"
+        assert step.step(_doc(), NOON) == []
+        assert hands.calls == []
 
     def test_nothing_reads_while_something_is_live(self, home):
         hands = Hands()
         step, holder = _step(home, hands)
         holder["inputs"] = None  # a read would fail
         assert step.step(_doc([_session_row()]), NOON) == []
-        assert hands.calls == []
-
-    def test_an_open_window_holds_it(self, home):
-        hands = Hands()
-        step, _ = _step(home, hands, Inputs(_queue("a")))
-        doc = _doc([{"kind": "host", "hosts": [_host(alive=True)]}])
-        assert step.step(doc, NOON) == []
         assert hands.calls == []
 
     def test_an_unreadable_project_is_left_alone(self, home):
@@ -513,14 +465,6 @@ class TestAutoStart:
                          session_end=lambda r, s: "live", log=logged.append)
         assert step.step(_doc(), NOON) == []
         assert logged and "cannot read" in logged[0]
-
-    def test_a_begin_that_fails_starts_nothing(self, home):
-        hands = Hands()
-        hands.begin = _raise_usage
-        step, _ = _step(home, hands, Inputs(_queue("a")))
-        assert step.step(_doc(), NOON) == []
-        assert _state(home)["current"] is None
-        assert "start" not in hands.kinds()
 
 
 def _raise_state(root):
@@ -545,65 +489,29 @@ class TestProposals:
         assert "oracle chain start demo" in notifier.sent[0].message
         assert hands.calls == []
 
-    def test_a_propose_entry_notifies_while_the_next_starts(self, home):
+    def test_a_propose_entry_notifies_and_nothing_starts(self, home):
         hands, notifier = Hands(), RecordingNotifier()
         q = Queue()
         q.add("BUG_9", added_by="s1", mode="propose")
         q.add("IDEA_2", added_by="user")
         step, _ = _step(home, hands, Inputs(q), notifier)
         actions = step.step(_doc(), NOON)
-        assert sorted(a["action"] for a in actions) == ["proposed", "started"]
-        assert hands.calls[0][2] == "Q2"
+        assert [a["action"] for a in actions] == ["proposed"]
+        assert hands.calls == []
 
-    def test_outside_the_hours_an_auto_start_is_proposed(self, home):
+    def test_the_hours_no_longer_turn_a_start_into_a_proposal(self, home):
+        """ADR-038 D7: the hours are ``session next``'s, not the step's."""
         hands = Hands()
         inputs = Inputs(_queue("a"), settings=ChainSettings(hours=(1, 2)))
         step, _ = _step(home, hands, inputs)
-        assert [a["action"] for a in step.step(_doc(), NOON)] == ["proposed"]
+        assert step.step(_doc(), NOON) == []
         assert hands.calls == []
-
-
-class TestTheCaps:
-    def test_the_daily_cap_holds_and_says_so_once(self, home):
-        hands, notifier = Hands(), RecordingNotifier()
-        step, _ = _step(home, hands, Inputs(_queue("a", "b")), notifier)
-        store = JsonStore(home)
-        store.ensure_root = lambda: None
-        ledger = {"version": 1, "projects": {KEY: {
-            "starts": [{"id": f"C{i}", "day": "2026-11-18", "at": "x"} for i in range(20)]}}}
-        (home / "oracle").mkdir()
-        (home / "oracle" / "chain.json").write_text(json.dumps(ledger))
-        first = step.step(_doc(), NOON)
-        assert [a["action"] for a in first] == ["held"]
-        assert step.step(_doc(), NOON + 5) == []
-        assert hands.calls == []
-        assert len(notifier.sent) == 1
-
-    def test_yesterdays_starts_do_not_count(self, home):
-        hands = Hands()
-        step, _ = _step(home, hands, Inputs(_queue("a")))
-        (home / "oracle").mkdir()
-        (home / "oracle" / "chain.json").write_text(json.dumps({"version": 1, "projects": {
-            KEY: {"starts": [{"id": f"C{i}", "day": "2026-11-17"} for i in range(20)]}}}))
-        assert [a["action"] for a in step.step(_doc(), NOON)] == ["started"]
-
-    def test_the_machine_cap_counts_running_chains_in_other_projects(self, home):
-        hands = Hands()
-        step, _ = _step(home, hands, Inputs(_queue("a")), machine_cap=1)
-        (home / "oracle").mkdir()
-        (home / "oracle" / "chain.json").write_text(json.dumps({"version": 1, "projects": {
-            "/state/other": {"current": {"id": "C1", "state": "running", "name": "o",
-                                         "pid": 1, "at": "x", "appeared": None}}}}))
-        actions = step.step(_doc(), NOON)
-        assert [a["action"] for a in actions] == ["held"]
-        assert "machine" in actions[0]["detail"]
 
 
 class TestFollowing:
     def _started(self, home, hands, inputs=None, **kw):
-        step, holder = _step(home, hands, inputs or Inputs(_queue("IDEA_1")), **kw)
-        step.step(_doc(), NOON)
-        holder["inputs"] = Inputs(Queue())
+        step, _ = _step(home, hands, inputs or Inputs(Queue()), **kw)
+        _start(step)
         return step
 
     def test_binding_by_the_launched_name(self, home):
@@ -642,34 +550,38 @@ class TestFollowing:
         actions = step.step(_doc(), NOON + 60)
         assert [a["action"] for a in actions] == ["failed"]
         assert needle in actions[0]["detail"]
-        fail = hands.calls[-1]
-        assert fail[:3] == ("fail", KEY, "Q1") and fail[4:] == (True, True)
+        assert hands.calls[-1] == ("fail", KEY, "Q1", chainstep.ENDED[end])
 
     @pytest.mark.parametrize("rows", [[], [{"kind": "host", "hosts": [_host(name="demo-IDEA_1",
                                                                            alive=None)]}]],
                              ids=["never-seen", "liveness-unknown"])
-    def test_unbound_after_ten_minutes_fails_and_is_triaged(self, home, rows):
-        """BUG_163 (DEC_ADR_027_D72): the bind timeout fails a window never seen alive."""
+    def test_unbound_ten_minutes_with_its_launcher_gone_is_let_go(self, home, rows):
+        """ADR-038 D7: no timer fails a start; one no launcher owns is let go."""
         hands, notifier = Hands(), RecordingNotifier()
-        step = self._started(home, hands, notifier=notifier)
+        step = self._started(home, hands, notifier=notifier, alive=lambda pid: False)
         assert step.step(_doc(rows), NOON + 599) == []
         actions = step.step(_doc(rows), NOON + 600)
-        assert [a["action"] for a in actions] == ["failed"]
-        assert "no invariant session" in actions[0]["detail"]
-        assert "triage Q90" in actions[0]["detail"] and "retry Q91" in actions[0]["detail"]
+        assert [a["action"] for a in actions] == ["let go"]
+        assert hands.calls[-1] == ("mark", KEY, "Q1", "queued", None, None)
+        assert "fail" not in hands.kinds()
         assert _state(home)["current"] is None
         assert _state(home)["paused"] is None
-        assert any("triage" in n.message for n in notifier.sent)
+        assert any("back on the queue" in n.message for n in notifier.sent)
 
-    def test_an_unbound_window_seen_dead_only_fails_at_the_bind_timeout(self, home):
+    def test_an_unbound_window_whose_launcher_lives_is_never_let_go(self, home):
         hands = Hands()
         step = self._started(home, hands)
+        assert step.step(_doc(), NOON + 7200) == []
+        assert _state(home)["current"]["entry"] == "Q1"
+
+    def test_an_unbound_window_seen_dead_is_let_go_at_the_bind_timeout(self, home):
+        hands = Hands()
+        step = self._started(home, hands, alive=lambda pid: False)
         dead = _doc([{"kind": "host", "hosts": [_host(name="demo-IDEA_1", alive=False)],
                       }, {"kind": "host", "hosts": [_host(hid="h2", alive=True)]}])
         assert step.step(dead, NOON + 30) == []
         actions = step.step(dead, NOON + 600)
-        assert [a["action"] for a in actions] == ["failed"]
-        assert "no invariant session" in actions[0]["detail"]
+        assert [a["action"] for a in actions] == ["let go"]
         assert _state(home)["current"] is None
 
     def test_an_unbound_window_seen_alive_is_not_failed_at_the_bind_timeout(self, home):
@@ -695,20 +607,19 @@ class TestFollowing:
         assert [a["action"] for a in actions] == ["bound"]
         assert _state(home)["current"]["session"] == "s9"
 
-    def test_an_unbound_window_seen_alive_that_closes_fails_as_gone(self, home):
+    def test_an_unbound_window_seen_alive_that_closes_is_let_go(self, home):
         hands = Hands()
-        step = self._started(home, hands)
+        step = self._started(home, hands, alive=lambda pid: False)
         step.step(_doc([{"kind": "host", "hosts": [_host(name="demo-IDEA_1")]}]), NOON + 30)
         gone = _doc([{"kind": "host", "hosts": [_host(name="demo-IDEA_1", alive=False)]}])
         assert step.step(gone, NOON + 590) == []
-        assert step.step(gone, NOON + 620) == []
         actions = step.step(gone, NOON + 650)
-        assert [a["action"] for a in actions] == ["failed"]
-        assert "window closed" in actions[0]["detail"]
-        fail = hands.calls[-1]
-        assert fail[0] == "fail" and fail[3] == "the window closed without a teardown or a report"
+        assert [a["action"] for a in actions] == ["let go"]
+        assert "fail" not in hands.kinds()
 
-    def test_a_window_gone_for_a_minute_fails(self, home):
+    def test_a_bound_window_gone_for_a_minute_is_not_failed(self, home):
+        """ADR-038 D10: a bound session's crashed window is reopened, never failed;
+        these hands cannot reopen, so it is said."""
         hands = Hands()
         step = self._started(home, hands)
         gone = _doc([_session_row("s9", hosts=[_host(name="demo-IDEA_1", alive=False)])])
@@ -716,8 +627,8 @@ class TestFollowing:
                                                "detail": "Q1 IDEA_1 is session s9"}]
         assert step.step(gone, NOON + 60) == []
         actions = step.step(gone, NOON + 91)
-        assert [a["action"] for a in actions] == ["failed"]
-        assert "window closed" in actions[0]["detail"]
+        assert [a["action"] for a in actions] == ["not reopened"]
+        assert "fail" not in hands.kinds()
 
     def test_a_window_that_comes_back_clears_the_count(self, home):
         hands = Hands()
@@ -743,72 +654,43 @@ class TestFollowing:
         step.step(doc, NOON + 30)
         assert step.step(doc, NOON + 500) == []
 
-    def test_a_session_that_reported_done_is_not_gone(self, home):
-        hands = Hands()
-        step = self._started(home, hands)
-        doc = _doc([_session_row("s9", hosts=[_host(name="demo-IDEA_1", alive=False)],
-                                 report={"outcome": "done", "at": NOON})])
-        step.step(doc, NOON + 30)
-        assert step.step(doc, NOON + 500) == []
-
-    def test_a_launch_that_fails_is_triaged(self, home):
+    def test_a_launch_that_fails_is_marked_failed(self, home):
         hands = Hands()
         hands.fail_launch = InvariantError("the launch did not start a successor")
-        step, _ = _step(home, hands, Inputs(_queue("IDEA_1")))
-        actions = step.step(_doc(), NOON)
+        step, _ = _step(home, hands)
+        actions, opened = _start(step)
+        assert opened is None
         assert [a["action"] for a in actions] == ["failed"]
         fail = hands.calls[-1]
         assert fail[0] == "fail" and fail[3] == "the launch failed"
         assert _state(home)["starts"][-1]["detail"] == "the launch did not start a successor"
         assert _state(home)["current"] is None
 
-    def test_a_retry_that_fails_is_not_retried(self, home):
-        hands = Hands()
-        q = Queue()
-        q.add("IDEA_1", added_by="oracle", retry_of="Q0")
-        hands.fail_launch = InvariantError("no")
-        step, _ = _step(home, hands, Inputs(q))
-        step.step(_doc(), NOON)
-        assert hands.calls[-1][4:] == (True, False)
-
-    def test_a_triage_that_fails_pauses_the_chain(self, home):
+    def test_a_failure_queues_nothing_and_never_pauses(self, home):
+        """ADR-038 rulings 5 and 8: nothing is queued; only the user pauses."""
         hands, notifier = Hands(), RecordingNotifier()
-        q = Queue()
-        q.add("triage Q1", added_by="oracle", triage_of="Q1", brief="look")
         hands.fail_launch = InvariantError("no")
-        step, _ = _step(home, hands, Inputs(q), notifier)
-        actions = step.step(_doc(), NOON)
-        assert [a["action"] for a in actions] == ["paused"]
-        assert hands.calls[-1][4:] == (False, False)
-        assert _state(home)["paused"]["by"] == "failure"
-        assert any("paused" in n.message for n in notifier.sent)
-        assert step.step(_doc(), NOON + 5) == []
+        step, _ = _step(home, hands, notifier=notifier)
+        actions, _ = step.start_now(KEY, "demo", "/work/demo",
+                                    Candidate("queue", "triage Q1", entry="Q1",
+                                              triage_of="Q0"), ChainSettings(), NOON)
+        assert [a["action"] for a in actions] == ["failed"]
+        assert hands.calls[-1] == ("fail", KEY, "Q1", "the launch failed")
+        assert _state(home)["paused"] is None
 
-    def test_a_failed_triage_pauses_even_when_its_entry_cannot_be_marked(self, home):
+    def test_an_entry_that_cannot_be_marked_is_logged_and_said(self, home):
         hands = Hands()
         hands.fail = lambda *a: (_ for _ in ()).throw(UsageError("gone"))
-        q = Queue()
-        q.add("triage Q1", added_by="oracle", triage_of="Q1", brief="look")
         hands.fail_launch = InvariantError("no")
         logged: list[str] = []
-        step, _ = _step(home, hands, Inputs(q))
+        step, _ = _step(home, hands)
         step.log = logged.append
-        actions = step.step(_doc(), NOON)
-        assert [a["action"] for a in actions] == ["paused"]
-        assert _state(home)["paused"]["by"] == "failure"
-        assert _state(home)["current"] is None
+        actions, _ = _start(step)
+        assert [a["action"] for a in actions] == ["failed"]
+        assert _state(home)["paused"] is None and _state(home)["current"] is None
         assert any("could not mark" in line for line in logged)
 
-    def test_a_fail_the_recorder_refuses_pauses(self, home):
-        hands = Hands()
-        hands.fail = lambda *a: (_ for _ in ()).throw(UsageError("privacy"))
-        hands.fail_launch = InvariantError("no")
-        step, _ = _step(home, hands, Inputs(_queue("IDEA_1")))
-        actions = step.step(_doc(), NOON)
-        assert [a["action"] for a in actions] == ["paused"]
-        assert "could not be queued" in actions[0]["detail"]
-
-    def test_a_stale_reservation_of_a_dead_watcher_is_a_failure(self, home):
+    def test_a_stale_reservation_of_a_dead_watcher_is_let_go(self, home):
         hands = Hands()
         step, _ = _step(home, hands, Inputs(Queue()), alive=lambda pid: False)
         (home / "oracle").mkdir()
@@ -816,7 +698,7 @@ class TestFollowing:
             KEY: {"current": {"id": "C1", "state": "launching", "entry": "Q1", "ref": "a",
                               "by_pid": 999999, "at_epoch": NOON - 5, "name": None}}}}))
         actions = step.step(_doc(), NOON)
-        assert [a["action"] for a in actions] == ["failed"]
+        assert [a["action"] for a in actions] == ["let go"]
         assert "interrupted" in actions[0]["detail"]
 
     def test_a_fresh_reservation_of_a_live_watcher_holds(self, home):
@@ -829,38 +711,28 @@ class TestFollowing:
         assert step.step(_doc(), NOON) == []
         assert hands.calls == []
 
-    def test_an_old_reservation_is_a_failure_whoever_holds_it(self, home):
+    def test_an_old_reservation_is_let_go_whoever_holds_it(self, home):
         hands = Hands()
         step, _ = _step(home, hands, Inputs(Queue()))
         (home / "oracle").mkdir()
         (home / "oracle" / "chain.json").write_text(json.dumps({"version": 1, "projects": {
             KEY: {"current": {"id": "C1", "state": "launching", "entry": "Q1", "ref": "a",
                               "by_pid": os.getpid(), "at_epoch": NOON - 121}}}}))
-        assert [a["action"] for a in step.step(_doc(), NOON)] == ["failed"]
+        assert [a["action"] for a in step.step(_doc(), NOON)] == ["let go"]
 
 
 class TestStopReports:
-    def test_a_blocked_report_pauses_and_outlives_the_session(self, home):
+    """ADR-038 ruling 8: a report never pauses; only the user does."""
+
+    def test_a_blocked_report_pauses_nothing(self, home):
         hands, notifier = Hands(), RecordingNotifier()
         step, _ = _step(home, hands, Inputs(_queue("a")), notifier)
         doc = _doc([_session_row("s1", report={"outcome": "blocked", "note": "stuck",
                                                "at": NOON - 10})])
-        actions = step.step(doc, NOON)
-        assert [a["action"] for a in actions] == ["paused"]
-        assert _state(home)["paused"]["by"] == "report"
-        assert "stuck" in notifier.sent[0].message
+        assert step.step(doc, NOON) == []
+        assert _state(home)["paused"] is None
         assert step.step(_doc(), NOON + 5) == []
         assert hands.calls == []
-
-    def test_resume_clears_it_and_the_old_report_stays_quiet(self, home):
-        hands = Hands()
-        step, _ = _step(home, hands, Inputs(_queue("a")))
-        report = {"outcome": "needs-user", "at": NOON - 10}
-        step.step(_doc([_session_row("s1", report=report)]), NOON)
-        chainstep.resume(home, KEY, NOON + 1)
-        assert _state(home)["paused"] is None
-        assert step.step(_doc([_session_row("s1", report=report)]), NOON + 2) == []
-        assert [a["action"] for a in step.step(_doc(), NOON + 3)] == ["started"]
 
 
 class TestTheLedger:
@@ -886,8 +758,8 @@ class TestTheLedger:
     def test_owed_notices_are_delivered_later(self, home):
         hands, notifier = Hands(), RecordingNotifier()
         notifier.fail = True
-        step, _ = _step(home, hands, Inputs(_queue("a")), notifier)
-        step.step(_doc(), NOON)
+        step, _ = _step(home, hands, Inputs(Queue()), notifier)
+        _start(step, ref="a")
         assert _ledger(home)["notices"]
         notifier.fail = False
         step.step(_doc([_session_row("s1", hosts=[_host(name="demo-a")])]), NOON + 5)
@@ -896,9 +768,9 @@ class TestTheLedger:
 
     def test_no_notifier_keeps_them_owed(self, home):
         hands = Hands()
-        step = ChainStep(home, hands.as_hands(), None, reader=lambda root: Inputs(_queue("a")),
+        step = ChainStep(home, hands.as_hands(), None, reader=lambda root: Inputs(Queue()),
                          session_end=lambda r, s: "live", log=lambda m: None)
-        step.step(_doc(), NOON)
+        _start(step, ref="a")
         assert len(_ledger(home)["notices"]) == 1
 
     def test_pause_by_hand_keeps_the_first_reason(self, home):
@@ -922,11 +794,11 @@ class TestTheLedger:
 
     def test_starts_are_bounded(self, home):
         hands = Hands()
-        step, _ = _step(home, hands, Inputs(_queue("a")), machine_cap=1000)
+        step, _ = _step(home, hands)
         (home / "oracle").mkdir()
         (home / "oracle" / "chain.json").write_text(json.dumps({"version": 1, "projects": {
             KEY: {"starts": [{"id": f"C{i}", "day": "2020-01-01"} for i in range(100)]}}}))
-        step.step(_doc(), NOON)
+        _start(step, ref="a")
         assert len(_state(home)["starts"]) == chainstep.STARTS_KEPT
 
 
@@ -971,8 +843,8 @@ class TestTheCommands:
         assert main(["oracle", "chain", "status", "demo", "--json"]) == 0
         out = _json(capsys)
         assert out["projects"][0]["paused"]["reason"] == "lunch"
-        assert out["projects"][0]["daily_cap"] == 20
-        assert out["machine_cap"] == 10
+        assert out["projects"][0]["daily_cap"] is None  # ADR-038 ruling 13
+        assert out["machine_cap"] is None
         assert main(["oracle", "next", "demo", "--json"]) == 0
         nxt = _json(capsys)
         assert nxt["verdict"] == "paused" and nxt["facts"]["paused"] == "lunch"
@@ -1020,25 +892,23 @@ class TestTheCommands:
         assert _domain(project).list().find("Q2").state == "started"
         assert main(["oracle", "chain", "start", "demo", "--entry", "Q9"]) == 2
 
-    def test_a_start_whose_launch_fails_exits_one_and_is_triaged(self, project, capsys):
+    def test_a_start_whose_launch_fails_exits_one_and_is_marked_failed(self, project,
+                                                                         capsys):
         assert main(["queue", "add", "work"]) == 0
         capsys.readouterr()
         assert main(["oracle", "chain", "start", "demo"]) == 1
         entries = _domain(project).list().entries
-        assert entries[0].ref == "triage Q1" and entries[0].triage_of == "Q1"
-        assert entries[1].retry_of == "Q1"
+        assert [(e.id, e.state) for e in entries] == [("Q1", "failed")]
 
-    def test_watch_once_runs_the_step_and_no_chain_does_not(
+    def test_watch_once_runs_the_step_and_it_starts_nothing(
             self, project, capsys, _no_real_terminal_launch):
         assert main(["queue", "add", "work"]) == 0
         capsys.readouterr()
         assert main(["oracle", "watch", "--once", "--no-chain", "--json"]) == 0
         assert _json(capsys).get("chain") == []
-        assert _domain(project).list().entries[0].state == "queued"
         assert main(["oracle", "watch", "--once", "--json"]) == 0
-        out = _json(capsys)
-        assert [a["action"] for a in out["chain"]] == ["failed"]
-        assert _domain(project).list().entries[0].ref == "triage Q1"
+        assert _json(capsys)["chain"] == []
+        assert [e.state for e in _domain(project).list().entries] == ["queued"]
 
     def test_queue_add_propose_and_project(self, project, tmp_path, capsys, monkeypatch):
         assert main(["queue", "add", "fix", "--propose", "--json"]) == 0
@@ -1062,8 +932,8 @@ class TestTheEdges:
 
     def test_a_user_start_is_refused_while_one_is_followed(self, home):
         hands = Hands()
-        step, _ = _step(home, hands, Inputs(_queue("a")))
-        step.step(_doc(), NOON)
+        step, _ = _step(home, hands)
+        _start(step, ref="a")
         with pytest.raises(InvariantError, match="one at a time"):
             step.start_now(KEY, "demo", "/work/demo", Candidate("queue", "b", entry="Q2"),
                            ChainSettings(), NOON + 1)
@@ -1131,27 +1001,17 @@ SESSION_START = "invariant session start"
 def _bug_158_default_prompts() -> dict[str, str]:
     """The first prompt each default-prompt start is launched with, rendered
     the way the chain step renders it (``chain.render_prompt``)."""
-    from invariant.domains.queue import TRIAGE_REF
-
     settings = ChainSettings()
     # A backlog (mirrored) entry: no brief, so oracle.chain.prompt.
     backlog = chain.render_prompt(settings, Candidate("queue", "IDEA_12", entry="Q17",
                                                       title="Twelve"))
-    # A triage entry: its brief is oracle.chain.triage_prompt, filled as
-    # QueueDomain.fail fills it, and render_prompt hands the brief on.
-    brief = settings.triage_prompt.format(
-        entry="Q17", ref="IDEA_12",
-        reason="no invariant session was bound 10 minutes after the window appeared",
-        retry="Q116")
-    triage = chain.render_prompt(settings, Candidate(
-        "queue", TRIAGE_REF.format(entry="Q17"), entry="Q117", brief=brief))
     # A reproduce-first start of a filed bug: oracle.chain.reproduce_prompt.
     reproduce = chain.render_prompt(settings, Candidate(
         "queue", "BUG_3", entry="Q4", reproduce=True, residue=0))
-    return {"chain": backlog, "triage": triage, "reproduce": reproduce}
+    return {"chain": backlog, "reproduce": reproduce}
 
 
-@pytest.mark.parametrize("kind", ["chain", "triage", "reproduce"])
+@pytest.mark.parametrize("kind", ["chain", "reproduce"])
 def test_BUG_158_default_first_prompt_carries_a_session_start(kind):
     prompt = _bug_158_default_prompts()[kind]
     assert SESSION_START in prompt, f"the default {kind} prompt has no session start: {prompt!r}"
@@ -1172,12 +1032,6 @@ def _bug_158_inputs(kind: str, brief: str | None = None) -> chain.Inputs:
     if kind == "chain":
         q.add("IDEA_12", added_by="oracle")
         return chain.Inputs(q, [], ChainSettings())
-    if kind == "triage":
-        settings = ChainSettings()
-        q.add("triage Q17", added_by="oracle", brief=settings.triage_prompt.format(
-            entry="Q17", ref="IDEA_12", reason="no invariant session was bound",
-            retry="Q116"))
-        return chain.Inputs(q, [], settings)
     if kind == "reproduce":
         q.add("BUG_3", added_by="oracle")
         return chain.Inputs(q, [], ChainSettings(), unreproduced={"BUG_3": 0})
@@ -1189,11 +1043,13 @@ def _bug_158_follow(home, kind: str, brief: str | None = None) -> list[str]:
     """Start the head entry, open the fake window on the prompt it was given,
     and follow it to the bind timeout: the actions of every tick."""
     hands = Hands()
-    step, holder = _step(home, hands, _bug_158_inputs(kind, brief))
-    started = step.step(_doc(), NOON)
+    inputs = _bug_158_inputs(kind, brief)
+    step, _ = _step(home, hands, chain.Inputs(Queue(), [], ChainSettings()))
+    candidate = chain.reproducing(chain.entry_candidate(inputs.queue.entries[0]),
+                                  inputs.unreproduced, inputs.settings)
+    started, _ = step.start_now(KEY, "demo", "/work/demo", candidate, inputs.settings, NOON)
     assert [a["action"] for a in started] == ["started"]
     _, _, label, prompt = next(c for c in hands.calls if c[0] == "start")
-    holder["inputs"] = chain.Inputs(Queue(), [], ChainSettings())
     window = _bug_158_window(f"demo-{label}", prompt)
     actions = []
     for at in (NOON + 30, NOON + 600, NOON + 630):
@@ -1202,7 +1058,7 @@ def _bug_158_follow(home, kind: str, brief: str | None = None) -> list[str]:
     return actions
 
 
-@pytest.mark.parametrize("kind", ["chain", "triage", "reproduce"])
+@pytest.mark.parametrize("kind", ["chain", "reproduce"])
 def test_BUG_158_a_default_prompt_start_binds_a_session(home, kind):
     actions = _bug_158_follow(home, kind)
     assert actions and actions[0] == "bound", f"the {kind} start never bound: {actions}"

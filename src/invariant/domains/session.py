@@ -76,8 +76,12 @@ LANDING_EXITS = ("scheduled", "kept_open", "no_closer", "off", "not_chained")
 
 #: What the landing closer found, written once (ADR-031 D5): the person typed
 #: after the landing, other work was open, nothing could be read, the window
-#: was ended, or the end failed.
-LANDING_OUTCOMES = ("users", "ongoing", "unread", "ended", "failed")
+#: was ended, or the end failed. Since ADR-038 increment 1 the hand-over writes
+#: it, and adds three that keep the window: nothing was handed over (withheld,
+#: or nothing runnable), the successor never bound, or the person typed and
+#: the window was asked to close.
+LANDING_OUTCOMES = ("users", "ongoing", "unread", "ended", "failed", "withheld",
+                    "unbound", "asked")
 
 #: The work that ran a final teardown (ADR-031 D5): the window's own turn, or
 #: a background task, named by the id its background ledger entry carries.
@@ -1628,12 +1632,15 @@ class SessionDomain:
         calls: int = 1,
         cwd: Path | None = None,
         by: str | None = None,
+        signed: str | None = None,
     ) -> Session:
         """Let the next ``calls`` evaluations of ``rule_id`` at a hook through.
 
         ``by`` names who granted it, recorded on the grant when given: the
         CLI asks for it, at a terminal, for a guideline marked ``owner:
-        user`` (ADR-032 D7, increment 2).
+        user`` (ADR-032 D7, increment 2). ``signed`` is the signed record's
+        id when the user signed the grant on the oracle page instead
+        (ADR-037 D4), recorded beside ``by``.
 
         ``rule_id`` may name a guideline instead (ADR-012 ruling 4, D12): the
         grant then passes that guideline in one evaluation of its family
@@ -1688,6 +1695,8 @@ class SessionDomain:
         }
         if by:
             grant["by"] = by
+        if signed:
+            grant["signed"] = signed
         session.pending_overrides.append(grant)
         self._save(session)
         return session
@@ -3190,7 +3199,8 @@ def landing_of(store: JsonStore, session_id: str) -> dict | None:
 def record_landing_outcome(
     store: JsonStore, session_id: str, outcome: str, clock=time.time
 ) -> bool:
-    """Write the landing closer's outcome, once (ADR-031 D5). Whether it was written.
+    """Write the landing's outcome, once (ADR-031 D5; the hand-over's since
+    ADR-038). Whether it was written.
 
     A standstill row ``landing <outcome>``, the shape a consumed handoff note
     took: an event on a record that is torn down, saved and never
@@ -3407,8 +3417,9 @@ HANDOFF_NAME_CHARS = 48
 HANDOFF_NOTE_MAX = 2000
 
 #: How each outcome of ``session report`` reads (ADR-027 D1): the session's
-#: part is finished, it is blocked, or it needs the user.
-REPORT_OUTCOMES = ("done", "blocked", "needs-user")
+#: part is finished, it is blocked, or it needs the user; and, the answers to
+#: the oracle's health check (ADR-038 D9), it is still working, or stuck.
+REPORT_OUTCOMES = ("done", "blocked", "needs-user", "working", "stuck")
 #: A session's account of its queue entry's brief (ADR-031 D17): every part
 #: landed, or some was left and is carried by other open work.
 BRIEF_MET = "met"

@@ -870,6 +870,19 @@ Setup
        Claude started by a Claude inherits by design. The suite replaces the
        read (`_doctor_host_environments`) everywhere.
 
+       Built (ADR-037 increment 3, DEC_ADR_037_D14). Two machine-wide rows,
+       shown in every project and outside one, that never fail. `signers`
+       names each signer with how many keys it holds and the host they are
+       bound to, and how many keys are revoked, naming `invariant guidelines
+       signer list`; with none it says a ruling with no terminal is refused
+       until a passkey is registered on the oracle page and added at a
+       terminal. `signing requests` names each open signing request (id,
+       command, project, signed or not) and each pending registration (id,
+       name, and whether the oracle page can approve it), or "none open".
+       Each warns only when its state cannot be read; `signing requests`
+       also warns while a request is unsigned or a registration waits,
+       since each is the user's step on the oracle page or at a terminal.
+
        When the oracle's LaunchAgent is installed, one more row, `oracle agent
        interpreter`, fails if the interpreter its plist names no longer exists:
        an editable install can move, and the agent would then fail at every
@@ -878,7 +891,21 @@ Setup
        row. `oracle agent programs` (and `oracle web programs` for the page's
        plist) reads the plist's PATH and warns, never fails, naming each program
        the agent needs that it cannot find, claude among them (BUG_155,
-       ADR-028). Beside it, while a fresh snapshot shows a watcher running, `oracle
+       ADR-028). The interpreter row also fails when that interpreter's
+       environment lacks a distribution the installed invariant declares, or
+       holds one outside its specifier (DEC_ADR_007_D20): the source
+       `pyproject.toml` is read when the install is editable, since an
+       editable install's metadata goes stale with the source; otherwise its
+       `Requires-Dist`. Markers are evaluated in that interpreter, an optional
+       group is judged only where its distribution is present, and what the
+       reader cannot judge fails nothing. The row names each missing
+       distribution, the repair (the `uv tool install` line the venv's
+       `uv-receipt.toml` reproduces, else `<python> -m pip install`) and then
+       `invariant oracle install`, which restarts the agent. A probe that
+       cannot run passes, saying the dependencies were not checked. The
+       `python dependencies` row is the same check on the interpreter running
+       `doctor`, in every project, and fails the same way; nothing is ever
+       reinstalled. Beside it, while a fresh snapshot shows a watcher running, `oracle
        watcher build` fails when that watcher runs an older invariant than the
        installed one: its stamp differs, it wrote none, or it reports a skew
        itself (BUG_089). It restarts itself once it notices; `invariant oracle
@@ -2269,7 +2296,9 @@ Session
        Deprecated (ADR-031 ruling 10, DEC_ADR_031_D11): every run, --dry-run
        and --dismiss included, first prints on stderr "invariant session
        handoff is deprecated (ADR-031 ruling 10): a successor goes on the
-       queue with invariant queue add, and the oracle starts it.", and
+       queue with invariant queue add, and the finished session's hand-over
+       (invariant session next) starts it." (worded so since ADR-038
+       increment 1), and
        --help opens with the same words. It keeps working, unchanged in
        output, records and exit codes, for the user's own context resets; no
        shipped agent, skill or template names it, and a later ADR removes it.
@@ -2434,6 +2463,40 @@ Session
        handoff this form does not make. --dry-run names the note and writes
        nothing. Prints no `session <id> (`.
 
+   invariant session next [--wait] [--keep-open] [--dry-run] [--id <id>] [--json]
+       Built (ADR-038 increment 1, DEC_ADR_038_D1 to D6, DEC_ADR_038_I1).
+       Hand this window over to the next session and end it once that one
+       runs (oracle.md, "A finished session starts its successor"). The
+       session is the one `session report` resolves. Live with deliverables
+       open, it hands over to its own continuation: an entry at the head of
+       the queue (ref its name, `resumes` its id) whose prompt runs
+       `invariant session resume <name>` in a new window, the worktree and
+       pipeline kept. Torn down, it hands over to the queue's first runnable
+       entry (oracle/chain.successor). Live with no deliverable open is
+       refused (exit 2): land it first; its teardown hands over. Withheld,
+       writing nothing, by the user's pause, the weekly-usage hold, and,
+       only where set, oracle.chain.daily_cap, chain.machine_cap and a
+       closed oracle.chain.hours window.
+       By default it starts the hand-over detached (`python -m
+       invariant.cli.session_next <order>`, through `_handoff_closer`, in a
+       session of its own, holding none of this command's streams) and
+       prints what it started, exit 0. --wait runs it here and prints its
+       outcome: the successor's name and entry once it is bound (a live
+       invariant session in the project bound to the launched window,
+       polled every 5 s for oracle.chain.bind_wait seconds), launched once
+       more after a launch that raised or did not bind, its entry marked
+       failed with the reason after a second; then this window ends (the
+       prompt stamp, the same claude, end_then_close_tab), or, when the
+       person typed in it since, a line asks it to close with `invariant
+       oracle close-host`. Withheld, nothing runnable or unbound, one
+       notice and one line typed into this window say why, and it stays.
+       --keep-open launches and keeps this window. Which window: the pid
+       the host kind's landing closer names (Claude Code: CLAUDE_PID, only
+       for this session's own host); with none, the successor still
+       launches and nothing is ended. --dry-run prints the choice and why,
+       and changes nothing. Never prints `session <id> (`. JSON:
+       {"session", "verdict", "candidate", "reasons", "order", "started",
+       "outcome"}.
    invariant session brief (met | left "<line>" --carried-by <id> [<id>...]) [--id <id>] [--json]
        Built (ADR-031 increment 7, DEC_ADR_031_D17). Record this session's
        account of the brief of the queue entry that names it (started, its
@@ -2446,11 +2509,15 @@ Session
        open entry other than its own or an open item; met with --carried-by.
        The line is vetted as a report note is (exit 1 on a privacy finding).
        `session.brief_accounted` holds the merge until it is recorded.
-   invariant session report --outcome done|blocked|needs-user [--note "<line>"] [--id <id>] [--json]
-       Built (ADR-027 D1, D11, increment 1). Record how this session ended,
-       for the oracle to read: done (this session's part is finished; the
-       chain still waits for its teardown), blocked or needs-user (both pause
-       the project's chain). An event, not an edge, as a handoff is: legal in
+   invariant session report --outcome done|blocked|needs-user|working|stuck [--note "<line>"] [--id <id>] [--json]
+       Built (ADR-027 D1, D11, increment 1; working and stuck, ADR-038
+       increment 2, DEC_ADR_038_D9). Record how this session stands, for the
+       oracle to read: done (this session's part is finished; the chain still
+       waits for its teardown), working (the answer to the oracle's health
+       check: still making progress; it stops nothing), stuck, blocked or
+       needs-user (each raises the stuck status on the session's row and its
+       project, and notifies the user; none pauses the chain, which only the
+       user pauses, ADR-038 ruling 8). An event, not an edge, as a handoff is: legal in
        every state, torn down included, written as an entry of the record's
        `reports` ({"outcome", "note", "at", "state"}) and a standstill row in
        `history` carrying `report: <outcome>`; a finished session is saved
@@ -2545,7 +2612,21 @@ Session
        increment 6 (D15) the closer waits `CLOSE_DELAY_SECONDS` and ends the
        same `claude` unless a prompt came since the landing, whatever
        background work is still open; it launches no successor. A closer that cannot be started records the outcome
-       `failed`. A teardown with a deliverable open writes no record and
+       `failed`.
+       Built (ADR-038 increment 1, DEC_ADR_038_D1, DEC_ADR_038_I1): the
+       teardown no longer starts that closer. For a final landing whose
+       window the closer names (whatever `exit` says), it starts the
+       hand-over, `session next` detached (above), which launches the
+       queue's first runnable entry, waits for it to bind and only then ends
+       this window when `exit` is `scheduled`; under `kept_open`, `off` and
+       `not_chained` it launches and keeps the window. `not_chained` now
+       means no queue entry names the session (D6). The line says it: "the
+       next session starts from the queue; this window ends once it is
+       running", or "...; this window stays open: <why>", or, with no
+       window, "no next session is started from here: <why>; invariant
+       session next starts one". A hand-over that cannot be started records
+       the outcome `failed`. The landing's `wait` is end_window_wait or two
+       bind waits and the close delay, whichever is longer. A teardown with a deliverable open writes no record and
        ends nothing. The closer is the seam `_landing_closer`; its one
        effect goes through `_handoff_closer`, which the suite replaces.
        --json carries the record as the session document's `landing`.
@@ -2853,7 +2934,8 @@ The queue
        session the call resolves (--id, INVARIANT_SESSION_ID, or a session the
        call proves), else `user`. --propose makes the entry one the oracle only
        offers and never starts on its own (`oracle chain start` does; ADR-027
-       ruling 9). --project queues in another registered project, matched as
+       ruling 9). It is the user's alone: no engine path, agent or default
+       brief passes it (ADR-027 ruling 24). --project queues in another registered project, matched as
        `oracle projects remove` matches, from wherever the command runs; the
        adder is then `user` when no session here can be resolved. --serves
        names the open work item the entry serves (ADR-027 ruling 18): the
@@ -2907,9 +2989,10 @@ The queue
        Q<n>) and a triage (triage of Q<n>). JSON:
        {"path", "next", "entries": [{"id", "ref", "added_by", "state",
        "brief", "session", "reason", "mode", "triage_of", "retry_of",
-       "serves", "blind", "rank", "placed", "increment", "waits_on"}]}, an
-       unset key
-       left out; an entry naming an increment shows (increment REF).
+       "serves", "blind", "rank", "placed", "increment", "waits_on",
+       "resumes"}]}, an unset key
+       left out; an entry naming an increment shows (increment REF), and a
+       session's continuation (resumes <session>) (ADR-038 increment 1).
    invariant queue remove (ID | --retry-of Q<n>) [--if-queued-at N] [--json]
        Take entry ID (Q<n>) off the queue; its id is never issued again.
        --retry-of Q<n> names the entry by the failed one it retries (ADR-027
@@ -2923,6 +3006,15 @@ The queue
        queued entry waits on is refused (exit 2), naming the waiters
        (DEC_ADR_027_D67): clear their waits with `queue wait-on` first.
        JSON: {"removed", "path", "next", "entries"}.
+   invariant queue prune --triage [--project <name|key|root>] [--json]
+       Built (ADR-038 increment 1, ruling 5, DEC_ADR_038_D3). The user's
+       one-time cleanup of the triage entries ruling 9 queued: every entry
+       with triage_of set, in any state, is removed, its id never issued
+       again; one a queued entry waits on is kept and named. Nothing runs
+       it on its own. --triage is required: it is the only kind pruned.
+       Exit 0, "nothing to prune" when there is none. JSON: {"removed":
+       [{"entry", "ref"}], "kept": [{"entry", "ref", "waiters"}], "path",
+       "next", "entries"}.
    invariant queue done ID --reason "<ruling>" [--project <name|key|root>] [--json]
        Close queued or started entry ID as done by the user's ruling
        (ADR-027 ruling 23, DEC_ADR_027_D76): its reason is "done by the
@@ -2998,7 +3090,11 @@ written in the main checkout whatever worktree the command runs in, so it is
 committed from there. Each edit holds the state root's ``locks/queue.lock`` and replaces the file atomically.
 Increment 1 wrote ``queued`` only. Since increment 2 the watcher's chain step
 writes ``started`` (with the session once bound), ``done`` and ``failed``, and
-queues a failure's triage and retry (ADR-027 ruling 9), always through the
+until ADR-038 increment 1 queued a failure's triage and retry (ADR-027 ruling
+9; since then a failure is only marked, :need:`DEC_ADR_038_D3`); since
+ADR-038 a finished session's hand-over writes ``started`` and ``failed``, and
+a continuation's entry (``resumes``), through the same domain. The chain's
+writes go always through the
 CLI's ``ChainHands`` over ``domains/queue``: the oracle writes no record
 (:need:`DEC_ADR_027_D18`). A repository queue's writes land in the main
 checkout, and the reviewer's memory/config sync commits them
@@ -3612,6 +3708,73 @@ else; a verdict writes only the pipeline's evidence, under the state root;
        (sections, rules, layers, catalogue), standings ({rule, standing}),
        updated, settings and written.
 
+   The signed route (ADR-037 D1, increment 1)
+       Every command above that confirms at a terminal (except, loosen,
+       retire, plugins essential, plugins approve, adopt) and `override`
+       naming an owner: user guideline share one helper. At a terminal, and
+       not under --json, it asks exactly as described. With no terminal, or
+       under --json, and no signer in the user config, it refuses exactly as
+       described. With a signer registered it does not refuse: it builds the
+       planned confirmation (the command, the project's identity, each file
+       it writes with the SHA-256 of its text before and after, the lines
+       shown, the question and the payload) and its digest, finds the open
+       signing request for that digest in <invariant home>/signing/ or files
+       one, pushes a new one to the phone through the oracle's notifier, and
+       waits up to signing.wait_minutes (10) for the signature the oracle
+       page stores, saying on stderr what it waits for. A signature is
+       verified (the challenge sha256(digest|nonce|who|when), the origin and
+       RP id, user presence and verification, the ECDSA P-256 signature with
+       the signer's key), its nonce is spent, and the record is appended to
+       signed-rulings.jsonl beside the ruleset; then the command writes, the
+       ruled entry carrying `signed: <record id>` (an override grant carries
+       it beside `by`; adopt has no ruled entry). The signer is the one
+       --by names, or for adopt the only one; another --by is refused,
+       naming the signers. A signature that does not verify, a spent nonce
+       and a plan changed since the signature are refused, exit 1, writing
+       nothing. On timeout it exits 1 naming the request ("sign it on the
+       oracle page, then run the same command again"); a later run over the
+       same files finds the request by its digest and uses the signature.
+       --json carries `request` (the id) and `signed` (the record id, or
+       null).
+
+   invariant guidelines signer add <pending-id>
+   invariant guidelines signer list
+       Built (ADR-037 D2, increment 1). `add` turns a registration the
+       oracle page filed (its "Register…" on a passkey just created) into a
+       signer: it shows the name, the key id and the host name the key is
+       bound to and asks "Add this signer? [y/N]", only at a terminal; with
+       no terminal, or under --json, it refuses and writes nothing (exit 1).
+       It writes {name, key_id, public_key, rp_id, added: today} under
+       signing.signers in the user config and drops the pending
+       registration. Refused, exit 2: no such pending registration, a key
+       already registered, and a user config holding comments (the block is
+       printed to add by hand). `list` prints each signer and each pending
+       registration, anywhere; --json carries signers and pending.
+       Increment 3 (DEC_ADR_037_D13): `add` also refuses a revoked key, exit
+       2, naming the date it was revoked; `list` prints each revoked key
+       with its date, and --json carries `revoked`. A registration under a
+       name that already has a signer may instead be approved on the oracle
+       page by that name's key (DEC_ADR_037_D12); the first key of a name is
+       added here.
+
+   invariant guidelines signer revoke <key-id>
+       Built (ADR-037 ruling 7, DEC_ADR_037_D13, increment 3). Terminal
+       only: with no terminal, or under --json, it refuses and writes nothing
+       (exit 1), as `add` does. At a terminal it shows the signer's name, the
+       key id, the host the key is bound to and the date it was added, says
+       when it is its name's last key or the last of all (a ruling with no
+       terminal is then refused, as with no signer), and asks "Revoke this
+       key? [y/N]"; a decline writes nothing (exit 1). It removes the key
+       from signing.signers and appends {key_id, revoked: today} to
+       signing.revoked in the user config. Refused, exit 2: a key id no
+       signer holds (the registered keys are named), a key already revoked
+       (its date named), and a user config holding comments (the change is
+       printed to make by hand). A revoked key verifies nothing: the page,
+       the command's wait and the landing read keys from signing.signers
+       only, and `add`, the page's approval and the user config's load
+       refuse a revoked key id. A ruling it signed that has landed is not
+       verified again (DEC_ADR_037_I2).
+
    invariant guidelines verdict <rule-id> --status pass|fail|na
        [--cite <path> <first> <last>]... [--test <selector>]...
        [--na-condition <id>] [--note "<text>"]
@@ -3927,6 +4090,23 @@ Rules and gates
        profile. N/A with no ruleset; a base copy that cannot be read fails
        it, as for the shrink gate.
 
+       Built (ADR-037 increment 2, DEC_ADR_037_I2): each ruling carrying
+       `signed` that the change adds or changes (one the base's ruleset holds
+       nowhere, wherever it sits) is re-verified. Its record must be in
+       signed-rulings.jsonl beside the ruleset exactly once and read as one;
+       its plan must digest to its digest; its signer (`who`) must be in the
+       user config's signing.signers with the record's key_id, and the
+       assertion must verify with that key over
+       sha256(digest|nonce|who|when); and the plan must be the change's own:
+       `who` is the ruling's `by`, and the plan's entry holds a ruled with
+       exactly its by, date and reason. A record missing, altered or forged
+       fails, naming the ruling and why; so does a signer this machine's
+       user config does not hold, or a user config or log that cannot be
+       read. The plan's file hashes are not recomputed (a later edit of the
+       ruleset moves them legitimately). A ruling that landed before is not
+       verified again, and the user config is read only when a signed
+       ruling is new.
+
          invariant check agents.rendered_current [--json]
 
        asks whether every library agent's installed copy is what the host
@@ -4081,6 +4261,10 @@ Rules and gates
        nothing, with no terminal or under --json, as `rules loosen` is. The
        grant records `by`. guidelines.blocking_verdicts reads it as
        verdicts_complete does, and one advance spends it once.
+       Since ADR-037 increment 1 the confirmation may instead be signed on
+       the oracle page (the signed route, under `guidelines`); the shown
+       lines then name the session, and a signed grant records `signed`
+       beside `by`.
 
        The id must name such a guideline in the ruleset of the tree in hand
        (an engine guideline is refused naming its rule, a warn mechanical one
@@ -4260,7 +4444,12 @@ they run from any directory.
        proposed, held, bound, done, failed or paused, and since increment 2b
        stalled, nudged, not nudged or still stalled; text mode prints each as
        a CHAIN line. A "held" with project "chain" is the machine's weekly
-       usage hold (ruling 10).
+       usage hold (ruling 10). Since ADR-038 increment 2 the step starts
+       nothing and pauses nothing: its actions are bound, done, failed,
+       yielded, let go, mirrored, proposed, stranded, held (the usage hold
+       only), kept, ended itself, told (the waiting window's line), health
+       check, health answer, reopened (a crashed window resumed) and not
+       reopened.
 
    invariant oracle chain status [PROJECT] [--json]
    invariant oracle chain pause PROJECT [--reason "<line>"] [--json]
@@ -4293,9 +4482,13 @@ they run from any directory.
        mode, else the backlog's first ready item no entry names; --entry and
        --item are exclusive. No limit holds it. It opens the window
        exactly as `oracle start-session` does, marks the entry started and
-       records it as a chained start the watcher follows. Refused (exit 2)
-       with nothing to start, or while the project already has a chained
-       start. A launch that fails exits 1, and is triaged as any failure is.
+       records it as a chained start (by: user) the watcher follows. Refused
+       (exit 2) with nothing to start, or while the project has a live
+       chained window: a chained start the ledger follows, or a waiting
+       window (a landed window whose hand-over was withheld), which the
+       refusal names with `invariant session next` to run there (ADR-038
+       ruling 1, increment 2). A launch that fails exits 1, and is marked
+       failed as any failure is.
        JSON: {"project", "started": {"entry", "ref", "name", "pid"},
        "actions"}.
        Since increment 2b `status` also prints the plan's weekly usage
@@ -4320,21 +4513,11 @@ they run from any directory.
        chain.weekly_usage_max; with nothing held, nothing is recorded (exit
        0). JSON: {"greenlit", "was"} or {"greenlit": false, "why"}.
 
-   invariant oracle chain continue PROJECT [--json]
-   invariant oracle chain retry PROJECT [--json]
-   invariant oracle chain close PROJECT [--json]
-       Built (ADR-027 increment 2b, ruling 12, D29). The user's answer to a
-       stalled chained session; refused (exit 2) without a chained start in
-       PROJECT, or while the watcher has recorded no stall on it. `continue`
-       types one more "continue" into its Terminal tab and re-arms the fuse
-       (exit 1 when it cannot type). `retry` closes the window through
-       close-host's checks and puts the same queue entry back at the head,
-       started fresh on the next tick; `close` closes it and marks the entry
-       failed ("closed by the user after a stall"), with no triage. Neither
-       pauses the chain, and the session is released: it stays parked and no
-       longer holds the project (ruling 13). JSON: {"project", "actions"}.
-       Since ruling 23 (DEC_ADR_027_D75) `retry` puts the entry at position
-       1 by name, through the hands' requeue, which takes a position.
+   Withdrawn by ADR-038 increment 2 (DEC_ADR_038_D7): `oracle chain
+   continue|retry|close` (the stall's verbs; the health check replaces the
+   nudge) and `oracle chain consent|close-window|leave-open` (ruling 21's
+   ask; a landed window that does not end itself is kept open for the
+   user). argparse refuses each as an unknown verb (exit 2).
 
    invariant oracle chain yield PROJECT [--to N] [--json]
        Built (ADR-027 ruling 23, BUG_162, DEC_ADR_027_D74). Puts PROJECT's
@@ -4347,36 +4530,8 @@ they run from any directory.
        ("yielded to the queue by the user"). No failed mark, no triage, no
        retry spent. Refused (exit 2), writing nothing: no chained start, no
        session bound yet, a session that did work (abandon it with `session
-       transition --id ID abandoned`, which the chain triages, or `close`
-       once stalled), or N outside the queue. JSON: {"project", "actions",
+       transition --id ID abandoned`), or N outside the queue. JSON: {"project", "actions",
        "abandoned"}.
-
-   invariant oracle chain consent PROJECT (--close | --not-yet --note TEXT) [--json]
-       Built (ADR-027 ruling 21, IDEA_062, D57). A landed chained session's
-       answer to the line the oracle typed into its tab: --close lets the
-       oracle close this window, which the watcher's next tick does through
-       close-host's checks; --not-yet keeps it, with a note (one line,
-       privacy-scanned, as a handoff note), and the oracle asks again later.
-       An engine record in the chain ledger: consent is never read from a
-       transcript. --note goes only with --not-yet. Refused (exit 2) when
-       PROJECT has no landed window, the oracle has not asked it yet, the
-       window is the user's (typed in since the teardown, or left open), or
-       CLAUDE_PID names another Claude than the window asked. JSON:
-       {"project", "state", "already", "entry", "ref", "name",
-       "ask_at_epoch"}.
-
-   invariant oracle chain close-window PROJECT [--json]
-   invariant oracle chain leave-open PROJECT [--json]
-       Built (ADR-027 ruling 21, D59). The user's answer to a landed window
-       the oracle could not settle (no answer, the last "not yet", an ask it
-       could not type, a record it cannot read, a close that failed); refused
-       (exit 2) unless that notice was sent. `close-window` ends the window
-       through close-host's checks, found again in a fresh scan, and releases
-       its session; a window already gone is said. `leave-open` keeps it: it
-       holds the project, the oracle never asks it again, and the chain waits
-       until the user closes it. JSON: {"project", "actions"}.
-       `status` prints a project's landed window and its state; JSON adds
-       "landed" on each project.
 
    invariant oracle tui
        The live dashboard (needs the [oracle] extra: pip install
@@ -4491,7 +4646,7 @@ they run from any directory.
        Post one notification through the seam the watcher uses, to check that
        notifications reach you: the Mac banner and, since ADR-027 increment 4,
        web push to every paired device that turned it on (where cryptography,
-       the invariant[oracle] extra, is installed). It prints each channel's
+       a core dependency since ADR-037 ruling 3, is installed). It prints each channel's
        outcome ("Mac banner: sent", "push to iPhone: sent", "push: no device
        has turned push on", or why push is not available). No channel
        delivering exits 1 with the reason; one channel failing while another
@@ -4785,8 +4940,14 @@ Host bridge
        adding or changing a `ruled` entry in the configured guidelines
        ruleset, in any checkout, or the catalogue it names, a `ruled`
        inside a `retired` entry included (ruling 13), naming `invariant
-       guidelines except` and `invariant guidelines loosen`. The edit is
-       applied to the file as it stands and both
+       guidelines except` and `invariant guidelines loosen`. Since ADR-037
+       increment 2 (DEC_ADR_037_I2) it also denies an edit that changes the
+       user config's `signing` block in any way (a signer added, changed or
+       removed, wait_minutes too), naming `invariant guidelines signer add`,
+       and every edit of signed-rulings.jsonl beside the configured ruleset,
+       in any checkout or the store's, whatever it writes: the log is
+       appended only by a ruling command once its signature verified. The
+       edit is applied to the file as it stands and both
        are read as YAML; a ruling removed passes, and an edit that does not
        read as YAML is denied only when it names rulings. A shell command
        writing the file is not screened, as for every edit rule; the

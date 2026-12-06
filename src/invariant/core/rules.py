@@ -33,9 +33,10 @@ import yaml
 
 from ..adapters import Adapter, get_adapter
 from ..adapters.base import Reference
-from . import doclock, git, shell, storescan
+from . import doclock, git, shell, signing, signingstore, storescan
 from . import findings as findings_reader
 from . import guidelines as guidelines_reader
+from . import home as home_reader
 from . import plan as plan_reader
 from . import queue as queue_reader
 from . import rulings as rulings_reader
@@ -3373,12 +3374,18 @@ def _rulings_by_user(ctx: RuleContext) -> Verdict:
     ``invariant.yaml`` and the user level. The edit is applied to the file as
     it stands and both read as YAML; a ruling the result adds or changes is
     the agent ruling for the user. One removed is not, since that tightens.
+
+    Since ADR-037 increment 2 (DEC_ADR_037_I2) the signers are guarded too:
+    any change to the user config's ``signing`` block, and every edit of the
+    signed-ruling log beside the ruleset, whatever it writes.
     """
     if not ctx.is_edit:
         return Verdict.na(_NOT_AN_EDIT)
     target = ctx.target_path
     if target is None:
         return Verdict.na("no file path in this call")
+    if _is_ruling_log(ctx, Path(target)):
+        return _log_refused(Path(target))
     config = rulings_reader.is_config_file(ctx.manifest, target)
     if not config and not _is_guidelines_policy(ctx, Path(target)):
         return Verdict.na(
@@ -3396,6 +3403,10 @@ def _rulings_by_user(ctx: RuleContext) -> Verdict:
         return Verdict.na("the edit does not apply to the file as it stands")
     if not config:
         return _ruled_by_user(Path(target), before, after)
+    if rulings_reader.is_user_config(Path(target)):
+        refused = _signers_by_user(ctx, Path(target), before, after)
+        if refused is not None:
+            return refused
     changed = rulings_reader.changed_rulings(before, after)
     if changed is None:
         if "rulings" not in "\n".join(_edit_texts(ctx)):
@@ -3440,14 +3451,79 @@ def _is_guidelines_policy(ctx: RuleContext, target: Path) -> bool:
     named = raw.get("catalogue") if isinstance(raw, Mapping) else None
     if isinstance(named, str) and named.strip():
         wanted.add(posixpath.join(posixpath.dirname(rel), named))
+    return any(form in wanted for form in _policy_forms(ctx, target))
+
+
+def _policy_forms(ctx: RuleContext, target: Path) -> list[str]:
+    """``target`` spelled as the policy tree spells its paths: store-relative
+    under ``records.guidelines: store`` (none outside the store), else every
+    project-relative form across the repository's checkouts."""
     if guidelines_in_store(ctx.manifest):
         store = Path(ctx.manifest.store.root)
         if not _is_within(target, store):
-            return False
-        forms = [target.resolve().relative_to(store.resolve()).as_posix()]
-    else:
-        forms = _project_relative_forms(ctx, target)
-    return any(form in wanted for form in forms)
+            return []
+        return [target.resolve().relative_to(store.resolve()).as_posix()]
+    return _project_relative_forms(ctx, target)
+
+
+def _ruling_log_relpath(ctx: RuleContext) -> str | None:
+    """The signed-ruling log's path in the policy tree, beside the configured
+    ruleset (ADR-037 D4), or ``None`` with no ruleset configured."""
+    rel = policy_relpath(ctx, ctx.manifest.get("guidelines.ruleset"))
+    if rel is None:
+        return None
+    return posixpath.join(posixpath.dirname(rel), signingstore.LOG_NAME)
+
+
+def _is_ruling_log(ctx: RuleContext, target: Path) -> bool:
+    """Is ``target`` the signed-ruling log beside the configured ruleset, in
+    any checkout or the store's (DEC_ADR_037_I2)?"""
+    if target.name != signingstore.LOG_NAME:
+        return False
+    rel = _ruling_log_relpath(ctx)
+    return rel is not None and rel in _policy_forms(ctx, target)
+
+
+def _log_refused(target: Path) -> Verdict:
+    """Every agent's edit of the signed-ruling log is refused (DEC_ADR_037_I2)."""
+    return Verdict.fail(
+        f"this edit writes {target.name}, the log of signed rulings, which only a ruling "
+        f"command appends once the user's signature verified (ADR-037 D4)",
+        detail="A record in the log is the proof that the user, not an agent, gave a "
+        "ruling; guidelines.user_rules_ruled verifies each one a change adds. Nothing "
+        "but the signed command writes it, an append included.",
+        fixes=(
+            (
+                "ask the user to run the ruling command (invariant guidelines except, "
+                "loosen, retire, plugins essential or approve) and sign it on the oracle page"
+            ),
+            "undo any change to the log: git checkout -- <the log>",
+        ),
+    )
+
+
+def _signers_by_user(ctx: RuleContext, target: Path, before: str, after: str) -> Verdict | None:
+    """The user config's ``signing`` block changed by an agent's edit, refused
+    (DEC_ADR_037_I2); ``None`` when the edit leaves it as it was."""
+    changed = rulings_reader.changed_signing(before, after)
+    if changed is None:
+        changed = "signing" in "\n".join(_edit_texts(ctx))
+    if not changed:
+        return None
+    return Verdict.fail(
+        f"this edit changes the signing block of {target.name}, the user config, and only "
+        f"the user adds or revokes a signer (ADR-037 D2, D12, D13)",
+        detail="The signers' keys are what a signed ruling is verified with, so an agent "
+        "that could change them, or the keys revoked, could sign for the user. The user "
+        "adds or revokes a signer at a terminal of their own, or approves a further key "
+        "on the oracle page.",
+        fixes=(
+            "ask the user to run: invariant guidelines signer add <pending-id>",
+            "ask the user to run: invariant guidelines signer revoke <key-id>",
+            "ask the user to tap Approve… on the oracle page, on a device that already signs",
+            "undo the edit of the signing block",
+        ),
+    )
 
 
 def _ruled_by_user(target: Path, before: str, after: str) -> Verdict:
@@ -7193,6 +7269,10 @@ def _guidelines_user_rules_ruled(ctx: RuleContext) -> Verdict:
     ``ruled``, fails it (``core/guidelines.unruled_changes``). Adding or
     widening needs nothing. N/A with no ruleset; a ruleset or a base copy
     that cannot be read fails it, as for the shrink gate.
+
+    Each ruling carrying ``signed`` the change adds is re-verified against
+    its record in the log (ADR-037 D11, DEC_ADR_037_I2,
+    :func:`_unverified_signed`).
     """
     ruleset, failure = load_ruleset(ctx)
     if failure is not None:
@@ -7219,11 +7299,23 @@ def _guidelines_user_rules_ruled(ctx: RuleContext) -> Verdict:
     if isinstance(before, Verdict):
         return before
     found = guidelines_reader.unruled_changes(before, ruleset)
+    unverified = _unverified_signed(ctx, before, ruleset)
     where = bases.policy.named
+    if unverified and not found:
+        return Verdict.fail(
+            f"{len(unverified)} signed ruling(s) the change adds do not verify: "
+            + "; ".join(unverified),
+            detail="A ruling carrying signed counts as the user's only while its record "
+            "in the log verifies with the signer's key from the user config and its plan "
+            "is this ruling's (ADR-037 D4, D11). An unverified signature is no ruling.",
+            fixes=_UNVERIFIED_FIXES,
+        )
     if found:
         return Verdict.fail(
             f"{len(found)} change(s) to a guideline only the user changes carry no new "
-            f"ruling: " + "; ".join(found),
+            f"ruling: " + "; ".join(found)
+            + (f"; and {len(unverified)} signed ruling(s) do not verify: "
+               + "; ".join(unverified) if unverified else ""),
             detail=f"compared with the base branch's ruleset, read at {where}. Only the "
             "user excepts, lowers, narrows or rewords such a rule, recorded as ruled: "
             "{by, date, reason} (ADR-032 D7).",
@@ -7241,6 +7333,7 @@ def _guidelines_user_rules_ruled(ctx: RuleContext) -> Verdict:
                     "<id> --reason <why> --by <who>, or invariant guidelines plugins "
                     "approve <id> --by <who> --reason <why> (ADR-033 D21, D23)"
                 ),
+                *(_UNVERIFIED_FIXES if unverified else ()),
             ),
         )
     if before is None:
@@ -7249,6 +7342,84 @@ def _guidelines_user_rules_ruled(ctx: RuleContext) -> Verdict:
         f"every change to a guideline only the user changes carries a new ruling, "
         f"compared with the base's ruleset at {where}"
     )
+
+
+_UNVERIFIED_FIXES = (
+    (
+        "undo the ruling, or ask the user to run the ruling command again and sign "
+        "it on the oracle page, so its record is appended to the log"
+    ),
+    (
+        "a signer missing from this machine: land the change on the machine whose "
+        "user config holds the signer (invariant guidelines signer list)"
+    ),
+)
+
+
+def _unverified_signed(
+    ctx: RuleContext,
+    before: guidelines_reader.Ruleset | None,
+    after: guidelines_reader.Ruleset,
+) -> list[str]:
+    """Each signed ruling ``after`` adds over ``before`` that does not verify,
+    one line each naming where it sits and why (DEC_ADR_037_I2).
+
+    New is a ruling, compared whole, the base's ruleset holds nowhere; with
+    no base every one is. Its record must be in the log beside the ruleset
+    exactly once, read as a record, verify with its signer's key from the
+    user config (``core/signing.verify_record``), and be this ruling's: its
+    ``who`` the ruling's ``by``, its plan's entry holding the ruling
+    (``core/guidelines.plan_holds_ruling``). The log and the user config are
+    read only when a signed ruling is new, and either failing to read fails
+    every such ruling: unverified is not ruled.
+    """
+    held = set() if before is None else {r for _w, r in guidelines_reader.rulings_in(before)}
+    new: dict[guidelines_reader.Ruling, str] = {}
+    for where, ruling in guidelines_reader.rulings_in(after):
+        if ruling.signed and ruling not in held and ruling not in new:
+            new[ruling] = where
+    if not new:
+        return []
+    rel = _ruling_log_relpath(ctx) or signingstore.LOG_NAME
+    try:
+        log = signingstore.RulingLog(guidelines_tree(ctx) / rel).records()
+        signers = home_reader.signers_of(home_reader.load_user_config())
+    except InvariantError as exc:
+        return [f"{where} ({ruling.signed}): {exc}" for ruling, where in new.items()]
+    found: list[str] = []
+    for ruling, where in new.items():
+        why = _signed_ruling_fault(ruling, log, signers, rel)
+        if why is not None:
+            found.append(f"{where} ({ruling.signed}): {why}")
+    return found
+
+
+def _signed_ruling_fault(
+    ruling: guidelines_reader.Ruling,
+    log: signingstore.LogRecords,
+    signers: Sequence[signing.Signer],
+    rel: str,
+) -> str | None:
+    """Why one signed ruling does not verify, or ``None`` when it does."""
+    lines = log.by_id.get(str(ruling.signed), ())
+    if not lines:
+        unread = f" ({log.unreadable} line(s) of it did not read)" if log.unreadable else ""
+        return f"its record is not in {rel}{unread}"
+    if len(lines) > 1:
+        return f"{rel} holds its record more than once"
+    try:
+        record = signing.read_record(lines[0])
+        signing.verify_record(record, signers)
+    except signing.SigningRefused as exc:
+        return str(exc)
+    if record.who != ruling.by:
+        return f"it is signed by {record.who!r}, not by {ruling.by!r} whom the ruling names"
+    if not guidelines_reader.plan_holds_ruling(record.plan, ruling):
+        return (
+            "its signed plan does not hold this ruling's by, date and reason, so the "
+            "record is not this ruling's"
+        )
+    return None
 
 
 # -- the plug-in removal proof (ADR-033 D3, D16, D19; DEC_ADR_033_I4) -----------------

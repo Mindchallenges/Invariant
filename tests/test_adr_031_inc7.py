@@ -22,7 +22,7 @@ from invariant.core import queue as record
 from invariant.core.docformat import rst_increments
 from invariant.core.errors import UsageError
 from invariant.core.manifest import Manifest
-from invariant.core.queue import DONE, FAILED, QUEUED, STARTED
+from invariant.core.queue import DONE, FAILED, STARTED
 from invariant.core.rules import evaluate
 from invariant.core.store import JsonStore
 from invariant.domains.queue import QueueDomain
@@ -268,8 +268,7 @@ def _hands(root: Path, marks: list) -> ChainHands:
         start=lambda key, label, prompt: {"name": f"demo-{label}", "pid": 4242},
         begin=lambda key, entry, ref: _queue(root).begin(entry, ref),
         mark=mark,
-        fail=lambda key, entry, reason, template, retry: _queue(root).fail(
-            entry, reason, template, retry),
+        fail=lambda key, entry, reason: _queue(root).fail(entry, reason),
     )
 
 
@@ -287,7 +286,10 @@ def _chained(root: Path, tmp_path: Path, brief, marks: list, reproduce: bool = F
     queue.add("Move the queue", brief="Move it, carry it over, prove it.")
     step = ChainStep(tmp_path / "oracle-home", _hands(root, marks), None,
                      log=lambda message: None)
-    step.step(_doc(root), NOON)
+    # the user's start of the head: the step starts nothing itself (ADR-038 D7)
+    inputs = chain.read_inputs(str(root))
+    step.start_now(_doc(root)["projects"][0]["project"]["key"], "demo", str(root),
+                   chain.entry_candidate(inputs.queue.entries[0]), inputs.settings, NOON)
     sessions = _sessions(root)
     session = sessions.start("move")
     row = {"kind": "session", "session_id": session.id, "name": session.name,
@@ -329,16 +331,15 @@ class TestTheChainStep:
         assert entries[0].state == DONE
         assert entries[0].reason == f"the rest is carried by {rest.id}"
 
-    def test_no_account_fails_it_with_a_triage_and_no_retry(self, project, monkeypatch,
-                                                             tmp_path):
+    def test_no_account_fails_it_with_no_triage_and_no_retry(self, project, monkeypatch,
+                                                              tmp_path):
+        """ADR-038 ruling 5: the partial landing is marked failed; nothing is queued."""
         monkeypatch.chdir(project)
         marks: list = []
         entries, _ = _chained(project, tmp_path, None, marks)
         failed = next(e for e in entries if e.ref == "Move the queue" and not e.retry_of)
         assert failed.state == FAILED and failed.reason == PARTIAL
-        triage = [e for e in entries if e.triage_of == failed.id]
-        assert len(triage) == 1 and triage[0].state in (QUEUED, STARTED)
-        assert not [e for e in entries if e.retry_of]
+        assert not [e for e in entries if e.triage_of or e.retry_of]
 
     def test_a_reproduce_start_is_routed_by_its_item(self, project, monkeypatch, tmp_path):
         monkeypatch.chdir(project)

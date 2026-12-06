@@ -241,7 +241,10 @@ class TestIssue:
         ]
 
     def test_it_reuses_the_discovery_lookup_with_the_app_bundle(self, monkeypatch):
-        monkeypatch.setattr(web.shutil, "which", lambda name: None)
+        # tailscale_binaries binds shutil.which as its default at import, so
+        # patching web.shutil.which never reaches it; replace the bound default
+        # so a tailscale on this machine's PATH stays out of the test.
+        monkeypatch.setattr(web.tailscale_binaries, "__defaults__", (lambda name: None,))
         monkeypatch.setattr(web.os.path, "isfile", lambda path: path == web.MACOS_APP_BINARY)
         run = Runner({"status": (0, status_json()),
                       "cert": (0, fixture("a.crt") + fixture("a.key"))})

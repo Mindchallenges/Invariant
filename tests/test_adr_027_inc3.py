@@ -324,20 +324,12 @@ class TestTheRead:
         read = _reader(home, queue).read(_doc())
         state = read["projects"][KEY]
         assert state["status"] == chainview.RUNNING
-        assert state["current"]["entry"] == "Q1" and state["current"]["stall"] is None
+        assert state["current"]["entry"] == "Q1" and "stall" not in state["current"]
         assert not {a for a, _ in _offers(read)} & {"start", "continue", "retry", "close"}
 
     def test_a_launching_start_is_starting(self, home):
         _ledger(home, {KEY: {"current": _current(state="launching", session=None)}})
         assert _reader(home).read(_doc())["projects"][KEY]["status"] == chainview.STARTING
-
-    def test_a_recorded_stall_offers_continue_retry_and_close(self, home):
-        stall = {"since_epoch": NOW - 3 * 3600, "cause": "limit", "nudge": "typed",
-                 "nudged_epoch": NOW - 2 * 3600, "still": False, "still_said": True}
-        _ledger(home, {KEY: {"current": _current(stall=stall)}})
-        read = _reader(home).read(_doc([_stalled_row()]))
-        assert {("continue", None), ("retry", None), ("close", None)} <= set(_offers(read))
-        assert read["projects"][KEY]["current"]["stall"]["still_said"] is True
 
     def test_the_steps_proposals_stay_while_still_open(self, home):
         queue = _entries(("a", {"mode": "propose"}), ("b", {"state": "started"}),
@@ -477,22 +469,6 @@ class TestTheDerivation:
         assert derived.argv == ("invariant", "oracle", "chain", "greenlight")
         assert derived.cwd == str(home) and derived.name == ""
 
-    def test_retry_and_close_carry_the_stalled_window(self, home):
-        stall = {"since_epoch": NOW - 3 * 3600, "cause": "limit", "nudge": "no_tab",
-                 "still": False, "still_said": False}
-        derived = _derive(home, "K|chain:retry", rows=[_stalled_row()],
-                          ledger={KEY: {"current": _current(stall=stall)}})
-        assert derived.argv == ("invariant", "oracle", "chain", "retry", KEY)
-        assert derived.facts["window"] == "27885f4e" and derived.facts["pid"] == 4100
-        assert derived.facts["last_activity"] == NOW - 3 * 3600
-        assert derived.facts["entry"] == "Q1" and derived.facts["ref"] == "IDEA_7"
-
-    def test_a_stall_whose_window_is_gone_has_no_window(self, home):
-        stall = {"since_epoch": NOW, "cause": "error", "nudge": "no_tab"}
-        derived = _derive(home, "K|chain:close", rows=[],
-                          ledger={KEY: {"current": _current(stall=stall)}})
-        assert derived.facts["window"] is None
-
     @pytest.mark.parametrize("key, needle", [
         ("K|chain:move_up:Q1", "first"),
         ("K|chain:move_down:Q2", "last"),
@@ -500,7 +476,7 @@ class TestTheDerivation:
         ("K|chain:resume", "not paused"),
         ("K|chain:start:Q1", "not offered"),
         ("K|chain:start_item:IDEA_1", "not offered"),
-        ("K|chain:continue", "no stall"),
+        ("K|chain:continue", "not a chain action"),
         ("oracle|chain:greenlight", "unknown"),
         ("Z|chain:pause", "not registered"),
     ])
@@ -594,24 +570,6 @@ class TestTheNeedsYouCards:
         assert card["button"]["row"] == "K|chain:start_item:IDEA_9"
         assert "backlog" in card["note"]
 
-    def test_a_stall_the_nudge_did_not_clear_has_its_three_actions(self, home):
-        stall = {"since_epoch": NOW - 3 * 3600, "cause": "limit", "nudge": "typed",
-                 "nudged_epoch": NOW - 2 * 3600, "still": True, "still_said": True}
-        view = _view(home, rows=[_stalled_row()], ledger={KEY: {"current": _current(stall=stall)}})
-        card = next(c for c in _needs(view) if c["row"].endswith("chain:card:stall"))
-        assert card["chips"] == [{"text": "Still stalled", "tone": "needs"}]
-        assert [a["text"] for a in card["actions"]] == ["Continue…", "Retry…", "Close…"]
-        assert [a["row"] for a in card["actions"]] == [
-            "K|chain:continue", "K|chain:retry", "K|chain:close"]
-        assert card["button"] is None and card["age"] == "3 h"
-
-    def test_a_stall_that_could_not_be_nudged_says_so(self, home):
-        stall = {"since_epoch": NOW - 3 * 3600, "cause": "error", "nudge": "no_tab"}
-        view = _view(home, rows=[_stalled_row()], ledger={KEY: {"current": _current(stall=stall)}})
-        card = next(c for c in _needs(view) if c["row"].endswith("chain:card:stall"))
-        assert card["chips"][0]["text"] == "Not nudged"
-        assert "Terminal tab" in card["note"]
-
     def test_a_stall_still_waiting_for_its_nudge_is_no_card(self, home):
         stall = {"since_epoch": NOW - 3 * 3600, "cause": "limit", "nudge": None,
                  "still": False, "still_said": False}
@@ -678,7 +636,8 @@ class TestTheChainScreen:
         assert screen["title"] == "Heap" and screen["kicker"] == "Chain"
         assert screen["chips"] == [{"text": "Waiting", "tone": "idle"}]
         assert screen["going_on"] == [
-            "3 entries are queued. The next one starts when nothing else runs in Heap.",
+            ("3 entries are queued. The session that finishes next in Heap hands over to "
+             "the first."),
             "0 chained started today; the others cannot be counted."]
         assert screen["control"] == {"text": "Pause chain…", "row": "K|chain:pause",
                                      "primary": False}
@@ -712,7 +671,8 @@ class TestTheChainScreen:
                                      "primary": True}
         assert any("lunch" in line for line in screen["technical"]["lines"])
 
-    def test_now_shows_the_running_start_and_its_stall_actions(self, home):
+    def test_now_shows_the_running_start_and_no_stall_action(self, home):
+        """ADR-038 D7: a stall recorded by an older build offers nothing."""
         stall = {"since_epoch": NOW - 3 * 3600, "cause": "limit", "nudge": "typed",
                  "nudged_epoch": NOW - 1800, "still": False, "still_said": False}
         queue = _entries(("IDEA_7", {"state": "started"}))
@@ -721,8 +681,8 @@ class TestTheChainScreen:
         assert screen["chips"] == [{"text": "Running Q1", "tone": "working"}]
         now = screen["now"]
         assert now["title"] == "Q1 · IDEA_7"
-        assert now["line"] == "Stalled at a usage limit · nudged 30 min ago"
-        assert [a["text"] for a in now["actions"]] == ["Continue…", "Retry…", "Close…"]
+        assert now["line"] == "Running in a window on the Mac"
+        assert now["actions"] == []
 
     def test_now_without_a_stall(self, home):
         screen = _view(home, ledger={KEY: {"current": _current()}})["chain"]["projects"][KEY]
@@ -731,20 +691,6 @@ class TestTheChainScreen:
         launching = _view(home, ledger={KEY: {"current": _current(
             state="launching", session=None)}})["chain"]["projects"][KEY]
         assert launching["now"]["line"] == "Opening its window on the Mac"
-
-    @pytest.mark.parametrize("stall, line", [
-        ({"cause": "error", "nudge": None}, "Stalled on an error"),
-        ({"cause": "unknown", "nudge": "no_tab"}, "Stalled · not nudged"),
-        ({"cause": "limit", "nudge": None, "waiting_said": True},
-         "Stalled at a usage limit · nudged once it resets"),
-        ({"cause": "unknown", "nudge": "typed", "still_said": True},
-         "Stalled · still stalled after one nudge"),
-    ])
-    def test_the_stall_lines(self, home, stall, line):
-        stall = {"since_epoch": NOW - 3 * 3600, **stall}
-        screen = _view(home, rows=[_stalled_row()], ledger={KEY: {
-            "current": _current(stall=stall)}})["chain"]["projects"][KEY]
-        assert screen["now"]["line"] == line
 
     def test_recent_lists_this_devices_chain_actions(self, home):
         job = {"id": "j1", "row": "K|chain", "kind": "run", "started": NOW - 60,
@@ -814,31 +760,6 @@ class TestTheConfirmWords:
         assert words["title"] == "Let the chain go ahead?" and words["button"] == "Go ahead"
         assert words["place"] == "On the Mac, for every project"
 
-    def test_continue_is_a_safe_sheet(self, home):
-        stall = {"since_epoch": NOW - 3 * 3600, "cause": "limit", "nudge": "typed"}
-        words = self._words(home, "K|chain:continue", rows=[_stalled_row()],
-                            ledger={KEY: {"current": _current(stall=stall)}})
-        assert words["destructive"] is False and words["button"] == "Type continue"
-
-    @pytest.mark.parametrize("action, button", [("retry", "Close and retry"),
-                                                ("close", "Close and mark failed")])
-    def test_retry_and_close_use_the_destructive_sheet(self, home, action, button):
-        stall = {"since_epoch": NOW - 3 * 3600, "cause": "limit", "nudge": "typed"}
-        words = self._words(home, f"K|chain:{action}", rows=[_stalled_row()],
-                            ledger={KEY: {"current": _current(stall=stall)}})
-        assert words["destructive"] is True and words["button"] == button
-        assert words["deletes_heading"] == "This ends"
-        assert words["deletes"] == ["Claude in Heap · window 27885f4e",
-                                    "Process 4100 · idle 3 h"]
-        assert words["checked"] == ["It is still the chain's current start, and still stalled",
-                                    f"Checked again the moment you press {button}"]
-
-    def test_a_window_already_gone_says_so(self, home):
-        stall = {"since_epoch": NOW, "cause": "error", "nudge": "no_tab"}
-        words = self._words(home, "K|chain:close", ledger={KEY: {"current": _current(stall=stall)}})
-        assert words["deletes"] == ["Its window has already closed; nothing is ended"]
-
-
 class TestTheResultWords:
     @pytest.mark.parametrize("argv, deed", [
         (["invariant", "queue", "move", "Q2", "--to", "1", "--if-queued-at", "2"], "Move up"),
@@ -846,7 +767,6 @@ class TestTheResultWords:
         (["invariant", "queue", "remove", "Q1", "--if-queued-at", "1"], "Remove from queue"),
         (["invariant", "oracle", "chain", "start", "K", "--entry", "Q1"], "Start session"),
         (["invariant", "oracle", "chain", "greenlight"], "Go ahead"),
-        (["invariant", "oracle", "chain", "close", "K"], "Close and mark failed"),
     ])
     def test_each_chain_deed_is_named(self, argv, deed):
         job = {"argv": argv, "kind": "run", "state": "done", "ok": True, "elapsed": 1.0}
@@ -854,12 +774,6 @@ class TestTheResultWords:
 
     def test_a_queue_move_without_its_guard_is_not_a_known_step(self):
         assert panel.step_words(["invariant", "queue", "move", "Q1", "--to", "2"]) is None
-
-    def test_a_chain_retry_says_what_happened(self):
-        line = "CHAIN  Heap  retried: Claude ended, and its Terminal tab closed."
-        assert panel.outcome_words(["invariant", "oracle", "chain", "retry", "K"], True,
-                                   line) == line
-
 
 # -- the server: confirm and act (ruling 14, D32) -----------------------------------------
 
@@ -965,15 +879,6 @@ class TestTheChainActions:
         chained.remote.fresh = lambda: (_ for _ in ()).throw(OSError("disk"))
         assert chained.remote.confirm(PHONE, "K|chain:pause").status == 503
         assert chained.remote.act(PHONE, "K|chain:pause", "n").status == 403
-
-    def test_a_retry_runs_on_the_destructive_sheet(self, chained):
-        stall = {"since_epoch": NOW - 3 * 3600, "cause": "limit", "nudge": "typed"}
-        _ledger(chained.home, {KEY: {"current": _current(stall=stall)}})
-        chained.document = _doc([_stalled_row()], root=str(chained.root))
-        body = chained.remote.confirm(PHONE, "K|chain:retry").body
-        assert body["words"]["destructive"] is True
-        assert chained.remote.act(PHONE, "K|chain:retry", body["nonce"]).status == 202
-        assert chained.runner.calls[0][0][-2:] == ("retry", KEY)
 
     def test_an_audit_that_cannot_be_written_runs_nothing(self, chained, monkeypatch):
         def refuse(entry):
@@ -1108,23 +1013,6 @@ class TestThePage:
         assert result["posted"] == [{"row": "K|chain:move_up:Q2", "nonce": "C1"}]
         assert result["result"] == ["Done in 1 s"]
         assert result["still"] == ["Heap"]
-
-    def test_a_stall_card_has_its_three_actions_and_details_opens_the_chain(self, home):
-        stall = {"since_epoch": NOW - 3 * 3600, "cause": "limit", "nudge": "typed",
-                 "still": True, "still_said": True}
-        state = _page_state(home, rows=[_stalled_row()],
-                            ledger={KEY: {"current": _current(stall=stall)}})
-        result = _run({"/api/state": [200, state]}, r"""
-  const card = withClass(screen(), "chain-card")[0];
-  const buttons = withClass(card, "btn").map((n) => n.textContent);
-  byText(card, "Details").fire("click");
-  say({buttons: buttons, screen: history.state,
-       now: texts(screen(), "now-title"), actions: withClass(screen(), "now-actions")
-         .map((n) => n.textContent)});""")
-        assert result["buttons"] == ["Continue…", "Retry…", "Close…", "Details"]
-        assert result["screen"] == {"screen": "chain", "key": KEY}
-        assert result["now"] == ["Q1 · IDEA_7"]
-        assert result["actions"] == ["Continue…Retry…Close…"]
 
     def test_the_usage_card_opens_its_detail(self, home):
         state = _page_state(home, _entries(("a", {})), reading=_usage(read_at=NOW - 7200),

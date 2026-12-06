@@ -1,0 +1,538 @@
+"""``invariant session next``: a finished session hands over to its successor.
+
+ADR-038 increment 1 (D1 to D6). A session that has landed takes the queue's
+first runnable entry, or, with deliverables still open, its own continuation,
+launches it, waits until the new window's invariant session is bound, and only
+then ends its own window, asking first when the person typed in it. A launch
+that raises, or a successor not bound in ``oracle.chain.bind_wait``, has its
+window ended and is launched once more; a second failure marks the entry
+failed, notifies the user and keeps this window. Nothing runnable, or a limit
+that withholds it, keeps the window open and says why. Nothing is ever queued
+as a triage or a retry, and nothing pauses the chain.
+
+:class:`HandOver` is the Command (``patterns.rst#gof.command``): one object
+per hand-over, run in place (``session next --wait``) or in a detached process
+of its own (:func:`main`, started by the teardown or ``session next``), whose
+:meth:`HandOver.run` takes its steps in a fixed order, a Template Method
+(``patterns.rst#gof.template-method``) over :class:`HandOverHands`. The order
+travels as a value, :class:`HandOverOrder` (``patterns.rst#domain.value-object``),
+spelled as argv for the detached run and checked again when read back.
+
+:class:`CliHandOverHands` is the Adapter (``patterns.rst#gof.adapter``) the
+composition root builds (``cli/main._hand_over_hands``) over what the hand-over
+joins: ``domains/queue``, the pure choice ``oracle/chain.successor``, the chain
+ledger (``ChainStep.session_start`` and its siblings), ``oracle
+start-session``'s launch, the host's per-process records, the window's end
+(``cli/host_close``), the typer under the tab's typist lock and the notifier.
+Each of those is injected; this module constructs none of them.
+"""
+
+from __future__ import annotations
+
+import re
+import sys
+import time
+from collections.abc import Callable
+from dataclasses import dataclass, field, replace
+from datetime import datetime, timezone
+from typing import Any, Protocol
+
+from ..core.errors import InvariantError, UsageError
+
+#: How the hand-over ended, as the landing record keeps it (``domains/session``
+#: ``LANDING_OUTCOMES``): ended, the person's window asked, nothing handed over,
+#: the successor never bound, nothing could be read, the end failed.
+ENDED = "ended"
+ASKED = "asked"
+WITHHELD = "withheld"
+UNBOUND = "unbound"
+UNREAD = "unread"
+FAILED = "failed"
+#: The window-end answer that means the person typed after the landing.
+USERS = "users"
+
+#: What the hand-over does for the session, by its state (D1, D5).
+CONTINUE = "continue"
+QUEUE = "queue"
+
+#: How often the successor's binding is looked for, in seconds (D2).
+POLL_SECONDS = 5
+
+#: The short reasons a failed entry carries: a committed record, so never a
+#: path or a launcher's message (those are the ``detail``).
+LAUNCH_REASON = "the hand-over's launch failed twice"
+UNBOUND_REASON = "no invariant session was bound to the hand-over's window, twice"
+
+#: The words every line typed into the finished window opens with.
+SAYS = "invariant session next:"
+
+_USAGE = ("usage: python -m invariant.cli.session_next <root> <session> <pid|-> <host|-> "
+          "<prompts|-> <end 0|1> <final 0|1>")
+_SESSION_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$")
+_NONE = "-"
+
+
+@dataclass(frozen=True)
+class HandOverOrder:
+    """What a hand-over is asked to do (D1): a value, carried as argv.
+
+    ``root`` is the project's main checkout; ``session_id`` the finished
+    session; ``pid`` its window's process (``None`` when there is no window
+    to end); ``host`` that window's host session id; ``prompts`` the
+    person's prompt count stamped at the landing (``None`` when it could not
+    be read); ``end`` whether the window ends once the successor is bound
+    (``oracle.chain.end_window``, ``--keep-open``); ``final`` whether this
+    is a final landing, whose record takes the outcome.
+    """
+
+    root: str
+    session_id: str
+    pid: int | None
+    host: str | None
+    prompts: int | None
+    end: bool
+    final: bool
+
+    def argv(self) -> list[str]:
+        return [self.root, self.session_id, _NONE if self.pid is None else str(int(self.pid)),
+                self.host or _NONE, _NONE if self.prompts is None else str(int(self.prompts)),
+                "1" if self.end else "0", "1" if self.final else "0"]
+
+    @classmethod
+    def from_argv(cls, args: list[str]) -> HandOverOrder:
+        """The order ``args`` spells; ``ValueError`` when malformed."""
+        if len(args) != 7:
+            raise ValueError("a hand-over order is seven arguments")
+        root, session, pid, host, prompts, end, final = args
+        if not root:
+            raise ValueError("no project root")
+        if not _SESSION_ID.match(session):
+            raise ValueError(f"{session!r} is not a session id")
+        if pid != _NONE and (not pid.isdigit() or int(pid) <= 0):
+            raise ValueError(f"{pid!r} is not a process id")
+        if prompts != _NONE and not prompts.isdigit():
+            raise ValueError(f"{prompts!r} is not a prompt count")
+        for name, flag in (("end", end), ("final", final)):
+            if flag not in ("0", "1"):
+                raise ValueError(f"{name} is 0 or 1, not {flag!r}")
+        return cls(root=root, session_id=session,
+                   pid=None if pid == _NONE else int(pid),
+                   host=None if host == _NONE else host,
+                   prompts=None if prompts == _NONE else int(prompts),
+                   end=end == "1", final=final == "1")
+
+    def to_dict(self) -> dict[str, Any]:
+        return {"root": self.root, "session_id": self.session_id, "pid": self.pid,
+                "host": self.host, "prompts": self.prompts, "end": self.end,
+                "final": self.final}
+
+
+def kind_of(session, machine) -> str:
+    """What the hand-over does for ``session`` (D1, D5).
+
+    Live with deliverables open: its own continuation. Ended (torn down, or
+    any terminal state): the queue. Live with nothing open is refused: it has
+    not landed, and its teardown is what hands over.
+    """
+    if session.state not in machine.terminal and session.plan_open:
+        return CONTINUE
+    if session.state in machine.terminal:
+        return QUEUE
+    raise UsageError(
+        f"session {session.id} is {session.state} with no deliverable open: land it first "
+        f"(merge, then teardown, which hands over to the next session), or add what is "
+        f"still owed with invariant session plan add to continue it in a fresh window"
+    )
+
+
+class HandOverHands(Protocol):
+    """Every step the hand-over takes outside itself (D1). The one client is
+    :class:`HandOver`, which uses each; the real one is
+    :class:`CliHandOverHands`, and the suite passes recorders."""
+
+    def choose(self, order: HandOverOrder) -> Any:
+        """The verdict (``oracle/chain.Verdict``): ``start`` with the candidate,
+        or why nothing is handed over."""
+        ...
+
+    def claim(self, order: HandOverOrder, candidate: Any) -> dict[str, Any]:
+        """The project's start, claimed in the ledger and its entry started:
+        ``{"id", "entry", "reserved"}``; :class:`InvariantError` when another
+        start holds the project."""
+        ...
+
+    def launch(self, candidate: Any) -> dict[str, Any]:
+        """Open the successor's window: ``{"name", "pid"}``; raises
+        :class:`InvariantError` when none opened."""
+        ...
+
+    def launched(self, claim: dict[str, Any], opened: dict | None, error: str | None) -> None:
+        ...
+
+    def bound(self, order: HandOverOrder, candidate: Any, opened: dict[str, Any]) -> str | None:
+        """The invariant session bound to the successor's window, else ``None``."""
+        ...
+
+    def alive(self, pid: int) -> bool: ...
+
+    def close(self, opened: dict[str, Any]) -> None:
+        """End an unbound successor's window."""
+        ...
+
+    def settle(self, order: HandOverOrder, claim: dict[str, Any], candidate: Any,
+               session: str, opened: dict[str, Any]) -> None:
+        """Record the bind: the entry and the ledger."""
+        ...
+
+    def fail(self, order: HandOverOrder, claim: dict[str, Any], candidate: Any,
+             reason: str, detail: str | None) -> None:
+        """A second failure: the entry failed, the user told."""
+        ...
+
+    def end_window(self, order: HandOverOrder) -> tuple[str, list[str]]:
+        """End the finished window: ``(outcome, lines)``, ``users`` when the
+        person typed since the landing."""
+        ...
+
+    def ask(self, order: HandOverOrder, candidate: Any, opened: dict[str, Any]) -> None:
+        """Ask the person's window to close, naming the running successor."""
+        ...
+
+    def tell(self, order: HandOverOrder, line: str) -> None:
+        """One notice, and the line typed into the finished window."""
+        ...
+
+    def record(self, order: HandOverOrder, outcome: str) -> None:
+        """The outcome on a final landing's record."""
+        ...
+
+
+@dataclass
+class Result:
+    """What one hand-over did: its outcome (``None`` when it launched and kept
+    its window), the verdict, the successor's window and session, the lines."""
+
+    outcome: str | None
+    lines: list[str] = field(default_factory=list)
+    verdict: Any = None
+    candidate: Any = None
+    successor: dict[str, Any] | None = None
+    session: str | None = None
+
+    def to_dict(self) -> dict[str, Any]:
+        candidate = self.candidate
+        return {
+            "outcome": self.outcome,
+            "verdict": getattr(self.verdict, "verdict", None),
+            "candidate": ({"ref": candidate.ref, "entry": candidate.entry,
+                           "resumes": getattr(candidate, "resumes", None)}
+                          if candidate is not None else None),
+            "successor": self.successor,
+            "session": self.session,
+            "lines": list(self.lines),
+        }
+
+
+class HandOver:
+    """One hand-over, the Command: :meth:`run` takes its steps in order (D1)."""
+
+    def __init__(self, order: HandOverOrder, hands: HandOverHands, bind_wait: int,
+                 poll: float = POLL_SECONDS, clock: Callable[[], float] = time.monotonic,
+                 sleep: Callable[[float], None] = time.sleep) -> None:
+        self.order = order
+        self.hands = hands
+        self.bind_wait = bind_wait
+        self.poll = poll
+        self.clock = clock
+        self.sleep = sleep
+
+    def run(self) -> Result:
+        verdict = self.hands.choose(self.order)
+        if getattr(verdict, "verdict", None) != "start" or verdict.candidate is None:
+            why = (verdict.reasons or ["nothing is runnable"])[-1]
+            return self._kept(f"nothing was started: {why}", verdict)
+        candidate = verdict.candidate
+        try:
+            claim = self.hands.claim(self.order, candidate)
+        except InvariantError as exc:
+            return self._kept(f"nothing was started: {exc}", verdict, candidate)
+        candidate = replace(candidate, entry=claim.get("entry") or candidate.entry)
+        opened, session, reason, detail = self._launch_and_bind(candidate, claim)
+        if session is None:
+            self.hands.fail(self.order, claim, candidate, reason, detail)
+            line = (f"{candidate.entry} {candidate.ref} did not start: {reason}"
+                    + (f" ({detail})" if detail else "") + ". It is marked failed; this "
+                    "window stays open")
+            self.hands.tell(self.order, f"{SAYS} {line}")
+            self._record(UNBOUND)
+            return Result(UNBOUND, [line], verdict, candidate)
+        self.hands.settle(self.order, claim, candidate, session, opened)
+        runs = (f"{opened.get('name')} (pid {opened.get('pid')}) runs {candidate.entry} "
+                f"{candidate.ref}, bound to session {session}")
+        lines = [runs]
+        result = Result(None, lines, verdict, candidate, opened, session)
+        if not self.order.end or self.order.pid is None:
+            lines.append("this window stays open")
+            return result
+        outcome, said = self.hands.end_window(self.order)
+        lines += said
+        if outcome == USERS:
+            self.hands.ask(self.order, candidate, opened)
+            outcome = ASKED
+            lines.append("the person typed in this window after its landing: it was asked "
+                         "to close instead")
+        self._record(outcome)
+        result.outcome = outcome
+        return result
+
+    def _launch_and_bind(self, candidate, claim):
+        """Launch, wait for the bind; once more on a failure. ``(opened,
+        session, reason, detail)``: ``session`` ``None`` after two failures."""
+        reason, detail, opened = LAUNCH_REASON, None, None
+        for _attempt in (1, 2):
+            try:
+                opened = self.hands.launch(candidate)
+            except InvariantError as exc:
+                reason, detail = LAUNCH_REASON, str(exc) or type(exc).__name__
+                self.hands.launched(claim, None, detail)
+                continue
+            self.hands.launched(claim, opened, None)
+            session = self._await_bind(candidate, opened)
+            if session is not None:
+                return opened, session, None, None
+            reason, detail = UNBOUND_REASON, None
+            self.hands.close(opened)
+        return opened, None, reason, detail
+
+    def _await_bind(self, candidate, opened) -> str | None:
+        """Poll until the successor's session is bound, its process is gone,
+        or ``bind_wait`` has passed (D2)."""
+        deadline = self.clock() + self.bind_wait
+        while True:
+            session = self.hands.bound(self.order, candidate, opened)
+            if session is not None:
+                return session
+            pid = opened.get("pid")
+            if isinstance(pid, int) and not self.hands.alive(pid):
+                return None
+            if self.clock() >= deadline:
+                return None
+            self.sleep(self.poll)
+
+    def _kept(self, line: str, verdict, candidate=None) -> Result:
+        """Nothing was handed over: say why, keep the window (rulings 7, 9)."""
+        self.hands.tell(self.order, f"{SAYS} {line}. This window stays open.")
+        self._record(WITHHELD)
+        return Result(WITHHELD, [line, "this window stays open"], verdict, candidate)
+
+    def _record(self, outcome: str) -> None:
+        if self.order.final:
+            self.hands.record(self.order, outcome)
+
+
+# -- the real hands ---------------------------------------------------------------
+
+
+@dataclass
+class HandOverParts:
+    """What :class:`CliHandOverHands` joins, each injected by the composition root.
+
+    ``session`` reads the finished session's record afresh; ``sessions`` a
+    fresh ``SessionDomain`` of the project (for the bind); ``queue`` the
+    project's ``QueueDomain``; ``step`` the chain step (its ledger);
+    ``limits`` the pause, the usage hold and the caps as
+    ``{"paused", "usage", "started_today", "machine_live", "machine_cap"}``;
+    ``inputs`` the project's ``chain.read_inputs``; ``start`` opens a
+    window, ``(key, label, prompt) -> {"name", "pid"}``; ``host_of`` the host
+    session id a process runs, from the host's per-process records; ``alive``
+    whether a pid exists; ``end_process`` ends a successor's window by pid;
+    ``end_window`` the finished window's end (``cli/host_close``);
+    ``facts`` a pid's ``(start, tty)``; ``type`` types a line into a tab
+    under its typist lock; ``notify`` posts one notice; ``record`` writes the
+    landing outcome.
+    """
+
+    key: str
+    name: str
+    root: str
+    session: Callable[[], Any]
+    machine: Any
+    sessions: Callable[[], Any]
+    queue: Callable[[], Any]
+    step: Any
+    limits: Callable[[], dict[str, Any]]
+    inputs: Callable[[], Any]
+    start: Callable[[str, str, str], dict[str, Any]]
+    host_of: Callable[[int], str | None]
+    alive: Callable[[int], bool]
+    end_process: Callable[[int], list[str]]
+    end_window: Callable[[HandOverOrder], tuple[str, list[str]]]
+    facts: Callable[[int], tuple[str | None, str | None]]
+    type: Callable[[str, str], tuple[str, str]]
+    notify: Callable[[str], None]
+    record: Callable[[str], None]
+    continue_prompt: str = ""
+    clock: Callable[[], float] = time.time
+    said: list[str] = field(default_factory=list)
+
+
+class CliHandOverHands:
+    """The Adapter over the project's records, the ledger and the host (D1)."""
+
+    def __init__(self, parts: HandOverParts) -> None:
+        self.parts = parts
+        self.settings = None
+
+    def choose(self, order: HandOverOrder):
+        from ..oracle import chain
+
+        parts = self.parts
+        session = parts.session()
+        kind = kind_of(session, parts.machine)
+        inputs = parts.inputs()
+        self.settings = inputs.settings
+        limits = parts.limits()
+        continuation = None
+        if kind == CONTINUE:
+            continuation = chain.Candidate(
+                "queue", session.name, brief=parts.continue_prompt.format(session=session.name),
+                resumes=session.id)
+        now = datetime.fromtimestamp(parts.clock(), timezone.utc).astimezone()
+        return chain.successor(
+            queue=inputs.queue, ready=inputs.ready, settings=inputs.settings, now=now,
+            paused=limits.get("paused"), started_today=limits.get("started_today") or 0,
+            machine_live=limits.get("machine_live") or 0,
+            machine_cap=limits.get("machine_cap"), usage_hold=limits.get("usage"),
+            unreproduced=getattr(inputs, "unreproduced", None),
+            items=getattr(inputs, "items", None), continuation=continuation)
+
+    def claim(self, order: HandOverOrder, candidate) -> dict[str, Any]:
+        parts = self.parts
+        if candidate.resumes:
+            entry = parts.queue().add_continuation(candidate.resumes, candidate.ref,
+                                                   candidate.brief or "")
+            candidate = replace(candidate, entry=entry.id)
+        return parts.step.session_start(parts.key, parts.name, parts.root, candidate,
+                                        self._settings(), order.session_id, parts.clock())
+
+    def launch(self, candidate) -> dict[str, Any]:
+        from ..oracle import chain
+
+        prompt = (candidate.brief if candidate.resumes
+                  else chain.render_prompt(self._settings(), candidate))
+        return self.parts.start(self.parts.key, chain.label_for(candidate), prompt)
+
+    def launched(self, claim, opened, error) -> None:
+        self.parts.step.session_launched(self.parts.key, claim, opened, self.parts.clock(),
+                                         error=error)
+
+    def bound(self, order: HandOverOrder, candidate, opened) -> str | None:
+        pid = opened.get("pid")
+        if not isinstance(pid, int):
+            return None
+        host = self.parts.host_of(pid)
+        if not host:
+            return None
+        session = self.parts.sessions().by_host_session(host)
+        if session is None:
+            return None
+        if candidate.resumes:
+            return session.id if session.id == candidate.resumes else None
+        return session.id if session.id != order.session_id else None
+
+    def alive(self, pid: int) -> bool:
+        return self.parts.alive(pid)
+
+    def close(self, opened) -> None:
+        pid = opened.get("pid")
+        if not isinstance(pid, int):
+            return
+        try:
+            self.parts.said.extend(self.parts.end_process(pid))
+        except InvariantError as exc:
+            self.parts.said.append(f"the unbound window (pid {pid}) was not ended: {exc}")
+
+    def settle(self, order, claim, candidate, session, opened) -> None:
+        queue = self.parts.queue()
+        entry = claim.get("entry")
+        if candidate.resumes:
+            queue.mark(entry, "done", reason=f"resumed in {opened.get('name')}")
+        else:
+            queue.mark(entry, "started", session=session)
+        self.parts.step.session_bound(self.parts.key, claim, session)
+
+    def fail(self, order, claim, candidate, reason, detail) -> None:
+        self.parts.step.session_failed(self.parts.key, claim, reason, self.parts.clock(),
+                                       detail)
+
+    def end_window(self, order: HandOverOrder) -> tuple[str, list[str]]:
+        return self.parts.end_window(order)
+
+    def ask(self, order: HandOverOrder, candidate, opened) -> None:
+        start, tty = self.parts.facts(order.pid) if order.pid else (None, None)
+        close = (f"invariant oracle close-host {order.host} --pid {order.pid} "
+                 f"--start {start}" + (f" --tty {tty}" if tty else ""))
+        line = (f"{SAYS} the next session {opened.get('name')} is running "
+                f"({candidate.entry} {candidate.ref}). The person typed in this window after "
+                f"its landing, so it was not closed: ask them whether it may close, and on "
+                f"their yes run: {close}")
+        self.tell(order, line)
+
+    def tell(self, order: HandOverOrder, line: str) -> None:
+        line = " ".join(line.split())  # one line: a typed line break would submit it early
+        self.parts.said.append(line)
+        try:
+            self.parts.notify(line)
+        except Exception as exc:  # noqa: BLE001 - a notice that fails is said, not raised
+            self.parts.said.append(f"the notice was not sent ({exc})")
+        if order.pid is None:
+            return
+        _start, tty = self.parts.facts(order.pid)
+        if not tty:
+            self.parts.said.append("this window's tab cannot be found; nothing was typed")
+            return
+        try:
+            code, detail = self.parts.type(tty, line)
+        except Exception as exc:  # noqa: BLE001 - a line that cannot be typed is said
+            code, detail = "failed", str(exc)
+        if code != "typed":
+            self.parts.said.append(f"the line was not typed ({code}"
+                                   + (f": {detail})" if detail else ")"))
+
+    def record(self, order: HandOverOrder, outcome: str) -> None:
+        try:
+            self.parts.record(outcome)
+        except Exception as exc:  # noqa: BLE001 - nobody reads a detached run's errors
+            self.parts.said.append(f"the outcome {outcome} could not be recorded ({exc})")
+
+    def _settings(self):
+        if self.settings is None:
+            self.settings = self.parts.inputs().settings
+        return self.settings
+
+
+def main(argv: list[str] | None = None) -> int:
+    """The detached hand-over: ``<order>``. Prints what it did; nobody reads it.
+
+    An order that does not read runs nothing (exit 2). The run itself is the
+    CLI's (``cli/main.run_hand_over``), the composition root's.
+    """
+    args = sys.argv[1:] if argv is None else argv
+    try:
+        order = HandOverOrder.from_argv(args)
+    except ValueError as exc:
+        print(f"{_USAGE}\n  {exc}", file=sys.stderr)
+        return 2
+    from . import main as cli
+
+    try:
+        result = cli.run_hand_over(order)
+    except InvariantError as exc:
+        print(f"invariant: {exc}", file=sys.stderr)
+        return 1
+    print("\n".join(result.lines))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

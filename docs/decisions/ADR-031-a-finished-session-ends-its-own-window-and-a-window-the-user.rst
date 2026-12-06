@@ -275,6 +275,12 @@ checked when a session declares it or changes its page. In this fix, once:
 the built rows of every accepted invariant record are marked, and every
 unbuilt increment found is queued as a proposal, never auto.
 
+**Amended by** :ref:`ADR-027 ruling 24 <adr-027-ruling-24>` (the user,
+2026-12-02: "stop putting proposals"): a backfill like this one queues each
+unbuilt increment as a normal entry, or leaves it on the backlog; it never
+queues a proposal. The entries this backfill wrote (Q223 to Q235) are normal
+entries on the queue today.
+
 Decisions
 ---------
 
@@ -1463,6 +1469,9 @@ Decisions
      --increment``, never auto, labelled by the record and the row, on the
      default prompt.
    - Nothing else is changed in those records: their prose stays as written.
+   - **Amended by** :ref:`ADR-027 ruling 24 <adr-027-ruling-24>`
+     (:need:`DEC_ADR_027_D78`): ``--propose`` is the user's alone; a
+     backfill queues with ``queue add --increment``, no ``--propose``.
 
 .. dec:: ADR-031 increment 7 as built: the brief's account, the partial end, and carried increments
    :id: DEC_ADR_031_I7

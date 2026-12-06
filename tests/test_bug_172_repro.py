@@ -33,6 +33,7 @@ from invariant.core.store import JsonStore
 from invariant.domains.pipeline import PipelineDomain
 from invariant.domains.queue import QueueDomain
 from invariant.domains.session import SessionDomain
+from invariant.oracle import chain
 from invariant.oracle.chainstep import ChainHands, ChainStep
 
 NOON = time.mktime((2026, 11, 27, 12, 0, 0, 0, 0, -1))
@@ -61,8 +62,7 @@ def _hands(root: Path, launched: list) -> ChainHands:
         begin=lambda key, entry, ref: _queue(root).begin(entry, ref),
         mark=lambda key, entry, state, session=None, reason=None: _queue(root).mark(
             entry, state, session, reason),
-        fail=lambda key, entry, reason, template, retry: _queue(root).fail(
-            entry, reason, template, retry),
+        fail=lambda key, entry, reason: _queue(root).fail(entry, reason),
     )
 
 
@@ -85,8 +85,10 @@ def test_BUG_172_partial_landing_does_not_mark_the_entry_done(project, monkeypat
     step = ChainStep(tmp_path / "oracle-home", _hands(root, launched), None,
                      log=lambda message: None)
 
-    # The chain starts Q1 ...
-    step.step(_doc(root), NOON)
+    # The user starts Q1 (ADR-038 increment 2: the step starts nothing itself) ...
+    inputs = chain.read_inputs(str(root))
+    step.start_now(_doc(root)["projects"][0]["project"]["key"], "demo", str(root),
+                   chain.entry_candidate(inputs.queue.entries[0]), inputs.settings, NOON)
     assert launched, "the chain did not start Q1"
     assert _queue(root).list().entries[0].state == STARTED
 

@@ -500,6 +500,11 @@ nothing moves and the sheet says why: open it again. The same actions are
 `invariant queue move`, `queue remove` and `invariant oracle chain
 start|pause|resume|greenlight|continue|retry|close` on the Mac.
 
+**Signatures** lets you give a ruling on a guideline with a passkey on
+this device instead of at a terminal on the Mac: register the passkey, add
+it once at a terminal, then sign each request a waiting command or agent
+files. How, step by step, is in [Signed rulings](signed-rulings.md).
+
 **Copy** puts the exact command on the clipboard, with any variable it needs
 in front, so you can run it in a terminal of your own. Copying runs nothing.
 Over plain HTTP the phone does not allow the clipboard, so the command is

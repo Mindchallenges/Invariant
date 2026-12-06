@@ -5,8 +5,9 @@ never a store, a process table or the wall clock, so the watcher and the suite
 ask it the same question and get the same answer.
 
 **Alerts** are what IDEA_012 settled the oracle interrupts for: a host waiting
-on the person, a gate that refused the turn, a turn gone silent, a session
-with no activity for hours (``stalled``, ADR-027 ruling 11), work finished
+on the person, a gate that refused the turn, a turn gone silent or a session
+that reported it is stuck (``stuck``; the cause ``reported``, ADR-038 ruling
+8), a session with no activity for hours (``stalled``, ADR-027 ruling 11), work finished
 and awaiting the next step, and an error. **Markers** are shown and never
 interrupt: parked, stranded, a leaked worktree, an orphan host, a host gone
 without ``SessionEnd``, an idle "your turn", a merge awaiting teardown, a
@@ -95,6 +96,11 @@ TURN_IDLE = "idle"
 
 #: The ``stuck`` signal's cause when the silence is background work's.
 STUCK_BACKGROUND = "background"
+#: The ``stuck`` signal's cause when the session said so itself (ADR-038
+#: ruling 8, D9): its latest report is one of :data:`STUCK_REPORTS`. Stuck is
+#: a status shown to the user, never a pause.
+STUCK_REPORTED = "reported"
+STUCK_REPORTS = ("stuck", "blocked", "needs-user")
 
 #: The ``waiting`` signal's cause when only the host's own status says it is
 #: waiting on the person, with no prompt the hooks recorded (BUG_087).
@@ -417,7 +423,17 @@ def _stall_signal(row: Row, now: float, thresholds: Thresholds, add) -> None:
     add(STALLED, MEDIUM, True, detail, str(int(row.last_activity)), cause)
 
 
+def reported_stuck(report: Any) -> bool:
+    """Whether ``report``, a session's latest report, says it is stuck (ADR-038 D9)."""
+    return isinstance(report, dict) and report.get("outcome") in STUCK_REPORTS
+
+
 def _session_signals(row: Row, add) -> None:
+    if reported_stuck(row.report):
+        report = row.report
+        note = f": {report['note']}" if report.get("note") else ""
+        add(STUCK, HIGH, True, f"reported {report['outcome']}{note}",
+            f"report@{report.get('at')}", STUCK_REPORTED)
     pipeline = row.pipeline
     run = pipeline.last_test if pipeline else None
     if (

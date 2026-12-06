@@ -363,7 +363,7 @@ class TestTheDomain:
         _move(item, "dropped")
         domain = _domain(project)
         domain.add("a")
-        domain.fail("Q1", "no window", None, retry=False)
+        domain.fail("Q1", "no window")
         for ref in (item, "Q1"):
             with pytest.raises(UsageError, match="never finish"):
                 domain.add("b", waits_on=[ref])
@@ -412,22 +412,25 @@ class TestTheDomain:
         assert out["removed"] == []
         assert domain.list().find("Q1").ref == item
 
-    def test_a_retry_carries_the_waits_and_a_triage_none(self, project):
+    def test_a_retry_added_by_hand_carries_the_waits(self, project):
+        """ADR-038 ruling 5: the chain queues no retry; the user's carries the waits."""
         domain = _domain(project)
         domain.add("a")
         domain.add("b", waits_on=["Q1"])
-        out = domain.fail("Q2", "no window", "triage {entry}", retry=True)
-        queue = domain.list()
-        assert queue.find(out["retry"]).waits_on == ["Q1"]
-        assert queue.find(out["triage"]).waits_on is None
+        domain.fail("Q2", "no window")
+        assert [e.id for e in domain.list().entries] == ["Q1", "Q2"]
+        retry = domain.add("b", retry_of="Q2")
+        assert retry.waits_on == ["Q1"]
 
-    def test_strand_makes_a_queued_entry_a_proposal_with_its_reason(self, project):
+    def test_strand_marks_a_queued_entry_failed_with_its_reason(self, project):
+        """ADR-027 ruling 24 (D78): failed, never a proposal."""
         domain = _domain(project)
         domain.add("a")
         entry = domain.strand("Q1", "waits on Q9, which was removed")
-        assert (entry.mode, entry.reason) == ("propose", "waits on Q9, which was removed")
+        assert (entry.state, entry.mode, entry.reason) == (
+            "failed", None, "waits on Q9, which was removed")
         again = domain.strand("Q1", "other")
-        assert again.reason == "waits on Q9, which was removed"
+        assert (again.state, again.reason) == ("failed", "waits on Q9, which was removed")
 
 
 # -- the decision -----------------------------------------------------------------
@@ -527,8 +530,8 @@ class Hands:
     def mark(self, key, entry, state, session=None, reason=None):
         self.calls.append(("mark", key, entry, state))
 
-    def fail(self, key, entry, reason, template, retry):
-        return {"failed": entry, "triage": None, "retry": None}
+    def fail(self, key, entry, reason):
+        return None
 
     def strand(self, key, entry, reason):
         self.calls.append(("strand", key, entry, reason))
@@ -557,7 +560,7 @@ def _doc() -> dict:
 
 def _step(home, hands, inputs, strand=True):
     notifier = RecordingNotifier()
-    step = ChainStep(home, hands.as_hands(strand), notifier, machine_cap=10,
+    step = ChainStep(home, hands.as_hands(strand), notifier,
                      reader=lambda root: inputs, session_end=lambda root, sid: "live",
                      pid_alive=lambda pid: True, log=lambda message: None)
     return step, notifier
@@ -571,7 +574,7 @@ def home(tmp_path) -> Path:
 
 
 class TestTheStep:
-    def test_a_stranded_entry_is_made_a_proposal_once_with_one_notice(self, home):
+    def test_a_stranded_entry_is_marked_failed_once_with_one_notice(self, home):
         q = _labels("first")
         q.find("Q1").waits_on = ["Q9"]
         hands = Hands()
@@ -580,9 +583,11 @@ class TestTheStep:
         assert ("strand", KEY, "Q1", "waits on Q9, which was removed from the queue") in (
             hands.calls)
         assert [a["action"] for a in actions] == ["stranded"]
-        assert "oracle chain start demo --entry Q1" in actions[0]["detail"]
+        assert "marked failed" in actions[0]["detail"]
+        assert "proposal" not in actions[0]["detail"]
+        assert "oracle chain start" not in actions[0]["detail"]
         assert len(notifier.sent) == 1
-        q.find("Q1").mode = "propose"
+        q.find("Q1").state = "failed"
         assert step.step(_doc(), NOON + 5) == []
         assert len(notifier.sent) == 1
 
@@ -612,8 +617,12 @@ class TestTheStep:
         hands = Hands()
         step, _notifier = _step(home, hands, Inputs(q, {}))
         actions = step.step(_doc(), NOON)
-        assert ("begin", KEY, "Q2", "second") in hands.calls
-        assert all(a["action"] != "stranded" for a in actions)
+        # ADR-038 D7: the step starts nothing; it says nothing of a waiting entry
+        assert actions == [] and hands.calls == []
+        verdict = chain.decide(queue=q, ready=[], settings=ChainSettings(), live=[],
+                               windows=0, now=datetime.fromtimestamp(NOON).astimezone(),
+                               items={})
+        assert verdict.candidate.entry == "Q2"
 
 
 # -- the phone --------------------------------------------------------------------
@@ -748,7 +757,8 @@ class TestTheCommands:
         index = cli_main._project_index()
         key = index.match(str(project)).key
         cli_main._real_chain_hands(index).strand(key, "Q1", "waits on Q9, which was removed")
-        assert _domain(project).list().find("Q1").mode == "propose"
+        entry = _domain(project).list().find("Q1")
+        assert (entry.state, entry.mode) == ("failed", None)
 
     def test_oracle_next_and_chain_status_name_the_waits(self, project, capsys):
         item = _file("idea", "Store")

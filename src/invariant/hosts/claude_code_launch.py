@@ -543,6 +543,7 @@ def plan_launch(
     model: str | None = None,
     forbidden=(),
     tabs: TerminalTabs | None = None,
+    resume: str | None = None,
 ) -> LaunchPlan:
     """The command, the launch file, the typed line and the script, for one handoff.
 
@@ -590,6 +591,11 @@ def plan_launch(
     ``None`` (or a port with no lines) writes neither: the window behaves as
     before.
 
+    ``resume`` is a host session id: the window resumes that conversation
+    (``claude --resume <id>``, first on the line) instead of starting a new
+    one, and the note is the first message sent into it. The oracle reopens a
+    crashed chained window this way (ADR-038 D10); ``None`` starts afresh.
+
     ``stage`` writes the launch file. ``False`` builds a preview that writes
     nothing and names a file a real run would create. A typed line over
     ``MAX_CANON`` — only a very long launch-directory path can make one now —
@@ -598,7 +604,8 @@ def plan_launch(
     if note:
         require_prompt_is_not_a_flag(note)
     require_allowed_model(model, forbidden)
-    argv = (claude, "--name", name, "--remote-control", name,
+    argv = (claude, *(("--resume", resume) if resume else ()),
+            "--name", name, "--remote-control", name,
             *(("--model", model) if model is not None else ()), *((note,) if note else ()))
     require_remote_control(argv, name)
     env = ((HANDOFF_ENV, token),) if token else ()
@@ -1320,7 +1327,8 @@ class TerminalTabCloser:
 
 
 #: Types a line into the Terminal tab on a tty, as if typed there, then a lone
-#: Return a moment later (ADR-027 D7, the stall's one "continue"). Only a tab
+#: Return a moment later: the chain's line to a waiting window and its health
+#: check (ADR-038 D8, D9; the stall's "continue" until then). Only a tab
 #: where something other than a shell runs is typed into, so the line never
 #: reaches a bare shell. ``do script ... in`` a tab sends its text as input to
 #: the program in the foreground; the second, empty one is a Return on its
@@ -1358,7 +1366,8 @@ end run"""
 class TerminalTyper:
     """Types one line into the Terminal tab a Claude runs in (ADR-027 D7).
 
-    The stall's nudge: ``osascript`` gets :data:`TERMINAL_TYPE_SCRIPT`, the
+    The chain's lines (ADR-038 D8, D9), and the page's talk path:
+    ``osascript`` gets :data:`TERMINAL_TYPE_SCRIPT`, the
     tty and the line as arguments, with no shell between, and runs without
     ``HOST_MARKERS``. :meth:`type` answers ``(code, detail)``: ``typed``,
     ``no_tab``, ``no_claude`` (only a shell runs there), ``not_running``,

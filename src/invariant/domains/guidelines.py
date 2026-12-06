@@ -633,6 +633,7 @@ class GuidelinesDomain:
         by: str,
         reason: str,
         today: date,
+        signed: str | None = None,
     ) -> RulingEdit:
         """The ruled exception ``guidelines except`` writes (ADR-032 D7): on
         a declared rule its ``exceptions``, on a derived rule its layer's.
@@ -672,7 +673,7 @@ class GuidelinesDomain:
             )
         exception = {
             "path": spelled, "reason": reason, "fingerprint": fingerprint,
-            "ruled": {"by": by, "date": today.isoformat(), "reason": reason},
+            "ruled": self._ruled(by, reason, today, signed),
         }
         where = f"the layer {rule.layer}'s exceptions" if rule.layer else f"{rule_id}'s exceptions"
         try:
@@ -694,7 +695,8 @@ class GuidelinesDomain:
         )
 
     def plan_loosen(
-        self, target: str, *, to: str, by: str, reason: str, today: date
+        self, target: str, *, to: str, by: str, reason: str, today: date,
+        signed: str | None = None,
     ) -> RulingEdit:
         """The ruled lowering ``guidelines loosen`` writes (ADR-032 D7): a
         declared rule, or ``layers`` for the map, to ``warn`` or ``off`` (paused,
@@ -733,7 +735,7 @@ class GuidelinesDomain:
                 f"needs nothing",
                 "nothing to record",
             )
-        ruled = {"by": by, "date": today.isoformat(), "reason": reason}
+        ruled = self._ruled(by, reason, today, signed)
         what = f"loosen {target} from {severity} to {to}"
         try:
             edit = guidelines.lower_severity(text, ruled, rule=rule, to=to)
@@ -749,7 +751,9 @@ class GuidelinesDomain:
             what=what, relpath=rel, path=path, before=text, after=edit.text, entry=edit.entry
         )
 
-    def plan_retire(self, rule_id: str, *, by: str, reason: str, today: date) -> RulingEdit:
+    def plan_retire(
+        self, rule_id: str, *, by: str, reason: str, today: date, signed: str | None = None
+    ) -> RulingEdit:
         """The rule ``guidelines retire`` takes out for good (ADR-032 ruling
         13): its lines removed and ``{id, ruled}`` appended to ``retired``. A
         derived rule's id is refused naming the map's route. Every refusal is
@@ -769,7 +773,7 @@ class GuidelinesDomain:
                 "pause the map: invariant guidelines loosen layers --to off --by <who> "
                 "--reason <why>",
             )
-        ruled = {"by": by, "date": today.isoformat(), "reason": reason}
+        ruled = self._ruled(by, reason, today, signed)
         what = f"retire {rule_id}, into retired"
         try:
             edit = guidelines.retire_rule(text, rule_id, ruled)
@@ -788,7 +792,7 @@ class GuidelinesDomain:
     # -- the user's rulings on the plugins map (ADR-033 D21, D23, increment 5) ----------
 
     def plan_essential(
-        self, plugin_id: str, *, by: str, reason: str, today: date
+        self, plugin_id: str, *, by: str, reason: str, today: date, signed: str | None = None
     ) -> RulingEdit:
         """The ``essential`` ``guidelines plugins essential`` writes on a map
         entry (ADR-033 D21, DEC_ADR_033_I5): ``{reason, ruled}``, the one
@@ -809,14 +813,14 @@ class GuidelinesDomain:
                 f"plug-in {plugin_id} is already essential for that reason",
                 "nothing to record",
             )
-        value = {"reason": reason, "ruled": self._ruled(by, reason, today)}
+        value = {"reason": reason, "ruled": self._ruled(by, reason, today, signed)}
         return self._plugin_edit(
             text, rel, path, plugin_id, "essential", value,
             f"mark plug-in {plugin_id} essential",
         )
 
     def plan_approve(
-        self, plugin_id: str, *, by: str, reason: str, today: date
+        self, plugin_id: str, *, by: str, reason: str, today: date, signed: str | None = None
     ) -> RulingEdit:
         """The ``approved`` ``guidelines plugins approve`` writes on an
         external map entry (ADR-033 D23, DEC_ADR_033_I5): the capabilities it
@@ -841,7 +845,7 @@ class GuidelinesDomain:
             )
         value = {
             "capabilities": list(plugin.capabilities),
-            "ruled": self._ruled(by, reason, today),
+            "ruled": self._ruled(by, reason, today, signed),
         }
         named = ", ".join(plugin.capabilities) or "no capability"
         return self._plugin_edit(
@@ -867,8 +871,12 @@ class GuidelinesDomain:
         return plugin
 
     @staticmethod
-    def _ruled(by: str, reason: str, today: date) -> dict[str, str]:
-        return {"by": by, "date": today.isoformat(), "reason": reason}
+    def _ruled(by: str, reason: str, today: date, signed: str | None = None) -> dict[str, str]:
+        """A ruled entry; with ``signed``, the signed record it rests on (ADR-037 D4)."""
+        ruled = {"by": by, "date": today.isoformat(), "reason": reason}
+        if signed:
+            ruled["signed"] = signed
+        return ruled
 
     def _plugin_edit(
         self, text: str, rel: str, path: Path, plugin_id: str, key: str,

@@ -8,7 +8,12 @@ that record when it marks the start done: an exit scheduled is followed as
 project until the window's turn is idle; the user's window, work that
 finished and a window left open move to the ledger's ``kept`` and hold
 nothing, so one at a time passes over them in the step and in ``oracle
-next``. Everything else takes ruling 21's ask as the fallback.
+next``. Everything else took ruling 21's ask as the fallback until ADR-038
+increment 2 withdrew it: such a window is kept open for the user (D7).
+
+Since ADR-038 the step starts nothing: "nothing holds the project" is seen
+here as the step deciding again, which offers the proposal queued after the
+landing (``proposed`` on the ledger).
 
 No test types into a terminal or closes a window: the step's hands are
 recorders, and the landing record is a seam.
@@ -67,9 +72,8 @@ class Hands:
     def mark(self, key, entry, state, session=None, reason=None):
         self.calls.append(("mark", key, entry, state, session, reason))
 
-    def fail(self, key, entry, reason, template, retry):
+    def fail(self, key, entry, reason):
         self.calls.append(("fail", key, entry, reason))
-        return {"failed": entry, "triage": "Q90", "retry": None}
 
     def nudge(self, tty, text):
         self.calls.append(("nudge", tty, text))
@@ -94,11 +98,16 @@ class Inputs:
         self.settings = ChainSettings()
 
 
-def _queue(*refs):
+def _queue(*refs, mode=None):
     q = Queue()
     for ref in refs:
-        q.add(ref, added_by="user")
+        q.add(ref, added_by="user", mode=mode)
     return q
+
+
+def _decided(home) -> bool:
+    """Whether the step decided for the project: nothing held it (ADR-038 D7)."""
+    return bool(_state(home)["proposed"])
 
 
 def record(exit="scheduled", outcome=None, wait=WAIT, at=LANDED, prompts=4):
@@ -174,8 +183,10 @@ def _state(home):
 def _landed(home, hands, landing, notifier=None, closer=True, rows=None):
     """A chained start that landed at ``NOON``: started, bound, then torn down."""
     step, holder = _step(home, hands, landing, notifier=notifier, closer=closer)
-    step.step(_doc(), NOON - 3600)
-    holder["inputs"] = Inputs(_queue("IDEA_2"))
+    step.start_now(KEY, "demo", "/work/demo",
+                   chain.entry_candidate(holder["inputs"].queue.entries[0]),
+                   ChainSettings(), NOON - 3600)
+    holder["inputs"] = Inputs(_queue("IDEA_2", mode="propose"))
     step.step(_doc([_session_row(NOON - 3500)]), NOON - 3500)
     holder["end"] = "done"
     hands.calls.clear()
@@ -245,9 +256,9 @@ class TestTheRead:
     def test_a_read_that_fails_is_no_record(self, home):
         hands = Hands()
         _landed(home, hands, InvariantError("no manifest"))
-        landed = _state(home)["landed"]
-        assert landed["exit"] is None and landed["state"] == "watching"
-        assert landed["landed_epoch"] == LANDED - 5
+        landing = _state(home)["landings"][-1]
+        assert landing["exit"] is None and landing["outcome"] == chainstep.KEPT_OPEN
+        assert landing["landed_epoch"] == LANDED - 5
 
 
 # -- ending (D6) ------------------------------------------------------------------------------
@@ -260,7 +271,7 @@ class TestEnding:
         later = NOON + 6 * MIN
         assert step.step(_doc([_window(later, quiet=6 * MIN)]), later) == []
         assert _state(home)["landed"]["state"] == "ending"
-        assert "nudge" not in hands.kinds() and "start" not in hands.kinds()
+        assert "nudge" not in hands.kinds() and not _decided(home)
 
     def test_ended_and_gone_is_ended_itself_on_that_tick(self, home):
         hands, notifier = Hands(), RecordingNotifier()
@@ -274,8 +285,8 @@ class TestEnding:
         assert "s9" in state["released"]
         said = [n for n in notifier.sent if n.subtitle == "chain ended itself"]
         assert len(said) == 1 and said[0].sound is None
-        # nothing holds the project any more: the next entry starts at once
-        assert "start" in hands.kinds()
+        # nothing holds the project any more: the step decides again at once
+        assert _decided(home)
 
     def test_gone_with_no_outcome_is_ended_itself_after_gone_seconds(self, home):
         hands = Hands()
@@ -306,18 +317,20 @@ class TestEnding:
         step.step(_doc([_window(NOON + 15, quiet=15)]), NOON + 15)
         assert _state(home)["landed"]["state"] == "ending"
 
-    def test_no_end_by_wait_plus_120_is_the_fallback(self, home):
+    def test_no_end_by_wait_plus_120_is_kept_open(self, home):
+        """ADR-038 D7: the fallback keeps the window for the user; nothing is asked."""
         hands = Hands()
         step, _ = _landed(home, hands, record())
         edge = LANDED + WAIT + 120
         step.step(_doc([_window(edge - 1, quiet=edge - 1 - NOON)]), edge - 1)
         assert _state(home)["landed"]["state"] == "ending"
         actions = step.step(_doc([_window(edge, quiet=edge - NOON)]), edge)
-        assert _state(home)["landed"]["state"] in ("asking", "asked")
-        assert "asked" in _names(actions)
-        assert ("nudge", "ttys004", chain.ask_line("demo")) in hands.calls
+        assert "kept" in _names(actions)
+        state = _state(home)
+        assert state["landed"] is None and state["kept"][0]["why"] == chainstep.KEPT_OPEN
+        assert "nudge" not in hands.kinds()
 
-    def test_ended_but_still_seen_alive_past_the_bound_is_the_fallback(self, home):
+    def test_ended_but_still_seen_alive_past_the_bound_is_kept_open(self, home):
         hands = Hands()
         step, holder = _landed(home, hands, record())
         holder["landing"] = record(outcome="ended")
@@ -325,21 +338,17 @@ class TestEnding:
         assert _state(home)["landed"]["state"] == "ending"
         edge = LANDED + WAIT + 120
         step.step(_doc([_window(edge, quiet=MIN)]), edge)
-        assert _state(home)["landed"]["state"] == "watching"
+        assert _state(home)["kept"][0]["why"] == chainstep.KEPT_OPEN
 
     @pytest.mark.parametrize("outcome", ["unread", "failed"])
-    def test_unread_and_failed_take_the_fallback(self, home, outcome):
+    def test_unread_and_failed_are_kept_open(self, home, outcome):
         hands = Hands()
         step, holder = _landed(home, hands, record())
         holder["landing"] = record(outcome=outcome)
         later = NOON + 6 * MIN
         actions = step.step(_doc([_window(later, quiet=6 * MIN)]), later)
-        assert "asked" in _names(actions)
-
-    def test_consent_is_refused_while_ending(self, home):
-        _landed(home, Hands(), record())
-        with pytest.raises(InvariantError, match="not asked"):
-            chainstep.consent(home, KEY, "demo", "close", None, None, NOON + MIN)
+        assert "kept" in _names(actions)
+        assert "nudge" not in hands.kinds()
 
 
 # -- the fallback (D9) ------------------------------------------------------------------------
@@ -349,30 +358,18 @@ class TestTheFallback:
     @pytest.mark.parametrize("landing", [
         record(exit="kept_open"), record(exit="no_closer"), record(exit="off"),
         record(exit="not_chained"), None])
-    def test_an_exit_never_scheduled_is_ruling_21(self, home, landing):
+    def test_an_exit_never_scheduled_is_kept_open(self, home, landing):
+        """ADR-038 D7: ruling 21's ask is withdrawn; the window is the user's."""
         hands = Hands()
-        step, _ = _landed(home, hands, landing)
-        assert _state(home)["landed"]["state"] == "watching"
-        later = NOON + 6 * MIN
-        actions = step.step(_doc([_window(later, quiet=6 * MIN)]), later)
-        assert _names(actions) == ["asked"]
-        assert "start" not in hands.kinds()
+        _landed(home, hands, landing)
+        state = _state(home)
+        assert state["landed"] is None and state["kept"][0]["why"] == chainstep.KEPT_OPEN
+        assert "nudge" not in hands.kinds()
+        assert _decided(home)
 
     def test_hands_without_a_closer_follow_no_landed_window(self, home):
         _landed(home, Hands(), record(), closer=False)
         assert _state(home)["landed"] is None
-
-    def test_an_unanswered_notice_still_holds(self, home):
-        hands = Hands()
-        step, _ = _landed(home, hands, None)
-        step.step(_doc([_window(NOON + 6 * MIN, quiet=6 * MIN)]), NOON + 6 * MIN)
-        step.step(_doc([_window(NOON + 17 * MIN, quiet=9 * MIN)]), NOON + 17 * MIN)
-        assert _state(home)["landed"]["state"] == "notified"
-        hands.calls.clear()
-        later = NOON + 5 * 3600
-        step.step(_doc([_window(later, quiet=3600)]), later)
-        assert _state(home)["landed"]["state"] == "notified"
-        assert "start" not in hands.kinds()
 
 
 # -- kept (D7, D9) ----------------------------------------------------------------------------
@@ -394,7 +391,7 @@ class TestKept:
             "session": "s9", "host": "h1", "name": NAME, "pid": 4242, "why": "users"}
         said = [n for n in notifier.sent if n.subtitle == "chain your window"]
         assert len(said) == 1 and "goes on beside it" in said[0].message
-        assert "start" in hands.kinds()
+        assert _decided(home)
 
     def test_a_prompt_after_the_landing_while_ending_is_the_users(self, home):
         hands = Hands()
@@ -409,29 +406,9 @@ class TestKept:
         actions = step.step(_doc([_window(NOON + MIN, kind="session")]), NOON + MIN)
         assert "your window" in _names(actions)
 
-    def test_the_users_window_from_watching_moves_to_kept(self, home):
-        step, _ = _landed(home, Hands(), None)
-        actions = step.step(_doc([_window(NOON + MIN, prompted=LANDED + 20, prompts=5)]),
-                            NOON + MIN)
-        assert "your window" in _names(actions)
+    def test_the_users_window_with_no_exit_moves_to_kept_as_the_users(self, home):
+        _landed(home, Hands(), None, rows=[_window(NOON, prompted=LANDED + 20, prompts=5)])
         assert _state(home)["kept"][0]["why"] == "users"
-
-    def test_leave_open_moves_to_kept_and_the_chain_goes_on(self, home):
-        hands = Hands()
-        step, _ = _landed(home, hands, None)
-        step.step(_doc([_window(NOON + 6 * MIN, quiet=6 * MIN)]), NOON + 6 * MIN)
-        step.step(_doc([_window(NOON + 17 * MIN, quiet=9 * MIN)]), NOON + 17 * MIN)
-        actions = step.landed_action(KEY, "demo", "leave-open", None, NOON + 18 * MIN)
-        assert _names(actions) == ["left open"]
-        assert "goes on beside it" in actions[0]["detail"]
-        state = _state(home)
-        assert state["landed"] is None
-        assert state["landings"][-1]["outcome"] == "left_open"
-        assert state["landings"][-1]["decided"]["what"] == "leave_open"
-        assert state["kept"][0]["why"] == "left_open"
-        hands.calls.clear()
-        step.step(_doc([_window(NOON + 19 * MIN, quiet=MIN)]), NOON + 19 * MIN)
-        assert "start" in hands.kinds() and "nudge" not in hands.kinds()
 
     def test_a_kept_record_leaves_once_its_window_is_gone(self, home):
         hands = Hands()
@@ -453,7 +430,7 @@ class TestKept:
         holder["landing"] = record(outcome="users")
         other = _window(NOON + MIN, host_id="h7", name="by-hand", pid=777)
         step.step(_doc([_window(NOON + MIN), other]), NOON + MIN)
-        assert "start" not in hands.kinds()
+        assert not _decided(home)
 
     def test_a_session_started_in_a_kept_window_holds(self, home):
         hands = Hands()
@@ -461,22 +438,25 @@ class TestKept:
         holder["landing"] = record(outcome="users")
         step.step(_doc([_window(NOON + MIN, kind="session")]), NOON + MIN)
         assert _state(home)["kept"][0]["host"] == "h1"
-        assert "start" not in hands.kinds()
+        assert not _decided(home)
 
-    def test_a_kept_window_does_not_hide_a_dead_chained_start(self, home):
+    def test_a_kept_window_does_not_hide_a_gone_chained_start(self, home):
+        """A chained start in the project beside a kept window is still followed:
+        its window gone a minute is let go once its launcher is gone (ADR-038 D7)."""
         hands = Hands()
         step, holder = _landed(home, hands, record())
         holder["landing"] = record(outcome="users")
         step.step(_doc([_window(NOON + MIN)]), NOON + MIN)
-        current = _state(home)["current"]
-        assert current and current["name"] == "demo-IDEA_2"
+        step.pid_alive = lambda pid: False
+        step.start_now(KEY, "demo", "/work/demo", chain.Candidate("queue", "IDEA_2",
+                                                                   entry="Q2"),
+                       ChainSettings(), NOON + MIN)
         mine = _window(NOON + 2 * MIN, host_id="h2", name="demo-IDEA_2", pid=5151,
                        alive=False)
         step.step(_doc([_window(NOON + 2 * MIN), mine]), NOON + 2 * MIN)
-        hands.calls.clear()
         later = NOON + 2 * MIN + chainstep.GONE_SECONDS
         actions = step.step(_doc([_window(later), dict(mine)]), later)
-        assert "failed" in _names(actions)
+        assert "let go" in _names(actions)
 
 
 # -- ongoing (D8) -----------------------------------------------------------------------------
@@ -504,7 +484,7 @@ class TestOngoing:
         state = _state(home)
         assert state["landed"] is None and state["kept"][0]["why"] == "ongoing"
         assert state["landings"][-1]["outcome"] == "ongoing"
-        assert "start" in hands.kinds() and "nudge" not in hands.kinds()
+        assert _decided(home) and "nudge" not in hands.kinds()
         said = [n for n in notifier.sent if n.subtitle == "chain work finished"]
         assert len(said) == 1 and said[0].sound is None
 
@@ -514,14 +494,13 @@ class TestOngoing:
         step.step(_doc(), NOON + 2 * MIN + chainstep.GONE_SECONDS)
         assert _state(home)["landings"][-1]["outcome"] == "gone"
 
-    def test_an_ongoing_window_unread_is_the_users_to_answer(self, home):
+    def test_an_ongoing_window_unread_is_kept(self, home):
         hands = Hands()
         step, _ = self._ongoing(home, hands)
         actions = step.step(_doc([_window(NOON + 2 * MIN, attention=False)]), NOON + 2 * MIN)
-        assert "window open" in _names(actions)
-        landed = _state(home)["landed"]
-        assert landed["state"] == "notified" and landed["notice"]["why"] == "unread"
-        assert "start" not in hands.kinds()
+        assert "work finished" in _names(actions)
+        state = _state(home)
+        assert state["landed"] is None and state["kept"][0]["why"] == "ongoing"
 
 
 # -- the ledger, one at a time and the commands ----------------------------------------------
@@ -551,11 +530,11 @@ class TestTheLedger:
             "version": 1, "projects": {KEY: {"landed": landed}}}))
         hands = Hands()
         step, holder = _step(home, hands, None)
-        holder["inputs"] = Inputs(_queue("IDEA_2"))
+        holder["inputs"] = Inputs(_queue("IDEA_2", mode="propose"))
         step.step(_doc([_window(NOON)]), NOON)
         state = _state(home)
         assert state["landed"] is None and state["kept"][0]["why"] == old
-        assert "start" in hands.kinds()
+        assert _decided(home)
 
     def test_limits_name_the_kept_hosts(self, home):
         (home / "oracle").mkdir()

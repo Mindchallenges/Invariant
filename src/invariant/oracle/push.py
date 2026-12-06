@@ -26,7 +26,7 @@ prompt, a transcript or a path.
   endpoint elsewhere is refused, so a paired device cannot point the oracle's
   POSTs at another host.
 
-``cryptography`` (the ``invariant[oracle]`` extra) does the P-256 and AES-GCM
+``cryptography`` (a core dependency since ADR-037 ruling 3) does the P-256 and AES-GCM
 work; it is imported only when needed, and :func:`unavailable` says why push
 is off without it. The POST itself is injected (:func:`urllib_post` is the
 real one), so no test reaches the network.
@@ -107,8 +107,8 @@ def unavailable() -> str | None:
     try:
         import cryptography  # noqa: F401
     except ImportError:
-        return ("web push needs the cryptography package: install invariant[oracle] "
-                "on the Mac")
+        return ("web push needs the cryptography package, one of invariant's own "
+                "dependencies: reinstall invariant on the Mac")
     return None
 
 

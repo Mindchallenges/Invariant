@@ -870,19 +870,17 @@ What the oracle may start (ADR-027)
        queue: auto        # auto | propose | off: work from the queue
        backlog: auto      # auto | propose | off: backlog work, mirrored or the fallback (inc 5)
        hours: null        # null (always), or [start, end] in whole local hours
-       daily_cap: 20      # chained starts a local day (increment 2)
+       daily_cap: null    # null: no cap (ADR-038); else chained starts a local day
        prompt: null       # a start's first prompt without a brief; null: the shipped one
-       triage_prompt: null  # a failed start's triage brief (ruling 9); null: the shipped one
+       bind_wait: 600     # seconds a hand-over waits for its successor to bind (ADR-038)
        stall_after: 2     # hours without activity before a live session reads stalled (2b)
        mirror: true       # every open backlog item on the queue (increment 5)
        mirror_states: null  # null: each item machine's mirror role; or type -> states
        delivered_states: null  # null: each machine's delivered role; or type -> states (ruling 22)
        reproduce_first: true  # a filed bug's entry starts a reproduction first
        reproduce_prompt: null  # that start's first prompt; null: the shipped one
-       close_ask_after: 5       # minutes a landed window is quiet before it is asked (ruling 21)
-       close_ask_again: 30      # minutes after a "not yet" before it is asked again
-       close_asks: 3            # asks in all, before the user decides
-       close_answer_within: 10  # minutes an ask waits for its answer
+       health_after: 14400      # seconds a live session runs before the oracle's health check (ADR-038)
+       health_reply: 900        # seconds the health check waits for the session's report
        end_window: chained      # chained | all | off: whose final landing ends its window (ADR-031)
        end_window_wait: 10      # minutes, plus 120 s, the chain step lets an ending window end
 
@@ -890,7 +888,8 @@ What the oracle may start (ADR-027)
 source: start it and notify (``auto``), offer it for one tap (``propose``), or
 leave it to the user (``off``). ``hours`` bounds ``auto``: outside
 ``[start, end)``, which wraps past midnight when ``start`` is the later hour,
-an ``auto`` start is proposed instead. Whole hours, so no clock time is
+an ``auto`` start waits, never proposed (ADR-027 ruling 24); ``propose`` is a
+mode only the user sets. Whole hours, so no clock time is
 written in a configuration file. Refused at load, naming the key: a mode
 outside the three, ``hours`` that is not two different whole numbers from 0
 to 24, and any other key under ``oracle`` or ``oracle.chain``. Increment 1
@@ -898,24 +897,33 @@ reads these in ``invariant oracle next``; increment 2's chain step acts on
 them.
 
 **Built (increment 2,** :need:`DEC_ADR_027_D16`, :need:`DEC_ADR_027_D19`\ **).**
-``daily_cap`` is a whole number of at least 1: the chained starts the project
+``daily_cap`` is null or a whole number of at least 1: the chained starts the project
 may make in one local calendar day; it holds an ``auto`` start, never a
-proposal or a start the user asks for. ``prompt`` is the first prompt of a
+proposal or a start the user asks for. Since ADR-038 increment 1 it is null
+by default, no cap (:need:`DEC_ADR_038_D4`, :ref:`ruling 13
+<adr-038-ruling-13>`), and when set it withholds a finished session's
+hand-over too. ``prompt`` is the first prompt of a
 start whose entry has no brief, a template naming ``{ref}``, ``{title}`` and
-``{entry}``; ``triage_prompt`` is the brief of the triage entry a failed start
-queues (ADR-027 ruling 9), naming ``{ref}``, ``{entry}`` and ``{reason}``.
-``{retry}`` is retired (ruling 23, :need:`DEC_ADR_027_D77`): the brief names
-only the failed entry, whose retry is found when it is needed (``invariant
-queue remove --retry-of {entry}``), and a template naming ``{retry}`` is
-refused at load, naming ``{entry}`` in its place. Each is one line (it becomes a first prompt or a queue brief);
-null takes the shipped sentence (``DEFAULT_CHAIN_PROMPT``,
-``DEFAULT_TRIAGE_PROMPT``), and any other placeholder, a format spec, an
+``{entry}``. ``triage_prompt`` was withdrawn by ADR-038 ruling 5
+(:need:`DEC_ADR_038_D3`): a failure queues no triage, and a manifest that
+still names it is refused at load, naming the ruling. ``{retry}`` is retired
+(ruling 23, :need:`DEC_ADR_027_D77`), and a template naming it is refused at
+load. ``prompt`` is one line (it becomes a first prompt);
+null takes the shipped sentence (``DEFAULT_CHAIN_PROMPT``), and any other placeholder, a format spec, an
 unbalanced brace or a line break is refused at load. A literal brace is
 doubled. Every shipped default, ``DEFAULT_REPRODUCE_PROMPT`` too, opens with
 "First run invariant session start <task>, invariant session isolate
 --execute and invariant session plan add": a chained window binds only to the
 session it starts itself (BUG_158, :need:`DEC_ADR_027_D62`). A project's own
 template is taken as written, so it must carry that step too.
+
+**Built (ADR-038 increment 1,** :need:`DEC_ADR_038_D2`,
+:need:`DEC_ADR_038_I1`\ **).** ``bind_wait`` is the seconds, a whole number
+of at least 1 (default 600), a finished session's hand-over waits for its
+successor's invariant session to bind before it closes that window and
+launches once more. A continuation's prompt is the shipped
+``DEFAULT_CONTINUE_PROMPT``, naming ``{session}``, which opens with
+``invariant session resume``; it is no setting.
 
 **Built (increment 2b,** :need:`DEC_ADR_027_D26`\ **).** ``stall_after`` is
 the hours, a number above 0, that a live session may go with no transcript
@@ -954,8 +962,13 @@ A state the machine does not have is refused when the wait is read; unlike
 ``mirror_states``, a terminal state is allowed, since finishing is what it
 names.
 
-**Built (ruling 21, IDEA_062,** :need:`DEC_ADR_027_D60`\ **).** A landed
-chained session's window is asked whether it may close once it has been quiet
+**Withdrawn (ADR-038 increment 2,** :need:`DEC_ADR_038_D7`\ **).** The
+``close_*`` settings below went with ruling 21's ask: a manifest that still
+names ``close_ask_after``, ``close_ask_again``, ``close_asks`` or
+``close_answer_within`` is refused at load, naming the withdrawal, as
+``triage_prompt`` is; ``invariant doctor`` and every other command say so
+when they load the manifest. Until then, a landed
+chained session's window was asked whether it may close once it had been quiet
 ``close_ask_after`` minutes; after a "not yet" it is asked again
 ``close_ask_again`` minutes later, ``close_asks`` times in all; and an ask
 with no answer within ``close_answer_within`` minutes goes to the user with
@@ -963,6 +976,16 @@ Close and Leave open. The three times are minutes, numbers above 0;
 ``close_asks`` is a whole number of at least 1. A boolean, zero, a negative
 number or text is refused at load. They are read when the window lands, so a
 change applies from the next one.
+
+**Built (ADR-038 increment 2,** :need:`DEC_ADR_038_D9`,
+:need:`DEC_ADR_038_I2`\ **).** ``health_after`` is the seconds, a whole number
+of at least 1 (default 14400, four hours), a live session may run since its
+window started, or since its last health check, before the oracle types one
+health check into its window; ``health_reply`` is the seconds, a whole number
+of at least 1 (default 900), the check waits for the session's ``session
+report`` before it notifies the user. A boolean, zero, a negative number,
+a fraction or text is refused at load. The chain step reads them per project
+on each check.
 
 **Built (ADR-031 increment 1,** :need:`DEC_ADR_031_D3`\ **,**
 :need:`DEC_ADR_031_I1`\ **).** ``end_window`` says whose final landing (the
@@ -982,8 +1005,9 @@ load. Both are read by ``session teardown`` into the landing record, so a
 change applies from the next landing; the user level may set them for every
 project in the usual layering.
 
-The machine's own limits are not a project's: ``chain.machine_cap`` (default
-10), the most chained sessions live at once across every project, and
+The machine's own limits are not a project's: ``chain.machine_cap`` (unset,
+no cap, since ADR-038 increment 1; :need:`DEC_ADR_038_D4`), the most chained
+sessions live at once across every project, and
 ``chain.weekly_usage_max`` (default 95, increment 2b,
 :need:`DEC_ADR_027_D25`), the plan's weekly usage in percent at or above
 which nothing starts or is proposed on its own, are a top-level block of the
@@ -2783,6 +2807,13 @@ always sit side by side. Its shape:
      github.com/acme/widgets: {store: ~/.invariant/stores/widgets}
    chain:                    # the machine's chain limit (ADR-027 D5, increment 2)
      machine_cap: 10
+   signing:                  # signed rulings (ADR-037 D2, increment 1)
+     wait_minutes: 10
+     signers:
+       - {name: Ada, key_id: <base64url>, public_key: <base64url>,
+          rp_id: mac.example.ts.net, added: "2026-11-30"}
+     revoked:                # ADR-037 D13, increment 3
+       - {key_id: <base64url>, revoked: "2026-12-04"}
 
 Its ``defaults`` are merged as layer 5a, **below** the project's own manifest,
 for in-repo projects too (ruling 19), so a key the project sets always wins.
@@ -2797,12 +2828,31 @@ nothing, so it is in neither.
 
 ``chain`` is the one block that is the machine's, not a default for every
 project: ``machine_cap`` bounds the chained sessions live at once across every
-project (:need:`DEC_ADR_027_D16`), which no project's level could say.
+project (:need:`DEC_ADR_027_D16`), which no project's level could say; unset,
+there is no cap (:need:`DEC_ADR_038_D4`).
+
+``signing`` is the user's own (:need:`DEC_ADR_037_D2`): the signers whose
+passkeys may sign a ruling, written only by ``invariant guidelines signer
+add`` at a terminal or, for a further key of a name already registered, by
+the oracle page's approval (:need:`DEC_ADR_037_D12`); the keys revoked,
+written only by ``invariant guidelines signer revoke`` at a terminal
+(:need:`DEC_ADR_037_D13`); and how long a ruling command waits for a signature
+(``wait_minutes``, 10 by default, at most 120). Refused at load: a key other
+than ``signers``, ``revoked`` and ``wait_minutes``; a revoked entry that is not
+a mapping of exactly ``key_id`` and ``revoked`` (a date); a key revoked twice,
+or both revoked and a signer; a signer that is not a mapping of
+exactly ``name``, ``key_id``, ``public_key``, ``rp_id`` and ``added``, each a
+non-empty string, ``added`` a date; two signers with one ``key_id``; a
+``wait_minutes`` that is not a number above 0 and at most 120. An agent's
+Edit or Write that changes the block in any way is refused by
+``config.rulings_by_user`` (:need:`DEC_ADR_037_I2`), as is any edit of the
+signed-ruling log, and ``guidelines.user_rules_ruled`` verifies each signed
+ruling a change adds with the keys this block holds.
 
 The user level holds no project-specific keys except ``repos:`` (D3), so a
 project's policy is never set by one operator's home directory alone. Refused
 at load, naming the file: a key other than ``version``, ``store_naming``,
-``defaults``, ``repos`` and ``chain``; another version; a ``chain`` key other
+``defaults``, ``repos``, ``chain`` and ``signing``; another version; a ``chain`` key other
 than ``machine_cap``, or a cap that is not a whole number of at least 1; ``defaults.project`` and
 ``defaults.records``, which say what one project is and where its records live;
 a ``repos`` entry that is not a mapping naming a ``store`` path and nothing else;

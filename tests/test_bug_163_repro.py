@@ -34,7 +34,10 @@ def test_BUG_163_a_brief_start_whose_window_is_alive_is_not_failed_at_the_bind_t
     q.add("plugin-modularity-default-rule", added_by="user", brief=BRIEF)
     step, holder = base._step(home, hands, chain.Inputs(q, [], ChainSettings()))
 
-    started = step.step(base._doc(), base.NOON)
+    # the user's start (ADR-038 increment 2: the step starts nothing itself)
+    started, _ = step.start_now(base.KEY, "demo", "/work/demo",
+                                chain.entry_candidate(q.entries[0]), ChainSettings(),
+                                base.NOON)
     assert [a["action"] for a in started] == ["started"]
     _, _, label, prompt = next(c for c in hands.calls if c[0] == "start")
     assert prompt == BRIEF  # the window is launched on the brief

@@ -365,12 +365,12 @@ name = "invariant"
 version = "0.1.0"
 source = { editable = "." }
 dependencies = [
+    { name = "cryptography" },
     { name = "pyyaml" },
 ]
 
 [package.optional-dependencies]
 oracle = [
-    { name = "cryptography" },
     { name = "textual" },
 ]
 
@@ -386,7 +386,7 @@ dev = [
 
 [package.metadata]
 requires-dist = [
-    { name = "cryptography", marker = "extra == 'oracle'", specifier = ">=44" },
+    { name = "cryptography", specifier = ">=44" },
     { name = "pyyaml", specifier = ">=6.0" },
     { name = "textual", marker = "extra == 'oracle'", specifier = ">=8.0" },
 ]

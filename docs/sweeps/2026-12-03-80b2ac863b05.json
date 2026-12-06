@@ -1,0 +1,619 @@
+{
+  "branch": "main",
+  "command": "coverage",
+  "executed": 14503,
+  "failed": 4,
+  "failing": [
+    "tests/test_adr_014_migrate_to_repo.py::test_the_round_trip_resolves_the_same_values_labelled_store_then_repo",
+    "tests/test_adr_014_migrate_to_repo.py::test_a_failed_repo_merge_is_half_landed_and_resume_finishes_it",
+    "tests/test_adr_014_migrate_to_repo.py::test_an_edited_local_agent_is_committed_as_edited_and_named",
+    "tests/test_adr_014_migrate_to_repo.py::test_a_project_with_no_wiring_installed_gets_none"
+  ],
+  "filed": [
+    {
+      "item": "BUG_178",
+      "key": "test:tests/test_adr_014_migrate_to_repo.py::test_a_failed_repo_merge_is_half_landed_and_resume_finishes_it"
+    },
+    {
+      "item": "BUG_179",
+      "key": "test:tests/test_adr_014_migrate_to_repo.py::test_a_project_with_no_wiring_installed_gets_none"
+    },
+    {
+      "item": "BUG_180",
+      "key": "test:tests/test_adr_014_migrate_to_repo.py::test_an_edited_local_agent_is_committed_as_edited_and_named"
+    },
+    {
+      "item": "BUG_181",
+      "key": "test:tests/test_adr_014_migrate_to_repo.py::test_the_round_trip_resolves_the_same_values_labelled_store_then_repo"
+    }
+  ],
+  "files": {
+    "src/invariant/__init__.py": 100.0,
+    "src/invariant/__main__.py": 0.0,
+    "src/invariant/adapters/__init__.py": 100.0,
+    "src/invariant/adapters/base.py": 99.0,
+    "src/invariant/adapters/dart.py": 100.0,
+    "src/invariant/adapters/dart_imports.py": 95.0,
+    "src/invariant/adapters/node.py": 100.0,
+    "src/invariant/adapters/node_imports.py": 97.0,
+    "src/invariant/adapters/python_.py": 100.0,
+    "src/invariant/adapters/sphinx.py": 97.0,
+    "src/invariant/adapters/swift_xcode.py": 98.0,
+    "src/invariant/cli/__init__.py": 100.0,
+    "src/invariant/cli/configure.py": 100.0,
+    "src/invariant/cli/conformance.py": 100.0,
+    "src/invariant/cli/host_close.py": 99.0,
+    "src/invariant/cli/main.py": 96.0,
+    "src/invariant/cli/migrate.py": 95.0,
+    "src/invariant/cli/onboarding.py": 94.0,
+    "src/invariant/cli/prompts.py": 100.0,
+    "src/invariant/core/__init__.py": 100.0,
+    "src/invariant/core/agents.py": 100.0,
+    "src/invariant/core/conformance.py": 100.0,
+    "src/invariant/core/docformat.py": 95.0,
+    "src/invariant/core/doclock.py": 95.0,
+    "src/invariant/core/errors.py": 100.0,
+    "src/invariant/core/findings.py": 99.0,
+    "src/invariant/core/fsm.py": 98.0,
+    "src/invariant/core/git.py": 93.0,
+    "src/invariant/core/guidelines.py": 99.0,
+    "src/invariant/core/home.py": 99.0,
+    "src/invariant/core/identity.py": 98.0,
+    "src/invariant/core/items.py": 99.0,
+    "src/invariant/core/machines.py": 100.0,
+    "src/invariant/core/manifest.py": 98.0,
+    "src/invariant/core/mdconvert.py": 99.0,
+    "src/invariant/core/needs.py": 96.0,
+    "src/invariant/core/plan.py": 100.0,
+    "src/invariant/core/privacy.py": 99.0,
+    "src/invariant/core/pydeps.py": 98.0,
+    "src/invariant/core/questionnaire.py": 99.0,
+    "src/invariant/core/queue.py": 98.0,
+    "src/invariant/core/rules.py": 96.0,
+    "src/invariant/core/rulings.py": 97.0,
+    "src/invariant/core/shell.py": 100.0,
+    "src/invariant/core/signing.py": 97.0,
+    "src/invariant/core/signingstore.py": 92.0,
+    "src/invariant/core/stats.py": 98.0,
+    "src/invariant/core/steps.py": 99.0,
+    "src/invariant/core/store.py": 97.0,
+    "src/invariant/core/storemigrate.py": 94.0,
+    "src/invariant/core/stores.py": 99.0,
+    "src/invariant/core/storescan.py": 97.0,
+    "src/invariant/core/storesync.py": 99.0,
+    "src/invariant/core/sweep.py": 100.0,
+    "src/invariant/core/verdicts.py": 99.0,
+    "src/invariant/domains/__init__.py": 100.0,
+    "src/invariant/domains/docs.py": 98.0,
+    "src/invariant/domains/guidelines.py": 97.0,
+    "src/invariant/domains/memorystore.py": 97.0,
+    "src/invariant/domains/pipeline.py": 99.0,
+    "src/invariant/domains/queue.py": 98.0,
+    "src/invariant/domains/recordcommit.py": 100.0,
+    "src/invariant/domains/session.py": 96.0,
+    "src/invariant/domains/signing.py": 100.0,
+    "src/invariant/domains/stats.py": 99.0,
+    "src/invariant/domains/steps.py": 95.0,
+    "src/invariant/domains/sweep.py": 99.0,
+    "src/invariant/domains/workitem.py": 98.0,
+    "src/invariant/hosts/__init__.py": 100.0,
+    "src/invariant/hosts/assets.py": 100.0,
+    "src/invariant/hosts/claude_code.py": 96.0,
+    "src/invariant/hosts/claude_code_launch.py": 100.0,
+    "src/invariant/hosts/claude_code_talk.py": 97.0,
+    "src/invariant/hosts/claude_code_telemetry.py": 98.0,
+    "src/invariant/hosts/claude_code_usage.py": 96.0,
+    "src/invariant/hosts/claude_code_wiring.py": 91.0,
+    "src/invariant/hosts/terminal_tabs.py": 98.0,
+    "src/invariant/oracle/__init__.py": 100.0,
+    "src/invariant/oracle/actions.py": 100.0,
+    "src/invariant/oracle/attention.py": 100.0,
+    "src/invariant/oracle/build.py": 100.0,
+    "src/invariant/oracle/chain.py": 100.0,
+    "src/invariant/oracle/chainstep.py": 97.0,
+    "src/invariant/oracle/chainview.py": 96.0,
+    "src/invariant/oracle/closehost.py": 99.0,
+    "src/invariant/oracle/dashboard.py": 100.0,
+    "src/invariant/oracle/devices.py": 99.0,
+    "src/invariant/oracle/gates.py": 100.0,
+    "src/invariant/oracle/home.py": 100.0,
+    "src/invariant/oracle/index.py": 99.0,
+    "src/invariant/oracle/launchd.py": 99.0,
+    "src/invariant/oracle/notify.py": 100.0,
+    "src/invariant/oracle/panel.py": 99.0,
+    "src/invariant/oracle/phonerules.py": 100.0,
+    "src/invariant/oracle/push.py": 100.0,
+    "src/invariant/oracle/recommend.py": 100.0,
+    "src/invariant/oracle/scan.py": 98.0,
+    "src/invariant/oracle/signals.py": 99.0,
+    "src/invariant/oracle/signing.py": 100.0,
+    "src/invariant/oracle/startsession.py": 100.0,
+    "src/invariant/oracle/talk.py": 99.0,
+    "src/invariant/oracle/talkdrift.py": 100.0,
+    "src/invariant/oracle/tls.py": 97.0,
+    "src/invariant/oracle/tui.py": 98.0,
+    "src/invariant/oracle/usage.py": 98.0,
+    "src/invariant/oracle/watcher.py": 100.0,
+    "src/invariant/oracle/web.py": 99.0,
+    "src/invariant/oracle/webactions.py": 98.0,
+    "src/invariant/oracle/webpage.py": 100.0,
+    "src/invariant/oracle/webservice.py": 99.0
+  },
+  "flaky": [],
+  "floor": 85.0,
+  "hazards": [],
+  "head": "80b2ac863b05",
+  "passed": false,
+  "previous": "a1fb5f8b4886",
+  "ran_on": "2026-12-03",
+  "recovered": [
+    "test:tests/test_oracle_closehost.py::TestTheRealSignal::test_sigterm_reaches_a_child_this_test_spawned"
+  ],
+  "removal": [
+    {
+      "key": "absent:init",
+      "mode": "absent",
+      "outcome": "pass",
+      "plugin": "init",
+      "profile": "",
+      "selector": "tests/test_plugin_removal.py::test_absent_init"
+    },
+    {
+      "key": "locked:init",
+      "mode": "locked",
+      "outcome": "pass",
+      "plugin": "init",
+      "profile": "",
+      "selector": "tests/test_plugin_removal.py::test_locked_init"
+    },
+    {
+      "key": "absent:doctor",
+      "mode": "absent",
+      "outcome": "pass",
+      "plugin": "doctor",
+      "profile": "",
+      "selector": "tests/test_plugin_removal.py::test_absent_doctor"
+    },
+    {
+      "key": "locked:doctor",
+      "mode": "locked",
+      "outcome": "pass",
+      "plugin": "doctor",
+      "profile": "",
+      "selector": "tests/test_plugin_removal.py::test_locked_doctor"
+    },
+    {
+      "key": "absent:uninstall",
+      "mode": "absent",
+      "outcome": "pass",
+      "plugin": "uninstall",
+      "profile": "",
+      "selector": "tests/test_plugin_removal.py::test_absent_uninstall"
+    },
+    {
+      "key": "locked:uninstall",
+      "mode": "locked",
+      "outcome": "pass",
+      "plugin": "uninstall",
+      "profile": "",
+      "selector": "tests/test_plugin_removal.py::test_locked_uninstall"
+    },
+    {
+      "key": "absent:assets",
+      "mode": "absent",
+      "outcome": "pass",
+      "plugin": "assets",
+      "profile": "",
+      "selector": "tests/test_plugin_removal.py::test_absent_assets"
+    },
+    {
+      "key": "locked:assets",
+      "mode": "locked",
+      "outcome": "pass",
+      "plugin": "assets",
+      "profile": "",
+      "selector": "tests/test_plugin_removal.py::test_locked_assets"
+    },
+    {
+      "key": "absent:agents",
+      "mode": "absent",
+      "outcome": "pass",
+      "plugin": "agents",
+      "profile": "",
+      "selector": "tests/test_plugin_removal.py::test_absent_agents"
+    },
+    {
+      "key": "locked:agents",
+      "mode": "locked",
+      "outcome": "pass",
+      "plugin": "agents",
+      "profile": "",
+      "selector": "tests/test_plugin_removal.py::test_locked_agents"
+    },
+    {
+      "key": "absent:docs",
+      "mode": "absent",
+      "outcome": "pass",
+      "plugin": "docs",
+      "profile": "",
+      "selector": "tests/test_plugin_removal.py::test_absent_docs"
+    },
+    {
+      "key": "locked:docs",
+      "mode": "locked",
+      "outcome": "pass",
+      "plugin": "docs",
+      "profile": "",
+      "selector": "tests/test_plugin_removal.py::test_locked_docs"
+    },
+    {
+      "key": "absent:store",
+      "mode": "absent",
+      "outcome": "pass",
+      "plugin": "store",
+      "profile": "",
+      "selector": "tests/test_plugin_removal.py::test_absent_store"
+    },
+    {
+      "key": "locked:store",
+      "mode": "locked",
+      "outcome": "pass",
+      "plugin": "store",
+      "profile": "",
+      "selector": "tests/test_plugin_removal.py::test_locked_store"
+    },
+    {
+      "key": "absent:config",
+      "mode": "absent",
+      "outcome": "pass",
+      "plugin": "config",
+      "profile": "",
+      "selector": "tests/test_plugin_removal.py::test_absent_config"
+    },
+    {
+      "key": "locked:config",
+      "mode": "locked",
+      "outcome": "pass",
+      "plugin": "config",
+      "profile": "",
+      "selector": "tests/test_plugin_removal.py::test_locked_config"
+    },
+    {
+      "key": "absent:session",
+      "mode": "absent",
+      "outcome": "pass",
+      "plugin": "session",
+      "profile": "",
+      "selector": "tests/test_plugin_removal.py::test_absent_session"
+    },
+    {
+      "key": "locked:session",
+      "mode": "locked",
+      "outcome": "pass",
+      "plugin": "session",
+      "profile": "",
+      "selector": "tests/test_plugin_removal.py::test_locked_session"
+    },
+    {
+      "key": "absent:pipeline",
+      "mode": "absent",
+      "outcome": "pass",
+      "plugin": "pipeline",
+      "profile": "",
+      "selector": "tests/test_plugin_removal.py::test_absent_pipeline"
+    },
+    {
+      "key": "locked:pipeline",
+      "mode": "locked",
+      "outcome": "pass",
+      "plugin": "pipeline",
+      "profile": "",
+      "selector": "tests/test_plugin_removal.py::test_locked_pipeline"
+    },
+    {
+      "key": "absent:queue",
+      "mode": "absent",
+      "outcome": "pass",
+      "plugin": "queue",
+      "profile": "",
+      "selector": "tests/test_plugin_removal.py::test_absent_queue"
+    },
+    {
+      "key": "locked:queue",
+      "mode": "locked",
+      "outcome": "pass",
+      "plugin": "queue",
+      "profile": "",
+      "selector": "tests/test_plugin_removal.py::test_locked_queue"
+    },
+    {
+      "key": "absent:item",
+      "mode": "absent",
+      "outcome": "pass",
+      "plugin": "item",
+      "profile": "",
+      "selector": "tests/test_plugin_removal.py::test_absent_item"
+    },
+    {
+      "key": "locked:item",
+      "mode": "locked",
+      "outcome": "pass",
+      "plugin": "item",
+      "profile": "",
+      "selector": "tests/test_plugin_removal.py::test_locked_item"
+    },
+    {
+      "key": "absent:memory",
+      "mode": "absent",
+      "outcome": "pass",
+      "plugin": "memory",
+      "profile": "",
+      "selector": "tests/test_plugin_removal.py::test_absent_memory"
+    },
+    {
+      "key": "locked:memory",
+      "mode": "locked",
+      "outcome": "pass",
+      "plugin": "memory",
+      "profile": "",
+      "selector": "tests/test_plugin_removal.py::test_locked_memory"
+    },
+    {
+      "key": "absent:stats",
+      "mode": "absent",
+      "outcome": "pass",
+      "plugin": "stats",
+      "profile": "",
+      "selector": "tests/test_plugin_removal.py::test_absent_stats"
+    },
+    {
+      "key": "locked:stats",
+      "mode": "locked",
+      "outcome": "pass",
+      "plugin": "stats",
+      "profile": "",
+      "selector": "tests/test_plugin_removal.py::test_locked_stats"
+    },
+    {
+      "key": "absent:sweep",
+      "mode": "absent",
+      "outcome": "pass",
+      "plugin": "sweep",
+      "profile": "",
+      "selector": "tests/test_plugin_removal.py::test_absent_sweep"
+    },
+    {
+      "key": "locked:sweep",
+      "mode": "locked",
+      "outcome": "pass",
+      "plugin": "sweep",
+      "profile": "",
+      "selector": "tests/test_plugin_removal.py::test_locked_sweep"
+    },
+    {
+      "key": "absent:guidelines",
+      "mode": "absent",
+      "outcome": "pass",
+      "plugin": "guidelines",
+      "profile": "",
+      "selector": "tests/test_plugin_removal.py::test_absent_guidelines"
+    },
+    {
+      "key": "locked:guidelines",
+      "mode": "locked",
+      "outcome": "pass",
+      "plugin": "guidelines",
+      "profile": "",
+      "selector": "tests/test_plugin_removal.py::test_locked_guidelines"
+    },
+    {
+      "key": "absent:step",
+      "mode": "absent",
+      "outcome": "pass",
+      "plugin": "step",
+      "profile": "",
+      "selector": "tests/test_plugin_removal.py::test_absent_step"
+    },
+    {
+      "key": "locked:step",
+      "mode": "locked",
+      "outcome": "pass",
+      "plugin": "step",
+      "profile": "",
+      "selector": "tests/test_plugin_removal.py::test_locked_step"
+    },
+    {
+      "key": "absent:rules",
+      "mode": "absent",
+      "outcome": "pass",
+      "plugin": "rules",
+      "profile": "",
+      "selector": "tests/test_plugin_removal.py::test_absent_rules"
+    },
+    {
+      "key": "locked:rules",
+      "mode": "locked",
+      "outcome": "pass",
+      "plugin": "rules",
+      "profile": "",
+      "selector": "tests/test_plugin_removal.py::test_locked_rules"
+    },
+    {
+      "key": "absent:check",
+      "mode": "absent",
+      "outcome": "pass",
+      "plugin": "check",
+      "profile": "",
+      "selector": "tests/test_plugin_removal.py::test_absent_check"
+    },
+    {
+      "key": "locked:check",
+      "mode": "locked",
+      "outcome": "pass",
+      "plugin": "check",
+      "profile": "",
+      "selector": "tests/test_plugin_removal.py::test_locked_check"
+    },
+    {
+      "key": "absent:privacy",
+      "mode": "absent",
+      "outcome": "pass",
+      "plugin": "privacy",
+      "profile": "",
+      "selector": "tests/test_plugin_removal.py::test_absent_privacy"
+    },
+    {
+      "key": "locked:privacy",
+      "mode": "locked",
+      "outcome": "pass",
+      "plugin": "privacy",
+      "profile": "",
+      "selector": "tests/test_plugin_removal.py::test_locked_privacy"
+    },
+    {
+      "key": "absent:state",
+      "mode": "absent",
+      "outcome": "pass",
+      "plugin": "state",
+      "profile": "",
+      "selector": "tests/test_plugin_removal.py::test_absent_state"
+    },
+    {
+      "key": "locked:state",
+      "mode": "locked",
+      "outcome": "pass",
+      "plugin": "state",
+      "profile": "",
+      "selector": "tests/test_plugin_removal.py::test_locked_state"
+    },
+    {
+      "key": "absent:oracle",
+      "mode": "absent",
+      "outcome": "pass",
+      "plugin": "oracle",
+      "profile": "",
+      "selector": "tests/test_plugin_removal.py::test_absent_oracle"
+    },
+    {
+      "key": "locked:oracle",
+      "mode": "locked",
+      "outcome": "pass",
+      "plugin": "oracle",
+      "profile": "",
+      "selector": "tests/test_plugin_removal.py::test_locked_oracle"
+    },
+    {
+      "key": "absent:hooks",
+      "mode": "absent",
+      "outcome": "pass",
+      "plugin": "hooks",
+      "profile": "",
+      "selector": "tests/test_plugin_removal.py::test_absent_hooks"
+    },
+    {
+      "key": "locked:hooks",
+      "mode": "locked",
+      "outcome": "pass",
+      "plugin": "hooks",
+      "profile": "",
+      "selector": "tests/test_plugin_removal.py::test_locked_hooks"
+    },
+    {
+      "key": "absent:hook",
+      "mode": "absent",
+      "outcome": "pass",
+      "plugin": "hook",
+      "profile": "",
+      "selector": "tests/test_plugin_removal.py::test_absent_hook"
+    },
+    {
+      "key": "locked:hook",
+      "mode": "locked",
+      "outcome": "pass",
+      "plugin": "hook",
+      "profile": "",
+      "selector": "tests/test_plugin_removal.py::test_locked_hook"
+    },
+    {
+      "key": "absent:override",
+      "mode": "absent",
+      "outcome": "pass",
+      "plugin": "override",
+      "profile": "",
+      "selector": "tests/test_plugin_removal.py::test_absent_override"
+    },
+    {
+      "key": "locked:override",
+      "mode": "locked",
+      "outcome": "pass",
+      "plugin": "override",
+      "profile": "",
+      "selector": "tests/test_plugin_removal.py::test_locked_override"
+    },
+    {
+      "key": "absent:standdown",
+      "mode": "absent",
+      "outcome": "pass",
+      "plugin": "standdown",
+      "profile": "",
+      "selector": "tests/test_plugin_removal.py::test_absent_standdown"
+    },
+    {
+      "key": "locked:standdown",
+      "mode": "locked",
+      "outcome": "pass",
+      "plugin": "standdown",
+      "profile": "",
+      "selector": "tests/test_plugin_removal.py::test_locked_standdown"
+    },
+    {
+      "key": "absent:context",
+      "mode": "absent",
+      "outcome": "pass",
+      "plugin": "context",
+      "profile": "",
+      "selector": "tests/test_plugin_removal.py::test_absent_context"
+    },
+    {
+      "key": "locked:context",
+      "mode": "locked",
+      "outcome": "pass",
+      "plugin": "context",
+      "profile": "",
+      "selector": "tests/test_plugin_removal.py::test_locked_context"
+    },
+    {
+      "key": "empty",
+      "mode": "empty",
+      "outcome": "pass",
+      "plugin": "",
+      "profile": "",
+      "selector": "tests/test_plugin_removal.py::test_empty_"
+    },
+    {
+      "key": "profile:all",
+      "mode": "profile",
+      "outcome": "unfilled",
+      "plugin": "",
+      "profile": "all",
+      "selector": null
+    },
+    {
+      "key": "profile:none",
+      "mode": "profile",
+      "outcome": "unfilled",
+      "plugin": "",
+      "profile": "none",
+      "selector": null
+    }
+  ],
+  "seq": 2,
+  "still_broken": [
+    {
+      "item": null,
+      "key": "floor:src/invariant/__main__.py",
+      "status": null
+    }
+  ],
+  "version": 1
+}

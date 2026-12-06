@@ -159,7 +159,7 @@ class Wait:
 #: ``mode``, ``triage_of`` and ``retry_of`` came with increment 2; an older
 #: build keeps them as unknown keys (BUG_061), so it writes them back intact.
 _OPTIONAL = ("brief", "session", "reason", "mode", "triage_of", "retry_of", "serves",
-             "blind", "rank", "placed", "increment", "waits_on")
+             "blind", "rank", "placed", "increment", "waits_on", "resumes")
 #: An increment reference (ADR-031 D20): a decision record's need id, ``#``,
 #: then the increment's id as its row names it (``DEC_ADR_035#2``).
 INCREMENT_RE = re.compile(r"^[A-Za-z][A-Za-z0-9_]*#[^#\s][^#]*$")
@@ -207,6 +207,10 @@ class Entry(PreservesUnknownKeys):
     #: The entries (``Q<n>``) and work items this entry waits on (ADR-027
     #: ruling 22, D63): explicit ids, a range already expanded.
     waits_on: list[str] | None = None
+    #: On a session's continuation (ADR-038 D5): the session it resumes in a
+    #: new window. ``triage_of`` and ``retry_of`` are no longer written since
+    #: ADR-038 ruling 5, and are read on the entries already there.
+    resumes: str | None = None
     _extra: dict[str, Any] = field(default_factory=dict)
 
     def to_dict(self) -> dict:
@@ -285,6 +289,7 @@ class Queue:
         serves: str | None = None,
         increment: str | None = None,
         waits_on: list[str] | None = None,
+        resumes: str | None = None,
     ) -> Entry:
         """Mint an entry for ``ref`` and place it, at the end or at ``at``."""
         if mode is not None and mode not in MODES:
@@ -294,7 +299,8 @@ class Queue:
         index = len(self.entries) if at is None else self._index(at, len(self.entries) + 1)
         entry = Entry(id=f"Q{self.next}", ref=ref, added_by=added_by, brief=brief, mode=mode,
                       state=state, triage_of=triage_of, retry_of=retry_of, serves=serves,
-                      increment=increment, waits_on=list(waits_on) if waits_on else None)
+                      increment=increment, waits_on=list(waits_on) if waits_on else None,
+                      resumes=resumes)
         self.next += 1
         self.entries.insert(index, entry)
         return entry

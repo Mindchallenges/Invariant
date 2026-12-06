@@ -44,8 +44,9 @@ under Working until its window appears.
 **It shows each project's chain** (ADR-027 increment 3, ruling 15). A
 project's row under "Projects" carries its chain line and opens its Chain
 screen, a view inside the page like the detail: what the chain is doing, with
-Pause or Resume; the chained start it follows, with Continue, Retry and Close
-when it is stalled; the proposals with Start; and the queue, each entry with
+Pause or Resume; the chained start it follows, or the window waiting for work
+(ADR-038 increment 2, which withdrew the stall's Continue, Retry and Close);
+the proposals with Start; and the queue, each entry with
 move up, move down and Remove. The chain's cards under Needs you carry their
 actions. Every one of them opens the same confirm sheet as a row's step, by
 the action's key (ruling 14).
@@ -59,6 +60,17 @@ carries, so the browser's own permission prompt is the confirm; the
 subscription goes to the Mac and nothing else. A browser without the push
 API, an iPhone outside the home-screen app and a blocked permission are
 each said in words from ``WORDS``.
+
+**It signs a ruling** (ADR-037 increment 1). Where the Mac offers signing
+(HTTPS), the overview carries a Signatures section: each open signing
+request as a card with everything the command would write, its question and
+signer, and "Sign…", which calls ``navigator.credentials.get`` with the
+request's challenge; then this device's passkey row with "Register…", which
+asks a name and calls ``navigator.credentials.create``, and each pending
+registration's line to run at a terminal. Since increment 3 a registration a
+key of its own name may approve carries "Approve…", which signs the
+approval's challenge with ``navigator.credentials.get`` (ADR-037 D12, D15).
+The passkey's own sheet is the confirm.
 
 **It shows a live window's last message** (ADR-029 increment 1, ADR-009
 D17). A card carries Claude's last text in an inset block under "Claude",
@@ -286,7 +298,11 @@ details summary::-webkit-details-marker { display: none; }
 .sentence { font-size: 15px; line-height: 22px; color: var(--text-tertiary); }
 .inset { background: var(--surface-inset); border-radius: 14px; padding: 12px 14px;
          display: flex; flex-direction: column; gap: 10px; }
-.inset.deletes { background: var(--tile-problem); color: var(--accent-problem); }
+.inset.deletes, .inset.failed { background: var(--tile-problem);
+                                color: var(--accent-problem); }
+.inset.failed p { margin: 0; }
+.signing-name .field { flex: 1; min-width: 0; }
+.signing-name { align-items: flex-end; }
 .inset.checked, .inset.outcome { color: var(--text-tertiary); }
 .inset-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
 .command-text { font-size: 15px; }
@@ -664,6 +680,7 @@ const ORACLE = (function () {
     if ((view.start || view.chain) && view.projects && view.projects.length) {
       nodes.push(projects(h, on, view));
     }
+    if (view.signing) nodes.push(signingSection(h, on, view.signing, ui.signing || {}));
     if (view.push) nodes.push(pushSection(h, on, view.push, ui.push || {}));
     if (view.phone_rules) nodes.push(phoneRulesSection(h, on, view.phone_rules));
     return nodes;
@@ -701,6 +718,84 @@ const ORACLE = (function () {
     if (data.error) nodes.push(h("p", {cls: "quiet", text: data.error}));
     nodes.push(h("div", {cls: "list"}, rows));
     return nodes;
+  }
+  // Signed rulings (ADR-037 increment 1): each open request whole, so the
+  // person sees what they sign, with Sign…; then this device's passkey row,
+  // the name field beside Register…, and each pending registration's line for
+  // the terminal. ``local`` is what only the browser knows: WebAuthn, a tap in
+  // flight, the name typed, the last answer per request. A failure is a
+  // problem inset with its reason, never only a row's line (BUG_175).
+  function signingFailure(h, text) {
+    return h("div", {cls: "inset failed", attrs: {role: "alert"}}, [h("p", {text: text})]);
+  }
+  function signingSection(h, on, signing, local) {
+    const nodes = [h("div", {cls: "section-head"},
+                     [h("span", {cls: "section-label", text: WORDS.signatures})])];
+    const said = local.said || {};
+    for (const r of signing.requests || []) {
+      const parts = [
+        h("div", {cls: "meta"}, [h("span", {cls: "project", text: r.project})]),
+        h("div", {cls: "card-title", text: r.command}),
+        h("div", {cls: "inset mono scroll"}, (r.shown || []).map((line) =>
+          h("div", {text: line}))),
+        h("div", {cls: "note", text: r.question}),
+        h("div", {cls: "note", text: fill(WORDS.signing_by, {who: r.who})}),
+      ];
+      const answer = said[r.id];
+      if (answer) {
+        parts.push(answer.failed ? signingFailure(h, answer.text)
+                                 : h("div", {cls: "note", text: answer.text}));
+      }
+      if (signing.available && local.supported && !r.signed && !local.busy) {
+        parts.push(h("div", {cls: "buttons"}, [h("button", {
+          cls: "btn primary", text: WORDS.sign, on: {click: () => on.signRequest(r.id)}})]));
+      }
+      nodes.push(h("div", {cls: "card sign-card"}, parts));
+    }
+    let line = signing.line;
+    if (signing.available) {
+      line = !local.supported ? WORDS.signing_unsupported
+           : local.busy ? WORDS.signing_busy
+           : (signing.registered || []).length
+             ? fill(WORDS.signing_registered, {names: signing.registered.map((r) =>
+                 fill(WORDS.signing_signer, r)).join(", ")})
+           : WORDS.signing_passkey_line;
+    }
+    const rows = [h("div", {cls: "list-row"}, [
+      h("span", {cls: "row-text"}, [h("span", {cls: "row-title", text: WORDS.signing_passkey}),
+                                    h("span", {cls: "row-line", text: line})])])];
+    if (signing.available && local.supported && !local.busy) {
+      const name = h("input", {cls: "signing-name-input", value: local.name || "", attrs: {
+        type: "text", maxlength: "64", autocomplete: "name", "aria-label": WORDS.signing_name},
+        on: {input: (event, node) => on.signingName(node.value),
+             focus: () => on.signingTyping(true), blur: () => on.signingTyping(false)}});
+      rows.push(h("div", {cls: "list-row signing-name"}, [
+        h("label", {cls: "field"}, [h("span", {cls: "label", text: WORDS.signing_name}), name]),
+        h("button", {cls: "pill row-pill", on: {click: () => on.registerPasskey()}},
+          [h("span", {text: WORDS.signing_register})])]));
+    }
+    // A pending registration: the terminal line, and Approve… where a key of
+    // its own name may approve it here (ADR-037 D12, D15).
+    for (const p of signing.pending || []) {
+      const approvable = p.approvable && signing.available && local.supported && !local.busy;
+      const parts = [h("span", {cls: "row-text"}, [
+        h("span", {cls: "row-line", text: fill(p.approvable ? WORDS.signing_approve_line
+                                                          : WORDS.signing_pending_line,
+                                               {name: p.name})}),
+        h("span", {cls: "row-title mono scroll", text: p.line})])];
+      if (approvable) {
+        parts.push(h("button", {cls: "pill row-pill", on: {click: () => on.approvePending(p.id)}},
+                     [h("span", {text: WORDS.signing_approve})]));
+      }
+      rows.push(h("div", {cls: "list-row"}, parts));
+    }
+    nodes.push(h("div", {cls: "list"}, rows));
+    if (signing.available && local.hint) nodes.push(h("p", {cls: "note", text: local.hint}));
+    if (signing.available && local.approved) {
+      nodes.push(h("p", {cls: "note", text: local.approved}));
+    }
+    if (signing.available && local.error) nodes.push(signingFailure(h, local.error));
+    return h("div", {cls: "section signing"}, nodes);
   }
   // This device's web push (ADR-027 increment 4): what the Mac offers, what
   // this browser can do (``local``, which only the browser knows), and the one
@@ -1351,7 +1446,11 @@ if (typeof document !== "undefined") {
                    busy: false, focus: false};
   const ui = {screen: "overview", key: null, open: {}, more: {}, scroll: {}, talk: talk,
               push: {supported: false, homeScreen: false, subscribed: false, busy: false,
-                     error: "", blocked: false}};
+                     error: "", blocked: false},
+              signing: {supported: !!(typeof window !== "undefined" && window.isSecureContext
+                                      && window.PublicKeyCredential && navigator.credentials),
+                        busy: false, error: "", hint: "", said: {}, name: "", typing: false,
+                        options: null, fetching: false}};
   let current = null;
   // Every session's text dropped after a while in the background (ADR-009 D17).
   let dropped = false;
@@ -1391,6 +1490,10 @@ if (typeof document !== "undefined") {
       ui.asking.stale = true;
       return;
     }
+    // The person is typing the passkey's name: the next refresh draws it
+    // (BUG_175). Leaving the field draws nothing at once, so the tap that
+    // left it still finds its Register… pill.
+    if (ui.signing.typing && ui.screen === "overview") return;
     if (dropped) {
       byId("screen").replaceChildren(h("p", {cls: "quiet", text: WORDS.reading_again}));
       return;
@@ -2171,6 +2274,192 @@ if (typeof document !== "undefined") {
     loop.wake();
   }
 
+  // Signed rulings (ADR-037 increment 1): the passkey's own sheet (Face ID)
+  // is the confirm, so the tap goes straight to navigator.credentials.
+  async function signingPost(url, body) {
+    const response = await fetch(url, {
+      method: "POST", cache: "no-store", credentials: "same-origin",
+      headers: {"Content-Type": "application/json"}, body: JSON.stringify(body),
+    });
+    let answer = {};
+    try { answer = await response.json(); } catch (e) {}
+    if (!response.ok) throw new Error(answer.error || ("HTTP " + response.status));
+    return answer;
+  }
+
+  // A credential call is the tap's first deed (BUG_175): WebKit opens the
+  // passkey sheet only inside the tap's transient user activation, which a
+  // modal prompt, an awaited round trip or a .then before it would spend.
+  function credentialError(err) {
+    if (!err) return "unknown error";
+    const message = err.message || String(err);
+    return err.name && err.name !== "Error" ? err.name + ": " + message : message;
+  }
+
+  async function signRequest(id) {
+    const signing = current && current.view.signing;
+    const r = signing && (signing.requests || []).find((x) => x.id === id);
+    if (!r) return;
+    const local = ui.signing;
+    local.busy = true;
+    local.error = "";
+    delete local.said[id];
+    draw();
+    try {
+      const got = await navigator.credentials.get({publicKey: {
+        challenge: ORACLE.keyBytes(r.challenge), rpId: r.rp_id, userVerification: "required",
+        timeout: PASSKEY_TIMEOUT,
+        allowCredentials: (r.keys || []).map((k) => ({type: "public-key",
+                                                      id: ORACLE.keyBytes(k)})),
+      }});
+      await signingPost("/api/signing/sign", {request: id, assertion: {
+        key_id: b64url(got.rawId),
+        authenticator_data: b64url(got.response.authenticatorData),
+        client_data_json: b64url(got.response.clientDataJSON),
+        signature: b64url(got.response.signature),
+      }});
+      local.said[id] = {failed: false, text: WORDS.signing_signed};
+    } catch (err) {
+      local.said[id] = {failed: true, text: ORACLE.fill(WORDS.signing_failed,
+                                                        {error: credentialError(err)})};
+    }
+    local.busy = false;
+    draw();
+    loop.wake();
+  }
+
+  // A further device's key, approved by a key of its name (ADR-037 D12): the
+  // challenge is in the view, so the tap's first deed is the credential call.
+  async function approvePending(id) {
+    const signing = current && current.view.signing;
+    const p = signing && (signing.pending || []).find((x) => x.id === id);
+    if (!p || !p.approvable) return;
+    const local = ui.signing;
+    local.busy = true;
+    local.error = "";
+    local.approved = "";
+    draw();
+    try {
+      const got = await navigator.credentials.get({publicKey: {
+        challenge: ORACLE.keyBytes(p.challenge), rpId: p.rp_id, userVerification: "required",
+        timeout: PASSKEY_TIMEOUT,
+        allowCredentials: (p.keys || []).map((k) => ({type: "public-key",
+                                                      id: ORACLE.keyBytes(k)})),
+      }});
+      await signingPost("/api/signing/approve", {pending: id, assertion: {
+        key_id: b64url(got.rawId),
+        authenticator_data: b64url(got.response.authenticatorData),
+        client_data_json: b64url(got.response.clientDataJSON),
+        signature: b64url(got.response.signature),
+      }});
+      local.approved = ORACLE.fill(WORDS.signing_approved, {name: p.name});
+    } catch (err) {
+      local.error = ORACLE.fill(WORDS.signing_approve_failed, {error: credentialError(err)});
+    }
+    local.busy = false;
+    draw();
+    loop.wake();
+  }
+
+  // The passkey sheet may stay open PASSKEY_TIMEOUT; options are held only
+  // while their challenge outlives it by HELD_MARGIN, so the POST after the
+  // sheet still finds the challenge live.
+  const PASSKEY_TIMEOUT = 120000;
+  const HELD_MARGIN = 30000;
+  function heldFresh(held) {
+    return !!held && Date.now() - held.at + PASSKEY_TIMEOUT + HELD_MARGIN
+                     < held.body.seconds * 1000;
+  }
+
+  // The creation options, fetched before the tap: when the name field takes
+  // focus or a name is typed, and on a refresh once those held go stale.
+  // Each fetch is one challenge; the Mac drops the expired ones.
+  async function prepareRegistration() {
+    const local = ui.signing;
+    if (local.fetching || local.busy || heldFresh(local.options)) return;
+    local.options = null;
+    local.fetching = true;
+    try {
+      const response = await fetch("/api/signing/register", {cache: "no-store",
+                                                             credentials: "same-origin"});
+      let body = {};
+      try { body = await response.json(); } catch (e) {}
+      if (!response.ok) throw new Error(body.error || ("HTTP " + response.status));
+      local.options = {at: Date.now(), body: body};
+      if (local.hint === WORDS.signing_preparing) local.hint = "";
+    } catch (err) {
+      local.error = ORACLE.fill(WORDS.signing_register_failed, {error: credentialError(err)});
+    }
+    local.fetching = false;
+    draw();
+  }
+
+  function signingPrepare(data) {
+    const offered = data.view.signing;
+    const local = ui.signing;
+    if (!offered || !offered.available || !local.supported) return;
+    if (local.typing || (local.name || "").trim()) prepareRegistration();
+  }
+
+  async function registerPasskey() {
+    const local = ui.signing;
+    local.typing = false;
+    local.error = "";
+    local.hint = "";
+    const name = (local.name || "").trim();
+    if (!name) {
+      local.hint = WORDS.signing_name_needed;
+      draw();
+      return;
+    }
+    const held = heldFresh(local.options) ? local.options.body : null;
+    local.options = null;
+    if (!held) {
+      local.hint = WORDS.signing_preparing;
+      draw();
+      prepareRegistration();
+      return;
+    }
+    local.busy = true;
+    draw();
+    try {
+      const made = await navigator.credentials.create({publicKey: {
+        challenge: ORACLE.keyBytes(held.challenge),
+        rp: {id: held.rp_id, name: "invariant"},
+        user: {id: ORACLE.keyBytes(held.user_id), name: name, displayName: name},
+        pubKeyCredParams: [{type: "public-key", alg: -7}],
+        authenticatorSelection: {residentKey: "required", userVerification: "required"},
+        attestation: "none", timeout: PASSKEY_TIMEOUT,
+      }});
+      await signingPost("/api/signing/register", {
+        challenge_id: held.challenge_id, name: name,
+        attestation_object: b64url(made.response.attestationObject),
+        client_data_json: b64url(made.response.clientDataJSON),
+      });
+      local.name = "";
+    } catch (err) {
+      local.error = ORACLE.fill(WORDS.signing_register_failed, {error: credentialError(err)});
+    }
+    local.busy = false;
+    draw();
+    loop.wake();
+    if (local.name.trim()) prepareRegistration();
+  }
+
+  // Bytes as unpadded base64url, the way the Mac reads them; no btoa, so it
+  // runs in every engine the suite drives.
+  function b64url(buffer) {
+    const bytes = new Uint8Array(buffer);
+    const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
+    let out = "";
+    for (let i = 0; i < bytes.length; i += 3) {
+      const n = (bytes[i] << 16) | ((bytes[i + 1] || 0) << 8) | (bytes[i + 2] || 0);
+      const chars = [18, 12, 6, 0].map((shift) => alphabet[(n >> shift) & 63]);
+      out += chars.slice(0, Math.min(4, Math.ceil((bytes.length - i) * 4 / 3))).join("");
+    }
+    return out;
+  }
+
   const on = {
     open: (key) => go("detail", key, true),
     back: () => {
@@ -2229,6 +2518,17 @@ if (typeof document !== "undefined") {
     close: closeSheet,
     pushOn: pushOn,
     pushOff: pushOff,
+    signRequest: signRequest,
+    registerPasskey: registerPasskey,
+    approvePending: approvePending,
+    signingName: (value) => {
+      ui.signing.name = value;
+      if (value.trim()) prepareRegistration();
+    },
+    signingTyping: (typing) => {
+      ui.signing.typing = typing;
+      if (typing) prepareRegistration();
+    },
   };
 
   function render(data) {
@@ -2236,6 +2536,7 @@ if (typeof document !== "undefined") {
     dropped = false;
     noteBoot(data.boot);
     pushPrepare(data);
+    signingPrepare(data);
     draw();
     const banner = byId("banner");
     banner.textContent = data.freshness.banner || "";
@@ -2311,6 +2612,18 @@ if (typeof document !== "undefined") {
   });
   for (const name of ["online", "pageshow", "focus"]) {
     window.addEventListener(name, () => loop.wake());
+  }
+  // iOS does not blur a field when a button is tapped, so a hold that only
+  // blur ends could stay on and freeze the overview (BUG_175). Any touch or
+  // pointer off the name field ends it; nothing is drawn here, so the tap
+  // still finds the node it landed on.
+  for (const name of ["pointerdown", "touchstart"]) {
+    document.addEventListener(name, (event) => {
+      if (ui.signing.typing && !(event.target && event.target.classList
+          && event.target.classList.contains("signing-name-input"))) {
+        ui.signing.typing = false;
+      }
+    }, true);
   }
   loop.tick();
 }

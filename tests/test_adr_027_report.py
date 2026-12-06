@@ -56,7 +56,7 @@ def started(capsys, name="add-widget") -> dict:
 
 class TestTheReportIsRecorded:
     def test_the_outcomes(self):
-        assert REPORT_OUTCOMES == ("done", "blocked", "needs-user")
+        assert REPORT_OUTCOMES == ("done", "blocked", "needs-user", "working", "stuck")
 
     def test_it_appends_an_entry_and_a_standstill_row(self, project, capsys):
         session = started(capsys)

@@ -95,8 +95,10 @@ def test_BUG_162_work_free_abandon_of_a_chained_session_is_not_a_failure(project
         return {"projects": [{"project": {"key": KEY, "name": "demo", "root": str(project)},
                               "rows": list(rows)}]}
 
-    # Tick 1: the chain starts the queued entry.
-    started = step.step(doc(), NOON)
+    # The user starts the queued entry (ADR-038 increment 2: the step starts nothing).
+    head = holder["inputs"].queue.entries[0]
+    started, _ = step.start_now(KEY, "demo", str(project), chain.entry_candidate(head),
+                                chain.ChainSettings(), NOON)
     assert [a["action"] for a in started] == ["started"], started
     holder["inputs"] = _Inputs(Queue())  # nothing further to start
 

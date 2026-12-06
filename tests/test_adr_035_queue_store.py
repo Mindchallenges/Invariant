@@ -285,8 +285,8 @@ class TestTheChain:
         assert subjects(store)[0] == "Queue: begin Q1"
         hands.mark(key, "Q1", "started", "abcd1234")
         assert subjects(store)[0] == "Queue: mark Q1 started"
-        hands.fail(key, "Q1", "it broke", None, True)
-        assert subjects(store)[0] == "Queue: fail Q1, Q2"
+        hands.fail(key, "Q1", "it broke")
+        assert subjects(store)[0] == "Queue: fail Q1"
         assert committed(store) == {"docs/queue.json", "docs/plan.rst"}
         assert porcelain(repo) == "" and porcelain(store) == ""
 

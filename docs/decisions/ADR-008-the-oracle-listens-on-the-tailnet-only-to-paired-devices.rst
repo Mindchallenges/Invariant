@@ -700,6 +700,40 @@ Decisions recorded
    Tailscale before turning HTTPS on, or leave HTTPS Certificates off and keep
    the D21 fallback.
 
+.. dec:: A request whose handling raises is answered 500 with its reason; a client gone is let go quietly
+   :id: DEC_ADR_008_D25
+   :status: accepted
+   :part_of: DEC_ADR_008
+   :affects: COMP_ORACLE_WEB
+
+   Seen 2026-12-01: ``POST /api/signing/register`` raised
+   ``ModuleNotFoundError`` (``cryptography`` missing from the tool's
+   environment) inside the handler. The exception left ``_Handler``,
+   ``socketserver`` printed it and closed the connection with no HTTP answer,
+   and the phone's page showed only "TypeError: Load failed", though it
+   already shows a failed answer's ``error``.
+
+   - **Where it is caught.** ``WebApp.handle`` runs the routes and catches
+     any ``Exception`` they raise, so every route, present and future, is
+     covered by one seam and the socket layer never sees a route's failure.
+     The answer is 500, JSON, ``{"error": "<type>: <message>"}`` with the
+     usual no-store headers. ``KeyboardInterrupt`` and ``SystemExit`` are not
+     caught. Since the app builds the whole response before a byte is
+     written, a raising route can never meet headers already sent.
+   - **The reason is shown.** The text names the exception as ``/api/state``'s
+     503 already does. It reaches only a paired device (the token is checked
+     first) over the tailnet, and the page is the person's own; the
+     message is what they need to act (install the ``extra``).
+   - **The traceback is logged, the request is not.** It goes to standard
+     error, which ``oracle install --web`` sends to ``oracle/web.log``, under
+     a header naming no request line, path or query, as ``log_message``
+     keeps a ``/pair?code=`` out of the log.
+   - **A client gone is quiet.** Writing the answer to a client that has
+     left raises ``BrokenPipeError``, ``ConnectionResetError`` or, over TLS,
+     an ``SSLError``; ``_Handler`` ends that connection without a traceback
+     and without trying to answer again. These were the web log's other
+     tracebacks, from the same write path.
+
 Alternatives rejected
 ---------------------
 

@@ -4,10 +4,10 @@ Ruling 10: an opt-in status line records the plan's usage as a host-neutral
 fact in the oracle home; a missing, stale or over-the-cap reading holds every
 auto-start and every proposal, and a greenlight lifts the unknown-reading hold
 until a fresh reading arrives. Ruling 11: every live session can be
-``stalled``; only a chained one gets one "continue" typed into its tab.
-Ruling 12: still stalled one fuse after the nudge is a notice, and Continue,
-Retry and Close are verbs. Ruling 13: a chained session the chain has finished
-with stops holding its project.
+``stalled``, the watcher's alert. Ruling 13: a chained session the chain has
+finished with stops holding its project. ADR-038 increment 2 withdrew the
+"continue" nudge and Continue, Retry and Close (rulings 11 and 12's chain
+side); the health check replaces them (``test_adr_038_inc2``).
 
 No test types into a terminal, closes a window or reads the real ``~/.claude``:
 the step's hands are recorders, and the host readers are fed files under
@@ -399,9 +399,8 @@ class Hands:
     def mark(self, key, entry, state, session=None, reason=None):
         self.calls.append(("mark", key, entry, state, session, reason))
 
-    def fail(self, key, entry, reason, template, retry):
+    def fail(self, key, entry, reason):
         self.calls.append(("fail", key, entry, reason))
-        return {"failed": entry, "triage": "Q90", "retry": "Q91" if retry else None}
 
     def nudge(self, tty, text):
         self.calls.append(("nudge", tty, text))
@@ -475,10 +474,12 @@ def home(tmp_path) -> Path:
 
 
 class TestTheWeeklyHold:
-    def test_a_fresh_low_reading_starts(self, home):
+    def test_a_fresh_low_reading_holds_nothing(self, home):
         hands = Hands()
         step, _ = _step(home, hands, Inputs(_queue("IDEA_1")))
-        assert [a["action"] for a in step.step(_doc(), NOON)] == ["started"]
+        assert step.step(_doc(), NOON) == []
+        assert _ledger(home)["usage"]["held"] is None
+        assert hands.calls == []
 
     def test_no_reading_holds_with_one_notice(self, home):
         hands, notifier = Hands(), RecordingNotifier()
@@ -505,8 +506,10 @@ class TestTheWeeklyHold:
         step, holder = _step(home, hands, Inputs(_queue("a", "b")), notifier, reading=None)
         step.step(_doc(), NOON)
         holder["reading"] = _reading(10, read_at=NOON + 10)
-        assert [a["action"] for a in step.step(_doc(), NOON + 10)] == ["started"]
+        assert step.step(_doc(), NOON + 10) == []
         assert _ledger(home)["usage"]["held"] is None
+        holder["reading"] = None
+        assert [a["action"] for a in step.step(_doc(), NOON + 20)] == ["held"]
 
     def test_nothing_to_start_says_nothing(self, home):
         notifier = RecordingNotifier()
@@ -520,7 +523,8 @@ class TestTheWeeklyHold:
         step.step(_doc(), NOON)
         out = chainstep.greenlight(home, NOON + 1, None, 95)
         assert out["greenlit"] is True
-        assert [a["action"] for a in step.step(_doc(), NOON + 2)] == ["started"]
+        assert step.step(_doc(), NOON + 2) == []
+        assert _ledger(home)["usage"]["held"] is None
 
     def test_a_reading_after_the_greenlight_spends_it(self, home):
         chainstep.greenlight(home, NOON, None, 95)
@@ -549,7 +553,7 @@ class TestTheWeeklyHold:
         assert chainstep.status(home, NOON)["usage"]["greenlight"]["at_epoch"] == NOON
 
 
-# -- the step: stalls, the nudge, the verbs ------------------------------------------------------
+# -- a chained session's row --------------------------------------------------------------------
 
 
 def _chained_row(quiet=3 * HOUR, cause="unknown", tty="ttys004", resets=None, report=None,
@@ -568,267 +572,23 @@ def _chained_row(quiet=3 * HOUR, cause="unknown", tty="ttys004", resets=None, re
     return row
 
 
-def _started(home, hands, notifier=None):
-    step, holder = _step(home, hands, Inputs(_queue("IDEA_1")), notifier)
-    step.step(_doc(), NOON - 5 * HOUR)
-    holder["inputs"] = Inputs()
-    # bind it
-    step.step(_doc([_chained_row(quiet=0, stalled=False, now=NOON - 5 * HOUR + 10)]),
-              NOON - 5 * HOUR + 10)
-    return step
-
-
-class TestTheNudge:
-    def test_a_stalled_chained_session_gets_one_continue(self, home):
-        hands, notifier = Hands(), RecordingNotifier()
-        step = _started(home, hands, notifier)
-        actions = step.step(_doc([_chained_row()]), NOON)
-        assert ("nudge", "ttys004", "continue") in hands.calls
-        assert [a["action"] for a in actions] == ["nudged"]
-        current = _ledger(home)["projects"][KEY]["current"]
-        assert current["stall"]["nudge"] == "typed"
-        assert current["nudged_epoch"] == NOON
-        # the same stall is nudged once
-        assert step.step(_doc([_chained_row()]), NOON + 5) == []
-        assert hands.kinds().count("nudge") == 1
-
-    def test_still_stalled_one_fuse_after_the_nudge_is_a_notice(self, home):
-        hands, notifier = Hands(), RecordingNotifier()
-        step = _started(home, hands, notifier)
-        step.step(_doc([_chained_row()]), NOON)
-        later = NOON + 2 * HOUR
-        actions = step.step(_doc([_chained_row(quiet=5 * HOUR, now=later)]), later)
-        assert [a["action"] for a in actions] == ["still stalled"]
-        assert "oracle chain retry demo" in actions[0]["detail"]
-        assert step.step(_doc([_chained_row(quiet=5 * HOUR, now=later)]), later + 5) == []
-
-    def test_a_new_stall_soon_after_the_nudge_is_the_same_stall(self, home):
-        hands = Hands()
-        step = _started(home, hands)
-        step.step(_doc([_chained_row()]), NOON)
-        # the nudge woke it for a minute, then it went quiet again
-        step.step(_doc([_chained_row(stalled=False, quiet=0, now=NOON + 60)]), NOON + 60)
-        assert _ledger(home)["projects"][KEY]["current"]["stall"] is None
-        again = NOON + 60 + 2 * HOUR
-        actions = step.step(_doc([_chained_row(quiet=2 * HOUR, now=again)]), again)
-        assert [a["action"] for a in actions] == ["still stalled"]
-        assert hands.kinds().count("nudge") == 1
-
-    def test_a_stall_after_a_long_recovery_is_nudged_again(self, home):
-        hands = Hands()
-        step = _started(home, hands)
-        step.step(_doc([_chained_row()]), NOON)
-        step.step(_doc([_chained_row(stalled=False, quiet=0, now=NOON + 3 * HOUR)]),
-                  NOON + 3 * HOUR)
-        again = NOON + 5 * HOUR
-        step.step(_doc([_chained_row(quiet=2 * HOUR, now=again)]), again)
-        assert hands.kinds().count("nudge") == 2
-
-    def test_a_limit_stop_waits_for_its_reset(self, home):
-        hands, notifier = Hands(), RecordingNotifier()
-        step = _started(home, hands, notifier)
-        row = _chained_row(cause="limit", resets=NOON + 600)
-        actions = step.step(_doc([row]), NOON)
-        assert [a["action"] for a in actions] == ["stalled"]
-        assert "after its reset" in actions[0]["detail"]
-        assert "nudge" not in hands.kinds()
-        assert step.step(_doc([row]), NOON + 5) == []
-        step.step(_doc([row]), NOON + 600 + chainstep.RESET_MARGIN_SECONDS)
-        assert "nudge" in hands.kinds()
-
-    def test_no_tab_no_nudge_and_the_user_is_told(self, home):
-        hands, notifier = Hands(), RecordingNotifier()
-        step = _started(home, hands, notifier)
-        actions = step.step(_doc([_chained_row(tty=None)]), NOON)
-        assert [a["action"] for a in actions] == ["not nudged"]
-        assert "cannot be found" in actions[0]["detail"]
-        assert "nudge" not in hands.kinds()
-
-    def test_a_nudge_that_fails_is_said(self, home):
-        hands = Hands()
-        hands.nudge_code = ("no_claude", "only a shell runs there")
-        step = _started(home, hands)
-        actions = step.step(_doc([_chained_row()]), NOON)
-        assert [a["action"] for a in actions] == ["not nudged"]
-        assert "only a shell" in actions[0]["detail"]
-
-    def test_a_nudge_that_raises_is_said(self, home):
-        hands = Hands()
-
-        def boom(tty, text):
-            raise OSError("osascript is missing")
-
-        hands.nudge = boom
-        step = _started(home, hands)
-        actions = step.step(_doc([_chained_row()]), NOON)
-        assert [a["action"] for a in actions] == ["not nudged"]
-
-    def test_the_nudge_types_under_the_tabs_typist_lock(self, home):
-        """ADR-029 D6: the chain's nudge and the page's talk path take one lock
-        per tab, so they never type into it at once."""
-        from invariant.core.errors import StateError
-        from invariant.oracle.talk import typist
-
-        hands = Hands()
-        held, paused = [], []
-
-        def nudge(tty, text):
-            try:
-                with typist(home, tty, wait=0.05):
-                    held.append(False)
-            except StateError:
-                held.append(True)
-            return "typed", ""
-
-        hands.nudge = nudge
-        step = _started(home, hands)
-        step.pause = paused.append
-        step.step(_doc([_chained_row()]), NOON)
-        assert held == [True] and paused == [0.5]
-
-    def test_a_tab_another_typist_holds_is_not_nudged(self, home, monkeypatch):
-        import invariant.oracle.chainstep as chainstep_module
-        from invariant.oracle.talk import TYPIST_WAIT, typist
-
-        hands = Hands()
-        step = _started(home, hands)
-        assert TYPIST_WAIT == 10.0
-        monkeypatch.setattr(chainstep_module, "typist",
-                            lambda h, tty: typist(h, tty, wait=0.05))
-        with typist(home, "ttys004"):
-            actions = step.step(_doc([_chained_row()]), NOON)
-        assert [a["action"] for a in actions] == ["not nudged"]
-        assert "nudge" not in hands.kinds()
-
-    def test_a_session_that_reported_is_not_nudged(self, home):
-        hands = Hands()
-        step = _started(home, hands)
-        step.step(_doc([_chained_row(report={"outcome": "done", "at": NOON})]), NOON)
-        assert "nudge" not in hands.kinds()
-
-    def test_a_hand_started_session_is_never_nudged(self, home):
-        hands = Hands()
-        step, _ = _step(home, hands)
-        row = _chained_row()
-        row["hosts"][0]["launched_name"] = "mine"
-        row["hosts"][0]["pid"] = 1
-        step.step(_doc([row]), NOON)
-        assert "nudge" not in hands.kinds()
-
-    def test_hands_without_a_nudge_cannot_type(self, home):
-        hands = Hands()
-        step = _started(home, hands)
-        step.hands = ChainHands(start=hands.start, begin=hands.begin, mark=hands.mark,
-                                fail=hands.fail)
-        actions = step.step(_doc([_chained_row()]), NOON)
-        assert [a["action"] for a in actions] == ["not nudged"]
-
-
-class TestTheVerbs:
-    def _stalled_step(self, home, hands):
-        step = _started(home, hands)
-        step.step(_doc([_chained_row()]), NOON)
-        return step
-
-    def test_continue_types_again_and_rearms_the_fuse(self, home):
-        hands = Hands()
-        step = self._stalled_step(home, hands)
-        later = NOON + 2 * HOUR
-        step.step(_doc([_chained_row(quiet=5 * HOUR, now=later)]), later)
-        actions = step.stall_action(KEY, "demo", "continue", _chained_row()["hosts"][0],
-                                    later + 10)
-        assert [a["action"] for a in actions] == ["continued"]
-        assert hands.kinds().count("nudge") == 2
-        stall = _ledger(home)["projects"][KEY]["current"]["stall"]
-        assert (stall["still_said"], stall["nudged_epoch"]) == (False, later + 10)
-
-    def test_continue_without_a_tab_is_refused(self, home):
-        step = self._stalled_step(home, Hands())
-        with pytest.raises(InvariantError, match="tab"):
-            step.stall_action(KEY, "demo", "continue", None, NOON + 1)
-
-    def test_continue_that_cannot_type_is_an_error(self, home):
-        hands = Hands()
-        step = self._stalled_step(home, hands)
-        hands.nudge_code = ("not_allowed", "Automation")
-        with pytest.raises(InvariantError, match="Automation"):
-            step.stall_action(KEY, "demo", "continue", _chained_row()["hosts"][0], NOON + 1)
-
-    def test_close_closes_and_fails_the_entry_without_triage(self, home):
-        hands = Hands()
-        step = self._stalled_step(home, hands)
-        actions = step.stall_action(KEY, "demo", "close", _chained_row()["hosts"][0], NOON + 1)
-        assert [a["action"] for a in actions] == ["closed"]
-        assert ("close", 4242) in hands.calls
-        assert ("mark", KEY, "Q1", "failed", None, chainstep.CLOSED_BY_USER) in hands.calls
-        assert "fail" not in hands.kinds()
-        state = _ledger(home)["projects"][KEY]
-        assert state["current"] is None and state["paused"] is None
-        assert state["released"] == ["s9"]
-        assert state["starts"][-1]["outcome"] == "failed"
-
-    def test_retry_requeues_the_same_entry(self, home):
-        hands = Hands()
-        step = self._stalled_step(home, hands)
-        actions = step.stall_action(KEY, "demo", "retry", _chained_row()["hosts"][0], NOON + 1)
-        assert [a["action"] for a in actions] == ["retried"]
-        assert ("requeue", KEY, "Q1", 1) in hands.calls
-        assert _ledger(home)["projects"][KEY]["released"] == ["s9"]
-
-    def test_a_gone_window_is_not_closed_again(self, home):
-        hands = Hands()
-        step = self._stalled_step(home, hands)
-        step.stall_action(KEY, "demo", "close", None, NOON + 1)
-        assert "close" not in hands.kinds()
-
-    def test_a_close_that_fails_changes_nothing(self, home):
-        hands = Hands()
-        hands.close_error = InvariantError("Claude did not exit")
-        step = self._stalled_step(home, hands)
-        with pytest.raises(InvariantError, match="did not exit"):
-            step.stall_action(KEY, "demo", "close", _chained_row()["hosts"][0], NOON + 1)
-        assert _ledger(home)["projects"][KEY]["current"]["entry"] == "Q1"
-
-    def test_the_verbs_need_a_recorded_stall(self, home):
-        hands = Hands()
-        step = _started(home, hands)
-        with pytest.raises(InvariantError, match="not stalled"):
-            step.stall_action(KEY, "demo", "close", None, NOON)
-        with pytest.raises(InvariantError, match="no chained start"):
-            step.stall_action("/state/other", "other", "close", None, NOON)
-        with pytest.raises(ValueError):
-            step.stall_action(KEY, "demo", "explode", None, NOON)
-
-
 # -- ruling 13: a session the chain has finished with releases its project ------------------
 
 
 class TestTheRelease:
-    def test_after_close_the_next_work_starts_beside_the_parked_session(self, home):
-        hands = Hands()
-        step, holder = _step(home, hands, Inputs(_queue("IDEA_1")))
-        step.step(_doc(), NOON - 5 * HOUR)
-        bound = _chained_row(quiet=0, stalled=False, now=NOON - 5 * HOUR + 10)
-        step.step(_doc([bound]), NOON - 5 * HOUR + 10)
-        step.step(_doc([_chained_row()]), NOON)
-        step.stall_action(KEY, "demo", "close", None, NOON + 1)
-        holder["inputs"] = Inputs(_queue("IDEA_2"))
+    def test_a_session_released_no_longer_holds_its_project(self, home):
+        hands, notifier = Hands(), RecordingNotifier()
+        step, holder = _step(home, hands, Inputs(), notifier)
+        step.start_now(KEY, "demo", "/work/demo", chain.Candidate("queue", "IDEA_1",
+                                                                   entry="Q1"),
+                       ChainSettings(), NOON)
+        step.step(_doc([_chained_row(quiet=0, stalled=False, now=NOON + 10)]), NOON + 10)
+        assert step.drop_done(KEY, "Q1", "closed by hand")["session"] == "s9"
+        holder["inputs"] = Inputs(_queue("BUG_2", mode="propose"))
         parked = _chained_row(stalled=False)
-        parked["hosts"][0]["alive"] = False
-        actions = step.step(_doc([parked]), NOON + 10)
-        assert [a["action"] for a in actions] == ["started"]
-
-    def test_a_window_gone_failure_releases_the_session(self, home):
-        hands = Hands()
-        step, holder = _step(home, hands, Inputs(_queue("IDEA_1")))
-        step.step(_doc(), NOON)
-        row = _chained_row(quiet=0, stalled=False, now=NOON + 10)
-        step.step(_doc([row]), NOON + 10)
-        holder["inputs"] = Inputs(_queue("triage Q1"))
-        row["hosts"][0]["alive"] = False
-        step.step(_doc([row]), NOON + 20)
-        actions = step.step(_doc([row]), NOON + 100)
-        assert [a["action"] for a in actions] == ["failed", "started"]
+        parked["hosts"][0]["alive"] = False  # a live window still holds it (ruling 13)
+        actions = step.step(_doc([parked]), NOON + 20)
+        assert [a["action"] for a in actions] == ["proposed"]
         assert _ledger(home)["projects"][KEY]["released"] == ["s9"]
 
     def test_a_hand_started_session_still_holds(self, home):
@@ -971,37 +731,6 @@ class TestTheCommands:
         assert out["limit"] == "weekly_usage"
         assert out["facts"]["usage"]["weekly"] is None
 
-    def test_the_stall_verbs_refuse_without_a_stall(self, project, capsys):
-        for verb in ("continue", "retry", "close"):
-            assert main(["oracle", "chain", verb, "demo"]) == 2
-            assert "no chained start" in capsys.readouterr().err
-
-    def test_the_stall_verbs_find_the_host_and_act(self, project, capsys, monkeypatch):
-        home = Path(__import__("os").environ["INVARIANT_HOME"])
-        key = cli_main._project_index().match("demo").key
-        _domain(project).add("work")
-        _domain(project).begin("Q1", "work")
-        (home / "oracle").mkdir(exist_ok=True)
-        (home / "oracle" / "chain.json").write_text(json.dumps({"version": 1, "projects": {
-            key: {"current": {"id": "C1", "state": "running", "entry": "Q1", "ref": "work",
-                              "name": "demo-work", "pid": 4242, "session": "s9",
-                              "stall": {"since_epoch": 1.0, "nudge": "typed"}},
-                  "starts": [{"id": "C1", "entry": "Q1"}]}}}))
-        host = {"host_session_id": "h1", "current": True, "pid": 4242, "alive": True,
-                "tty": "ttys004", "process_start": "x"}
-        monkeypatch.setattr(cli_main, "_chain_stalled_host", lambda index, entry, current: host)
-        typed, closed = [], []
-        monkeypatch.setattr(cli_main, "_chain_typer",
-                            lambda: lambda tty, text: typed.append(tty) or ("typed", ""))
-        monkeypatch.setattr(cli_main, "_chain_closer",
-                            lambda index: lambda h: closed.append(h["pid"]) or ["closed it"])
-        assert main(["oracle", "chain", "continue", "demo"]) == 0
-        assert typed == ["ttys004"]
-        assert "continued" in capsys.readouterr().out
-        assert main(["oracle", "chain", "retry", "demo", "--json"]) == 0
-        assert _json(capsys)["actions"][0]["action"] == "retried"
-        assert closed == [4242]
-        assert _domain(project).list().find("Q1").state == "queued"
 
 
 class TestTheTyper:
@@ -1070,10 +799,10 @@ class TestTheCliSeams:
         assert (request.host_id, request.pid, request.start, request.tty, bound) == (
             "h1", 7, "s", "ttys1", None)
 
-    def test_the_stalled_host_is_the_sessions_live_current_host(self, project, monkeypatch):
+    def test_the_session_host_is_the_sessions_live_current_host(self, project, monkeypatch):
         index = cli_main._project_index()
         entry = index.match("demo")
-        assert cli_main._chain_stalled_host(index, entry, {"session": "s9"}) is None
+        assert cli_main._chain_session_host(index, entry, {"session": "s9"}) is None
         live = {"host_session_id": "h1", "current": True, "alive": True}
         document = {"projects": [{"rows": [
             {"kind": "host", "session_id": None, "hosts": [live]},
@@ -1081,14 +810,17 @@ class TestTheCliSeams:
             {"kind": "session", "session_id": "s9", "hosts": [
                 {"host_session_id": "h0", "current": False, "alive": True}, live]}]}]}
         monkeypatch.setattr("invariant.oracle.recommend.assess", lambda snaps, now: document)
-        assert cli_main._chain_stalled_host(index, entry, {"session": "s9"}) == live
+        assert cli_main._chain_session_host(index, entry, {"session": "s9"}) == live
         live["alive"] = None
-        assert cli_main._chain_stalled_host(index, entry, {"session": "s9"}) is None
+        assert cli_main._chain_session_host(index, entry, {"session": "s9"}) is None
 
-    def test_the_real_hands_carry_the_typer_closer_and_requeue(self, project, monkeypatch):
+    def test_the_real_hands_carry_the_typer_closer_resumer_and_requeue(self, project,
+                                                                         monkeypatch):
         monkeypatch.setattr(cli_main, "_chain_typer", lambda: "typer")
+        monkeypatch.setattr(cli_main, "_chain_resumer", lambda index: "resumer")
         hands = cli_main._real_chain_hands(cli_main._project_index())
         assert hands.nudge == "typer" and hands.close is not None
+        assert hands.resume == "resumer"
         key = cli_main._project_index().match("demo").key
         _domain(project).add("work")
         _domain(project).begin("Q1", "work")

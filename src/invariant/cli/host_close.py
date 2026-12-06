@@ -19,14 +19,15 @@ in a session of its own, and :func:`main` is that process.
 
 A final landing ends its window too (ADR-031 D4, D5, increment 1): ``session
 teardown`` asks the host kind's :class:`LandingCloser` (``LANDING_CLOSERS``)
-which host to end, and starts this module in its landing mode with a
-:class:`LandingOrder`. Since increment 6 (D15, ruling 14) :func:`watch_landing`
-ends the window the way a handoff's closer does: it sleeps
-``CLOSE_DELAY_SECONDS``, reads the landing's stamp and the window's attention
-record once, and ends the same ``claude`` unless the person typed since the
-landing. The background ledger, the carrier and the turn decide nothing, and
-nothing here launches a successor. :func:`end_landed_host` writes the one
-outcome through ``domains/session``. Every doubt keeps the window open.
+which host to end. Since ADR-038 increment 1 the closer no longer runs a
+detached mode of its own: :meth:`LandingCloser.schedule` starts the hand-over
+(``cli/session_next``, through :meth:`DetachedCloser.hand_over`), which
+launches the successor and, once it is bound, asks :func:`end_landed_window`
+to end this window the way a handoff's closer does: the window's attention
+record read against the landing's prompt stamp, the same ``claude`` (pid,
+start, tty), then the end. The background ledger, the carrier and the turn
+decide nothing, and nothing here launches a successor. Every doubt keeps the
+window open.
 
 The tab of a window invariant launched closes itself (D16): the seams carry
 ``terminal_tabs.self_closing``, which ``end_then_close_tab`` reads before the
@@ -36,7 +37,6 @@ signal, and the tab close is Terminal.app's port's fallback close.
 from __future__ import annotations
 
 import os
-import re
 import subprocess
 import sys
 import time
@@ -54,6 +54,9 @@ from ..hosts.claude_code import HOST_KIND as CLAUDE_CODE
 from ..oracle.attention import AttentionStore
 from ..oracle.closehost import HostSeams, end_then_close_tab, send_sigterm
 from ..oracle.scan import pid_exists
+
+#: The module the detached hand-over runs (ADR-038 D1).
+HAND_OVER_MODULE = "invariant.cli.session_next"
 
 
 def claude_code_seams() -> HostSeams:
@@ -106,81 +109,42 @@ class HostCloser(Protocol):
     def close(self, pid: int, delay: int) -> None: ...
 
 
-# -- the landing closer (ADR-031 D4, D5) ------------------------------------------
+# -- the landing closer (ADR-031 D4, D5; ADR-038 D1, D6) ----------------------------
 
-#: The words the landing mode takes, and what each argument is.
-LANDING_MODE = "landing"
-_LANDING_USAGE = "usage: host_close landing <pid> <state root> <session> <prompts|-> <wait>"
-_SESSION_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$")
-_UNREAD = "-"
-
-USERS, ONGOING, UNREAD, ENDED, FAILED = session_records.LANDING_OUTCOMES
+USERS, ONGOING, UNREAD, ENDED, FAILED = session_records.LANDING_OUTCOMES[:5]
 
 
-@dataclass(frozen=True)
-class LandingOrder:
-    """What ``session teardown`` hands the detached landing closer (ADR-031 D4).
+class HandOverOrdering(Protocol):
+    """What the detached start needs of a hand-over's order: its argv
+    (``cli/session_next.HandOverOrder``)."""
 
-    A value (``patterns.rst#domain.value-object``): the pid to end, the
-    session and its state root, the prompt stamp (``None`` when it could not
-    be read) and the wait in seconds. It travels as argv, so it is checked
-    again when it is read back.
-    """
-
-    pid: int
-    session_id: str
-    state_root: str
-    prompts: int | None
-    wait: int
-
-    def argv(self) -> list[str]:
-        return [LANDING_MODE, str(int(self.pid)), self.state_root, self.session_id,
-                _UNREAD if self.prompts is None else str(int(self.prompts)),
-                str(int(self.wait))]
-
-    @classmethod
-    def from_argv(cls, args: list[str]) -> LandingOrder:
-        """The order the arguments after ``landing`` name; ``ValueError`` when malformed."""
-        if len(args) != 5:
-            raise ValueError("a landing order is five arguments")
-        pid, root, session, prompts, wait = args
-        if not pid.isdigit() or int(pid) <= 0:
-            raise ValueError(f"{pid!r} is not a process id")
-        if not root:
-            raise ValueError("no state root")
-        if not _SESSION_ID.match(session):
-            raise ValueError(f"{session!r} is not a session id")
-        if prompts != _UNREAD and not prompts.isdigit():
-            raise ValueError(f"{prompts!r} is not a prompt count")
-        if not wait.isdigit() or int(wait) <= 0:
-            raise ValueError(f"{wait!r} is not a wait in seconds")
-        return cls(pid=int(pid), session_id=session, state_root=root,
-                   prompts=None if prompts == _UNREAD else int(prompts), wait=int(wait))
+    def argv(self) -> list[str]: ...
 
 
 class LandingStarter(Protocol):
     """What a landing closer needs of the process starter: the name ``ps``
-    gives a pid, and starting the detached landing mode. ``DetachedCloser``
-    is the real one; the suite replaces it through ``_handoff_closer``."""
+    gives a pid, and starting the detached hand-over. ``DetachedCloser`` is
+    the real one; the suite replaces it through ``_handoff_closer``."""
 
     def process_name(self, pid: int) -> str | None: ...
 
-    def close_landing(self, order: LandingOrder) -> None: ...
+    def hand_over(self, order: HandOverOrdering) -> None: ...
 
 
 class LandingCloser(Protocol):
     """One host kind's way of ending the window a final landing ran in.
 
-    The strategy ``session teardown`` is handed for its ``host.kind``
-    (``patterns.rst#gof.strategy``): which process is the landing's host,
-    or why none is, and starting the closer that ends it.
+    The strategy ``session teardown`` and ``session next`` are handed for
+    the ``host.kind`` (``patterns.rst#gof.strategy``): which process is the
+    landing's host, or why none is, and starting the hand-over that ends it
+    once its successor runs (ADR-038 D1).
     """
 
     def host_to_end(self, host_id: str, recorded_pid: int | None) -> tuple[int | None, str]:
         """``(pid, "")`` for the host to end, or ``(None, why not)``."""
         ...
 
-    def schedule(self, order: LandingOrder) -> None: ...
+    def schedule(self, order: HandOverOrdering) -> None: ...
 
 
 class ClaudeCodeLandingCloser:
@@ -227,8 +191,8 @@ class ClaudeCodeLandingCloser:
             return pid, ""
         return None, f"nothing names process {pid} as this session's window"
 
-    def schedule(self, order: LandingOrder) -> None:
-        self.starter.close_landing(order)
+    def schedule(self, order: HandOverOrdering) -> None:
+        self.starter.hand_over(order)
 
 
 #: The landing closer of each host kind, by ``host.kind``. A host kind with no
@@ -245,19 +209,16 @@ def landing_closer(kind: str | None, starter: LandingStarter) -> LandingCloser |
 
 
 @dataclass
-class LandingSeams:
-    """What the landing mode reads and writes. All injected; the suite passes fakes.
+class WindowSeams:
+    """What ending a landed window reads and does. All injected; the suite passes fakes.
 
-    ``host`` is close-host's own (``ps``, liveness, the end, the sleep);
-    ``landing`` reads the record's final landing afresh; ``attention`` reads a
-    host's attention record as a document, ``None`` when there is none,
-    raising when it cannot be read; ``write`` records the outcome.
+    ``host`` is close-host's own (``ps``, liveness, the end); ``attention``
+    reads a host's attention record as a document, ``None`` when there is
+    none, raising when it cannot be read.
     """
 
     host: HostSeams
-    landing: Callable[[], dict | None]
     attention: Callable[[str], dict | None]
-    write: Callable[[str], None]
 
 
 def _prompts(record: Mapping[str, Any]) -> int:
@@ -270,33 +231,30 @@ def _same(before: Any, after: Any) -> bool:
             and after.tty == before.tty)
 
 
-def watch_landing(order: LandingOrder, seams: LandingSeams) -> tuple[str, list[str]]:
-    """Wait the handoff's delay, then decide once: ``(outcome, lines)`` (D15).
+def end_landed_window(pid: int, host_id: str | None, prompts: int | None,
+                      seams: WindowSeams) -> tuple[str, list[str]]:
+    """End a landed window once its successor runs: ``(outcome, lines)`` (ADR-038 D6).
 
-    ``ps`` describes the pid at once. After ``CLOSE_DELAY_SECONDS`` (past the
-    budget of the hook that records the teardown's call) the stamp is read:
-    no landing, no host or a ``null`` prompt count is ``unread``. The
-    window's attention record is read once: missing or unreadable is
-    ``unread``, a prompt above the stamp is ``users``. Otherwise :func:`_end`.
-    The background ledger, the carrier and the turn are not read; ``ongoing``
-    is never the answer.
+    The guard of ADR-031 D15, asked once the hand-over's successor is bound:
+    ``ps`` describes the pid; no host or a ``null`` prompt stamp is
+    ``unread``; the window's attention record, read once, missing or
+    unreadable, is ``unread``, and a prompt above the stamp is ``users``.
+    Otherwise the count is read again, the process must still be the same
+    ``claude`` (pid, start, tty), and :func:`end_then_close_tab` ends it:
+    ``ended``, or ``failed`` when anything moved or the end raised.
     """
-    host = seams.host
-    before = host.facts(order.pid)
+    before = seams.host.facts(pid)
     if before is None or not before.is_host:
-        return FAILED, [f"process {order.pid} is not Claude; nothing was ended"]
-    host.sleep(launch.CLOSE_DELAY_SECONDS)
-    landing = seams.landing()
-    host_id = landing.get("host") if landing else None
-    if not host_id or order.prompts is None or landing.get("prompts") is None:
+        return FAILED, [f"process {pid} is not Claude; nothing was ended"]
+    if not host_id or prompts is None:
         return UNREAD, ["the landing's stamp cannot be read; the window stays open"]
-    settled = _look(seams, host_id, order.prompts)
+    settled = _look(seams, host_id, prompts)
     if settled is not None:
         return settled
-    return _end(order, seams, host_id, before)
+    return _end(pid, seams, host_id, prompts, before)
 
 
-def _look(seams: LandingSeams, host_id: str, prompts: int) -> tuple[str, list[str]] | None:
+def _look(seams: WindowSeams, host_id: str, prompts: int) -> tuple[str, list[str]] | None:
     """One read of the window's attention record: ``None`` when it settles
     nothing, else the outcome (``unread``, or ``users`` on a prompt above the
     stamp)."""
@@ -311,51 +269,34 @@ def _look(seams: LandingSeams, host_id: str, prompts: int) -> tuple[str, list[st
     return None
 
 
-def _end(order: LandingOrder, seams: LandingSeams, host_id: str,
+def _end(pid: int, seams: WindowSeams, host_id: str, prompts: int,
          before: Any) -> tuple[str, list[str]]:
     """The last checks, then the end: the count again, the process still there
     and the same, the signal."""
-    settled = _look(seams, host_id, order.prompts)
+    settled = _look(seams, host_id, prompts)
     if settled is not None:
         return settled
-    if not seams.host.alive(order.pid):
-        return FAILED, [f"process {order.pid} has gone; nothing was ended"]
-    after = seams.host.facts(order.pid)
+    if not seams.host.alive(pid):
+        return FAILED, [f"process {pid} has gone; nothing was ended"]
+    after = seams.host.facts(pid)
     if not _same(before, after):
-        return FAILED, [f"process {order.pid} is not the same Claude any more; nothing was ended"]
+        return FAILED, [f"process {pid} is not the same Claude any more; nothing was ended"]
     try:
-        return ENDED, end_then_close_tab(order.pid, after.tty, seams.host)
+        return ENDED, end_then_close_tab(pid, after.tty, seams.host)
     except Exception as exc:  # noqa: BLE001 - whatever the end raised, it failed
         return FAILED, [str(exc)]
 
 
-def end_landed_host(order: LandingOrder, seams: LandingSeams) -> tuple[str, list[str]]:
-    """Watch, then write the one outcome. A write that fails is said, never raised."""
-    outcome, lines = watch_landing(order, seams)
-    try:
-        seams.write(outcome)
-    except Exception as exc:  # noqa: BLE001 - nobody reads this process's errors
-        lines.append(f"the outcome {outcome} could not be recorded ({exc})")
-    return outcome, [*lines, f"landing: {outcome}"]
-
-
-def landing_seams(order: LandingOrder) -> LandingSeams:
-    """The real landing seams for ``order``: Claude Code's host seams, and the
-    session record and attention records under its state root."""
-    store = JsonStore(Path(order.state_root))
-    attention = AttentionStore(store)
+def window_seams(state_root: str | Path) -> WindowSeams:
+    """The real seams for ending a landed window: Claude Code's host seams and
+    the attention records under ``state_root``."""
+    attention = AttentionStore(JsonStore(Path(state_root)))
 
     def read_attention(host_id: str) -> dict | None:
         record = attention.read(host_id)
         return record.to_dict() if record is not None else None
 
-    return LandingSeams(
-        host=claude_code_seams(),
-        landing=lambda: session_records.landing_of(store, order.session_id),
-        attention=read_attention,
-        write=lambda outcome: session_records.record_landing_outcome(
-            store, order.session_id, outcome),
-    )
+    return WindowSeams(host=claude_code_seams(), attention=read_attention)
 
 
 class DetachedCloser:
@@ -376,14 +317,14 @@ class DetachedCloser:
     def close(self, pid: int, delay: int) -> None:
         self._start([str(int(pid)), str(int(delay))])
 
-    def close_landing(self, order: LandingOrder) -> None:
-        """Start the landing mode for ``order`` (ADR-031 D4)."""
-        self._start(order.argv())
+    def hand_over(self, order: HandOverOrdering) -> None:
+        """Start the hand-over for ``order``, detached (ADR-038 D1)."""
+        self._start(order.argv(), module=HAND_OVER_MODULE)
 
     @staticmethod
-    def _start(args: list[str]) -> None:
+    def _start(args: list[str], module: str = __name__) -> None:
         subprocess.Popen(
-            [sys.executable, "-m", __name__, *args],
+            [sys.executable, "-m", module, *args],
             stdin=subprocess.DEVNULL,
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL,
@@ -391,30 +332,14 @@ class DetachedCloser:
         )
 
 
-def _landing_main(args: list[str],
-                  seams: Callable[[LandingOrder], LandingSeams]) -> int:
-    try:
-        order = LandingOrder.from_argv(args)
-    except ValueError as exc:
-        print(f"{_LANDING_USAGE}\n  {exc}", file=sys.stderr)
-        return 2
-    _outcome, lines = end_landed_host(order, seams(order))
-    print("\n".join(lines))
-    return 0
-
-
 def main(argv: list[str] | None = None,
-         seams: Callable[[], HostSeams] = claude_code_seams,
-         landing: Callable[[LandingOrder], LandingSeams] | None = None) -> int:
-    """The detached closer: ``<pid> <delay>``, or ``landing <order>``. Prints what
-    it did; nobody reads it.
+         seams: Callable[[], HostSeams] = claude_code_seams) -> int:
+    """The detached closer: ``<pid> <delay>``. Prints what it did; nobody reads it.
 
     Anything but two non-negative numbers, a pid above 0, is refused before
-    anything is read or signalled; so is a landing order that does not read.
+    anything is read or signalled.
     """
     args = sys.argv[1:] if argv is None else argv
-    if args[:1] == [LANDING_MODE]:
-        return _landing_main(args[1:], landing if landing is not None else landing_seams)
     if len(args) != 2 or not all(a.isdigit() for a in args) or int(args[0]) <= 0:
         print("usage: host_close <pid> <delay>", file=sys.stderr)
         return 2

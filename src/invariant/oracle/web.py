@@ -79,6 +79,16 @@ in ADR-008. In short:
   ``oracle/push``'s book, from the page's own origin only. The browser's own
   permission prompt is the confirm: the subscription is the device's setting
   and runs nothing on the Mac.
+* **A paired device signs a ruling** (ADR-037 increment 1). With a
+  :class:`~invariant.oracle.signing.SigningPage`, ``/api/state``'s view
+  carries ``signing``: each open signing request whole and each pending
+  registration. ``GET /api/signing/register`` issues creation options, ``POST
+  /api/signing/register`` files the passkey just made, and ``POST
+  /api/signing/sign`` keeps a request's signature once it verifies; since
+  increment 3 ``POST /api/signing/approve`` approves a further key of a
+  registered name by one of that name's keys (ADR-037 D12), audited with the
+  device. The POSTs come from the page's own origin only, and all four need
+  HTTPS, whose name is the passkey's RP id.
 * **A slow or greedy client is cut off**: a socket timeout per request, a cap
   on headers, and a cap on connections at once.
 * **Over HTTPS once there is a certificate** (IDEA_026, ADR-008 D19-D24).
@@ -87,6 +97,9 @@ in ADR-008. In short:
   in ``Host``, wants the ``https`` origin, and marks the cookie ``Secure``. A
   plain-HTTP request to it gets a redirect to the https name and nothing else.
   Without one the page is plain HTTP, as before, with a warning on it.
+* **Every request gets an answer** (ADR-008 D25). One whose handling raises
+  is a 500 whose ``error`` names the exception, its traceback goes to the web
+  log without the request, and a client gone mid-answer is let go quietly.
 
 :class:`WebApp` turns a :class:`Request` into a :class:`Response` and knows
 nothing about sockets, so it is tested without one. :class:`WebServer` is the
@@ -106,8 +119,10 @@ import socket
 import socketserver
 import ssl
 import subprocess
+import sys
 import threading
 import time
+import traceback
 from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field
 from http import HTTPStatus
@@ -146,6 +161,7 @@ from .webpage import MAX_BACKOFF
 
 if TYPE_CHECKING:
     from .phonerules import PhoneRuleDesk
+    from .signing import SigningPage
     from .tls import Served
 
 #: Tailscale's IPv4 range (the CGNAT block) and its IPv6 ULA prefix.
@@ -191,6 +207,14 @@ RULES_REMOVE_PATH = "/api/rules/remove"
 #: Where a device keeps or drops its push subscription (ADR-027 increment 4).
 SUBSCRIBE_PATH = "/api/push/subscribe"
 UNSUBSCRIBE_PATH = "/api/push/unsubscribe"
+
+#: Where a passkey is registered and a ruling signed (ADR-037 increment 1), and
+#: the most such a request may send: an attestation is a few hundred bytes.
+SIGNING_REGISTER_PATH = "/api/signing/register"
+SIGNING_SIGN_PATH = "/api/signing/sign"
+SIGNING_APPROVE_PATH = "/api/signing/approve"
+SIGNING_PATHS = (SIGNING_REGISTER_PATH, SIGNING_SIGN_PATH, SIGNING_APPROVE_PATH)
+SIGNING_BODY_CAP = 16 << 10
 
 #: Seconds a connection may sit between two reads before it is closed, so a
 #: client that sends a request a byte at a time holds no thread for long.
@@ -659,6 +683,14 @@ def _json(status: int, body: dict[str, Any]) -> Response:
                                              *_BASE_HEADERS])
 
 
+def _log_failure(exc: BaseException) -> None:
+    """A raising request's traceback, to the web log. No request line, path or
+    query: a ``/pair?code=`` is never logged."""
+    print("-" * 40, "A request raised; it was answered 500", sep="\n", file=sys.stderr)
+    traceback.print_exception(exc, file=sys.stderr)
+    sys.stderr.flush()
+
+
 def _asset(content_type: str, body: bytes) -> Response:
     """The manifest or an icon: data-free, served only past the token."""
     return Response(HTTPStatus.OK, body, [("Content-Type", content_type), *_BASE_HEADERS])
@@ -777,6 +809,7 @@ class WebApp:
         talk: SessionTalk | None = None,
         sender: Talker | None = None,
         rules: PhoneRuleDesk | None = None,
+        signing: SigningPage | None = None,
     ) -> None:
         self.devices = devices
         self.load = load
@@ -799,11 +832,24 @@ class WebApp:
         #: The phone-rule list's desk (ADR-029 increment 6): with one, the
         #: page lists and removes every "always allow" given from a phone.
         self.rules = rules
+        #: Signed rulings (ADR-037 increment 1): with one, the page shows the
+        #: open requests and registers and signs over HTTPS.
+        self.signing = signing
         self.scheme = "https" if served is not None else "http"
         # One read at a time: a phone and a laptop open at once share it.
         self._reading = threading.Lock()
 
     def handle(self, request: Request) -> Response:
+        """The route's answer; a 500 naming the reason when its handling raises
+        (DEC_ADR_008_D25), with the traceback logged and the request not."""
+        try:
+            return self._route(request)
+        except Exception as exc:  # noqa: BLE001 - every request gets an answer
+            _log_failure(exc)
+            return _json(HTTPStatus.INTERNAL_SERVER_ERROR,
+                         {"error": f"{type(exc).__name__}: {exc}"})
+
+    def _route(self, request: Request) -> Response:
         headers = {k.lower(): v for k, v in request.headers.items()}
         nonce = self.nonce()
         name = self.served.name if self.served is not None else None
@@ -829,6 +875,8 @@ class WebApp:
             return self._talk(request, headers, device, target.path)
         if self.rules is not None and target.path == RULES_REMOVE_PATH:
             return self._remove_rule(request, headers, device)
+        if self.signing is not None and target.path in SIGNING_PATHS:
+            return self._signing(request, headers, target.path, device)
         if request.method not in ("GET", "HEAD"):
             return _html(HTTPStatus.METHOD_NOT_ALLOWED, webpage.message(
                 nonce, "not allowed", "Only a confirmed action is sent here."), nonce,
@@ -912,9 +960,46 @@ class WebApp:
             "freshness": freshness_fields(loaded, self.clock()),
             "jobs": jobs,
         }
+        if self.signing is not None:
+            body["view"]["signing"] = self.signing.view(self._rp_id())
         if self.sender is not None:
             body["boot"] = self.sender.boot
         return _json(HTTPStatus.OK, body)
+
+    def _rp_id(self) -> str | None:
+        """The passkeys' RP id: the certificate's name, only over HTTPS."""
+        return self.served.name if self.served is not None else None
+
+    def _signing(self, request: Request, headers: Mapping[str, str], path: str,
+                 device: Device) -> Response:
+        """``/api/signing/register``, ``/api/signing/sign`` and
+        ``/api/signing/approve`` (ADR-037 D9, D15)."""
+        rp_id = self._rp_id()
+        if rp_id is None:
+            return _json(HTTPStatus.CONFLICT, {
+                "error": "signing needs the page over HTTPS; nothing was kept"})
+        page: SigningPage = self.signing  # type: ignore[assignment]
+        if request.method == "GET" and path == SIGNING_REGISTER_PATH:
+            status, body = page.options(rp_id)
+            return _json(status, body)
+        if request.method != "POST":
+            return _json(HTTPStatus.METHOD_NOT_ALLOWED, {"error": "POST it from the page"})
+        if not _origin_required(headers, self.scheme):
+            return _json(HTTPStatus.FORBIDDEN, {
+                "error": "a signature must come from this page (its Origin); nothing was kept"})
+        try:
+            sent = json.loads(request.body.decode("utf-8", "replace"))
+        except ValueError:
+            sent = None
+        if not isinstance(sent, dict) or len(request.body) > SIGNING_BODY_CAP:
+            return _json(HTTPStatus.BAD_REQUEST, {"error": "send it as a JSON object"})
+        if path == SIGNING_REGISTER_PATH:
+            status, body = page.register(sent, rp_id)
+        elif path == SIGNING_APPROVE_PATH:
+            status, body = page.approve(sent, rp_id, device)
+        else:
+            status, body = page.sign(sent, rp_id)
+        return _json(status, body)
 
     def _session(self, query: str, device: Device) -> Response:
         """``GET /api/session``: one row's conversation, read now (ADR-029 increment 2)."""
@@ -1129,7 +1214,14 @@ def body_cap(target: str) -> int:
     """The most a request to ``target`` may send: a message's route takes
     :data:`~invariant.oracle.talk.BODY_CAP`, every other :data:`MAX_BODY`."""
     path = urlsplit(target).path
+    if path in SIGNING_PATHS:
+        return SIGNING_BODY_CAP
     return BODY_CAP if path in (TALK_PATH, TALK_CANCEL_PATH) else MAX_BODY
+
+
+#: What writing to a client that has gone raises: a broken pipe, a reset, or
+#: over TLS a write on a closed connection.
+_GONE = (ConnectionError, ssl.SSLError)
 
 
 class _Handler(BaseHTTPRequestHandler):
@@ -1166,13 +1258,18 @@ class _Handler(BaseHTTPRequestHandler):
         request = Request(self.command, self.path,
                           {k.lower(): v for k, v in self.headers.items()}, body)
         response = self.server.app.handle(request)  # type: ignore[attr-defined]
-        self.send_response(response.status)
-        for name, value in response.headers:
-            self.send_header(name, value)
-        self.send_header("Content-Length", str(len(response.body)))
-        self.end_headers()
-        if self.command != "HEAD":
-            self.wfile.write(response.body)
+        try:
+            self.send_response(response.status)
+            for name, value in response.headers:
+                self.send_header(name, value)
+            self.send_header("Content-Length", str(len(response.body)))
+            self.end_headers()
+            if self.command != "HEAD":
+                self.wfile.write(response.body)
+        except _GONE:
+            # The client left while its answer was written: nothing to log,
+            # and no second answer on this connection (DEC_ADR_008_D25).
+            self.close_connection = True
 
     do_GET = do_HEAD = do_POST = do_PUT = do_DELETE = do_PATCH = _respond
 

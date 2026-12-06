@@ -150,7 +150,9 @@ class TestASessionsAddByRank:
 
     def test_the_oracles_entries_are_never_ranked_against(self, project):
         domain = _domain(project)
-        domain.fail(domain.begin(None, "work"), "it broke", None, retry=True)
+        failed = domain.begin(None, "work")
+        domain.fail(failed, "it broke")
+        domain.add("work", retry_of=failed)
         domain.add("follow-up", added_by=SESSION, priority="high", tier=0)
         assert [e.ref for e in domain.list().entries][-1] == "follow-up"
 
@@ -387,7 +389,7 @@ def _shipped_texts():
                 yield str(path.relative_to(DATA)), path.read_text(encoding="utf-8")
             except UnicodeDecodeError:
                 continue
-    for name in ("DEFAULT_CHAIN_PROMPT", "DEFAULT_TRIAGE_PROMPT", "DEFAULT_REPRODUCE_PROMPT"):
+    for name in ("DEFAULT_CHAIN_PROMPT", "DEFAULT_CONTINUE_PROMPT", "DEFAULT_REPRODUCE_PROMPT"):
         yield name, getattr(manifest_module, name)
 
 

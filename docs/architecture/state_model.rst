@@ -443,14 +443,16 @@ of that record's open background entries, ``null`` likewise), ``carrier``
 teardown, ``null`` until the host's hook writes it), ``exit`` (``scheduled``,
 ``kept_open``, ``no_closer``, ``off`` or ``not_chained``), ``wait`` (seconds),
 and ``outcome`` and ``outcome_at`` (``users``, ``ongoing``, ``unread``,
-``ended`` or ``failed``, null until the landing closer writes it, once, with a
+``ended`` or ``failed``, and since ADR-038 increment 1 ``withheld``,
+``unbound`` or ``asked``, :need:`DEC_ADR_038_I1`; null until the landing
+closer, since ADR-038 the hand-over, writes it, once, with a
 standstill row ``landing <outcome>``). The part carrying ``exit`` is
 ``Session.final_landing``; ``landing_state`` reads only ``store``, ``repo``
 and ``failed``, so the two never answer for each other. A teardown with a
 deliverable open writes none. Written by ``SessionDomain.teardown`` (given
 the CLI's ``LandingStamp``), ``record_landing_carrier`` (the host's
-``PostToolUse``) and ``record_landing_outcome`` (``cli/host_close``'s landing
-mode, through the store alone).
+``PostToolUse``) and ``record_landing_outcome`` (the hand-over,
+``cli/session_next``, through the domain).
 
 ``created`` is the eleventh (ADR-031 increment 1, :need:`DEC_ADR_031_D12`),
 under the same contract: the epoch ``session start`` registered the session
@@ -1061,7 +1063,7 @@ offered.
 Reporting how it ended: an event too
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-``invariant session report --outcome done|blocked|needs-user [--note]``
+``invariant session report --outcome done|blocked|needs-user|working|stuck [--note]``
 (:need:`DEC_ADR_027_D1`, :need:`DEC_ADR_027_D11`) takes the handoff's shape
 for the same reasons: it changes nothing the machine governs, so it is legal
 in every state, torn down included, and is recorded as an entry of
@@ -1075,9 +1077,13 @@ writes it back untouched (BUG_061).
 The oracle reads it. A session torn down with its plan complete has ended as
 ``done`` with nothing written (ADR-027 ruling 1); a report covers the other
 endings. ``done`` on a session not yet torn down means "my part is finished",
-and the chain still waits for the teardown. ``blocked`` and ``needs-user``
-pause the project's chain: in increment 1, while that session is live
-(``oracle next``); the ledger that keeps the pause past it is increment 2's.
+and the chain still waits for the teardown. Since ADR-038 increment 2
+(:need:`DEC_ADR_038_D9`, :ref:`ruling 8 <adr-038-ruling-8>`) no report pauses
+anything: ``stuck``, ``blocked`` and ``needs-user`` raise the ``stuck``
+status on the session's row while they are its latest report, and
+``working`` answers the oracle's health check and changes nothing. A later
+``working`` or ``done`` report clears the status. Until then ``blocked`` and
+``needs-user`` paused the project's chain.
 
 How a session lands: two modes, asked rather than remembered
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
@@ -2976,8 +2982,18 @@ writes it through ``core/queue`` and the oracle only reads it (D9).
                  "blind": 1},
                 {"id": "Q10", "ref": "<a follow-up label>", "added_by": "<session>",
                  "state": "queued", "rank": {"tier": 2, "priority": "high"},
-                 "placed": "rank", "serves": "IDEA_8"}],
+                 "placed": "rank", "serves": "IDEA_8"},
+                {"id": "Q11", "ref": "<the session's name>", "added_by": "<session>",
+                 "state": "done", "resumes": "<session id>",
+                 "brief": "<the continuation prompt>"}],
     "mirrored": ["BUG_12"]}
+
+``triage_of`` and ``retry_of`` are written no more since ADR-038 increment 1
+(ruling 5, :need:`DEC_ADR_038_D3`) and read on the entries already there;
+``invariant queue prune --triage`` removes the triage ones. ``resumes``
+(ADR-038 D5) marks a session's continuation, a launch vehicle the hand-over
+adds at the head and marks done once the resumed session is bound to its new
+window.
 
 +----------------------------------+----------------------------------+
 | Property                         | Why                              |
@@ -4083,7 +4099,7 @@ The watcher's chain step (ADR-027 increment 2, :need:`DEC_ADR_027_D14`) keeps
 
    {"version": 1, "next": 13,
     "projects": {"<state root>": {
-      "paused": {"reason": "<why>", "by": "user|report|failure", "since": "<iso>"},
+      "paused": {"reason": "<why>", "by": "user", "since": "<iso>"},
       "resumed": "<iso>", "resumed_epoch": 1800000000.0,
       "current": {"id": "C12", "state": "launching|running", "source": "queue|backlog",
                   "ref": "IDEA_7", "entry": "Q3", "mode": "auto|accepted",
@@ -4092,45 +4108,42 @@ The watcher's chain step (ADR-027 increment 2, :need:`DEC_ADR_027_D14`) keeps
                   "session": "<session id>", "gone_since_epoch": null,
                   "seen_alive_epoch": 1800000000.0,
                   "triage_of": null, "retry_of": null,
-                  "reproduce": false, "residue": null,
-                  "nudged_epoch": 1800000000.0,
-                  "stall": {"since_epoch": 1800000000.0, "cause": "limit|error|unknown",
-                            "resets_at": null, "nudge": "sending|typed|no_tab|<code>",
-                            "nudged_epoch": null, "still": false, "still_said": false,
-                            "waiting_said": false}},
+                  "reproduce": false, "residue": null, "by": "oracle|user|session",
+                  "resumed_hosts": ["<host id>"],
+                  "resume": {"host": "<host id>", "state": "opening|opened|failed",
+                             "at_epoch": 1800000000.0, "detail": null},
+                  "crash_said": "<host id>"},
       "proposed": {"entry:Q5": {"since": "<iso>"}},
       "held": {"daily_cap|2026-11-18": {"since": "<iso>"}},
       "starts": [{"id": "C12", "ref": "IDEA_7", "entry": "Q3", "at": "<iso>",
-                  "day": "2026-11-18", "mode": "auto", "session": null,
-                  "outcome": "done|failed|yielded|null", "detail": "<the launcher's words>"}],
+                  "day": "2026-11-18", "mode": "auto|accepted|session", "session": null,
+                  "by": "oracle|user|session",
+                  "outcome": "done|failed|yielded|let_go|null",
+                  "detail": "<the launcher's words>"}],
       "released": ["<session id>"],
       "mirrored_epoch": 1800000000.0,
       "landed": {"id": "C12", "entry": "Q3", "ref": "IDEA_7", "session": "<session id>",
                  "name": "<window name>", "pid": 4242, "host": "<host id>", "tty": "ttys004",
                  "landed": "<iso>", "landed_epoch": 1800000000.0,
-                 "state": "ending|ongoing|watching|asking|asked|consented|closing|notified",
+                 "state": "ending|ongoing",
                  "exit": {"exit": "scheduled|kept_open|no_closer|off|not_chained",
                           "wait": 600, "at": 1800000000.0, "prompts": 4,
-                          "outcome": "ended|users|ongoing|unread|failed|null",
+                          "outcome": "ended|users|ongoing|unread|failed|withheld|unbound|asked|null",
                           "outcome_at": null},
-                 "limits": {"ask_after": 300.0, "ask_again": 1800.0, "asks": 3,
-                            "answer_within": 600.0},
-                 "baseline": 4, "ask_at_epoch": null, "consented_epoch": null,
-                 "closing_epoch": null, "gone_since_epoch": null,
-                 "asks": [{"at": "<iso>", "at_epoch": 1800000000.0,
-                           "code": "sending|typed|lost|<the typer's code>", "detail": "<why>"}],
-                 "answers": [{"answer": "close|not_yet", "note": "<one line>",
-                              "at": "<iso>", "at_epoch": 1800000000.0}],
-                 "notice": {"why": "no_answer|not_yet|not_typed|unread|close_failed",
-                            "at": "<iso>", "note": null, "detail": null},
-                 "decided": {"what": "close|leave_open", "by": "user", "at": "<iso>"},
-                 "closed": {"at": "<iso>", "lines": ["<what the close did>"]}},
+                 "gone_since_epoch": null},
       "landings": [{"...": "an ended landed record",
-                    "outcome": "closed|closed_by_user|gone|ended_itself|users|ongoing|left_open",
+                    "outcome": "gone|ended_itself|users|ongoing|open|<a kept outcome>",
                     "ended": "<iso>"}],
       "kept": [{"session": "<session id>", "host": "<host id>", "name": "<window name>",
-                "pid": 4242, "since": "<iso>", "why": "users|ongoing|left_open",
-                "gone_since_epoch": null}]}},
+                "pid": 4242, "since": "<iso>",
+                "why": "users|ongoing|open|withheld|unbound|asked",
+                "tty": "ttys004", "gone_since_epoch": null,
+                "told": [{"entry": "Q7", "at": "<iso>",
+                          "code": "sending|typed|<the typer's code>"}]}],
+      "health": {"<session id>": {"host": "<host id>", "since_epoch": 1800000000.0,
+                                  "asked_epoch": null, "code": "sending|typed|<code>|null",
+                                  "checks": [{"at": "<iso>", "answer": "working|stuck|blocked|needs-user|none|not_typed",
+                                              "note": null}]}}}},
     "usage": {"held": {"kind": "over|unknown", "since": "<iso>"},
               "greenlight": {"at": "<iso>", "at_epoch": 1800000000.0}},
     "notices": [{"title", "subtitle", "message", "sound"}]}
@@ -4179,19 +4192,37 @@ The watcher's chain step (ADR-027 increment 2, :need:`DEC_ADR_027_D14`) keeps
 | **An unbound window seen alive** | ``current.seen_alive_epoch`` is  |
 | (BUG_163)                        | the first tick that saw a host   |
 |                                  | of the start's window alive.     |
-|                                  | Set, the 10-minute bind timeout  |
-|                                  | no longer fails the start; the   |
-|                                  | window is followed until it      |
-|                                  | binds or closes (ADR-027 D72).   |
-|                                  | Absent on an older ledger, it    |
-|                                  | reads as never seen.             |
+|                                  | Since ADR-038 increment 2 no     |
+|                                  | timer fails a start: one whose   |
+|                                  | launcher's process is gone, and  |
+|                                  | whose window is gone or was      |
+|                                  | never seen alive in 10 minutes,  |
+|                                  | is let go (``let_go``), its      |
+|                                  | entry queued again at its place. |
 +----------------------------------+----------------------------------+
-| **A stall on its start**         | ``current.stall`` lasts while    |
-| (increment 2b)                   | the scan reads the session       |
-|                                  | ``stalled``; ``nudged_epoch``    |
-|                                  | outlives it, so a new stall soon |
-|                                  | after a nudge is still the same  |
-|                                  | stall (D28).                     |
+| **A crashed window**             | ``current.resumed_hosts`` are    |
+| (ADR-038 increment 2)            | the host sessions the oracle     |
+|                                  | reopened with ``claude           |
+|                                  | --resume``, and the windows it   |
+|                                  | opened; each is reopened once.   |
+|                                  | ``resume`` is the reservation,   |
+|                                  | ``crash_said`` the host whose    |
+|                                  | second end was said (D10). An    |
+|                                  | older ledger's ``stall`` and     |
+|                                  | ``nudged_epoch`` are left as     |
+|                                  | they are and read by nothing.    |
++----------------------------------+----------------------------------+
+| **The health check**             | ``health`` is per live session:  |
+| (ADR-038 increment 2)            | the window it checks, when the   |
+|                                  | interval started, the ask made   |
+|                                  | and the last 20 checks with      |
+|                                  | their answers (D9). A session    |
+|                                  | that is no longer live leaves.   |
++----------------------------------+----------------------------------+
+| **The waiting window**           | A ``kept`` window whose ``why``  |
+| (ADR-038 increment 2)            | is ``withheld``; ``told`` names  |
+|                                  | each entry the oracle typed into |
+|                                  | it, once each (D8).              |
 +----------------------------------+----------------------------------+
 | **Released sessions**            | The last 100 sessions per        |
 | (increment 2b)                   | project the chain has finished   |
@@ -4203,14 +4234,14 @@ The watcher's chain step (ADR-027 increment 2, :need:`DEC_ADR_027_D14`) keeps
 +----------------------------------+----------------------------------+
 | **A landed window**              | ``landed`` follows the window of |
 | (ruling 21)                      | a start that ended done until it |
-|                                  | closes: every ask, answer,       |
-|                                  | notice and close is on it, and   |
-|                                  | the ``close_*`` limits of the    |
-|                                  | day it landed. ``consent`` is    |
-|                                  | written here by the CLI, never   |
-|                                  | read from a transcript. An ended |
-|                                  | one moves to ``landings``, the   |
-|                                  | last 20 per project (D53).       |
+|                                  | ends itself or is kept. Ruling   |
+|                                  | 21's asks, answers and           |
+|                                  | ``close_*`` limits were          |
+|                                  | withdrawn by ADR-038 increment   |
+|                                  | 2; an older ledger's are read by |
+|                                  | nothing. An ended one moves to   |
+|                                  | ``landings``, the last 20 per    |
+|                                  | project (D53).                   |
 +----------------------------------+----------------------------------+
 | **The landing record on landed** | ``exit`` is the session's final  |
 | (ADR-031 increment 2)            | landing as the tick that marked  |
@@ -4223,8 +4254,8 @@ The watcher's chain step (ADR-027 increment 2, :need:`DEC_ADR_027_D14`) keeps
 |                                  | at once. ``ongoing`` holds until |
 |                                  | the window's turn is idle (D8).  |
 |                                  | Anything else, and ``ending``    |
-|                                  | past ``wait`` + 120 s, is        |
-|                                  | ruling 21's ``watching`` (D9).   |
+|                                  | past ``wait`` + 120 s, is kept   |
+|                                  | (``open``, ADR-038 increment 2). |
 +----------------------------------+----------------------------------+
 | **Kept windows**                 | ``kept`` lists the landed        |
 | (ADR-031 increment 2)            | chained windows the user keeps   |

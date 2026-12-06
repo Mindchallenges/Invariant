@@ -14,6 +14,10 @@ the user level of the configuration is its ``config.yaml``:
     chain:                      # the machine's own chain limits (ADR-027 D5)
       machine_cap: 10
       weekly_usage_max: 95      # the plan's weekly usage that holds auto-starts
+    signing:                    # signed rulings (ADR-037 D2): the user's own
+      wait_minutes: 10
+      signers: [{name, key_id, public_key, rp_id, added}]
+      revoked: [{key_id, revoked}]    # ADR-037 D13: never a signer again
 
 The user level holds no project-specific keys except ``repos:`` (D3), so a
 project's policy can never be set by one operator's home directory alone:
@@ -29,6 +33,7 @@ and nothing in core may import the oracle; ``oracle.home`` asks it.
 from __future__ import annotations
 
 import os
+import re
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -52,7 +57,7 @@ USER_CONFIG = "config.yaml"
 STORE_NAMINGS = ("repo", "url")
 
 #: The keys the user level may hold.
-_TOP_KEYS = ("version", "store_naming", "defaults", "repos", "chain")
+_TOP_KEYS = ("version", "store_naming", "defaults", "repos", "chain", "signing")
 
 #: The keys of ``chain``: limits that hold for the whole machine, not for one
 #: project, so they live here and nowhere else (ADR-027 D5). ``machine_cap``
@@ -60,6 +65,19 @@ _TOP_KEYS = ("version", "store_naming", "defaults", "repos", "chain")
 #: ``weekly_usage_max`` the plan's weekly usage, in percent, at or above which
 #: nothing starts or is proposed on its own (ADR-027 ruling 10).
 _CHAIN_KEYS = ("machine_cap", "weekly_usage_max")
+
+#: The keys of ``signing`` (ADR-037 D2): the signers whose passkeys may sign
+#: a ruling, the keys revoked (D13), and how long a ruling command waits for a
+#: signature.
+_SIGNING_KEYS = ("signers", "revoked", "wait_minutes")
+#: The keys of one signer, each a non-empty string; ``added`` a date.
+_SIGNER_KEYS = ("name", "key_id", "public_key", "rp_id", "added")
+#: The keys of one revoked key (ADR-037 D13), each a non-empty string; ``revoked`` a date.
+_REVOKED_KEYS = ("key_id", "revoked")
+_DATE = re.compile(r"\d{4}-\d{2}-\d{2}")
+#: The wait when none is written, and the most it may be, in minutes.
+DEFAULT_WAIT_MINUTES = 10
+MAX_WAIT_MINUTES = 120
 
 #: Blocks no user default may set: they say what one project IS, and where
 #: its records live, which only that project's own levels may say.
@@ -109,6 +127,8 @@ class UserConfig:
     store_naming: str = "repo"
     #: ``chain``, as written: the machine's chain limits (ADR-027 D5).
     chain: dict[str, Any] = field(default_factory=dict)
+    #: ``signing``, as written and checked: the signers and the wait (ADR-037 D2).
+    signing: dict[str, Any] = field(default_factory=dict)
 
     @property
     def label(self) -> str:
@@ -143,6 +163,7 @@ def load_user_config(env: Mapping[str, str] | None = None) -> UserConfig:
         repos=_repos(raw, where),
         store_naming=_store_naming(raw, where),
         chain=_chain(raw, where),
+        signing=_signing(raw, where),
     )
 
 
@@ -234,6 +255,173 @@ def _chain(raw: Mapping[str, Any], where: str) -> dict[str, Any]:
             f"percentage above 0 and at most 100"
         )
     return dict(chain)
+
+
+def _signing(raw: Mapping[str, Any], where: str) -> dict[str, Any]:
+    """``signing``, checked (ADR-037 D2): every shape refused naming the file."""
+    signing = raw.get("signing")
+    if signing is None:
+        return {}
+    if not isinstance(signing, Mapping):
+        raise ManifestError(
+            f"the user config {where}: signing must be a mapping of signers and wait_minutes"
+        )
+    for key in signing:
+        if key not in _SIGNING_KEYS:
+            raise ManifestError(
+                f"the user config {where}: signing.{key} is not a key this build reads; it "
+                f"reads {', '.join('signing.' + k for k in _SIGNING_KEYS)}"
+            )
+    signers = signing.get("signers")
+    signers = [] if signers is None else signers
+    if not isinstance(signers, list):
+        raise ManifestError(f"the user config {where}: signing.signers must be a list")
+    seen: set[str] = set()
+    for position, signer in enumerate(signers, 1):
+        at = f"the user config {where}: signing.signers entry {position}"
+        if not isinstance(signer, Mapping) or set(signer) != set(_SIGNER_KEYS):
+            raise ManifestError(
+                f"{at} must hold exactly {', '.join(_SIGNER_KEYS)}; only "
+                f"'invariant guidelines signer add' writes it"
+            )
+        bad = [k for k in _SIGNER_KEYS if not isinstance(signer[k], str) or not signer[k]]
+        if bad:
+            raise ManifestError(f"{at}: {', '.join(bad)} must each be a non-empty string")
+        if not _DATE.fullmatch(signer["added"]):
+            raise ManifestError(f"{at}: added {signer['added']!r} must be a date, YYYY-MM-DD")
+        if signer["key_id"] in seen:
+            raise ManifestError(f"{at}: key {signer['key_id']} is registered twice")
+        seen.add(signer["key_id"])
+    revoked = _revoked(signing.get("revoked"), where)
+    both = sorted(seen & {entry["key_id"] for entry in revoked})
+    if both:
+        raise ManifestError(
+            f"the user config {where}: key {both[0]} is both a signer and revoked; a revoked "
+            f"key verifies nothing, so 'invariant guidelines signer revoke' removes it from "
+            f"signing.signers"
+        )
+    wait = signing.get("wait_minutes")
+    if wait is not None and (isinstance(wait, bool) or not isinstance(wait, (int, float))
+                             or not 0 < wait <= MAX_WAIT_MINUTES):
+        raise ManifestError(
+            f"the user config {where}: signing.wait_minutes is {wait!r}; give a number of "
+            f"minutes above 0 and at most {MAX_WAIT_MINUTES}"
+        )
+    checked = {**signing, "signers": [dict(s) for s in signers]}
+    if "revoked" in signing:
+        checked["revoked"] = [dict(entry) for entry in revoked]
+    return checked
+
+
+def _revoked(revoked: Any, where: str) -> list:
+    """``signing.revoked``, checked (ADR-037 D13): each ``{key_id, revoked}``."""
+    revoked = [] if revoked is None else revoked
+    if not isinstance(revoked, list):
+        raise ManifestError(f"the user config {where}: signing.revoked must be a list")
+    seen: set[str] = set()
+    for position, entry in enumerate(revoked, 1):
+        at = f"the user config {where}: signing.revoked entry {position}"
+        if not isinstance(entry, Mapping) or set(entry) != set(_REVOKED_KEYS):
+            raise ManifestError(
+                f"{at} must hold exactly {', '.join(_REVOKED_KEYS)}; only "
+                f"'invariant guidelines signer revoke' writes it"
+            )
+        bad = [k for k in _REVOKED_KEYS if not isinstance(entry[k], str) or not entry[k]]
+        if bad:
+            raise ManifestError(f"{at}: {', '.join(bad)} must each be a non-empty string")
+        if not _DATE.fullmatch(entry["revoked"]):
+            raise ManifestError(f"{at}: revoked {entry['revoked']!r} must be a date, YYYY-MM-DD")
+        if entry["key_id"] in seen:
+            raise ManifestError(f"{at}: key {entry['key_id']} is revoked twice")
+        seen.add(entry["key_id"])
+    return revoked
+
+
+def revoked_of(config: UserConfig) -> dict[str, str]:
+    """The revoked keys, each key id with the date it was revoked (ADR-037 D13)."""
+    return {entry["key_id"]: entry["revoked"] for entry in config.signing.get("revoked") or []}
+
+
+def signers_of(config: UserConfig) -> list:
+    """The registered signers (``core/signing.Signer``), in the order written."""
+    from .signing import Signer
+
+    return [Signer.from_dict(s) for s in config.signing.get("signers") or []]
+
+
+def wait_minutes(config: UserConfig) -> float:
+    """How long a ruling command waits for a signature, in minutes."""
+    return config.signing.get("wait_minutes") or DEFAULT_WAIT_MINUTES
+
+
+def add_signer(signer, env: Mapping[str, str] | None = None):
+    """Append ``signer`` (``core/signing.Signer``) under ``signing.signers``
+    (ADR-037 D2), every other key kept, under ``write_user_defaults``' comment
+    rule: a file holding a comment is never rewritten, and the block to add
+    by hand is answered instead. Returns a ``core.stores.StoreWrite``.
+    ``core/signing.SigningRefused``, before anything is written, for a key
+    revoked or registered already (ADR-037 D13): either would be a user
+    config its load refuses."""
+    from .signing import SigningRefused
+    from .stores import StoreWrite, _write_atomic, holds_comments
+
+    current = load_user_config(env)
+    path = current.path
+    entry = signer.to_dict()
+    revoked = revoked_of(current)
+    if entry["key_id"] in revoked:
+        raise SigningRefused(
+            f"key {entry['key_id']} was revoked on {revoked[entry['key_id']]}, and a revoked "
+            f"key is never a signer again")
+    if any(s.key_id == entry["key_id"] for s in signers_of(current)):
+        raise SigningRefused(f"key {entry['key_id']} is registered already")
+    if path.is_file() and holds_comments(path):
+        return StoreWrite(
+            path=path, written=False,
+            by_hand=yaml.safe_dump({"signing": {"signers": [entry]}}, sort_keys=False),
+            reason=(f"{display_path(path)} holds comments, and rewriting it would drop "
+                    f"them, so nothing was written to it"),
+        )
+    raw = dict(yaml.safe_load(path.read_text(encoding="utf-8")) or {}) if path.is_file() else {}
+    raw.setdefault("version", 1)
+    signing = dict(raw.get("signing") or {})
+    signing["signers"] = [*(signing.get("signers") or []), entry]
+    raw["signing"] = signing
+    _write_atomic(path, yaml.safe_dump(raw, sort_keys=False))
+    load_user_config(env)
+    return StoreWrite(path=path, written=True)
+
+
+def revoke_signer(key_id: str, today: str, env: Mapping[str, str] | None = None):
+    """Move ``key_id`` from ``signing.signers`` to ``signing.revoked`` with
+    ``today`` (ADR-037 D13), every other key kept, under ``write_user_defaults``'
+    comment rule: a file holding a comment is never rewritten, and the change
+    to make by hand is answered instead. ``core/signing.SigningRefused`` for a
+    key no signer holds. Returns a ``core.stores.StoreWrite``."""
+    from .signing import SigningRefused
+    from .stores import StoreWrite, _write_atomic, holds_comments
+
+    current = load_user_config(env)
+    path = current.path
+    if not any(s.key_id == key_id for s in signers_of(current)):
+        raise SigningRefused(f"no signer holds key {key_id}")
+    entry = {"key_id": key_id, "revoked": today}
+    if holds_comments(path):
+        return StoreWrite(
+            path=path, written=False,
+            by_hand=yaml.safe_dump({"signing": {"revoked": [entry]}}, sort_keys=False),
+            reason=(f"{display_path(path)} holds comments, and rewriting it would drop "
+                    f"them, so nothing was written to it; remove the signers entry with "
+                    f"key_id {key_id} by hand as well"),
+        )
+    raw = dict(yaml.safe_load(path.read_text(encoding="utf-8")) or {})
+    signing = dict(raw.get("signing") or {})
+    signing["signers"] = [s for s in signing.get("signers") or [] if s.get("key_id") != key_id]
+    signing["revoked"] = [*(signing.get("revoked") or []), entry]
+    raw["signing"] = signing
+    _write_atomic(path, yaml.safe_dump(raw, sort_keys=False))
+    load_user_config(env)
+    return StoreWrite(path=path, written=True)
 
 
 def _store_naming(raw: Mapping[str, Any], where: str) -> str:

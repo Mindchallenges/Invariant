@@ -44,3 +44,5 @@ renumbered, and a superseded one stays, linked through ``supersedes``.
    ADR-034-invariant-keeps-its-own-files-in-a-project-level-invariant-f
    ADR-035-an-in-repo-project-may-keep-its-queue-in-a-data-store-with-t
    ADR-036-a-backlog-write-in-the-main-checkout-is-committed-on-the-bas
+   ADR-037-signed-rulings
+   ADR-038-a-finished-session-launches-its-successor-from-the-queue-and

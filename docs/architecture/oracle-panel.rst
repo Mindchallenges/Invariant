@@ -39,7 +39,10 @@ answers prompts" earlier on this page describes the panel before ADR-029
 increment 4 (:need:`DEC_ADR_031_D13`) words a landed window that ends itself,
 counts the windows kept open beside the chain and the day's starts, and says
 the chain goes on beside a kept window ("As built for ADR-031 increment 4"
-below), with no new screen, component or action.
+below), with no new screen, component or action. ADR-038's increment 2
+withdraws the stall and landed-window buttons and shows a stuck session and
+the waiting window ("As built for ADR-038 increment 2" below;
+:need:`DEC_ADR_038_D7`).
 
 **Visual reference.** The approved mockup is a private claude.ai artifact of
 six 390-pixel-wide phone screens. The scratch files it was drawn from did not
@@ -2271,6 +2274,130 @@ device's cookie when it fetches ``/sw.js`` (the service worker sits behind the
 token, ADR-008 D4, as the manifest and icons do), and that a push reaches the
 home-screen app and shows its text.
 
+As built for ADR-037 increment 1: Signatures
+--------------------------------------------
+
+The Signatures section (:need:`DEC_ADR_037_D9`), drawn from this page's
+tokens and components with no mockup round, as the Notifications row was.
+
++----------------------------------+-------------------------------------------------------+
+| Question                         | As built                                              |
++==================================+=======================================================+
+| Where it lives                   | The overview, after Projects and before               |
+|                                  | Notifications: a section label, one card per open     |
+|                                  | request, then a list row for this device's passkey    |
++----------------------------------+-------------------------------------------------------+
+| A request's card                 | The project as the kicker, the command as the title,  |
+|                                  | every shown line in the inset block (monospace, set   |
+|                                  | with ``textContent``), the question as the note, the  |
+|                                  | signer, and a primary "Sign…" button. The passkey's   |
+|                                  | own sheet (Face ID) is the confirm, so there is no    |
+|                                  | second sheet. The tap's first deed is                 |
+|                                  | ``navigator.credentials.get``: the request's          |
+|                                  | challenge is already in the view                      |
++----------------------------------+-------------------------------------------------------+
+| The tap's user activation        | WebKit opens the passkey sheet only for a             |
+|                                  | ``navigator.credentials`` call made inside the tap's  |
+|                                  | transient user activation; a modal prompt, an awaited |
+|                                  | round trip or a ``.then`` before it spends it, and    |
+|                                  | then no sheet appears (BUG_175,                       |
+|                                  | :need:`DEC_ADR_037_B175`). So neither handler asks,   |
+|                                  | fetches or waits before its credential call           |
++----------------------------------+-------------------------------------------------------+
+| Register                         | Under the passkey row, a row with a field for the     |
+|                                  | signer's name (as rulings are given, ``--by``; 1 to   |
+|                                  | 64 characters) and the "Register…" pill. No modal     |
+|                                  | prompt. The creation options, and with them one       |
+|                                  | challenge, are fetched before the tap: when the field |
+|                                  | takes focus or a name is typed, and again on a        |
+|                                  | refresh once those held could not outlast the         |
+|                                  | passkey sheet (the challenge lives the ``seconds``    |
+|                                  | the options carry, 5 minutes; the sheet up to 2, so   |
+|                                  | options are held for at most 2½ minutes). A tap takes |
+|                                  | the held options, once, so its first deed is          |
+|                                  | ``navigator.credentials.create``, and the next        |
+|                                  | attempt fetches a new challenge. With no name, or no  |
+|                                  | fresh options yet, the tap says so under the field    |
+|                                  | and creates nothing. The row then says the line to    |
+|                                  | run at a terminal: ``invariant guidelines signer add  |
+|                                  | <id>``                                                |
++----------------------------------+-------------------------------------------------------+
+| The name field and the refresh   | While the field has focus a refresh does not redraw   |
+|                                  | the overview, as an "Other" answer's field, so the    |
+|                                  | caret stays; leaving the field draws nothing at once  |
+|                                  | (the tap that left it must still find its pill), the  |
+|                                  | next refresh does. A tap on Register… ends the hold.  |
+|                                  | iOS leaves focus on a field when a button is tapped,  |
+|                                  | so any touch or pointer-down off the field also ends  |
+|                                  | the hold, with no redraw at that moment: the overview |
+|                                  | cannot stay frozen                                    |
++----------------------------------+-------------------------------------------------------+
+| Registered signers               | Once a signer is added at the terminal, its pending   |
+|                                  | registration's line goes, and the passkey row's line  |
+|                                  | names every registered signer instead of inviting a   |
+|                                  | first registration: "Signs as Ada (added 2026-12-02). |
+|                                  | Register… adds another device." The view carries      |
+|                                  | each signer's name and date (``registered``), never   |
+|                                  | its key (:need:`DEC_ADR_037_S1`)                      |
++----------------------------------+-------------------------------------------------------+
+| Not offered                      | Over plain HTTP the row says why and offers nothing;  |
+|                                  | a browser without WebAuthn says so                    |
++----------------------------------+-------------------------------------------------------+
+| After a tap                      | "Signed" in the card's note; the card goes once the   |
+|                                  | command has spent the request                         |
++----------------------------------+-------------------------------------------------------+
+| A failure                        | Shown prominently with its reason, never only in a    |
+|                                  | row's line: a problem-coloured inset (``role=alert``) |
+|                                  | in the request's card for a signature ("Not signed:   |
+|                                  | …"), and under the passkey's rows for a registration  |
+|                                  | ("No passkey was made: …"), the browser's error name  |
+|                                  | with its message (``NotAllowedError: …``) or the      |
+|                                  | Mac's refusal                                         |
++----------------------------------+-------------------------------------------------------+
+
+What could not be checked here, and is owed on a phone: creating a passkey in
+iCloud Keychain from the page on the Mac's Tailscale name, and signing a
+request with Face ID.
+
+As built for ADR-037 increment 3: Approve…
+------------------------------------------
+
+A further device's passkey approved by a device that already signs under the
+same name (:need:`DEC_ADR_037_D12`, :need:`DEC_ADR_037_D15`), drawn from the
+same tokens and components, with no mockup round.
+
++----------------------------------+-------------------------------------------------------+
+| Question                         | As built                                              |
++==================================+=======================================================+
+| Where it lives                   | The pending registration's row in the Signatures      |
+|                                  | section, under the passkey rows                       |
++----------------------------------+-------------------------------------------------------+
+| An approvable registration       | Its line reads "Approve on a device that signs as     |
+|                                  | {name}, or run this at a terminal on the Mac:" above  |
+|                                  | the terminal line, with an "Approve…" pill. Only a    |
+|                                  | device holding one of the name's keys can sign it;    |
+|                                  | the passkey sheet offers only those keys              |
++----------------------------------+-------------------------------------------------------+
+| Any other registration           | A new name, an expired or spent registration, or one  |
+|                                  | filed before increment 3 keeps "Run this at a         |
+|                                  | terminal on the Mac to add {name}'s key:" and no pill |
++----------------------------------+-------------------------------------------------------+
+| The tap                          | Its first deed is ``navigator.credentials.get`` with  |
+|                                  | the challenge already in the view (BUG_175's rule)    |
++----------------------------------+-------------------------------------------------------+
+| After a tap                      | "Approved: {name}'s new key signs from now on." as a  |
+|                                  | note; the row goes on the next refresh, and the       |
+|                                  | passkey row then names the signer's date as before    |
++----------------------------------+-------------------------------------------------------+
+| A failure                        | A problem inset (``role=alert``) under the passkey    |
+|                                  | rows: "Not approved: …", the browser's error or the   |
+|                                  | Mac's refusal, which names the terminal line where    |
+|                                  | the Mac cannot write the user config                  |
++----------------------------------+-------------------------------------------------------+
+
+Owed on a phone, as for increment 1: approving a second device's passkey with
+the first device's Face ID.
+
 As built for ADR-027 increment 5: the backlog on the queue
 ----------------------------------------------------------
 
@@ -2385,6 +2512,60 @@ two sheets. Every word below is ``panel``'s chain set.
 |                                  | ``|chain:leave-open``, offered only while    |
 |                                  | the landed window waits for the user; the    |
 |                                  | deeds are "Close window" and "Leave open"    |
++----------------------------------+----------------------------------------------+
+
+As built for ADR-038 increment 2: stuck sessions and the waiting window
+-----------------------------------------------------------------------
+
+The oracle no longer pauses, nudges or asks (:need:`DEC_ADR_038_D7`), so the
+phone loses the buttons that answered it and shows two new facts, built from
+the panel's existing components with no mockup round (ADR-027 ruling 16):
+a session that reported it is stuck, and the window that waits for work.
+Every word below is ``panel``'s.
+
++----------------------------------+----------------------------------------------+
+| Where                            | As built                                     |
++==================================+==============================================+
+| A session's row and card         | The ``stuck`` signal with cause ``reported`` |
+|                                  | (``oracle/signals``) on a session whose last |
+|                                  | report is stuck, blocked or needs-user: the  |
+|                                  | problem chip "Stuck", its sentence "It       |
+|                                  | reported that it is stuck: <note>" (without  |
+|                                  | a note, "It reported that it is stuck."),    |
+|                                  | under Needs you as every alerting problem    |
+|                                  | is                                           |
++----------------------------------+----------------------------------------------+
+| Needs-you chain card             | One per stuck session of a project the       |
+|                                  | chain reads: kicker the project's name,      |
+|                                  | title the session's name, the needs chip     |
+|                                  | "Stuck", the note "It reported               |
+|                                  | <outcome>: <note>. The chain waits on it;    |
+|                                  | nothing is paused." (without a note, the     |
+|                                  | first sentence ends at the outcome). No      |
+|                                  | button: the answer is in the session. Ranked |
+|                                  | first, as a stall was                        |
++----------------------------------+----------------------------------------------+
+| Projects row, the chain line     | " · a window waits for work" after the       |
+|                                  | counts while the project has a waiting       |
+|                                  | window; " · 1 stuck" or " · N stuck" while   |
+|                                  | sessions are stuck                           |
++----------------------------------+----------------------------------------------+
+| Chain screen, Now card           | With no chained start followed and a waiting |
+|                                  | window: the title "A window waits for        |
+|                                  | work", the line "<window name> runs          |
+|                                  | invariant session next when the oracle tells |
+|                                  | it the queue has work". No button            |
++----------------------------------+----------------------------------------------+
+| Withdrawn                        | The stall card and its Continue…, Retry… and |
+|                                  | Close… buttons and sheets; the landed        |
+|                                  | window's "Window open" card, Close… and      |
+|                                  | Leave open… and their keys                   |
+|                                  | (``|chain:continue``, ``retry``, ``close``,  |
+|                                  | ``close-window``, ``leave-open``), which a   |
+|                                  | confirm now refuses as no chain action. The  |
+|                                  | Now card's stall lines go; a landed window   |
+|                                  | shows only its ``ending`` and ``ongoing``    |
+|                                  | lines                                        |
 +----------------------------------+----------------------------------------------+
 
 As built for ADR-031 increment 4: a window that ends itself

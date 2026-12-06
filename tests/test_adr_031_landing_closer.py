@@ -1,13 +1,13 @@
-"""ADR-031 D4 and D5, as amended by D15: the landing closer, ``cli/host_close``'s landing mode.
+"""ADR-031 D4 and D5, as amended by D15 and ADR-038 D6: ending a landed window.
 
-Since increment 6 (ruling 14, :need:`DEC_ADR_031_D15`) the closer ends the
-window the way a handoff does: it sleeps ``CLOSE_DELAY_SECONDS``, reads the
-stamp and the window's attention record once, and ends the same ``claude``
-unless the person typed since the landing. The background ledger, the carrier
-and the turn no longer decide anything, and ``ongoing`` is never written. It
-writes exactly one outcome: ``users``, ``unread``, ``ended`` or ``failed``.
-Every host fact and effect here is a fake: nothing is signalled and no tab is
-closed.
+Since ADR-031 increment 6 (ruling 14, :need:`DEC_ADR_031_D15`) a landed
+window is ended the way a handoff does: the stamp and the window's attention
+record read once, the same ``claude`` ended unless the person typed since the
+landing. Since ADR-038 increment 1 the hand-over asks it once its successor is
+bound (``end_landed_window``), and the closer's own detached mode is gone. The
+background ledger, the carrier and the turn decide nothing, and ``ongoing`` is
+never answered: ``users``, ``unread``, ``ended`` or ``failed``. Every host fact
+and effect here is a fake: nothing is signalled and no tab is closed.
 """
 
 from __future__ import annotations
@@ -22,12 +22,10 @@ from invariant.cli.host_close import (
     LANDING_CLOSERS,
     ClaudeCodeLandingCloser,
     DetachedCloser,
-    LandingOrder,
-    LandingSeams,
-    end_landed_host,
+    WindowSeams,
+    end_landed_window,
     landing_closer,
     main,
-    watch_landing,
 )
 from invariant.hosts import claude_code_launch as launch
 from invariant.hosts.claude_code import HOST_KIND
@@ -49,8 +47,6 @@ class World:
                         "background": list(background) if background is not None else None,
                         "carrier": carrier, "exit": "scheduled", "wait": wait,
                         "outcome": None}
-        self.order = LandingOrder(pid=PID, session_id="s1", state_root="/state",
-                                  prompts=stamp_prompts, wait=wait)
         self.prompts = prompts
         self.ledger = list(ledger)
         self.turn = turn
@@ -103,7 +99,7 @@ class World:
         self.closed.append(tty)
         return ("closed_tab", "")
 
-    def seams(self) -> LandingSeams:
+    def seams(self) -> WindowSeams:
         host = HostSeams(
             records=self.records,
             facts=lambda pid: self.facts,
@@ -114,11 +110,12 @@ class World:
             sleep=self.sleep,
             monotonic=lambda: self.now,
         )
-        return LandingSeams(host=host, landing=lambda: self.landing,
-                            attention=self.attention, write=self.written.append)
+        return WindowSeams(host=host, attention=self.attention)
 
     def run(self) -> str:
-        outcome, _lines = watch_landing(self.order, self.seams())
+        landing = self.landing or {}
+        outcome, _lines = end_landed_window(PID, landing.get("host"), landing.get("prompts"),
+                                            self.seams())
         return outcome
 
 
@@ -126,11 +123,12 @@ class World:
 
 
 class TestEnded:
-    def test_an_untouched_window_is_ended_after_the_one_delay(self):
+    def test_an_untouched_window_is_ended_with_no_delay_of_its_own(self):
+        """ADR-038 D6: the hand-over has waited for the bind; no delay here."""
         world = World(carrier={"kind": "main"})
         assert world.run() == "ended"
         assert world.terminated == [PID] and world.closed == [TTY]
-        assert world.sleeps == [DELAY]
+        assert DELAY not in world.sleeps
 
     def test_the_count_is_read_twice_the_second_time_just_before_the_signal(self):
         world = World()
@@ -195,12 +193,6 @@ class TestUnread:
         assert world.run() == "unread"
         assert world.terminated == []
 
-    def test_a_null_stamp_on_the_order(self):
-        world = World(carrier={"kind": "main"})
-        world.order = LandingOrder(pid=PID, session_id="s1", state_root="/s", prompts=None,
-                                   wait=600)
-        assert world.run() == "unread"
-
     def test_a_record_that_cannot_be_read(self):
         world = World(carrier={"kind": "main"})
         world.attention_error = ValueError("not a record")
@@ -232,7 +224,7 @@ class TestFailed:
         world = World(carrier={"kind": "main"})
         world.facts = launch.ProcessFacts(is_host=False, start=START, tty=TTY)
         assert world.run() == "failed"
-        assert world.sleeps == []
+        assert world.looks == 0
 
     def test_the_process_cannot_be_described(self):
         world = World(carrier={"kind": "main"})
@@ -274,107 +266,46 @@ class TestFailed:
         assert world.run() == "failed"
 
 
-class TestTheOneOutcome:
-    def test_it_is_written_once(self):
-        world = World(carrier={"kind": "main"}, prompts=5)
-        outcome, lines = end_landed_host(world.order, world.seams())
-        assert outcome == "users" and world.written == ["users"]
-        assert lines
-
-    def test_a_write_that_fails_is_said_and_never_raises(self):
-        world = World(carrier={"kind": "main"})
-        seams = world.seams()
-
-        def boom(outcome):
-            raise OSError("disk full")
-
-        seams.write = boom
-        outcome, lines = end_landed_host(world.order, seams)
-        assert outcome == "ended"
-        assert any("could not be recorded" in line for line in lines)
-
-
-# -- the order and the process (D4) -------------------------------------------------------
-
-
-class TestTheOrder:
-    def test_it_round_trips_through_argv(self):
-        order = LandingOrder(pid=PID, session_id="s1", state_root="/state root", prompts=3,
-                             wait=600)
-        assert order.argv()[0] == "landing"
-        assert LandingOrder.from_argv(order.argv()[1:]) == order
-
-    def test_a_null_stamp_round_trips(self):
-        order = LandingOrder(pid=PID, session_id="s1", state_root="/s", prompts=None, wait=1)
-        assert LandingOrder.from_argv(order.argv()[1:]).prompts is None
-
-    @pytest.mark.parametrize("argv", [
-        [], ["0", "/s", "s1", "1", "60"], ["x", "/s", "s1", "1", "60"],
-        ["1", "/s", "s1", "one", "60"], ["1", "/s", "s1", "1", "0"],
-        ["1", "", "s1", "1", "60"], ["1", "/s", "../x", "1", "60"],
-    ])
-    def test_a_bad_one_is_refused(self, argv):
-        with pytest.raises(ValueError):
-            LandingOrder.from_argv(argv)
+# -- the process (D4; ADR-038 D1) ---------------------------------------------------------
 
 
 class TestTheDetachedProcess:
-    def test_it_starts_this_module_in_landing_mode_detached(self, monkeypatch):
+    def test_the_hand_over_starts_session_next_detached(self, monkeypatch):
         started = []
 
         class Popen:
             def __init__(self, argv, **kwargs):
                 started.append((argv, kwargs))
 
+        class Order:
+            def argv(self):
+                return ["/root", "s1", "4242", "h", "0", "1", "1"]
+
         monkeypatch.setattr(host_close.subprocess, "Popen", Popen)
-        order = LandingOrder(pid=PID, session_id="s1", state_root="/s", prompts=1, wait=60)
-        DetachedCloser().close_landing(order)
+        DetachedCloser().hand_over(Order())
         argv, kwargs = started[0]
-        assert argv[:3] == [sys.executable, "-m", "invariant.cli.host_close"]
-        assert argv[3:] == order.argv()
+        assert argv[:3] == [sys.executable, "-m", "invariant.cli.session_next"]
+        assert argv[3:] == Order().argv()
         assert kwargs["start_new_session"] is True
         assert kwargs["stdout"] is subprocess.DEVNULL and kwargs["stdin"] is subprocess.DEVNULL
 
-    def test_main_runs_the_landing_mode(self, capsys):
-        world = World(carrier={"kind": "main"})
-        code = main(world.order.argv(), landing=lambda order: world.seams())
-        assert code == 0
-        assert world.written == ["ended"]
-        assert "ended" in capsys.readouterr().out
-
-    def test_main_refuses_a_bad_landing_order(self, capsys):
-        assert main(["landing", "0", "/s", "s1", "1", "60"],
-                    landing=lambda order: pytest.fail("no seams")) == 2
-        assert "usage" in capsys.readouterr().err
-
-    def test_main_keeps_the_handoff_mode(self):
+    def test_main_keeps_only_the_handoff_mode(self):
         assert main(["nope"]) == 2
         assert main(["1", "x"]) == 2
+        assert main(["landing", "1", "/s", "s1", "1", "60"]) == 2
 
-    def test_the_real_seams_read_the_record_and_write_through_the_domain(self, tmp_path,
-                                                                         monkeypatch):
+    def test_the_real_seams_read_the_attention_records(self, tmp_path, monkeypatch):
         from invariant.core.store import JsonStore
-        from invariant.domains.session import Session
         from invariant.oracle.attention import AttentionStore
 
         store = JsonStore(tmp_path)
-        session = Session(id="s1", name="n", state="torn_down",
-                          landing={"host": HOST, "prompts": 0, "background": [],
-                                   "carrier": None, "exit": "scheduled", "wait": 60,
-                                   "outcome": None, "outcome_at": None, "at": 1.0})
         store.ensure_root()
-        store.write("sessions/s1.json", session.to_dict())
         AttentionStore(store).prompt(HOST)
         monkeypatch.setattr(host_close, "claude_code_seams", lambda: "host seams")
-        order = LandingOrder(pid=PID, session_id="s1", state_root=str(tmp_path), prompts=0,
-                             wait=60)
-        seams = host_close.landing_seams(order)
+        seams = host_close.window_seams(tmp_path)
         assert seams.host == "host seams"
-        assert seams.landing()["host"] == HOST
         assert seams.attention(HOST)["prompts"] == 1
         assert seams.attention("host-nobody") is None
-        seams.write("unread")
-        assert JsonStore(tmp_path).read("sessions/s1.json")["landing"]["outcome"] == "unread"
 
 
 # -- which host the closer ends (D4) ------------------------------------------------------
@@ -388,7 +319,7 @@ class Starter:
     def process_name(self, pid):
         return self.name
 
-    def close_landing(self, order):
+    def hand_over(self, order):
         self.orders.append(order)
 
 
@@ -435,7 +366,7 @@ class TestWhichHost:
 
     def test_schedule_goes_through_the_starter(self):
         closer = self.closer()
-        order = LandingOrder(pid=PID, session_id="s1", state_root="/s", prompts=0, wait=60)
+        order = object()
         closer.schedule(order)
         assert closer.starter.orders == [order]
 
