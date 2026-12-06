@@ -24,5 +24,8 @@ states:
     # gate here is never evaluated and an idea could close owing three
     # unresolved legs with the gate named to prevent that staying silent. The
     # bug machine guards `closed` on entry for the same reason.
+    # Delivered: a queue entry waiting on the idea is met here (ADR-027
+    # ruling 22, D66).
+    roles: [delivered]
     entry_gates: [item.residue_matches_status]
   dropped: {}

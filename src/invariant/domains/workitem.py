@@ -3,6 +3,14 @@
 Lifecycle semantics live here, above the storage backend, so switching a
 project's backlog format changes where items are written and nothing about
 what a status means.
+
+ADR-036 (D2, D4): each write (``new``, ``transition``, ``set_fields``,
+``add_residue``, ``clear_residue``) saves and then hands the backend's
+``store_paths`` to the injected :class:`RecordCommitter` with ``Backlog:
+<verb> <id>``, both under the injected guard, the items lock. A committer's
+reason, or its error, is kept on :attr:`WorkItemDomain.notes` and never
+fails the write. With nothing injected, the default of every builder but
+the CLI's item commands, nothing is committed and no lock is taken.
 """
 
 from __future__ import annotations
@@ -11,6 +19,8 @@ import os
 import re
 import shutil
 import tempfile
+from collections.abc import Callable
+from contextlib import AbstractContextManager, nullcontext
 from dataclasses import dataclass
 from datetime import date, datetime
 from pathlib import Path
@@ -30,6 +40,7 @@ from ..core.items import (
 from ..core.machines import load_item_machine
 from ..core.rules import Evaluated, RuleContext, evaluate
 from . import docs as docs_domain
+from .recordcommit import NoCommit, RecordCommitter
 
 ITEM_TYPES = ("idea", "bug")
 
@@ -190,13 +201,42 @@ def _replace(source: Path, real: Path) -> None:
 
 
 class WorkItemDomain:
-    def __init__(self, manifest) -> None:
+    def __init__(
+        self,
+        manifest,
+        committer: RecordCommitter | None = None,
+        guard: Callable[[], AbstractContextManager] | None = None,
+    ) -> None:
         self.manifest = manifest
         self.backend = backend_for(manifest)
+        #: What commits each write's store paths (ADR-036 D2); none by default.
+        self.committer = committer or NoCommit()
+        #: Held over each save and its commit: the items lock (ADR-036 D4).
+        self.guard = guard or nullcontext
+        #: Why a write's commit was not made, one line each; the CLI prints them.
+        self.notes: list[str] = []
         #: What ``items.decisions_linked`` said of the last write without
         #: refusing it (ADR-018 D8): a warning while the project migrates. The
         #: CLI prints them.
         self.warnings: list[Evaluated] = []
+
+    def _persist(self, write: Callable[[], None], verb: str, item_id: str,
+                 tail: str | None = None) -> None:
+        """Save through ``write``, then commit the store, both under the guard.
+
+        The message is ``Backlog: <verb> <id>[ <tail>]``. The write is made
+        before the commit runs, so a commit that is refused or raises is kept
+        on :attr:`notes` and never undoes or fails it (ADR-036 D4).
+        """
+        message = " ".join(part for part in (f"Backlog: {verb}", item_id, tail) if part)
+        with self.guard():
+            write()
+            try:
+                said = self.committer.commit(self.backend.store_paths(), message)
+            except Exception as exc:  # noqa: BLE001 - a commit never fails the write
+                said = str(exc) or type(exc).__name__
+        if said:
+            self.notes.append(f"backlog not committed: {said}")
 
     def _check_links(
         self, item_id: str, *texts: str | None, cwd: Path | None = None, force: bool = False
@@ -311,7 +351,8 @@ class WorkItemDomain:
             fields=fields,
             body=body,
         )
-        self.backend.add(item, section=section, after=after)
+        self._persist(lambda: self.backend.add(item, section=section, after=after),
+                      "new", item.id)
         return item
 
     def _unspent(self, item_id: str) -> str:
@@ -413,7 +454,7 @@ class WorkItemDomain:
 
         item.history.extend(rows)
         item.status = target
-        self.backend.save(item)
+        self._persist(lambda: self.backend.save(item), "transition", item.id, target)
         return item, verdicts
 
     def _gate(self, machine, item: Item, target: str, cwd: Path | None) -> list[Evaluated]:
@@ -516,7 +557,7 @@ class WorkItemDomain:
         self._check_links(item.id, reason, *added, cwd=cwd)
         item.fields = fields
         item.history.extend(rows)
-        self.backend.save(item)
+        self._persist(lambda: self.backend.save(item), "set", item.id)
         return item, rows
 
     def _planned(self, changes) -> dict[str, tuple[str, list[str]]]:
@@ -608,7 +649,7 @@ class WorkItemDomain:
         self._check_links(item.id, text)
         if text not in item.residue:
             item.residue.append(text)
-        self.backend.save(item)
+        self._persist(lambda: self.backend.save(item), "residue", item.id)
         return item
 
     def clear_residue(self, item_id: str, text: str) -> Item:
@@ -620,7 +661,7 @@ class WorkItemDomain:
                 f"{item_id} has no residue matching {text!r}; current residue: "
                 + ("; ".join(item.residue) or "(none)")
             )
-        self.backend.save(item)
+        self._persist(lambda: self.backend.save(item), "residue", item.id)
         return item
 
     # -- migration (ADR-018 D14) ------------------------------------------

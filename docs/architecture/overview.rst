@@ -165,6 +165,7 @@ group into its home is backlog work, paid down by the Boy-Scout rule.
            DOCSD["docs (ADR-016 D1, D2; ADR-018 D4, D5)"]
            STEPSD["steps (ADR-021 D3, D4): run, record, debts"]
            QUEUED["queue (ADR-027 D2, D10): what may go on it"]
+           RECCOMMIT["recordcommit: RecordCommitter, NoCommit (ADR-035 D3; ADR-036 D2)"]
        end
 
        subgraph adapters["adapters/ — ecosystem knowledge"]
@@ -295,12 +296,21 @@ group into its home is backlog work, paid down by the Boy-Scout rule.
        QUEUED -- "vet_line: the ref and the brief, as a handoff note" --> SESSION
        CQUEUE -- "lock, write: the state root's lock, an atomic replace" --> STORE
        CQUEUE -- "main_checkout, toplevel: one queue per project" --> GIT
+       CLI -- "commit_paths: the data store's queue committer, wrapped and injected (ADR-035 D3, D6, inc 2)" --> CSTORES
+       CLI -. "injects RecordCommitter into: the store committer for a queue in a data store, else NoCommit (ADR-035 inc 2); and the QueueHome factory, asked under the lock (ADR-035 D7, inc 4)" .-> QUEUED
+       QUEUED -- "RecordCommitter, NoCommit (ADR-036 D2)" --> RECCOMMIT
+       WORKITEM -- "RecordCommitter, NoCommit: a write's commit (ADR-036 D2)" --> RECCOMMIT
+       CLI -. "injects into item writes: CheckoutCommitter (core/git.commit_changed) and the locks/items.lock guard where core/items.commits_on_write says so (ADR-036 D3, D4)" .-> WORKITEM
+       CSTORES -- "commit_changed: commit_paths, a WRITE in a store's main checkout (ADR-035 D6, inc 2; ADR-036 D2)" --> GIT
+       CLI -- "commit_changed: CheckoutCommitter, a backlog write's commit in the main checkout (ADR-036 D4)" --> GIT
+       CLI -- "commits_on_write: whether item writes are committed here (ADR-036 D3)" --> ITEMS
+       ITEMS -- "in_linked_worktree: commits_on_write, the main checkout only (ADR-036 D3)" --> GIT
        CLI -- "oracle next: QUEUED, the count it prints" --> CQUEUE
        CLI -- "oracle next, chain start: decide, read_inputs, by_hand" --> OCHAIN
        OCHAIN -- "read_queue, queue_path: read only" --> CQUEUE
        OCHAIN -- "ROW_SESSION: the session rows of a scan" --> OSCAN
        OCHAIN -- "ready items, read only" --> WORKITEM
-       OCHAIN -- "session_end: an ended session's record, inert store" --> SESSION
+       OCHAIN -- "session_end, session_brief: an ended session's record and its brief, inert store (ADR-031 inc 7)" --> SESSION
        OCHAIN -- "the oracle.chain settings and the default prompts" --> MANIFEST
        OWATCH -- "the chain step, after the alerts" --> OCHAINSTEP
        OCHAINSTEP -- "decide, follow's answers, render_prompt, on_failure" --> OCHAIN
@@ -328,6 +338,8 @@ group into its home is backlog work, paid down by the Boy-Scout rule.
        CQUEUE -- "srcdir_of: the docs project in the main checkout (ADR-032 inc 6)" --> CNEEDS
        CQUEUE -- "render_lines: each open session's plan (ADR-032 inc 6)" --> PLAN
        RULES -- "docs.plan_current: plan_page, read_queue, page_standing (ADR-032 inc 6)" --> CQUEUE
+       RULES -- "session.brief_accounted, docs.increments_carried: serving_session, carrier_problems, read_queue (ADR-031 inc 7)" --> CQUEUE
+       QUEUED -- "serving_session, carrier_problems, INCREMENT_RE (ADR-031 inc 7)" --> CQUEUE
        CDOCLOCK -. "plan_page: the queue's data paths, imported at call time (ADR-032 inc 6)" .-> CQUEUE
        DOCSD -- "render_page, PLAN_PAGE: the starter's plan page (ADR-032 inc 6)" --> CQUEUE
        CLI -- "hook statusline: reading_from_statusline, statusline_text; hooks statusline: install_statusline" --> CCUSAGE
@@ -400,16 +412,16 @@ group into its home is backlog work, paid down by the Boy-Scout rule.
        MANIFEST -- "load_user_config: the user level, 5a" --> CHOME
        OHOME -- "invariant_home: the one resolution of the home" --> CHOME
        CIDENT -- "set_local_config: writes invariant.id" --> GIT
-       MANIFEST -- "locate: read_pointer, find_store, store_levels" --> CSTORES
+       MANIFEST -- "locate: read_pointer, find_store, store_levels; an in-repo data store (ADR-035 D5): find_store by identity, store_levels, StoreAbsent" --> CSTORES
        MANIFEST -- "repo_identity" --> CIDENT
        CSTORES -- "the user level, repos:; the home's stores/" --> CHOME
        CSTORES -- "repo_identity, ensure the local ID" --> CIDENT
        CSTORES -- "init_repository: a new store" --> GIT
        CLI -- "store init, link, status; docs adopt's settings: write_repo_settings, write_store_settings; store clone: register_repos" --> CSTORES
        CLI -- "session start, resume, docs lock, store pull: pull, settings; store clone: clone_name, declared; store push and session merge's push after landing: push, with the store host's attribution trailers, settings_of" --> CSYNC
-       CLI -- "store clone: clone, a WRITE" --> GIT
+       CLI -- "store clone: clone, a WRITE; doctor's data store row (ADR-035 D5): changed_under, remotes" --> GIT
        CSYNC -- "fetch, fast_forward, rebase, push (WRITES); ahead_behind, diff_names, diff_text, dirty_paths, merge_base" --> GIT
-       CLI -- "store hook: scan_staged, scan_message, pre_push, relaxation, with the store host's attribution trailers (ADR-024 D5); install_hooks at store init, link, clone, push and session start; doctor's store privacy row: hooks_state, relaxation" --> CSCAN
+       CLI -- "store hook: scan_staged, scan_message, pre_push, relaxation, with the store host's attribution trailers (ADR-024 D5); install_hooks at store init, link, clone, push and session start; doctor's store privacy row: hooks_state, relaxation; doctor's data store row: hooks_state" --> CSCAN
        CSYNC -- "push: outgoing, scan_commits with the trailers handed in, relaxation" --> CSCAN
        CSYNC -- "AttributionTrailer, the type of what push is handed (ADR-024 D5)" --> PRIVACY
        RULES -- "privacy.clean: a store path's screen, screen_now, screen_staged, scan_staged, relaxation; a store commit's message, with the rule context's attribution trailers" --> CSCAN
@@ -485,6 +497,7 @@ group into its home is backlog work, paid down by the Boy-Scout rule.
        RULES -- "docs.design_home, items.decisions_linked, docs.decisions_recorded: prefixes_of, cited_ids, latest_record" --> CNEEDS
        RULES -- "design_snapshot, docs.ahead_of_code: types_of, directives_of, the decision role's directives (ADR-032 inc 3)" --> CNEEDS
        RULES -- "design_snapshot: rst_directives, whether a page holds a decision need (ADR-032 inc 3)" --> CDOCFMT
+       RULES -- "docs.increments_carried: rst_increments, an accepted record's Increments rows (ADR-031 inc 7)" --> CDOCFMT
        RULES -. "docs_folder: the guidelines gates' fixes name the docs project's guidelines folder, imported at call time" .-> CNEEDS
        SESSION -- "decisions_add: types_of, prefixes_of" --> CNEEDS
        SESSION -- "docs_lock, docs_unlock, docs_take_over, release_docs_lock: DocsLock, resolve_unit; docs_access, docs_read_lease, docs_heartbeat, docs_notice: read_config, classify, then grant_free, touch (inc 4b)" --> CDOCLOCK
@@ -513,16 +526,18 @@ group into its home is backlog work, paid down by the Boy-Scout rule.
        CONBOARD -- "start parked, plan_add" --> SESSION
        CONBOARD -- "start the docs pipeline" --> PIPELINE
        CONBOARD -- "exists_at: does the base carry the manifest" --> GIT
-       CLI -- "store migrate: refuse_records, to_store, to_repo; session merge and resume: finish" --> CMIGRATE
+       CLI -- "store migrate: refuse_records, to_store, to_repo; session merge and resume: carrying (ADR-035 inc 4), finish" --> CMIGRATE
        CLI -- "read_marker: session merge and resume run in a main checkout mid-move (inc 7b)" --> CSTOREMIG
-       CMIGRATE -- "plan_to_store, write_store, transfer, commit_store, remove_from_repo; plan_to_repo, lay_repo_leg, commit_repo_leg, remove_from_store (inc 7b)" --> CSTOREMIG
+       CMIGRATE -- "plan_to_store, write_store, transfer, commit_store, remove_from_repo; plan_to_repo, lay_repo_leg, commit_repo_leg, remove_from_store (inc 7b); read_marker, write_marker, carry_queue (ADR-035 inc 4)" --> CSTOREMIG
+       CMIGRATE -- "LOCK, queue_path: the carry holds locks/queue.lock (ADR-035 inc 4)" --> CQUEUE
        CMIGRATE -- "link_repo: the user level's link, at once; unlink_repo after a move back lands (inc 7b)" --> CSTORES
        CMIGRATE -- "start parked, isolate, record_migrate, docs_write, record_store_landed, finish_migrate" --> SESSION
        CMIGRATE -- "start the chore pipeline" --> PIPELINE
        CMIGRATE -- "committed_wiring, remove_committed; after the merge, install_hooks and install_assets as local; local_wiring, commit_local, and after the merge retire_local (inc 7b)" --> CC
        CMIGRATE -- "HOMES, conf_excludes: a content folder, a conf.py reading the docs project (ADR-020 D8)" --> SPHINX
-       CSTOREMIG -- "fast_export, fast_import, fast_forward, delete_ref, commit_only (force for the wiring), init_repository (WRITES); files_under, changed_under, exists_at, is_ignored" --> GIT
-       CSTOREMIG -- "plan_store_path, lists, read_store_manifest, repo_name, StoreLink, holds_comments" --> CSTORES
+       CSTOREMIG -- "fast_export, fast_import, fast_forward, delete_ref, commit_only (force for the wiring), init_repository, reset_soft, restore_paths (WRITES); files_under, changed_under, exists_at, is_ignored, is_ancestor, current_branch" --> GIT
+       CSTOREMIG -- "plan_store_path, lists, read_store_manifest, repo_name, StoreLink, holds_comments; commit_paths: the carry's commit (ADR-035 inc 4)" --> CSTORES
+       CSTOREMIG -. "parse, queue_digest, PLAN_PAGE: the carry's check, imported at call time (ADR-035 inc 4)" .-> CQUEUE
        CSTOREMIG -- "standing: fetch and compare, moving nothing; settings" --> CSYNC
        CSTOREMIG -- "the lease record, read for a held unit" --> CDOCLOCK
        CSTOREMIG -- "repo_identity, new_local_id, write_local_id" --> CIDENT
@@ -622,6 +637,11 @@ for the store's levels, refused unless the store lists the repo. ``CLI --> CSTOR
 the write a link makes, the user level's ``repos:``, lives in
 ``core/stores`` beside the reads it must agree with (the linked-identity
 index it once wrote for a user-level shim is gone with that shim, ADR-020 D9).
+Since ADR-035 increment 2 (:need:`DEC_ADR_035_I2`) ``CLI --> CSTORES`` is
+also ``commit_paths``, which the CLI wraps as the record committer it
+injects into ``domains/queue`` for a queue in an in-repo project's data
+store; ``CSTORES --> GIT`` gains the commit it makes there, by pathspec,
+through ``core/git.commit_only``.
 ``CLI --> CSYNC`` is a store's sync (ADR-014 D7, increment 5a): session start,
 resume and ``docs lock`` pull the store first, and ``store pull`` and ``store
 clone`` are its commands. The release that lands a store's docs, ``docs
@@ -637,7 +657,8 @@ relaxation, and the git hooks it installs through the store's local
 push after landing from ``session merge``), which publishes only once every
 outgoing commit passed; ``CLI --> CSCAN`` is ``store hook``, which those
 hooks run, the install at ``store init``, ``link``, ``clone``, ``push`` and
-``session start``, and ``doctor``'s ``store privacy`` row. ``RULES -->
+``session start``, and ``doctor``'s ``store privacy`` row and its ``data
+store`` row's hooks (:need:`DEC_ADR_035_D5`). ``RULES -->
 CSCAN`` is ``privacy.clean`` spelling a store path against the store at the
 edit, at a commit made in the store and at the review boundary, so the
 existing gate covers a store edit in the turn it happens; ``RULES -.
@@ -2182,6 +2203,16 @@ Component responsibilities
    ruling on a floored rule, asked of ``core/rulings`` at load; the ``queue``
    record and ``paths.queue``, ``records.queue`` taking ``records.backlog``'s
    value when no level sets it (``RECORD_FOLLOWS``, :need:`DEC_ADR_027_D10`);
+   which records an in-repo project may keep in a data store
+   (``DATA_STORE_RECORDS``, the queue alone, :need:`DEC_ADR_035_D4`), the
+   refusal of any other ``store`` record in an in-repo manifest, and the
+   data store's lookup at load, asked of ``core/stores`` only when such a
+   record names one, through the user level by identity, refused unless the
+   store lists the identity with an empty block, no level layered from it
+   (``Manifest.data_store``, a ``StoreLink``, setting ``store_root`` while
+   ``Manifest.store`` stays ``None``; :need:`DEC_ADR_035_D5`), and the
+   records a clone without it cannot read (``unavailable_records``, the
+   reason and the link command, :need:`DEC_ADR_035_D12`, increment 1);
    the ``oracle.chain`` keys and their refusals (:need:`DEC_ADR_027_D12`;
    ``daily_cap``, ``prompt`` and ``triage_prompt`` with the shipped default
    prompts, :need:`DEC_ADR_027_D19`); ``host.window_model`` and
@@ -2324,6 +2355,14 @@ Component responsibilities
    pipeline, reached through ``doctor``'s ``plan page`` row
    (``DOCTOR_ROW_RULES``)
 
+   Since ADR-031 increment 7 (BUG_172): ``session.brief_accounted``
+   (:need:`DEC_ADR_031_D17`), on the session machine's ``reviewed`` entry,
+   asking the queue whether a started entry names the session and whether its
+   ``brief`` holds; ``docs.increments_carried`` (:need:`DEC_ADR_031_D20`), on
+   the landing entry, reading each accepted record the session declares or
+   changes through ``core/docformat.rst_increments`` and the queue and backlog
+   through ``core/queue`` and ``core/items``.
+
    **Never does:** Decide policy — levels come from the manifest; write a
    generated file (``domains/guidelines`` does); evaluate a guideline itself
    (``core/findings`` does); take a docs-lock unit (``domains/session`` grants
@@ -2338,7 +2377,11 @@ Component responsibilities
    the markup each backend writes a body in (``body_format``: Markdown, or rST
    for ``sphinx_needs``, ADR-018 ruling 20); which field names a backend
    cannot hold (``field_refusal``: on ``sphinx_needs``, the need directive's own
-   options, :need:`DEC_ADR_023_D1`)
+   options, :need:`DEC_ADR_023_D1`); the paths a backend writes
+   (``store_paths``: the items path, a file or the markdown backend's
+   directory; none for ``none``) and whether a project's item writes are
+   committed where they are made (``commits_on_write``: ``items.commit_on_write``
+   set and the project root the main checkout, :need:`DEC_ADR_036_D3`)
 
    **Never does:** Know an item's lifecycle, or which of its keys ``item new``
    may set — that is ``domains/workitem``
@@ -2381,13 +2424,17 @@ Component responsibilities
    directory at a ref, the commit a revision names, and for the cochange kind
    the merge base (``merge_base``), whether a path was a file at a revision
    (``exists_at``, absent kept apart from unreadable), its exact bytes there
-   (``blob_at``) and the lines a change added from the merge base to the
+   (``blob_at``, which the queue move's plan also reads, ADR-035 increment 5)
+   and the lines a change added from the merge base to the
    working tree with untracked files counted whole (``changed_lines``); every
    file the index tracks (``tracked_files``), for ``guidelines baseline
    --record``; every rename git detects from the merge base to the working tree
    (``renamed_files``), which a baseline entry follows (DN-7) — plus three
    writes, each named as such: ``commit_only``, the sweep's own commit of
-   exactly the paths it wrote; ``set_local_config``, one key of the local git
+   exactly the paths it wrote; ``commit_changed``, ``commit_only`` of only
+   those of the given paths ``changed_under`` reports, answering why not as
+   a value and never raising (a data store's queue commit and a backlog
+   write's commit in the main checkout, ADR-035 D6, :need:`DEC_ADR_036_D2`); ``set_local_config``, one key of the local git
    config (``invariant.id``, ADR-014 D4); and ``init_repository``, a new store
    (ADR-014 D2). For a store's sync (ADR-014 D7, increment 5a), four more
    writes, each named as such and each run with no prompt
@@ -2412,7 +2459,11 @@ Component responsibilities
    (``fast_export``), and two writes named as such, ``fast_import`` and
    ``delete_ref``; and, for ``--to repo`` (increment 7b), ``commit_only``'s
    ``force``, which adds a path ``.git/info/exclude`` lists, the local
-   wiring committed. The signature of a tree by content (``tree_signature``,
+   wiring committed. For a queue move's carry (ADR-035 increment 4), two
+   writes named as such: ``reset_soft``, which moves the checked-out branch
+   to a commit and leaves the working tree alone, and ``restore_paths``,
+   which puts given paths back as a commit holds them in the index and the
+   working tree, removing those it does not hold. The signature of a tree by content (``tree_signature``,
    ADR-021 D3, hardened by ADR-026 D1): the commit, ``git diff HEAD``, every
    untracked file git does not ignore by path, content and executable bit, an
    untracked symlink by its target, a submodule or an embedded repository by
@@ -2465,7 +2516,10 @@ Component responsibilities
    key), which store a repo names (``find_store``: the pointer, then the user
    level by identity, then by local ID, ``StoreLink``), the store's levels
    (``store_levels``, ``read_store_manifest``), refused unless ``store.repos``
-   lists the repo; naming under ruling 14 with its collision fallback
+   lists the repo; a named store whose folder is absent refused as
+   ``StoreAbsent``, a ``ManifestError`` its callers may tell apart (an
+   in-repo project's data store reads it as not on this machine,
+   :need:`DEC_ADR_035_D12`); naming under ruling 14 with its collision fallback
    (``plan_store_path``); the store ``init``'s store home creates or links,
    planned without a write (``plan_home_store``, ``HomeStore``, ADR-020 D1); and the link's writes, the user level's ``repos:``
    entry, ``invariant.id`` and the linked-identity index (``link_repo``,
@@ -2487,7 +2541,14 @@ Component responsibilities
    increment 5a); ``store clone``'s registration of every repository a store
    serves (``register_repos``), all or nothing, refused naming an identity
    linked to another store; the link's inverse (``unlink_repo``, ADR-014
-   D12, increment 7b), removing only an entry that names the given store
+   D12, increment 7b), removing only an entry that names the given store;
+   since ADR-035 increment 2 (:need:`DEC_ADR_035_I2`), ``commit_paths``:
+   exactly the paths it is handed, staged by pathspec and committed in the
+   store's main checkout through ``core/git`` with the store's hooks run
+   (never ``--no-verify``), nothing when none of them changed, and the reason
+   as a value, never raised, when git refuses; since ADR-036
+   (:need:`DEC_ADR_036_D2`) it refuses a path outside the store and hands
+   the rest to ``core/git.commit_changed``
 
    ``store.docs_lock`` is checked here at load through
    ``core/doclock.parse_docs_lock``, so an overlapping area is refused before
@@ -2591,7 +2652,37 @@ Component responsibilities
    pointer, a record another repository of the store shares, a docs-lock
    unit another session holds, and a store behind or diverged; the
    repository leg (``lay_repo_leg``, ``commit_repo_leg``, the pointer
-   removed) and the store leg (``remove_from_store``)
+   removed) and the store leg (``remove_from_store``). ADR-035 increment 3,
+   ``--to store --records queue`` (:need:`DEC_ADR_035_I3`): the plan and its
+   refusals (``plan_queue_to_store``, ``QueueToStorePlan``, or
+   ``QueueAlreadyMoved`` when the own level already sets
+   ``records.queue: store``): a store project (naming IDEA_053), a record
+   outside ``DATA_STORE_RECORDS``, the own level not committed or changed, a
+   queue file not tracked at HEAD, a target store listing the repository with
+   settings or a home, a link elsewhere, a store behind or diverged, an
+   unmarked ``plan.rst`` in the store, a move under way; the own level's
+   ``records.queue: store`` as a line edit read back before use
+   (``with_record_location``); the docs index without the starter's
+   ``plan`` line (``without_starter_plan``), each file read at HEAD byte for
+   byte (``core/git.blob_at``, never the stripped ``file_at``), so the edit
+   keeps every byte outside its lines, the file's last newline included
+   (:need:`DEC_ADR_035_I5`); the data store's
+   ``invariant.yaml`` written and committed (``write_data_store``,
+   ``commit_data_store``) and the repository leg's commit
+   (``remove_queue_from_repo``). ADR-035 increment 4, the carry at the
+   merge (:need:`DEC_ADR_035_I4`, ``carry_queue``, answering ``Carried``
+   or raising ``CarryRefused`` with its step): the history of the roots from
+   the base (``transfer``, only the commits since an earlier carry where its
+   commits are still on both branches), the working bytes written and
+   committed in the store (``core/stores.commit_paths``, ``Queue: carried
+   over at the move``), the copy checked (``queue_differences``: the digest,
+   ids and states in order, ``next``, ``mirrored``, unknown keys), the main
+   checkout's working changes discarded; on a failure at any of the four,
+   the store's branch and its copy of the roots put back to the commit
+   before (``_undo``) and the working bytes held written back where step 4
+   had removed them (``restore_working``, which the CLI also asks after a
+   failed fast-forward); the page carried only where it lies beside the
+   queue (``carry_rels``)
 
    **Never does:** Know a host or a session (the CLI sequences both); pull,
    push or replay a store (``storesync`` does); rewrite a path, merge a
@@ -2700,10 +2791,44 @@ Component responsibilities
    ``LAST``, and ``ranks_after``, which compares two ranks, by tier and
    priority only where either side is a label
 
+   Since ADR-031 increment 7 (BUG_172, :need:`DEC_ADR_031_D17`,
+   :need:`DEC_ADR_031_D20`): an entry's ``increment`` (``<record id>#<inc>``,
+   ``INCREMENT_RE``), ``serving_session`` (the started entry naming a session)
+   and ``carrier_problems``, the one judgement of whether an entry or an open
+   backlog item carries a remainder, which ``session brief`` and the gate both
+   ask.
+
+   Since ADR-027 increment 7 (ruling 22, :need:`DEC_ADR_027_D63` to
+   :need:`DEC_ADR_027_D67`, :need:`DEC_ADR_027_D70`): an entry's
+   ``waits_on``; the pure judgement of what an entry waits on, ``waits`` (a
+   ``Wait`` value per dependency: ``met``, ``pending`` or ``never`` and why,
+   following a failed entry to its retry and a partial landing to its
+   carriers) and ``waiting`` (every queued entry's unmet ones), over the
+   work items' standing it is handed; ``item_standings`` (``delivered``,
+   ``open``, ``closed``, from each machine's ``delivered`` role or
+   ``oracle.chain.delivered_states``); ``expand_waits`` (ranges such as
+   ``Q215-Q219``), ``cycle`` and ``waiters``; ``carried_reason`` and
+   ``carriers_of``, the one form of a done entry's carriers; and the plan
+   page's "Waits on" cell.
+
+   Since ADR-027 increment 8 (ruling 23, BUG_162, :need:`DEC_ADR_027_D77`):
+   ``live_retry``, the newest queued or started retry of a failed entry's
+   work minted after it, the one answer ``queue remove --retry-of`` and
+   ``queue add --retry-of`` ask, beside the retry a wait follows.
+
+   Since ADR-035 increment 2 (:need:`DEC_ADR_035_I2`): whether the queue is
+   in an in-repo project's data store (``in_data_store``) and whether it is
+   on this machine (``unavailable``); ``queue_path`` refuses an unavailable
+   queue (``QueueUnavailable``, exit 2, naming the link command) rather than
+   fall back to the repository's ``paths.queue`` (:need:`DEC_ADR_035_D12`);
+   ``editing`` takes a resolver and asks it once the lock is held
+   (:need:`DEC_ADR_035_D7`); ``plan_page``'s data-store case, ``plan.rst``
+   beside the queue file, no docs project asked (:need:`DEC_ADR_035_D8`).
+
    **Never does:** Decide which ``ref`` may go on it or vet a ``brief``
    (``domains/queue`` does); write a clock time; decide what runs next;
    write the plan page, read the docs project's needs or a session
-   (``domains/queue`` does)
+   (``domains/queue`` does); commit anything
 
 .. comp:: ``core/conformance``
    :id: COMP_CORE_CONFORMANCE
@@ -2975,6 +3100,11 @@ Component responsibilities
    ``detect_format`` (increment 4), the format most of a set of file names
    carry, ``.rst`` as ``sphinx``, a tie to the name sorting first, for ``docs
    adopt``
+
+   Since ADR-031 increment 7 (:need:`DEC_ADR_031_D20`): ``rst_increments``,
+   the rows of a page's ``Increments`` section, read from its grid table or
+   ``list-table`` (``Increment``: the first cell's id, the row's text, whether
+   it is marked built or dropped and the ruling it cites).
 
    **Never does:** Read a file; decide what a gap is (``domains/docs`` does)
 
@@ -3399,6 +3529,27 @@ advance it. They are the only place where "what a session is" is encoded.
    ``item_body_converter`` and read back as converted (ruling 20); each
    construct left unconverted is named by ``unconverted_in``'s line. rST to
    Markdown is refused for any item carrying a body.
+   ADR-036 (:need:`DEC_ADR_036_D2`, :need:`DEC_ADR_036_D4`): it takes an
+   injected ``RecordCommitter`` and a write guard (a context-manager
+   factory, the lock). ``new``, ``transition``, ``set_fields``,
+   ``add_residue`` and ``clear_residue`` save and then hand the backend's
+   ``store_paths`` to the committer under the guard, with ``Backlog: <verb>
+   <id>``; a note is kept on ``notes`` and never fails the write. With
+   nothing injected (every builder but the CLI's item commands: the sweep,
+   the queue, the oracle) it commits nothing and takes no lock.
+
+.. comp:: ``domains/recordcommit``
+   :id: COMP_DOMAINS_RECORDCOMMIT
+
+   **Owns:** What commits a record's written paths, shared by the domains
+   that write data records (:need:`DEC_ADR_036_D2`): the ``RecordCommitter``
+   protocol (one operation, ``commit(paths, message)``, answering ``None`` or
+   a note; a Strategy) and ``NoCommit``, its Null Object, moved here from
+   ``domains/queue`` (:need:`DEC_ADR_035_I2`) so ``domains/workitem`` can
+   take it too
+
+   **Never does:** Commit anything itself, or know git: the implementations
+   are injected by the CLI
 
 .. comp:: ``domains/queue``
    :id: COMP_DOMAINS_QUEUE
@@ -3418,6 +3569,16 @@ advance it. They are the only place where "what a session is" is encoded.
    reconcile over the main checkout's backlog, by rank), ``link`` and
    ``add --serves``, and ``after_reproduce``, which routes a reproduce-first
    session's verdict (:need:`DEC_ADR_027_D44` to :need:`DEC_ADR_027_D51`).
+   ADR-027 increment 7 (ruling 22, :need:`DEC_ADR_027_D65` to
+   :need:`DEC_ADR_027_D68`) adds waits: ``add`` with ``waits_on`` and
+   ``wait_on``, each dependency checked before the lock is taken and again
+   under it (an unknown entry, a work item that names no item, a label, the
+   entry itself, a cycle and a dependency that can never finish are refused;
+   an entry whose ref is a work item is stored as that item; a finished one
+   is said in ``notes``); ``remove`` refusing an entry a queued entry waits
+   on, naming the waiters; the mirror keeping such an entry; ``fail``'s retry
+   carrying the failed entry's waits; and ``strand``, the chain's write that
+   makes an entry whose wait can never finish a proposal where it stands.
    ADR-032 increment 6 adds the plan page's write (``render``,
    ``PageRendered``, :need:`DEC_ADR_032_I6`): under the queue's lock it
    reads the record, the need ids the docs project declares
@@ -3435,6 +3596,36 @@ advance it. They are the only place where "what a session is" is encoded.
    priority, and a user's ``priority`` or ``tier``. The mirror ranks its
    inserts against the same entries (:need:`DEC_ADR_031_D10`,
    :need:`DEC_ADR_031_I3`).
+   ADR-027 increment 8 (ruling 23, BUG_162, :need:`DEC_ADR_027_D73` to
+   :need:`DEC_ADR_027_D77`): ``requeue`` takes a position (``None`` keeps the
+   entry where it stands; a user's Retry names 1, a yield the user's or none);
+   ``done``, a queued or started entry closed by the user's ruling, refused
+   for one already done or failed; ``add`` with ``retry_of``, checked under
+   the lock against ``core/queue.live_retry`` (a failed entry of the same ref
+   with no live retry), stored as the work's first entry and taking the
+   failed entry's brief, waits and mode when none are given; the removal of
+   a failed entry's live retry by that entry (``remove_retry``); and
+   ``fail``'s triage brief filled with ``{entry}``, ``{ref}`` and
+   ``{reason}`` only, never the retry's id.
+   ADR-035 increment 2 (:need:`DEC_ADR_035_D6`, :need:`DEC_ADR_035_D7`,
+   :need:`DEC_ADR_035_I2`): the ``RecordCommitter`` protocol (one
+   operation, ``commit(paths, message)``, answering a note when it could not
+   commit; a Strategy) and ``NoCommit``, its Null Object, the default, both
+   in ``domains/recordcommit`` since ADR-036 (:need:`DEC_ADR_036_D2`). After
+   each write and its page render, and after ``render``'s own write, still
+   under the queue's lock, the domain hands the queue file and the page to
+   the committer injected by the CLI with ``Queue: <verb> <entry id>[,
+   <id>...]``, the ids the edit changed; a note is kept in ``notes`` and
+   never fails the edit. The queue's path is resolved under the lock. A page
+   in a data store is rendered with no needs, every linked item plain text
+   (:need:`DEC_ADR_035_D8`). It never imports ``core/stores``. ADR-035
+   increment 4 (:need:`DEC_ADR_035_D7`, :need:`DEC_ADR_035_I4`): the
+   ``QueueHome`` factory the CLI injects (an Abstract Factory: the
+   manifest and the committer of one home, as the project stands now) is
+   asked once the lock is held, by every edit, ``mirror`` and ``render``,
+   and its pair replaces the domain's, so a writer that waited out a queue
+   move's landing writes and commits in the new home; with none injected
+   the domain keeps what it was built with.
 
 .. comp:: ``domains/guidelines``
    :id: COMP_DOMAINS_GUIDELINES
@@ -3611,6 +3802,16 @@ over Tailscale (IDEA_023) is shipping in increments; see
    **Owns:** Where the user-level state lives: ``$INVARIANT_HOME``, else
    ``~/.invariant``; ``private_dir``, ``append_private`` and ``write_private``,
    which create a directory or file owner-only from the start
+
+   Since ADR-031 increment 7 (:need:`DEC_ADR_031_D17`): ``record_brief``,
+   the session's account of its brief (``met``, or ``left`` with its
+   carriers), vetted as a report note is and kept on the record as ``brief``.
+
+   Since ADR-031 increment 7 (:need:`DEC_ADR_031_D17`,
+   :need:`DEC_ADR_031_D20`): ``add(increment=...)`` and ``name_increment``,
+   the reference's shape checked; ``serving_session`` and ``carriers``, the
+   entry a session serves and the problems of the carriers it names, read with
+   the backlog's open items.
 
    **Never does:** Create the home itself; read anything in it
 
@@ -3949,7 +4150,8 @@ over Tailscale (IDEA_023) is shipping in increments; see
    :need:`DEC_ADR_029_D23`). Since ADR-031 increment 4, a landed window
    ending itself or still working on Now, the windows kept open on the chain
    line and the day's starts under What is going on
-   (:need:`DEC_ADR_031_D13`).
+   (:need:`DEC_ADR_031_D13`). Since ADR-027 increment 7, a queue row's "Waits
+   on …" words (:need:`DEC_ADR_027_D70`).
 
    **Never does:** read a project, run a step, read a transcript, or render
    HTML (``oracle/webpage`` does).
@@ -3988,6 +4190,23 @@ over Tailscale (IDEA_023) is shipping in increments; see
    store; ``render_prompt``, ``label_for``, ``by_hand`` and ``on_failure``
    (ruling 9: triage and one retry, a failed triage pauses).
 
+   Since ADR-031 increment 7 (:need:`DEC_ADR_031_D18`): ``session_end``
+   reads the session's ``brief`` and answers ``partial`` for a teardown with
+   no account or no carrier; ``session_brief`` reads the account itself.
+
+   Since ADR-027 increment 7 (ruling 22, :need:`DEC_ADR_027_D63`,
+   :need:`DEC_ADR_027_D65`, :need:`DEC_ADR_027_D69`): ``decide`` takes the
+   work items' standing (``read_inputs`` reads it through
+   ``core/queue.item_standings``), passes over a queued entry whose wait is
+   unmet, and carries ``waiting`` and ``stranded`` (an entry whose wait can
+   never finish) on the verdict; ``by_hand`` skips a waiting entry too.
+
+   Since ADR-027 increment 8 (ruling 23, BUG_162, :need:`DEC_ADR_027_D73`):
+   ``work_free``, whether a session was set aside before any work (abandoned,
+   or still, in the machine's initial state, with no worktree, branch, plan
+   or files), read from the record alone through an inert store, which the
+   chain step asks of an ``abandoned`` end.
+
    **Never does:** start anything, write the queue or the backlog, or import
    ``hosts/``; ``oracle/chainstep`` acts on its verdict.
 
@@ -4019,6 +4238,26 @@ over Tailscale (IDEA_023) is shipping in increments; see
    the user typed in since the teardown, told from the attention record's
    ``prompts``, is never asked or closed; ended ones in ``landings``.
 
+   Since ADR-031 increment 7 (:need:`DEC_ADR_031_D18`): a ``partial`` end
+   fails the entry through ``ChainHands.fail`` with a triage and no retry, and
+   the landed window is still followed; a ``left`` account marks the entry
+   done with a reason naming its carriers, read through the ``brief`` seam.
+
+   Since ADR-027 increment 7 (:need:`DEC_ADR_027_D65`): each ``stranded``
+   entry of a verdict is made a proposal through ``ChainHands.strand``, with
+   one notice; the done reason naming carriers is ``core/queue``'s
+   ``carried_reason``.
+
+   Since ADR-027 increment 8 (ruling 23, BUG_162, :need:`DEC_ADR_027_D73` to
+   :need:`DEC_ADR_027_D76`): an ``abandoned`` end whose session was
+   work-free (its ``work_free`` seam) is a yield: it puts the entry back at its
+   place through ``ChainHands.requeue``, which takes a position, records the
+   start ``yielded``, releases the session and says so quietly, with no
+   triage; ``yield_start``, the user's yield of a work-free chained start
+   (its ``work_free`` seam, the window closed through the hands, the entry
+   requeued at a position); ``drop_done``, the ledger's side of a started
+   entry the user closed done; Retry requeues at 1.
+
    **Never does:** write a project's record (the CLI's ``ChainHands`` do,
    through ``domains/queue``); open a window itself; type into or close one
    itself (the hands do); import ``hosts/``; replace a ledger it cannot read.
@@ -4038,7 +4277,11 @@ over Tailscale (IDEA_023) is shipping in increments; see
    ADR-031 increment 4 (:need:`DEC_ADR_031_I4`), each project's kept-window
    count, its chained starts today and its sessions started today, counted
    by the ``sessions`` reader the CLI injects (the count of
-   ``oracle chain status``), and a landing's ``outcome``.
+   ``oracle chain status``), and a landing's ``outcome``. Since ADR-027
+   increment 7 (:need:`DEC_ADR_027_D70`), each entry's unmet ``waits_on``,
+   judged by ``core/queue.waiting`` over the ``standings`` reader (read only
+   when some entry waits), and no Remove offered on an entry another waits
+   on.
 
    **Never does:** write anything; run or launch anything; import ``hosts/``;
    offer an action D29's or D25's verbs would refuse.
@@ -4960,7 +5203,25 @@ agent is told to call it.
    the local wiring in its committed form, the store leg removed under the
    session's docs-lock grants and released; after the merge the local
    wiring retired and the user level's link removed (``finish``).
-   ``--records`` refused in either direction (``refuse_records``).
+   ``--to store --records queue``'s (ADR-035 increment 3, ``queue_to_store``):
+   the plan asked first, the data store created or added to, its privacy
+   hooks installed, its ``invariant.yaml`` committed and the user level
+   linked, then the parked ``chore``-lane session started, isolated and
+   recorded with ``records: [queue]``, and the repository leg committed on
+   its branch; the output saying the queue will live on this machine only
+   where the store has no remote; ``--dry-run`` printing the plan alone.
+   ADR-035 increment 4 (:need:`DEC_ADR_035_I4`): the carry at a queue
+   move's merge (``carrying``, a context ``session merge`` and ``session
+   resume`` hold around the fast-forward): the move's session told by its
+   ``migrate`` and the marker, a records move the marker does not name
+   refused; the state root's ``locks/queue.lock`` taken before git runs and
+   held through the fast-forward; ``core/storemigrate.carry_queue`` asked
+   with the base, the roots and how far an earlier carry went; that
+   recorded on the marker (``carried``); a refusal naming the step; the
+   working bytes written back when the fast-forward fails. Once
+   merged, the move recorded complete with the queue's home named
+   (``finish``). ``--to repo --records``
+   refused naming DEC_ADR_035_D17 and IDEA_080 (``refuse_records``).
 
    **Never does:** roll a move back (ADR-014 ruling 8); install local wiring
    before the repository leg lands; print the binding sequence ``session

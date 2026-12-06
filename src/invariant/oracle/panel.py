@@ -1982,6 +1982,7 @@ _CHAIN = {
     "offered": "Offered, never started on its own",
     "triage_of": "Triage of {entry}",
     "retry_of": "Retry of {entry}",
+    "waits_on": "Waits on {ids}",
     "by_user": "Added by you",
     "by_oracle": "Added by the oracle",
     "by_session": "Added by a session",
@@ -2265,6 +2266,8 @@ def _entry_line(entry: Mapping[str, Any]) -> str:
         parts.append(_CHAIN["triage_of"].format(entry=entry["triage_of"]))
     if entry.get("retry_of"):
         parts.append(_CHAIN["retry_of"].format(entry=entry["retry_of"]))
+    if entry.get("waits_on"):
+        parts.append(_CHAIN["waits_on"].format(ids=", ".join(entry["waits_on"])))
     if entry.get("serves"):
         parts.append(_CHAIN["serves"].format(item=entry["serves"]))
     if entry.get("blind"):

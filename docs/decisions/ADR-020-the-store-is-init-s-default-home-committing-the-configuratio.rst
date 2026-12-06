@@ -861,14 +861,14 @@ design. This record adds to increment 7, and adds the switch after it.
      - Proven by
    * - Record
      - This ADR, accepted, and ADR-014 D11 and its increment 3 row amended to
-       D9. The architecture docs note the unbuilt decisions.
+       D9. The architecture docs note the unbuilt decisions. **Built.**
      - Docs only: a green ``invariant docs build``.
    * - ADR-020 inc 1 (the docs folder)
      - D8: the starter at ``invariant-docs/`` with ``docs.needs.srcdir`` and
        ``paths.docs`` written explicitly, the reserved names refused at
        ``init``, and the sphinx adapter skipping the resolved source
        directory. It depends on nothing below and may land any time after
-       the record.
+       the record. **Built.**
      - ``init`` on a toy repository writes ``invariant-docs/``, which builds
        strictly. A toy content tree at ``docs/conf.py`` is detected as
        ``sphinx`` (BUG_118's case b). This repository resolves and builds
@@ -876,7 +876,7 @@ design. This record adds to increment 7, and adds the switch after it.
    * - ADR-020 inc 1, follow-up (the ruleset)
      - D10: the starter's ruleset at ``<srcdir>/guidelines/ruleset.yaml``,
        ``guidelines.ruleset`` written explicitly, and the gates' fixes
-       naming the docs project's folder.
+       naming the docs project's folder. **Built.**
      - A fresh ``init`` writes no ``docs/`` folder. A ``docs/conf.py``
        content repository's ``docs/`` is untouched. This repository resolves
        ``docs/guidelines/ruleset.yaml`` with the same pin.
@@ -888,26 +888,26 @@ design. This record adds to increment 7, and adds the switch after it.
        rows, ``user`` retired and ``linked-repos.txt`` removed. With it,
        brought forward from the switch at the user's direction
        (:need:`DEC_ADR_014_I3`): ``init``'s ``host:install`` question,
-       default no, and ``--host-install``.
+       default no, and ``--host-install``. **Built.**
      - The amended row in ADR-014, and a non-interactive ``init`` that
        installs nothing and names the commands.
    * - ADR-014 inc 4
      - ADR-014 D5 and D9: the docs lock, gates per leg, and the guidelines
-       refusal lifted.
+       refusal lifted. **Built.**
      - ADR-014's own proof.
    * - ADR-014 inc 5
      - ADR-014 D6 and D7: release, the landing record, half-landed resume,
-       sync and ``store clone``.
+       sync and ``store clone``. **Built.**
      - ADR-014's own proof.
    * - ADR-014 inc 6
-     - ADR-014 D8: the push scan, store git hooks and store-aware routes.
+     - ADR-014 D8: the push scan, store git hooks and store-aware routes. **Built.**
      - ADR-014's own proof.
    * - ADR-014 inc 7, with ADR-020 inc 2
      - ADR-014 D12 (``store migrate`` both ways), with D3 here:
        everything moves together, the configuration's keys are
        materialised from the store's level and block, the user-level link
        is removed or written, the wiring converts between ``local`` and
-       ``repo``, and the refusals.
+       ``repo``, and the refusals. **Built.**
      - On a copy of a toy in-repo project: ``store migrate --to store``,
        then ``--to repo``. ``config show`` gives the same values, labelled
        ``store:`` and then ``repo:``. Path history is intact both ways, and
@@ -923,7 +923,7 @@ design. This record adds to increment 7, and adds the switch after it.
        every mode, the level and docs defaults following the home, the
        ``home`` report row and field, and ``doctor``'s ``config home`` and
        ``docs folder`` rows. (``host:install`` and ``--host-install`` landed
-       with ADR-014 increment 3.)
+       with ADR-014 increment 3.) **Built.**
      - On a toy git repository with a scratch ``INVARIANT_HOME`` and a
        scratch ``HOME``:
 

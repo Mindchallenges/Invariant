@@ -294,6 +294,13 @@ class Session(PreservesUnknownKeys):
     #: so it is kept on a record that may already be torn down; the oracle's
     #: scan reads the latest one.
     reports: list[dict] = field(default_factory=list)
+    #: The session's account of the brief of the queue entry that names it
+    #: (ADR-031 D17): ``{"state", "left", "carried_by", "entry", "at"}``,
+    #: ``state`` one of :data:`BRIEF_STATES`. ``None`` until ``session
+    #: brief`` records one; a later account replaces it. Kept on a record
+    #: that may already be torn down, as a report is, since the chain reads
+    #: it after the teardown.
+    brief: dict | None = None
     #: The session's legs beyond its repository (ADR-014 D5). The repository
     #: leg is the record's own ``worktree``, ``branch`` and ``base``, so a
     #: record written before legs existed is already a one-repo session and
@@ -1003,7 +1010,6 @@ class SessionDomain:
             reaped.append(session)
             if not dry_run:
                 self.release_docs_lock(session)
-                session.state = "abandoned"
                 session.history.append(
                     {
                         "from": session.state,
@@ -1011,6 +1017,7 @@ class SessionDomain:
                         "reason": "worktree and branch both gone",
                     }
                 )
+                session.state = "abandoned"
                 self._save(session)
                 self._deregister(session.id)
         return reaped
@@ -1825,6 +1832,9 @@ class SessionDomain:
                 "store": migrate.get("store"),
                 "identity": migrate.get("identity"),
                 "worktree": session.worktree,
+                # A records move (ADR-035 D10) leaves the configuration where it
+                # is; the marker says which records move.
+                **({"records": migrate["records"]} if migrate.get("records") else {}),
             },
         )
         return session
@@ -2433,6 +2443,50 @@ class SessionDomain:
         session.reports.append(
             {"outcome": outcome, "note": text, "at": now, "state": session.state}
         )
+        self._save(session)
+        if session.state not in _FINISHED:
+            self._register(session)
+        return session
+
+    def record_brief(self, session_id: str, state: str, left: str | None = None,
+                     carried_by=(), entry: str | None = None) -> Session:
+        """Write the session's account of its queue entry's brief (ADR-031 D17).
+
+        ``met``: every part of the brief landed, and nothing else is given.
+        ``left``: ``left`` is the one line of what did not land, and
+        ``carried_by`` names what carries it; whether each carrier holds is
+        the queue's question, asked by the caller first. Legal in any state;
+        a finished session is saved and not registered again.
+        """
+        if state not in BRIEF_STATES:
+            raise UsageError(
+                f"{state!r} is not an account; give one of {', '.join(BRIEF_STATES)}"
+            )
+        carriers = [str(c).strip() for c in carried_by or () if str(c).strip()]
+        if state == BRIEF_MET and (left or carriers):
+            raise UsageError(
+                "met says every part of the brief landed: it takes no line and no "
+                "carrier. Nothing was recorded"
+            )
+        text = None
+        if state == BRIEF_LEFT:
+            if not carriers:
+                raise UsageError(
+                    "left names what carries the rest: give --carried-by with an open "
+                    "queue entry or work item. Nothing was recorded"
+                )
+            text = vet_line(
+                self.manifest,
+                left or "",
+                noun="brief account",
+                one_line="what was left of the brief is one line. Join it with ' · '.",
+                refused="the account is not recorded",
+                again="record it again",
+            )
+        session = self.require(session_id)
+        now = self._note(session, f"brief {state}", extra={"brief": state})
+        session.brief = {"state": state, "left": text, "carried_by": carriers,
+                         "entry": entry, "at": now}
         self._save(session)
         if session.state not in _FINISHED:
             self._register(session)
@@ -3355,6 +3409,11 @@ HANDOFF_NOTE_MAX = 2000
 #: How each outcome of ``session report`` reads (ADR-027 D1): the session's
 #: part is finished, it is blocked, or it needs the user.
 REPORT_OUTCOMES = ("done", "blocked", "needs-user")
+#: A session's account of its queue entry's brief (ADR-031 D17): every part
+#: landed, or some was left and is carried by other open work.
+BRIEF_MET = "met"
+BRIEF_LEFT = "left"
+BRIEF_STATES = (BRIEF_MET, BRIEF_LEFT)
 
 
 def vet_line(

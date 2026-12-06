@@ -65,7 +65,6 @@ class _Inputs:
         self.settings = settings or ChainSettings()
 
 
-@pytest.mark.xfail(strict=True, reason="BUG_162 is live — delete this line with the fix")
 def test_BUG_162_work_free_abandon_of_a_chained_session_is_not_a_failure(project, tmp_path):
     home = tmp_path / "home"
     home.mkdir()

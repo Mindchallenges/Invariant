@@ -7,6 +7,11 @@ because they are data about the work rather than the work.
 
 ## Work items
 
+Set `items.commit_on_write: true` to have each item command run in the main
+checkout commit its own write there (`Backlog: <verb> <id>`), so the backlog
+never leaves the main checkout dirty between landings, which the nightly
+`invariant sweep run` refuses. It is off by default.
+
 ```bash
 invariant item new bug --title "Export drops the last row" --field severity=high
 invariant item new idea --title "Bulk export" --body "…"

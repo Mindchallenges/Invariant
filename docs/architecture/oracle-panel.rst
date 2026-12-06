@@ -506,10 +506,13 @@ detail screen's spacing (18 px between blocks):
 6. **Queue**: a list row per queued entry, in order: "Q5 · <ref>" (16 px),
    a secondary line ("Offered, never started on its own · Triage of Q3 ·
    Added by you", or, for an entry the backlog mirror wrote, "Serves IDEA_60
-   · Reproduction saw nothing (1 of 2 runs) · Added from the backlog"), the brief in at most two lines, then, right-aligned and
+   · Reproduction saw nothing (1 of 2 runs) · Added from the backlog", or,
+   for an entry that waits, "Waits on Q215, Q216, IDEA_81 · Added by you"),
+   the brief in at most two lines, then, right-aligned and
    wrapping under the text when the row is narrow, a 44 px icon button with
    a chevron up, one with a chevron down, and the "Remove…" pill. The first
-   queued entry has no up and the last no down. An empty queue is one row,
+   queued entry has no up and the last no down; an entry another queued
+   entry waits on has no "Remove…" (ADR-027 ruling 22). An empty queue is one row,
    "Nothing is queued."
 7. **Recent**: this device's chain actions in this project, "<deed>:
    <result>" with the local time, as a session's Recent.
@@ -2288,6 +2291,15 @@ closes and opens again (:need:`DEC_ADR_027_D46`).
 |                                  | nothing. In that order, after "Offered,      |
 |                                  | never started on its own" and the triage and |
 |                                  | retry words, joined by " · "                 |
++----------------------------------+----------------------------------------------+
+| Queue row, secondary line (ruling| "Waits on <ids>": the entry's dependencies   |
+| 22, DEC_ADR_027_D70)             | not yet finished, in the order declared,     |
+|                                  | joined by ", "; after the triage and retry   |
+|                                  | words and before "Serves <item>". Absent     |
+|                                  | once every one is finished                   |
++----------------------------------+----------------------------------------------+
+| Queue row, Remove… (ruling 22)   | Not drawn on an entry a queued entry waits   |
+|                                  | on: ``queue remove`` would refuse it         |
 +----------------------------------+----------------------------------------------+
 | Now card, the step's line        | "Reproducing in a window on the Mac" while a |
 |                                  | reproduce-first start runs unstalled; a      |

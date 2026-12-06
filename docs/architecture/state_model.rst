@@ -252,6 +252,10 @@ Invariants this domain enforces:
 |                                      | the deliverables it         |         |
 |                                      | recorded are done           |         |
 +--------------------------------------+-----------------------------+---------+
+| ``session.brief_accounted``          | A session a started queue   | block   |
+|                                      | entry names has said what   |         |
+|                                      | of its brief landed         |         |
++--------------------------------------+-----------------------------+---------+
 | ``session.branch_is_current``        | A session branch has not    | warn    |
 |                                      | fallen behind the base it   |         |
 |                                      | will merge into             |         |
@@ -481,6 +485,16 @@ the decisions the session made, ``{"n", "id", "draft"}`` per ``session decisions
 ``docs.decisions_recorded`` reads it at the landing (the docs gates, below),
 and a record written before it existed reads as declaring nothing.
 
+``brief`` is the twelfth (ADR-031 increment 7, :need:`DEC_ADR_031_D17`),
+under the same contract: the account a session a started queue entry names
+gives of that entry's brief, ``{"state", "left", "carried_by", "entry",
+"at"}``. ``state`` is ``met`` or ``left``; ``left`` is the one line of what
+did not land and ``carried_by`` the open queue entries or backlog items that
+carry it (both empty for ``met``); ``entry`` the queue entry it answers.
+``null`` until ``session brief`` writes it, and a later account replaces it.
+``session.brief_accounted`` reads it at the merge and ``chain.session_end``
+after the teardown. Written by ``SessionDomain.record_brief``.
+
 Three properties of that set are decisions rather than shape.
 
 **A deliverable's number is never reused.** ``plan_add`` takes ``max(existing) + 1``
@@ -529,6 +543,12 @@ closeout questions unless they are asked as a pair:
 | ``session.deliverables_complete``  | entering             | did the session      |
 |                                    | ``reviewed`` and     | finish what it said  |
 |                                    | ``merged``           | it was for?          |
++------------------------------------+----------------------+----------------------+
+| ``session.brief_accounted``        | entering             | did the session say  |
+|                                    | ``reviewed``         | what of its queue    |
+|                                    |                      | entry's brief landed,|
+|                                    |                      | and what carries the |
+|                                    |                      | rest?                |
 +------------------------------------+----------------------+----------------------+
 
 **``work_would_be_stranded`` abstains exactly where ``deliverables_complete`` has
@@ -2212,6 +2232,15 @@ rules, none of which runs a command:
   id the plan's deliverables or the session's commit messages cite, that the
   green record of the tree as it stands does not hold. N/A with no session
   and with nothing declared or cited.
+- **``docs.increments_carried``**, at the landing entry (ADR-031 increment
+  7, :need:`DEC_ADR_031_D20`): each decision record the session declares or
+  whose page it changes, whose record need is ``accepted``, has every row of
+  its ``Increments`` table carried: a queue entry in ``queued``, ``started``
+  or ``done``, or an open backlog item, naming ``<record id>#<increment>`` in
+  its ``increment``; or the row marked ``**Built**``; or marked
+  ``**Dropped**`` citing a ruling. It fails naming each increment carried by
+  nothing and ``queue add --increment``. N/A with no such record. It blocks
+  in ``standard`` and ``strict`` and warns in ``loose``.
 - **``docs.mandate_kept``**, at the landing entry: a change moving
   ``docs.needs.state`` in the repository's manifest from ``enforced`` at the
   session's base to anything else (an absent key is ``migrating``) fails, and
@@ -2238,6 +2267,8 @@ load (manifest.md), so the reasoned routes are the only ones left:
        LAND2["landing entry, every lane"] --> LINK
        LAND2 --> REC2["docs.decisions_recorded: session decisions, plan and commit ids"]
        LAND2 --> KEPT["docs.mandate_kept: docs.needs.state at base vs tree"]
+       LAND2 --> INC["docs.increments_carried: an accepted record's Increments rows"]
+       INC -- "not built, dropped, or named by an entry or open item" --> NOTQ["fail: queue add --increment"]
        REC2 --> GREEN["the green record of the tree as it stands"]
        REC2 -- "a draft" --> DRAFT["fail: docs decision new, session decisions resolve"]
        KEPT -- "enforced to anything else" --> FORCE["fail: --force --reason only"]
@@ -2662,7 +2693,9 @@ Domain: work item
    them. ``proposed`` and ``accepted`` carry the ``ready`` role, which the
    oracle's backlog fallback reads (:need:`DEC_ADR_027_D12`); they and
    ``in_progress`` carry the ``mirror`` role, the states the backlog mirror
-   puts on the queue (:need:`DEC_ADR_027_D45`).
+   puts on the queue (:need:`DEC_ADR_027_D45`). ``done`` carries the
+   ``delivered`` role: a queue entry waiting on the idea is met there
+   (:need:`DEC_ADR_027_D66`).
 
 .. comp:: The bug machine
    :id: COMP_MACHINE_BUG
@@ -2673,7 +2706,9 @@ Domain: work item
    ``bug-reproducer``. ``reproduced`` carries the ``ready`` role
    (:need:`DEC_ADR_027_D12`); ``filed`` and ``reproduced`` the ``mirror`` role
    (:need:`DEC_ADR_027_D45`), and ``filed`` the ``reproduce`` role, so its
-   entry starts a reproduction first (:need:`DEC_ADR_027_D50`).
+   entry starts a reproduction first (:need:`DEC_ADR_027_D50`). ``fixed``,
+   ``verified`` and ``closed`` carry the ``delivered`` role: a queue entry
+   waiting on the bug is met there (:need:`DEC_ADR_027_D66`).
 
 
 Two item types with distinct lifecycles.
@@ -2886,6 +2921,35 @@ state.
 This is the same shape as the memory domain's index check below — not "you may
 not do this", but "this store no longer says what it means".
 
+**Built (:need:`ADR-036 <DEC_ADR_036>` increment 1, :need:`DEC_ADR_036_D1`
+to :need:`DEC_ADR_036_D5`).** The exemption has a second cost: an item write
+made in the main checkout stays there as a working change until someone
+commits it, and ``sweep run`` refuses a main checkout with any tracked
+change. With ``items.commit_on_write`` on, the work-item domain commits each
+of its writes where it is made: after the save, under ``locks/items.lock``,
+the items store's changed paths alone, ``Backlog: <verb> <id>``. The commit
+is after the machine, not instead of it; nothing about what a status means
+changes, and a refused commit never undoes or fails the write.
+
+.. mermaid::
+
+   sequenceDiagram
+       participant CLI as item command (main checkout)
+       participant W as domains/workitem
+       participant B as core/items backend
+       participant G as core/git
+       CLI->>W: transition / new / set / residue
+       W->>W: link check, gates (no lock held)
+       W->>W: take locks/items.lock
+       W->>B: save(item)
+       W->>G: commit_changed(store_paths, "Backlog: <verb> <id>")
+       G-->>W: None, or why not
+       W->>W: release the lock; a reason kept on notes
+       W-->>CLI: the item; notes printed on stderr
+
+A write in a session worktree, the sweep's filings (committed by the sweep
+with its record) and ``item migrate`` commit nothing through the domain.
+
 Domain: queue
 -------------
 
@@ -2966,6 +3030,13 @@ writes it through ``core/queue`` and the oracle only reads it (D9).
 |                                  | that recorded nothing. All are   |
 |                                  | left out while unset.            |
 +----------------------------------+----------------------------------+
+| **An entry's increment**         | ``increment`` names the decision |
+| (ADR-031 increment 7)            | record's increment the entry     |
+|                                  | carries, ``<record id>#<inc>``   |
+|                                  | (:need:`DEC_ADR_031_D20`), which |
+|                                  | ``docs.increments_carried``      |
+|                                  | reads. Left out while unset.     |
++----------------------------------+----------------------------------+
 | **A session's entry by rank**    | ``queue add`` from a session,    |
 | (ADR-031 increment 3)            | with no ``--at``, goes before    |
 |                                  | the first queued ranked entry    |
@@ -2992,6 +3063,94 @@ writes it through ``core/queue`` and the oracle only reads it (D9).
 |                                  | refused naming what is wrong,    |
 |                                  | never read in part. Unknown keys |
 |                                  | survive (BUG_061).               |
++----------------------------------+----------------------------------+
+| **Its home, asked under the      | Where the queue lives and what   |
+| lock** (ADR-035 D7, increment 4) | commits its writes are asked     |
+|                                  | once the lock is held, from the  |
+|                                  | project as it stands then, not   |
+|                                  | as the writer found it when it   |
+|                                  | started: a writer that waited    |
+|                                  | out a queue move's landing       |
+|                                  | writes, and commits, in the new  |
+|                                  | home.                            |
++----------------------------------+----------------------------------+
+
+A queue move's landing
+~~~~~~~~~~~~~~~~~~~~~~
+
+``store migrate --to store --records queue`` (:need:`DEC_ADR_035_D10`)
+starts a parked session whose branch sets ``records.queue: store`` and
+deletes the queue file and the plan page. Until it lands the chain keeps
+writing the main checkout's queue, so at the merge the store must receive
+the queue as the main checkout holds it at that moment, history and working
+bytes both, with no write falling in between. ``session merge`` therefore
+carries the queue under ``locks/queue.lock``, the same lock every edit takes
+(:need:`DEC_ADR_035_I4`):
+
+.. mermaid::
+
+   sequenceDiagram
+       participant M as session merge
+       participant L as locks/queue.lock
+       participant R as main checkout
+       participant S as data store
+       participant W as a waiting writer
+       M->>L: take (after the gates, before git runs)
+       W-->>L: waits
+       M->>S: 1. carry the history of the queue (and the page beside it) from the base
+       M->>S: 2. write the working bytes where they differ, commit "Queue: carried over at the move"
+       M->>S: 3. check digest, ids and states, next, mirrored, unknown keys
+       M->>R: 4. discard the working changes to the two files
+       M->>R: 5. fast-forward the base (the manifest now names the store)
+       M->>L: 6. release
+       L-->>W: taken: the home is asked now, the store's
+       W->>S: write and commit there
+       M->>S: the landing's page render, committed there
+
++----------------------------------+----------------------------------+
+| Property                         | Why                              |
++==================================+==================================+
+| **The move's session alone**     | The session's ``migrate`` names  |
+|                                  | ``records`` and the marker names |
+|                                  | the session with them. A records |
+|                                  | move the marker does not name is |
+|                                  | refused before git runs: the     |
+|                                  | carry would not know where the   |
+|                                  | move stands. ``--force`` passes  |
+|                                  | gates, never the carry.          |
++----------------------------------+----------------------------------+
+| **Undone, not half-done**        | A failure at steps 1 to 4 moves  |
+|                                  | the store's branch, and its copy |
+|                                  | of the two files, back to the    |
+|                                  | commit before step 1, refuses    |
+|                                  | the merge naming the step, and   |
+|                                  | records no failed merge: the     |
+|                                  | session stays where it was, for  |
+|                                  | ``session merge`` again. Step 4  |
+|                                  | stopping part way puts back the  |
+|                                  | working bytes it held.           |
++----------------------------------+----------------------------------+
+| **Idempotent**                   | The marker records how far the   |
+|                                  | carry went (``carried``: the     |
+|                                  | base's and the store's commits). |
+|                                  | A failure at step 5 is any       |
+|                                  | merge's, and the working bytes   |
+|                                  | step 4 discarded go back into    |
+|                                  | the main checkout, which the     |
+|                                  | chain still reads; the next      |
+|                                  | attempt                          |
+|                                  | carries only the base's commits  |
+|                                  | since, over an equal copy, so it |
+|                                  | adds no commit where nothing     |
+|                                  | changed.                         |
++----------------------------------+----------------------------------+
+| **One home at a time**           | Nothing reads the store's copy   |
+|                                  | until the fast-forward makes the |
+|                                  | manifest name the store, and the |
+|                                  | main checkout's copy is gone     |
+|                                  | from then on; the lock spans the |
+|                                  | switch, so no write lands in     |
+|                                  | the old home after the carry.    |
 +----------------------------------+----------------------------------+
 
 Domain: memory
@@ -3931,6 +4090,7 @@ The watcher's chain step (ADR-027 increment 2, :need:`DEC_ADR_027_D14`) keeps
                   "name": "<window name>", "pid": 4242, "by_pid": 777,
                   "at": "<iso>", "at_epoch": 1800000000.0, "appeared_epoch": 1800000000.0,
                   "session": "<session id>", "gone_since_epoch": null,
+                  "seen_alive_epoch": 1800000000.0,
                   "triage_of": null, "retry_of": null,
                   "reproduce": false, "residue": null,
                   "nudged_epoch": 1800000000.0,
@@ -3942,7 +4102,7 @@ The watcher's chain step (ADR-027 increment 2, :need:`DEC_ADR_027_D14`) keeps
       "held": {"daily_cap|2026-11-18": {"since": "<iso>"}},
       "starts": [{"id": "C12", "ref": "IDEA_7", "entry": "Q3", "at": "<iso>",
                   "day": "2026-11-18", "mode": "auto", "session": null,
-                  "outcome": "done|failed|null", "detail": "<the launcher's words>"}],
+                  "outcome": "done|failed|yielded|null", "detail": "<the launcher's words>"}],
       "released": ["<session id>"],
       "mirrored_epoch": 1800000000.0,
       "landed": {"id": "C12", "entry": "Q3", "ref": "IDEA_7", "session": "<session id>",
@@ -4015,6 +4175,16 @@ The watcher's chain step (ADR-027 increment 2, :need:`DEC_ADR_027_D14`) keeps
 |                                  | hold already said; a greenlight  |
 |                                  | is spent once a newer reading    |
 |                                  | arrives (ADR-027 D25).           |
++----------------------------------+----------------------------------+
+| **An unbound window seen alive** | ``current.seen_alive_epoch`` is  |
+| (BUG_163)                        | the first tick that saw a host   |
+|                                  | of the start's window alive.     |
+|                                  | Set, the 10-minute bind timeout  |
+|                                  | no longer fails the start; the   |
+|                                  | window is followed until it      |
+|                                  | binds or closes (ADR-027 D72).   |
+|                                  | Absent on an older ledger, it    |
+|                                  | reads as never seen.             |
 +----------------------------------+----------------------------------+
 | **A stall on its start**         | ``current.stall`` lasts while    |
 | (increment 2b)                   | the scan reads the session       |

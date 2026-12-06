@@ -26,12 +26,23 @@ from the store and lands at once. Until the merge the main checkout finds
 neither home and refuses, naming the session; after it the local wiring and
 the user level's link are removed (:func:`finish`).
 
-``--records``, moving single records within a store project (ADR-020 D3),
-is in no increment yet and is refused in either direction.
+``--to store --records queue`` (ADR-035 D10, increment 3) moves only the
+queue of an in-repo project into a data store: the store leg (the store, its
+privacy hooks, its committed ``invariant.yaml``, the user level's link) is
+written at once, and the repository leg (``records.queue: store``, the queue
+file and the plan page deleted, the index's ``plan`` line) is a commit on a
+parked chore-lane session. At its merge (increment 4) :func:`carrying` holds
+the queue's lock around the fast-forward and carries the queue into the store
+first (``core/storemigrate.carry_queue``); a records move its marker does not
+name is refused (:func:`queue_move_of`).
+``--to repo --records`` stays refused (ADR-035 ruling 4), and ``--records``
+in a store project names IDEA_053.
 """
 
 from __future__ import annotations
 
+from collections.abc import Iterator
+from contextlib import contextmanager
 from pathlib import Path, PurePosixPath
 from typing import Any
 
@@ -41,6 +52,7 @@ from ..core.errors import InvariantError
 #: The task each direction's session is registered under.
 TASK = "store migrate to store"
 TASK_REPO = "store migrate to repo"
+TASK_QUEUE = "store migrate queue to store"
 
 
 def _host(manifest, root: Path):
@@ -163,27 +175,332 @@ def to_store(args) -> tuple[dict[str, Any], str]:
 
 
 def refuse_records(args) -> None:
-    """``--records`` is in no increment yet (ADR-020 D3 keeps it for moving
-    single records within a store project): refused in either direction,
-    before anything is read or written."""
-    if not args.records:
-        return
-    if args.to == "store":
-        why = (
-            "--to store moves everything: the configuration lives in the repository "
-            "only while every record does, so a subset cannot leave it (ADR-020 D3)"
+    """What ``--records`` and ``--dry-run`` refuse before anything is read or
+    written: ``--to repo --records``, the reverse move (ADR-035 ruling 4,
+    D17), and a dry run of a whole move, which has none."""
+    if args.records and args.to == "repo":
+        raise storemigrate.MigrateRefused(
+            "repo",
+            [
+                (
+                    "--to repo --records, moving a record back out of a data store, is "
+                    "not built (ADR-035 ruling 4, DEC_ADR_035_D17); IDEA_080 carries it"
+                )
+            ],
         )
-    else:
-        why = "--to repo moves everything back, the configuration with it (ADR-020 D3)"
-    raise storemigrate.MigrateRefused(
-        args.to,
-        [
-            (
-                f"{why}. --records, moving single records within a store project, is "
-                f"in no increment of ADR-014 or ADR-020 yet"
+    if getattr(args, "dry_run", False) and not args.records:
+        raise storemigrate.MigrateRefused(
+            args.to,
+            [
+                (
+                    "--dry-run is built for --records queue alone (ADR-035 increment 3); "
+                    "a whole move has no dry run"
+                )
+            ],
+        )
+
+
+def queue_move_of(ctx, session) -> dict[str, Any] | None:
+    """The queue move ``session`` carries, or ``None`` for any other session
+    (ADR-035 D10, increment 4): its ``migrate`` names ``records`` and is
+    unfinished, and the marker names it with the same records. One the marker
+    does not name is refused before git runs, whatever ``--force`` says: the
+    carry would not know where the move stands."""
+    move = session.migrate or {}
+    records = move.get("records")
+    if not records or move.get("finished") is not None:
+        return None
+    marker = storemigrate.read_marker(Path(ctx.manifest.state_root)) or {}
+    if marker.get("session") != session.id or marker.get("records") != records:
+        from ..core.errors import UsageError
+
+        named = (
+            f"names session {marker['session']}" if marker.get("session")
+            else "is missing"
+        )
+        raise UsageError(
+            f"session {session.id} moves the {', '.join(records)} into a data store, "
+            f"and the marker that names the move ({storemigrate.MARKER} in the state "
+            f"root) {named}: the carry at the merge cannot tell where the move stands, "
+            f"so nothing was merged."
+        )
+    return move
+
+
+@contextmanager
+def carrying(ctx, session, main: Path) -> Iterator[list[str]]:
+    """Hold a queue move's carry around the fast-forward (ADR-035 D10 steps 1
+    to 6): the queue's lock taken, the queue carried into the data store, the
+    carry recorded on the marker, then the body (the fast-forward) run under
+    the lock, which is released on leaving. Yields the lines to print. A step
+    that fails raises ``CarryRefused`` with the store put back; a body that
+    fails has the main checkout's working bytes written back, since the move
+    did not land. Any other session yields nothing and takes no lock."""
+    move = queue_move_of(ctx, session)
+    if move is None:
+        yield []
+        return
+    from ..core.queue import LOCK, queue_path
+
+    store = Path(move.get("store", ""))
+    state_root = Path(ctx.manifest.state_root)
+    roots = list(move.get("roots") or [])
+    try:
+        queue_rel = queue_path(ctx.manifest).resolve().relative_to(main.resolve()).as_posix()
+    except ValueError:
+        raise storemigrate.CarryRefused(
+            1, f"the queue file {queue_path(ctx.manifest)} is not in the main checkout {main}"
+        ) from None
+    with ctx.store.lock(LOCK):
+        marker = storemigrate.read_marker(state_root) or {}
+        done = marker.get("carried") or {}
+        since = (done["base"], done["store"]) if done.get("base") and done.get("store") else None
+        carried = storemigrate.carry_queue(
+            main, session.base, store, queue_rel, roots, since=since
+        )
+        lines = [
+            f"carried the queue into data store {store.name}: {carried.commits} commit(s) "
+            f"of history"
+            + (f", the working copies committed ({storemigrate.CARRY_MESSAGE})"
+               if carried.wrote else "")
+            + "; the main checkout's working changes to "
+            + " and ".join(roots) + " discarded"
+        ]
+        try:
+            storemigrate.write_marker(
+                state_root,
+                {**marker, "carried": {"base": carried.base, "store": carried.store}},
             )
-        ],
+        except OSError as exc:
+            lines.append(
+                f"the carry was not recorded on the marker ({exc}): a retry carries the "
+                f"whole history again"
+            )
+        try:
+            yield lines
+        except BaseException:
+            storemigrate.restore_working(main, carried)
+            raise
+
+
+def queue_to_store(args) -> tuple[dict[str, Any], str]:
+    """Run ``store migrate --to store --records queue`` (ADR-035 D10, D11):
+    ``(payload, text)``."""
+    from ..core.stores import link_repo
+    from .main import Context, _ensure_store_hooks
+
+    cwd = Path.cwd()
+    ctx = Context(required=False)
+    records = [r for r in str(args.records).split(",") if r.strip()]
+    plan = storemigrate.plan_queue_to_store(
+        ctx.manifest, cwd, records, store=Path(args.store) if args.store else None
     )
+    if isinstance(plan, storemigrate.QueueAlreadyMoved):
+        return _already(plan)
+    if args.dry_run:
+        return _queue_payload(plan, dry_run=True), "\n".join(_queue_dry_lines(plan))
+
+    done: list[str] = []
+    try:
+        storemigrate.write_data_store(plan)
+        done.append(
+            f"{'created' if plan.new_store else 'wrote'} the data store {plan.store}"
+        )
+        hook_notes = _ensure_store_hooks(plan.store)
+        store_sha = storemigrate.commit_data_store(plan)
+        linked = link_repo(plan.top, plan.store)
+        done.append(f"linked {linked.key} to it in the user level")
+
+        session = ctx.sessions.start(TASK_QUEUE, parked=True)
+        done.append(f"registered the parked session {session.name}")
+        isolated = ctx.sessions.isolate(session.id, execute=True)
+        worktree = Path(isolated["worktree"])
+        ctx.pipelines.start(
+            session.id,
+            methodology="chore",
+            task=f"move the {', '.join(plan.records)} to data store {plan.store.name}",
+            session=ctx.sessions.require(session.id).to_dict(),
+            cwd=worktree,
+        )
+        ctx.sessions.record_migrate(
+            session.id,
+            {
+                "to": "store",
+                "records": list(plan.records),
+                "store": str(plan.store),
+                "identity": plan.key,
+                "wiring": {"hooks": False, "agents": False},
+                "roots": plan.deleted,
+            },
+        )
+        repo_sha = storemigrate.remove_queue_from_repo(plan, worktree)
+        done.append(f"committed the repository leg on {isolated['branch']}")
+        landed = ctx.sessions.record_store_landed(session.id)
+    except InvariantError as exc:
+        if not done:
+            raise
+        raise type(exc)(
+            f"{exc}\nstore migrate stopped part way; nothing is rolled back (ADR-014 "
+            f"ruling 8). Done before it stopped: " + "; ".join(done) + "."
+        ) from exc
+
+    session = ctx.sessions.require(session.id)
+    payload = _queue_payload(
+        plan,
+        dry_run=False,
+        session={"id": session.id, "name": session.name},
+        worktree=str(worktree),
+        branch=isolated["branch"],
+        repo_commit=repo_sha,
+        store_commit=store_sha,
+        landing=landed.landing,
+    )
+    return payload, "\n".join(
+        _queue_lines(plan, session, worktree, isolated, repo_sha, landed, hook_notes)
+    )
+
+
+def _already(found) -> tuple[dict[str, Any], str]:
+    """A second run's answer (ADR-035 D10): the queue is already there, exit 0."""
+    what = ", ".join(found.records)
+    where = (
+        f"store {found.store}" if found.store is not None
+        else f"a data store not on this machine ({found.unavailable})"
+    )
+    payload = {
+        "to": "store",
+        "records": found.records,
+        "already": True,
+        "store": str(found.store) if found.store is not None else None,
+    }
+    return payload, (
+        f"store migrate --to store --records {what}: the {what} is already in a data "
+        f"store, {where}; nothing to move"
+    )
+
+
+def _queue_payload(plan, *, dry_run: bool, session=None, worktree=None, branch=None,
+                   repo_commit=None, store_commit=None, landing=None) -> dict[str, Any]:
+    return {
+        "to": "store",
+        "records": plan.records,
+        "store": str(plan.store),
+        "created": plan.new_store,
+        "identity": plan.key,
+        "session": session,
+        "worktree": worktree,
+        "branch": branch,
+        "repo_commit": repo_commit,
+        "store_commit": store_commit,
+        "landing": landing,
+        "manifest": plan.manifest_rel,
+        "deleted": plan.deleted,
+        "index": plan.index_rel if plan.index_text is not None else None,
+        "index_named": plan.index_named,
+        "remote": bool(plan.remote),
+        "dry_run": dry_run,
+    }
+
+
+def _machine_only(plan) -> list[str]:
+    """The consequence said loudly (ADR-035 D11): with no remote, the queue
+    lives on this machine alone once the move lands."""
+    if plan.remote:
+        return [f"  the store has a remote ({plan.remote}); nothing is pushed by this move"]
+    return [
+        (
+            f"  THIS MACHINE ONLY: store {plan.store.name} has no remote, so once the move "
+            f"lands the queue lives on this machine alone; another clone, on another "
+            f"machine or in CI, reads records.queue: store and finds no queue until it "
+            f"links a copy of the store (ADR-035 D11, D12)"
+        )
+    ]
+
+
+def _repo_leg(plan) -> str:
+    """What the repository leg changes, as one clause."""
+    parts = [f"sets records.queue: store in {plan.manifest_rel}",
+             "deletes " + " and ".join(plan.deleted)]
+    if plan.index_text is not None:
+        parts.append(f"takes the plan line out of {plan.index_rel}")
+    return ", ".join(parts)
+
+
+def _index_named(plan) -> list[str]:
+    if plan.index_named is None:
+        return []
+    return [
+        (
+            f"  {plan.index_named} lists the plan page in a way store migrate does not "
+            f"edit: remove it from that index by hand on the session's branch"
+        )
+    ]
+
+
+def _queue_dry_lines(plan) -> list[str]:
+    """What ``--dry-run`` says: the plan, nothing written."""
+    what = ", ".join(plan.records)
+    store = (
+        f"create store {plan.store}" + (f" ({plan.note})" if plan.note else "")
+        if plan.new_store
+        else f"add this repository to store {plan.store}" if plan.add_block
+        else f"use store {plan.store}, which already lists this repository"
+    )
+    return [
+        (
+            f"store migrate --to store --records {what} --dry-run: nothing was written. "
+            f"It would:"
+        ),
+        f"  {store}, with store.repos.{plan.key}: {{}}, its privacy hooks, and link it",
+        f"  start a parked chore-lane session whose commit {_repo_leg(plan)}",
+        *_index_named(plan),
+        *_machine_only(plan),
+    ]
+
+
+def _queue_lines(plan, session, worktree, isolated, repo_sha, landed,
+                 hook_notes) -> list[str]:
+    """What the move says. Never ``session <id> (``: the session is parked
+    for whoever picks it up."""
+    what = ", ".join(plan.records)
+    store_sha = (landed.landing or {}).get("store") or "?"
+    lines = [
+        (
+            f"store migrate --to store --records {what}: the {what} of this repository "
+            f"moves to the data store {plan.store.name}, on the parked chore-lane "
+            f"session {session.name}"
+        ),
+        *_machine_only(plan),
+        (
+            f"  store {plan.store} created" + (f" ({plan.note})" if plan.note else "")
+            if plan.new_store
+            else f"  store {plan.store}: this repository added to it" if plan.add_block
+            else f"  store {plan.store}: already lists this repository"
+        ),
+        (
+            f"  store leg (landed at {store_sha[:12]}): store.repos.{plan.key}: {{}} in "
+            f"invariant.yaml; linked {plan.key} -> {plan.store} in the user level"
+        ),
+        *[f"  {line}" for line in hook_notes],
+        (
+            f"  repository leg (lands at the merge): {repo_sha[:12]} on "
+            f"{isolated['branch']} {_repo_leg(plan)}"
+        ),
+        *_index_named(plan),
+        (
+            f"  until the merge, this checkout still reads its own queue, "
+            f"{plan.queue_rel}, and the chain keeps writing it"
+        ),
+        (
+            "  at the merge, 'invariant session merge' carries the queue into the store "
+            "under the queue's lock: its history, then the working changes here"
+        ),
+        (
+            f"  next: invariant session resume {session.name} to review it, in its "
+            f"worktree ({worktree})"
+        ),
+    ]
+    return lines
 
 
 def to_repo(args) -> tuple[dict[str, Any], str]:
@@ -490,14 +807,29 @@ def finish(ctx, session, main: Path) -> list[str]:
                 f"install' and 'invariant agents install'"
             )
     ctx.sessions.finish_migrate(session.id)
-    lines.append(
-        "store migrate --to repo is complete: the configuration resolves from "
-        ".claude/invariant.yaml"
-        if move.get("to") == "repo"
-        else f"store migrate --to {move.get('to')} is complete: the configuration "
-        f"resolves from store {Path(move.get('store', '')).name}"
-    )
+    lines.append(_complete(move))
     return lines
+
+
+def _complete(move: dict) -> str:
+    """The line that says a move is complete, naming where it now resolves."""
+    store = Path(move.get("store", "")).name
+    if move.get("to") == "repo":
+        return (
+            "store migrate --to repo is complete: the configuration resolves from "
+            ".claude/invariant.yaml"
+        )
+    records = move.get("records")
+    if records:
+        what = ", ".join(records)
+        return (
+            f"store migrate --to store --records {what} is complete: the {what} "
+            f"resolves from data store {store}"
+        )
+    return (
+        f"store migrate --to {move.get('to')} is complete: the configuration "
+        f"resolves from store {store}"
+    )
 
 
 def _finish_repo(move: dict, main: Path) -> list[str]:

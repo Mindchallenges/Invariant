@@ -170,7 +170,10 @@ scoped run still fails. `invariant sweep run`, from cron, a LaunchAgent or CI,
 runs everything once from the main checkout, files each new red or floor drop
 as a bug with its commit range, and commits its own record. `invariant sweep
 status` shows the last one; `sweep.fresh` warns, and never blocks, when it is
-older than the cadence plus `grace_days` (3 by default). See
+older than the cadence plus `grace_days` (3 by default). The sweep refuses
+a main checkout with tracked changes, so a project whose queue is written
+there between landings can keep the queue in a store instead (`invariant
+store migrate --to store --records queue`). See
 [Configuration](docs/guide/configuration.md#a-sweep-cadence).
 
 ## Opinions it holds

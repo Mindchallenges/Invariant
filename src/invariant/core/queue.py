@@ -36,6 +36,36 @@ record's digest (:func:`queue_digest`), the page (:func:`render_page`) under
 the managed marker the rules page carries, naming that digest, and how a page
 on disk stands against the record (:func:`page_standing`), which
 ``docs.plan_current`` asks. Writing it is ``domains/queue``'s.
+
+ADR-031 increment 7 (BUG_172, D17, D20) adds an entry's ``increment``, the
+decision record's increment it carries (``<record id>#<increment>``,
+:data:`INCREMENT_RE`), :func:`serving_session`, the started entry naming a
+session, and :func:`carrier_problems`, the one judgement of what carries the
+rest of a brief, which ``session brief`` and ``session.brief_accounted`` ask.
+
+ADR-027 ruling 22 (IDEA_082, D63 to D70) adds an entry's ``waits_on``, the
+entries and work items it waits on, and the pure judgement of each: a
+:class:`Wait` per dependency (:func:`waits`), ``met``, ``pending`` or
+``never``, following a failed entry to its retry and a done entry that left a
+remainder to its carriers (whose form, :func:`carried_reason` and
+:func:`carriers_of`, is owned here); every queued entry's unmet dependencies
+(:func:`waiting`); the work items' standing (:func:`item_standings`), which
+the judgement is handed; ranges (:func:`expand_waits`), cycles
+(:func:`cycle`) and the entries waiting on one (:func:`waiters`). Which wait
+may be written is ``domains/queue``'s; what the chain does with one is
+``oracle/chain``'s.
+
+ADR-027 ruling 23 (BUG_162, D77) adds :func:`live_retry`, the queued or
+started retry of a failed entry's work, found when it is needed rather than
+baked into a triage brief.
+
+ADR-035 increment 2 (D7, D8, D12) adds a queue kept in an in-repo project's
+data store: :func:`in_data_store` says so, :func:`plan_page` answers the page
+beside the queue file there, :func:`editing` resolves the path only once the
+lock is held, and a queue that is not on this machine (:func:`unavailable`)
+is refused by :func:`queue_path` as :class:`QueueUnavailable` rather than read
+from the repository's ``paths.queue``. Committing a write is the injected
+committer's (``domains/queue``); nothing here commits.
 """
 
 from __future__ import annotations
@@ -43,7 +73,7 @@ from __future__ import annotations
 import json
 import re
 import string
-from collections.abc import Callable, Container, Iterator, Mapping, Sequence
+from collections.abc import Callable, Container, Iterable, Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -100,12 +130,45 @@ BLIND_RUNS = 2
 #: Priorities in rank order; any other comes after them (D12).
 PRIORITIES = ("high", "medium", "low")
 
+#: How one dependency of an entry stands (ADR-027 ruling 22, D63): finished,
+#: not yet, or never, so the waiting entry is offered instead (D65).
+MET = "met"
+PENDING = "pending"
+NEVER = "never"
+#: The state role an item machine marks the states that deliver an item with
+#: (D66), and how an item stands for a wait: delivered, still open, or closed
+#: in a state that does not deliver it.
+DELIVERED_ROLE = "delivered"
+DELIVERED = "delivered"
+ITEM_OPEN = "open"
+ITEM_CLOSED = "closed"
+
+
+@dataclass(frozen=True)
+class Wait:
+    """One dependency of an entry as judged now: a value (D63)."""
+
+    on: str
+    state: str
+    why: str
+
+    def to_dict(self) -> dict[str, str]:
+        return {"on": self.on, "state": self.state, "why": self.why}
+
 #: The optional keys an entry leaves out of its document while they are unset.
 #: ``mode``, ``triage_of`` and ``retry_of`` came with increment 2; an older
 #: build keeps them as unknown keys (BUG_061), so it writes them back intact.
 _OPTIONAL = ("brief", "session", "reason", "mode", "triage_of", "retry_of", "serves",
-             "blind", "rank", "placed")
+             "blind", "rank", "placed", "increment", "waits_on")
+#: An increment reference (ADR-031 D20): a decision record's need id, ``#``,
+#: then the increment's id as its row names it (``DEC_ADR_035#2``).
+INCREMENT_RE = re.compile(r"^[A-Za-z][A-Za-z0-9_]*#[^#\s][^#]*$")
 _ID = re.compile(r"^Q(\d+)$")
+#: A range of entry ids, ``Q<a>-Q<b>`` (ruling 22).
+RANGE_RE = re.compile(r"^Q(\d+)\s*-\s*Q(\d+)$")
+#: The words a done entry's reason opens with when its session left the rest
+#: of its brief to other work (ADR-031 D18); what follows names the carriers.
+CARRIED = "the rest is carried by "
 
 
 @dataclass
@@ -120,7 +183,8 @@ class Entry(PreservesUnknownKeys):
     brief: str | None = None
     #: The session a ``started`` entry started.
     session: str | None = None
-    #: Why a ``failed`` entry failed.
+    #: Why a ``failed`` entry failed; on a queued proposal, why it was made one
+    #: (ADR-027 D65); on a done entry, the carriers of what its session left.
     reason: str | None = None
     #: ``propose``, or ``None`` for the project's setting.
     mode: str | None = None
@@ -137,6 +201,12 @@ class Entry(PreservesUnknownKeys):
     rank: Any = None
     #: :data:`RANK` when a session's ``queue add`` placed it by rank.
     placed: str | None = None
+    #: The decision record's increment this entry carries,
+    #: ``<record id>#<increment>`` (ADR-031 D20).
+    increment: str | None = None
+    #: The entries (``Q<n>``) and work items this entry waits on (ADR-027
+    #: ruling 22, D63): explicit ids, a range already expanded.
+    waits_on: list[str] | None = None
     _extra: dict[str, Any] = field(default_factory=dict)
 
     def to_dict(self) -> dict:
@@ -213,6 +283,8 @@ class Queue:
         triage_of: str | None = None,
         retry_of: str | None = None,
         serves: str | None = None,
+        increment: str | None = None,
+        waits_on: list[str] | None = None,
     ) -> Entry:
         """Mint an entry for ``ref`` and place it, at the end or at ``at``."""
         if mode is not None and mode not in MODES:
@@ -221,7 +293,8 @@ class Queue:
             raise UsageError(f"an entry's state is one of {', '.join(STATES)}, not {state!r}")
         index = len(self.entries) if at is None else self._index(at, len(self.entries) + 1)
         entry = Entry(id=f"Q{self.next}", ref=ref, added_by=added_by, brief=brief, mode=mode,
-                      state=state, triage_of=triage_of, retry_of=retry_of, serves=serves)
+                      state=state, triage_of=triage_of, retry_of=retry_of, serves=serves,
+                      increment=increment, waits_on=list(waits_on) if waits_on else None)
         self.next += 1
         self.entries.insert(index, entry)
         return entry
@@ -285,6 +358,265 @@ class Queue:
         if self.mirrored:
             body["mirrored"] = sorted(set(self.mirrored), key=natural)
         return body
+
+
+def check_increment(ref: str) -> str:
+    """``ref`` when it is an increment reference, else refused (ADR-031 D20)."""
+    ref = (ref or "").strip()
+    if not INCREMENT_RE.match(ref):
+        raise UsageError(
+            f"an increment is named <record need id>#<increment>, e.g. DEC_ADR_035#2; "
+            f"got {ref!r}"
+        )
+    return ref
+
+
+def serving_session(queue: Queue, session_id: str | None) -> Entry | None:
+    """The ``started`` entry whose session is ``session_id`` (ADR-031 D17), if any."""
+    if not session_id:
+        return None
+    return next((e for e in queue.entries
+                 if e.state == STARTED and e.session == session_id), None)
+
+
+def carrier_problems(queue: Queue, open_items: Container[str], carriers: Sequence[str],
+                     own: str | None = None) -> list[str]:
+    """Why each of ``carriers`` does not carry the rest of a brief (ADR-031 D17).
+
+    A carrier is a queue entry in ``queued`` or ``started`` other than
+    ``own``, or a backlog item ``open_items`` holds. One line per carrier that
+    is neither; none at all is one line too.
+    """
+    if not carriers:
+        return ["no carrier is named"]
+    by_id = {e.id: e for e in queue.entries}
+    problems: list[str] = []
+    for carrier in carriers:
+        entry = by_id.get(carrier)
+        if entry is not None:
+            if entry.id == own:
+                problems.append(f"{carrier} is the entry whose brief this is")
+            elif entry.state not in OPEN_STATES:
+                problems.append(f"{carrier} is {entry.state}, not queued or started")
+            continue
+        if carrier in open_items:
+            continue
+        problems.append(f"{carrier} is neither an entry on the queue nor an open work item")
+    return problems
+
+
+# -- waits (ADR-027 ruling 22) --------------------------------------------------
+
+
+def is_entry_id(text: str) -> bool:
+    """Whether ``text`` is shaped like a queue entry's id, ``Q<n>``."""
+    return _ID.match(text) is not None
+
+
+def carried_reason(carriers: Sequence[str]) -> str:
+    """The reason a done entry carries when its session left the rest of its
+    brief to ``carriers`` (ADR-031 D18): the one form :func:`carriers_of` reads."""
+    return CARRIED + ", ".join(str(c) for c in carriers)
+
+
+def carriers_of(entry: Entry) -> list[str]:
+    """The carriers a ``done`` entry's reason names; none for any other entry."""
+    if entry.state != DONE or not (entry.reason or "").startswith(CARRIED):
+        return []
+    named = entry.reason[len(CARRIED):]
+    return [c.strip() for c in named.split(",") if c.strip()]
+
+
+def expand_waits(queue: Queue, specs: Sequence[str]) -> list[str]:
+    """Each of ``specs`` split at commas, a range ``Q<a>-Q<b>`` expanded to the
+    entries the queue holds between the two, in id order; repeats dropped.
+
+    A range endpoint the queue does not hold is refused. Every other token is
+    kept as it is: whether it may be waited on is the domain's to judge.
+    """
+    held = {e.id for e in queue.entries}
+    out: list[str] = []
+    for spec in specs:
+        for token in (t.strip() for t in str(spec).split(",")):
+            if not token:
+                continue
+            found = RANGE_RE.match(token)
+            if found is None:
+                ids = [token]
+            else:
+                missing = [f"Q{n}" for n in found.groups() if f"Q{n}" not in held]
+                if missing:
+                    raise UsageError(
+                        f"the range {token} names {', '.join(missing)}, which the queue does "
+                        f"not hold; nothing was written"
+                    )
+                low, high = sorted(int(n) for n in found.groups())
+                ids = sorted((e.id for e in queue.entries if low <= _number(e.id) <= high),
+                             key=_number)
+            out.extend(i for i in ids if i not in out)
+    return out
+
+
+def waiters(queue: Queue, entry_id: str) -> list[Entry]:
+    """The ``queued`` entries whose ``waits_on`` names entry ``entry_id``."""
+    return [e for e in queue.entries
+            if e.state == QUEUED and entry_id in (e.waits_on or ())]
+
+
+def cycle(queue: Queue, entry_id: str, deps: Sequence[str]) -> list[str] | None:
+    """The cycle ``entry_id`` waiting on ``deps`` would close, as the path of
+    ids from it back to it; ``None`` when there is none. Only entry ids are
+    edges: a work item is waited on by its status, which waits on nothing."""
+    graph = {e.id: [d for d in e.waits_on or () if is_entry_id(d)] for e in queue.entries}
+    graph[entry_id] = [d for d in deps if is_entry_id(d)]
+    seen: set[str] = set()
+
+    def walk(node: str, path: list[str]) -> list[str] | None:
+        for nxt in graph.get(node, ()):
+            if nxt == entry_id:
+                return [*path, nxt]
+            if nxt in seen:
+                continue
+            seen.add(nxt)
+            found = walk(nxt, [*path, nxt])
+            if found:
+                return found
+        return None
+
+    return walk(entry_id, [entry_id])
+
+
+def item_standings(items: Iterable, machine_of: Callable[[str], Any],
+                   configured: Mapping[str, Sequence[str]] | None = None
+                   ) -> dict[str, tuple[str, str]]:
+    """Each item's ``(standing, status)`` for a wait (ADR-027 D66).
+
+    :data:`DELIVERED` in a state its machine marks with the ``delivered`` role,
+    or, for a type ``configured`` names (``oracle.chain.delivered_states``),
+    one of those states; :data:`ITEM_CLOSED` in any other terminal state;
+    else :data:`ITEM_OPEN`. A configured state the machine does not have is
+    refused; a terminal one is allowed, since finishing is what it names.
+    """
+    kinds: dict[str, tuple[tuple[str, ...], frozenset]] = {}
+    out: dict[str, tuple[str, str]] = {}
+    for item in items:
+        if item.type not in kinds:
+            machine = machine_of(item.type)
+            names = (configured or {}).get(item.type)
+            if names is None:
+                delivered = tuple(machine.states_with_role(DELIVERED_ROLE))
+            else:
+                unknown = [n for n in names if n not in machine.states]
+                if unknown:
+                    raise UsageError(
+                        f"oracle.chain.delivered_states.{item.type} names "
+                        f"{', '.join(unknown)}, which the {item.type} machine does not "
+                        f"have; its states are {', '.join(machine.states)}"
+                    )
+                delivered = tuple(names)
+            kinds[item.type] = (delivered, frozenset(machine.terminal))
+        delivered, terminal = kinds[item.type]
+        standing = (DELIVERED if item.status in delivered
+                    else ITEM_CLOSED if item.status in terminal else ITEM_OPEN)
+        out[item.id] = (standing, item.status)
+    return out
+
+
+def waits(queue: Queue, entry: Entry,
+          items: Mapping[str, tuple[str, str]] | None) -> list[Wait]:
+    """Each dependency ``entry`` declares, judged now (ADR-027 D63, D64, D66).
+
+    ``items`` is each work item's ``(standing, status)``
+    (:func:`item_standings`); ``None`` when it was not read, and then a work
+    item dependency is ``pending``.
+    """
+    by_id = {e.id: e for e in queue.entries}
+    return [_judge(dep, by_id, items, entry.id, frozenset({entry.id}))
+            for dep in entry.waits_on or ()]
+
+
+def waiting(queue: Queue,
+            items: Mapping[str, tuple[str, str]] | None) -> dict[str, list[Wait]]:
+    """Every ``queued`` entry with a dependency not yet met, and those dependencies,
+    in queue order."""
+    out: dict[str, list[Wait]] = {}
+    for entry in queue.entries:
+        if entry.state != QUEUED or not entry.waits_on:
+            continue
+        unmet = [w for w in waits(queue, entry, items) if w.state != MET]
+        if unmet:
+            out[entry.id] = unmet
+    return out
+
+
+def _judge(dep: str, by_id: Mapping[str, Entry], items, own: str,
+           path: frozenset) -> Wait:
+    if is_entry_id(dep):
+        return _judge_entry(dep, by_id, items, own, path)
+    if items is None:
+        return Wait(dep, PENDING, f"{dep} (not read)")
+    held = items.get(dep)
+    if held is None:
+        return Wait(dep, NEVER, f"{dep}: no such work item")
+    standing, status = held
+    if standing == DELIVERED:
+        return Wait(dep, MET, f"{dep} ({status})")
+    if standing == ITEM_OPEN:
+        return Wait(dep, PENDING, f"{dep} ({status})")
+    return Wait(dep, NEVER, f"{dep}, which is {status} and can never be delivered")
+
+
+def _judge_entry(dep: str, by_id: Mapping[str, Entry], items, own: str,
+                 path: frozenset) -> Wait:
+    if dep == own:
+        return Wait(dep, MET, f"{dep} carries the rest itself")
+    if dep in path:
+        return Wait(dep, MET, f"{dep} (followed already)")
+    entry = by_id.get(dep)
+    if entry is None:
+        return Wait(dep, NEVER, f"{dep}, which was removed from the queue")
+    if entry.state in OPEN_STATES:
+        return Wait(dep, PENDING, f"{dep} ({entry.state})")
+    inner = path | {dep}
+    if entry.state == FAILED:
+        retry = _retry_of(entry, by_id.values())
+        if retry is None:
+            return Wait(dep, NEVER, f"{dep}, which failed with no retry left")
+        followed = _judge_entry(retry.id, by_id, items, own, inner)
+        return Wait(dep, followed.state, f"{dep} failed, retried as {followed.why}")
+    carriers = carriers_of(entry)
+    if not carriers:
+        return Wait(dep, MET, f"{dep} ({entry.state})")
+    judged = [_judge(c, by_id, items, own, inner) for c in carriers]
+    worst = next((s for s in (NEVER, PENDING) if any(w.state == s for w in judged)), MET)
+    return Wait(dep, worst, f"{dep} done, the rest carried by "
+                            + ", ".join(w.why for w in judged))
+
+
+def _retry_of(failed: Entry, entries: Iterable[Entry], live: bool = False) -> Entry | None:
+    """The newest entry minted after ``failed`` that retries the same work;
+    with ``live``, the newest of them still ``queued`` or ``started``."""
+    work = failed.retry_of or failed.id
+    after = [e for e in entries
+             if e.retry_of == work and _number(e.id) > _number(failed.id)
+             and (not live or e.state in OPEN_STATES)]
+    return max(after, key=lambda e: _number(e.id)) if after else None
+
+
+def live_retry(queue: Queue, entry_id: str) -> Entry | None:
+    """The queued or started retry of entry ``entry_id``'s work, if any (ADR-027 D77).
+
+    The one answer a triage's ``queue remove --retry-of`` and ``queue add
+    --retry-of`` ask: the newest open entry minted after ``entry_id`` whose
+    ``retry_of`` is that work's first entry, as a wait follows a failed entry
+    (D64). Read when it is needed, so it survives any edit of the queue.
+    """
+    return _retry_of(queue.find(entry_id), queue.entries, live=True)
+
+
+def _number(entry_id: str) -> int:
+    found = _ID.match(entry_id)
+    return int(found.group(1)) if found else -1
 
 
 def natural(text: str) -> list[tuple[int, Any]]:
@@ -380,6 +712,14 @@ def _entry(row: Any, where: str) -> Entry:
             f"{where}: entry {row['id']} has state {state!r}; the states are "
             f"{', '.join(STATES)}"
         )
+    waits_on = row.get("waits_on")
+    if waits_on is not None and (
+            not isinstance(waits_on, list)
+            or not all(isinstance(w, str) and w.strip() for w in waits_on)):
+        raise StateError(
+            f"{where}: entry {row['id']} has waits_on {waits_on!r}; it is a list of entry "
+            f"and work item ids"
+        )
     held = {k: v for k, v in row.items() if k != UNKNOWN_KEYS}
     return Entry.from_dict(held)
 
@@ -403,14 +743,51 @@ def write_queue(path: Path, queue: Queue) -> None:
     JsonStore(path.parent).write(path.name, queue.to_dict())
 
 
+class QueueUnavailable(UsageError):
+    """The project keeps its queue in a data store this machine does not have
+    (ADR-035 D12): every reader refuses, and nothing falls back."""
+
+
+#: How every reader of an unavailable queue begins its refusal (ADR-035 D12).
+NOT_HERE = "queue not on this machine"
+
+
+def unavailable(manifest) -> str | None:
+    """Why ``manifest``'s queue cannot be read on this machine, naming the
+    link command, or ``None`` when it can (ADR-035 D12)."""
+    return (getattr(manifest, "unavailable_records", None) or {}).get("queue")
+
+
+def refuse_unavailable(manifest) -> None:
+    """Raise :class:`QueueUnavailable` when ``manifest``'s queue is not on this
+    machine (ADR-035 D12); every reader asks this before it reads."""
+    reason = unavailable(manifest)
+    if reason:
+        raise QueueUnavailable(f"{NOT_HERE}: {reason}")
+
+
+def in_data_store(manifest) -> bool:
+    """Whether ``manifest``'s queue lives in an in-repo project's data store
+    (ADR-035 D5): the configuration in the repository, the queue in a store."""
+    records = manifest.get("records") or {}
+    return (
+        records.get("queue") == "store"
+        and getattr(manifest, "data_store", None) is not None
+        and getattr(manifest, "store", None) is None
+    )
+
+
 def queue_path(manifest) -> Path:
     """Where ``manifest``'s project keeps its queue (D10).
 
     A store record's path is already joined onto the store root, which is the
     store's main checkout. A repository record is read in the repository's
     main checkout, at the project's place in it, whatever worktree the caller
-    stands in: a project has one queue, the one the oracle reads.
+    stands in: a project has one queue, the one the oracle reads. A queue in
+    a data store this machine does not have is refused
+    (:class:`QueueUnavailable`), never read from the repository.
     """
+    refuse_unavailable(manifest)
     value = Path(manifest.get("paths.queue") or DEFAULT_PATH)
     if value.is_absolute():
         return value
@@ -436,17 +813,22 @@ def _main_root(root: Path) -> Path:
 
 @contextmanager
 def editing(
-    path: Path, lock_store: JsonStore, after: Callable[[Queue], None] | None = None
+    resolve: Callable[[], Path], lock_store: JsonStore,
+    after: Callable[[Queue], None] | None = None,
 ) -> Iterator[Queue]:
     """Yield the queue for an edit under its lock; written back on a clean exit.
 
     The lock is ``lock_store``'s ``locks/queue.lock``, the project's state
-    root, so it is never written beside the committed file. An exception
-    inside leaves the file as it was. ``after`` is called with the queue once
-    it is written, still under the lock: the plan page is rendered there
-    (ADR-032 increment 6), so no other edit falls between the two.
+    root, so it is never written beside the committed file. ``resolve`` says
+    where the queue is, and is asked only once the lock is held, so a writer
+    that waited while the queue changed home writes to the new one (ADR-035
+    D7). An exception inside leaves the file as it was. ``after`` is called
+    with the queue once it is written, still under the lock: the plan page is
+    rendered and the write committed there (ADR-032 increment 6, ADR-035 D6),
+    so no other edit falls between them.
     """
     with lock_store.lock(LOCK):
+        path = resolve()
         queue = read_queue(path)
         yield queue
         write_queue(path, queue)
@@ -512,7 +894,17 @@ def plan_page(manifest) -> tuple[Path | None, str | None]:
     the docs and the queue in two homes, nothing would commit the page, so
     there is none. Read without a subprocess where the docs are a store's:
     the docs lock's classification asks this on every tool call.
+
+    A queue in an in-repo project's data store has its page beside the queue
+    file there, ``plan.rst`` in the same directory; it belongs to no docs
+    project, so neither ``docs.format`` nor a source directory is asked
+    (ADR-035 D8). A queue not on this machine has no page, and why.
     """
+    reason = unavailable(manifest)
+    if reason:
+        return None, f"{NOT_HERE}: {reason}"
+    if in_data_store(manifest):
+        return queue_path(manifest).parent / PLAN_PAGE, None
     fmt = manifest.get("docs.format")
     if fmt != "sphinx":
         return None, (
@@ -588,7 +980,7 @@ def _queue_table(queue: Queue, needs: Container[str], is_item: Callable[[str], b
         "   :header-rows: 1",
         "",
     ]
-    rows = [["#", "Entry", "Ref", "Kind", "Item", "Status"]]
+    rows = [["#", "Entry", "Ref", "Kind", "Item", "Waits on", "Status"]]
     for position, entry in enumerate(queue.entries, start=1):
         linked = entry.ref if is_item(entry.ref) else entry.serves
         rows.append([
@@ -599,6 +991,8 @@ def _queue_table(queue: Queue, needs: Container[str], is_item: Callable[[str], b
             "none" if not linked else (
                 f":need:`{linked}`" if linked in needs else _plain(linked)
             ),
+            ", ".join(f":need:`{dep}`" if dep in needs else _plain(dep)
+                      for dep in entry.waits_on or ()) or "none",
             entry.state + (", proposed" if entry.mode == PROPOSE else ""),
         ])
     for row in rows:

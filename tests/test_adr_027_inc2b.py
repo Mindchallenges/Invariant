@@ -413,8 +413,8 @@ class Hands:
             raise self.close_error
         return ["closed"]
 
-    def requeue(self, key, entry):
-        self.calls.append(("requeue", key, entry))
+    def requeue(self, key, entry, to=None):
+        self.calls.append(("requeue", key, entry, to))
         return entry
 
     def kinds(self):
@@ -772,7 +772,7 @@ class TestTheVerbs:
         step = self._stalled_step(home, hands)
         actions = step.stall_action(KEY, "demo", "retry", _chained_row()["hosts"][0], NOON + 1)
         assert [a["action"] for a in actions] == ["retried"]
-        assert ("requeue", KEY, "Q1") in hands.calls
+        assert ("requeue", KEY, "Q1", 1) in hands.calls
         assert _ledger(home)["projects"][KEY]["released"] == ["s9"]
 
     def test_a_gone_window_is_not_closed_again(self, home):
@@ -883,9 +883,29 @@ class TestRequeue:
         domain.add("two")
         domain.begin("Q2", "two")
         domain.mark("Q2", "started", session="s1")
-        entry = domain.requeue("Q2")
+        entry = domain.requeue("Q2", 1)
         assert (entry.state, entry.session, entry.retry_of) == ("queued", None, None)
         assert [e.id for e in domain.list().entries] == ["Q2", "Q1"]
+
+    def test_with_no_position_the_entry_stays_where_it_stands(self, project):
+        """ADR-027 D75: a yield puts the entry back at its own place."""
+        domain = _domain(project)
+        domain.add("one")
+        domain.add("two")
+        domain.add("three")
+        domain.begin("Q2", "two")
+        domain.mark("Q2", "started", session="s1")
+        entry = domain.requeue("Q2")
+        assert (entry.state, entry.session) == ("queued", None)
+        assert [e.id for e in domain.list().entries] == ["Q1", "Q2", "Q3"]
+
+    def test_a_position_puts_it_there(self, project):
+        domain = _domain(project)
+        for ref in ("one", "two", "three"):
+            domain.add(ref)
+        domain.begin("Q1", "one")
+        domain.requeue("Q1", 3)
+        assert [e.id for e in domain.list().entries] == ["Q2", "Q3", "Q1"]
 
 
 class TestTheSetting:

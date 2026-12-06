@@ -6,7 +6,7 @@ ADR-027 — The oracle decides and starts the next session from the project's qu
 .. dec:: The oracle decides and starts the next session from the project's queue
    :id: DEC_ADR_027
    :status: accepted
-   :affects: COMP_CMD_ORACLE, COMP_ORACLE_WATCHER, COMP_ORACLE_STARTSESSION, COMP_CMD_SESSION, COMP_DOMAINS_SESSION, COMP_CORE_MANIFEST, COMP_ORACLE_USAGE, COMP_HOSTS_CLAUDE_CODE_USAGE, COMP_ORACLE_CHAINVIEW, COMP_ORACLE_PANEL, COMP_ORACLE_NOTIFY, COMP_ORACLE_PUSH, COMP_DOMAINS_QUEUE, COMP_CORE_QUEUE, COMP_MACHINE_BUG, COMP_MACHINE_IDEA
+   :affects: COMP_CMD_ORACLE, COMP_ORACLE_WATCHER, COMP_ORACLE_STARTSESSION, COMP_CMD_SESSION, COMP_DOMAINS_SESSION, COMP_CORE_MANIFEST, COMP_ORACLE_USAGE, COMP_HOSTS_CLAUDE_CODE_USAGE, COMP_ORACLE_CHAINVIEW, COMP_ORACLE_PANEL, COMP_ORACLE_NOTIFY, COMP_ORACLE_PUSH, COMP_DOMAINS_QUEUE, COMP_CORE_QUEUE, COMP_MACHINE_BUG, COMP_MACHINE_IDEA, COMP_ORACLE_CHAIN, COMP_ORACLE_CHAINSTEP, COMP_CMD_QUEUE, COMP_DATA_AGENTS
 
    - **Status:** Accepted (2026-11-18). The rulings below are the user's,
      from a four-round interview on IDEA_057 the same day.
@@ -155,6 +155,11 @@ and ``queue list`` take ``--project`` (D22); the first prompt and the triage
 brief are templates (D19); the repository queue is committed by the
 reviewer's memory/config sync (D22).
 
+**Amended by** :ref:`ruling 23 <adr-027-ruling-23>`: a session abandoned
+while still registered, work-free, is not a failure: its entry yields back to
+its place (:need:`DEC_ADR_027_D73`), and the triage brief names only the
+failed entry (:need:`DEC_ADR_027_D77`).
+
 .. _adr-027-ruling-10:
 
 **Ruling 10 — the usage source (2026-11-18).** Claude Code 2.1.291 writes no
@@ -217,6 +222,10 @@ three actions get CLI verbs now (the phone buttons are increment 3):
 Close and Retry reuse close-host's seams (IDEA_027 increment 6). The queue
 writes go through ``ChainHands`` and ``domains/queue`` (D18): the oracle
 writes no record.
+
+**Amended by** :ref:`ruling 23 <adr-027-ruling-23>`: a fourth answer,
+``oracle chain yield``, puts a work-free chained start back on the queue
+whether or not it stalled (:need:`DEC_ADR_027_D74`).
 
 .. _adr-027-ruling-13:
 
@@ -397,6 +406,90 @@ and this ruling's ask, consent and notice are the fallback for a window that
 did not end itself (:need:`DEC_ADR_031_D9`). The user's window, and one left
 open, no longer hold the project (:need:`DEC_ADR_031_D7`).
 
+.. _adr-027-ruling-22:
+
+**Ruling 22 — a queue entry waits on what it names (2026-11-28).** Amends
+rulings 2 and 9 and D2, D3, D10, D20, D29, D36 and D52 for IDEA_082. The
+queue's order was the only dependency the chain honoured, and a brief's prose
+precondition was invisible to it: Q150 started once the entry before it was
+done, although the work it needed had not landed. The user's answers of
+2026-11-28:
+
+- **Finished means done, and the wait follows the work.** A dependency on an
+  entry is met when that entry is ``done``. A ``failed`` entry with a live
+  retry (``retry_of``) is followed to that retry; a ``done`` entry whose
+  session left a remainder is followed to the carriers it named. A
+  dependency that can never finish (failed with no retry left, removed, or a
+  work item dropped, ``wont_fix`` or ``not_reproducible``) turns the waiting
+  entry into a propose entry where it stands, with the reason and one notice;
+  it is never started on its own, and the user can Start or Remove it. The
+  chain goes on with other work: no pause (IDEA_078).
+- **A work item's wait is its status.** It is met when the item reaches a
+  state its machine marks with the ``delivered`` role: an idea's ``done``; a
+  bug's ``fixed``, ``verified`` and ``closed``. A project overrides the
+  states as it overrides ``mirror_states``. Naming an entry whose ref is a
+  work item stores the item instead.
+- **Refuse what cannot be meant.** An unknown entry id, a work-item id that
+  names no item, and any cycle are refused, writing nothing, at ``queue
+  add`` and at the edit verb. An already-finished dependency is accepted and
+  the command says so. ``queue remove`` of an entry others wait on is
+  refused, naming the waiters; the mirror never removes an entry someone
+  waits on by its id.
+- **Entry ids and work items only**, and the compliance-reviewer's ``THEN:``
+  guidance tells a session to declare ``--waits-on`` when its successor
+  needs work that has not landed.
+
+Settled by inference and stated: a wait is not a barrier, so a waiting entry
+is passed over and the first entry behind it that waits on nothing runs;
+waiting is silent, and only "can never finish" notifies. Retries carry the
+waits of the work they retry, a triage waits on nothing, and a start the user
+asks for is never refused (D5). Waits are project-local.
+
+.. _adr-027-ruling-23:
+
+**Ruling 23 — a work-free session yields, and the user can close an entry
+(2026-11-28).** Amends rulings 9 and 12 and D15, D18, D19, D29 and D30 for
+BUG_162. Every abandoned chained session counted as a failed run, so setting
+aside a session that had only registered (to start other work first: one
+chained session at a time) cost a failed mark, a triage at the head and the
+entry's one retry; no command put a started entry back on the queue, and the
+only way to close an entry by the user's ruling was a hand edit of the queue
+file. The triage brief also baked in its retry's id, so a retry removed and
+added again left the brief naming an entry that no longer existed. The user's
+answers of 2026-11-28, all four the first option offered:
+
+- **Work-free is read from the record alone.** A session is work-free when it
+  was abandoned while still registered (the machine's initial state): no
+  worktree was ever made, and it has no branch, no plan and no files.
+- **A work-free abandon yields.** Its entry goes back on the queue at its own
+  place, ``queued``, with no failed mark, no triage and no retry spent. And
+  ``invariant oracle chain yield <project> [--to N]`` yields the project's
+  chained start on purpose: it closes the window through close-host's path
+  (the destructive confirm, as Retry), abandons the work-free session and puts
+  the entry back at position N, else at its place. It is refused (exit 2) when
+  the session did work, naming abandon or Close instead.
+- **The user closes an entry done.** ``invariant queue done Qn --reason
+  "<ruling>"`` marks a queued or started entry ``done`` by the user's ruling;
+  a started one also drops the chain's current start and releases its
+  session. No failed mark, no triage, no retry. Refused for an entry already
+  done or failed.
+- **The brief names only the failed entry.** The triage brief no longer
+  carries the retry's id: the retry is found from the failed entry when it is
+  needed. ``invariant queue remove --retry-of Qn`` removes the live retry of
+  that work, refused when there is none; ``queue list`` shows "retry of Qn";
+  the ``{retry}`` placeholder is retired, and a template naming it is refused
+  at load, naming ``{entry}`` in its place. A retry taken off and added again
+  keeps its link through ``queue add <ref> --retry-of Qn``.
+
+Settled by inference and stated (:need:`DEC_ADR_027_D73` to
+:need:`DEC_ADR_027_D77`): everything else stays a failure under ruling 9 (an
+abandon after work, a teardown with the plan open, a missing record, the
+window gone, the bind timeout, an interrupted reservation, a partial landing),
+and a work-free session whose window closed without its abandon still fails
+as gone (D72); a triage that yields is not a failed triage, so nothing pauses;
+the yield is in the machine-local ledger only, and the daily cap still counts
+the start; the phone gains no Yield or Done button in this ruling.
+
 Decisions recorded
 ------------------
 
@@ -425,6 +518,10 @@ Decisions recorded
    - **Weighed against:** a host Stop hook as the signal. It is
      host-specific, fires on every idle turn, and cannot tell "finished" from
      "waiting for you"; the engine's own record can.
+   - **Amended by** :ref:`ADR-031 ruling 16 <adr-031-ruling-16>` to
+     :ref:`ruling 18 <adr-031-ruling-18>` (BUG_172): a chained session's
+     teardown is ``done`` to the chain only with its brief accounted for
+     (:need:`DEC_ADR_031_D17`, :need:`DEC_ADR_031_D18`).
 
 .. dec:: The queue is a record type with a location, edited through invariant queue
    :id: DEC_ADR_027_D2
@@ -449,6 +546,9 @@ Decisions recorded
      is.
    - Writes go under a lock and an atomic replace, as every other record's do;
      the oracle only reads it (D9).
+   - **Amended by** :ref:`ruling 22 <adr-027-ruling-22>`: an entry may name
+     what it waits on, ``waits_on`` (:need:`DEC_ADR_027_D63`,
+     :need:`DEC_ADR_027_D67`).
 
 .. dec:: What runs next is a pure decision over the queue, the backlog and the limits
    :id: DEC_ADR_027_D3
@@ -477,6 +577,9 @@ Decisions recorded
      **Amended by** :ref:`ruling 20 <adr-027-ruling-20>`: a queued entry
      naming an unreproduced bug starts reproduce-first
      (:need:`DEC_ADR_027_D50`).
+     **Amended by** :ref:`ruling 22 <adr-027-ruling-22>`: a queued entry
+     with an unmet dependency is passed over, and one that can never finish
+     is made a proposal (:need:`DEC_ADR_027_D63`, :need:`DEC_ADR_027_D65`).
 
 .. dec:: A project's chain setting is the standing confirmation for a chained start
    :id: DEC_ADR_027_D4
@@ -564,6 +667,8 @@ Decisions recorded
      ``blocked`` or ``needs-user`` report pauses. A failed chained start is
      triaged and retried once instead (:need:`DEC_ADR_027_D18`), and a failed
      triage pauses (:need:`DEC_ADR_027_D23`).
+   - **Amended by** :need:`DEC_ADR_027_D72` (BUG_163): the bind timeout
+     fails only a start whose window was never seen alive.
 
 .. dec:: A stalled session is diagnosed, nudged once, then handed to the user
    :id: DEC_ADR_027_D7
@@ -661,6 +766,9 @@ Decisions made building increment 1
    - **Amended by** (built in increment 3, :need:`DEC_ADR_031_I3`) :ref:`ADR-031 ruling 9 <adr-031-ruling-9>`: an entry a
      session adds with no ``--at`` is placed by rank, not appended
      (:need:`DEC_ADR_031_D10`).
+   - **Amended by** :ref:`ruling 22 <adr-027-ruling-22>`: a wait is
+     checked when it is written, and an entry another waits on is not
+     removed (:need:`DEC_ADR_027_D67`).
 
 .. dec:: A report is a record entry the scan carries on the session's row
    :id: DEC_ADR_027_D11
@@ -774,6 +882,13 @@ Decisions made building increment 2
      unbound window) seen not alive and no other live Claude window in the
      project. Unknown liveness is never gone, and a session that reported
      ``done`` waits for its teardown.
+   - **Amended by** :ref:`ADR-031 ruling 16 <adr-031-ruling-16>` to
+     :ref:`ruling 18 <adr-031-ruling-18>` (BUG_172): an ended session with no
+     account of its brief, or a remainder nothing carries, is ``partial``
+     and fails its entry (:need:`DEC_ADR_031_D18`).
+   - **Amended by** :ref:`ruling 23 <adr-027-ruling-23>` (BUG_162): an
+     abandoned session that was work-free yields its entry, not failed
+     (:need:`DEC_ADR_027_D73`).
 
 .. dec:: A user's start accepts a proposal; the caps hold auto-starts only
    :id: DEC_ADR_027_D16
@@ -842,6 +957,12 @@ Decisions made building increment 2
      mirror and the fallback also skip an item a live entry serves
      (:need:`DEC_ADR_027_D46`, :need:`DEC_ADR_027_D48`). The mirror's and
      the reproduction's writes are hands too: ``mirror`` and ``reproduced``.
+   - **Amended by** :ref:`ADR-031 ruling 17 <adr-031-ruling-17>` (BUG_172): a
+     ``partial`` end is triaged with no retry (:need:`DEC_ADR_031_D18`).
+   - **Amended by** :ref:`ruling 23 <adr-027-ruling-23>` (BUG_162): the
+     hands' ``requeue`` takes a position, and a yield goes through it
+     (:need:`DEC_ADR_027_D73`, :need:`DEC_ADR_027_D75`); the triage brief no
+     longer names its retry's id (:need:`DEC_ADR_027_D77`).
 
 .. dec:: A chained window is named by its ref; its prompt and the triage brief are templates
    :id: DEC_ADR_027_D19
@@ -866,6 +987,10 @@ Decisions made building increment 2
      prompt (:need:`DEC_ADR_027_D50`).
    - **Amended by** :need:`DEC_ADR_027_D62` (BUG_158): each shipped template
      opens with the session start, so a default-prompt start can bind.
+   - **Amended by** :ref:`ruling 23 <adr-027-ruling-23>` (BUG_162): ``{retry}``
+     is retired; the triage template is filled with ``{ref}``, ``{entry}``
+     and ``{reason}``, and one naming ``{retry}`` is refused at load
+     (:need:`DEC_ADR_027_D77`).
 
 .. dec:: A queue entry has its own propose mode
    :id: DEC_ADR_027_D20
@@ -885,6 +1010,9 @@ Decisions made building increment 2
      ``proposals`` too (:need:`DEC_ADR_027_D49`); :ref:`ruling 20
      <adr-027-ruling-20>` makes a bug whose live repro is owed, or that two
      runs could not see, a propose entry (:need:`DEC_ADR_027_D51`).
+   - **Amended by** :ref:`ruling 22 <adr-027-ruling-22>`: an entry whose
+     wait can never finish becomes a propose entry where it stands, its
+     ``reason`` saying why (:need:`DEC_ADR_027_D65`).
 
 .. dec:: Chain notices are owed until delivered
    :id: DEC_ADR_027_D21
@@ -1083,6 +1211,12 @@ Decisions made building increment 2b
      ``triage_of`` as they were, so a later failure of it still owes ruling
      9's one retry. **Close** marks the entry ``failed``, reason "closed by
      the user after a stall", with no triage. Neither pauses the chain.
+   - **Amended by** :ref:`ruling 22 <adr-027-ruling-22>`: the entry keeps
+     its ``waits_on``; ruling 9's retry copies the failed entry's
+     (:need:`DEC_ADR_027_D68`).
+   - **Amended by** :ref:`ruling 23 <adr-027-ruling-23>` (BUG_162):
+     ``requeue`` takes a position, and Retry names the head, 1, where it was
+     implied (:need:`DEC_ADR_027_D75`).
 
 .. dec:: The ledger keeps the sessions it released; they hold nothing
    :id: DEC_ADR_027_D30
@@ -1103,6 +1237,9 @@ Decisions made building increment 2b
    - **Amended by** (built in increment 2, :need:`DEC_ADR_031_I2`) :ref:`ADR-031 ruling 2 <adr-031-ruling-2>`: a live
      landed chained window the user keeps no longer holds the project; the
      ledger's ``kept`` names it (:need:`DEC_ADR_031_D7`).
+   - **Amended by** :ref:`ruling 23 <adr-027-ruling-23>` (BUG_162): a yielded
+     start, and a started entry the user closed done, release their session
+     too (:need:`DEC_ADR_027_D73`, :need:`DEC_ADR_027_D76`).
 
 Decisions made building increment 3
 -----------------------------------
@@ -1251,6 +1388,9 @@ Decisions made building increment 3
      most), move up and move down (44 px icon buttons) and Remove…; Recent;
      and Technical details. Done and failed entries are not listed; the last
      five, with a failure's reason, are under Technical details.
+   - **Amended by** :ref:`ruling 22 <adr-027-ruling-22>`: a queue row says
+     what it waits on, and offers no Remove on an entry another waits on
+     (:need:`DEC_ADR_027_D70`).
 
 .. dec:: Retry and Close are destructive sheets naming the stalled window; the rest are safe sheets
    :id: DEC_ADR_027_D37
@@ -1574,6 +1714,8 @@ Decisions made building increment 5
      chain read carries ``serves``, ``blind`` and ``reproduce``. No new
      screen, component or action: a mirrored entry moves and is removed like
      any other (ruling 16's design system).
+   - **Amended by** :ref:`ruling 22 <adr-027-ruling-22>`: the secondary
+     line adds "Waits on <ids>", unmet only (:need:`DEC_ADR_027_D70`).
 
 Decisions made building IDEA_062 (ruling 21)
 --------------------------------------------
@@ -1791,6 +1933,375 @@ Decisions made building IDEA_062 (ruling 21)
    - *Weighed against:* the chain step running the session start itself
      before it launches the window, which would bind a session the window
      never created and move session ownership into the oracle.
+   - **Amended by** :ref:`ADR-031 ruling 18 <adr-031-ruling-18>` (BUG_172): each
+     shipped prompt also names ``session brief`` before the landing
+     (:need:`DEC_ADR_031_D19`).
+
+Decisions made building IDEA_082 (ruling 22)
+--------------------------------------------
+
+.. dec:: A queue entry names what it waits on, and the chain passes a waiting entry over
+   :id: DEC_ADR_027_D63
+   :status: accepted
+   :part_of: DEC_ADR_027
+   :affects: COMP_CORE_QUEUE, COMP_ORACLE_CHAIN, COMP_CMD_QUEUE
+
+   - An entry may carry ``waits_on``: a list of explicit ids, each a queue
+     entry (``Q<n>``) or a work item of the project. Left out while unset,
+     and kept by an older build as an unknown key (BUG_061). Storage is
+     always explicit: a range is expanded when it is written.
+   - ``core/queue.waits`` judges each dependency of an entry as ``met``,
+     ``pending`` or ``never``, with the words that say why (``Q215
+     (queued)``, ``IDEA_081 (accepted)``, ``Q211 failed with no retry
+     left``): a ``Wait``, a value. It is pure: the work items' standing
+     is handed in (D66). ``waiting`` answers, for every queued entry, the
+     dependencies not yet met.
+   - Not a barrier. ``decide`` passes over a queued entry with an unmet
+     dependency, as it passes over a propose entry (D20), and the first
+     queued entry behind it that waits on nothing runs. With every queued
+     entry waiting, the backlog fallback is consulted as for an empty queue.
+     A reason names each entry passed over and what it waits on; the step
+     says nothing of a wait (no notice): only "can never finish" notifies
+     (D65). The verdict carries ``waiting``: ``[{"entry", "ref", "waits":
+     [{"on", "state", "why"}]}]``.
+   - When the last dependency is met, the entry is no longer passed over, so
+     it starts on the next tick under the usual limits with no manual step.
+   - *Weighed against:* a barrier (nothing behind a waiting entry runs),
+     which would stop the chain on any long wait and turn a wait into the
+     pause IDEA_078 rules out.
+
+.. dec:: A wait follows a failed entry to its retry and a partial landing to its carriers
+   :id: DEC_ADR_027_D64
+   :status: accepted
+   :part_of: DEC_ADR_027
+   :affects: COMP_CORE_QUEUE, COMP_ORACLE_CHAINSTEP
+
+   - An entry dependency is ``met`` when the entry is ``done`` and its
+     session left nothing; ``pending`` while it is ``queued`` or
+     ``started``.
+   - A ``failed`` entry is followed to the newest entry minted after it that
+     retries the same work (``retry_of`` equal to the failed entry's own
+     ``retry_of``, else its id: ruling 9's retry names the first entry of the
+     work). None, or one that failed with none after it, is ``never``:
+     "failed with no retry left". A user's Retry (D29) and a reproduction's
+     routing (D51) keep the entry's id, so nothing needs following there.
+   - A ``done`` entry whose reason names carriers is followed to each: met
+     only when every carrier is met. The reason is the one the chain step
+     writes (ADR-031 D18), and its form, "the rest is carried by <id>, …",
+     is owned by ``core/queue`` both ways (``carried_reason``,
+     ``carriers_of``), so the step writes it and the wait reads it from one
+     place, and a done entry written before this build is followed too.
+   - Following never loops: a carrier that is the waiting entry itself is
+     met (it carries the rest itself), and an entry already on the path is
+     not judged twice.
+   - An entry id the queue no longer holds is ``never``: "removed".
+
+.. dec:: A wait that can never finish makes its entry a proposal where it stands
+   :id: DEC_ADR_027_D65
+   :status: accepted
+   :part_of: DEC_ADR_027
+   :affects: COMP_ORACLE_CHAIN, COMP_ORACLE_CHAINSTEP, COMP_DOMAINS_QUEUE, COMP_CMD_ORACLE
+
+   - ``decide`` carries the queued entries with a ``never`` dependency, not
+     yet of propose mode, as ``stranded`` (entry and reason); it never starts
+     one.
+   - The chain step has the hands strand each: ``ChainHands.strand(key,
+     entry, reason)``, the CLI's ``domains/queue.strand``, which sets the
+     entry's mode to ``propose`` and its ``reason`` ("waits on Q211, which
+     failed with no retry left"), in place, under the queue's lock. The
+     oracle writes no record (D18). Hands built without it strand nothing,
+     and the entry stays passed over.
+   - One notice, with a sound: "Q220 can never start on its own: <reason>;
+     start it with invariant oracle chain start <project> --entry Q220, or
+     remove it". The proposal it now is is marked offered in the same tick,
+     so the proposal notice does not say it again.
+   - Nothing pauses; the chain goes on with other work (IDEA_078).
+   - ``reason`` was a failed entry's only; it is now also why an entry was
+     made a proposal, and is dropped when the entry leaves ``queued`` for
+     anything but ``failed``, as before.
+
+.. dec:: A work item is waited on by its status, through the delivered role
+   :id: DEC_ADR_027_D66
+   :status: accepted
+   :part_of: DEC_ADR_027
+   :affects: COMP_MACHINE_IDEA, COMP_MACHINE_BUG, COMP_CORE_MANIFEST, COMP_CORE_QUEUE, COMP_DOMAINS_QUEUE
+
+   - A new state role, ``delivered``: the shipped idea machine's ``done``,
+     the bug machine's ``fixed``, ``verified`` and ``closed``.
+     ``oracle.chain.delivered_states`` (null: each machine's role) maps an
+     item type to the states that deliver it, checked at load for shape and,
+     when read, against the machine; unlike ``mirror_states``, a terminal
+     state is allowed.
+   - ``core/queue.item_standings`` turns the items, their machines and that
+     setting into one standing per item: ``delivered``, ``open``, or
+     ``closed`` (terminal and not delivered: dropped, ``wont_fix``,
+     ``not_reproducible``). An item the backlog does not hold is ``never``:
+     "no such item". ``domains/queue`` and ``oracle/chain.read_inputs`` both
+     ask it, and ``oracle/chainview`` through the reader it is injected.
+   - A bug that leaves ``fixed`` for ``reproduced`` again is pending again:
+     the wait reads the status as it is.
+   - Naming an entry whose ref is a work item stores the item, and the
+     command says so: the wait then survives the entry's removal by the
+     mirror and a retry under a new id.
+
+.. dec:: A wait is checked when it is written; an entry waited on is not removed
+   :id: DEC_ADR_027_D67
+   :status: accepted
+   :part_of: DEC_ADR_027
+   :affects: COMP_DOMAINS_QUEUE, COMP_CORE_QUEUE, COMP_CMD_QUEUE
+
+   - ``queue add --waits-on REF`` (repeatable, each also comma-separated) and
+     ``queue wait-on ENTRY REF... | --clear``, which replaces the whole set
+     of a queued entry (any other state is refused). ``Q215-Q219`` expands to
+     the entries the queue holds between the two, printed; an endpoint the
+     queue does not hold is refused.
+   - Refused, exit 2, writing nothing: an entry id the queue does not hold;
+     a work-item id that names no item; anything else (a free label is not a
+     dependency); the entry itself; any cycle (``core/queue.cycle``, the
+     entries' waits as a graph); and a dependency that can already never
+     finish, since the entry would be a proposal at once. An inferred
+     refusal, stated: writing a wait that strands its entry on the spot
+     helps nobody.
+   - Accepted and said: a dependency already finished ("Q215 is done
+     already").
+   - ``queue remove`` (and the phone's) of an entry a queued entry waits on
+     is refused, naming the waiters. The mirror keeps a queued mirrored
+     entry another waits on by its id (one written before items were
+     stored in its place).
+
+.. dec:: A retry carries the waits of the work it retries; a triage waits on nothing
+   :id: DEC_ADR_027_D68
+   :status: accepted
+   :part_of: DEC_ADR_027
+   :affects: COMP_DOMAINS_QUEUE
+
+   - ``domains/queue.fail``'s retry copies the failed entry's ``waits_on``;
+     its triage carries none. ``requeue`` (D29) and ``after_reproduce`` keep
+     the same entry, so its waits stay as they were. A backlog start minted
+     by ``begin`` waits on nothing.
+
+.. dec:: A start by hand is never refused; status, next and list say what waits
+   :id: DEC_ADR_027_D69
+   :status: accepted
+   :part_of: DEC_ADR_027
+   :affects: COMP_CMD_ORACLE, COMP_CMD_QUEUE, COMP_ORACLE_CHAIN
+
+   - ``oracle chain start PROJECT`` with no ``--entry`` skips a waiting
+     entry (``chain.by_hand``), as the chain does. ``--entry Q<n>`` starts a
+     waiting entry anyway (D5) and says which waits it overrides.
+   - ``oracle chain status`` reads each project's queue and lists "Q220
+     waits on Q215 (queued), IDEA_081 (accepted)"; its JSON gains
+     ``waiting`` per project. A queue that cannot be read is said, not
+     fatal.
+   - ``oracle next`` carries ``waiting`` and ``stranded`` in its document
+     and its reasons. ``queue list`` shows "(waits on Q215, IDEA_081)" on
+     the entry, and its JSON carries ``waits_on`` as stored.
+
+.. dec:: The phone and the plan page say what an entry waits on
+   :id: DEC_ADR_027_D70
+   :status: accepted
+   :part_of: DEC_ADR_027
+   :affects: COMP_ORACLE_CHAINVIEW, COMP_ORACLE_PANEL, COMP_CORE_QUEUE
+
+   - The chain read carries each entry's unmet dependencies as
+     ``waits_on`` (ids), read through an injected ``standings`` reader only
+     when some entry waits. The queue row's secondary line adds "Waits on
+     Q215, Q216, IDEA_081", unmet only, before "Serves …"; the ids are
+     joined by commas because " · " already joins the line's parts.
+   - The phone offers no Remove on an entry another waits on: the verb
+     would refuse it (D67; the chain read offers nothing a verb would refuse).
+   - The plan page's queue table gains a "Waits on" cell: every declared
+     dependency, a work item as a ``:need:`` reference where it is one, else
+     "none".
+
+.. dec:: The reviewer queues a successor with the waits its brief names
+   :id: DEC_ADR_027_D71
+   :status: accepted
+   :part_of: DEC_ADR_027
+   :affects: COMP_DATA_AGENTS
+
+   - The compliance-reviewer's parent instruction lets ``THEN:`` name what
+     the successor waits on (``THEN: <ref> | <brief> | waits-on Q215,
+     IDEA_081``), and tells a session to name it whenever its successor
+     needs work that has not landed; the reviewer passes it as
+     ``--waits-on``. Edited in the shipped source, then rendered.
+
+.. dec:: The bind timeout fails only a window never seen alive; a live unbound window is followed until it closes
+   :id: DEC_ADR_027_D72
+   :status: accepted
+   :part_of: DEC_ADR_027
+   :amends: DEC_ADR_027_D6
+   :affects: COMP_ORACLE_CHAINSTEP
+
+   - BUG_163. A queue entry's brief is the window's first prompt, verbatim
+     (:need:`DEC_ADR_027_D19`); the engine adds no step to it
+     (:need:`DEC_ADR_027_D62`). A window binds only once it runs
+     ``invariant session start`` itself, which a brief that talks to the user
+     first may not do for a long time, so the 600 s bind timeout
+     (:need:`DEC_ADR_027_D6`) failed, triaged and retried a start whose
+     window was alive and in use, and the window carried on unbound.
+   - The timeout now says what it was for: the launch produced no working
+     window. A start with no bound session fails with "no invariant session
+     was bound 10 minutes after the window appeared" only when, 600 s after
+     the window appeared, no host of its window has been seen alive (no
+     host found, or every one read not alive or of unknown liveness). The
+     first tick that sees one of its hosts alive records
+     ``seen_alive_epoch`` on the ledger's ``current``, and from then on the
+     timeout no longer applies to that start.
+   - A window seen alive stays followed with no session: it binds when it
+     runs the session start (the ordinary bind, unchanged), or it closes.
+     Once every host of it is seen not alive, and no other Claude window
+     lives in the project, for 60 s, it fails with "the window closed
+     without a teardown or a report", as before. That is also how an
+     unbound window that did its work ends: the chain has no session record
+     to read an end from, so the triage reads what the window left and
+     takes the retry off when the work is done. Unknown liveness never
+     counts as gone, as for a bound session.
+   - A live unbound window holds its project's one start slot while it is
+     open, as any open Claude window in the project already does.
+   - The brief stays verbatim: the step is not prepended to it. A brief is
+     the user's words, and :need:`DEC_ADR_027_D62` leaves a project's own
+     text its own; a brief that should run in a session still carries the
+     step.
+   - *Weighed against:* prepending the session start to every brief (it
+     changes the user's text, and a window that interviews first would
+     still open a session it may not need); a longer timeout (it moves the
+     failure, it does not remove it).
+   - No new abstraction: one ledger field and one condition in ``_follow``.
+
+Decisions made building BUG_162 (ruling 23)
+-------------------------------------------
+
+.. dec:: A work-free abandon yields its entry back to its place; it is not a failure
+   :id: DEC_ADR_027_D73
+   :status: accepted
+   :part_of: DEC_ADR_027
+   :amends: DEC_ADR_027_D15
+   :affects: COMP_ORACLE_CHAIN, COMP_ORACLE_CHAINSTEP, COMP_DOMAINS_QUEUE
+
+   - ``chain.work_free`` is the one reading of work-free (:ref:`ruling 23
+     <adr-027-ruling-23>`), from the record alone, through an inert store:
+     no worktree, no branch, no plan and no files, and either still in the
+     machine's initial state or abandoned from it (its last history row into
+     the abandon state comes from the initial state). ``chain.session_end``
+     still answers ``abandoned``; the step asks ``work_free`` of that answer,
+     through its injected ``work_free`` seam, and a record it cannot read is
+     not work-free.
+   - The step follows a work-free abandon to a yield, not to ruling 9: the entry is
+     put back ``queued`` at its own place, its session cleared, its
+     ``retry_of``, ``triage_of`` and ``waits_on`` as they were (as a user's
+     Retry keeps them, D29), through ``ChainHands.requeue`` with no position.
+     No failed mark, no triage, no retry spent. Hands built without
+     ``requeue`` mark the entry ``queued`` in place instead.
+   - The session is released (ruling 13, D30), nothing is written to its
+     record, and a live Claude window still holds the project as any does.
+   - The ledger's start records the outcome ``yielded``; the daily cap still
+     counts it (D16: every start counts). One quiet notice, "Q140 increment
+     eight yielded: back on the queue at its place". The step's action is
+     ``yielded``.
+   - A triage entry that yields is not a failed triage: nothing pauses
+     (D23 is for a failure).
+   - Everything else is still ruling 9's failure: an abandon after work
+     (a worktree, a branch, a plan or a file), a teardown with the plan open,
+     a missing record, the window gone for 60 s, the bind timeout, an
+     interrupted reservation and a partial landing. A work-free session whose
+     window closed without its abandon still fails as gone (D72): the chain
+     sees no end of the session, only the window's.
+   - Boy-Scout, found reading the record this reads: ``domains/session``'s
+     ``reap_stranded`` set the state before it wrote the history row, so its
+     row said ``abandoned -> abandoned``. It records the state it left.
+
+.. dec:: oracle chain yield puts a work-free chained start back on the queue
+   :id: DEC_ADR_027_D74
+   :status: accepted
+   :part_of: DEC_ADR_027
+   :amends: DEC_ADR_027_D29
+   :affects: COMP_ORACLE_CHAINSTEP, COMP_CMD_ORACLE, COMP_DOMAINS_SESSION
+
+   - ``invariant oracle chain yield <project> [--to N]`` acts on the
+     project's ``current`` chained start, stalled or not. Refused (exit 2),
+     writing nothing: no chained start; a start with no session bound yet
+     (nothing can be read to prove it work-free, and an unbound window that
+     closes is D72's); a session that did work, naming ``invariant session
+     transition --id <id> abandoned`` (which the chain then triages) and,
+     once stalled, ``oracle chain close`` instead; and a position outside
+     the queue.
+   - ``ChainStep.yield_start`` asks the step's ``work_free`` seam
+     (``chain.work_free``), closes the window through the hands' ``close``
+     (close-host's path, every fact checked again, a window already gone
+     said), then, under the chain lock, puts the entry back through
+     ``ChainHands.requeue`` at N (its place without ``--to``), records the
+     start ``yielded``, drops ``current`` and releases the session. The CLI
+     then abandons the session (``session transition abandoned``, reason
+     "yielded to the queue by the user"), since the oracle writes no record
+     (D18). The ledger is settled before the abandon, so a watcher tick
+     between the two cannot read the abandon as a yield of its own.
+   - From the phone it would use the destructive confirm, as Retry does
+     (ruling 14). The phone gains no Yield or Done button in this ruling:
+     IDEA_083 is the follow-up, beside BUG_171.
+
+.. dec:: requeue takes a position; Retry names the head
+   :id: DEC_ADR_027_D75
+   :status: accepted
+   :part_of: DEC_ADR_027
+   :amends: DEC_ADR_027_D29
+   :affects: COMP_DOMAINS_QUEUE, COMP_ORACLE_CHAINSTEP, COMP_CMD_ORACLE
+
+   - ``domains/queue.requeue(entry_id, to=None)`` puts the entry back
+     ``queued`` with no session, at position ``to``, or where it stands when
+     ``to`` is ``None``. ``ChainHands.requeue(key, entry, to)`` is its hand.
+   - ``stall_action``'s Retry passes ``to=1``: the head, as D29 said; a yield
+     passes the user's ``--to`` or ``None``.
+
+.. dec:: queue done closes a queued or started entry by the user's ruling
+   :id: DEC_ADR_027_D76
+   :status: accepted
+   :part_of: DEC_ADR_027
+   :affects: COMP_DOMAINS_QUEUE, COMP_CMD_QUEUE, COMP_ORACLE_CHAINSTEP
+
+   - ``invariant queue done Qn --reason "<ruling>" [--project P]`` marks a
+     ``queued`` or ``started`` entry ``done``, its reason "done by the user's
+     ruling: <ruling>" (one line, vetted as a brief is). No failed mark, no
+     triage, no retry. Refused (exit 2), writing nothing, for an entry
+     already ``done`` or ``failed`` or one the queue does not hold.
+   - A ``started`` entry the chain follows also leaves the ledger: the CLI
+     asks ``ChainStep.drop_done``, which, under the chain lock, records the
+     start's outcome ``done``, with the user's ruling as its detail, drops
+     ``current`` and releases its session (ruling 13). Its window is not
+     closed: the user's to close or keep. A project the oracle does not index
+     has no ledger to drop from, and the queue's mark stands alone.
+   - A ``done`` entry is finished to a wait on it (D64): its reason names no
+     carriers.
+
+.. dec:: The triage brief names only the failed entry; a retry is found from it
+   :id: DEC_ADR_027_D77
+   :status: accepted
+   :part_of: DEC_ADR_027
+   :amends: DEC_ADR_027_D19
+   :affects: COMP_CORE_MANIFEST, COMP_CORE_QUEUE, COMP_DOMAINS_QUEUE, COMP_CMD_QUEUE
+
+   - ``{retry}`` leaves ``TRIAGE_PROMPT_FIELDS``. A project template naming
+     it is refused at load: "names {retry}, which is retired: name {entry},
+     the failed entry; its retry is found with invariant queue remove
+     --retry-of {entry}". No managed project sets ``triage_prompt`` today,
+     so nothing carries it (no-backcompat).
+   - The shipped triage template says "the retry of {entry}" and names
+     ``invariant queue remove --retry-of {entry}`` and ``invariant queue add
+     <ref> --retry-of {entry}``. ``domains/queue.fail`` fills it with
+     ``{entry}``, ``{ref}`` and ``{reason}`` only.
+   - ``core/queue.live_retry(queue, entry_id)`` is the one answer: the newest
+     ``queued`` or ``started`` entry minted after ``entry_id`` whose
+     ``retry_of`` is that work's first entry (its own ``retry_of``, else its
+     id), the rule D64's wait-following already uses.
+   - ``queue remove --retry-of Qn`` removes it, refused (exit 2) when there
+     is none, and refused as any remove is when an entry waits on it.
+   - ``queue add <ref> --retry-of Qn`` adds a retry, checked under the lock:
+     refused (exit 2) unless Qn is a ``failed`` entry of the same ref and no
+     live retry of that work exists; stored with ``retry_of`` the first entry
+     of the work, as ``fail`` stores it. Without ``--brief`` it takes the
+     failed entry's brief, and without ``--waits-on`` its waits (D68), with
+     its mode, since a retry is the same work.
+   - ``queue list`` shows "(retry of Qn)" and "(triage of Qn)" on an entry.
 
 Increments
 ----------
@@ -1802,15 +2313,18 @@ Increments
 |     | the pure ``decide`` and ``invariant oracle next`` (D1–D3, the    |
 |     | limits it can judge without a ledger). Nothing starts on its     |
 |     | own.                                                             |
+|     | **Built.**                                                       |
 +-----+------------------------------------------------------------------+
 | 2   | The watcher's chain step: auto and propose, the ledger, daily    |
 |     | and machine caps, hours, pause/resume, failure pauses (D4–D6);   |
 |     | the agents' landing step queues instead of launching (D8).       |
+|     | **Built.**                                                       |
 +-----+------------------------------------------------------------------+
 | 2b  | The ``plan_usage`` probe and the weekly-usage hold and           |
 |     | greenlight (D5); stall detection and the nudge (D7); Continue,   |
 |     | Retry and Close; released sessions (rulings 10 to 13, D24 to     |
 |     | D30).                                                            |
+|     | **Built.**                                                       |
 +-----+------------------------------------------------------------------+
 | 3   | The phone panel: the queue (reorder, remove), proposals,         |
 |     | pause/resume, greenlight, the stall actions (rulings 14 to 16,   |
@@ -1827,6 +2341,17 @@ Increments
 | 6   | A landed chained window is asked whether it may close, closed on |
 |     | its consent, and handed to the user with Close and Leave open    |
 |     | otherwise (ruling 21, IDEA_062, D53 to D61). **Built.**          |
++-----+------------------------------------------------------------------+
+| 7   | A queue entry waits on the entries and work items it names, and  |
+|     | the chain passes it over until they are finished; one that can   |
+|     | never finish becomes a proposal (ruling 22, IDEA_082, D63 to     |
+|     | D71). **Built.**                                                 |
++-----+------------------------------------------------------------------+
+| 8   | A work-free chained session yields its entry back to the queue,  |
+|     | ``oracle chain yield`` does it on purpose, ``queue done`` closes |
+|     | an entry by the user's ruling, and the triage brief finds its    |
+|     | retry from the failed entry (ruling 23, BUG_162, D73 to D77).    |
+|     | **Built.**                                                       |
 +-----+------------------------------------------------------------------+
 
 Consequences
@@ -1884,3 +2409,12 @@ Consequences
   user typed in is never asked, and one that does not answer reaches the
   phone with Close and Leave open, never a silent close. Every attention
   record now counts the person's prompts.
+- From increment 7 (ruling 22) a queue entry can name the entries and work
+  items it waits on, and the chain passes it over until they are finished,
+  instead of trusting the queue's order or a brief's prose; a wait that can
+  never finish costs one notice and leaves a proposal, never a pause.
+- From increment 8 (ruling 23) setting aside a chained session that has only
+  registered costs nothing: its entry goes back on the queue, and ``oracle
+  chain yield`` reorders a started entry on purpose. The user closes an entry
+  done with ``queue done`` instead of editing the queue file, and a triage's
+  retry can be taken off and added again without losing its link.

@@ -588,14 +588,16 @@ def test_refused_while_another_session_holds_a_unit_it_would_write(
 
 def test_to_repo_in_an_in_repo_project_and_a_records_subset_are_refused(toy, capsys):
     """``--to repo`` is increment 7b's (``tests/test_adr_014_migrate_to_repo.py``):
-    here, in an in-repo project, it refuses; ``--records`` is in no increment."""
+    here, in an in-repo project, it refuses; ``--records`` takes only a record
+    of ``DATA_STORE_RECORDS`` (ADR-035 increment 3,
+    ``tests/test_adr_035_migrate_queue.py``), so ``docs`` is refused."""
     before = snapshot(toy)
     code, text = run(capsys, "store", "migrate", "--to", "repo")
     assert code == 2, text
     assert "already in the repository" in text
     code, text = run(capsys, "store", "migrate", "--to", "store", "--records", "docs")
     assert code == 2, text
-    assert "--to store moves everything" in text
+    assert "DATA_STORE_RECORDS" in text and "nothing was written" in text
     assert snapshot(toy) == before
 
 

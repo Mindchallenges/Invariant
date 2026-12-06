@@ -57,6 +57,20 @@ STORE_KEYS = ("repos", "docs_lock")
 _SCP_REMOTE = re.compile(r"^[\w.-]+@[\w.-]+:")
 
 
+class StoreAbsent(ManifestError):
+    """A store a link or pointer names whose folder is not on this machine.
+
+    A ``ManifestError`` like any refusal of the lookup, so every caller that
+    refuses it keeps doing so; told apart by the in-repo data store's lookup,
+    which reads it as the record being unavailable here (ADR-035 D12).
+    ``root`` is the folder that was named.
+    """
+
+    def __init__(self, message: str, root: Path) -> None:
+        super().__init__(message)
+        self.root = root
+
+
 @dataclass(frozen=True)
 class StoreLink:
     """A repo's store, as the lookup found it."""
@@ -239,10 +253,11 @@ def _existing(
     root = root.resolve()
     if not root.is_dir():
         clone = f"invariant store clone {remote or '<remote>'} --path {root}"
-        raise ManifestError(
+        raise StoreAbsent(
             f"the store {root}, named by {source}, does not exist on this machine. "
             f"The first clone of a store is explicit (ADR-014 D7, ruling 18): run "
-            f"'{clone}'."
+            f"'{clone}'.",
+            root,
         )
     if not (root / STORE_MANIFEST).is_file():
         raise ManifestError(
@@ -917,3 +932,27 @@ def write_repo_settings(
             f"nothing was written to it" + _removal_note(remove)
         ),
     )
+
+
+def commit_paths(root: Path, paths: Sequence[Path | str], message: str) -> str | None:
+    """Commit exactly ``paths`` in the store's main checkout at ``root``. A WRITE.
+
+    ADR-035 D6 (increment 2): a data record written into a store is committed
+    where it is written. Each path, absolute or relative to ``root``, must lie
+    in the store; only those that ``git status`` reports changed are staged,
+    by pathspec, and committed through ``core/git.commit_changed`` with the
+    store's hooks run (never ``--no-verify``), so the store's privacy screen
+    sees each commit. Nothing changed is no commit. Returns ``None`` when it
+    committed or had nothing to commit, else why it did not, as a value: the
+    caller has already written the record and never fails because of this.
+    """
+    base = Path(root).resolve()
+    relative: list[str] = []
+    for path in paths:
+        given = Path(path)
+        absolute = given if given.is_absolute() else base / given
+        try:
+            relative.append(absolute.resolve().relative_to(base).as_posix())
+        except ValueError:
+            return f"{given} is outside the store {base}; nothing was committed"
+    return git.commit_changed(base, relative, message)

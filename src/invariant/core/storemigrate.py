@@ -17,6 +17,11 @@ sessions:
 - **The marker** (:data:`MARKER`): one file in the state root naming the
   session that is moving the project, which ``Manifest.locate`` reads to name
   it when a store no longer lists the repository mid-move.
+- **The carry** (:func:`carry_queue`, ADR-035 D10, increment 4): a queue
+  move's merge carries the queue's history and working bytes into the data
+  store, checks the copy and discards the main checkout's working changes,
+  each step undone on a failure (:class:`CarryRefused`). The lock it runs
+  under and the fast-forward after it are the CLI's.
 
 The session that carries the move, its landing and the host wiring are the
 CLI's to sequence: this module knows nothing of hosts (ADR-014 ruling 12).
@@ -36,13 +41,14 @@ from typing import Any
 import yaml
 
 from . import git
-from .errors import ManifestError, StateError, UsageError
+from .errors import InvariantError, ManifestError, StateError, UsageError
 from .home import display_path, invariant_home, load_user_config
 from .identity import Identity, new_local_id, repo_identity, write_local_id
 from .stores import (
     STORE_MANIFEST,
     STORES_DIR,
     StoreLink,
+    commit_paths,
     holds_comments,
     holds_only_init_comment,
     lists,
@@ -1146,12 +1152,17 @@ def write_store(plan: ToStorePlan) -> str | None:
 def commit_store(plan: ToStorePlan, message: str | None = None) -> str:
     """Commit the store's ``invariant.yaml``. A WRITE. Returns the sha."""
     message = message or f"invariant store migrate: {plan.key} keeps its records here"
-    done, said = git.commit_only(plan.store, [STORE_MANIFEST], message)
+    return _commit_store_manifest(plan.store, message)
+
+
+def _commit_store_manifest(store: Path, message: str) -> str:
+    """Commit the store's ``invariant.yaml`` alone. A WRITE. Returns the sha."""
+    done, said = git.commit_only(store, [STORE_MANIFEST], message)
     if not done:
-        raise StateError(f"could not commit {STORE_MANIFEST} in {plan.store}: {said}")
-    sha = git.resolve_commit(plan.store, "HEAD")
+        raise StateError(f"could not commit {STORE_MANIFEST} in {store}: {said}")
+    sha = git.resolve_commit(store, "HEAD")
     if sha is None:  # pragma: no cover - a commit git made and cannot name
-        raise StateError(f"the commit in {plan.store} cannot be read back")
+        raise StateError(f"the commit in {store} cannot be read back")
     return sha
 
 
@@ -1253,3 +1264,816 @@ def remove_from_store(plan: ToRepoPlan) -> str:
         raise StateError(f"the commit in {store} cannot be read back")
     return sha
 
+
+
+# -- the queue into a data store (ADR-035 D10, increment 3) --------------------
+
+#: The toctree line the Sphinx starter writes for the plan page (ADR-035 D8):
+#: the one spelling the move takes out of the docs index.
+STARTER_PLAN_LINE = "   plan"
+
+#: The plan page's document name, as a toctree or ``:doc:`` names it.
+_PLAN_DOCUMENT = "plan"
+
+_RECORDS_LINE = re.compile(r"^records:[ \t]*(#.*)?$")
+_TOP_KEY = re.compile(r"^[^\s#]")
+
+
+@dataclass(frozen=True)
+class QueueAlreadyMoved:
+    """The project's own level already places the records in a data store
+    (ADR-035 D10: a second run says so and exits 0)."""
+
+    records: list[str]
+    #: The data store as this machine finds it, or ``None``.
+    store: Path | None
+    #: Why the data store is not on this machine, when it is not.
+    unavailable: str | None = None
+
+
+@dataclass
+class QueueToStorePlan:
+    """Everything ``store migrate --to store --records queue`` will write,
+    decided up front (ADR-035 D10)."""
+
+    top: Path
+    identity: Identity
+    #: Written to the repository's local git config first: it had no identity.
+    new_local_id: str | None
+    base: str
+    head: str
+    records: list[str]
+    store: Path
+    new_store: bool
+    #: ``store init``'s naming note (ruling 14), when the default name was taken.
+    note: str | None
+    #: The store's ``invariant.yaml`` gains ``store.repos.<identity>: {}``.
+    add_block: bool
+    #: The project's own level, repository-relative, and its text with the key.
+    manifest_rel: str
+    manifest_text: str
+    #: The queue file, repository-relative: deleted, and the same path in the store.
+    queue_rel: str
+    #: The plan page the repository leg deletes, when ``HEAD`` tracks it.
+    page_rel: str | None = None
+    #: The docs index the repository leg edits, and its text without the line.
+    index_rel: str | None = None
+    index_text: str | None = None
+    #: An index that lists the page in a way the move does not edit.
+    index_named: str | None = None
+    #: The store's first remote's URL, when an existing store has one.
+    remote: str | None = None
+
+    @property
+    def key(self) -> str:
+        return self.identity.key
+
+    @property
+    def deleted(self) -> list[str]:
+        """The files the repository leg deletes."""
+        return [self.queue_rel, *([self.page_rel] if self.page_rel else [])]
+
+    @property
+    def paths(self) -> list[str]:
+        """Exactly what the repository leg's commit carries."""
+        return sorted(
+            {self.manifest_rel, *self.deleted, *([self.index_rel] if self.index_text else [])}
+        )
+
+    @property
+    def store_page(self) -> str:
+        """The plan page's store-relative path: beside the queue (ADR-035 D8)."""
+        return _page_beside(self.queue_rel)
+
+
+def _page_beside(queue_rel: str) -> str:
+    """``plan.rst`` in the queue file's own directory (ADR-035 D8)."""
+    from .queue import PLAN_PAGE  # local: queue imports needs, which imports manifest
+
+    parent = PurePosixPath(queue_rel).parent
+    return PLAN_PAGE if parent.as_posix() == "." else (parent / PLAN_PAGE).as_posix()
+
+
+def with_record_location(text: str, record: str, where: str) -> str | None:
+    """``text``, a manifest, with ``records.<record>: <where>`` set by a line
+    edit, so every other byte stays as it was; ``None`` where no line edit
+    gives exactly that (a flow-style ``records``, a file that is no mapping).
+
+    A ``<record>:`` line under a block-style ``records:`` is replaced, else
+    one is inserted under it, else a ``records:`` block is appended. The
+    result is parsed back, and answered only when it reads as the file with
+    that one value set.
+    """
+    try:
+        raw = yaml.safe_load(text) if text.strip() else {}
+    except yaml.YAMLError:
+        return None
+    if not isinstance(raw, Mapping):
+        return None
+    current = raw.get("records")
+    if current is not None and not isinstance(current, Mapping):
+        return None
+    want = {**dict(raw), "records": {**dict(current or {}), record: where}}
+    entry = f"{record}: {where}\n"
+    lines = text.splitlines(keepends=True)
+    if "records" not in raw:
+        tail = "" if not text or text.endswith("\n") else "\n"
+        out = f"{text}{tail}records:\n  {entry}"
+    else:
+        starts = [n for n, line in enumerate(lines) if _RECORDS_LINE.match(line.rstrip("\r\n"))]
+        if len(starts) != 1:
+            return None
+        start = starts[0]
+        end = start + 1
+        while end < len(lines) and not _TOP_KEY.match(lines[end]):
+            end += 1
+        children = [
+            n for n in range(start + 1, end)
+            if lines[n].strip() and not lines[n].lstrip().startswith("#")
+        ]
+        indent = (
+            lines[children[0]][: len(lines[children[0]]) - len(lines[children[0]].lstrip())]
+            if children else "  "
+        )
+        same = [
+            n for n in children
+            if re.match(rf"^{re.escape(indent)}{re.escape(record)}:(\s|$)", lines[n])
+        ]
+        if same:
+            lines[same[0]] = indent + entry
+        else:
+            lines.insert(start + 1, indent + entry)
+        out = "".join(lines)
+    try:
+        return out if yaml.safe_load(out) == want else None
+    except yaml.YAMLError:
+        return None
+
+
+def without_starter_plan(text: str) -> str | None:
+    """The docs index ``text`` without the starter's toctree line for the
+    plan page (:data:`STARTER_PLAN_LINE`), and without a toctree that line
+    alone filled; ``None`` where no top-level toctree holds that line
+    (ADR-035 D8). Pure: the caller reads and writes the file."""
+    lines = text.splitlines(keepends=True)
+    for start, line in enumerate(lines):
+        if line.rstrip("\r\n") != ".. toctree::":
+            continue
+        end = start + 1
+        while end < len(lines) and (not lines[end].strip() or lines[end][0] in " \t"):
+            end += 1
+        entries = [
+            n for n in range(start + 1, end)
+            if lines[n].strip() and not lines[n].strip().startswith(":")
+        ]
+        starter = [n for n in entries if lines[n].rstrip("\r\n") == STARTER_PLAN_LINE]
+        if not starter:
+            continue
+        if len(entries) > 1:
+            del lines[starter[0]]
+        else:
+            first = start
+            if end >= len(lines):
+                while first > 0 and not lines[first - 1].strip():
+                    first -= 1
+            del lines[first:end]
+        return "".join(lines)
+    return None
+
+
+def lists_plan(text: str) -> bool:
+    """Whether the docs index ``text`` names the plan page as a document, by
+    a toctree entry or a ``:doc:`` role, in any spelling."""
+    from .docformat import RstReader
+
+    return any(
+        link.document and link.target.strip().strip("/").removeprefix("./") == _PLAN_DOCUMENT
+        for link in RstReader().links(text)
+    )
+
+
+def plan_queue_to_store(
+    manifest: Any,
+    cwd: Path,
+    records: Sequence[str],
+    *,
+    store: Path | None = None,
+    env: Mapping[str, str] | None = None,
+) -> QueueToStorePlan | QueueAlreadyMoved:
+    """Decide ``store migrate --to store --records <records>`` (ADR-035 D10),
+    or refuse naming every reason. Nothing is written.
+
+    Where it runs, a store project (:need:`IDEA_053`) and a record outside
+    ``DATA_STORE_RECORDS`` are refused first and alone; every other reason
+    is collected. A project whose own level already places every record in a
+    data store answers :class:`QueueAlreadyMoved`.
+    """
+    from .manifest import DATA_STORE_RECORDS, data_store_records  # local: lazy cycle
+
+    records = list(dict.fromkeys(r.strip() for r in records if r.strip()))
+    direction = f"store --records {','.join(records)}"
+    top = _placed(manifest, cwd, direction)
+    if manifest.store is not None:
+        raise MigrateRefused(
+            direction,
+            [
+                (
+                    f"the configuration is already in store {manifest.store.name}: "
+                    f"--records moving single records within a store project is "
+                    f"IDEA_053, not built"
+                )
+            ],
+        )
+    if manifest.location.kind != "repo":
+        raise MigrateRefused(
+            direction,
+            [
+                (
+                    "this project is defined by its pointer, not an in-repo manifest: "
+                    "--records moves a record of an in-repo project into a data store"
+                )
+            ],
+        )
+    outside = [r for r in records if r not in DATA_STORE_RECORDS]
+    if outside or not records:
+        raise MigrateRefused(
+            direction,
+            [
+                (
+                    f"{', '.join(outside) or 'no record'} is not a record an in-repo "
+                    f"project may keep in a data store: DATA_STORE_RECORDS holds "
+                    f"{', '.join(DATA_STORE_RECORDS)} (ADR-035 D4). 'invariant store "
+                    f"migrate --to store' moves every record, the configuration with them"
+                )
+            ],
+        )
+
+    rel = manifest.location.relpath
+    own = top / rel
+    try:
+        raw = yaml.safe_load(own.read_text(encoding="utf-8")) or {}
+    except (OSError, yaml.YAMLError) as exc:
+        raise MigrateRefused(direction, [f"{rel} cannot be read: {exc}"]) from exc
+    if set(records) <= set(data_store_records(raw if isinstance(raw, Mapping) else {})):
+        data = getattr(manifest, "data_store", None)
+        reasons_away = getattr(manifest, "unavailable_records", {}) or {}
+        return QueueAlreadyMoved(
+            records=records,
+            store=Path(data.root) if data is not None else None,
+            unavailable=next((reasons_away[r] for r in records if r in reasons_away), None),
+        )
+
+    from .manifest import manifest_tracking  # local: lazy cycle
+    from .queue import DEFAULT_PATH, plan_page
+
+    reasons: list[str] = []
+    tracking = manifest_tracking(top, rel)
+    committed = _text_at(top, "HEAD", rel) if tracking == "committed" else None
+    if tracking != "committed":
+        reasons.append(
+            f"{rel} is not committed at HEAD ({tracking or 'unreadable'}): the "
+            f"repository leg edits the committed file. Commit it first."
+        )
+    elif git.changed_under(top, [rel]):
+        reasons.append(
+            f"{rel} has uncommitted changes: the repository leg edits the committed "
+            f"file. Commit or discard them first."
+        )
+    base, head = _branch(top, reasons)
+    marker = read_marker(manifest.state_root)
+    if marker is not None:
+        reasons.append(
+            f"store migrate is already moving this project, in session "
+            f"{marker['session']}: finish it with 'invariant session merge --id "
+            f"{marker['session']}', or abandon it, first"
+        )
+
+    value = manifest.get("paths.queue") or DEFAULT_PATH
+    queue_rel = _under(value, top)
+    if queue_rel is None or git.exists_at(top, "HEAD", queue_rel) is not True:
+        reasons.append(
+            f"the queue file {value} is absent: it is not tracked at HEAD inside the "
+            f"repository, so there is no committed queue to move"
+        )
+    manifest_text = None
+    if committed is not None:
+        manifest_text = committed
+        for record in records:
+            manifest_text = (
+                with_record_location(manifest_text, record, "store")
+                if manifest_text is not None else None
+            )
+        if manifest_text is None:
+            reasons.append(
+                f"{rel} cannot take records.queue: store by a line edit (its records "
+                f"block is not a block mapping): set 'records: {{queue: store}}' by "
+                f"hand, commit it, and the next run says the move is made"
+            )
+
+    page_rel = index_rel = index_text = index_named = None
+    page, _why = plan_page(manifest)
+    if page is not None:
+        page_rel = _under(page, top)
+        if page_rel is not None and git.exists_at(top, "HEAD", page_rel) is not True:
+            page_rel = None
+        index = _under(Path(page).parent / "index.rst", top)
+        text = _text_at(top, "HEAD", index) if index is not None else None
+        if text is not None:
+            edited = without_starter_plan(text)
+            if edited is not None:
+                index_rel, index_text = index, edited
+            elif lists_plan(text):
+                index_named = index
+
+    identity = repo_identity(top)
+    local_id = None
+    if identity is None:
+        local_id = new_local_id(top.name)
+        identity = Identity(key=local_id, origin=None, local_id=local_id)
+    user = load_user_config(env)
+    linked = user.repos.get(identity.key)
+    linked_path = None
+    if linked is not None:
+        path = Path(linked["store"]).expanduser()
+        linked_path = (path if path.is_absolute() else user.path.parent / path).resolve()
+
+    target, new_store, note = _queue_target(identity, top, store, linked_path, user, env,
+                                           reasons)
+    if target is not None and linked_path is not None and linked_path != target:
+        reasons.append(
+            f"{identity.key} is already linked to {linked_path} in "
+            f"{display_path(user.path)}; a project has one store"
+        )
+    add_block, remote = new_store, None
+    if target is not None and not new_store:
+        add_block, remote = _check_data_store(target, identity, reasons)
+    if target is not None and queue_rel is not None:
+        _check_store_page(target, queue_rel, reasons)
+
+    if reasons or target is None or manifest_text is None or queue_rel is None:
+        raise MigrateRefused(direction, reasons)
+    return QueueToStorePlan(
+        top=top,
+        identity=identity,
+        new_local_id=local_id,
+        base=base,
+        head=head,
+        records=records,
+        store=target,
+        new_store=new_store,
+        note=note,
+        add_block=add_block,
+        manifest_rel=rel,
+        manifest_text=manifest_text,
+        queue_rel=queue_rel,
+        page_rel=page_rel,
+        index_rel=index_rel,
+        index_text=index_text,
+        index_named=index_named,
+        remote=remote,
+    )
+
+
+def _text_at(top: Path, rev: str, rel: str) -> str | None:
+    """``rel``'s text at ``rev``, every byte kept, or ``None`` where git cannot
+    show it or it is not UTF-8. The queue move edits what it reads and writes
+    it back, so it reads the blob (``core/git.blob_at``), never the stripped
+    ``file_at``, whose tail would be lost (ADR-035 increment 5)."""
+    blob = git.blob_at(top, rev, rel)
+    if blob is None:
+        return None
+    try:
+        return blob.decode("utf-8")
+    except UnicodeDecodeError:
+        return None
+
+
+def _queue_target(
+    identity: Identity,
+    top: Path,
+    store: Path | None,
+    linked: Path | None,
+    user: Any,
+    env: Mapping[str, str] | None,
+    reasons: list[str],
+) -> tuple[Path | None, bool, str | None]:
+    """``(target, new, naming note)`` for a data store: ``--store``, else the
+    store the user level links the repository to, else the default path."""
+    if store is None and linked is not None:
+        store = linked
+    if store is not None:
+        return _target(identity, top, store, user, env, reasons)
+    try:
+        target, note = plan_store_path(
+            identity, top, user.store_naming, invariant_home(env) / STORES_DIR
+        )
+    except ManifestError as exc:
+        reasons.append(f"{exc}, or pass it as --store")
+        return None, False, None
+    return target.resolve(), True, note
+
+
+def _check_data_store(
+    target: Path, identity: Identity, reasons: list[str]
+) -> tuple[bool, str | None]:
+    """Refusals that read an existing store as a data store; returns
+    ``(the block is to be added, the store's remote URL)``."""
+    try:
+        top_level, repos = read_store_manifest(target)
+    except ManifestError as exc:
+        reasons.append(str(exc))
+        return False, None
+    keys = [k for k in (identity.key, identity.local_id) if k and k in repos]
+    mine = repos[keys[0]] if keys else None
+    if mine:
+        reasons.append(
+            f"the store {target} lists this repository ({identity.key}) with settings "
+            f"({', '.join(sorted(mine))}): it is this repository's home, not a data "
+            f"store, whose block is empty (ADR-035 D5)"
+        )
+    homes = sorted(k for k, block in repos.items() if block and k not in keys)
+    if top_level.get("project") is not None or homes:
+        named = (
+            "its own level names a project" if top_level.get("project") is not None
+            else f"it holds the configuration of {', '.join(homes)}"
+        )
+        reasons.append(
+            f"the store {target} is a home store ({named}): a data store's commit at "
+            f"each queue write would enter its docs lock's spans (ADR-035 D6). Name "
+            f"another store, or none for a new one"
+        )
+    add = not keys
+    path = target / STORE_MANIFEST
+    if add and holds_comments(path) and not holds_only_init_comment(path):
+        reasons.append(
+            f"{path} holds comments that adding this repository's block would drop: "
+            f"add '{identity.key}: {{}}' under store.repos by hand and commit it, then "
+            f"migrate"
+        )
+    if add and git.changed_under(target, [STORE_MANIFEST]):
+        reasons.append(f"{path} has uncommitted changes: commit them in the store first")
+    from .storesync import settings_of, standing  # local: storesync imports stores
+
+    try:
+        sync = settings_of(top_level.get("sync") or {})
+    except ManifestError as exc:
+        reasons.append(str(exc))
+        sync = None
+    if sync is not None:
+        out = standing(target, sync)
+        if out.stops:
+            said = " ".join(out.lines())
+            reasons.append(
+                said + ("" if "invariant store pull" in said
+                        else " Run 'invariant store pull' first.")
+            )
+    remotes = git.remotes(target) or []
+    remote = git.config_value(target, f"remote.{remotes[0]}.url") if remotes else None
+    return add, remote
+
+
+def _check_store_page(target: Path, queue_rel: str, reasons: list[str]) -> None:
+    """A reason when a ``plan.rst`` beside the queue's store path is not the
+    managed page, which the store's first render would write over."""
+    from . import guidelines as managed
+
+    page = target / _page_beside(queue_rel)
+    if not page.is_file():
+        return
+    try:
+        marker, _body = managed.split_managed(page.read_text(encoding="utf-8"), "sphinx")
+    except (OSError, UnicodeDecodeError):
+        marker = None
+    if marker is None:
+        reasons.append(
+            f"{page} exists without invariant's managed marker: the plan page is "
+            f"rendered there beside the queue, and never over a page written by hand. "
+            f"Move it out of the store first"
+        )
+
+
+def write_data_store(plan: QueueToStorePlan) -> None:
+    """The data store's ``invariant.yaml``: created, with ``version`` and
+    ``store.repos.<identity>: {}``, or that block added to an existing store.
+    A WRITE, left for :func:`commit_data_store`. Nothing where the store
+    already lists the repository."""
+    if plan.new_local_id is not None:
+        write_local_id(plan.top, plan.new_local_id)
+    if plan.new_store:
+        plan.store.mkdir(parents=True, exist_ok=True)
+        made, said = git.init_repository(plan.store)
+        if not made:
+            raise StateError(f"could not create a git repository at {plan.store}: {said}")
+        _write_yaml(
+            plan.store / STORE_MANIFEST, {"version": 1, "store": {"repos": {plan.key: {}}}}
+        )
+        return
+    if not plan.add_block:
+        return
+    body = _store_body(plan.store)
+    store_block = dict(body.get("store") or {})
+    repos = dict(store_block.get("repos") or {})
+    repos[plan.key] = {}
+    store_block["repos"] = repos
+    body["store"] = store_block
+    _write_yaml(plan.store / STORE_MANIFEST, body)
+
+
+def commit_data_store(plan: QueueToStorePlan) -> str | None:
+    """Commit what :func:`write_data_store` wrote, through the store's hooks.
+    A WRITE. The sha, or ``None`` where nothing was written."""
+    if not (plan.new_store or plan.add_block):
+        return None
+    what = ", ".join(plan.records)
+    return _commit_store_manifest(
+        plan.store, f"invariant store migrate --records {what}: the data store for {plan.key}"
+    )
+
+
+def remove_queue_from_repo(plan: QueueToStorePlan, worktree: Path) -> str:
+    """The repository leg, in the session's worktree: the own level with the
+    key, the queue file and the page deleted, the index without the plan
+    line, committed as exactly those paths. A WRITE on the session's branch.
+    Returns the sha."""
+    worktree = Path(worktree)
+    (worktree / plan.manifest_rel).write_text(plan.manifest_text, encoding="utf-8")
+    for rel in plan.deleted:
+        (worktree / rel).unlink(missing_ok=True)
+    if plan.index_rel is not None and plan.index_text is not None:
+        (worktree / plan.index_rel).write_text(plan.index_text, encoding="utf-8")
+    what = ", ".join(plan.records)
+    message = (
+        f"invariant store migrate --to store --records {what}: the {what} moves to "
+        f"data store {plan.store.name}"
+    )
+    done, said = git.commit_only(worktree, plan.paths, message)
+    if not done:
+        raise StateError(f"could not commit the repository leg in {worktree}: {said}")
+    sha = git.resolve_commit(worktree, "HEAD")
+    if sha is None:  # pragma: no cover - a commit git made and cannot name
+        raise StateError(f"the commit in {worktree} cannot be read back")
+    return sha
+
+
+# -- the carry at a queue move's merge (ADR-035 D10, increment 4) -----------------
+
+#: The store commit that holds the main checkout's working bytes (D10 step 2).
+CARRY_MESSAGE = "Queue: carried over at the move"
+
+#: What each step of the carry does, as a refusal names it.
+CARRY_STEPS = {
+    1: "carry the history",
+    2: "write the working copies",
+    3: "check the copy",
+    4: "discard the main checkout's working changes",
+}
+
+
+class CarryRefused(UsageError):
+    """A step of the carry failed: the store is put back, nothing merged (exit 2)."""
+
+    def __init__(self, step: int, reason: str, store_head: str | None = None) -> None:
+        self.step = step
+        self.reason = reason
+        at = f"; the data store's branch is at {store_head[:12]}" if store_head else ""
+        super().__init__(
+            f"session merge refused at step {step} of the queue's carry "
+            f"({CARRY_STEPS[step]}): {reason}{at}, and nothing was merged. Run "
+            f"'invariant session merge' again once the cause is fixed."
+        )
+
+
+@dataclass(frozen=True)
+class Carried:
+    """What a carry did (D10 steps 1 to 4): a value."""
+
+    #: The base's commit the history was carried from.
+    base: str
+    #: The store's commit once the carry was done.
+    store: str
+    #: The history's commits carried in step 1.
+    commits: int
+    #: The roots step 2 wrote over the store's copies, repository-relative.
+    wrote: list[str]
+    #: The main checkout's working bytes of each root, read in step 2.
+    held: dict[str, bytes] = field(default_factory=dict)
+
+
+def carry_rels(queue_rel: str, roots: Sequence[str]) -> list[str]:
+    """The roots whose history and bytes are carried: the queue, and the page
+    only where it lies beside the queue, the store's page (ADR-035 D8); a page
+    elsewhere would be a copy nothing reads, so the landing's render writes
+    the store's instead."""
+    beside = _page_beside(queue_rel)
+    return [rel for rel in roots if rel == queue_rel or rel == beside]
+
+
+def carry_queue(
+    top: Path, base: str, store: Path, queue_rel: str, roots: Sequence[str],
+    *, since: tuple[str, str] | None = None,
+) -> Carried:
+    """Carry a queue move's queue into the data store (D10 steps 1 to 4).
+    WRITES in the store and the main checkout ``top``.
+
+    1. the history of the carried roots (:func:`carry_rels`) at ``base``,
+       which ``top`` must have checked out, onto the store's branch: only the
+       commits after ``since``'s base commit where both of ``since``'s
+       commits are still on their branches, else the whole history;
+    2. ``top``'s working bytes of each carried root written over the store's
+       copy where they differ, and committed (:data:`CARRY_MESSAGE`);
+    3. the store's queue checked against ``top``'s (:func:`queue_differences`);
+    4. ``top``'s working changes to every root discarded, in one git command.
+
+    A failure at any step puts the store's branch and its copies of the roots
+    back to the commit before step 1 and raises :class:`CarryRefused` naming
+    the step; a step 4 that stopped part way has the bytes it held written
+    back. The caller holds the queue's lock throughout.
+    """
+    top, store = Path(top), Path(store)
+    rels = carry_rels(queue_rel, roots)
+    pre = git.resolve_commit(store, "HEAD")
+    if pre is None:
+        raise CarryRefused(1, f"the data store {store} has no commit to carry onto")
+    if queue_rel not in roots:
+        raise CarryRefused(
+            1, f"the move's session deletes {', '.join(roots) or 'nothing'}, not the "
+            f"queue file {queue_rel} the main checkout reads", pre,
+        )
+    branch = git.current_branch(top)
+    if branch != base:
+        raise CarryRefused(
+            1, f"the main checkout is on {branch or 'a detached head'}, not the base "
+            f"{base} this merge fast-forwards; switch it to {base} first", pre,
+        )
+    dirty = git.changed_under(store, list(roots))
+    if dirty is None or dirty:
+        named = ", ".join(dirty) if dirty else "the queue's paths"
+        raise CarryRefused(
+            1, f"the data store carries uncommitted changes to {named}; commit or "
+            f"remove them there first", pre,
+        )
+    head = git.resolve_commit(top, base)
+    if head is None:
+        raise CarryRefused(1, f"the base {base} names no commit", pre)
+
+    try:
+        # Step 2's input, read before anything is written: a queue missing
+        # from the working tree refuses with nothing to undo.
+        held = _working_bytes(top, roots, queue_rel)
+    except (InvariantError, OSError) as exc:
+        raise CarryRefused(2, str(exc), pre) from exc
+    step = 1
+    try:
+        commits = transfer(top, _carry_range(top, store, head, since), rels, store)
+        step = 2
+        wrote = _write_over(store, rels, held)
+        if wrote:
+            note = commit_paths(store, wrote, CARRY_MESSAGE)
+            if note:
+                raise StateError(f"the store refused the commit: {note}")
+        step = 3
+        problems = queue_differences(store / queue_rel, top / queue_rel)
+        if problems:
+            raise StateError("; ".join(problems))
+        step = 4
+        _discard(top, base, list(roots))
+    except (InvariantError, OSError) as exc:
+        undone = _undo(store, pre, list(roots))
+        if step == 4:
+            restore_working(top, Carried(head, pre, 0, [], held))
+        reason = str(exc) + (f"; {undone}" if undone else "")
+        raise CarryRefused(step, reason, pre) from exc
+    after = git.resolve_commit(store, "HEAD") or pre
+    return Carried(head, after, commits, wrote, held)
+
+
+def _carry_range(top: Path, store: Path, head: str, since: tuple[str, str] | None) -> str:
+    """The revision step 1 exports: ``<since base>..<head>`` where an earlier
+    carry's commits are still on both branches, else ``head``, everything."""
+    if since is not None:
+        done_base, done_store = since
+        if git.is_ancestor(top, done_base, head) and git.is_ancestor(store, done_store, "HEAD"):
+            return f"{done_base}..{head}"
+    return head
+
+
+def _working_bytes(top: Path, roots: Sequence[str], queue_rel: str) -> dict[str, bytes]:
+    """The main checkout's working bytes of each root; the queue must be there."""
+    held: dict[str, bytes] = {}
+    for rel in roots:
+        path = top / rel
+        if path.is_file():
+            held[rel] = path.read_bytes()
+        elif rel == queue_rel:
+            raise StateError(
+                f"the main checkout has no {rel} in its working tree; put it back "
+                f"with 'git checkout -- {rel}'"
+            )
+    return held
+
+
+def _write_over(store: Path, rels: Sequence[str], held: Mapping[str, bytes]) -> list[str]:
+    """Write the held bytes over the store's copies that differ: the paths written."""
+    wrote: list[str] = []
+    for rel in rels:
+        data = held.get(rel)
+        if data is None:
+            continue
+        target = store / rel
+        if target.is_file() and target.read_bytes() == data:
+            continue
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes(data)
+        wrote.append(rel)
+    return wrote
+
+
+def _discard(top: Path, base: str, rels: list[str]) -> None:
+    """Step 4: the main checkout's working changes to ``rels`` discarded."""
+    done, said = git.restore_paths(top, base, rels)
+    if not done:
+        raise StateError(f"git could not discard them: {said}")
+
+
+def _undo(store: Path, pre: str, rels: list[str]) -> str | None:
+    """Put the store's branch and its copies of ``rels`` back at ``pre``;
+    ``None``, or what could not be undone and how to finish it by hand."""
+    moved, said = git.reset_soft(store, pre)
+    if moved:
+        moved, said = git.restore_paths(store, pre, rels)
+    if moved:
+        return None
+    return (
+        f"and the store could not be put back ({said}): reset it by hand with "
+        f"'git reset --hard {pre}' in {store}"
+    )
+
+
+def restore_working(top: Path, carried: Carried) -> list[str]:
+    """Write the main checkout's held working bytes back where they no longer
+    match: after a step 4 that stopped part way, and after a fast-forward that
+    failed (the move is not merged, so the chain still reads them there).
+    A WRITE in ``top``. Returns the paths written."""
+    wrote: list[str] = []
+    for rel, data in carried.held.items():
+        path = Path(top) / rel
+        if path.is_file() and path.read_bytes() == data:
+            continue
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(data)
+        wrote.append(rel)
+    return wrote
+
+
+def queue_differences(carried: Path, working: Path) -> list[str]:
+    """How the store's queue at ``carried`` differs from the main checkout's at
+    ``working`` (D10 step 3): each difference named, none when equal.
+
+    The digest, the entries' ids and states in order, ``next``, ``mirrored``,
+    and the keys this build does not know, at the top and on each entry.
+    """
+    from dataclasses import fields as dataclass_fields
+
+    from .queue import Entry, parse, queue_digest  # local: queue imports needs
+
+    raws: list[dict[str, Any]] = []
+    for path in (carried, working):
+        try:
+            raws.append(json.loads(Path(path).read_text(encoding="utf-8")))
+        except (OSError, ValueError) as exc:
+            return [f"the queue at {path} cannot be read: {exc}"]
+    try:
+        queues = [
+            parse(raw, f"the queue at {path}")
+            for raw, path in zip(raws, (carried, working), strict=True)
+        ]
+    except InvariantError as exc:
+        return [str(exc)]
+    one, two = queues
+    out: list[str] = []
+    if queue_digest(one) != queue_digest(two):
+        out.append(f"queue_digest {queue_digest(one)} is not {queue_digest(two)}")
+    if [(e.id, e.state) for e in one.entries] != [(e.id, e.state) for e in two.entries]:
+        out.append("the entries' ids and states differ")
+    if one.next != two.next:
+        out.append(f"next is {one.next}, not {two.next}")
+    if one.mirrored != two.mirrored:
+        out.append("mirrored differs")
+    known = {"version", "next", "entries", "mirrored"}
+    if {k: v for k, v in raws[0].items() if k not in known} != {
+        k: v for k, v in raws[1].items() if k not in known
+    }:
+        out.append("the queue's unknown keys differ")
+    entry_known = {f.name for f in dataclass_fields(Entry)}
+
+    def unknown(raw: dict[str, Any]) -> dict[str, dict[str, Any]]:
+        return {
+            str(row.get("id")): {k: v for k, v in row.items() if k not in entry_known}
+            for row in raw.get("entries") or [] if isinstance(row, dict)
+        }
+
+    first, second = unknown(raws[0]), unknown(raws[1])
+    for entry_id in sorted(set(first) | set(second)):
+        if first.get(entry_id) != second.get(entry_id):
+            out.append(f"entry {entry_id}'s unknown keys differ")
+    return out

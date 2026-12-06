@@ -578,6 +578,7 @@ Increments
 +=============+======================================+===========================+
 | 1           | This ADR, accepted with the rulings  | ``docs/adr/ADR-010-…``,   |
 |             | (docs only).                         | ``docs/index.md``         |
+|             | **Built.**                           |                           |
 +-------------+--------------------------------------+---------------------------+
 | 2           | D1 (both gates' cadence wording; the | ``core/rules``,           |
 |             | sweep figure waits for increment 3), | ``core/manifest``,        |
@@ -595,6 +596,7 @@ Increments
 |             | the child environment, and the       |                           |
 |             | profile levels for                   |                           |
 |             | ``sweep.no_full_run``.               |                           |
+|             | **Built.**                           |                           |
 +-------------+--------------------------------------+---------------------------+
 | 3           | D4, D7, D9: ``core/sweep``,          | new ``core/sweep``, new   |
 |             | ``domains/sweep``,                   | ``domains/sweep``,        |
@@ -603,6 +605,7 @@ Increments
 |             | ``failing_test_ids``, filing and     | ``cli/main``,             |
 |             | dedup, flaky re-runs, the            | ``adapters/*``            |
 |             | engine-owned commit.                 |                           |
+|             | **Built.**                           |                           |
 +-------------+--------------------------------------+---------------------------+
 | 4           | D6 and D3 item 5: ``sweep.fresh``    | ``core/sweep``,           |
 |             | injected beside each scheduled gate  | ``core/rules``,           |
@@ -616,6 +619,7 @@ Increments
 |             | agents recording with ``--selector`` |                           |
 |             | under a cadence; the user-facing     |                           |
 |             | docs.                                |                           |
+|             | **Built.**                           |                           |
 +-------------+--------------------------------------+---------------------------+
 | Fast follow | Automatic bisect of a new red to its | —                         |
 |             | commit (out of v1 by ruling).        |                           |

@@ -44,6 +44,7 @@ from .privacy import DEFAULT_PATTERNS, parse_allow
 from .stores import (
     POINTER,
     STORE_MANIFEST,
+    StoreAbsent,
     StoreLink,
     find_store,
     read_pointer,
@@ -458,6 +459,10 @@ DEFAULTS: dict[str, Any] = {
         # memory, so the store is exempt from worktree isolation by default.
         # Set false where backlog edits should be reviewed with the code.
         "exempt": True,
+        # True: an item write made in the main checkout is committed there as
+        # it is made, so the exempt backlog leaves no working change between
+        # landings (ADR-036 D3). Off keeps today's behaviour.
+        "commit_on_write": False,
     },
     "memory": {"managed": True, "index_generated": True},
     "privacy": {
@@ -539,10 +544,14 @@ DEFAULTS: dict[str, Any] = {
     # 120 s, the chain step lets an ending window end before it watches it
     # again (D15: the landing closer no longer reads it). Both are read by
     # `session teardown` into the record.
+    # Ruling 22 (IDEA_082): `chain.delivered_states` names, per item type, the
+    # states in which a queue entry waiting on such an item is met (null:
+    # each item machine's `delivered` role).
     "oracle": {"chain": {
         "queue": "auto", "backlog": "auto", "hours": None, "daily_cap": 20,
         "prompt": None, "triage_prompt": None, "stall_after": 2,
-        "mirror": True, "mirror_states": None, "reproduce_first": True,
+        "mirror": True, "mirror_states": None, "delivered_states": None,
+        "reproduce_first": True,
         "reproduce_prompt": None,
         "close_ask_after": 5, "close_ask_again": 30, "close_asks": 3,
         "close_answer_within": 10,
@@ -596,7 +605,8 @@ _HOST_KEYS = ("kind", "tier_map", "window_model", "forbidden_models")
 #: (ADR-027 D4, D5; increment 1).
 _ORACLE_KEYS = ("chain",)
 _CHAIN_KEYS = ("queue", "backlog", "hours", "daily_cap", "prompt", "triage_prompt",
-               "stall_after", "mirror", "mirror_states", "reproduce_first",
+               "stall_after", "mirror", "mirror_states", "delivered_states",
+               "reproduce_first",
                "reproduce_prompt", "close_ask_after", "close_ask_again", "close_asks",
                "close_answer_within", "end_window", "end_window_wait")
 #: Whose final landing ends its own window (ADR-031 D3, ruling 8).
@@ -608,7 +618,15 @@ CHAIN_MODES = ("auto", "propose", "off")
 #: The placeholders `oracle.chain.prompt` and `oracle.chain.triage_prompt` may
 #: name (ADR-027 increment 2, ruling 9).
 CHAIN_PROMPT_FIELDS = ("ref", "title", "entry")
-TRIAGE_PROMPT_FIELDS = ("ref", "entry", "reason", "retry")
+TRIAGE_PROMPT_FIELDS = ("ref", "entry", "reason")
+#: Placeholders a template may no longer name, and what stands in their place.
+#: ``{retry}`` baked the retry's id into the brief, which a later queue edit
+#: left naming nothing (ADR-027 ruling 23, D77): the retry is found from the
+#: failed entry when it is needed.
+RETIRED_PROMPT_FIELDS = {
+    "retry": "name {entry}, the failed entry; its retry is found with "
+             "invariant queue remove --retry-of {entry}",
+}
 #: The placeholders `oracle.chain.reproduce_prompt` may name (increment 5):
 #: ``{attempt}`` is 1, or 2 for the run after one that recorded nothing.
 REPRODUCE_PROMPT_FIELDS = ("ref", "title", "entry", "attempt")
@@ -622,7 +640,9 @@ DEFAULT_CHAIN_PROMPT = (
     "First run invariant session start {ref}-{entry}, invariant session isolate "
     "--execute and invariant session plan add for the work. Then take up {ref} from "
     "this project's queue ({entry}: {title}). Run it through the project's pipeline; "
-    "once it has landed, queue what comes next with invariant queue add."
+    "before its merge, say what of this brief landed: invariant session brief met, or "
+    "invariant session brief left '<what did not>' --carried-by <the entry or item you "
+    "queued for it>; once it has landed, queue what comes next with invariant queue add."
 )
 DEFAULT_TRIAGE_PROMPT = (
     "First run invariant session start triage-{entry}, invariant session isolate "
@@ -632,11 +652,16 @@ DEFAULT_TRIAGE_PROMPT = (
     "queue list and invariant oracle chain status; prove it with the bug-reproducer "
     "agent; then judge whether carrying on with other sessions would harm this project. "
     "If the bug is severe, queue its fix at the head as a proposal (invariant queue add "
-    "<bug id> --propose --at 1) and take the retry {retry} off the queue (invariant "
-    "queue remove {retry}). If carrying on is not safe, run invariant session report "
-    "--outcome needs-user --note '<why>', which pauses the chain for the user. "
-    "Otherwise leave the retry {retry} where it is: it is the one retry. A retry of "
-    "none means this work failed twice and is not tried again."
+    "<bug id> --propose --at 1) and take the retry of {entry} off the queue (invariant "
+    "queue remove --retry-of {entry}). If carrying on is not safe, run invariant session "
+    "report --outcome needs-user --note '<why>', which pauses the chain for the user. "
+    "Otherwise leave the retry of {entry} where it is (invariant queue list shows it as "
+    "retry of {entry}): it is the one retry; one taken off by mistake goes back with "
+    "invariant queue add {ref} --retry-of {entry}. When no entry retries {entry}, this "
+    "work failed twice and is not tried again, or part of it landed: then compare its "
+    "brief with what landed and queue the rest (invariant queue add <ref> --brief "
+    "'<the rest>' --priority <p>). Before this triage's merge, run invariant session "
+    "brief met."
 )
 #: A filed bug's first prompt when its turn comes (ADR-027 ruling 20). The agent
 #: names live here, in a template, never in engine code (D19).
@@ -651,7 +676,8 @@ DEFAULT_REPRODUCE_PROMPT = (
     "ruling it needs; DEVICE-ONLY records the live leg with invariant item residue; "
     "HARNESS-BLIND records the attempt and the next harness to try. Do not fix the bug "
     "and do not queue its fix: the oracle reads the verdict from the item when this "
-    "session lands and queues what follows."
+    "session lands and queues what follows. Before its merge, run invariant session "
+    "brief met."
 )
 
 #: The `guidelines` keys this build reads.
@@ -753,6 +779,16 @@ RECORD_PATH_KEYS: dict[str, tuple[str, ...]] = {
 #: level sets it (ADR-027 D10): the queue lives where the backlog does.
 RECORD_FOLLOWS: dict[str, str] = {"queue": "backlog"}
 
+#: The records an in-repo project may keep in a **data store**, each with the
+#: decision that admitted it (ADR-035 D4). The project's configuration, its
+#: policy records and every other data record stay in the repository; a
+#: record joins this table as one row and its own decision, never a branch
+#: in a reader.
+DATA_STORE_RECORDS: dict[str, str] = {"queue": "DEC_ADR_035_D4"}
+
+#: How a record kept in a data store is linked on a machine (ADR-035 D12).
+DATA_STORE_LINK = "invariant store link <path>"
+
 #: Records whose `store` location is refused until the increment that makes
 #: it safe is built, with that reason (ADR-014 D9, Increments). Empty since
 #: increment 4c-2, which reads the guidelines records from their own tree.
@@ -772,6 +808,15 @@ class Manifest:
     store_root: Path | None = None
     #: The store as the lookup found it, for a store project (ADR-014 D2).
     store: StoreLink | None = None
+    #: An in-repo project's data store (ADR-035 D5): where the records of
+    #: ``DATA_STORE_RECORDS`` its manifest places in ``store`` live. Sets
+    #: ``store_root``; ``store`` stays ``None``, since the configuration is
+    #: the repository's.
+    data_store: StoreLink | None = None
+    #: The records a data store holds that this machine cannot read, each
+    #: with the reason and the command that links it (ADR-035 D12): the
+    #: configuration loads, and only the record's readers refuse.
+    unavailable_records: dict[str, str] = field(default_factory=dict)
     #: False when ``locate`` found no project and resolved the defaults.
     located: bool = True
     #: The config levels as read, lowest first, each with its provenance
@@ -822,7 +867,7 @@ class Manifest:
             in_repo = candidate / MANIFEST_RELPATH
             if in_repo.is_file():
                 with _naming_the_project(candidate, in_repo):
-                    return cls._in_repo(candidate, in_repo, below, env)
+                    return cls._in_repo(candidate, in_repo, user, below, env)
             if (candidate / ".git").exists():
                 with _naming_the_project(candidate, candidate / POINTER):
                     found = cls._store_project(candidate, user, below, env)
@@ -845,16 +890,16 @@ class Manifest:
         cls,
         root: Path,
         path: Path,
+        user: UserConfig,
         below: Sequence[tuple[str, Mapping[str, Any]]],
         env: Mapping[str, str] | None,
     ) -> Manifest:
-        try:
-            raw = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
-        except yaml.YAMLError as exc:
-            raise ManifestError(f"{MANIFEST_RELPATH} is not valid YAML: {exc}") from exc
-        if not isinstance(raw, Mapping):
-            raise ManifestError(f"{MANIFEST_RELPATH} must contain a mapping")
-        return cls.from_raw(dict(raw), root=root, path=path, env=env, below=below)
+        raw = read_in_repo(path)
+        data_store, unavailable = _data_store(root, raw, user)
+        return cls.from_raw(
+            raw, root=root, path=path, env=env, below=below,
+            data_store=data_store, unavailable_records=unavailable,
+        )
 
     @classmethod
     def _store_project(
@@ -945,6 +990,8 @@ class Manifest:
         store: StoreLink | None = None,
         label: str | None = None,
         located: bool = True,
+        data_store: StoreLink | None = None,
+        unavailable_records: Mapping[str, str] | None = None,
     ) -> Manifest:
         """Resolve ``raw``, the repo's level, over the library's layers.
 
@@ -953,7 +1000,10 @@ class Manifest:
         (ADR-014 D3, 5a and 5b). ``label`` is ``raw``'s own, ``repo:`` and
         the file's path from the root unless given. ``store`` is the
         project's store; ``store_root``, its root, against which a record
-        under `store` reads its path keys (D1).
+        under `store` reads its path keys (D1). ``data_store`` is an in-repo
+        project's data store, which sets ``store_root`` and contributes no
+        level, and ``unavailable_records`` the records it holds that this
+        machine cannot read (ADR-035 D5, D12).
         """
         env = os.environ if env is None else env
         if label is None:
@@ -963,6 +1013,8 @@ class Manifest:
                 label = f"repo:{Path(path).name}"
         if store is not None and store_root is None:
             store_root = store.root
+        if data_store is not None and store_root is None:
+            store_root = data_store.root
         levels = [*(level for _label, level in below), raw]
 
         data = copy.deepcopy(DEFAULTS)
@@ -1036,6 +1088,8 @@ class Manifest:
             provenance=provenance,
             store_root=store_root,
             store=store,
+            data_store=data_store,
+            unavailable_records=dict(unavailable_records or {}),
             located=located,
             levels=tuple(
                 (level_label, copy.deepcopy(dict(level)))
@@ -1291,6 +1345,7 @@ class Manifest:
         self._validate_coverage_floor(gates)
         self._validate_schedule(gates)
         self._validate_records()
+        self._validate_items_commit()
         self._validate_sync()
         self._validate_privacy_store()
         self._validate_ecosystem_commands()
@@ -1403,9 +1458,30 @@ class Manifest:
                     f"{_STORE_NOT_YET[record]}."
                 )
         stored = [record for record, location in records.items() if location == "store"]
-        if stored and self.store_root is None:
+        # A home store, or a store root handed in, places any record. Without
+        # one, an in-repo manifest may place only a data store's records, and
+        # only once its lookup ran (ADR-035 D4, D5).
+        home = self.store is not None or (
+            self.store_root is not None and self.data_store is None
+        )
+        outside = [record for record in stored if record not in DATA_STORE_RECORDS]
+        if outside and not home and self.location.kind == "repo":
             raise ManifestError(
-                f"records.{stored[0]} is store, but this project has no store. "
+                f"records.{outside[0]} is store, but this project keeps its "
+                f"configuration in its repository and has no store for it. An "
+                f"in-repo project may keep only the records of DATA_STORE_RECORDS "
+                f"({', '.join(DATA_STORE_RECORDS)}) in a data store (ADR-035 D4); "
+                f"to keep every record in a store, run 'invariant store migrate "
+                f"--to store'."
+            )
+        unplaced = [
+            record for record in stored
+            if not home and self.data_store is None
+            and record not in self.unavailable_records
+        ]
+        if unplaced:
+            raise ManifestError(
+                f"records.{unplaced[0]} is store, but this project has no store. "
                 f"A store is named by the repo's pointer or linked from the user "
                 f"level ('invariant store link'); an in-repo project keeps every "
                 f"record in its repo."
@@ -1418,9 +1494,39 @@ class Manifest:
                 "be exempt from isolation; set items.exempt: true, or keep the "
                 "backlog in the repo to review it with the code."
             )
-        if self.store_root is not None:
-            for record in stored:
-                store_record_paths(self.data, record, self.store_root)
+        # Every record left is placed: on a store root, or unavailable here,
+        # whose paths are still store-relative and are checked against the
+        # project root until a link supplies the store's.
+        root = self.store_root if self.store_root is not None else self.root
+        for record in stored:
+            store_record_paths(self.data, record, root)
+
+    def _validate_items_commit(self) -> None:
+        """Refuse an ``items.commit_on_write`` that would commit where it must
+        not (ADR-036 D3): a value that is no boolean, a backlog kept in a store,
+        whose main line carries docs-lock spans (ADR-035 D6), and a backlog that
+        is not exempt, which is reviewed on a session branch instead."""
+        value = self.get("items.commit_on_write")
+        if not isinstance(value, bool):
+            raise ManifestError(
+                f"items.commit_on_write must be true or false, got {value!r}"
+            )
+        if not value:
+            return
+        if self.data["records"].get("backlog") == "store":
+            raise ManifestError(
+                "items.commit_on_write: true with records.backlog: store is refused "
+                "(ADR-036 D3): a store's main line carries docs-lock spans, which a "
+                "commit at each item write would enter. Set items.commit_on_write: "
+                "false, or keep the backlog in the repo."
+            )
+        if self.get("items.exempt") is False:
+            raise ManifestError(
+                "items.commit_on_write: true with items.exempt: false is refused "
+                "(ADR-036 D3): an unexempt backlog is reviewed with the code on a "
+                "session branch, and a commit on the base branch at each write would "
+                "bypass that review. Set one of the two the other way."
+            )
 
     def _validate_sync(self) -> None:
         """Refuse a `sync` block that would load and do nothing (ADR-014 D7).
@@ -2164,7 +2270,10 @@ class Manifest:
                 raise ManifestError(
                     f"oracle.chain.{key} is {chain.get(key)!r}; give true or false"
                 )
-        _check_mirror_states(chain.get("mirror_states"))
+        _check_item_states("mirror_states", chain.get("mirror_states"),
+                           "mirror role", "whose items go on the queue")
+        _check_item_states("delivered_states", chain.get("delivered_states"),
+                           "delivered role", "in which a wait on its items is met")
         for key, fields in (("prompt", CHAIN_PROMPT_FIELDS),
                             ("triage_prompt", TRIAGE_PROMPT_FIELDS),
                             ("reproduce_prompt", REPRODUCE_PROMPT_FIELDS)):
@@ -2575,6 +2684,82 @@ def _base_spellings(base: Path) -> list[str]:
     return spellings
 
 
+def read_in_repo(path: Path) -> dict[str, Any]:
+    """The in-repo manifest at ``path`` as written: a mapping, or refused."""
+    try:
+        raw = yaml.safe_load(Path(path).read_text(encoding="utf-8")) or {}
+    except yaml.YAMLError as exc:
+        raise ManifestError(f"{MANIFEST_RELPATH} is not valid YAML: {exc}") from exc
+    if not isinstance(raw, Mapping):
+        raise ManifestError(f"{MANIFEST_RELPATH} must contain a mapping")
+    return dict(raw)
+
+
+def data_store_records(raw: Mapping[str, Any]) -> list[str]:
+    """The records of ``DATA_STORE_RECORDS`` an in-repo manifest's own
+    ``records`` place in ``store``: what makes its data store owed
+    (ADR-035 D5). A malformed block names none; validation refuses it."""
+    records = raw.get("records")
+    if not isinstance(records, Mapping):
+        return []
+    return [r for r in DATA_STORE_RECORDS if records.get(r) == "store"]
+
+
+def _data_store(
+    root: Path, raw: Mapping[str, Any], user: UserConfig
+) -> tuple[StoreLink | None, dict[str, str]]:
+    """An in-repo project's data store, or the records it cannot read here.
+
+    Asked only when ``raw`` places a record of ``DATA_STORE_RECORDS`` in a
+    store (ADR-035 D5). The user level alone names it, by the repository's
+    identity: the pointer is never read for an in-repo project. A store that
+    does not list the identity, or lists it with any setting, is refused;
+    no link, no identity, or a linked folder that is absent leaves the
+    records unavailable, the configuration loading (D12).
+    """
+    named = data_store_records(raw)
+    if not named:
+        return None, {}
+    identity = repo_identity(root)
+    if identity is None:
+        reason = (
+            "this repository has no identity (no origin and no invariant.id), "
+            "so no data store is linked for it on this machine"
+        )
+        return None, _unavailable(named, reason)
+    try:
+        link = find_store(root, identity, None, user)
+    except StoreAbsent as exc:
+        reason = (
+            f"the data store {exc.root}, linked for {identity.key} from the user "
+            f"level, does not exist on this machine"
+        )
+        return None, _unavailable(named, reason)
+    if link is None:
+        reason = f"no data store is linked for {identity.key} on this machine"
+        return None, _unavailable(named, reason)
+    found = store_levels(link)
+    if found.repo:
+        keys = ", ".join(sorted(found.repo))
+        raise ManifestError(
+            f"the data store {found.link.root} lists this repository "
+            f"({found.link.key}) with settings: {keys}. A data store holds an "
+            f"in-repo project's data records and contributes no configuration "
+            f"(ADR-035 D5), so its block must be empty, '{found.link.key}: {{}}', "
+            f"in {found.link.root / STORE_MANIFEST}; set these keys in "
+            f"{MANIFEST_RELPATH} instead."
+        )
+    return found.link, {}
+
+
+def _unavailable(named: Sequence[str], reason: str) -> dict[str, str]:
+    """Each of ``named``, unavailable for ``reason``, naming the link command."""
+    return {
+        record: f"{reason}; link the store's folder with '{DATA_STORE_LINK}'"
+        for record in named
+    }
+
+
 def _migrating(top: Path) -> str | None:
     """What ``store migrate``'s marker says about the repository at ``top``,
     read from the default state root (ADR-014 D12; ADR-020 D3: mid-move, the
@@ -2747,31 +2932,31 @@ def _refuse_unknown(where: str, mapping: Mapping[str, Any], known: Sequence[str]
             )
 
 
-def _check_mirror_states(value: Any) -> None:
-    """``oracle.chain.mirror_states``: null, or item type -> the states mirrored.
+def _check_item_states(key: str, value: Any, role: str, purpose: str) -> None:
+    """``oracle.chain.<key>``: null, or item type -> a list of state names.
 
-    The shape is checked here; whether each state is one its machine has is
-    checked when the mirror runs, since a project's own machine is read then
-    (ADR-027 increment 5).
+    ``mirror_states`` (ADR-027 increment 5) and ``delivered_states`` (ruling
+    22) share the shape, checked here; whether each state is one its machine
+    has is checked when it is read, since a project's own machine is read then.
     """
     if value is None:
         return
     if not isinstance(value, Mapping):
         raise ManifestError(
-            f"oracle.chain.mirror_states is {value!r}; leave it null for each item "
-            f"machine's mirror role, or map an item type ({', '.join(ITEM_ROLES)}) to "
-            f"the states whose items go on the queue"
+            f"oracle.chain.{key} is {value!r}; leave it null for each item "
+            f"machine's {role}, or map an item type ({', '.join(ITEM_ROLES)}) to "
+            f"the states {purpose}"
         )
     for item_type, states in value.items():
         if item_type not in ITEM_ROLES:
             raise ManifestError(
-                f"oracle.chain.mirror_states names {item_type!r}; the item types are "
+                f"oracle.chain.{key} names {item_type!r}; the item types are "
                 f"{', '.join(ITEM_ROLES)}"
             )
         if (not isinstance(states, list) or not states
                 or not all(isinstance(s, str) and s.strip() for s in states)):
             raise ManifestError(
-                f"oracle.chain.mirror_states.{item_type} is {states!r}; give a list of "
+                f"oracle.chain.{key}.{item_type} is {states!r}; give a list of "
                 f"one or more state names"
             )
 
@@ -2796,6 +2981,8 @@ def _prompt_problem(value: Any, fields: Sequence[str]) -> str | None:
     for _, name, spec, conversion in parsed:
         if name is None:
             continue
+        if name in RETIRED_PROMPT_FIELDS and name not in fields:
+            return f"names {{{name}}}, which is retired: {RETIRED_PROMPT_FIELDS[name]}"
         if name not in fields or spec or conversion:
             return f"names {{{name}}}; it may name {allowed}"
     return None

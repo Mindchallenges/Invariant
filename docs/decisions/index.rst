@@ -42,3 +42,5 @@ renumbered, and a superseded one stays, linked through ``supersedes``.
    ADR-032-every-managed-project-s-default-guidelines-carry-the-four-cl
    ADR-033-features-are-plug-ins-a-plug-in-map-every-project-fills-in-c
    ADR-034-invariant-keeps-its-own-files-in-a-project-level-invariant-f
+   ADR-035-an-in-repo-project-may-keep-its-queue-in-a-data-store-with-t
+   ADR-036-a-backlog-write-in-the-main-checkout-is-committed-on-the-bas

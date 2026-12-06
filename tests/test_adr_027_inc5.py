@@ -284,7 +284,7 @@ class TestTheMirror:
 
     def test_a_queue_entry_whose_item_is_not_found_is_left_alone(self, project):
         domain = _domain(project)
-        with queue_record.editing(domain.path, domain.store) as queue:
+        with queue_record.editing(lambda: domain.path, domain.store) as queue:
             queue.add("IDEA_404", added_by=BACKLOG)
         assert domain.mirror()["removed"] == []
 

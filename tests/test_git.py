@@ -412,3 +412,36 @@ class TestRenamedFiles:
 
         monkeypatch.setattr(git, "_run_bytes", odd)
         assert git.renamed_files(repo, "master") is None
+
+
+# -- reset_soft, restore_paths (ADR-035 increment 4) ------------------------------
+
+
+class TestCarryWrites:
+    def test_reset_soft_moves_the_branch_and_leaves_the_tree(self, repo):
+        base = sh(repo, "rev-parse", "HEAD")
+        write(repo, "new.txt", "n\n")
+        sh(repo, "add", "new.txt")
+        sh(repo, "commit", "-qm", "new")
+        assert git.reset_soft(repo, base) == (True, "")
+        assert sh(repo, "rev-parse", "HEAD") == base
+        assert (repo / "new.txt").read_text() == "n\n"
+        assert git.reset_soft(repo, "--hard")[0] is False
+        assert git.reset_soft(repo, "")[0] is False
+        assert git.reset_soft(repo, "no-such-rev")[0] is False
+
+    def test_restore_paths_puts_back_what_the_commit_holds_and_removes_the_rest(self, repo):
+        base = sh(repo, "rev-parse", "HEAD")
+        write(repo, "app.py", "changed\n")
+        write(repo, "docs/later.md", "later\n")
+        sh(repo, "add", "-A")
+        assert git.restore_paths(repo, base, ["app.py", "docs/later.md"]) == (True, "")
+        assert (repo / "app.py").read_text() == "a = 1\nb = 2\nc = 3\n"
+        assert not (repo / "docs/later.md").exists()
+        assert sh(repo, "status", "--porcelain") == ""
+
+    def test_restore_paths_refuses_what_git_would_read_as_an_option(self, repo):
+        assert git.restore_paths(repo, "HEAD", []) == (True, "")
+        assert git.restore_paths(repo, "-x", ["app.py"])[0] is False
+        assert git.restore_paths(repo, "HEAD", ["-x"])[0] is False
+        assert git.restore_paths(repo, "no-such-rev", ["app.py"])[0] is False

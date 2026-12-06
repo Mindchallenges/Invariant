@@ -172,6 +172,10 @@ Full schema
                                   # read it too; declared but absent is an error.
                                   # Read-only today — see "Backends for work items"
      exempt: true                 # work items are data; exempt from isolation
+     commit_on_write: false       # true: an item write made in the main checkout is
+                                  # committed there as it is made, "Backlog: <verb>
+                                  # <id>" (ADR-036 D3); refused with
+                                  # records.backlog: store or exempt: false
 
    memory:
      managed: true
@@ -582,10 +586,18 @@ Refused at load, each with its reason, rather than loaded to do nothing:
 - ``user`` for ``hooks`` or ``agents``, which is retired
   (:need:`DEC_ADR_020_D9`): nothing is installed at user level, and the
   refusal names ``local`` and ``repo`` as the two locations that remain;
-- a ``store`` record when the project has no store;
+- a ``store`` record when the project has no store, except, in an in-repo
+  project, a record of ``DATA_STORE_RECORDS`` (the queue), which is kept in a
+  data store (:need:`DEC_ADR_035_D4`, below);
+- in an in-repo project, a ``store`` record outside ``DATA_STORE_RECORDS``,
+  the message naming the table, :need:`DEC_ADR_035_D4` and ``invariant store
+  migrate --to store`` as the route that moves every record;
 - ``items.exempt: false`` with ``records.backlog: store`` (D10): a backlog in a
   store is written in the store's main checkout, which no session branch
   reviews.
+- ``items.commit_on_write: true`` with ``records.backlog: store`` or with
+  ``items.exempt: false`` (:need:`DEC_ADR_036_D3`, "Declared stores are
+  writable stores", below).
 
 **Built (ADR-014 increment 3, D11 as amended by :need:`DEC_ADR_020_D9`;
 :need:`DEC_ADR_014_I3`).** ``hooks`` and ``agents`` are not path records:
@@ -674,8 +686,11 @@ baseline's base copy) find none there. To choose it::
 
 The store a ``store`` record is read against is the one ``Manifest.locate``
 found for the project ("Finding the project", below). An in-repo project
-does no store lookup (D2: "exactly as today"), so a ``store`` record in its
-``.claude/invariant.yaml`` is refused as having no store.
+does no store lookup (D2: "exactly as today") unless its
+``.claude/invariant.yaml`` places a record of ``DATA_STORE_RECORDS`` in a
+store; then the store is its **data store**, found through the user level
+(:need:`DEC_ADR_035_D5`, below). Every other ``store`` record in an in-repo
+manifest is refused.
 
 **Built (ADR-014 D5, increment 4a; :need:`DEC_ADR_014_I4A`).** A store's
 ``invariant.yaml`` may set ``store.docs_lock``:
@@ -769,9 +784,79 @@ the one record with no default location of its own: when no level sets
 loads (``RECORD_FOLLOWS``), and ``config show`` names it ``default (follows
 records.backlog)``. ``DEFAULTS`` therefore carries no ``records.queue``. A
 store queue is data, like the backlog, so the docs lock never governs it
-(``core/doclock.DATA_RECORDS``). ``store migrate`` does not move the queue's
-file yet; a project that moves its records keeps its queue by moving the
-file by hand.
+(``core/doclock.DATA_RECORDS``). ``store migrate --to store``, which moves
+every other record, does not move the queue's file; a project that moves its
+records keeps its queue by moving the file by hand. ``store migrate --to store
+--records queue`` moves the queue alone into a data store (below).
+
+**Built (:need:`ADR-035 <DEC_ADR_035>` increment 1;
+:need:`DEC_ADR_035_D4`, :need:`DEC_ADR_035_D5`, :need:`DEC_ADR_035_D12`,
+:need:`DEC_ADR_035_I1`).** An in-repo project may keep its queue in a
+**data store** while its configuration, docs and backlog stay in the
+repository. Its own level, ``.claude/invariant.yaml``, sets
+``records.queue: store``, committed and reviewed like any record location;
+the store is found through the user level by the repository's identity
+("Finding the project", below), never named in the committed manifest,
+since an absolute path there would carry one machine's home directory.
+
+- ``DATA_STORE_RECORDS`` in ``core/manifest`` is the table of records an
+  in-repo manifest may place in a data store, each with the decision that
+  admitted it: ``queue`` alone (:need:`DEC_ADR_035_D4`). Another data
+  record joins as one row and its own decision; a policy record
+  (``docs``, ``guidelines``) never does. Any other ``store`` record in an
+  in-repo manifest is refused at load, naming the table, ADR-035 and
+  ``invariant store migrate --to store``, the route that moves every record.
+- ``Manifest.data_store`` is the store as the lookup found it (a
+  ``StoreLink``), and ``store_root`` is set from it, so
+  ``store_record_paths`` joins ``paths.queue`` onto the data store's root
+  and every ``store_root`` reader, each of which asks a record's location
+  first, reads the queue there unchanged. ``paths.queue`` is
+  store-relative, like any ``store`` record's path.
+- ``Manifest.store`` keeps its meaning, "the configuration lives in a
+  store", and stays ``None`` for an in-repo project: none of its readers
+  (the docs lock, the landing's store leg, the sync, ``store migrate``, the
+  questionnaire) sees a data store. ``Manifest.location`` is still the
+  in-repo manifest.
+- The data store contributes **no configuration level**: nothing of it is
+  merged, and ``config show`` labels ``records.queue`` with the repository
+  level that set it (``repo:.claude/invariant.yaml``) and prints the data
+  store's path on a line of its own. The store's top level is the store's
+  own: its ``privacy`` block screens the store's commits through its hooks
+  (ADR-014 D8), and ``project`` and every other key there are not read for
+  the in-repo project. No ``sync`` defaults are layered, since the
+  configuration is not a store's.
+- **A clone without the data store loads** (:need:`DEC_ADR_035_D12`). With
+  no link for the identity (or no identity at all), or a link naming a
+  folder that is absent, ``Manifest.data_store`` is ``None``, the queue's
+  path key is left as written, and ``Manifest.unavailable_records`` maps
+  ``queue`` to the reason and the command to run (``invariant store link
+  <path>``). The readers' refusals are increment 2's: until it lands, a
+  reader of the queue that does not ask ``unavailable_records`` still reads
+  the repository's ``paths.queue``.
+
+**Built (ADR-035 increment 3; :need:`DEC_ADR_035_D10`,
+:need:`DEC_ADR_035_D11`, :need:`DEC_ADR_035_I3`).** ``invariant store migrate
+--to store --records queue`` makes the move: planned first
+(``core/storemigrate.plan_queue_to_store``), each refusal named; the store
+leg written at once, a store with no remote whose ``invariant.yaml`` is
+``version`` and ``store.repos.<identity>: {}``, its privacy hooks installed,
+committed, and the user level linked; the repository leg a commit on a
+parked ``chore``-lane session that sets ``records.queue: store`` in the
+project's own level (a line edit, so the file's other bytes stay), deletes
+``paths.queue`` and the plan page, and takes the starter's ``plan`` line out
+of the docs index. Until that session merges, the in-repo manifest still
+names ``repo`` and the main checkout reads its own queue. A project whose own
+level already sets ``records.queue: store`` is told so, exit 0.
+
+**Built (ADR-035 increments 4 and 5; :need:`DEC_ADR_035_D10`,
+:need:`DEC_ADR_035_D13`, :need:`DEC_ADR_035_I4`, :need:`DEC_ADR_035_I5`).**
+The merge of the move's session carries the queue's history and the main
+checkout's working changes into the store under the queue's lock, and the
+landing's page render runs there. invariant keeps its own queue this way:
+its ``.claude/invariant.yaml`` sets ``records.queue: store``, so
+``docs/queue.json`` and the plan page beside it live in its data store, and
+the repository carries neither; the docs project no longer builds a plan
+page.
 
 What the oracle may start (ADR-027)
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -791,6 +876,7 @@ What the oracle may start (ADR-027)
        stall_after: 2     # hours without activity before a live session reads stalled (2b)
        mirror: true       # every open backlog item on the queue (increment 5)
        mirror_states: null  # null: each item machine's mirror role; or type -> states
+       delivered_states: null  # null: each machine's delivered role; or type -> states (ruling 22)
        reproduce_first: true  # a filed bug's entry starts a reproduction first
        reproduce_prompt: null  # that start's first prompt; null: the shipped one
        close_ask_after: 5       # minutes a landed window is quiet before it is asked (ruling 21)
@@ -817,8 +903,11 @@ may make in one local calendar day; it holds an ``auto`` start, never a
 proposal or a start the user asks for. ``prompt`` is the first prompt of a
 start whose entry has no brief, a template naming ``{ref}``, ``{title}`` and
 ``{entry}``; ``triage_prompt`` is the brief of the triage entry a failed start
-queues (ADR-027 ruling 9), naming ``{ref}``, ``{entry}``, ``{reason}`` and
-``{retry}``. Each is one line (it becomes a first prompt or a queue brief);
+queues (ADR-027 ruling 9), naming ``{ref}``, ``{entry}`` and ``{reason}``.
+``{retry}`` is retired (ruling 23, :need:`DEC_ADR_027_D77`): the brief names
+only the failed entry, whose retry is found when it is needed (``invariant
+queue remove --retry-of {entry}``), and a template naming ``{retry}`` is
+refused at load, naming ``{entry}`` in its place. Each is one line (it becomes a first prompt or a queue brief);
 null takes the shipped sentence (``DEFAULT_CHAIN_PROMPT``,
 ``DEFAULT_TRIAGE_PROMPT``), and any other placeholder, a format spec, an
 unbalanced brace or a line break is refused at load. A literal brace is
@@ -853,6 +942,17 @@ or a mapping of ``idea`` or ``bug`` to a non-empty list of state names, and a
 not have, or a terminal one, is refused when the mirror runs, since a
 project's own machine is read then. A project opts out of any of it here:
 ``mirror: false``, ``backlog: propose`` or ``off``, ``reproduce_first: false``.
+
+**Built (ruling 22, IDEA_082,** :need:`DEC_ADR_027_D66`\ **).**
+``delivered_states`` names, per item type, the states in which a queue entry
+waiting on an item of that type is met (``{bug: [fixed, verified, closed]}``);
+a type it leaves out takes its machine's ``delivered`` role, and null takes
+each machine's role (the shipped idea ``done``, the bug ``fixed``,
+``verified`` and ``closed``). Refused at load as ``mirror_states`` is: not
+null or a mapping of ``idea`` or ``bug`` to a non-empty list of state names.
+A state the machine does not have is refused when the wait is read; unlike
+``mirror_states``, a terminal state is allowed, since finishing is what it
+names.
 
 **Built (ruling 21, IDEA_062,** :need:`DEC_ADR_027_D60`\ **).** A landed
 chained session's window is asked whether it may close once it has been quiet
@@ -1510,6 +1610,21 @@ follows the declaration, which is the whole point. ``paths.sweeps`` defaults to
 
 **Built (ADR-014 increment 2, D10).** ``items.exempt: false`` with
 ``records.backlog: store`` is refused at load, with the reason.
+
+**Built (:need:`ADR-036 <DEC_ADR_036>` increment 1; :need:`DEC_ADR_036_D3`,
+:need:`DEC_ADR_036_D4`).** ``items.commit_on_write`` (a boolean, ``false`` by
+default) keeps the exempt backlog from leaving working changes in the main
+checkout. When it is true, each item write made there (``item new``,
+``transition``, ``set``, ``residue``) commits the items store's changed paths
+alone, by pathspec, on the branch the main checkout has checked out, under
+``locks/items.lock`` in the state root, as ``Backlog: <verb> <id>``. A refusal
+never fails the write: it is printed on stderr and the next write's commit
+takes the paths again. A session worktree's item writes stay on its branch.
+The key is refused at load when it is true with ``records.backlog: store``
+(a store's main line carries docs-lock spans, :need:`DEC_ADR_035_D6`) or with
+``items.exempt: false`` (the backlog is then reviewed on a branch), and any
+value but a boolean is refused. The sweep files into the store and commits
+its record and its filings itself, unchanged (:need:`DEC_ADR_036_D5`).
 
 **Built (ADR-014 increment 2, D10).** A declared store resolves where its
 record lives: under ``records.<type>: store`` the data records' paths (backlog,
@@ -2713,6 +2828,9 @@ questions at each level, in this order:
    graph TD
        L["a level, from start upward"] --> M{".claude/invariant.yaml here?"}
        M -- yes --> IR["an in-repo project, exactly as before:<br/>5a the user's defaults, 5c that file"]
+       IR --> DQ{"does that file place a record of<br/>DATA_STORE_RECORDS in a store?"}
+       DQ -- no --> IRD["done: no store lookup"]
+       DQ -- yes --> DS["its data store: the user level's<br/>repos.identity.store, no level layered;<br/>none here: the record unavailable"]
        M -- no --> G{"a git top level (.git here)?"}
        G -- no --> U["the next level up"]
        G -- yes --> P{"a pointer .invariant.yaml here,<br/>or does the identity have a store?"}
@@ -2754,6 +2872,40 @@ finish it, read from ``<state root>/migrate.json``
 checkout finds neither home (ADR-020 D3). ``session merge`` and ``session
 resume`` run there all the same, reading the project from the session's
 worktree (increment 7b).
+
+**Built (ADR-035 increment 1; :need:`DEC_ADR_035_D5`,
+:need:`DEC_ADR_035_D12`, :need:`DEC_ADR_035_I1`).** An in-repo project's
+**data store.** ``Manifest._in_repo`` asks for a store only when the
+in-repo manifest's own ``records`` place a record of ``DATA_STORE_RECORDS``
+in one ("Records and their locations", above); an in-repo project that
+places none resolves byte for byte as before. The lookup is the user
+level's alone, by the repository's identity, the second and third steps
+above (``find_store`` with no pointer): the repository pointer is never
+read for an in-repo project, and the committed manifest names no path.
+
+- **The guard holds.** The store must list the identity under
+  ``store.repos`` (``store_levels``), or the configuration is refused at
+  load, naming the store, the identity and the line to add: a wrong link is
+  not a missing store.
+- **The block is empty.** The repository's entry under ``store.repos`` must
+  be ``{}``: a key there is refused at load, naming it, since it would load
+  and do nothing. Nothing of the store is layered (no 5b): the in-repo
+  manifest stays the project's one level above the user's defaults.
+- **Not on this machine.** With no link for the identity, a repository
+  with no identity, or a link naming a folder that does not exist, the
+  configuration loads: ``Manifest.data_store`` is ``None`` and
+  ``Manifest.unavailable_records`` names the record with the reason and
+  ``invariant store link <path>``. A folder that exists but holds no
+  ``invariant.yaml`` is no store, and is refused as above, as is a store
+  that does not list the identity. ``core/stores`` tells the absent folder
+  apart by its own refusal, ``StoreAbsent``, a ``ManifestError``.
+- ``invariant store link <path>`` is accepted in an in-repo project whose
+  manifest places a record in a data store, and writes the user level's
+  link as it does for a store project; ``store init`` there is still
+  refused. ``doctor``'s ``data store`` row names the store found or not,
+  the identity it lists, its hooks, whether its queue path is clean, and,
+  with no remote, that the queue lives on this machine only
+  (:need:`DEC_ADR_035_D11`).
 
 The levels of a store project (D3), later wins:
 

@@ -20,6 +20,10 @@ This module is the one place that says what it shows and what may be done:
   windows kept open beside the chain, and the day's starts: the chained
   ones from the ledger and every session started, counted by the
   ``sessions`` reader the CLI injects (D12 has the CLI count them).
+* **What an entry waits on** (ADR-027 ruling 22, D70): each entry's
+  dependencies not yet finished, judged by ``core/queue.waiting`` over the
+  work items' standing the ``standings`` reader returns (read only when some
+  queued entry waits), and no Remove offered on an entry another waits on.
 * **The step** (:func:`derive`): the ``invariant`` argv an offered action runs,
   with its folder and the facts its confirm names, derived from a fresh read.
   A move or a remove carries the position the read saw (``--if-queued-at``),
@@ -40,7 +44,7 @@ from typing import Any
 
 from ..core.errors import InvariantError
 from ..core.queue import PROPOSE as ENTRY_PROPOSE
-from ..core.queue import QUEUED, Queue
+from ..core.queue import QUEUED, Queue, waiters, waiting
 from .scan import ROW_HOST, ROW_SESSION
 from .usage import DEFAULT_WEEKLY_MAX, UNKNOWN, PlanUsage, hold, spent
 
@@ -140,6 +144,13 @@ def item_title(root: str, ref: str) -> str | None:
         return None
 
 
+def item_standings(root: str) -> dict[str, tuple[str, str]]:
+    """Each work item's standing for a wait in the project at ``root`` (ruling 22)."""
+    from .chain import read_standings
+
+    return read_standings(root)
+
+
 def _read_ledger(home: Path) -> dict[str, Any]:
     from .chainstep import read_ledger
 
@@ -175,8 +186,12 @@ class ChainReader:
     queues: Callable[[str], Queue] | None = None
     titles: Callable[[str, str], str | None] = item_title
     ledger: Callable[[Path], dict[str, Any]] = _read_ledger
+    #: Each work item's ``(standing, status)`` by the project's root, read only
+    #: when a queued entry waits (ruling 22).
+    standings: Callable[[str], Any] = item_standings
     _paths: dict[str, tuple[Path, float]] = field(default_factory=dict, repr=False)
     _counts: dict[str, tuple[int | None, float]] = field(default_factory=dict, repr=False)
+    _standings: dict[str, tuple[Any, float]] = field(default_factory=dict, repr=False)
 
     def queue_of(self, root: str) -> Queue:
         """The queue of the project at ``root``, its path found again once a minute."""
@@ -285,7 +300,9 @@ class ChainReader:
         paused = state.get("paused") if isinstance(state.get("paused"), dict) else None
         current = state.get("current") if isinstance(state.get("current"), dict) else None
         landed = state.get("landed") if isinstance(state.get("landed"), dict) else None
-        entries = [_entry(e, n) for n, e in enumerate(queue.entries, start=1)]
+        waits = waiting(queue, self._standings_of(root, queue))
+        entries = [_entry(e, n, waits.get(e.id), bool(waiters(queue, e.id)))
+                   for n, e in enumerate(queue.entries, start=1)]
         queued = [e for e in entries if e["state"] == QUEUED]
         proposals = self._proposals(root, queue, entries, state.get("proposed") or {})
         out.update(
@@ -298,6 +315,22 @@ class ChainReader:
             chained_today=_started_today(state, now),
         )
         return out
+
+    def _standings_of(self, root: str, queue: Queue):
+        """The work items' standing when a queued entry waits, else ``{}``,
+        read again once a minute; ``None`` (an item's wait reads pending)
+        when it cannot be read."""
+        if not any(e.waits_on for e in queue.entries if e.state == QUEUED):
+            return {}
+        now = self.clock()
+        found = self._standings.get(root)
+        if found is None or now - found[1] >= PATH_SECONDS:
+            try:
+                read = self.standings(root)
+            except (InvariantError, OSError, ValueError):
+                read = None
+            found = self._standings[root] = (read, now)
+        return found[0]
 
     def _proposals(self, root: str, queue: Queue, entries: list[dict[str, Any]],
                    proposed: Mapping[str, Any]) -> list[dict[str, Any]]:
@@ -327,11 +360,14 @@ def _since(mark: Any) -> str | None:
     return mark.get("since") if isinstance(mark, dict) else None
 
 
-def _entry(entry, position: int) -> dict[str, Any]:
+def _entry(entry, position: int, unmet=None, waited_on: bool = False) -> dict[str, Any]:
+    """An entry as the phone reads it; ``waits_on`` its dependencies not yet
+    finished, ``waited_on`` whether a queued entry waits on it (ruling 22)."""
     return {"id": entry.id, "ref": entry.ref, "state": entry.state, "mode": entry.mode,
             "brief": entry.brief, "added_by": entry.added_by, "reason": entry.reason,
             "triage_of": entry.triage_of, "retry_of": entry.retry_of,
             "serves": entry.serves, "blind": entry.blind,
+            "waits_on": [w.on for w in unmet or ()], "waited_on": waited_on,
             "session": entry.session, "position": position}
 
 
@@ -379,7 +415,8 @@ def _offers(key: str, queued: list[dict[str, Any]], paused, current,
             offered.append(_offer(key, MOVE_UP, entry["id"]))
         if n < last:
             offered.append(_offer(key, MOVE_DOWN, entry["id"]))
-        offered.append(_offer(key, REMOVE, entry["id"]))
+        if not entry.get("waited_on"):
+            offered.append(_offer(key, REMOVE, entry["id"]))
     offered.append(_offer(key, RESUME if paused else PAUSE))
     if not current:
         startable = {p["entry"] for p in proposals if p["entry"]}

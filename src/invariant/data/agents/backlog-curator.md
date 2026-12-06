@@ -507,6 +507,13 @@ commit with a `Backlog: <ID> — <title>` subject. **Stop there. Do not push.**
 Run `invariant privacy scan` over the files before committing. Report the
 resulting commit hash in the ENTRY block.
 
+Where `invariant config show` reports `items.commit_on_write = True`, every
+`invariant item` command you ran in the main checkout has already committed
+its own write there, as `Backlog: <verb> <id>`. Commit only what is still
+dirty under the backend's item file(s) (a hand edit of a body, say), with the
+same `Backlog: <ID> — <title>` subject; when nothing is dirty there, there is
+nothing to commit, and you report the item commands' commit hashes instead.
+
 ---
 
 <!-- invariant:section phase-7 -->

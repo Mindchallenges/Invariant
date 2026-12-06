@@ -47,7 +47,7 @@ states:
     # walkable — a session that discovers more deliverables are owed must be
     # able to go back and do them without first satisfying the gate that says
     # they are all done (BUG_037).
-    entry_gates: [pipeline.complete, session.deliverables_complete]
+    entry_gates: [pipeline.complete, session.deliverables_complete, session.brief_accounted]
     exit_gates: [privacy.clean]
     next: [merged, working, abandoned]
   merged:

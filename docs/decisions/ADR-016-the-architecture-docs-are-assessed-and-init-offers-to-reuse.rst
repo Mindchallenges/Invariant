@@ -393,6 +393,7 @@ existing suite.
 | Record    | This ADR, accepted.        | Docs only.                 |
 |           | Increments 1 to 4 are      |                            |
 |           | ruling 7's.                |                            |
+|           | **Built.**                 |                            |
 +-----------+----------------------------+----------------------------+
 | 1         | D1 to D3, D9's ``assess``  | On this repository and on  |
 |           | keys: ``domains/docs``,    | a toy tree documenting     |
@@ -408,6 +409,7 @@ existing suite.
 |           |                            | ``doctor``'s exit status   |
 |           |                            | unchanged by gaps at       |
 |           |                            | ``warn``.                  |
+|           | **Built.**                 |                            |
 +-----------+----------------------------+----------------------------+
 | 2         | D4, D5: init's             | ``init`` over an existing, |
 |           | reuse-or-relocate and      | unrelated ``paths.docs``:  |
@@ -428,6 +430,7 @@ existing suite.
 |           |                            | ``--json`` and no          |
 |           |                            | terminal: today's files,   |
 |           |                            | no prompt.                 |
+|           | **Built.**                 |                            |
 +-----------+----------------------------+----------------------------+
 | 3         | D6:                        | With incremental chosen, a |
 |           | ``docs.area_documented``,  | session touching an        |
@@ -438,6 +441,7 @@ existing suite.
 |           |                            | session on the now-named   |
 |           |                            | area not asked. A          |
 |           |                            | docs-lane session N/A.     |
+|           | **Built.**                 |                            |
 +-----------+----------------------------+----------------------------+
 | 4         | D7, D8, D9's ``adopt``     | Copy mode: the original    |
 |           | keys: ``docs adopt``, the  | untouched, and the gate    |
@@ -454,6 +458,7 @@ existing suite.
 |           |                            | unreadable format refused  |
 |           |                            | in place and accepted by   |
 |           |                            | copy.                      |
+|           | **Built.**                 |                            |
 +-----------+----------------------------+----------------------------+
 
 .. mermaid::

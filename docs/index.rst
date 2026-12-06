@@ -49,12 +49,6 @@ was checked against the mission and when.
 
 .. toctree::
    :maxdepth: 1
-   :caption: Plan
-
-   plan
-
-.. toctree::
-   :maxdepth: 1
    :caption: Audits
 
    audits/mission-audit-2026-08

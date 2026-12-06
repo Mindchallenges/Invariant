@@ -12489,11 +12489,13 @@ is a decision need, linked by id.
 
 .. bug:: Abandoning a registered chained session counts as a failure: triage and retry are queued, and no yield path exists
    :id: BUG_162
-   :status: reproduced
-   :severity: medium
+   :status: fixed
+   :severity: high
    :priority: high
    :area: oracle/chain
    :affects: COMP_ORACLE_CHAINSTEP
+   :also_needed: a command to close a queued or started entry as done by user ruling (no failed mark, no triage, no retry); today the only way is hand-editing docs/queue.json (dang commit 98af339)
+   :seen: dang Q140 2026-11-27
 
    **Symptom:** A chained session that has only been registered (no worktree, no plan, no changes) and that the user wants to set aside has no exit except abandoning it. The oracle chain counts that abandonment as a failure of the queue entry: it marks the entry failed, queues a triage session at the head of the queue and a retry behind it, and spends the entry's one retry. Seen 2026-11-23: Q135 (ADR-018 increment 8, session bound in the watcher log as running) was abandoned from registered after about 4200 s with worktree, branch, plan and files all empty; the chain logged it as failed ("the session was abandoned"), queued triage Q148 at the head and retry Q147 behind it. The user had wanted to reorder (start another entry first); the chain refused a second start while Q135 was the one running chained session, and no command puts a started entry back on the queue. Secondary: the triage brief hard-codes the retry's queue id (Q147). When the queue was later edited (the retry removed and re-added as Q158, which carries no retry_of link), the brief's "invariant queue remove Q147" names an entry that no longer exists and the retry's link to the failed entry is lost.
 
@@ -12534,6 +12536,26 @@ is a decision need, linked by id.
         to: reproduced
         reason: red repro committed in the commit after 72a03af
         forced: false
+      - field: severity
+        was: medium
+        now: high
+        reason: 'Owner 2026-11-27: fix asap. Recurred in dang: owner closed BUG_019 (Q140) after a no-repro device check; the abandoned work-free session d60dd7b5 marked Q140 failed and queued triage Q151 + retry Q150 at the head of dang''s queue, ahead of App Store release blockers; both removed by hand, Q140 hand-edited to done'
+        date: '2026-11-27'
+      - field: also_needed
+        was: null
+        now: a command to close a queued or started entry as done by user ruling (no failed mark, no triage, no retry); today the only way is hand-editing docs/queue.json (dang commit 98af339)
+        reason: 'Owner 2026-11-27: fix asap. Recurred in dang: owner closed BUG_019 (Q140) after a no-repro device check; the abandoned work-free session d60dd7b5 marked Q140 failed and queued triage Q151 + retry Q150 at the head of dang''s queue, ahead of App Store release blockers; both removed by hand, Q140 hand-edited to done'
+        date: '2026-11-27'
+      - field: seen
+        was: null
+        now: dang Q140 2026-11-27
+        reason: 'Owner 2026-11-27: fix asap. Recurred in dang: owner closed BUG_019 (Q140) after a no-repro device check; the abandoned work-free session d60dd7b5 marked Q140 failed and queued triage Q151 + retry Q150 at the head of dang''s queue, ahead of App Store release blockers; both removed by hand, Q140 hand-edited to done'
+        date: '2026-11-27'
+      - from: reproduced
+        to: fixed
+        reason: work-free abandon yields; yield and done verbs; ADR-027 ruling 23
+        forced: false
+        evidence: a76d483fd8bfd3cb2d725b6a066c4950cd70c09b
 
 .. bug:: guidelines.instruction_files cannot express no instruction files, so a project exempting CLAUDE.md from isolation can neither render nor be checked
    :id: BUG_161
@@ -12571,7 +12593,7 @@ is a decision need, linked by id.
 
 .. bug:: A chained start with a user-written brief fails at the 10-minute bind timeout while its window is alive and in use
    :id: BUG_163
-   :status: reproduced
+   :status: fixed
    :severity: medium
    :priority: medium
    :area: oracle/chain
@@ -12610,6 +12632,11 @@ is a decision need, linked by id.
         reason: 'red: tests/test_bug_163_repro.py, failed at 600 s with the bind-timeout reason while its window was alive'
         forced: false
         evidence: 9e73650bd357f75267992e9d0ffb7d15b0ccf759
+      - from: reproduced
+        to: fixed
+        reason: null
+        forced: false
+        evidence: 142a4f6c5bfcdde2a5faab7093caa75528f384d3
 
 .. bug:: A subagent's hand-back is not seen as its background work ending, and counts as the person's prompt, so a final landing never ends its window
    :id: BUG_164
@@ -12815,6 +12842,60 @@ is a decision need, linked by id.
    **Fix sketch / next step:** Reproduce first with a test over the page script (or a pure helper it exposes) that feeds markdown and asserts element output plus that raw HTML in the input appears as text. Then add a small markdown-to-elements renderer in the page script for Claude's turns only (heading, emphasis, strong, inline code, fenced code, lists, links restricted to http and https), no innerHTML, no external library (the page is inline with default-src none). Update docs/architecture/oracle-panel.rst before code. Mind long-line wrapping and horizontal scroll for code blocks on a phone.
 
    **Severity note:** medium: a display defect on a shipped feature, no data loss, readable as raw text; priority medium. No closed or open bug covers it (checked the open and closed lists).
+
+.. bug:: A chained session that lands part of its brief marks its queue entry done, and an accepted decision's increments need not be queued
+   :id: BUG_172
+   :status: fixed
+   :severity: high
+   :priority: high
+   :area: oracle/chain
+   :affects: COMP_ORACLE_CHAINSTEP
+
+   **Symptom:** A chained session can land with less than its queue entry's brief asked for, and the oracle marks the entry done anyway with nothing on the queue or backlog carrying the rest. Seen 2026-11-27: entry Q149 (free label "Move the oracle queue into invariant's store"; brief: set records.queue to store, carry the existing entries over with their ids and states, prove a queue write leaves main clean). Its session wrote its own plan with one deliverable (an accepted ADR-035) and landed only that decision record (commit e8f1dca), then was torn down. The chain step marked Q149 done because the session was torn down. Nothing was moved: config show still reports records.queue as repo. The commit message says "increments queued" and ADR-035's Increments table lists five increments accepted with the record, but none was on the queue, and the ADR still says "the work is queue entry Q149". The next entry, Q150 (nightly sweep LaunchAgent, brief: start only after the queue has moved into the store), was started on a dirty main and its window had to stop. The increments were queued by hand afterwards as Q215 to Q219.
+
+   **Expected:** (1) An entry whose session lands only part of its brief is not marked done unless the rest is carried by queued work; the session declares what it left, or the entry stays open. (2) An accepted decision record that lists build increments does not land unless each increment is on the queue or the backlog; a claim such as "increments queued" that is false does not pass review.
+
+   **Repro:** Queue an entry whose brief asks for a decision record plus the work it decides. Let the chained session write and accept only the decision record, land it, and tear down. The chain marks the entry done and starts the next entry, which assumed the work was finished. Compare the entry's brief with what landed, and the decision record's increment list with the queue.
+
+   **Suspected cause:** The chain's done transition keys on the session being torn down, not on the entry's brief being met or the unmet remainder being carried by other queued work. Separately, no review check compares a decision record's increment list with the queue and backlog, so a false "increments queued" claim passes. Both unverified.
+
+   **Affected:** :need:`COMP_ORACLE_CHAINSTEP` (the done transition after teardown, around _done), the landing in ADR-031, and the review of decision records. Related: ADR-027, ADR-031, ADR-035, IDEA_078, BUG_163, BUG_162.
+
+   **Fix sketch / next step:** Run bug-reproducer first: a red test where a chained session lands part of its brief with no remainder queued, expecting the entry not to be marked done; and a review-side test where an accepted decision's increment list names increments absent from the queue and backlog. Design of the declaration and the check is for feature-architect.
+
+   **Repro proof:** tests/test_bug_172_repro.py::test_BUG_172_partial_landing_does_not_mark_the_entry_done and ::test_BUG_172_accepted_decision_with_unqueued_increments_does_not_land, committed 4c2fd0f (2026-11-27), both strict xfail. The first asserts that a chained entry whose torn-down session landed one deliverable of a three-part brief, with nothing queued for the rest, is not marked done; today the entry reads done. The second asserts that some gate on the way to the landing blocks and names the increments of an accepted decision record that are on neither the queue nor the backlog; today every docs gate passes and none mentions increments.
+
+   .. invariant-history:
+      - from: filed
+        to: reproduced
+        reason: 'red repro committed 4c2fd0f: tests/test_bug_172_repro.py, two strict-xfail tests'
+        forced: false
+        evidence: 4c2fd0f7aff63ed32fefb6444954e50dd93f101f
+      - from: reproduced
+        to: fixed
+        reason: null
+        forced: false
+        evidence: 93c2456b540e6501ad19ceb1047321ba8ea3a590
+
+.. bug:: A store to repo move leaves the plan page modified in the working tree, so four ADR-014 migrate tests fail on main
+   :id: BUG_173
+   :status: filed
+   :severity: medium
+   :priority: high
+   :area: core/stores, domains/queue (store migrate --to repo, plan page render)
+   :affects: COMP_CMD_QUEUE,COMP_CORE_STORES
+
+   **Symptom:** After a store project's store migrate --to repo move, the plan page (invariant-docs/plan.rst) is left modified in the repository's working tree, so git status is not clean. Four tests in tests/test_adr_014_migrate_to_repo.py fail on main at f7323e6, each with the same assertion, that the porcelain status equals the empty string but is " M invariant-docs/plan.rst": test_an_edited_local_agent_is_committed_as_edited_and_named, test_the_round_trip_resolves_the_same_values_labelled_store_then_repo, test_a_project_with_no_wiring_installed_gets_none, test_a_failed_repo_merge_is_half_landed_and_resume_finishes_it. Found 2026-11-29 during ADR-035 increment 5 (session f06d4677); not caused by it.
+
+   **Expected:** A completed store to repo move leaves the working tree clean: whatever the move re-renders is either committed with the move or not rewritten at all.
+
+   **Repro:** At f7323e6 run the module with the host handoff unset, Python 3.14 and PYTHONPATH=src: pytest tests/test_adr_014_migrate_to_repo.py. The four tests above fail; the rest of the module passes.
+
+   **Suspected cause:** Unverified. The plan page render added or changed by ADR-035 increment 2 or 4 (the landing's re-render, or the QueueHome factory re-locating the project; DEC_ADR_035_I2, DEC_ADR_035_I4) may run after the --to repo move and write the page without it being committed. ADR-032's plan page (DEC_ADR_032_I6) is the other candidate. A bisect between those commits and the module's last green commit would settle it.
+
+   **Affected:** COMP_CMD_QUEUE (queue plan page render), COMP_CORE_STORES (store migrate --to repo landing). The ADR-014 --to repo landing in the migrate command.
+
+   **Fix sketch / next step:** Run bug-reproducer first: the four existing tests are already red on main, so confirm and record one as the proof. Bisect to the commit that introduced the dirty page, then feature-architect decides whether the re-render belongs inside the move's commit or must be skipped for a project that has just left the store. Red suite on main; the next sweep will report it too.
 
 .. idea:: The links pattern's TLD-like suffix rule drops a punycode IDN top-level domain
    :id: IDEA_001
@@ -16810,7 +16891,7 @@ is a decision need, linked by id.
 
 .. idea:: The oracle page talks to running sessions: read, send, interrupt and answer prompts
    :id: IDEA_060
-   :status: in_progress
+   :status: done
    :priority: high
    :effort: L
    :tier: 1
@@ -16874,6 +16955,11 @@ is a decision need, linked by id.
         to: in_progress
         reason: 'Haiku cleanup, user ruling 2026-11-21: ADR-029 increments 5-7 were built on Haiku and are reverted to the fee9a90 tree; they are rebuilt as Opus sessions, so IDEA_060 is not done'
         forced: true
+      - from: in_progress
+        to: done
+        reason: null
+        forced: false
+        evidence: f1976e2bedb6ad5eb7e5c403a9fa605bf93dbf04
 
 .. idea:: Every managed project documents its requirements and links them to what satisfies them
    :id: IDEA_061
@@ -17595,3 +17681,143 @@ is a decision need, linked by id.
         forced: false
         ruling: user, 2026-11-27
         evidence: 1214633988ea3d761b194b330ddc97a22950ba40
+
+.. idea:: Move the oracle queue from a data store back into the repository
+   :id: IDEA_080
+   :status: proposed
+   :priority: low
+   :effort: M
+   :tier: 6
+   :area: core/storemigrate
+
+   **Problem:** The oracle queue can be moved from the repository into a data store (ADR-035), but not back: the reverse move, ``store migrate --to repo --records queue``, is refused. A project that moved its queue into a store has no route to return it to the repository.
+
+   **Want:** ``store migrate --to repo --records queue`` moves the queue from the data store back into the repository, keeping its history. How the move runs is a design decision for ``feature-architect``; this item carries none.
+
+   **Acceptance:**
+
+   - In a project whose queue lives in a data store, ``store migrate --to repo --records queue`` leaves the queue in the repository and nothing of it in the store.
+   - The queue's entries and their order are the same before and after the move.
+   - The queue's history is kept across the move.
+
+   **Risks / open questions:**
+
+   - ADR-035 builds only the move into the store; whether the reverse needs a ruling of its own is for the design.
+
+   **Why now / why this tier:** User ruling 2026-11-27: "Not now, but keep it in the backlog". Low priority, tier 6: nobody needs the way back yet.
+
+   **Related:** :need:`IDEA_053 <IDEA_053>` (single-record moves within a store project), :need:`IDEA_040 <IDEA_040>` (the store umbrella).
+
+.. idea:: Backlog writes no longer leave the main checkout dirty
+   :id: IDEA_081
+   :status: accepted
+   :priority: medium
+   :effort: M
+   :tier: 3
+   :area: domains/workitem
+   :decided_by: DEC_ADR_036_D1
+   :affects: COMP_DOMAINS_WORKITEM
+   :increment: DEC_ADR_036#2
+
+   **Problem:** ADR-035 lets a project keep its oracle queue in a data store, and stays queue-only as ruled. Between landings the main checkout also holds working changes to the backlog file, and the whole-suite sweep refuses any tracked change, so main is still not clean for the sweep even once the queue has moved.
+
+   **Want:** Working changes to backlog entries no longer dirty the repository's main checkout, so the whole-suite sweep can run there. User ruling 2026-11-29: the backlog stays in the repository and each backlog write made in the main checkout is committed on the base branch as it is made. How that works is a design decision for ``feature-architect``; this item carries none.
+
+   **Acceptance:**
+
+   - In a project that turns this on, editing a backlog entry in the main checkout leaves the repository's main checkout clean.
+   - With the queue in the data store and backlog writes committed as they are made, the whole-suite sweep runs on main with no tracked change refused.
+   - Every backlog entry, its status and its history read the same before and after the change.
+   - A project that does not turn it on behaves as before.
+
+   **Risks / open questions:**
+
+   - ADR-035 is queue-only by ruling; the backlog's own route needed its own decision (ruled 2026-11-29).
+   - Other tracked files the sweep refuses may remain; the design should name them.
+
+   **Why now / why this tier:** User ruling 2026-11-27 on ADR-035: file a follow-up idea. Medium priority, effort M: the sweep stays blocked on main until backlog writes stop dirtying it too.
+
+   **Related:** :need:`IDEA_053 <IDEA_053>` (single-record moves within a store project), :need:`IDEA_040 <IDEA_040>` (the store umbrella).
+
+   .. invariant-history:
+      - field: area
+        was: core/storemigrate
+        now: domains/workitem
+        reason: 'user ruling 2026-11-29: route C, ADR-036'
+        date: '2026-11-29'
+      - field: decided_by
+        was: null
+        now: DEC_ADR_036_D1
+        reason: 'user ruling 2026-11-29: route C, ADR-036'
+        date: '2026-11-29'
+      - field: affects
+        was: null
+        now: COMP_DOMAINS_WORKITEM
+        reason: 'user ruling 2026-11-29: route C, ADR-036'
+        date: '2026-11-29'
+      - from: proposed
+        to: accepted
+        reason: 'user ruling 2026-11-29: route C (ADR-036 ruling 1)'
+        forced: false
+      - field: increment
+        was: null
+        now: DEC_ADR_036#2
+        reason: ADR-036 increment 2 (invariant's switch and proof) is carried by this item
+        date: '2026-11-29'
+
+.. idea:: A queue entry can name the entries it waits on, and the chain honours it
+   :id: IDEA_082
+   :status: done
+   :priority: high
+   :effort: M
+   :tier: 1
+   :area: oracle/chain
+
+   **Problem:** a queue entry cannot say what it waits on. The order of the queue is the only dependency the oracle honours, and a brief's prose precondition is invisible to the chain. Q150 (the nightly sweep LaunchAgent) said to start only after the queue had moved into the store; the oracle started it once the entry before it was marked done, although the move had not happened (that session landed only the design). Anyone who later moves, re-adds or reorders an entry (queue move, queue add --at, the backlog mirror, a triage's retry) also silently breaks a dependency that exists only as order.
+
+   **Want:** a queue entry can name the queue entries or work items it waits on, and the oracle does not start it while any of them is unfinished. How the dependency is declared and checked is a design decision for ``feature-architect``; this item carries none.
+
+   **Acceptance:**
+
+   * A queue entry can name one or more queue entries or work items it waits on, and the declaration survives moving, re-adding or reordering entries.
+   * While any named entry or item is unfinished, the chain does not start the waiting entry, even if it is first in queue order and everything before it is done.
+   * ``oracle chain status`` and the oracle panel show the entry as waiting and name what it waits on.
+   * When the last named dependency finishes, the entry starts with no manual step.
+   * The real case is covered: the re-added sweep entry (Q220) waits on Q215-Q219 (ADR-035 increments 1-5) and Q211 (IDEA_081) and does not start before they are done.
+
+   **Open questions (for the interview):**
+
+   * What counts as finished for a dependency: done only, or also dropped or failed, and what happens to a waiting entry whose dependency is dropped or can never finish?
+   * Does a dependency on a work item mean its status (done, fixed) or the queue entry that builds it?
+   * Does the oracle refuse a dependency cycle or a dependency on an unknown entry when the entry is added?
+
+   **Related:** ADR-027 (chain, queue), ADR-031 (follow-ups placed by rank), IDEA_078 (the queue never pauses on its own; a dependency wait is a wait, not a pause), IDEA_066 (queue proposal flow), IDEA_081.
+
+   **Why now / why this tier:** the user asked for it after the sweep started before its precondition held; T1, high priority, accepted for building.
+
+   .. invariant-history:
+      - from: proposed
+        to: accepted
+        reason: null
+        forced: false
+      - from: accepted
+        to: in_progress
+        reason: null
+        forced: false
+        evidence: e4d8ef79056b0c8af97cadba786cb9d31bec0eaa
+      - from: in_progress
+        to: done
+        reason: null
+        forced: false
+        evidence: e4d8ef79056b0c8af97cadba786cb9d31bec0eaa
+
+.. idea:: Yield and Done for a chained entry from the phone
+   :id: IDEA_083
+   :status: proposed
+   :priority: medium
+   :area: oracle/panel
+   :affects: COMP_ORACLE_CHAINVIEW
+
+   **Need:** the phone's Chain screen offers no way to yield a work-free chained start back to the queue, or to close a queued or started entry as done by the user's ruling. Both exist only as CLI verbs since BUG_162 (invariant oracle chain yield, invariant queue done; ADR-027 ruling 23, DEC_ADR_027_D74, DEC_ADR_027_D76), so the user needs the Mac for them.
+
+   **Related:** BUG_162, BUG_171, ADR-027 ruling 14 (every chain action from the phone is confirmed).

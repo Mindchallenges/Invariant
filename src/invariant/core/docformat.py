@@ -453,6 +453,133 @@ def _dedent(block: list[str]) -> str:
     return "\n".join(line[margin:] for line in block).strip("\n")
 
 
+#: The section a decision record lists its build increments under (ADR-031
+#: D20), compared as :func:`normalise_heading` compares.
+INCREMENTS_HEADING = "increments"
+#: A row marked built: ``**Built**``, ``**Built.**`` or ``**built**``.
+_BUILT = re.compile(r"\*\*\s*built\b[^*]*\*\*", re.IGNORECASE)
+#: A row marked dropped, which must also cite a ruling.
+_DROPPED = re.compile(r"\*\*\s*dropped\b[^*]*\*\*", re.IGNORECASE)
+#: A ``:ref:`` whose target names a ruling, the citation a dropped row owes.
+_RULING_REF = re.compile(r":ref:`(?:[^`<]*<)?([^`>]*ruling[^`>]*)>?`", re.IGNORECASE)
+_GRID_SEPARATOR = re.compile(r"^\s*\+[-=+]+\+\s*$")
+
+
+@dataclass(frozen=True)
+class Increment:
+    """One row of a decision record's ``Increments`` table (ADR-031 D20).
+
+    ``id`` is the first cell's text (``1``, ``2b``, ``4c-1``), ``text`` the
+    whole row's, ``line`` where the row starts. ``built`` and ``dropped`` say
+    whether the row carries that mark, and ``ruling`` the ruling label a
+    dropped row cites, or ``None``.
+    """
+
+    line: int
+    id: str
+    text: str
+    built: bool
+    dropped: bool
+    ruling: str | None
+
+
+def rst_increments(text: str) -> list[Increment]:
+    """The rows of the table in ``text``'s ``Increments`` section, in order.
+
+    The section runs from its title to the next title of any level. Its first
+    table is read: a grid table (the rows under its ``=`` line, or every row
+    when it has none) or a ``list-table`` (the rows after ``:header-rows:``).
+    A row whose first cell is empty continues the row above it. A page with
+    no such section, or no table in it, lists none.
+    """
+    lines = text.splitlines()
+    headings = RstReader().headings(text)
+    start = next((i for i, h in enumerate(headings)
+                  if normalise_heading(h.text) == INCREMENTS_HEADING), None)
+    if start is None:
+        return []
+    first = headings[start].line + 1
+    last = headings[start + 1].line - 2 if start + 1 < len(headings) else len(lines)
+    for directive in rst_directives(text):
+        if first <= directive.line <= last and directive.name == "list-table":
+            return _list_rows(directive)
+    return _grid_rows(lines, first, last)
+
+
+def _row(line: int, cells: list[str]) -> tuple[int, str, str]:
+    first = " ".join(cells[0].split()).strip("*").strip() if cells else ""
+    return line, first, " ".join(" ".join(cells).split())
+
+
+def _increments(rows: list[tuple[int, str, str]]) -> list[Increment]:
+    merged: list[list] = []
+    for line, first, whole in rows:
+        if not first and merged:
+            merged[-1][2] += " " + whole
+            continue
+        if first:
+            merged.append([line, first, whole])
+    found = []
+    for line, first, whole in merged:
+        ruling = _RULING_REF.search(whole)
+        found.append(Increment(line=line, id=first, text=whole,
+                               built=bool(_BUILT.search(whole)),
+                               dropped=bool(_DROPPED.search(whole)),
+                               ruling=ruling.group(1).strip() if ruling else None))
+    return found
+
+
+def _list_rows(directive: Directive) -> list[Increment]:
+    try:
+        headers = int(directive.options.get("header-rows", "0") or 0)
+    except ValueError:
+        headers = 0
+    rows: list[tuple[int, list[str]]] = []
+    offset = directive.line + len(directive.options) + 1
+    for number, raw in enumerate(directive.content.splitlines()):
+        if raw.startswith("* "):
+            rows.append((offset + number, [raw[2:].lstrip()[1:].strip()
+                                           if raw[2:].lstrip().startswith("-") else raw[2:]]))
+        elif rows and re.match(r"^  - ", raw):
+            rows[-1][1].append(raw[4:])
+        elif rows:
+            rows[-1][1][-1] += " " + raw.strip()
+    return _increments([_row(line, cells) for line, cells in rows[headers:]])
+
+
+def _grid_rows(lines: list[str], first: int, last: int) -> list[Increment]:
+    bounds: list[int] | None = None
+    rows: list[tuple[int, list[str]]] = []
+    current: tuple[int, list[str]] | None = None
+    header_end = 0
+    for number in range(first, min(last, len(lines))):
+        raw = lines[number]
+        if _GRID_SEPARATOR.match(raw):
+            if bounds is None:
+                bounds = [i for i, c in enumerate(raw) if c == "+"]
+            elif current is not None:
+                rows.append(current)
+            current = None
+            if "=" in raw:
+                header_end = len(rows)
+            continue
+        if bounds is None:
+            continue
+        if not raw.lstrip().startswith("|"):
+            if rows or current:
+                break
+            continue
+        cell = raw[bounds[0] + 1:bounds[1]] if len(bounds) > 1 else raw
+        rest = raw[bounds[1]:] if len(bounds) > 1 else ""
+        if current is None:
+            current = (number + 1, ["", ""])
+        current[1][0] += " " + cell.strip(" |")
+        current[1][1] += " " + rest.strip(" |")
+    if current is not None:
+        rows.append(current)
+    return _increments([_row(line, cells) for line, cells in rows[header_end:]])
+
+
 #: Each ``docs.format`` with a reader: Markdown, and reStructuredText as
 #: ``sphinx`` (ADR-018 increment 2).
 READERS: dict[str, Reader] = {"markdown": MarkdownReader(), "sphinx": RstReader()}

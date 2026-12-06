@@ -26,12 +26,16 @@ from ..core import plan as plan_reader
 from ..core.agents import AgentSource
 from ..core.errors import GateFailure, InvariantError, ManifestError, UsageError
 from ..core.manifest import (
+    DATA_STORE_RECORDS,
     DEFAULTS,
     MANIFEST_RELPATH,
+    RECORD_PATH_KEYS,
     Level,
     Manifest,
+    data_store_records,
     manifest_tracking,
     project_relative,
+    read_in_repo,
 )
 from ..core.rules import (
     HELD_OUT_OF_STANDDOWN,
@@ -378,9 +382,7 @@ class Context:
 
     @property
     def items(self):
-        from ..domains.workitem import WorkItemDomain
-
-        return WorkItemDomain(self.manifest)
+        return _items_of(self.manifest, self.store)
 
     @property
     def sweeps(self):
@@ -2072,7 +2074,8 @@ def cmd_doctor(args) -> int:
                 checks.append((label, True, detail))
                 if warns:
                     warned.add(label)
-        for store_row in (store_identity_row(ctx.manifest), store_privacy_row(ctx.manifest)):
+        for store_row in (store_identity_row(ctx.manifest), store_privacy_row(ctx.manifest),
+                          data_store_row(ctx.manifest)):
             if store_row is not None:
                 label, ok, detail, warns = store_row
                 checks.append((label, ok, detail))
@@ -3196,7 +3199,7 @@ def _second_home(manifest) -> str | None:
         link = find_store(top, repo_identity(top), read_pointer(top), user)
     except InvariantError as exc:
         return f"a store named for this repository that does not resolve ({exc})"
-    if link is None:
+    if link is None or _is_data_store(manifest, link.root):
         return None
     named = (
         f"the repository's pointer, {link.root}" if link.via == "pointer"
@@ -3210,6 +3213,22 @@ def _second_home(manifest) -> str | None:
         f"remove that entry and this repository's block from the store, or "
         f"git rm {MANIFEST_RELPATH} once the store holds the configuration"
     )
+
+
+def _is_data_store(manifest, root: Path) -> bool:
+    """Whether the store at ``root`` is the in-repo project's data store, or
+    the one a queue move under way is moving into (ADR-035 D5, D10): it holds
+    data records, not the configuration, so it is no second home."""
+    from ..core.storemigrate import read_marker
+
+    def same(path) -> bool:
+        return path is not None and Path(path).resolve() == Path(root).resolve()
+
+    data = getattr(manifest, "data_store", None)
+    if data is not None and same(data.root):
+        return True
+    marker = read_marker(manifest.state_root) or {}
+    return bool(marker.get("records")) and same(marker.get("store"))
 
 
 def _docs_folder_row(manifest) -> tuple[str, str, bool] | None:
@@ -3741,25 +3760,57 @@ def cmd_agents_install(args) -> int:
 
 def cmd_config_show(args) -> int:
     ctx = Context()
-    rows = list(ctx.manifest.iter_provenance())
+    manifest = ctx.manifest
+    rows = list(manifest.iter_provenance())
     if args.provenance:
         width = max(len(k) for k, _, _ in rows)
         text = "\n".join(f"  {k:<{width}}  {v!r:<28} [{src}]" for k, v, src in rows)
     else:
         text = "\n".join(f"  {k} = {v!r}" for k, v, _ in rows)
-    return emit(args, {"config": ctx.manifest.data, "provenance": ctx.manifest.provenance}, text)
+    line = data_store_line(manifest)
+    if line is not None:
+        text += f"\n{line}"
+    link = manifest.data_store
+    payload = {
+        "config": manifest.data,
+        "provenance": manifest.provenance,
+        "data_store": None if link is None else str(link.root),
+        "unavailable_records": dict(manifest.unavailable_records),
+    }
+    return emit(args, payload, text)
+
+
+def data_store_line(manifest: Manifest) -> str | None:
+    """``config show``'s line for an in-repo project's data store (ADR-035
+    D5): its path and the link that named it, or why it is not on this
+    machine; ``None`` when the manifest names no data store."""
+    link = manifest.data_store
+    if link is not None:
+        return f"data store: {link.root} (linked for {link.key} from the user level)"
+    if not manifest.unavailable_records:
+        return None
+    return "data store: not on this machine: " + _unavailable_text(manifest)
+
+
+def _unavailable_text(manifest: Manifest) -> str:
+    return "; ".join(
+        f"{record}: {reason}" for record, reason in manifest.unavailable_records.items()
+    )
 
 
 # -- store (ADR-014 D2, D4) ---------------------------------------------
 
 
-def _store_repo(start: Path | None = None) -> Path:
+def _store_repo(start: Path | None = None, *, data_store: bool = False) -> Path:
     """The main checkout of the repository ``start`` (the working directory
     by default) lies in.
 
     A store is linked to a repository's identity, which every worktree
     shares, so the main checkout names it: its directory is the repo form of
-    a store's name when there is no remote (ruling 14).
+    a store's name when there is no remote (ruling 14). An in-repo project is
+    refused, except, with ``data_store``, one whose manifest places a record
+    in a data store, read as written so a wrong link can be replaced
+    (ADR-035 D5, D12).
     """
     from ..core import git
 
@@ -3772,12 +3823,18 @@ def _store_repo(start: Path | None = None) -> Path:
         )
     main = git.main_checkout(cwd) or top
     for root in {top, main}:
-        if (root / MANIFEST_RELPATH).is_file():
-            raise UsageError(
-                f"{root} is an in-repo project ({MANIFEST_RELPATH}). Moving its "
-                f"records to a store is 'invariant store migrate', ADR-014 "
-                f"increment 7, not built yet."
-            )
+        path = root / MANIFEST_RELPATH
+        if not path.is_file():
+            continue
+        if data_store and data_store_records(read_in_repo(path)):
+            continue
+        raise UsageError(
+            f"{root} is an in-repo project ({MANIFEST_RELPATH}). Moving its "
+            f"records to a store is 'invariant store migrate --to store'; 'invariant "
+            f"store link' links an in-repo project's data store only when its "
+            f"manifest places a record of DATA_STORE_RECORDS "
+            f"({', '.join(DATA_STORE_RECORDS)}) in one (ADR-035 D4)."
+        )
     return main
 
 
@@ -3820,7 +3877,7 @@ def cmd_store_init(args) -> int:
 def cmd_store_link(args) -> int:
     from ..core.stores import link_repo, update_link
 
-    repo = _store_repo()
+    repo = _store_repo(data_store=True)
     if args.update:
         linked = update_link(repo)
         lines = [f"re-keyed the link onto the origin {linked.key} -> {linked.store}"]
@@ -3904,6 +3961,56 @@ def cmd_store_status(args) -> int:
         },
         "\n".join(lines),
     )
+
+
+def data_store_row(manifest: Manifest) -> tuple[str, bool, str, bool] | None:
+    """`doctor`'s `data store` row (ADR-035 D5, D11, D12): (label, ok, detail,
+    warns), or ``None`` when the manifest names no data store.
+
+    It never fails, since a store that does not load is `manifest valid`'s.
+    It warns on a store not on this machine, a privacy hook missing and a
+    record path git reports changed; with no remote it says the records live
+    on this machine only, which ruling 3 chose, without warning.
+    """
+    label = "data store"
+    link = manifest.data_store
+    if link is None:
+        if not manifest.unavailable_records:
+            return None
+        return label, True, "not on this machine: " + _unavailable_text(manifest), True
+    from ..core import git, storescan
+
+    held = [r for r in DATA_STORE_RECORDS if manifest.get(f"records.{r}") == "store"]
+    names = ", ".join(held)
+    parts = [f"{link.root}, listing {link.key}"]
+    warns = False
+    hooks = storescan.hooks_state(link.root)
+    if hooks is None:
+        parts.append("hooks installed")
+    else:
+        parts.append(f"{hooks}; 'invariant store link {link.root}' installs them")
+        warns = True
+    rels = [
+        Path(str(value)).relative_to(link.root).as_posix()
+        for record in held
+        for key in RECORD_PATH_KEYS[record]
+        if (value := manifest.get(key))
+    ]
+    changed = git.changed_under(link.root, rels)
+    if changed is None:
+        parts.append(f"git cannot read the status of the {names} path")
+        warns = True
+    elif changed:
+        parts.append(f"uncommitted: {', '.join(changed)}")
+        warns = True
+    else:
+        parts.append(f"{names} path clean")
+    remotes = git.remotes(link.root)
+    if remotes:
+        parts.append(f"remote {', '.join(remotes)}")
+    else:
+        parts.append(f"no remote: the {names} lives on this machine only")
+    return label, True, "; ".join(parts), warns
 
 
 def store_identity_row(manifest: Manifest) -> tuple[str, bool, str, bool] | None:
@@ -4162,7 +4269,12 @@ def cmd_store_migrate(args) -> int:
     from . import migrate
 
     migrate.refuse_records(args)
-    payload, text = migrate.to_repo(args) if args.to == "repo" else migrate.to_store(args)
+    if args.records:
+        payload, text = migrate.queue_to_store(args)
+    elif args.to == "repo":
+        payload, text = migrate.to_repo(args)
+    else:
+        payload, text = migrate.to_store(args)
     return emit(args, payload, text)
 
 
@@ -5407,6 +5519,47 @@ def cmd_session_report(args) -> int:
     )
 
 
+def cmd_session_brief(args) -> int:
+    """Record this session's account of its queue entry's brief (ADR-031 D17).
+
+    ``met``, or ``left "<line>" --carried-by <id>...``: the entry is the
+    started one naming this session, and each carrier must be an open entry
+    other than it or an open work item; ``session.brief_accounted`` holds the
+    merge until this is recorded. A refusal writes nothing.
+    """
+    ctx = Context(session_id=args.id)
+    session = _event_session(ctx, args.id)
+    if session is None:
+        raise UsageError(
+            "no session to account for: none is registered at or above this "
+            "directory.\n"
+            "  Name one: invariant session brief met --id <id>"
+        )
+    queue = _queue_domain(ctx)
+    entry = queue.serving_session(session.id)
+    if entry is None:
+        raise UsageError(
+            f"no started queue entry names session {session.id}: only a session the "
+            f"queue started owes an account of its brief. Nothing was recorded"
+        )
+    carriers = [c for c in (args.carried_by or []) if c]
+    if args.state == "left":
+        problems = queue.carrier_problems(carriers, entry.id)
+        if problems:
+            raise UsageError(
+                f"{'; '.join(problems)}. Queue the rest first (invariant queue add "
+                f"<ref> --brief ... --priority ...), then name it with --carried-by. "
+                f"Nothing was recorded"
+            )
+    updated = ctx.sessions.record_brief(session.id, args.state, args.left, carriers,
+                                        entry=entry.id)
+    brief = updated.brief or {}
+    text = f"{entry.id}'s brief: {args.state}"
+    if brief.get("carried_by"):
+        text += f"; the rest is carried by {', '.join(brief['carried_by'])}"
+    return emit(args, {"session": updated.id, "entry": entry.id, "brief": brief}, text)
+
+
 def _with_debts(ctx: Context, note: str) -> str:
     """``note`` with the project's open step debts after it, on the same line
     (ADR-021 D4), so the next session starts knowing them. Only the step,
@@ -5834,6 +5987,11 @@ def _land_repo(
 
     if not session.branch:
         raise UsageError(f"session {session.id} has no branch to merge")
+    from . import migrate
+
+    # A queue move's session is told before anything runs: one its marker does
+    # not name is refused, whatever --force says (ADR-035 D10, increment 4).
+    migrate.queue_move_of(ctx, session)
 
     main = git.main_checkout(ctx.cwd)
     if main is None:
@@ -5907,30 +6065,35 @@ def _land_repo(
     already = finishing and git.branch_is_merged_into(main, session.branch, session.base)
     performed: list[str] = []
     if not already:
-        # Run from the main checkout, never from the branch's own worktree:
-        # that merges the branch into itself and the follow-up push pushes an
-        # unchanged target, with both commands exiting zero.
+        # A queue move's carry holds the queue's lock from here through the
+        # fast-forward (ADR-035 D10, increment 4); any other session's is a
+        # no-op. Run from the main checkout, never from the branch's own
+        # worktree: that merges the branch into itself and the follow-up push
+        # pushes an unchanged target, with both commands exiting zero.
         steps = [
             (["git", "switch", session.base], main),
             (["git", "merge", "--ff-only", session.branch], main),
         ]
-        for command, cwd in steps:
-            proc = subprocess.run(
-                command, cwd=str(cwd), capture_output=True, text=True, check=False
-            )
-            performed.append(" ".join(command))
-            if proc.returncode != 0:
-                detail = f"{' '.join(command)} failed: {proc.stderr.strip()}"
-                raise UsageError(
-                    "\n".join(
-                        [
-                            *lines,
-                            detail,
-                            f"Rebase onto {session.base} first, then retry.",
-                            *_merge_failed_lines(ctx, session, detail, head),
-                        ]
-                    )
+        with migrate.carrying(ctx, session, main) as carried:
+            for command, cwd in steps:
+                proc = subprocess.run(
+                    command, cwd=str(cwd), capture_output=True, text=True, check=False
                 )
+                performed.append(" ".join(command))
+                if proc.returncode != 0:
+                    detail = f"{' '.join(command)} failed: {proc.stderr.strip()}"
+                    raise UsageError(
+                        "\n".join(
+                            [
+                                *lines,
+                                *carried,
+                                detail,
+                                f"Rebase onto {session.base} first, then retry.",
+                                *_merge_failed_lines(ctx, session, detail, head),
+                            ]
+                        )
+                    )
+        lines += carried
 
     if not git.branch_is_merged_into(main, session.branch, session.base):
         raise UsageError(
@@ -5949,8 +6112,6 @@ def _land_repo(
     _lift_cli_refusal(ctx, session)
     # A `store migrate` session completes its move once its repository leg
     # has landed: the committed wiring is wired locally only now (ADR-020 D3).
-    from . import migrate
-
     moved = migrate.finish(ctx, merged, main)
     # The project's `session.after_merge` steps run now, in the main checkout
     # at the merged commit (ADR-021 D2). The merge stands whatever they do: a
@@ -6565,9 +6726,109 @@ def cmd_pipeline_test(args) -> int:
 
 
 def _queue_domain(ctx: Context):
+    return _queue_of(ctx.manifest, ctx.store)
+
+
+class StoreRecordCommitter:
+    """The record committer for a queue in an in-repo project's data store
+    (ADR-035 D3, D6): ``core/stores.commit_paths`` in the store's main
+    checkout, behind ``domains/queue.RecordCommitter``."""
+
+    def __init__(self, root: Path) -> None:
+        self.root = Path(root)
+
+    def commit(self, paths, message: str) -> str | None:
+        from ..core.stores import commit_paths
+
+        return commit_paths(self.root, paths, message)
+
+
+class CheckoutCommitter:
+    """The record committer for a backlog write in the main checkout (ADR-036
+    D2, D4): ``core/git.commit_changed`` at the project root, behind
+    ``domains/recordcommit.RecordCommitter``. The paths are made relative to
+    the root; one outside it is refused as a value, never committed."""
+
+    def __init__(self, root: Path) -> None:
+        self.root = Path(root).resolve()
+
+    def commit(self, paths, message: str) -> str | None:
+        from ..core import git
+
+        relative: list[str] = []
+        for path in paths:
+            try:
+                relative.append(Path(path).resolve().relative_to(self.root).as_posix())
+            except ValueError:
+                return f"{path} is outside the project {self.root}; nothing was committed"
+        return git.commit_changed(self.root, relative, message)
+
+
+#: The lock held over each committed item write (ADR-036 D4), in the state root.
+ITEMS_LOCK = "items.lock"
+
+
+def _items_of(manifest, store: JsonStore | None = None):
+    """The one place the CLI builds a ``WorkItemDomain`` for the item commands:
+    where ``core/items.commits_on_write`` says so, with the checkout's
+    committer and the items lock injected (ADR-036 D2 to D4); otherwise with
+    neither, so nothing is committed and no lock is taken."""
+    from ..core.items import commits_on_write
+    from ..domains.workitem import WorkItemDomain
+
+    if not commits_on_write(manifest):
+        return WorkItemDomain(manifest)
+    held = store if store is not None else JsonStore(manifest.state_root)
+    return WorkItemDomain(manifest, committer=CheckoutCommitter(manifest.root),
+                          guard=lambda: held.lock(ITEMS_LOCK))
+
+
+def _queue_committer(manifest):
+    """The committer a ``QueueDomain`` for ``manifest`` is built with: the
+    store's, only for a queue in a data store (``Manifest.data_store`` set,
+    ``Manifest.store`` ``None``); the Null Object for a repository queue and
+    a home store's, which this record leaves as they were (ADR-035 D6)."""
+    from ..domains.queue import NoCommit
+
+    link = getattr(manifest, "data_store", None)
+    if link is not None and getattr(manifest, "store", None) is None:
+        return StoreRecordCommitter(link.root)
+    return NoCommit()
+
+
+def _queue_home(manifest):
+    """The ``QueueHome`` a ``QueueDomain`` for ``manifest`` asks under the lock
+    (ADR-035 D7, increment 4): the project located again from its root, with
+    the committer for that manifest, so a writer that waited out a queue
+    move's landing writes and commits in the new home. A project that no
+    longer resolves keeps ``manifest`` and its committer, and so does one whose
+    configuration changed home (``store migrate`` without ``--records``): that
+    landing is ADR-014's, and a home store's queue is left as it was (D6)."""
+    root = Path(manifest.root)
+
+    def home():
+        try:
+            fresh = Manifest.locate(root)
+        except (InvariantError, OSError):
+            fresh = manifest
+        if (fresh.store is None) != (manifest.store is None):
+            fresh = manifest
+        return fresh, _queue_committer(fresh)
+
+    return home
+
+
+def _queue_of(manifest, store: JsonStore | None = None):
+    """The one place the CLI builds a ``QueueDomain``: the queue commands,
+    ``ChainHands``, the landing's re-render. A queue not on this machine is
+    refused first, exit 2, naming the link (ADR-035 D12); the committer and
+    the home asked under the lock are injected here, the composition root."""
+    from ..core.queue import refuse_unavailable
     from ..domains.queue import QueueDomain
 
-    return QueueDomain(ctx.manifest, ctx.store)
+    refuse_unavailable(manifest)
+    return QueueDomain(manifest, store if store is not None else JsonStore(manifest.state_root),
+                       committer=_queue_committer(manifest), home=_queue_home(manifest))
 
 
 def _registered_queue(selector: str):
@@ -6577,16 +6838,13 @@ def _registered_queue(selector: str):
     successor in another project (ADR-027 D8). The project's own manifest and
     state root are used, wherever the command runs.
     """
-    from ..domains.queue import QueueDomain
-
     entry = _project_index().match(selector)
     if not entry.has_manifest:
         raise UsageError(
             f"{entry.name} is registered, but {entry.root or 'its root'} no longer "
             f"carries a manifest. `invariant oracle projects prune` drops it"
         )
-    manifest = Manifest.locate(Path(entry.root))
-    return QueueDomain(manifest, JsonStore(manifest.state_root))
+    return _queue_of(Manifest.locate(Path(entry.root)))
 
 
 def _queue_adder(args) -> str:
@@ -6617,6 +6875,10 @@ def _queue_lines(queue) -> list[str]:
         extra += f" ({entry.reason})" if entry.reason else ""
         extra += " [proposed]" if entry.mode else ""
         extra += f" (serves {entry.serves})" if entry.serves else ""
+        extra += f" (increment {entry.increment})" if entry.increment else ""
+        extra += f" (waits on {', '.join(entry.waits_on)})" if entry.waits_on else ""
+        extra += f" (retry of {entry.retry_of})" if entry.retry_of else ""
+        extra += f" (triage of {entry.triage_of})" if entry.triage_of else ""
         extra += " (by rank)" if entry.placed else ""
         lines.append(
             f"  {position}. {entry.id}  {entry.state:<8} {entry.ref}{extra}  "
@@ -6636,8 +6898,9 @@ def _queue_document(domain, queue) -> dict:
 
 
 def _page_notes(domain) -> None:
-    """Why an edit's render of the plan page wrote nothing, on stderr, so
-    ``--json`` output stays one document (ADR-032 increment 6)."""
+    """Why an edit's render of the plan page wrote nothing, or its commit made
+    none, on stderr, so ``--json`` output stays one document (ADR-032
+    increment 6, ADR-035 D6)."""
     for note in domain.notes:
         print(note, file=sys.stderr)
 
@@ -6647,6 +6910,7 @@ def cmd_queue_render(args) -> int:
     domain = (_registered_queue(args.project) if args.project
               else _queue_domain(Context()))
     out = domain.render()
+    _page_notes(domain)
     if out.path is None:
         return emit(args, {"path": None, "reason": out.reason}, f"no plan page: {out.reason}")
     document = {"path": out.relpath, "status": out.status, "written": out.written}
@@ -6660,12 +6924,13 @@ def _plan_page_lines(ctx) -> list[str]:
     main checkout's queue once the branch is merged (ADR-032 increment 6).
     It never fails the landing; a project with no page home says nothing."""
     try:
-        out = _queue_domain(ctx).render()
+        domain = _queue_domain(ctx)
+        out = domain.render()
     except (InvariantError, OSError) as exc:
         return [f"plan page not rendered: {exc}"]
     if out.path is None:
-        return []
-    return [f"plan page {out.relpath}: {out.status}"]
+        return list(domain.notes)
+    return [f"plan page {out.relpath}: {out.status}", *domain.notes]
 
 
 def cmd_queue_add(args) -> int:
@@ -6676,22 +6941,46 @@ def cmd_queue_add(args) -> int:
     placed by rank, and a session's free label names ``--priority`` (ADR-031
     D10); a user's is appended. ``--project`` queues in another registered
     project; ``--propose`` makes the entry one the oracle offers and never
-    starts on its own (ADR-027 ruling 9).
+    starts on its own (ADR-027 ruling 9). ``--waits-on`` names the entries and
+    work items it waits on (ruling 22, D67); what the check said is printed.
+    ``--retry-of`` adds a retry of a failed entry, linked to it (ruling 23, D77).
     """
     adder = _queue_adder(args)
     domain = (_registered_queue(args.project) if args.project
               else _queue_domain(Context(session_id=args.id)))
     entry = domain.add(args.ref, brief=args.brief, added_by=adder, at=args.at,
                        mode="propose" if args.propose else None, serves=args.serves,
-                       priority=args.priority, tier=args.tier)
+                       priority=args.priority, tier=args.tier, increment=args.increment,
+                       waits_on=args.waits_on, retry_of=args.retry_of)
     _page_notes(domain)
     queue = domain.list()
     position = next(n for n, e in enumerate(queue.entries, start=1) if e.id == entry.id)
     how = ("by rank" if entry.placed else "appended" if args.at is None
            else f"at position {args.at}")
-    document = {"entry": entry.to_dict(), **_queue_document(domain, queue)}
+    document = {"entry": entry.to_dict(), "told": list(domain.told),
+                **_queue_document(domain, queue)}
     head = f"queued {entry.id}: {entry.ref} ({how}, position {position})"
-    return emit(args, document, "\n".join([head, *_queue_lines(queue)]))
+    return emit(args, document, "\n".join([head, *domain.told, *_queue_lines(queue)]))
+
+
+def cmd_queue_wait_on(args) -> int:
+    """Replace what a queued entry waits on, or ``--clear`` it (ADR-027 ruling 22, D67)."""
+    if bool(args.refs) == bool(args.clear):
+        raise UsageError("name what the entry waits on, or give --clear; not both")
+    domain = _queue_domain(Context())
+    entry = domain.wait_on(args.entry, None if args.clear else args.refs)
+    _page_notes(domain)
+    if not entry.waits_on:
+        return emit(args, {"entry": entry.to_dict(), "told": []},
+                    f"{entry.id} waits on nothing")
+    from ..core.queue import is_entry_id
+    from ..core.queue import waits as judge
+
+    queue = domain.list()
+    standings = (domain.standings() if not all(map(is_entry_id, entry.waits_on)) else {})
+    said = ", ".join(w.why for w in judge(queue, entry, standings))
+    return emit(args, {"entry": entry.to_dict(), "told": list(domain.told)},
+                "\n".join([f"{entry.id} waits on {said}", *domain.told]))
 
 
 def cmd_queue_link(args) -> int:
@@ -6707,6 +6996,19 @@ def cmd_queue_link(args) -> int:
     _page_notes(domain)
     text = (f"{entry.id} serves {entry.serves}" if entry.serves
             else f"{entry.id} no longer serves a work item")
+    return emit(args, {"entry": entry.to_dict()}, text)
+
+
+def cmd_queue_increment(args) -> int:
+    """Say which decision record's increment an entry carries (ADR-031 D20),
+    or ``--clear`` it."""
+    if (args.ref is None) == (not args.clear):
+        raise UsageError("name the increment the entry carries, or give --clear; not both")
+    domain = _queue_domain(Context())
+    entry = domain.name_increment(args.entry, None if args.clear else args.ref)
+    _page_notes(domain)
+    text = (f"{entry.id} carries {entry.increment}" if entry.increment
+            else f"{entry.id} carries no increment")
     return emit(args, {"entry": entry.to_dict()}, text)
 
 
@@ -6744,16 +7046,59 @@ def cmd_queue_list(args) -> int:
 def cmd_queue_remove(args) -> int:
     """Take an entry off the queue. ``--if-queued-at N`` refuses, writing nothing,
     unless it is still queued at position N: the phone's confirmed remove
-    (ADR-027 increment 3)."""
+    (ADR-027 increment 3). ``--retry-of Qn`` names the entry by the failed one
+    it retries, found under the lock (ruling 23, D77)."""
     ctx = Context()
     domain = _queue_domain(ctx)
-    removed = domain.remove(args.entry, expect_at=args.if_queued_at)
+    if args.retry_of is not None:
+        if args.if_queued_at is not None:
+            raise UsageError("--if-queued-at goes with an entry's id, not --retry-of")
+        removed = domain.remove_retry(args.retry_of)
+    else:
+        removed = domain.remove(args.entry, expect_at=args.if_queued_at)
     _page_notes(domain)
     queue = domain.list()
     document = {"removed": removed.to_dict(), **_queue_document(domain, queue)}
     return emit(
         args, document, "\n".join([f"removed {removed.id}: {removed.ref}", *_queue_lines(queue)])
     )
+
+
+def cmd_queue_done(args) -> int:
+    """Close a queued or started entry as done by the user's ruling (ADR-027 D76).
+
+    No failed mark, no triage, no retry. A started entry the oracle's chain
+    follows also leaves its ledger, its session released; its window is left
+    open. Refused (exit 2) for an entry already done or failed.
+    """
+    domain = (_registered_queue(args.project) if args.project
+              else _queue_domain(Context()))
+    was = domain.list().find(args.entry).state
+    entry = domain.done(args.entry, args.reason)
+    _page_notes(domain)
+    dropped = _chain_drop_done(domain.manifest, entry) if was == "started" else None
+    queue = domain.list()
+    document = {"done": entry.to_dict(), "dropped": dropped, **_queue_document(domain, queue)}
+    lines = [f"done {entry.id}: {entry.ref} ({entry.reason})"]
+    if dropped is not None:
+        lines.append(f"the chain let go of {entry.id}: session {dropped.get('session')} is "
+                     f"released; its window is left open")
+    return emit(args, document, "\n".join([*lines, *_queue_lines(queue)]))
+
+
+def _chain_drop_done(manifest, entry) -> dict | None:
+    """The chain ledger's side of ``queue done`` on a started entry: the start the
+    oracle follows for it let go, else ``None`` (a project the index does not hold
+    has no ledger to drop from)."""
+    from ..oracle.chainstep import ChainStep
+
+    index = _project_index()
+    try:
+        project = index.match(str(manifest.state_root))
+    except UsageError:
+        return None
+    step = ChainStep(index.home, _chain_hands(index), None)
+    return step.drop_done(project.key, entry.id, entry.reason or "")
 
 
 def cmd_queue_move(args) -> int:
@@ -6810,9 +7155,12 @@ def cmd_item_new(args) -> int:
 
 def _item_warnings(items) -> None:
     """What ``items.decisions_linked`` warned of an item write (ADR-018 D8),
-    on stderr, so ``--json`` output stays one document."""
+    and why its commit was not made (ADR-036 D4), on stderr, so ``--json``
+    output stays one document."""
     for verdict in items.warnings:
         print(verdict.render(), file=sys.stderr)
+    for note in items.notes:
+        print(note, file=sys.stderr)
 
 
 def cmd_item_list(args) -> int:
@@ -6935,8 +7283,8 @@ def _history_line(row: dict) -> str:
 
 def cmd_item_residue(args) -> int:
     ctx = Context()
+    items = ctx.items
     if args.add:
-        items = ctx.items
         try:
             item = items.add_residue(args.id, args.add)
         except GateFailure as exc:
@@ -6944,9 +7292,10 @@ def cmd_item_residue(args) -> int:
             raise
         _item_warnings(items)
     elif args.clear:
-        item = ctx.items.clear_residue(args.id, args.clear)
+        item = items.clear_residue(args.id, args.clear)
+        _item_warnings(items)
     else:
-        item = ctx.items.get(args.id)
+        item = items.get(args.id)
     text = "\n".join(f"  - {r}" for r in item.residue) or "  (nothing owed)"
     return emit(args, item.to_dict(), f"{item.id} residue:\n{text}")
 
@@ -8766,6 +9115,7 @@ def cmd_oracle_next(args) -> int:
         machine_cap=cap,
         usage_hold=ledger["usage"],
         unreproduced=inputs.unreproduced,
+        items=inputs.items,
     )
     held = {e.ref for e in queue.entries}
     document = {
@@ -8821,9 +9171,7 @@ def _real_chain_hands(index):
     from ..oracle.chainstep import ChainHands
 
     def queue_of(key: str) -> QueueDomain:
-        entry = index.match(key)
-        manifest = Manifest.locate(Path(entry.root))
-        return QueueDomain(manifest, JsonStore(manifest.state_root))
+        return _queue_of(Manifest.locate(Path(index.match(key).root)))
 
     def start(key: str, label: str, prompt: str) -> dict:
         _, prepared = _start_prepare(index, key, label, prompt, time.time())
@@ -8839,8 +9187,8 @@ def _real_chain_hands(index):
     def fail(key: str, entry: str, reason: str, template, retry: bool) -> dict:
         return queue_of(key).fail(entry, reason, template, retry)
 
-    def requeue(key: str, entry: str):
-        return queue_of(key).requeue(entry)
+    def requeue(key: str, entry: str, to: int | None = None):
+        return queue_of(key).requeue(entry, to)
 
     def mirror(key: str) -> dict:
         return queue_of(key).mirror()
@@ -8848,9 +9196,12 @@ def _real_chain_hands(index):
     def reproduced(key: str, entry: str, outcome: str):
         return queue_of(key).after_reproduce(entry, outcome)
 
+    def strand(key: str, entry: str, reason: str):
+        return queue_of(key).strand(entry, reason)
+
     return ChainHands(start=start, begin=begin, mark=mark, fail=fail, nudge=_chain_typer(),
                       close=_chain_closer(index), requeue=requeue, mirror=mirror,
-                      reproduced=reproduced)
+                      reproduced=reproduced, strand=strand)
 
 
 def _real_chain_typer():
@@ -8987,12 +9338,13 @@ def cmd_oracle_chain_status(args) -> int:
             sessions_today = _sessions_started_on(Manifest.locate(Path(entry.root)), now)
         except (InvariantError, OSError):
             sessions_today = None
+        waits, unread = _chain_waiting(entry.root)
         row = {"key": entry.key, "name": entry.name, "paused": state.get("paused"),
                "resumed": state.get("resumed"), "current": current,
                "proposed": state.get("proposed") or [],
                "started_today": chained, "sessions_today": sessions_today,
                "chained_today": chained, "daily_cap": cap,
-               "starts": state.get("starts") or []}
+               "starts": state.get("starts") or [], "waiting": waits}
         rows.append(row)
         paused = (state.get("paused") or {}).get("reason")
         following = (f"following {current.get('entry')} {current.get('ref')} as "
@@ -9002,6 +9354,10 @@ def cmd_oracle_chain_status(args) -> int:
                      + f"; {following}; "
                      + f"{'?' if sessions_today is None else sessions_today} started today "
                      + f"({chained} chained), daily cap {cap}")
+        if unread:
+            lines.append(f"  queue not read: {unread}")
+        lines += [f"  {w['entry']} waits on " + ", ".join(x["why"] for x in w["waits"])
+                  for w in waits]
         landed = state.get("landed")
         row["landed"] = landed
         row["kept"] = state.get("kept") or []
@@ -9031,6 +9387,21 @@ def cmd_oracle_chain_status(args) -> int:
                        "machine_cap": cap, "notices_owed": ledger["notices_owed"],
                        "usage": facts, "weekly_usage_max": most},
                 "\n".join(lines))
+
+
+def _chain_waiting(root: str) -> tuple[list[dict], str | None]:
+    """A project's queued entries that wait, as ``oracle next`` names them, and
+    why the queue could not be read, if it could not (ADR-027 ruling 22, D69)."""
+    from ..core.queue import waiting
+    from ..oracle import chain
+
+    try:
+        inputs = chain.read_inputs(root)
+    except (InvariantError, OSError, ValueError) as exc:
+        return [], str(exc)
+    waits = waiting(inputs.queue, inputs.items)
+    return [{"entry": e.id, "ref": e.ref, "waits": [w.to_dict() for w in waits[e.id]]}
+            for e in inputs.queue.entries if e.id in waits], None
 
 
 def _sessions_started_on(manifest, now: float) -> int:
@@ -9121,6 +9492,43 @@ def cmd_oracle_chain_stall(args) -> int:
     actions = step.stall_action(entry.key, entry.name, args.stall, host, time.time())
     return emit(args, {"project": entry.to_dict(), "actions": actions},
                 "\n".join(_chain_line(a) for a in actions))
+
+
+def cmd_oracle_chain_yield(args) -> int:
+    """Put a work-free chained start back on the queue (ADR-027 ruling 23, D74).
+
+    Its bound session must have done no work. The step closes the window and
+    requeues the entry at ``--to``, else where it stands, recording the start
+    ``yielded``; the session is then abandoned here, since the oracle writes no
+    record. Refused (exit 2) without a chained start, a bound session, or for
+    a session that did work.
+    """
+    index = _project_index()
+    entry = _chain_entry(index, args.project)
+    step = _oracle_chain_step(index, _oracle_notifier())
+    current = step.current(entry.key)
+    if not current:
+        raise UsageError(f"{entry.name} has no chained start to yield")
+    manifest = Manifest.locate(Path(entry.root))
+    if args.to is not None:
+        size = len(_queue_of(manifest).list().entries)
+        if not 1 <= args.to <= size:
+            raise UsageError(f"position {args.to} is outside the queue: use 1 to {size}; "
+                             f"nothing was done")
+    host = _chain_stalled_host(index, entry, current) if current.get("session") else None
+    actions = step.yield_start(entry.key, entry.name, entry.root, host, args.to)
+    session = current["session"]
+    sessions = SessionDomain(
+        manifest, JsonStore(manifest.state_root),
+        host_alive=_lease_host_alive if manifest.store is not None else None)
+    sessions.transition(session, "abandoned", reason=_YIELD_REASON)
+    return emit(args, {"project": entry.to_dict(), "actions": actions, "abandoned": session},
+                "\n".join([*(_chain_line(a) for a in actions),
+                           f"  session {session} is abandoned ({_YIELD_REASON})"]))
+
+
+#: The reason a yielded session's abandon carries (ADR-027 D74).
+_YIELD_REASON = "yielded to the queue by the user"
 
 
 def cmd_oracle_chain_consent(args) -> int:
@@ -9244,12 +9652,19 @@ def cmd_oracle_chain_start(args) -> int:
             f"the chain follows one at a time. `invariant oracle start-session "
             f"{entry.name}` opens another window by hand"
         )
+    from ..core.queue import waiting
+
     inputs = chain.read_inputs(entry.root)
+    waits = waiting(inputs.queue, inputs.items)
+    overridden: list[str] = []
     if args.entry:
         found = inputs.queue.find(args.entry)
         if found.state != "queued":
             raise UsageError(f"{found.id} is {found.state}; only a queued entry starts")
         candidate = chain.entry_candidate(found)
+        if found.id in waits:
+            overridden.append(f"{found.id} starts by hand over its waits on "
+                              + ", ".join(w.why for w in waits[found.id]))
     elif args.item:
         candidate = chain.backlog_candidate(inputs.queue, inputs.ready, args.item)
         if candidate is None:
@@ -9258,7 +9673,7 @@ def cmd_oracle_chain_start(args) -> int:
                 f"{entry.name}; nothing was started"
             )
     else:
-        candidate = chain.by_hand(inputs.queue, inputs.ready)
+        candidate = chain.by_hand(inputs.queue, inputs.ready, waits)
     if candidate is None:
         raise UsageError(
             f"nothing to start in {entry.name}: no entry is queued and no backlog item is "
@@ -9267,7 +9682,7 @@ def cmd_oracle_chain_start(args) -> int:
     candidate = chain.reproducing(candidate, inputs.unreproduced, inputs.settings)
     actions, opened = step.start_now(entry.key, entry.name, entry.root, candidate,
                                      inputs.settings, time.time())
-    lines = [_chain_line(a) for a in actions]
+    lines = [*overridden, *(_chain_line(a) for a in actions)]
     if opened is None:
         raise InvariantError("\n".join(["the start failed:", *lines]))
     started = {"entry": candidate.entry if candidate.entry else None, "ref": candidate.ref,
@@ -9275,7 +9690,8 @@ def cmd_oracle_chain_start(args) -> int:
     current = step.current(entry.key)
     if current:
         started["entry"] = current.get("entry")
-    return emit(args, {"project": entry.to_dict(), "started": started, "actions": actions},
+    return emit(args, {"project": entry.to_dict(), "started": started, "actions": actions,
+                       "overridden": overridden},
                 "\n".join(lines))
 
 
@@ -10875,8 +11291,12 @@ def build_parser(without: Collection[str] = ()) -> argparse.ArgumentParser:
     q.add_argument("--store", help="--to store: the store, or where a new one goes")
     q.add_argument(
         "--records",
-        help="single records to move within a store project (ADR-020 D3); in no "
-        "increment yet, so refused",
+        help="--to store: move only these records of an in-repo project into a data "
+        "store (ADR-035 D10; queue)",
+    )
+    q.add_argument(
+        "--dry-run", action="store_true",
+        help="--records: print the plan and write nothing",
     )
     q.set_defaults(func=cmd_store_migrate)
 
@@ -11008,6 +11428,24 @@ def build_parser(without: Collection[str] = ()) -> argparse.ArgumentParser:
     q.add_argument("--outcome", required=True, choices=["done", "blocked", "needs-user"])
     q.add_argument("--note", default=None, help="one line saying why; privacy-scanned")
     q.set_defaults(func=cmd_session_report)
+
+    q = session.add_parser(
+        "brief",
+        help="say what of the queue entry's brief landed (ADR-031 D17)",
+        description=(
+            "Record this session's account of the brief of the queue entry that "
+            "started it: met, or left \"<line>\" --carried-by <entry or item>... "
+            "The merge waits for it (session.brief_accounted)."
+        ),
+        parents=[session_arg],
+    )
+    q.add_argument("state", choices=["met", "left"])
+    q.add_argument("left", nargs="?", default=None,
+                   help="with left: one line of what did not land; privacy-scanned")
+    q.add_argument("--carried-by", nargs="+", default=None, metavar="ID",
+                   help="with left: the open queue entries (Q<n>) or work items that "
+                        "carry the rest")
+    q.set_defaults(func=cmd_session_brief)
 
     # Nested subparsers rather than `files`' flat `action` + positional: `add`
     # takes one title, three actions take an integer, and `show` takes nothing.
@@ -11197,7 +11635,29 @@ def build_parser(without: Collection[str] = ()) -> argparse.ArgumentParser:
     q.add_argument("--serves", default=None, metavar="ITEM",
                    help="the open work item this entry serves; the backlog mirror then "
                         "skips that item while the entry is queued or started")
+    q.add_argument("--increment", default=None, metavar="REF",
+                   help="the decision record's increment this entry carries, "
+                        "<record id>#<increment> (ADR-031 D20)")
+    q.add_argument("--waits-on", action="append", default=None, metavar="REF",
+                   help="an entry (Q<n>, or a range Q<a>-Q<b>) or work item this entry waits "
+                        "on; repeatable, each comma-separated (ADR-027 ruling 22)")
+    q.add_argument("--retry-of", default=None, metavar="Q<n>",
+                   help="a retry of this failed entry of the same ref, with no other retry "
+                        "queued or started (ADR-027 ruling 23)")
     q.set_defaults(func=cmd_queue_add)
+    q = queue.add_parser("wait-on", help="say what a queued entry waits on")
+    q.add_argument("entry", help="the entry's id, Q<n>")
+    q.add_argument("refs", nargs="*", default=[], metavar="REF",
+                   help="entries (Q<n>, Q<a>-Q<b>) and work items; replaces what it waits on")
+    q.add_argument("--clear", action="store_true", help="it waits on nothing")
+    q.set_defaults(func=cmd_queue_wait_on)
+    q = queue.add_parser("increment",
+                         help="say which decision record's increment an entry carries")
+    q.add_argument("entry", help="the entry's id, Q<n>")
+    q.add_argument("ref", nargs="?", default=None,
+                   help="<record id>#<increment>, e.g. DEC_ADR_035#2")
+    q.add_argument("--clear", action="store_true", help="it carries no increment")
+    q.set_defaults(func=cmd_queue_increment)
     q = queue.add_parser("link", help="say which work item an entry serves")
     q.add_argument("entry", help="the entry's id, Q<n>")
     q.add_argument("item", nargs="?", default=None, help="an open work item id")
@@ -11220,9 +11680,21 @@ def build_parser(without: Collection[str] = ()) -> argparse.ArgumentParser:
     guard = ("refuse, writing nothing, unless the entry is still queued at this position, "
              "counting from 1 (the phone's confirmed edit)")
     q = queue.add_parser("remove", help="take an entry off the queue")
-    q.add_argument("entry", help="the entry's id, Q<n>")
+    which = q.add_mutually_exclusive_group(required=True)
+    which.add_argument("entry", nargs="?", default=None, help="the entry's id, Q<n>")
+    which.add_argument("--retry-of", default=None, metavar="Q<n>",
+                       help="the queued or started retry of this failed entry "
+                            "(ADR-027 ruling 23)")
     q.add_argument("--if-queued-at", type=int, default=None, metavar="N", help=guard)
     q.set_defaults(func=cmd_queue_remove)
+    q = queue.add_parser(
+        "done", help="close a queued or started entry as done by the user's ruling: no "
+                     "failure, no triage, no retry (ADR-027 ruling 23)")
+    q.add_argument("entry", help="the entry's id, Q<n>")
+    q.add_argument("--reason", required=True, help="the user's ruling, one line")
+    q.add_argument("--project", default=None,
+                   help="another registered project's queue, by its key, root or name")
+    q.set_defaults(func=cmd_queue_done)
     q = queue.add_parser("move", help="put an entry at another position")
     q.add_argument("entry", help="the entry's id, Q<n>")
     q.add_argument("--to", type=int, required=True, help="its new position, counting from 1")
@@ -11767,6 +12239,15 @@ def build_parser(without: Collection[str] = ()) -> argparse.ArgumentParser:
         q = chain_cmd.add_parser(verb, help=f"{words} (ADR-027 ruling 12)")
         q.add_argument("project", help="a registered project, by its key, root or name")
         q.set_defaults(func=cmd_oracle_chain_stall, stall=verb)
+    q = chain_cmd.add_parser(
+        "yield",
+        help="put a chained start whose session did no work back on the queue, closing "
+             "its window; no failure, no triage (ADR-027 ruling 23)")
+    q.add_argument("project", help="a registered project, by its key, root or name")
+    q.add_argument("--to", type=int, default=None, metavar="N",
+                   help="the position to put it at, counting from 1 (default: where it "
+                        "stands)")
+    q.set_defaults(func=cmd_oracle_chain_yield)
     q = chain_cmd.add_parser(
         "consent",
         help="answer the oracle's ask in a landed session's window: may it close? "

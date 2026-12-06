@@ -140,8 +140,9 @@ pipeline test` and `invariant pipeline coverage` for that change.
 
 **Running the sweep.** `invariant sweep run` runs the whole suite once
 (`commands.coverage` when the floor is scheduled, else `commands.test`) from
-the main checkout, on a branch, with no tracked change; it refuses anywhere
-else. It re-runs each new red alone, files every new red, flaky test and floor
+the main checkout, on a branch, with no tracked change (a queue kept in a
+store, `invariant store migrate --to store --records queue`, makes no such
+change there); it refuses anywhere else. It re-runs each new red alone, files every new red, flaky test and floor
 drop as a bug carrying the commit range since the last sweep, never files a
 finding an open item already holds, and commits one record under
 `paths.sweeps` (default `docs/sweeps`) together with the items it filed. The

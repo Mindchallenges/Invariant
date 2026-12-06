@@ -11,7 +11,9 @@ record's digest. The starter writes the page and its index links it.
 The deliverable tests of the increments table: a toy queue renders a page
 whose items are need references (and, behind ``INVARIANT_TEST_SPHINX_BUILD``,
 builds strictly); editing the queue without rendering fails
-``docs.plan_current``; this repository's page matches its queue.
+``docs.plan_current``; this repository's page matches its queue. Since
+ADR-035 increment 5 that page lives beside the queue in this repository's data
+store, and the repository carries neither (DEC_ADR_035_D13).
 """
 
 from __future__ import annotations
@@ -27,8 +29,9 @@ import pytest
 
 from invariant.cli import main as cli_main
 from invariant.cli.main import main
-from invariant.core import doclock, guidelines, needs
+from invariant.core import doclock, guidelines
 from invariant.core import queue as queue_record
+from invariant.core.home import invariant_home
 from invariant.core.manifest import Manifest
 from invariant.core.rules import RuleContext, get_rule
 from invariant.core.store import JsonStore
@@ -147,12 +150,12 @@ class TestTheRender:
     def test_the_queue_in_order_with_kind_linked_item_and_status(self):
         rows = _entry_rows(self.render())
         assert rows == [
-            ["1", "Q1", "IDEA\\_001", "item", ":need:`IDEA_001`", "done"],
+            ["1", "Q1", "IDEA\\_001", "item", ":need:`IDEA_001`", "none", "done"],
             ["2", "Q2", "ADR\\-9 inc 1 \\*bold\\* \\`tick\\` ref\\_", "label",
-             ":need:`IDEA_002`", "queued"],
-            ["3", "Q3", "BUG\\_404", "item", "BUG\\_404", "queued, proposed"],
-            ["4", "Q4", "triage Q1", "triage", "none", "queued"],
-            ["5", "Q5", "IDEA\\_001x", "retry", "IDEA\\_001x", "failed"],
+             ":need:`IDEA_002`", "none", "queued"],
+            ["3", "Q3", "BUG\\_404", "item", "BUG\\_404", "none", "queued, proposed"],
+            ["4", "Q4", "triage Q1", "triage", "none", "none", "queued"],
+            ["5", "Q5", "IDEA\\_001x", "retry", "IDEA\\_001x", "none", "failed"],
         ]
 
     def test_an_empty_queue_is_one_sentence(self):
@@ -311,7 +314,7 @@ class TestTheWrite:
         text = _page(project)
         rows = _entry_rows(text)
         assert rows[0][1:] == ["Q1", item.replace("_", "\\_"), "item", f":need:`{item}`",
-                               "queued"]
+                               "none", "queued"]
         assert rows[1][4] == "none"
         assert rows[2][3:5] == ["label", f":need:`{item}`"]
         assert queue_record.page_standing(text, domain.list()) == queue_record.CURRENT
@@ -324,7 +327,7 @@ class TestTheWrite:
         domain.move("Q2", 1)
         assert [r[1] for r in _entry_rows(_page(project))] == ["Q2", "Q1"]
         domain.mark("Q2", "started", session="s1")
-        assert _entry_rows(_page(project))[0][5] == "started"
+        assert _entry_rows(_page(project))[0][6] == "started"
         domain.remove("Q1")
         assert [r[1] for r in _entry_rows(_page(project))] == ["Q2"]
         domain.requeue("Q2")
@@ -539,22 +542,66 @@ def test_the_starter_template_names_the_plan_page():
 # -- this repository -----------------------------------------------------------------
 
 
-def test_this_repositorys_page_matches_its_queue():
-    """The committed page names the committed queue's digest: the reviewer's
-    sync commits the two together (DEC_ADR_032_I6)."""
-    queue = queue_record.read_queue(REPO / "docs" / "queue.json")
-    text = (REPO / "docs" / "plan.rst").read_text(encoding="utf-8")
-    assert queue_record.page_standing(text, queue) == queue_record.CURRENT
-    index = (REPO / "docs" / "index.rst").read_text(encoding="utf-8")
-    assert "\n   plan\n" in index
+#: The invariant home as the suite was started with, read before the conftest
+#: points ``INVARIANT_HOME`` at a temporary folder: this repository's data store
+#: is found through the real user level. The two tests below only read there.
+_HOME_AT_IMPORT = invariant_home()
 
 
-def test_this_repositorys_page_links_only_declared_needs():
-    text = (REPO / "docs" / "plan.rst").read_text(encoding="utf-8")
+def _this_repositorys_store_page(monkeypatch) -> tuple[str, str]:
+    """``(queue text, page text)`` of this repository's data store,
+    read from one commit of the store, so a queue write running meanwhile
+    cannot pair one copy with the other; skipped where the store is not on
+    this machine (DEC_ADR_035_D12). Read only: nothing is written there."""
+    monkeypatch.setenv("INVARIANT_HOME", str(_HOME_AT_IMPORT))
     manifest = Manifest.locate(REPO)
-    declared = QueueDomain.declared_needs(REPO / "docs", needs.types_of(manifest))
-    linked = {line.split("`")[1] for line in text.splitlines() if ":need:`" in line}
-    assert linked and linked <= declared
+    if manifest.data_store is None:
+        reason = manifest.unavailable_records.get("queue", "no data store is linked")
+        pytest.skip(f"this repository's data store is not on this machine "
+                    f"(DEC_ADR_035_D12): {reason}")
+    root = Path(manifest.data_store.root).resolve()
+    queue_file = queue_record.queue_path(manifest).resolve()
+    page, why = queue_record.plan_page(manifest)
+    assert page is not None, why
+    assert page.resolve() == queue_file.parent / "plan.rst"
+    sha = subprocess.run(["git", "rev-parse", "HEAD"], cwd=root, check=True,
+                         capture_output=True, text=True).stdout.strip()
+
+    def at_head(path: Path) -> str:
+        rel = path.resolve().relative_to(root).as_posix()
+        return subprocess.run(["git", "show", f"{sha}:{rel}"], cwd=root, check=True,
+                              capture_output=True).stdout.decode("utf-8")
+
+    return at_head(queue_file), at_head(page)
+
+
+def test_this_repositorys_page_matches_its_queue(monkeypatch, tmp_path):
+    """The queue and its plan page left the repository (DEC_ADR_035_D2,
+    DEC_ADR_035_D13): no queue file, no page, no ``plan`` in the docs index,
+    and the own level sets ``records.queue: store``. In the data store, where
+    it is on this machine, the page beside the queue names the committed
+    queue's digest: each write commits the two together (DEC_ADR_035_D6)."""
+    import yaml
+
+    assert not (REPO / "docs" / "queue.json").exists()
+    assert not (REPO / "docs" / "plan.rst").exists()
+    index = (REPO / "docs" / "index.rst").read_text(encoding="utf-8")
+    assert "\n   plan\n" not in index and not index.endswith("\n   plan")
+    own = yaml.safe_load((REPO / ".claude" / "invariant.yaml").read_text(encoding="utf-8"))
+    assert own["records"]["queue"] == "store"
+
+    queue_text, page_text = _this_repositorys_store_page(monkeypatch)
+    copy = tmp_path / "queue.json"
+    copy.write_text(queue_text, encoding="utf-8")
+    queue = queue_record.read_queue(copy)
+    assert queue_record.page_standing(page_text, queue) == queue_record.CURRENT
+
+
+def test_this_repositorys_page_carries_no_need_role(monkeypatch):
+    """The data store's page belongs to no docs project, so it is rendered with
+    an empty set of needs: every linked item is plain text (DEC_ADR_035_D8)."""
+    _queue_text, page_text = _this_repositorys_store_page(monkeypatch)
+    assert ":need:`" not in page_text
 
 
 # -- the strict build ------------------------------------------------------------------

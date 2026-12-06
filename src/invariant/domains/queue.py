@@ -38,6 +38,43 @@ under the queue's lock, with the need ids the docs project declares and the
 live sessions' plans it reads. Every edit above renders it again in the same
 lock, after the record is written; a page that cannot be written never fails
 the edit, and why is kept in :attr:`QueueDomain.notes`.
+
+ADR-027 ruling 22 (IDEA_082, D65 to D68) adds waits. :meth:`QueueDomain.add`
+takes ``waits_on`` and :meth:`QueueDomain.wait_on` replaces it; each
+dependency is checked under the lock, judged by ``core/queue.waits`` against
+the backlog's standing: an unknown entry, a work item that names no item, a
+label, the entry itself, a cycle and a dependency that can never finish are
+refused, writing nothing; an entry whose ref is a work item is stored as the
+item, and a finished one is accepted; both are said in
+:attr:`QueueDomain.told`. :meth:`QueueDomain.remove` refuses an entry a queued
+entry waits on, the mirror keeps one, ``fail``'s retry carries the failed
+entry's waits, and :meth:`QueueDomain.strand` makes an entry whose wait can
+never finish a proposal where it stands: the chain's write.
+
+ADR-027 ruling 23 (BUG_162, D73 to D77): :meth:`QueueDomain.requeue` takes a
+position (none keeps the entry where it stands: a work-free session's yield);
+:meth:`QueueDomain.done` closes a queued or started entry by the user's
+ruling; :meth:`QueueDomain.add` takes ``retry_of``, a retry of a failed entry
+added again by hand, and :meth:`QueueDomain.remove_retry` takes a failed
+entry's live retry off, both found through ``core/queue.live_retry``; the
+triage brief :meth:`QueueDomain.fail` writes names only the failed entry.
+
+ADR-035 increment 2 (D3, D6, D7): after each write and its page render, still
+under the queue's lock, the queue file and the page are handed to the
+injected :class:`RecordCommitter` (``domains/recordcommit`` since ADR-036)
+with ``Queue: <verb> <entry id>[, ...]``,
+the entries the edit changed. The CLI injects one that commits in a data
+store's main checkout; :class:`NoCommit`, the default, commits nothing. A
+commit that fails never fails the edit: why is kept in
+:attr:`QueueDomain.notes`. The queue's path is resolved once the lock is held.
+
+ADR-035 increment 4 (D7): the path was resolved under the lock from the
+manifest the domain was built with, which a writer that waited out a queue
+move's landing would still read as the old home. Once the lock is held,
+every edit, :meth:`QueueDomain.mirror` and :meth:`QueueDomain.render` now ask
+the injected :data:`QueueHome` for the manifest and the committer as the
+project stands then, and take both, so that writer writes and commits in the
+new home. With none injected the domain keeps what it was built with.
 """
 
 from __future__ import annotations
@@ -45,10 +82,12 @@ from __future__ import annotations
 import json
 import os
 import re
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Iterator, Sequence
+from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
+from typing import Any
 
 from ..core import needs as needs_reader
 from ..core import queue as record
@@ -62,6 +101,8 @@ from ..core.queue import (
     DONE,
     FAILED,
     LAST,
+    MET,
+    NEVER,
     OPEN_STATES,
     PRIORITIES,
     PROPOSE,
@@ -81,6 +122,7 @@ from ..core.queue import (
     ranks_after,
 )
 from ..core.store import InertStore, JsonStore
+from .recordcommit import NoCommit, RecordCommitter
 from .session import HANDOFF_NOTE_MAX, SessionDomain, vet_line
 from .workitem import ITEM_TYPES, WorkItemDomain
 
@@ -92,11 +134,20 @@ BRIEF_MAX = HANDOFF_NOTE_MAX
 ORACLE = "oracle"
 #: A triage entry's ``ref``: the failed entry it looks at.
 TRIAGE_REF = "triage {entry}"
+#: How an entry the user closed done says why (ADR-027 D76).
+USER_RULING = "done by the user's ruling: "
 #: The state role an item machine marks the states the mirror puts on the
 #: queue with (ADR-027 ruling 18), when ``oracle.chain.mirror_states`` is null.
 MIRROR_ROLE = "mirror"
 #: A source directory's folders that are never pages of it.
 _NOT_PAGES = frozenset({"_build", "__pycache__"})
+
+
+#: Where the queue lives as the project stands now, and what commits it there
+#: (ADR-035 D7): a factory of one home's manifest and committer, asked once the
+#: queue's lock is held (an Abstract Factory, the two always of one home). The
+#: CLI, the composition root, injects it.
+QueueHome = Callable[[], tuple[Any, RecordCommitter]]
 
 
 @dataclass(frozen=True)
@@ -119,14 +170,24 @@ class QueueDomain:
     """One project's queue, read and edited through its lock."""
 
     def __init__(self, manifest, store: JsonStore,
-                 today: Callable[[], str] | None = None) -> None:
+                 today: Callable[[], str] | None = None,
+                 committer: RecordCommitter | None = None,
+                 home: QueueHome | None = None) -> None:
         self.manifest = manifest
         #: The state root's store: its ``locks/queue.lock`` guards each edit.
         self.store = store
+        #: What commits each write's paths (ADR-035 D6); none by default.
+        self.committer = committer or NoCommit()
+        #: Asked under the lock for the queue's home now (ADR-035 D7); none
+        #: keeps the manifest and committer above.
+        self.home = home
         #: The date the plan page's session part is dated with.
         self.today = today or (lambda: datetime.now(UTC).astimezone().date().isoformat())
         #: Why an edit's render of the plan page wrote nothing, one line each.
         self.notes: list[str] = []
+        #: What an edit tells besides its result: a range expanded, an entry
+        #: stored as its work item, a dependency finished already (ruling 22).
+        self.told: list[str] = []
 
     @property
     def path(self) -> Path:
@@ -135,6 +196,57 @@ class QueueDomain:
     @property
     def items(self) -> WorkItemDomain:
         return WorkItemDomain(self.manifest)
+
+    def _rehome(self) -> None:
+        """Take the queue's home as the project stands now (ADR-035 D7): called
+        once the lock is held, so a writer that waited out a queue move writes
+        in the new home."""
+        if self.home is not None:
+            self.manifest, self.committer = self.home()
+
+    def _resolved(self) -> Path:
+        """The queue's path, its home asked first; under the lock."""
+        self._rehome()
+        return self.path
+
+    @contextmanager
+    def _locked(self) -> Iterator[None]:
+        """The queue's lock, held with its home asked (ADR-035 D7)."""
+        with self.store.lock(record.LOCK):
+            self._rehome()
+            yield
+
+    @contextmanager
+    def _editing(self, verb: str, *named: str, tail: str | None = None) -> Iterator[Queue]:
+        """One edit under the queue's lock: written, rendered and committed.
+
+        The path is resolved once the lock is held (ADR-035 D7). The commit
+        message names the entries the edit changed, added or removed, else
+        ``named`` (an edit that only reorders), and ``tail`` (a mark's state).
+        """
+        before: dict[str, str] = {}
+
+        def after(queue: Queue) -> None:
+            self._rerender(queue)
+            self._commit(verb, _changed(before, queue) or list(named), tail)
+
+        with record.editing(self._resolved, self.store, after=after) as queue:
+            before.update(_by_id(queue))
+            yield queue
+
+    def _commit(self, verb: str, ids: Sequence[str], tail: str | None = None) -> None:
+        """Hand the queue file and its page to the committer; never raises."""
+        message = " ".join(part for part in (f"Queue: {verb}", ", ".join(ids), tail) if part)
+        try:
+            paths = [self.path]
+            page, _why = record.plan_page(self.manifest)
+            if page is not None:
+                paths.append(page)
+            note = self.committer.commit(paths, message)
+        except (InvariantError, OSError, ValueError) as exc:
+            note = str(exc)
+        if note:
+            self.notes.append(f"queue not committed: {note}")
 
     def list(self) -> Queue:
         return record.read_queue(self.path)
@@ -149,6 +261,9 @@ class QueueDomain:
         serves: str | None = None,
         priority: str | None = None,
         tier: int | None = None,
+        increment: str | None = None,
+        waits_on: list[str] | None = None,
+        retry_of: str | None = None,
     ) -> Entry:
         """Put ``ref`` on the queue: by rank, at the end, or at position ``at``.
 
@@ -157,7 +272,12 @@ class QueueDomain:
         work item, the rank flags, and no open entry already holding the same
         ``ref``. A session's entry (``added_by`` a session's id) with no
         ``at`` is placed by rank (ADR-031 D10, :meth:`_ranked`); a user's
-        is appended, and takes no ``priority`` or ``tier``.
+        is appended, and takes no ``priority`` or ``tier``. ``waits_on`` is
+        checked under the lock (:meth:`_waits`, ADR-027 D67).
+
+        ``retry_of`` adds a retry of a failed entry (ADR-027 D77), checked
+        under the lock (:meth:`_retried`): stored with the work's first entry,
+        and taking the failed entry's brief, waits and mode where none is given.
         """
         ref = vet_line(
             self.manifest, ref, noun="queue ref",
@@ -173,22 +293,51 @@ class QueueDomain:
         self._check_item(ref)
         if serves is not None:
             self._check_served(serves)
+        if increment is not None:
+            increment = record.check_increment(increment)
         rank, key, by_id = self._ranked(ref, added_by, priority, tier, serves)
         by_rank = _is_session(added_by) and at is None
-        with record.editing(self.path, self.store, after=self._rerender) as queue:
+        with self._editing("add") as queue:
+            failed = self._retried(queue, retry_of, ref) if retry_of is not None else None
             held = queue.holding(ref)
             if held is not None:
                 raise UsageError(
                     f"{ref} is already on the queue as {held.id} ({held.state}); "
                     f"move it with 'invariant queue move {held.id} --to N'"
                 )
+            if failed is not None:
+                brief = failed.brief if brief is None else brief
+                mode = failed.mode if mode is None else mode
+                waits_on = waits_on or failed.waits_on
+            deps = self._waits(queue, waits_on, f"Q{queue.next}") if waits_on else None
             if by_rank:
                 at = self._place(queue, key, by_id)
             entry = queue.add(ref, added_by=added_by, brief=brief, at=at, mode=mode,
-                              serves=serves)
+                              serves=serves, increment=increment, waits_on=deps,
+                              retry_of=(failed.retry_of or failed.id) if failed else None)
             entry.rank = rank
             entry.placed = RANK if by_rank else None
             return entry
+
+    @staticmethod
+    def _retried(queue: Queue, entry_id: str, ref: str) -> Entry:
+        """The failed entry a retry added by hand names, refused unless it may.
+
+        Entry ``entry_id`` must be ``failed``, of the same ``ref``, with no
+        queued or started retry of its work on the queue (ADR-027 D77).
+        """
+        failed = queue.find(entry_id)
+        if failed.state != FAILED:
+            raise UsageError(f"{entry_id} is {failed.state}, not failed: only a failed "
+                             f"entry is retried; nothing was queued")
+        if failed.ref != ref:
+            raise UsageError(f"{entry_id} is {failed.ref!r}, not {ref!r}: a retry is the same "
+                             f"work; nothing was queued")
+        live = record.live_retry(queue, entry_id)
+        if live is not None:
+            raise UsageError(f"{live.id} already retries {entry_id} ({live.state}); "
+                             f"nothing was queued")
+        return failed
 
     def _ranked(self, ref: str, added_by: str, priority: str | None, tier: int | None,
                 serves: str | None) -> tuple[dict | None, tuple, dict]:
@@ -278,10 +427,135 @@ class QueueDomain:
         """
         if item is not None:
             self._check_served(item)
-        with record.editing(self.path, self.store, after=self._rerender) as queue:
+        with self._editing("link", entry_id) as queue:
             entry = queue.find(entry_id)
             entry.serves = item
             return entry
+
+    def name_increment(self, entry_id: str, increment: str | None) -> Entry:
+        """Say entry ``entry_id`` carries ``increment``, or nothing with ``None``.
+
+        The reference ``docs.increments_carried`` reads (ADR-031 D20); only
+        its shape is checked here.
+        """
+        if increment is not None:
+            increment = record.check_increment(increment)
+        with self._editing("increment", entry_id) as queue:
+            entry = queue.find(entry_id)
+            entry.increment = increment
+            return entry
+
+    # -- waits (ADR-027 ruling 22) ---------------------------------------------
+
+    def wait_on(self, entry_id: str, waits_on: list[str] | None) -> Entry:
+        """Replace what queued entry ``entry_id`` waits on, or clear it with ``None``.
+
+        Each dependency is checked as :meth:`add` checks it, and a cycle
+        through the entries' waits is refused too (D67). A refusal writes
+        nothing.
+        """
+        with self._editing("wait-on", entry_id) as queue:
+            entry = queue.find(entry_id)
+            if entry.state != QUEUED:
+                raise UsageError(
+                    f"{entry_id} is {entry.state}; only a queued entry waits. Nothing was "
+                    f"written"
+                )
+            if not waits_on:
+                entry.waits_on = None
+                return entry
+            deps = self._waits(queue, waits_on, entry_id)
+            loop = record.cycle(queue, entry_id, deps)
+            if loop:
+                raise UsageError(
+                    f"that wait closes a cycle: {' -> '.join(loop)}; nothing was written"
+                )
+            entry.waits_on = deps
+            return entry
+
+    def standings(self) -> dict[str, tuple[str, str]]:
+        """Each work item's standing for a wait (D66), from this checkout's backlog."""
+        items = self.items
+        return record.item_standings(items.list(), items.machine,
+                                     self.manifest.get("oracle.chain.delivered_states"))
+
+    def _waits(self, queue: Queue, specs: list[str], own: str) -> list[str]:
+        """``specs`` as the ids an entry ``own`` may wait on, or a refusal.
+
+        A range is expanded; an entry id must be on the queue, and one whose
+        ref is a work item is stored as that item; a work item id must name an
+        item; anything else is refused, as is ``own`` itself and a dependency
+        that can never finish. One already finished is accepted. What was
+        changed or accepted is said in :attr:`told`.
+        """
+        ids = record.expand_waits(queue, specs)
+        for token in (t.strip() for spec in specs for t in str(spec).split(",")):
+            if record.RANGE_RE.match(token):
+                expanded = record.expand_waits(queue, [token])
+                self.told.append(f"{token} is {', '.join(expanded)}")
+        by_id = {e.id: e for e in queue.entries}
+        deps: list[str] = []
+        for dep in ids:
+            if record.is_entry_id(dep):
+                found = by_id.get(dep)
+                if found is None:
+                    raise UsageError(f"the queue has no entry {dep}; nothing was written")
+                if dep == own:
+                    raise UsageError(f"an entry cannot wait on itself ({own}); nothing was "
+                                     f"written")
+                if self._item_shaped(found.ref):
+                    self.told.append(f"{dep} is {found.ref}: the wait is on the item")
+                    dep = found.ref
+            elif not self._item_shaped(dep):
+                raise UsageError(
+                    f"{dep!r} is neither a queue entry id (Q<n>) nor a work item id: an "
+                    f"entry waits only on those; nothing was written"
+                )
+            if dep not in deps:
+                deps.append(dep)
+        items = self.standings() if any(not record.is_entry_id(d) for d in deps) else {}
+        for dep in deps:
+            if not record.is_entry_id(dep) and dep not in items:
+                raise UsageError(f"{dep} names no work item; nothing was written")
+        probe = Entry(id=own, ref="", waits_on=deps)
+        for wait in record.waits(queue, probe, items):
+            if wait.state == NEVER:
+                raise UsageError(
+                    f"{wait.why}: it can never finish, so the entry would never start; "
+                    f"nothing was written"
+                )
+            if wait.state == MET:
+                self.told.append(f"{wait.why}: finished already")
+        return deps
+
+    def strand(self, entry_id: str, reason: str) -> Entry:
+        """Make queued entry ``entry_id`` a proposal where it stands, saying why.
+
+        The chain's write for an entry whose wait can never finish (ADR-027
+        D65): it is offered, never started on its own, until the user starts
+        or removes it. An entry no longer queued, or already a proposal, is
+        left as it is.
+        """
+        with self._editing("strand", entry_id) as queue:
+            entry = queue.find(entry_id)
+            if entry.state == QUEUED and entry.mode != PROPOSE:
+                entry.mode = PROPOSE
+                entry.reason = reason
+            return entry
+
+    # -- a session's account of its brief (ADR-031 D17) ----------------------
+
+    def serving_session(self, session_id: str) -> Entry | None:
+        """The started entry naming session ``session_id``, if any."""
+        return record.serving_session(self.list(), session_id)
+
+    def carrier_problems(self, carriers, own: str | None) -> list[str]:
+        """Why each of ``carriers`` does not carry a remainder: an open
+        entry other than ``own``, or an open backlog item, does."""
+        queue = self.list()
+        wanted = [c for c in carriers if c not in {e.id for e in queue.entries}]
+        open_items = {i.id for i in self.items.list(open_only=True)} if wanted else set()
+        return record.carrier_problems(queue, open_items, carriers, own)
 
     # -- the chain's writes (increment 2) -----------------------------------
 
@@ -292,7 +566,7 @@ class QueueDomain:
         own (``added_by`` ``oracle``), so every chained start is on the queue
         (D4) and the backlog fallback skips its item from then on.
         """
-        with record.editing(self.path, self.store, after=self._rerender) as queue:
+        with self._editing("begin") as queue:
             if entry_id is None:
                 return queue.add(ref, added_by=ORACLE, state=STARTED).id
             queue.mark(entry_id, STARTED)
@@ -302,7 +576,7 @@ class QueueDomain:
              reason: str | None = None) -> Entry:
         """Move an entry to ``state``: the chain's ``started`` (with its session),
         ``done`` or ``failed``."""
-        with record.editing(self.path, self.store, after=self._rerender) as queue:
+        with self._editing("mark", entry_id, tail=state) as queue:
             return queue.mark(entry_id, state, session=session, reason=reason)
 
     def fail(self, entry_id: str, reason: str, triage: str | None,
@@ -313,54 +587,105 @@ class QueueDomain:
         head, as an entry naming the one it retries (``retry_of``, the first
         entry of that work). With a ``triage`` template, a triage entry goes
         in front of it, its brief the template filled with ``{entry}``,
-        ``{ref}``, ``{reason}`` and ``{retry}`` (the retry's id, or ``none``)
-        and vetted as any brief is. A refusal writes nothing.
+        ``{ref}`` and ``{reason}`` and vetted as any brief is. The brief never
+        names the retry's id (ADR-027 D77): the retry is found from the
+        failed entry when it is needed. A refusal writes nothing.
         """
-        with record.editing(self.path, self.store, after=self._rerender) as queue:
+        with self._editing("fail", entry_id) as queue:
             failed = queue.mark(entry_id, FAILED, reason=reason)
             retried = None
             if retry:
                 retried = queue.add(failed.ref, added_by=ORACLE, brief=failed.brief, at=1,
-                                    mode=failed.mode, retry_of=failed.retry_of or failed.id)
+                                    mode=failed.mode, retry_of=failed.retry_of or failed.id,
+                                    waits_on=failed.waits_on)
             triaged = None
             if triage is not None:
                 brief = self._vet_brief(triage.format(
                     entry=failed.id, ref=failed.ref, reason=reason,
-                    retry=retried.id if retried else "none",
                 ))
                 triaged = queue.add(TRIAGE_REF.format(entry=failed.id), added_by=ORACLE,
                                     brief=brief, at=1, triage_of=failed.id)
             return {"failed": failed.id, "triage": triaged.id if triaged else None,
                     "retry": retried.id if retried else None}
 
-    def requeue(self, entry_id: str) -> Entry:
-        """Put an entry back at the head, ``queued`` with no session, in one edit.
+    def requeue(self, entry_id: str, to: int | None = None) -> Entry:
+        """Put an entry back ``queued`` with no session, at ``to``, in one edit.
 
-        A user's Retry of a stalled chained start (ADR-027 ruling 12): the same
-        entry, started fresh on the next tick. It is not ruling 9's one retry,
-        so the entry keeps its own ``retry_of`` and ``triage_of`` as they were.
+        ``to`` ``None`` keeps it where it stands. A user's Retry of a stalled
+        chained start (ADR-027 ruling 12) names the head, 1; a work-free
+        session's yield (ruling 23, D73, D75) names the user's position or
+        none. It is not ruling 9's one retry, so the entry keeps its own
+        ``retry_of``, ``triage_of`` and ``waits_on`` as they were.
         """
-        with record.editing(self.path, self.store, after=self._rerender) as queue:
+        with self._editing("requeue", entry_id) as queue:
             entry = queue.mark(entry_id, QUEUED)
             entry.session = None
-            queue.move(entry_id, 1)
+            if to is not None:
+                queue.move(entry_id, to)
             return entry
+
+    def done(self, entry_id: str, reason: str) -> Entry:
+        """Close a queued or started entry as done by the user's ruling (ADR-027 D76).
+
+        Its reason is "done by the user's ruling: <reason>", one line vetted
+        as a brief is. No failed mark, no triage, no retry. An entry already
+        ``done`` or ``failed`` is refused, writing nothing.
+        """
+        reason = vet_line(
+            self.manifest, reason, noun="done reason",
+            one_line="a done reason is one line: the user's ruling.",
+            refused="the entry is not closed", again="close it again", bound=BRIEF_MAX,
+        )
+        with self._editing("done", entry_id) as queue:
+            entry = queue.find(entry_id)
+            if entry.state not in OPEN_STATES:
+                raise UsageError(f"{entry_id} is {entry.state} already; nothing was changed")
+            return queue.mark(entry_id, DONE, reason=f"{USER_RULING}{reason}")
+
+    def remove_retry(self, entry_id: str) -> Entry:
+        """Take failed entry ``entry_id``'s live retry off the queue (ADR-027 D77).
+
+        The retry is found under the lock (``core/queue.live_retry``), so a
+        triage brief naming the failed entry removes the right one after any
+        edit. Refused when there is none, and, as :meth:`remove` refuses, when
+        a queued entry waits on it.
+        """
+        with self._editing("remove") as queue:
+            retry = record.live_retry(queue, entry_id)
+            if retry is None:
+                raise UsageError(f"no queued or started entry retries {entry_id}; "
+                                 f"nothing was removed")
+            self._refuse_waited_on(queue, retry.id)
+            return queue.remove(retry.id)
 
     def remove(self, entry_id: str, expect_at: int | None = None) -> Entry:
         """Take an entry off; with ``expect_at``, only while it is queued there.
 
         The check is made under the queue's lock, in the same edit, so a
         confirm from the phone never removes an entry that moved or started
-        since (ADR-027 increment 3). A refusal writes nothing.
+        since (ADR-027 increment 3). An entry a queued entry waits on is
+        refused, naming the waiters (ruling 22, D67). A refusal writes nothing.
         """
-        with record.editing(self.path, self.store, after=self._rerender) as queue:
+        with self._editing("remove", entry_id) as queue:
             if expect_at is not None:
                 self._expect(queue, entry_id, expect_at, "removed")
+            self._refuse_waited_on(queue, entry_id)
             return queue.remove(entry_id)
+
+    @staticmethod
+    def _refuse_waited_on(queue: Queue, entry_id: str) -> None:
+        waiting = record.waiters(queue, entry_id)
+        if waiting:
+            names = ", ".join(e.id for e in waiting)
+            verb = "waits" if len(waiting) == 1 else "wait"
+            raise UsageError(
+                f"{names} {verb} on it: {entry_id} is not removed. Clear the wait with "
+                f"'invariant queue wait-on {waiting[0].id} --clear' first"
+            )
 
     def move(self, entry_id: str, to: int, expect_at: int | None = None) -> Queue:
         """Put an entry at position ``to``; with ``expect_at``, only from there."""
-        with record.editing(self.path, self.store, after=self._rerender) as queue:
+        with self._editing("move", entry_id) as queue:
             if expect_at is not None:
                 self._expect(queue, entry_id, expect_at, "moved")
             queue.move(entry_id, to)
@@ -406,9 +731,10 @@ class QueueDomain:
         working = self._worked_on(manifest, wanted)
         added: list[tuple[str, str]] = []
         removed: list[tuple[str, str]] = []
-        with self.store.lock(record.LOCK):
+        with self._locked():
             queue = record.read_queue(self.path)
             before = json.dumps(queue.to_dict(), sort_keys=True)
+            entries = _by_id(queue)
             self._unmirror(queue, by_id, wanted, removed)
             named = {e.ref for e in queue.entries}
             served = {e.serves for e in queue.entries if e.state in OPEN_STATES and e.serves}
@@ -423,6 +749,7 @@ class QueueDomain:
             if json.dumps(queue.to_dict(), sort_keys=True) != before:
                 record.write_queue(self.path, queue)
                 self._rerender(queue)
+                self._commit("mirror", _changed(entries, queue))
         return {"added": added, "removed": removed}
 
     @staticmethod
@@ -432,7 +759,8 @@ class QueueDomain:
             if item_id in by_id and item_id not in wanted:
                 queue.mirrored.remove(item_id)
         for entry in list(queue.entries):
-            if entry.state != QUEUED or entry.added_by != BACKLOG:
+            if (entry.state != QUEUED or entry.added_by != BACKLOG
+                    or record.waiters(queue, entry.id)):
                 continue
             closed = entry.ref in by_id and entry.ref not in wanted
             served = any(other is not entry and other.state in OPEN_STATES
@@ -515,7 +843,7 @@ class QueueDomain:
                 f"a reproduction's outcome is one of {', '.join(REPRO_OUTCOMES)}, "
                 f"not {outcome!r}"
             )
-        with record.editing(self.path, self.store, after=self._rerender) as queue:
+        with self._editing("reproduced", entry_id) as queue:
             if outcome == REPRO_CLOSED:
                 return queue.mark(entry_id, DONE)
             entry = queue.mark(entry_id, QUEUED)
@@ -541,8 +869,11 @@ class QueueDomain:
         Raises :class:`core.queue.PageRefused`, writing nothing, on a privacy
         finding in the text or a file there that carries no managed marker.
         """
-        with self.store.lock(record.LOCK):
-            return self._render(record.read_queue(self.path))
+        with self._locked():
+            out = self._render(record.read_queue(self.path))
+            if out.written:
+                self._commit("render", ())
+            return out
 
     def _rerender(self, queue: record.Queue) -> None:
         """An edit's render: never raises, so the edit it follows stands."""
@@ -559,7 +890,7 @@ class QueueDomain:
         text = record.render_page(
             queue,
             source=self._spelled(self.path),
-            needs=self.declared_needs(page.parent, needs_reader.types_of(self.manifest)),
+            needs=self._page_needs(page),
             is_item=self._item_shaped,
             sessions=self._open_plans(),
             on=self.today(),
@@ -582,10 +913,18 @@ class QueueDomain:
             )
         if state == "current":
             return PageRendered(page, state, False, relpath)
+        page.parent.mkdir(parents=True, exist_ok=True)
         temporary = page.with_name(f".{page.name}.{os.getpid()}.tmp")
         temporary.write_text(text, encoding="utf-8")
         os.replace(temporary, page)
         return PageRendered(page, state, True, relpath)
+
+    def _page_needs(self, page: Path) -> frozenset[str]:
+        """The need ids the page may link: its docs project's, or none for a
+        page in a data store, which no Sphinx project builds (ADR-035 D8)."""
+        if record.in_data_store(self.manifest):
+            return frozenset()
+        return self.declared_needs(page.parent, needs_reader.types_of(self.manifest))
 
     def _spelled(self, path: Path) -> str:
         """``path`` from the checkout it is in: the main checkout, or the store."""
@@ -664,6 +1003,18 @@ class QueueDomain:
         prefix = re.escape(self.manifest.get("items.id_prefix") or "")
         types = "|".join(t.upper() for t in ITEM_TYPES)
         return re.fullmatch(rf"{prefix}(?:{types})_[A-Za-z0-9_.-]+", ref) is not None
+
+
+def _by_id(queue: Queue) -> dict[str, str]:
+    """Each entry's id and its record, canonical, to tell what an edit changed."""
+    return {e.id: json.dumps(e.to_dict(), sort_keys=True) for e in queue.entries}
+
+
+def _changed(before: dict[str, str], queue: Queue) -> list[str]:
+    """The ids an edit added, changed or removed, in id order."""
+    now = _by_id(queue)
+    ids = {i for i in before.keys() | now.keys() if before.get(i) != now.get(i)}
+    return sorted(ids, key=lambda i: (len(i), i))
 
 
 def _normal(text: str) -> str:

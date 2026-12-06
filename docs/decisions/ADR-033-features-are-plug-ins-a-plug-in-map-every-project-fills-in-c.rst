@@ -918,7 +918,7 @@ whole ruling set to hold. Scoped test runs only (ADR-010 D10).
        validation (D2, D12, D13, D17 tiers, D19 profiles, D20 entries, D21,
        D22 ranges, D23 vocabulary, D11 slots); the judgement rule and the
        empty block in the starter; ``guidelines adopt`` copying both; the
-       rules page rendering the map.
+       rules page rendering the map. **Built.**
      - A toy ruleset with three plug-ins loads; a ``requires`` cycle, an
        unknown slot, an entitlement no tier grants, a profile missing a
        required plug-in and a range excluding the SDK are each refused with
@@ -929,7 +929,7 @@ whole ruling set to hold. Scoped test runs only (ADR-010 D10).
      - The derived import rules (D7, D9, D10, D23 surfaces): the boundary
        lists' ``except``; ``Reference``'s external form in the Python, Dart
        and TypeScript adapters (D20); the ``fitness`` and ``judgement``
-       fallbacks by the block's ``evidence``.
+       fallbacks by the block's ``evidence``. **Built.**
      - In toy Python, Dart and TypeScript trees: host code importing a
        plug-in, the composition root importing past an entry point, a
        plug-in importing another's internals, an undeclared plug-in, an
@@ -938,7 +938,7 @@ whole ruling set to hold. Scoped test runs only (ADR-010 D10).
    * - 3
      - The structure rules: the ``exists`` kind and the kit (D6); the
        ``listed`` kind and the two registries (D5); the namespace pattern
-       rules (D14).
+       rules (D14). **Built.**
      - A plug-in missing its ``tests`` part, a plug-in absent from the
        presence registry, a registry entry naming no plug-in, a tier
        registry missing a paid plug-in, and a setting key without its
@@ -948,7 +948,7 @@ whole ruling set to hold. Scoped test runs only (ADR-010 D10).
      - The removal proof (D3, D15, D16, D19): the selector templates and the
        override, ``plugins.<id>.removal-test``, ``plugins.removal_proven``
        with its profile levels, the per-change selection, and the daily
-       matrix and profiles in the sweep.
+       matrix and profiles in the sweep. **Built.**
      - A change touching one plug-in owes its ``absent`` and ``locked`` runs
        and its dependants'; one touching the SDK owes ``empty``; a recorded
        red run blocks under ``standard`` and warns under ``loose``; a sweep
@@ -958,26 +958,26 @@ whole ruling set to hold. Scoped test runs only (ADR-010 D10).
      - The user's rulings on the map (D21, D22, D23): ``guidelines plugins
        essential`` and ``guidelines plugins approve`` at a terminal;
        ``guidelines.user_rules_ruled`` over the block; ``plugins.sdk-semver``
-       with its compatibility evidence; ``plugins.flags-only-narrow`` (D24).
+       with its compatibility evidence; ``plugins.flags-only-narrow`` (D24). **Built.**
      - An agent's ``essential`` or approval edit without a terminal is
        refused; one without a new ``ruled`` fails ``user_rules_ruled``; a red
        compatibility run without a major bump fails, with one passes and
        names the plug-ins whose range it leaves; a widened external
        capability voids its approval.
    * - 6
-     - The agent templates (D25); agents re-rendered.
+     - The agent templates (D25); agents re-rendered. **Built.**
      - A template test asserts the plug-in steps and the proposal line in
        both rendered agents; ``agents.rendered_current`` passes.
    * - 7
      - invariant adopts (D8): its map of command groups, ``cli/main.py`` as
        host and composition root, its removal harness, the baseline; the
-       migration filed as backlog items; rendered, never hand-edited.
+       migration filed as backlog items; rendered, never hand-edited. **Built.**
      - ``guidelines.ruleset_valid`` and ``mechanical_clean`` pass with the
        baseline; a new import from ``cli/main.py`` into a group's internals
        is a new finding; ``absent`` for one group and ``empty`` pass.
    * - 8
      - Rollout (D8): one session per other managed project, queued and run
-       there.
+       there. **Built.**
      - Per project: ``guidelines.ruleset_valid`` and the strict docs build
        pass with the rule, its map as far as filled, a baseline, and the
        removal harness's ``empty`` run green.

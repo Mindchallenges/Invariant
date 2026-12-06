@@ -31,9 +31,14 @@ states:
       not_reproducible so that a decision is never recorded as a failed
       investigation.
   fixed:
+    # Delivered, like verified and closed: a queue entry waiting on the bug
+    # is met here (ADR-027 ruling 22, D66).
+    roles: [delivered]
     entry_gates: [item.bug_reproduced_before_fix]
     next: [verified, reproduced]
   verified:
+    roles: [delivered]
     next: [closed, reproduced, wont_fix]
   closed:
+    roles: [delivered]
     entry_gates: [item.residue_matches_status]

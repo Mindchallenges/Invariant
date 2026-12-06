@@ -632,6 +632,17 @@ Setup
        repository was linked by its local ID and has since gained an origin,
        offering `invariant store link --update`.
 
+       Built (ADR-035 D5, D11, D12, increment 1). `data store`, in an
+       in-repo project whose manifest places a record in a data store only,
+       names the store found and its path, the identity it lists, whether its
+       privacy hooks are installed, whether the queue's path in it is clean,
+       and, with no remote, that the queue lives on this machine only. It
+       warns, passing, when the store is not on this machine (no link, or
+       the linked folder absent), naming `invariant store link <path>`, on a
+       hook missing (naming `invariant store link`, which installs them), and
+       on an uncommitted queue path. It never fails: a store that does not
+       list the identity, or whose block is not empty, fails `manifest valid`.
+
        Built (ADR-014 D11 as amended by ADR-020 D9, increment 3). The `host
        wiring` row names where hooks and agents are wired (`repo`, `local`)
        or that they are not installed, which passes, naming `invariant hooks
@@ -1020,6 +1031,14 @@ Setup
        (`repo:.claude/invariant.yaml`, or the pointer `repo:.invariant.yaml`),
        and `env:<variable>`.
 
+       Built (ADR-035 D5, increment 1). In an in-repo project that keeps a
+       record in a data store, `records.queue` is labelled with the
+       repository level that set it, and a line of its own, `data store:`,
+       prints the data store's path and the user level entry that named it,
+       or that it is not on this machine with the reason and the link
+       command; `--json` carries it as `data_store` (null when none is
+       named) and `unavailable_records`.
+
        Built (ADR-021 D7, increment 3). A ruling's `by`, `date` and
        `reason` print as `enforcement.rulings.<key>.by` and the rest, each
        with the label of the level that recorded it; a date written as a
@@ -1079,6 +1098,12 @@ Setup
        link does (ADR-014 D8, increment 6).
        --update re-keys a link made by local ID onto the origin added since,
        once the store lists the origin; `doctor`'s `repo identity` row offers it.
+       Built (ADR-035 D5, D12, increment 1): accepted in an in-repo project
+       whose .claude/invariant.yaml places a record in a data store
+       (`records.queue: store`), which is how a clone links its data store;
+       the store must list the repository with an empty block. In any other
+       in-repo project it is refused, naming `store migrate --to store`, as
+       `store init` is in every in-repo project.
 
    invariant store status [--quiet]
        Exit 0 when the repository you stand in is linked to a store, naming the
@@ -1186,7 +1211,7 @@ Setup
        somewhere else is never overwritten, and is named. `git commit
        --no-verify` skips the commit hooks; every push is still screened.
 
-   invariant store migrate --to repo|store [--records <type>,...] [--store <path>]
+   invariant store migrate --to repo|store [--records <type>,...] [--store <path>] [--dry-run]
        ADR-014 D12, with ADR-020 D3. Move a project's records between the
        repository and a store, with their history, as its own session lane
        landed through ADR-014 D6. The configuration has one home, and it is
@@ -1314,9 +1339,66 @@ Setup
        store is behind or diverged from its remote (naming `store pull`;
        nothing is pulled).
 
-       --records, moving single records within a store project (ADR-020 D3),
-       is in no increment of ADR-014 or ADR-020 yet: refused in either
-       direction, exit 2, nothing written.
+       --to store --records queue: built (ADR-035 increment 3,
+       DEC_ADR_035_I3). Moves only the queue of an in-repo project into a
+       data store; the configuration, docs and backlog stay in the
+       repository (ADR-035 D1, D10). --records takes records of
+       DATA_STORE_RECORDS (core/manifest; `queue` alone). Planned first
+       (core/storemigrate.plan_queue_to_store, a QueueToStorePlan), each
+       refusal named, exit 2, nothing written: not run in an in-repo
+       project's main checkout at its top level; a record outside the table
+       (naming it); the project's own level not committed, or with
+       uncommitted changes; a queue file that is not tracked at HEAD under
+       paths.queue inside the repository; an own level whose `records`
+       cannot take `queue: store` by a line edit (flow style; the line to add
+       is named); a target store that lists this repository with settings,
+       or is a home (its own level names a `project`, or it lists any
+       repository with settings); the repository linked to another store;
+       an existing store whose invariant.yaml would gain the block but holds
+       comments or has uncommitted changes; a store behind or diverged from
+       its remote (ADR-014 D7, naming `store pull`); a plan.rst beside the
+       queue's store path without the managed marker; a store migrate
+       already under way (the marker names its session); a default store
+       path already listing the repository (naming --store). The queue's and
+       the page's working changes in the main checkout are not refused: the
+       chain's writes go on, and the move's merge carries them. Where
+       .claude/invariant.yaml already sets records.queue: store, the command
+       says the queue is already in a data store, names it (or why it is not
+       on this machine) and exits 0. --dry-run prints the plan and writes
+       nothing (built for --records queue only; refused with a whole move).
+       The command:
+         1. the store leg, at once: the store at --store, else the store the
+            user level links the repository to, else the default
+            <invariant home>/stores/<name> (store_naming, ADR-014 D2's
+            collision rule); a new one is a git repository with no remote
+            whose invariant.yaml is `version` and `store.repos.<identity>: {}`;
+            an existing one gains that block where it lacks it. The privacy
+            hooks are installed (pre-commit, commit-msg, pre-push), the
+            invariant.yaml is committed through them, and the user level is
+            linked (repos.<identity>.store). Nothing reads the store yet;
+         2. starts a parked `chore`-lane session, `store-migrate-queue-to-store-<id>`,
+            isolated into its worktree, recorded as the move (`migrate` with
+            `records: [queue]`, and the marker), and commits the repository
+            leg on its branch: the own level gains records.queue: store (its
+            lines alone), the queue file and the plan page are deleted, and
+            the docs index loses the starter's toctree line `   plan` (a
+            toctree left empty goes with it); an index listing `plan` any
+            other way is not edited and is named for the user.
+       The output says loudly, where the store has no remote, that the queue
+       will live on this machine only (ADR-035 D11): another clone or CI reads
+       records.queue: store and finds no queue until it links the store.
+       Until the merge the main checkout still reads its own queue, and the
+       chain keeps writing it; `session merge` carries it into the store
+       under the queue's lock (ADR-035 increment 4, below). --json carries `to`,
+       `records`, `store`, `created`, `identity`, `session`, `worktree`,
+       `branch`, `repo_commit`, `store_commit`, `landing`, `manifest`,
+       `deleted`, `index`, `index_named`, `remote` and `dry_run`; the
+       already-moved answer carries `to`, `records`, `already` and `store`.
+
+       --to repo --records stays refused (ADR-035 ruling 4, DEC_ADR_035_D17),
+       naming IDEA_080, the reverse move's idea. --records in a store project
+       stays refused, naming IDEA_053 (single-record moves within a store
+       project). Both exit 2, nothing written.
 
    invariant docs assess [--json]
        Print the assessment of the architecture docs (ADR-016 D1 to D3,
@@ -1945,6 +2027,41 @@ Session
        names (`<state root>/migrate.json`), and merges from the main
        checkout as ever. A main checkout that resolves, and every other
        move, is unchanged.
+       Built (ADR-035 D10, increment 4, DEC_ADR_035_I4): the carry of a
+       queue move's session (`store migrate --to store --records queue`:
+       the session's `migrate` names `records`, and the marker names the
+       session with them; a records move the marker does not name is refused
+       before git runs, whatever --force says). After the gates, and before
+       git runs, the merge takes the state root's `locks/queue.lock` and,
+       holding it: (1) carries the history of the queue file, and of the
+       plan page where it lies beside the queue, from the base into the
+       store (core/storemigrate.transfer, the same relative paths, the
+       original commits); the main checkout must be
+       on the base, and the store's copies of the two files must carry no
+       uncommitted change; (2) writes the main checkout's working bytes of
+       both over the store's copies where they differ and commits them there
+       ("Queue: carried over at the move", the store's hooks run); (3)
+       checks the store's queue against the main checkout's working queue:
+       queue_digest, every entry's id and state in order, `next`,
+       `mirrored` and every unknown key; (4) discards the main checkout's
+       working changes to the two files, in one git command; (5)
+       fast-forwards, as every merge does; (6) releases the lock. A writer
+       that waited asks where the queue lives once it holds the lock, so it
+       writes, and commits, in the store; the landing's plan page render is
+       written and committed there too. A failure at steps 1 to 4 resets the
+       store's branch and its copies of the two files to the commit before
+       step 1 (a step 4 that stopped part way writes back the working bytes
+       it held), refuses the merge (exit 2) naming the step and the store's
+       commit ("refused at step <n> of the queue's carry (<what>)"), and
+       records no failed merge. A fast-forward that fails is recorded as any
+       merge's, and the working bytes step 4 discarded are written back into
+       the main checkout, which the chain still reads. The marker records how far a carry went
+       (`carried`: the base's and the store's commits), so after a failure at
+       step 5 the next `session merge`, or `session resume` finishing it,
+       carries only the base's commits since, over an equal copy. A branch
+       the base already contains carries nothing. Once merged, the move is
+       complete ("store migrate --to store --records queue is complete: the
+       queue resolves from data store <name>") and the marker goes.
        Built (ADR-014 D7 and D8, increment 6): with `sync.push_after_landing:
        true`, once the session is `merged` the store is pushed as `store
        push` pushes it, after the same privacy screen, and its outcome is
@@ -2317,6 +2434,18 @@ Session
        handoff this form does not make. --dry-run names the note and writes
        nothing. Prints no `session <id> (`.
 
+   invariant session brief (met | left "<line>" --carried-by <id> [<id>...]) [--id <id>] [--json]
+       Built (ADR-031 increment 7, DEC_ADR_031_D17). Record this session's
+       account of the brief of the queue entry that names it (started, its
+       session this one): met, every part of it landed; or left, the one
+       line of what did not, and the open queue entries (Q<n>) or open
+       backlog items that carry it. Written on the record as `brief`
+       ({"state", "left", "carried_by", "entry", "at"}), replacing an earlier
+       account. Refused (exit 2), writing nothing: no started entry names the
+       session; left with no --carried-by, or with a carrier that is not an
+       open entry other than its own or an open item; met with --carried-by.
+       The line is vetted as a report note is (exit 1 on a privacy finding).
+       `session.brief_accounted` holds the merge until it is recorded.
    invariant session report --outcome done|blocked|needs-user [--note "<line>"] [--id <id>] [--json]
        Built (ADR-027 D1, D11, increment 1). Record how this session ended,
        for the oracle to read: done (this session's part is finished; the
@@ -2663,6 +2792,14 @@ rather than walked — which is what tells a ruled close apart from a
 ``not_reproducible`` one. A field row (``item set``) prints as ``<field>: <was>
 -> <now>``, an absent value as ``(unset)``, with its reason, date and commit.
 
+**Built (:need:`ADR-036 <DEC_ADR_036>` increment 1, :need:`DEC_ADR_036_D4`).**
+With ``items.commit_on_write`` on, ``item new``, ``transition``, ``set`` and
+``residue`` run in the main checkout commit the items store's changed paths
+alone as they write, ``Backlog: <verb> <id>``, under ``locks/items.lock``. A
+commit that is refused is printed on stderr as ``backlog not committed:
+<reason>`` and the command exits as the write did; the next write's commit
+takes the paths again. In a session worktree they commit nothing.
+
 **Built (IDEA_051, :need:`DEC_ADR_023`).** ``item set`` changes the fields an
 item was filed with, which before it only a hand edit of the store could:
 ``affects``, ``severity``, ``priority``, ``batch`` and the rest. Its shape and
@@ -2693,13 +2830,19 @@ The queue
    :need:`DEC_ADR_027_D48`), and since ADR-032 increment 6 render, the plan
    page (:need:`DEC_ADR_032_I6`). Since ADR-031 increment 3 a session's
    ``queue add`` is placed by rank and takes ``--priority`` and ``--tier``
-   (:need:`DEC_ADR_031_D10`, :need:`DEC_ADR_031_I3`); each command's
-   contract is in this section.
+   (:need:`DEC_ADR_031_D10`, :need:`DEC_ADR_031_I3`). Since ADR-027
+   increment 7 an entry names what it waits on, ``add --waits-on`` and
+   ``wait-on`` (ruling 22, :need:`DEC_ADR_027_D67`,
+   :need:`DEC_ADR_027_D69`). Since ADR-027 increment 8 (ruling 23, BUG_162)
+   ``done`` closes an entry by the user's ruling, ``remove --retry-of`` and
+   ``add --retry-of`` find and link a retry from its failed entry, and
+   ``list`` says "retry of" and "triage of" (:need:`DEC_ADR_027_D76`,
+   :need:`DEC_ADR_027_D77`); each command's contract is in this section.
 
 
 ::
 
-   invariant queue add REF [--brief "<line>"] [--at N] [--priority high|medium|low] [--tier N] [--propose] [--serves ITEM] [--project <name|key|root>] [--id <id>] [--json]
+   invariant queue add REF [--brief "<line>"] [--at N] [--priority high|medium|low] [--tier N] [--propose] [--serves ITEM] [--increment REF] [--waits-on REF]... [--retry-of Q<n>] [--project <name|key|root>] [--id <id>] [--json]
        Put work on the project's queue: a session's entry by rank, a user's
        at the end, or either at position N (counting from 1). REF is a work item id, which must name an item in no terminal
        state of its machine, or any other one-line label (at most 200
@@ -2715,6 +2858,27 @@ The queue
        adder is then `user` when no session here can be resolved. --serves
        names the open work item the entry serves (ADR-027 ruling 18): the
        backlog mirror skips that item while the entry is queued or started.
+       --increment names the decision record's increment the entry carries,
+       <record id>#<increment> (ADR-031 increment 7, DEC_ADR_031_D20); any
+       other shape is refused (exit 2). --waits-on names what the entry waits
+       on (ADR-027 ruling 22, DEC_ADR_027_D63, D67): an entry id (Q<n>) or a
+       work item id, repeatable and each comma-separated, a range such as
+       Q215-Q219 expanded to the entries the queue holds between the two
+       (printed). An entry whose ref is a work item is stored as that item
+       (said). Refused (exit 2), writing nothing: an entry the queue does not
+       hold (a range endpoint too), a work item id that names no item, any
+       other text, and a dependency that can already never finish (a failed
+       entry with no retry left, a dropped, wont_fix or not_reproducible
+       item). A dependency already finished is accepted and said. The chain
+       passes the entry over until every dependency is finished.
+       --retry-of Q<n> adds a retry of failed entry Q<n> (ADR-027 ruling 23,
+       DEC_ADR_027_D77), checked under the queue's lock: refused (exit 2),
+       writing nothing, unless Q<n> is failed, its ref is REF, and no queued
+       or started retry of that work is on the queue. The entry's retry_of is
+       the first entry of the work (Q<n>'s own retry_of, else Q<n>), as the
+       chain's retry stores it, so a triage brief and a wait find it; with no
+       --brief it takes Q<n>'s brief, with no --waits-on its waits, and its
+       mode.
        A session's entry with no --at is placed by rank (ADR-031 ruling 9,
        DEC_ADR_031_D10, DEC_ADR_031_I3): before the first queued ranked entry
        (added_by `backlog`, or placed by rank) that ranks after it by
@@ -2731,25 +2895,63 @@ The queue
        places later items around it. --at from a session places exactly
        (a hand-placed entry, its rank kept). A user's add (no session)
        appends; --priority or --tier there is refused (exit 2). The text
-       says how the entry was placed. Every refusal writes nothing. JSON:
-       {"entry", "path", "next", "entries"}.
+       says how the entry was placed, and the lines --waits-on's check said
+       (a range expanded, an entry stored as its item, a dependency finished
+       already). Every refusal writes nothing. JSON: {"entry", "told",
+       "path", "next", "entries"}.
    invariant queue list [--project <name|key|root>] [--json]
        The queue, in order: position, id, state, ref, who added it, and the
        brief; a proposed entry is marked [proposed], and one serving an item
-       (serves ITEM), and one a session placed by rank (by rank). JSON:
+       (serves ITEM), one a session placed by rank (by rank), one that
+       waits (waits on Q215, IDEA_081: every id stored), a retry (retry of
+       Q<n>) and a triage (triage of Q<n>). JSON:
        {"path", "next", "entries": [{"id", "ref", "added_by", "state",
        "brief", "session", "reason", "mode", "triage_of", "retry_of",
-       "serves", "blind", "rank", "placed"}]}, an unset key left out.
-   invariant queue remove ID [--if-queued-at N] [--json]
+       "serves", "blind", "rank", "placed", "increment", "waits_on"}]}, an
+       unset key
+       left out; an entry naming an increment shows (increment REF).
+   invariant queue remove (ID | --retry-of Q<n>) [--if-queued-at N] [--json]
        Take entry ID (Q<n>) off the queue; its id is never issued again.
+       --retry-of Q<n> names the entry by the failed one it retries (ADR-027
+       ruling 23, DEC_ADR_027_D77): the newest queued or started retry of
+       Q<n>'s work minted after it, refused (exit 2) when there is none; the
+       triage brief names this form, so it survives any edit of the queue.
+       ID and --retry-of are exclusive.
        --if-queued-at N refuses (exit 2), writing nothing, unless the entry is
        still queued at position N, checked under the queue's lock: the phone's
-       confirmed remove (ADR-027 increment 3, DEC_ADR_027_D33).
+       confirmed remove (ADR-027 increment 3, DEC_ADR_027_D33). An entry a
+       queued entry waits on is refused (exit 2), naming the waiters
+       (DEC_ADR_027_D67): clear their waits with `queue wait-on` first.
        JSON: {"removed", "path", "next", "entries"}.
+   invariant queue done ID --reason "<ruling>" [--project <name|key|root>] [--json]
+       Close queued or started entry ID as done by the user's ruling
+       (ADR-027 ruling 23, DEC_ADR_027_D76): its reason is "done by the
+       user's ruling: <ruling>" (one line, vetted as a brief is). No failed
+       mark, no triage and no retry. A started entry the oracle's chain
+       follows also leaves the chain ledger: the start is recorded done with
+       the ruling and its session is released (it no longer holds the
+       project); its window is left open. Refused (exit 2), writing nothing,
+       for an entry already done or failed, or one the queue does not hold.
+       JSON: {"done", "dropped", "path", "next", "entries"}, "dropped" the
+       chain start let go, or null.
    invariant queue move ID --to N [--if-queued-at P] [--json]
        Put entry ID at position N, counting from 1. --if-queued-at P refuses
        (exit 2), writing nothing, unless the entry is still queued at
        position P. JSON: {"path", "next", "entries"}.
+   invariant queue increment ID (REF | --clear) [--json]
+       Built (ADR-031 increment 7, DEC_ADR_031_D20). Say which decision
+       record's increment entry ID carries, as <record id>#<increment> (for
+       example DEC_ADR_035#2), or --clear it; naming both, or neither, or a
+       reference of another shape, is refused (exit 2).
+       `docs.increments_carried` reads it. JSON: {"entry"}.
+   invariant queue wait-on ID (REF... | --clear) [--json]
+       Built (ADR-027 increment 7, DEC_ADR_027_D67). Replace what queued
+       entry ID waits on with REF... (each as --waits-on takes them), or
+       --clear it; naming both, or neither, an entry that is not queued, and
+       every refusal of --waits-on, plus the entry itself and any cycle
+       through the entries' waits, is refused (exit 2) with nothing written.
+       Prints what it now waits on, each with its standing, and what the
+       check said. JSON: {"entry", "told"}.
    invariant queue link ID (ITEM | --clear) [--json]
        Say which open work item entry ID serves, or --clear it; naming both,
        or neither, is refused (exit 2). A label such as "ADR-029 inc 1"
@@ -2762,7 +2964,8 @@ The queue
        the queue once, added_by `backlog`, by backlog rank among the mirrored
        entries and those a session placed by rank (ADR-031 D10); a queued
        mirrored entry leaves when its item closes or
-       another live entry serves it. It reads the main checkout's backlog.
+       another live entry serves it, unless a queued entry waits on it by
+       its id (DEC_ADR_027_D67). It reads the main checkout's backlog.
        Exit 0; "oracle.chain.mirror is off" when it is; a mirrored state the
        machine does not have is refused (exit 2). JSON: {"off", "added":
        [{"entry", "ref"}], "removed": [{"entry", "ref"}]}.
@@ -2770,7 +2973,9 @@ The queue
        Render the plan page (ADR-032 D11, DEC_ADR_032_I6): `plan.rst` in the
        docs project's source directory, read in the main checkout beside the
        queue (the store's, where the docs and the queue are both kept
-       there). The page is the queue in order (position, entry, ref, kind,
+       there), or, for a queue in an in-repo project's data store, `plan.rst`
+       beside the queue file in that store, its linked items plain text
+       (DEC_ADR_035_D8), committed there with the queue. The page is the queue in order (position, entry, ref, kind,
        linked item as a :need: reference where it is a need in the docs
        project, else plain text, and status) under the managed marker and
        the queue's digest, then each live session's deliverable plan as of
@@ -2803,6 +3008,38 @@ checkout, and the reviewer's memory/config sync commits them
 6 each of those writes renders the plan page beside the queue again, so the
 reviewer's memory/config sync commits the page with ``paths.queue``
 (:need:`DEC_ADR_032_I6`).
+
+**A queue in a data store** (:need:`DEC_ADR_035`, increment 2,
+:need:`DEC_ADR_035_I2`). An in-repo project may keep its queue in a data
+store (``records.queue: store``, the store found through the user level,
+:need:`DEC_ADR_035_I1`). There, ``paths.queue`` is joined onto the store's
+main checkout, and every queue write above, the chain's through
+``ChainHands`` and the landing's page render included, is committed in that
+checkout, still under ``locks/queue.lock``: exactly the queue file and its
+plan page, staged by pathspec (``core/stores.commit_paths``), never with
+``--no-verify``, so the store's own hooks screen each commit. The message is
+one line, ``Queue: <verb> <entry id>[, <entry id>...]`` (``Queue: add Q12``,
+``Queue: mark Q9 done``, ``Queue: mirror Q13, Q14``, ``Queue: render``),
+with no clock time, path or brief. The record is written before the commit
+runs, so a commit that fails (a hook's refusal, git refusing) never fails
+the edit: it is printed on stderr as "queue not committed: <reason>" and
+the next write's commit takes the paths again. The plan page is
+``plan.rst`` in the queue file's own directory, beside it in the store; it
+belongs to no docs project, so ``docs.format`` is not asked and every
+linked item is plain text. Nothing is written or committed on the
+repository's base branch, so the reviewer's memory/config sync finds no
+queue paths. The queue's path is resolved after the lock is taken, so a
+writer that waited while the queue changed home writes to the new one. A
+project whose configuration lives in a store, and a repository queue, are
+not committed by the queue: their writes are as above.
+
+A clone with no data store loads (:need:`DEC_ADR_035_D12`), and the queue is
+unavailable there: every queue command exits 2 with "queue not on this
+machine: <reason>; link the store's folder with 'invariant store link
+<path>'", the chain's writes are refused the same way, ``docs.plan_current``,
+``session.brief_accounted`` and ``docs.increments_carried`` are N/A naming
+why, and the oracle's chain view shows the same line. Nothing falls back to
+the repository's ``paths.queue``.
 
 Memory
 ------
@@ -4029,7 +4266,13 @@ they run from any directory.
    invariant oracle chain pause PROJECT [--reason "<line>"] [--json]
    invariant oracle chain resume PROJECT [--json]
    invariant oracle chain start PROJECT [--entry Q<n> | --item <id>] [--json]
-       Built (ADR-027 increment 2; --item, increment 3). PROJECT is matched as `projects remove`
+       Built (ADR-027 increment 2; --item, increment 3; waits, increment 7,
+       DEC_ADR_027_D69). `status` also lists each queued entry that waits,
+       "Q220 waits on Q215 (queued), IDEA_081 (accepted)", and its JSON
+       carries "waiting": [{"entry", "ref", "waits": [{"on", "state",
+       "why"}]}] per project; a queue that cannot be read is said there. A
+       bare `start` passes over a waiting entry as the chain does; --entry
+       starts one anyway and prints which waits it overrides. PROJECT is matched as `projects remove`
        matches; one the index does not name, or a root that lost its
        manifest, is refused (exit 2). `status` prints each project's chain
        (every registered one, or PROJECT): paused and why, the start it
@@ -4090,6 +4333,23 @@ they run from any directory.
        failed ("closed by the user after a stall"), with no triage. Neither
        pauses the chain, and the session is released: it stays parked and no
        longer holds the project (ruling 13). JSON: {"project", "actions"}.
+       Since ruling 23 (DEC_ADR_027_D75) `retry` puts the entry at position
+       1 by name, through the hands' requeue, which takes a position.
+
+   invariant oracle chain yield PROJECT [--to N] [--json]
+       Built (ADR-027 ruling 23, BUG_162, DEC_ADR_027_D74). Puts PROJECT's
+       chained start back on the queue without counting a failure, stalled
+       or not: its bound session must be work-free (still registered, with
+       no worktree, branch, plan or files). It closes the window through
+       close-host's checks (a window already gone is said), puts the same
+       entry back queued at position N, else where it stands, records the
+       start yielded and releases the session, then abandons the session
+       ("yielded to the queue by the user"). No failed mark, no triage, no
+       retry spent. Refused (exit 2), writing nothing: no chained start, no
+       session bound yet, a session that did work (abandon it with `session
+       transition --id ID abandoned`, which the chain triages, or `close`
+       once stalled), or N outside the queue. JSON: {"project", "actions",
+       "abandoned"}.
 
    invariant oracle chain consent PROJECT (--close | --not-yet --note TEXT) [--json]
        Built (ADR-027 ruling 21, IDEA_062, D57). A landed chained session's
@@ -4222,7 +4482,10 @@ they run from any directory.
        "paused" is the chain ledger's pause (an unreadable ledger reads as
        one); increment 2 adds "started_today", "daily_cap", "machine_live"
        and "machine_cap" to "facts", and "limit" (the cap a wait is held by)
-       and "proposals" (the queued entries of propose mode) to the document.
+       and "proposals" (the queued entries of propose mode) to the document;
+       increment 7 adds "waiting" (each queued entry passed over, with its
+       unmet dependencies) and "stranded" (each whose wait can never finish,
+       with the reason), DEC_ADR_027_D63, D65.
 
    invariant oracle notify-test [--json]
        Post one notification through the seam the watcher uses, to check that

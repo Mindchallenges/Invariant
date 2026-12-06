@@ -102,6 +102,7 @@ expect:
       docs.builds_strict: skip
       docs.needs_traceable: skip
       docs.decisions_recorded: skip
+      docs.increments_carried: skip
       items.decisions_linked: skip
       docs.mandate_kept: pass
       agents.design_agent_ran: pass

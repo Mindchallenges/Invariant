@@ -14,7 +14,6 @@ its first prompt tells it to. The window here is alive on every tick.
 
 from __future__ import annotations
 
-import pytest
 import test_adr_027_chain as base
 
 from invariant.core.queue import Queue
@@ -27,7 +26,6 @@ BRIEF = ("Make 'features are plug-ins' a default guideline rule. Interview the "
          "user before writing it; no app-specific content.")
 
 
-@pytest.mark.xfail(strict=True, reason="BUG_163 is live — delete this line with the fix")
 def test_BUG_163_a_brief_start_whose_window_is_alive_is_not_failed_at_the_bind_timeout(tmp_path):
     home = tmp_path / "home"
     home.mkdir()

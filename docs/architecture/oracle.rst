@@ -3558,7 +3558,9 @@ Every ``oracle watch`` tick, after the alerts, runs the chain step: it
 follows the start it made in each project, decides what runs next and acts on
 it. ``--no-chain`` opts a watcher out; each project's ``oracle.chain``
 settings are the switch (:need:`DEC_ADR_027_D13`). A failed start is triaged,
-not paused (:ref:`ruling 9 <adr-027-ruling-9>`).
+not paused (:ref:`ruling 9 <adr-027-ruling-9>`); a work-free session set
+aside yields its entry back to the queue, which is no failure
+(:ref:`ruling 23 <adr-027-ruling-23>`).
 
 +------------------+---------------------------------------+---------------------------+
 | Module           | Owns                                  | Never does                |
@@ -3568,13 +3570,16 @@ not paused (:ref:`ruling 9 <adr-027-ruling-9>`).
 |                  | launch, triage), ``start_now``, the   | import ``hosts/``;        |
 |                  | ledger ``oracle/chain.json``          | replace a ledger it       |
 |                  | (``pause``, ``resume``, ``status``,   | cannot read               |
-|                  | ``limits``), ``ChainHands``           |                           |
+|                  | ``limits``), ``ChainHands``; the      |                           |
+|                  | yield (``yield_start``) and a user's  |                           |
+|                  | done (``drop_done``), ruling 23       |                           |
 +------------------+---------------------------------------+---------------------------+
 | ``chain``        | ``decide`` with the caps, the resume  | Read a clock; start       |
 |                  | time and ``proposals``;               | anything                  |
 |                  | ``read_inputs``, ``session_end``,     |                           |
-|                  | ``render_prompt``, ``label_for``,     |                           |
-|                  | ``by_hand``, ``on_failure``           |                           |
+|                  | ``work_free``, ``render_prompt``,     |                           |
+|                  | ``label_for``, ``by_hand``,           |                           |
+|                  | ``on_failure``                        |                           |
 +------------------+---------------------------------------+---------------------------+
 | CLI              | ``_chain_hands`` (a seam):            | Decide anything the step  |
 |                  | ``start`` is ``_start_prepare`` and   | decides                   |
@@ -3597,6 +3602,7 @@ not paused (:ref:`ruling 9 <adr-027-ruling-9>`).
        loop each project the tick read
            S->>S: follow the current start: bind, done, or failed
            Note over S,H: failed: H.fail marks it, queues triage Qn at the head and one retry behind it; a failed triage pauses
+           Note over S,H: yielded (abandoned work-free): H.requeue puts the same entry back at its place; no triage
            S->>S: a blocked or needs-user report after the last resume: pause
            Note over S: paused, a start to follow, a live session or window: nothing more
            S->>C: read_inputs(root), decide(..., caps, resumed)
@@ -3614,6 +3620,25 @@ returned. Once that session has ended, ``chain.session_end`` reads its record
 through an inert store: torn down with no deliverable open is ``done``, and the
 entry is marked so.
 
+**The brief** (ADR-031 increment 7, :need:`DEC_ADR_031_D17`,
+:need:`DEC_ADR_031_D18`). Every session a started entry names records its
+account before its merge (``session brief met``, or ``session brief left
+"<line>" --carried-by <id>...``; ``session.brief_accounted`` holds the merge
+until it does). ``session_end`` reads it beside the plan: ``met``, or
+``left`` naming carriers, is ``done``, and a ``left`` entry is marked done
+with the reason "the rest is carried by ..."; no account, or ``left`` with no
+carrier, is ``partial``. A partial end marks the entry failed and queues its
+triage at the head with no retry, and the landed window is followed as a
+done one's is. A reproduce-first start is routed by its item either way.
+
+.. mermaid::
+
+   flowchart LR
+       END["session torn down, no deliverable open"] --> BRIEF{"brief"}
+       BRIEF -- "met" --> DONE["entry done"]
+       BRIEF -- "left, carried by Qn / ITEM" --> DONER["entry done, reason names the carriers"]
+       BRIEF -- "none, or left with no carrier" --> PART["partial: entry failed, triage at the head, no retry"]
+
 +------------------------------------------------+----------------------------------+
 | A chained start fails when                     | Its reason on the entry          |
 +================================================+==================================+
@@ -3624,8 +3649,10 @@ entry is marked so.
 | older than 120 s                               |                                  |
 +------------------------------------------------+----------------------------------+
 | no session is bound 10 minutes after the       | no invariant session was bound   |
-| window appeared                                | 10 minutes after the window      |
-|                                                | appeared                         |
+| window appeared, and no host of the window was | 10 minutes after the window      |
+| seen alive in that time (a window seen alive   | appeared                         |
+| is followed unbound until it binds or closes,  |                                  |
+| BUG_163)                                       |                                  |
 +------------------------------------------------+----------------------------------+
 | every host of the session (or the unbound      | the window closed without a      |
 | window) is seen not alive, no other Claude     | teardown or a report             |
@@ -3633,9 +3660,33 @@ entry is marked so.
 | liveness never counts, a ``done`` report waits |                                  |
 +------------------------------------------------+----------------------------------+
 | the session ended torn down with a deliverable | the session was torn down with   |
-| open, abandoned, or its record is gone         | deliverables open / abandoned /  |
-|                                                | cannot be found                  |
+| open, abandoned after it did work (a worktree, | deliverables open / abandoned /  |
+| a branch, a plan or a file), or its record is  | cannot be found                  |
+| gone                                           |                                  |
 +------------------------------------------------+----------------------------------+
+| the session ended torn down with no account of | the session landed part of its   |
+| its brief, or a remainder nothing carries      | brief and nothing carries the    |
+| (``partial``; triage, no retry)                | rest                             |
++------------------------------------------------+----------------------------------+
+
+**Not a failure** (:ref:`ruling 23 <adr-027-ruling-23>`,
+:need:`DEC_ADR_027_D73`). A session abandoned while still registered, with no
+worktree, branch, plan or file (``chain.work_free``, read from the record
+alone), yields. Its entry goes back ``queued`` at its own place
+through ``ChainHands.requeue``, its ``retry_of``, ``triage_of`` and
+``waits_on`` kept; nothing is marked failed, no triage is queued and no retry
+is spent, a triage that yields pauses nothing, and the session is released.
+The ledger's start records ``yielded`` (the daily cap still counts it), and
+one quiet notice says the entry is back on the queue. A work-free session
+whose window closed without its abandon is still "the window closed without
+a teardown or a report".
+
+.. mermaid::
+
+   flowchart LR
+       AB["session abandoned"] --> WF{"abandoned from registered, no worktree, branch, plan or files?"}
+       WF -- "yes" --> Y["yielded: the entry back at its place, queued; no triage, no retry"]
+       WF -- "no" --> F["failed: ruling 9's triage and one retry"]
 
 **Ruling 9** (:need:`DEC_ADR_027_D18`, :need:`DEC_ADR_027_D23`). A failure
 marks the entry ``failed`` and, through ``ChainHands.fail``, queues in one
@@ -3646,7 +3697,11 @@ session files and reproduces the bug and judges: a severe bug's fix goes on
 the queue as a proposal (``queue add --propose``) and the retry comes off; an
 unsafe project gets ``session report --outcome needs-user``, which pauses;
 otherwise the retry runs. A triage that fails pauses the chain, and so does a
-triage the recorder cannot queue.
+triage the recorder cannot queue. The brief names only the failed entry, not
+its retry's id (:need:`DEC_ADR_027_D77`): the retry is found from it when it
+is needed (``core/queue.live_retry``), so ``queue remove --retry-of Qn``
+takes it off after any edit of the queue, and ``queue add <ref> --retry-of
+Qn`` puts one back with its link.
 
 **What stops the chain:** a ``blocked`` or ``needs-user`` report made after
 the last resume (the pause outlives the session), a failed triage, ``oracle
@@ -3675,7 +3730,17 @@ default (the start, triage and reproduce prompts) opens by telling it to run
 ``invariant session start`` (``{ref}-{entry}``, ``triage-{entry}``,
 ``reproduce-{ref}-{entry}``), ``session isolate --execute`` and ``session plan
 add`` before the work (BUG_158, :need:`DEC_ADR_027_D62`). A brief, or a
-project's own template, must carry the same step to bind.
+project's own template, is sent as written: the engine adds no step to it, so
+it carries the same step if its window is to bind from the start. A window
+that has not bound is not failed for that while it is seen alive (BUG_163,
+:need:`DEC_ADR_027_D72`): the first tick that sees one of its hosts alive
+records ``seen_alive_epoch``, and the 10-minute bind timeout fails only a start
+whose window was never seen alive in that time. A live unbound window, a brief
+that interviews the user first for instance, is followed until it runs the
+session start and binds, or closes; once closed it fails as "the window closed
+without a teardown or a report", and its triage reads what the window left and
+takes the retry off when the work is done. While open it holds the project's
+one start slot, as any open Claude window there does.
 
 **The ledger** (:need:`DEC_ADR_027_D14`) is described in
 :doc:`state_model.md </architecture/state_model>`, "The chain ledger". One
@@ -3787,11 +3852,24 @@ continue|retry|close <project>`` need a recorded stall on the project's
 chained start. Continue types once more and re-arms the fuse. Retry and
 Close end the window through ``closehost.close_host`` (close-host's seams,
 every fact checked again); Retry puts the same entry back at the head
-(``domains/queue.requeue``, not ruling 9's retry), Close marks it failed with
-no triage.
+(``domains/queue.requeue`` at position 1, :need:`DEC_ADR_027_D75`, not ruling
+9's retry), Close marks it failed with no triage.
 
-**Released** (:need:`DEC_ADR_027_D30`). Every failed chained start and every
-Retry or Close adds the session to the ledger's ``released``; one at a time
+**Yield and done** (:ref:`ruling 23 <adr-027-ruling-23>`,
+:need:`DEC_ADR_027_D74`, :need:`DEC_ADR_027_D76`). ``invariant oracle chain
+yield <project> [--to N]`` needs no stall: the chained start's bound session
+must be work-free (``ChainStep.work_free``), else it is refused, naming the
+session's abandon (which the chain triages) or Close. It closes the window
+through the hands' ``close``, puts the entry back through ``requeue`` at N,
+else at its place, records the start ``yielded``, releases the session, and
+then the CLI abandons it. ``invariant queue done Qn --reason`` closes a
+queued or started entry by the user's ruling; for the started entry the chain
+follows, ``ChainStep.drop_done`` records the start ``done`` with the ruling,
+drops it and releases its session, leaving its window open.
+
+**Released** (:need:`DEC_ADR_027_D30`). Every failed chained start, every
+Retry or Close, every yield and every started entry closed done by the user
+adds the session to the ledger's ``released``; one at a time
 skips those sessions in the step and in ``oracle next``, so the next work
 starts beside the parked session, whose worktree is the user's to land or
 abandon. A live Claude window still holds its project, unless it is a landed
@@ -4255,6 +4333,97 @@ offers both on a card (:need:`DEC_ADR_027_D61`, :doc:`oracle-panel.md
 (``chain.session_landing``), and
 the CLI's ``_chain_landed_host`` over ``_oracle_landed_rows``; the suite
 replaces each, so no test types into a terminal or closes a window.
+
+A queue entry waits on what it names (IDEA_082, ADR-027 ruling 22)
+------------------------------------------------------------------
+
+The queue's order is no longer the only dependency the chain honours. An
+entry may name the entries and work items it waits on (``waits_on``), and the
+chain passes it over until each is finished
+(:ref:`ruling 22 <adr-027-ruling-22>`, :need:`DEC_ADR_027_D63` to
+:need:`DEC_ADR_027_D71`).
+
++------------------+---------------------------------------+---------------------------+
+| Module           | Owns                                  | Never does                |
++==================+=======================================+===========================+
+| ``core/queue``   | ``waits_on``; ``Wait``; ``waits``,    | Read a backlog or a       |
+|                  | ``waiting``, ``item_standings``,      | machine itself; write     |
+|                  | ``expand_waits``, ``cycle``,          | anything but the record   |
+|                  | ``waiters``, ``carried_reason``,      |                           |
+|                  | ``carriers_of``                       |                           |
++------------------+---------------------------------------+---------------------------+
+| ``domains/queue``| the checks at ``add`` and             | Read the oracle's ledger  |
+|                  | ``wait_on``; ``remove``'s refusal;    |                           |
+|                  | the mirror's keep; ``fail``'s retry   |                           |
+|                  | carrying waits; ``strand``            |                           |
++------------------+---------------------------------------+---------------------------+
+| ``chain``        | ``decide`` passing a waiting entry    | Write anything            |
+|                  | over; ``waiting`` and ``stranded``;   |                           |
+|                  | ``read_inputs``' item standings;      |                           |
+|                  | ``by_hand`` skipping a waiting entry  |                           |
++------------------+---------------------------------------+---------------------------+
+| ``chainstep``    | ``ChainHands.strand`` for each        | Write a project's record  |
+|                  | stranded entry, one notice            |                           |
++------------------+---------------------------------------+---------------------------+
+| ``chainview``    | each entry's unmet ``waits_on``; no   | Write anything            |
+|                  | Remove on an entry another waits on   |                           |
++------------------+---------------------------------------+---------------------------+
+
+.. mermaid::
+
+   flowchart TD
+       E[a queued entry with waits_on] --> D{each dependency}
+       D -->|entry done, nothing left| M[met]
+       D -->|entry queued or started| P[pending]
+       D -->|entry failed| R{a retry minted after it}
+       R -->|yes| D
+       R -->|no| N[never: failed with no retry left]
+       D -->|entry done, carriers named| C[each carrier, followed]
+       C --> D
+       D -->|entry gone| N2[never: removed]
+       D -->|item in a delivered state| M
+       D -->|item open| P
+       D -->|item closed otherwise, or none| N3[never]
+       M --> S{all met?}
+       P --> W[passed over; the next entry runs]
+       S -->|yes| G[starts like any entry, under the limits]
+       N --> X[made a proposal where it stands: one notice]
+       N2 --> X
+       N3 --> X
+
+**What finishes a dependency** (:need:`DEC_ADR_027_D64`,
+:need:`DEC_ADR_027_D66`). An entry is finished when it is ``done`` with
+nothing left; a failed one is followed to the newest retry of the same work
+minted after it, and a done one whose session left a remainder to its
+carriers, read from the done reason whose form ``core/queue`` owns. A work
+item is finished in a state its machine marks ``delivered`` (an idea's
+``done``; a bug's ``fixed``, ``verified``, ``closed``), or the states
+``oracle.chain.delivered_states`` names. ``read_inputs`` reads every item's
+standing once (``core/queue.item_standings``), and ``decide`` judges each
+queued entry against it with ``core/queue.waiting``, pure.
+
+**Passed over, not a barrier** (:need:`DEC_ADR_027_D63`). A waiting entry is
+skipped as a propose entry is, so the first queued entry behind it that waits
+on nothing runs; with every queued entry waiting, the backlog fallback is
+consulted. Waiting is silent: ``oracle next`` names it in its reasons and
+``oracle chain status`` lists it, and no notice is sent. Once the last
+dependency is finished the entry is the head again and starts on the next
+tick under the usual limits.
+
+**Can never finish** (:need:`DEC_ADR_027_D65`). A dependency that is failed
+with no retry left, removed, or an item closed in a state that does not
+deliver it, strands its entry: ``decide`` names it in ``stranded``, the step
+has the hands' ``strand`` make it a propose entry where it stands with the
+reason, and says so in one notice. The chain is not paused. The user starts
+it (``oracle chain start --entry``) or removes it.
+
+**Written once, checked first** (:need:`DEC_ADR_027_D67`,
+:need:`DEC_ADR_027_D68`). ``queue add --waits-on`` and ``queue wait-on``
+refuse an unknown entry, an item that does not exist, a label, the entry
+itself, a cycle and a dependency already stranded, writing nothing; a range
+is stored expanded and an entry whose ref is a work item as the item. An
+entry a queued entry waits on is not removed, by hand, from the phone or by
+the mirror. Ruling 9's retry carries the waits of the work it retries.
 
 Finished sessions end their own window (IDEA_064, ADR-031)
 -----------------------------------------------------------

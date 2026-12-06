@@ -125,6 +125,25 @@ as above. Projects that run nothing new keep today's layout. Wiring the host
 from outside the repository is ADR-014 increment 3, so until then a store
 project has no hooks of its own.
 
+A project that keeps everything else in its repository may keep only its
+queue in a store (ADR-035). From the main checkout, at its top level:
+
+```bash
+invariant store migrate --to store --records queue [--store <path>] [--dry-run]
+```
+
+The command creates the store (at the default path unless `--store` names
+one) and starts a parked session whose commit sets `records.queue: store`
+and deletes the repository's queue file and plan page; when that session is
+reviewed and merged, the merge carries the queue's history and its latest
+writes into the store. From then on each queue write, and the plan page
+rendered beside it, is committed in the store, so the main checkout no
+longer carries the queue's writes and `invariant sweep run` is not refused
+by them. The queue then lives on the machine that has the store; another
+clone links one with `invariant store link <path>`, and until it does every
+queue command says the queue is not on that machine. Moving the queue back
+into the repository is not built.
+
 ## The Session Oracle
 
 The oracle is the exception to "sessions in different repositories do not see

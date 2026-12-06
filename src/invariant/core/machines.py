@@ -125,6 +125,9 @@ DOCS_FIRST_GATES: dict[str, dict[str, list[str]]] = {
             # name only held design ids, and the switch is not walked back
             # (ADR-018 D8, D9, D10). Each N/A where it has nothing to judge.
             "docs.decisions_recorded",
+            # An accepted record the session declares or changes has each of
+            # its increments carried (ADR-031 D20, BUG_172).
+            "docs.increments_carried",
             "items.decisions_linked",
             "docs.mandate_kept",
         ]

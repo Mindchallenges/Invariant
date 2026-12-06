@@ -640,6 +640,7 @@ read-only, as ADR-016's first increment was.
 |           | 13); the architecture docs |                              |
 |           | note its unbuilt           |                              |
 |           | decisions.                 |                              |
+|           | **Built.**                 |                              |
 +-----------+----------------------------+------------------------------+
 | 1         | D1, D2's ``catalogue`` and | On a toy python repository:  |
 |           | ``resolve``, D9: the       | non-interactive ``init``,    |
@@ -658,6 +659,7 @@ read-only, as ADR-016's first increment was.
 |           |                            | matching                     |
 |           |                            | ``config show --provenance`` |
 |           |                            | for every listed key.        |
+|           | **Built.**                 |                              |
 +-----------+----------------------------+------------------------------+
 | 2         | D3 to D6 in interactive    | Through a scripted prompter: |
 |           | ``init``: the level        | accepting everything writes  |
@@ -683,6 +685,7 @@ read-only, as ADR-016's first increment was.
 |           |                            | row that warns. ADR-016      |
 |           |                            | increment 2's docs-offer     |
 |           |                            | tests passing unchanged.     |
+|           | **Built.**                 |                              |
 +-----------+----------------------------+------------------------------+
 | 3         | D7, D8:                    | ``configure lane`` on an     |
 |           | ``invariant configure``,   | initialised project showing  |

@@ -6,7 +6,7 @@ ADR-031 — A finished session ends its own window, and a window the user keeps 
 .. dec:: A finished session ends its own window, and a window the user keeps no longer holds the chain
    :id: DEC_ADR_031
    :status: accepted
-   :amends: DEC_ADR_027, DEC_ADR_027_D5, DEC_ADR_027_D8, DEC_ADR_027_D10, DEC_ADR_027_D22, DEC_ADR_027_D30, DEC_ADR_027_D47, DEC_ADR_027_D53, DEC_ADR_027_D54, DEC_ADR_027_D59, DEC_ADR_027_D61, DEC_ADR_005, DEC_ADR_005_D7
+   :amends: DEC_ADR_027, DEC_ADR_027_D1, DEC_ADR_027_D15, DEC_ADR_018_D9, DEC_ADR_027_D5, DEC_ADR_027_D8, DEC_ADR_027_D10, DEC_ADR_027_D22, DEC_ADR_027_D30, DEC_ADR_027_D47, DEC_ADR_027_D53, DEC_ADR_027_D54, DEC_ADR_027_D59, DEC_ADR_027_D61, DEC_ADR_005, DEC_ADR_005_D7
    :affects: COMP_DOMAINS_SESSION, COMP_CMD_SESSION, COMP_CLI_HOST_CLOSE, COMP_ORACLE_CHAINSTEP, COMP_ORACLE_CHAIN, COMP_ORACLE_ATTENTION, COMP_ORACLE_STARTSESSION, COMP_CORE_MANIFEST, COMP_DOMAINS_QUEUE, COMP_CORE_QUEUE, COMP_CMD_QUEUE, COMP_DATA_AGENTS, COMP_ORACLE_CHAINVIEW, COMP_ORACLE_PANEL, COMP_CMD_ORACLE
 
    - **Status:** Accepted (2026-11-25). Rulings 1 to 13 are the user's:
@@ -29,6 +29,12 @@ ADR-031 — A finished session ends its own window, and a window the user keeps 
      window. Increment 5 is built (:need:`DEC_ADR_031_I5`): a migration
      chore is queued in each other managed project still chaining through
      ``session handoff``, to run in that project's own session.
+     Amended 2026-11-28 by rulings 16 to 21 (BUG_172): a chained session
+     accounts for its brief before it lands, the chain marks its entry done
+     only when the brief is met or the rest is carried, and an accepted
+     record lands only when each of its increments is carried
+     (:need:`DEC_ADR_031_D17` to :need:`DEC_ADR_031_D21`). Increment 7
+     builds them and is built (:need:`DEC_ADR_031_I7`).
    - **Date:** 2026-11-22
    - **Supersedes:** nothing. Amends :ref:`ADR-027 ruling 7
      <adr-027-ruling-7>` and :ref:`ruling 21 <adr-027-ruling-21>`, with
@@ -225,6 +231,49 @@ A window invariant launched closes itself when its Claude ends by any route
 "[Process completed]" tab and no idle shell. The terminal app sits behind a
 port, Terminal.app first. The tab close in ``end_then_close_tab`` stays only
 as the fallback for windows invariant did not launch.
+
+The user's answers of 2026-11-28 to the design interview on BUG_172 (a
+chained session landed part of its brief and its entry was marked done; an
+accepted record's increments were on neither the queue nor the backlog):
+
+.. _adr-031-ruling-16:
+
+**Ruling 16 — a chained session says what of its brief landed.** A new verb,
+``invariant session brief met``, or ``invariant session brief left "<one
+line>" --carried-by <id>...``, recorded on the session; a gate,
+``session.brief_accounted``, blocks before the merge until it is recorded.
+
+.. _adr-031-ruling-17:
+
+**Ruling 17 — an unaccounted remainder fails the entry, triaged without a
+retry.** A chained session that landed with no account, or said it left
+work and named nothing that carries it: its entry is marked failed and a
+triage goes at the head of the queue, with no retry.
+
+.. _adr-031-ruling-18:
+
+**Ruling 18 — every chained session owes the account.** Every session a
+started queue entry names, triage and reproduce sessions included.
+
+.. _adr-031-ruling-19:
+
+**Ruling 19 — an increment is named by a structured reference.**
+``<record need id>#<increment>``, set with ``queue add --increment`` and on a
+backlog item with ``item set``. The open entries already carrying increments
+(Q155, Q156, Q215 to Q219) are given theirs.
+
+.. _adr-031-ruling-20:
+
+**Ruling 20 — built, deferred and dropped.** An increment is built when a
+done queue entry names it or its row is marked Built; deferred when a
+backlog item carries it; dropped only when its row cites a user ruling.
+
+.. _adr-031-ruling-21:
+
+**Ruling 21 — checked from now on, and backfilled once.** A record is
+checked when a session declares it or changes its page. In this fix, once:
+the built rows of every accepted invariant record are marked, and every
+unbuilt increment found is queued as a proposal, never auto.
 
 Decisions
 ---------
@@ -1252,6 +1301,203 @@ Decisions
    - **Removing session handoff** stays a later ADR
      (:need:`DEC_ADR_031_D11`).
 
+.. dec:: A chained session accounts for its brief before it lands
+   :id: DEC_ADR_031_D17
+   :status: accepted
+   :part_of: DEC_ADR_031
+   :amends: DEC_ADR_031_D2
+   :affects: COMP_DOMAINS_SESSION, COMP_CMD_SESSION, COMP_CORE_RULES, COMP_MACHINE_SESSION, COMP_CORE_QUEUE, COMP_DOMAINS_QUEUE
+
+   BUG_172, gap 1; :ref:`rulings 16 <adr-031-ruling-16>` and
+   :ref:`18 <adr-031-ruling-18>`. Q149's session wrote its own plan with one
+   deliverable of a three-part brief, completed it and landed; a complete plan
+   is all :need:`DEC_ADR_027_D1`'s "done" asked, so nothing compared the
+   brief with what landed. The engine cannot judge a brief's prose; what it
+   holds is the session's own account and the facts the account names.
+
+   - **Who owes it.** The session a queue entry names as its ``session``
+     while the entry is ``started`` (``core/queue.serving``), triage and
+     reproduce sessions included. It is the queue's fact, not the chain
+     ledger's, so it holds with no oracle running, in any host and any
+     managed project. A session no started entry names owes nothing.
+   - **What it says.** ``invariant session brief met``, or ``invariant
+     session brief left "<one line>" --carried-by <id> [<id>...]``: what of
+     the brief did not land, and the open queue entries (``Qn``) or open
+     backlog items that carry it. Recorded on the session record as
+     ``brief``: ``{"state": "met" | "left", "left", "carried_by", "entry",
+     "at"}``, under the round-trip contract (BUG_061), by
+     ``SessionDomain.record_brief``. The line is vetted and bounded as a
+     report note is. A later account replaces an earlier one. The verb is
+     refused for a session no started entry names, and for ``left`` with no
+     carrier or a carrier that does not hold.
+   - **What holds as a carrier** (``core/queue.carrier_problems``, one
+     owner for the verb and the gate): a queue entry in ``queued`` or
+     ``started`` other than the session's own, or a backlog item in a state
+     its machine does not mark terminal.
+   - **The gate.** ``session.brief_accounted`` rides the session machine's
+     ``reviewed`` entry beside ``session.deliverables_complete``: it blocks a
+     session a started entry names until ``brief`` is recorded and each
+     carrier still holds. N/A for every other session. It blocks in
+     ``standard`` and ``strict`` and warns in ``loose``.
+   - The engine does not judge whether ``met`` is true: the
+     compliance-reviewer does, comparing the entry's brief with what landed
+     (:need:`DEC_ADR_031_D19`).
+   - *Weighed against:* flags on ``session report`` (a report is optional and
+     skipped as easily) and on ``session teardown`` (a refusal after the merge
+     has already happened); seeding the plan from the brief (splitting prose is
+     a judgement the engine would be faking); reading the chain ledger to know
+     the session is chained (the oracle is a reader of project records, never
+     the source of a gate's facts).
+
+.. dec:: The chain marks an entry done only when its brief is met or the rest is carried
+   :id: DEC_ADR_031_D18
+   :status: accepted
+   :part_of: DEC_ADR_031
+   :amends: DEC_ADR_027_D1, DEC_ADR_027_D15, DEC_ADR_027_D18
+   :affects: COMP_ORACLE_CHAIN, COMP_ORACLE_CHAINSTEP, COMP_DOMAINS_QUEUE, COMP_CMD_ORACLE
+
+   :ref:`Ruling 17 <adr-031-ruling-17>`.
+
+   - ``chain.session_end`` reads the ended session's ``brief`` beside its
+     plan, through the same inert store. Torn down with no deliverable open
+     and a ``brief`` that is ``met``, or ``left`` naming carriers, is
+     ``done``. Torn down with no deliverable open and no ``brief``, or
+     ``left`` with no carrier, is a new end, ``partial``.
+   - **Done with a remainder.** A ``left`` account marks the entry ``done``
+     with its ``reason`` saying what carries the rest ("the rest is carried
+     by Q216, Q217"), read through ``chain.session_brief``; no new key on the
+     entry, and ``ChainHands.mark`` keeps its shape.
+   - **Partial.** The entry is marked ``failed``, its reason "the session
+     landed part of its brief and nothing carries the rest", and
+     ``ChainHands.fail`` queues ruling 9's triage at the head with no retry:
+     part of the brief landed, and a retry of the whole brief would redo it.
+     The triage session reads the brief and what landed, and queues the
+     remainder (``queue add`` by rank) or reports ``needs-user``. The next
+     entry waits behind the triage, so work that assumed the brief was
+     finished does not start on top of it. A partial triage is ruling 9's
+     failed triage, and pauses as one does.
+   - The session did land, so its window is followed on ``landed`` as a
+     done one's is (:need:`DEC_ADR_031_D6`).
+   - A reproduce-first start (:need:`DEC_ADR_027_D51`) is routed by its
+     item, as before, whether it ended ``done`` or ``partial``: the verdict
+     on the item is the record of what it did.
+   - The chain does not pause on a partial end (IDEA_078: only the user
+     pauses the queue).
+
+.. dec:: The reviewer compares the brief with what landed, and the shipped prompts name the account
+   :id: DEC_ADR_031_D19
+   :status: accepted
+   :part_of: DEC_ADR_031
+   :amends: DEC_ADR_027_D62
+   :affects: COMP_DATA_AGENTS, COMP_CORE_MANIFEST
+
+   - The compliance-reviewer's FINAL mode, before the merge, reads the queue
+     entry that names the session (``invariant queue list``), compares its
+     brief with the change and records the account: ``session brief met``
+     only when every part of the brief landed, else ``session brief left``
+     naming the carriers it queued first. A false ``met`` is a review
+     finding, as is a claim such as "increments queued" that the queue does
+     not bear out.
+   - ``DEFAULT_CHAIN_PROMPT``, ``DEFAULT_TRIAGE_PROMPT`` and
+     ``DEFAULT_REPRODUCE_PROMPT`` (:need:`DEC_ADR_027_D62`) gain one clause
+     naming the account before the landing. A project's own prompt is its
+     own, as before. The agents are rendered again.
+
+.. dec:: An accepted decision record lands only when each of its increments is carried
+   :id: DEC_ADR_031_D20
+   :status: accepted
+   :part_of: DEC_ADR_031
+   :amends: DEC_ADR_018_D9
+   :affects: COMP_CORE_RULES, COMP_CORE_MACHINES, COMP_CORE_DOCFORMAT, COMP_CORE_QUEUE, COMP_DOMAINS_QUEUE, COMP_CMD_QUEUE
+
+   BUG_172, gap 2; :ref:`rulings 19 to 21 <adr-031-ruling-19>`. ADR-035 was
+   accepted with five increments listed, its commit said "increments
+   queued", and none was on the queue or the backlog.
+   ``docs.decisions_recorded`` asks only that each declared decision is a
+   need.
+
+   - **The rule.** ``docs.increments_carried``, in ``core/rules``, rides the
+     landing role's entry beside ``docs.decisions_recorded``
+     (``core/machines.DOCS_FIRST_GATES``), so every methodology's landing
+     carries it. It blocks in ``standard`` and ``strict``, warns in
+     ``loose``, and names each increment not carried and the command that
+     carries it. A landing gate rather than a review judgement alone: the fact
+     is mechanical.
+   - **Which records.** Each decision record the session declares (``session
+     decisions``, any of the record's own ids) or whose page its change
+     differs in, whose record need's status is ``accepted``.
+   - **The increments.** Read from the record page's section titled
+     ``Increments`` by ``core/docformat.rst_increments``: its table (grid or
+     ``list-table``), one row per increment, the first cell the increment's
+     id (``1``, ``2b``, ``4c-1``); a row whose first cell is empty continues
+     the one above. A record with no such section lists none.
+   - **Carried.** An increment ``<record id>#<increment>`` is carried when a
+     queue entry in ``queued``, ``started`` or ``done`` names it in its
+     ``increment``, or a backlog item in an open state names it in its
+     ``increment`` field (comma-separated, ``item set --add``); or its row is
+     marked built (``**Built**``, any case, a full stop allowed); or its row
+     is marked ``**Dropped**`` and cites a ruling (a ``:ref:`` whose target
+     names a ruling). A deferred increment is a backlog item that carries it.
+   - **The reference.** A queue entry's optional ``increment`` key, set by
+     ``queue add --increment <record id>#<increment>`` and on an existing
+     entry by ``queue increment <entry> <ref>`` (``--clear`` drops it); its
+     shape is checked, and the rule judges the rest.
+   - **No claim is parsed.** The rule does not read commit messages: a
+     message saying "increments queued" is made true by the queue, or the
+     landing is refused on the fact.
+
+.. dec:: The one-off backfill: built rows marked, every unbuilt increment proposed
+   :id: DEC_ADR_031_D21
+   :status: accepted
+   :part_of: DEC_ADR_031
+   :affects: COMP_CORE_QUEUE
+
+   :ref:`Ruling 21 <adr-031-ruling-21>`, done once in the BUG_172 fix.
+
+   - Every accepted invariant record with an ``Increments`` section has each
+     built row marked ``**Built.**``, read from its own status line, its
+     as-built decisions (``_I<n>``) and the done queue entries naming it.
+   - Each increment still open gets its reference: the open entries that
+     already carried one by label (Q155, Q156, Q215 to Q219) through ``queue
+     increment``; every other is queued with ``queue add --propose
+     --increment``, never auto, labelled by the record and the row, on the
+     default prompt.
+   - Nothing else is changed in those records: their prose stays as written.
+
+.. dec:: ADR-031 increment 7 as built: the brief's account, the partial end, and carried increments
+   :id: DEC_ADR_031_I7
+   :status: accepted
+   :part_of: DEC_ADR_031
+   :affects: COMP_CORE_QUEUE, COMP_CORE_DOCFORMAT, COMP_CORE_RULES, COMP_CORE_MACHINES, COMP_DOMAINS_SESSION, COMP_DOMAINS_QUEUE, COMP_ORACLE_CHAIN, COMP_ORACLE_CHAINSTEP, COMP_CMD_SESSION, COMP_CMD_QUEUE, COMP_DATA_AGENTS
+
+   BUG_172's fix, built as :need:`DEC_ADR_031_D17` to
+   :need:`DEC_ADR_031_D21` say. What the build settled, each a *design
+   reading*:
+
+   - **No new key on the entry for a remainder.** A ``left`` account marks
+     the entry done with its existing ``reason`` naming the carriers, so
+     ``ChainHands.mark`` keeps its shape; the session record keeps the
+     account itself.
+   - **A partial end is ruling 9's failure with the retry withheld**
+     (``_fail(..., retry=False)``): a partial triage is a failed triage and
+     pauses as one does; the landed window is still followed.
+   - **The default triage prompt** tells a triage of a partial landing to
+     queue the rest rather than wait for a retry.
+   - **The increments reader** takes the first table in the section; a grid
+     table's rows are those under its ``=`` line, a ``list-table``'s those
+     after ``:header-rows:``; an empty first cell continues the row above.
+     The built mark is bold (``**Built.**``), so prose such as "not built
+     here" is never read as one.
+   - **The conformance scenarios** expect ``docs.increments_carried`` to
+     skip at every landing they reach: none declares or changes an accepted
+     record.
+   - **The backfill** (:need:`DEC_ADR_031_D21`) marked the built rows of
+     ADR-010, ADR-014 to ADR-018, ADR-020, ADR-027 and ADR-031 to ADR-033;
+     named the increments of Q155, Q156 and Q215 to Q219; and queued the rest
+     as proposals, Q223 to Q235: ADR-010's fast follow, ADR-014's "Later",
+     ADR-015 increments 3 and 4, ADR-018 increment 8 and ADR-034 increments
+     1 to 8.
+
 Increments
 ----------
 
@@ -1269,6 +1515,7 @@ be correct, only for the whole ruling set to hold.
 |     | chain status (D1 to D5, D12). Alone it already ends a finished   |
 |     | chained window, and today's step reads it as ``gone`` after      |
 |     | ``GONE_SECONDS`` and starts the next entry.                      |
+|     | **Built.**                                                       |
 +-----+------------------------------------------------------------------+
 | 2   | The chain step: the landing record on ``landed``, ``ending`` and |
 |     | ``ended_itself`` with no wait, ``ongoing`` held until idle,      |
@@ -1276,24 +1523,36 @@ be correct, only for the whole ruling set to hold.
 |     | fallback with the user's window and Leave open kept (D6 to D9);  |
 |     | the ledger's shape in :doc:`state_model.md                       |
 |     | </architecture/state_model>`.                                    |
+|     | **Built.**                                                       |
 +-----+------------------------------------------------------------------+
 | 3   | A session's follow-up placed by rank, ``--priority`` and         |
 |     | ``--tier`` on ``queue add``; ``session handoff`` deprecated; the |
 |     | shipped agents and templates rid of its name, agents re-rendered |
 |     | (D10, D11).                                                      |
+|     | **Built.**                                                       |
 +-----+------------------------------------------------------------------+
 | 4   | The phone: Now's new lines, the kept count, the card's and the   |
 |     | sheet's words, the start counts (D13), written into              |
 |     | :doc:`oracle-panel.md </architecture/oracle-panel>`.             |
+|     | **Built.**                                                       |
 +-----+------------------------------------------------------------------+
 | 5   | Per managed project, in that project's own session: hand-off     |
 |     | instructions retired, agents re-rendered (D14). One chore each,  |
 |     | queued there.                                                    |
+|     | **Built.**                                                       |
 +-----+------------------------------------------------------------------+
 | 6   | IDEA_068: the landing closer's handoff-style end with the prompt |
 |     | guard only, the ledger wait retired (D15); the terminal-app port,|
 |     | the launch file that closes its own tab, the pause narrowed, the |
 |     | closers' tab close kept as the fallback only (D16).              |
+|     | **Built.**                                                       |
++-----+------------------------------------------------------------------+
+| 7   | BUG_172: ``session brief`` and ``session.brief_accounted``; the  |
+|     | chain's ``partial`` end and the entry's ``carried_by``; the      |
+|     | reviewer's account and the prompts' clause; the rule             |
+|     | ``docs.increments_carried`` and the ``increment`` reference      |
+|     | (D17 to D21); the one-off backfill of the increment tables.      |
+|     | **Built.**                                                       |
 +-----+------------------------------------------------------------------+
 
 Consequences

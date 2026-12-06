@@ -42,7 +42,7 @@ from . import rulings as rulings_reader
 from . import steps as steps_reader
 from . import sweep as sweep_reader
 from . import verdicts as verdicts_reader
-from .docformat import rst_directives
+from .docformat import rst_directives, rst_increments
 from .errors import InvariantError, ManifestError, StateError
 from .items import backend_for
 from .machines import (
@@ -3568,6 +3568,191 @@ def _docs_decisions_recorded(ctx: RuleContext) -> Verdict:
         detail="; ".join(problems[:_DOCS_NAMED])
         + (f"; and {len(problems) - _DOCS_NAMED} more" if len(problems) > _DOCS_NAMED else ""),
         fixes=tuple(fixes),
+    )
+
+
+_RECORD_OF = re.compile(r"^(.*?ADR_\d+)")
+
+
+def _open_item_ids(ctx: RuleContext) -> set[str]:
+    """The ids of the backlog's items in a state their machine does not end."""
+    items = backend_for(ctx.manifest).load_all()
+    machines: dict[str, Any] = {}
+    found: set[str] = set()
+    for item in items:
+        if item.type not in machines:
+            try:
+                machines[item.type] = load_item_machine(item.type, ctx.manifest)
+            except (InvariantError, OSError):
+                machines[item.type] = None
+        machine = machines[item.type]
+        if machine is None or item.status not in machine.terminal:
+            found.add(item.id)
+    return found
+
+
+def _open_item_increments(ctx: RuleContext) -> dict[str, str]:
+    """Each increment an open backlog item names in its ``increment`` field,
+    to the item that names it (ADR-031 D20)."""
+    named: dict[str, str] = {}
+    open_ids = _open_item_ids(ctx)
+    for item in backend_for(ctx.manifest).load_all():
+        if item.id not in open_ids:
+            continue
+        value = (item.fields or {}).get("increment")
+        values = value if isinstance(value, list) else str(value or "").split(",")
+        for ref in values:
+            if str(ref).strip():
+                named.setdefault(str(ref).strip(), item.id)
+    return named
+
+
+@rule(
+    "session.brief_accounted",
+    summary="A session a started queue entry names has said what of its brief landed.",
+    events=(),
+)
+def _session_brief_accounted(ctx: RuleContext) -> Verdict:
+    """ADR-031 D17: the account ``session brief`` records, before the merge.
+
+    N/A for a session no started queue entry names. Otherwise its ``brief``
+    must be ``met``, or ``left`` naming carriers that still hold: an open
+    entry other than its own, or an open backlog item.
+    """
+    if ctx.session is None:
+        return Verdict.na("no session")
+    sid = str(ctx.session.get("id") or "")
+    try:
+        queue = queue_reader.read_queue(queue_reader.queue_path(ctx.manifest))
+    except queue_reader.QueueUnavailable as exc:
+        return Verdict.na(str(exc))
+    except (InvariantError, OSError) as exc:
+        return Verdict.fail(f"the queue could not be read: {exc}")
+    entry = queue_reader.serving_session(queue, sid)
+    if entry is None:
+        return Verdict.na("no started queue entry names this session")
+    fixes = ("invariant session brief met",
+             'invariant session brief left "<what did not land>" --carried-by <ENTRY_OR_ITEM>')
+    brief = ctx.session.get("brief")
+    if not isinstance(brief, Mapping) or brief.get("state") not in ("met", "left"):
+        return Verdict.fail(
+            f"{entry.id} ({entry.ref}) started this session, and it has not said what of "
+            f"the brief landed",
+            detail=f"brief: {entry.brief or '(the default prompt)'}",
+            fixes=fixes,
+        )
+    if brief.get("state") == "met":
+        return Verdict.clean(f"{entry.id}'s brief: met")
+    carriers = [str(c) for c in brief.get("carried_by") or []]
+    wanted = [c for c in carriers if c not in {e.id for e in queue.entries}]
+    try:
+        open_items = _open_item_ids(ctx) if wanted else set()
+    except (InvariantError, OSError) as exc:
+        return Verdict.fail(f"the backlog could not be read: {exc}")
+    problems = queue_reader.carrier_problems(queue, open_items, carriers, entry.id)
+    if problems:
+        return Verdict.fail(
+            f"{entry.id}'s brief was left to work that no longer carries it",
+            detail="; ".join(problems), fixes=fixes,
+        )
+    return Verdict.clean(f"{entry.id}'s brief: the rest is carried by {', '.join(carriers)}")
+
+
+@rule(
+    "docs.increments_carried",
+    summary="An accepted decision record lands only when each of its increments is carried.",
+    events=(),
+)
+def _docs_increments_carried(ctx: RuleContext) -> Verdict:
+    """ADR-031 D20: each increment of an accepted record the session declares
+    or changes is on the queue, on the backlog, built or dropped by a ruling.
+
+    The record's increments are the rows of its ``Increments`` table
+    (``core/docformat.rst_increments``). Carried: a queue entry in
+    ``queued``, ``started`` or ``done`` naming ``<record id>#<increment>`` in
+    its ``increment``, or an open backlog item naming it in its
+    ``increment`` field; a row marked built; a row marked dropped that cites
+    a ruling. No commit message is read.
+    """
+    from . import needs  # local: one reader of the docs project's types
+
+    if ctx.session is None:
+        return Verdict.na("no session")
+    tree = _session_tree(ctx)
+    srcdir = needs.srcdir_of(ctx.manifest, tree)
+    if srcdir is None:
+        return Verdict.na("no docs project")
+    directives = needs.directives_of(needs.types_of(ctx.manifest), ("decision",))
+    declared = {_RECORD_OF.match(str(e.get("id"))).group(1)
+                for e in ctx.session.get("decisions") or []
+                if isinstance(e, Mapping) and e.get("id")
+                and _RECORD_OF.match(str(e.get("id")))}
+    differing = _differing_from_base(ctx)
+    changed = {(tree / p).resolve() for p in differing.paths}
+    home = srcdir / "decisions"
+    pages = sorted((home if home.is_dir() else srcdir).rglob("*.rst"))
+    records: list[tuple[str, str, list]] = []
+    for page in pages:
+        try:
+            text = page.read_text(encoding="utf-8")
+        except (OSError, UnicodeDecodeError):
+            continue
+        record = next((d for d in rst_directives(text) if d.name in directives
+                       and _RECORD_OF.fullmatch(d.options.get("id", "").strip() or "-")), None)
+        if record is None:
+            continue
+        need = record.options["id"].strip()
+        if need not in declared and page.resolve() not in changed:
+            continue
+        if record.options.get("status", "").strip() != "accepted":
+            continue
+        increments = rst_increments(text)
+        if increments:
+            records.append((need, page.name, increments))
+    if not records:
+        return Verdict.na("no accepted decision record the session declares or changes "
+                          "lists increments")
+    try:
+        queue = queue_reader.read_queue(queue_reader.queue_path(ctx.manifest))
+    except queue_reader.QueueUnavailable as exc:
+        return Verdict.na(str(exc))
+    except (InvariantError, OSError) as exc:
+        return Verdict.fail(f"the queue could not be read: {exc}")
+    on_queue = {e.increment: e.id for e in queue.entries
+                if e.increment and e.state in (queue_reader.QUEUED, queue_reader.STARTED,
+                                               queue_reader.DONE)}
+    on_backlog: dict[str, str] | None = None
+    missing: list[str] = []
+    counted = 0
+    for need, _name, increments in records:
+        for increment in increments:
+            counted += 1
+            ref = f"{need}#{increment.id}"
+            if increment.built or ref in on_queue:
+                continue
+            if increment.dropped and increment.ruling:
+                continue
+            if on_backlog is None:
+                try:
+                    on_backlog = _open_item_increments(ctx)
+                except (InvariantError, OSError):
+                    on_backlog = {}
+            if ref in on_backlog:
+                continue
+            missing.append(ref + (" (marked dropped, citing no ruling)"
+                                  if increment.dropped else ""))
+    if not missing:
+        return Verdict.clean(f"{counted} increment(s) of {len(records)} accepted record(s), "
+                             f"each built, queued, on the backlog or dropped by a ruling")
+    return Verdict.fail(
+        f"{len(missing)} increment(s) of an accepted decision record carried by nothing: "
+        f"neither on the queue nor on the backlog, nor marked built (an increment is "
+        f"named <record id>#<increment>)",
+        detail="; ".join(missing[:_DOCS_NAMED])
+        + (f"; and {len(missing) - _DOCS_NAMED} more" if len(missing) > _DOCS_NAMED else ""),
+        fixes=('invariant queue add "<LABEL>" --increment <INCREMENT_REF> --priority medium',
+               'invariant item set <ITEM> --add increment=<INCREMENT_REF> --reason "<why>"',
+               "mark the row **Built.**, or **Dropped** citing the user's ruling"),
     )
 
 
@@ -7142,9 +7327,10 @@ def removal_verdict(
     detail = "; ".join(part for part in (why, *unfilled, note or "") if part)
     bad = [(run, a) for run, a in answered if a.outcome != "pass"]
     if bad:
+        quoted = {run.key: shlex.quote(run.selector or "") for run, _a in bad}
         fixes = tuple(
             (f"make {run.key} pass, then record it: " if a.outcome == "fail" else "")
-            + f"invariant pipeline test --selector {shlex.quote(run.selector or '')}"
+            + f"invariant pipeline test --selector {quoted[run.key]}"
             for run, a in bad
         )
         return Verdict.fail(

@@ -21,6 +21,7 @@ from typing import Any, Protocol
 
 import yaml
 
+from . import git
 from .errors import UsageError
 
 
@@ -54,6 +55,7 @@ class Backend(Protocol):
     def taken_ids(self) -> dict[str, Path]: ...
     def next_id(self, item_type: str, title: str = "") -> str: ...
     def field_refusal(self, name: str) -> str | None: ...
+    def store_paths(self) -> list[Path]: ...
 
 
 #: The markup an item body is written in: what ``item migrate`` compares to
@@ -89,6 +91,11 @@ class _Store:
         self.id_prefix = id_prefix
         self.id_strategy = id_strategy
         self.closed_path = Path(closed_path) if closed_path is not None else None
+
+    def store_paths(self) -> list[Path]:
+        """What a write of this store changes (ADR-036 D2): its path, a file or
+        the markdown backend's directory. The closed store is never written."""
+        return [self.path]
 
     def load_all(self) -> list[Item]:  # pragma: no cover - every store overrides
         raise NotImplementedError
@@ -1045,6 +1052,9 @@ class NullBackend:
     def field_refusal(self, name: str) -> str | None:
         return None
 
+    def store_paths(self) -> list[Path]:
+        return []
+
     def next_id(self, item_type: str, title: str = "") -> str:
         raise UsageError("the work-item domain is disabled")
 
@@ -1094,6 +1104,18 @@ def backend_for(manifest) -> Backend:
     if name in STORES:
         return STORES[name](path, prefix, strategy, closed_path)
     raise UsageError(f"unknown work-item backend {name!r}")
+
+
+def commits_on_write(manifest) -> bool:
+    """Whether this project's item writes are committed where they are made
+    (ADR-036 D3): ``items.commit_on_write`` set, a backend that writes, and the
+    project root the main checkout of a git repository. A session worktree's
+    writes stay on its branch, and a root git cannot place commits nothing."""
+    if manifest.get("items.commit_on_write") is not True:
+        return False
+    if manifest.get("items.backend", "markdown") == "none":
+        return False
+    return git.in_linked_worktree(Path(manifest.root)) is False
 
 
 def _slug_id(stem: str, title: str, taken: set[str]) -> str:

@@ -1400,6 +1400,104 @@ ADR_032_I4 = {
 #: it owes, which it records before its coverage run. The review agent answers
 #: plugins.features-are-plugins, the derived plug-in rules and the removal proof.
 #: Both propose the user's ruling on the map for a derived rule, never an except.
+#: ADR-031 increment 7 (BUG_172, D17, D19): the reviewer accounts for the
+#: queue entry's brief before ``session review``, and reports it under PLAN.
+ADR_031_I7 = {
+    "compliance-reviewer": (
+        (
+            "   In FINAL mode, run `invariant session review` — from the worktree,",
+            '   **Account for the queue entry\'s brief first (FINAL mode, ADR-031 D17, D19).** Run `invariant queue list` and find the `started` entry whose session is this one. If there is one, compare its brief with what this change and the session\'s earlier landings delivered, part by part. Every part landed: `invariant session brief met`. Any part did not: queue the rest first (`invariant queue add <ref> --brief "<the rest>" --priority medium`, with the priority the rest deserves, or name the open backlog item that already carries it), then `invariant session brief left "<what did not land>" --carried-by <Qn or item>`. Never record `met` for a brief only partly delivered, and treat any claim in a commit message or record (such as "increments queued") that the queue does not bear out as a Phase 2 finding. `session.brief_accounted` holds `reviewed` until the account is recorded; no started entry naming this session means nothing is owed. Record the account as `BRIEF` under `PLAN` in the Phase 9 report.\n\n'
+            "   In FINAL mode, run `invariant session review` — from the worktree,",
+        ),
+        (
+            "  marked done: 5\n  plan: 4/5 → 5/5\n",
+            "  marked done: 5\n  plan: 4/5 → 5/5\n"
+            "  brief: Q12 met   (or: Q12 left, carried by Q20; or: no queue entry names "
+            "this session)\n",
+        ),
+    ),
+}
+
+
+#: ADR-027 ruling 22 (IDEA_082, DEC_ADR_027_D71): a successor names what it
+#: waits on, and the reviewer queues it with --waits-on.
+ADR_027_R22 = {
+    "compliance-reviewer": (
+        (
+            "`THEN: <ref> | <brief>`, with `in <project>` when it is another project's); "
+            "in FINAL mode",
+            "`THEN: <ref> | <brief>`, with `in <project>` when it is another project's, "
+            "and `| waits-on <entry or item>, ...` whenever the successor needs work that "
+            "has not landed yet: the queue entries or work items it must not start before, "
+            "so the chain holds it until they are finished); in FINAL mode",
+        ),
+        (
+            "and `--serves <item>` when it names the item it serves. Queue it before the "
+            "teardown",
+            "and `--serves <item>` when it names the item it serves, and `--waits-on <id>` "
+            "for each queue entry or work item the `THEN:` line says it waits on (ADR-027 "
+            "ruling 22; the chain does not start it before they are finished). Queue it "
+            "before the teardown",
+        ),
+        (
+            "A refusal (already queued, a closed item, a privacy finding)",
+            "A refusal (already queued, a closed item, a privacy finding, a wait on an "
+            "unknown entry or item)",
+        ),
+    ),
+}
+
+#: ADR-035 increment 2 (DEC_ADR_035_I2): with the queue in a data store, the
+#: reviewer's memory/config sync finds no queue on the base branch.
+ADR_035_I2 = {
+    "compliance-reviewer": (
+        (
+            "when `invariant config show` reports `records.queue = 'repo'`. Compute",
+            "when `invariant config show` reports `records.queue = 'repo'`. With "
+            "`records.queue = 'store'` the queue and its page live in a store, which "
+            "commits each queue write where it is made: the sync finds no queue on the "
+            "base branch and makes no `Queue:` commit there. Compute",
+        ),
+    ),
+}
+
+
+#: ADR-036 increment 1 (DEC_ADR_036_D6): with items.commit_on_write on, the
+#: item commands commit their own writes; the curator and the sync make none.
+ADR_036_I1 = {
+    "compliance-reviewer": (
+        (
+            "base branch and makes no `Queue:` commit there. Compute",
+            (
+                "base branch and makes no `Queue:` commit there. The backlog (`items.path`) "
+                "is never one of these paths: with `items.commit_on_write = True`, each item "
+                "write made in the main checkout is already committed there as it is made "
+                "(`Backlog: <verb> <id>`), so the sync makes no `Backlog:` commit. Compute"
+            ),
+        ),
+    ),
+    "backlog-curator": (
+        (
+            (
+                "Run `invariant privacy scan` over the files before committing. Report the\n"
+                "resulting commit hash in the ENTRY block.\n"
+            ),
+            (
+                "Run `invariant privacy scan` over the files before committing. Report the\n"
+                "resulting commit hash in the ENTRY block.\n"
+                "\n"
+                "Where `invariant config show` reports `items.commit_on_write = True`, every\n"
+                "`invariant item` command you ran in the main checkout has already committed\n"
+                "its own write there, as `Backlog: <verb> <id>`. Commit only what is still\n"
+                "dirty under the backend's item file(s) (a hand edit of a body, say), with the\n"
+                "same `Backlog: <ID> — <title>` subject; when nothing is dirty there, there is\n"
+                "nothing to commit, and you report the item commands' commit hashes instead.\n"
+            ),
+        ),
+    ),
+}
+
+
 ADR_033_I6 = {
     "compliance-reviewer": (
         (
@@ -1619,6 +1717,10 @@ def expected_render(name):
         *ADR_032_I6.get(name, ()),
         *ADR_031_I3.get(name, ()),
         *ADR_033_I6.get(name, ()),
+        *ADR_031_I7.get(name, ()),
+        *ADR_027_R22.get(name, ()),
+        *ADR_035_I2.get(name, ()),
+        *ADR_036_I1.get(name, ()),
     ):
         assert text.count(old) == 1, f"{name}: the rewrite no longer matches {old!r}"
         text = text.replace(old, new)

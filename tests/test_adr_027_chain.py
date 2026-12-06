@@ -154,26 +154,26 @@ class TestTheDomain:
         domain.add("first", brief="do the first")
         domain.add("second")
         domain.begin("Q1", "first")
-        out = domain.fail("Q1", "the launch failed", "triage {entry} {ref} {reason} {retry}",
+        out = domain.fail("Q1", "the launch failed", "triage {entry} {ref} {reason}",
                           retry=True)
         entries = domain.list().entries
         assert [e.id for e in entries] == ["Q4", "Q3", "Q1", "Q2"]
         triage, retry = entries[0], entries[1]
         assert (out["triage"], out["retry"]) == ("Q4", "Q3")
         assert triage.ref == "triage Q1" and triage.triage_of == "Q1"
-        assert triage.brief == "triage Q1 first the launch failed Q3"
+        assert triage.brief == "triage Q1 first the launch failed"
         assert (retry.ref, retry.retry_of, retry.brief) == ("first", "Q1", "do the first")
         assert (entries[2].state, entries[2].reason) == ("failed", "the launch failed")
 
     def test_a_retry_that_fails_is_triaged_but_not_retried(self, project):
         domain = _domain(project)
         domain.add("first")
-        domain.fail("Q1", "gone", "t {retry}", retry=True)
+        domain.fail("Q1", "gone", "t {entry}", retry=True)
         domain.begin("Q2", "first")
-        out = domain.fail("Q2", "gone again", "t {retry}", retry=False)
+        out = domain.fail("Q2", "gone again", "t {entry}", retry=False)
         assert out["retry"] is None
         triage = domain.list().find(out["triage"])
-        assert triage.brief == "t none"
+        assert triage.brief == "t Q2"
         assert triage.ref == "triage Q2"
 
     def test_fail_without_a_template_only_marks(self, project):
@@ -201,7 +201,9 @@ class TestTheSettings:
         settings = ChainSettings.from_manifest(m)
         assert settings.daily_cap == 20
         assert "{ref}" in settings.prompt
-        assert "{retry}" in settings.triage_prompt
+        assert "{retry}" not in settings.triage_prompt
+        assert "invariant queue remove --retry-of {entry}" in settings.triage_prompt
+        assert "--retry-of {entry}" in settings.triage_prompt.split("goes back with")[1]
         assert "backlog-curator" in settings.triage_prompt
         assert "bug-reproducer" in settings.triage_prompt
         assert "needs-user" in settings.triage_prompt
@@ -643,19 +645,68 @@ class TestFollowing:
         fail = hands.calls[-1]
         assert fail[:3] == ("fail", KEY, "Q1") and fail[4:] == (True, True)
 
-    def test_unbound_after_ten_minutes_fails_and_is_triaged(self, home):
+    @pytest.mark.parametrize("rows", [[], [{"kind": "host", "hosts": [_host(name="demo-IDEA_1",
+                                                                           alive=None)]}]],
+                             ids=["never-seen", "liveness-unknown"])
+    def test_unbound_after_ten_minutes_fails_and_is_triaged(self, home, rows):
+        """BUG_163 (DEC_ADR_027_D72): the bind timeout fails a window never seen alive."""
         hands, notifier = Hands(), RecordingNotifier()
         step = self._started(home, hands, notifier=notifier)
-        assert step.step(_doc([{"kind": "host", "hosts": [_host(name="demo-IDEA_1")]}]),
-                         NOON + 599) == []
-        actions = step.step(_doc([{"kind": "host", "hosts": [_host(name="demo-IDEA_1")]}]),
-                            NOON + 600)
+        assert step.step(_doc(rows), NOON + 599) == []
+        actions = step.step(_doc(rows), NOON + 600)
         assert [a["action"] for a in actions] == ["failed"]
         assert "no invariant session" in actions[0]["detail"]
         assert "triage Q90" in actions[0]["detail"] and "retry Q91" in actions[0]["detail"]
         assert _state(home)["current"] is None
         assert _state(home)["paused"] is None
         assert any("triage" in n.message for n in notifier.sent)
+
+    def test_an_unbound_window_seen_dead_only_fails_at_the_bind_timeout(self, home):
+        hands = Hands()
+        step = self._started(home, hands)
+        dead = _doc([{"kind": "host", "hosts": [_host(name="demo-IDEA_1", alive=False)],
+                      }, {"kind": "host", "hosts": [_host(hid="h2", alive=True)]}])
+        assert step.step(dead, NOON + 30) == []
+        actions = step.step(dead, NOON + 600)
+        assert [a["action"] for a in actions] == ["failed"]
+        assert "no invariant session" in actions[0]["detail"]
+        assert _state(home)["current"] is None
+
+    def test_an_unbound_window_seen_alive_is_not_failed_at_the_bind_timeout(self, home):
+        hands = Hands()
+        step = self._started(home, hands)
+        alive = _doc([{"kind": "host", "hosts": [_host(name="demo-IDEA_1", alive=True)]}])
+        unknown = _doc([{"kind": "host", "hosts": [_host(name="demo-IDEA_1", alive=None)]}])
+        assert step.step(alive, NOON + 30) == []
+        assert _state(home)["current"]["seen_alive_epoch"] == NOON + 30
+        assert step.step(alive, NOON + 300) == []
+        assert _state(home)["current"]["seen_alive_epoch"] == NOON + 30
+        assert step.step(unknown, NOON + 600) == []
+        assert step.step(unknown, NOON + 7200) == []
+        assert not [c for c in hands.calls if c[0] == "fail"]
+        assert _state(home)["current"]["session"] is None
+
+    def test_an_unbound_window_seen_alive_then_binds(self, home):
+        hands = Hands()
+        step = self._started(home, hands)
+        step.step(_doc([{"kind": "host", "hosts": [_host(name="demo-IDEA_1")]}]), NOON + 30)
+        row = _session_row("s9", hosts=[_host(name="demo-IDEA_1", alive=True)])
+        actions = step.step(_doc([row]), NOON + 900)
+        assert [a["action"] for a in actions] == ["bound"]
+        assert _state(home)["current"]["session"] == "s9"
+
+    def test_an_unbound_window_seen_alive_that_closes_fails_as_gone(self, home):
+        hands = Hands()
+        step = self._started(home, hands)
+        step.step(_doc([{"kind": "host", "hosts": [_host(name="demo-IDEA_1")]}]), NOON + 30)
+        gone = _doc([{"kind": "host", "hosts": [_host(name="demo-IDEA_1", alive=False)]}])
+        assert step.step(gone, NOON + 590) == []
+        assert step.step(gone, NOON + 620) == []
+        actions = step.step(gone, NOON + 650)
+        assert [a["action"] for a in actions] == ["failed"]
+        assert "window closed" in actions[0]["detail"]
+        fail = hands.calls[-1]
+        assert fail[0] == "fail" and fail[3] == "the window closed without a teardown or a report"
 
     def test_a_window_gone_for_a_minute_fails(self, home):
         hands = Hands()
@@ -889,6 +940,10 @@ class TestSessionEnd:
         assert chain.session_end(root, sid) == "live"
         session = domain.get(sid)
         session.state = "torn_down"
+        domain._save(session)
+        # ADR-031 D18: torn down with no account of its brief is partial
+        assert chain.session_end(root, sid) == "partial"
+        session.brief = {"state": "met", "carried_by": []}
         domain._save(session)
         assert chain.session_end(root, sid) == "done"
         session.plan = [{"n": 1, "title": "a", "done": False, "done_at": None}]

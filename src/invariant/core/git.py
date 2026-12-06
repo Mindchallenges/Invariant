@@ -898,6 +898,29 @@ def commit_only(
     return code == 0, (out if code == 0 else (err or out))
 
 
+def commit_changed(cwd: Path, paths: Sequence[str], message: str) -> str | None:
+    """Commit those of ``paths`` that changed, and nothing else. A WRITE.
+
+    ADR-035 D6 and ADR-036 D2: a data record committed where it is written,
+    a data store's queue or a backlog in the main checkout. ``paths`` are
+    pathspecs relative to ``cwd``; only what ``changed_under`` reports under
+    them is committed, through :func:`commit_only`, so anything else the
+    index holds stays staged and uncommitted. The checkout's hooks run (never
+    ``--no-verify``). Nothing changed is no commit. Returns ``None`` when it
+    committed or had nothing to commit, else why not, as a value: the caller
+    has written the record already and never fails because of this.
+    """
+    if not paths:
+        return None
+    changed = changed_under(cwd, list(paths))
+    if changed is None:
+        return f"git could not say what changed in {cwd}; nothing was committed"
+    if not changed:
+        return None
+    done, said = commit_only(cwd, sorted(set(changed)), message)
+    return None if done else (said or "git refused the commit")
+
+
 def set_local_config(cwd: Path, key: str, value: str) -> tuple[bool, str]:
     """Set ``key`` in the repository's local git config. A WRITE.
 
@@ -1277,3 +1300,53 @@ def delete_ref(cwd: Path, ref: str) -> bool:
         return False
     code, _, _ = _run(["update-ref", "-d", ref], cwd)
     return code == 0
+
+
+def reset_soft(cwd: Path, rev: str) -> tuple[bool, str]:
+    """Move the checked-out branch to ``rev``, leaving the index and the
+    working tree as they are. A WRITE.
+
+    Named as one (ADR-035 D10, increment 4): a queue move's carry that fails
+    puts the data store's branch back to the commit it had before, and
+    :func:`restore_paths` then puts back the files it wrote. Returns
+    ``(moved, git's own output)``.
+    """
+    if not rev or rev.startswith("-"):
+        return False, f"{rev!r} names no commit"
+    code, out, err = _run(["reset", "-q", "--soft", rev, "--"], cwd)
+    return code == 0, (out if code == 0 else (err or out or f"git exited {code}"))
+
+
+def restore_paths(cwd: Path, rev: str, paths: Sequence[str]) -> tuple[bool, str]:
+    """Put each of ``paths`` back as ``rev`` holds it, in the index and the
+    working tree; one ``rev`` does not hold is removed from both. A WRITE.
+
+    Named as one (ADR-035 D10, increment 4): the carry discards the main
+    checkout's working changes to the queue and its page, and its undo puts
+    the data store's copies back. Each path is read literally. Returns
+    ``(restored, git's own output)``.
+    """
+    if not paths:
+        return True, ""
+    if not rev or rev.startswith("-") or any(p.startswith("-") for p in paths):
+        return False, "a revision or path git would read as an option"
+    held: list[str] = []
+    gone: list[str] = []
+    for path in paths:
+        present = exists_at(cwd, rev, path)
+        if present is None:
+            return False, f"git could not read {path} at {rev}"
+        (held if present else gone).append(path)
+    if held:
+        code, out, err = _run(["--literal-pathspecs", "checkout", rev, "--", *held], cwd)
+        if code != 0:
+            return False, err or out or f"git exited {code}"
+    if gone:
+        code, out, err = _run(
+            ["--literal-pathspecs", "rm", "-q", "-f", "--ignore-unmatch", "--", *gone], cwd
+        )
+        if code != 0:
+            return False, err or out or f"git exited {code}"
+        for path in gone:
+            (Path(cwd) / path).unlink(missing_ok=True)
+    return True, ""

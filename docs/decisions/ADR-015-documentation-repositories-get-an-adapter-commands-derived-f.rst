@@ -395,6 +395,7 @@ both halves.
 | Increment | Lands                            | Proven by                  |
 +===========+==================================+============================+
 | 1         | Accepted with ADR-014.           | Docs only.                 |
+|           | **Built.**                       |                            |
 +-----------+----------------------------------+----------------------------+
 | 2         | D1 and D2: the ``sphinx``        | One of the four            |
 |           | adapter, its hazards and N/A     | repositories: a broken     |
@@ -410,6 +411,7 @@ both halves.
 |           |                                  | ``commands.build`` unset,  |
 |           |                                  | each row naming the lane   |
 |           |                                  | and gate that require it.  |
+|           | **Built.**                       |                            |
 +-----------+----------------------------------+----------------------------+
 | 3         | D3 and D4: ``core/ci`` readers,  | Derivation from each of    |
 |           | ``commands derive``, acceptance  | the four repositories'     |

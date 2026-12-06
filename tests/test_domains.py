@@ -1526,6 +1526,27 @@ class TestReapStranded:
         assert [s.id for s in domain.reap_stranded()] == [session.id]
         assert domain.get(session.id).state == "abandoned"
 
+    def test_the_reap_row_records_the_state_it_left(self, m):
+        """BUG_162's Boy-Scout: the row used to read ``abandoned -> abandoned``,
+        since the state was set before the row was written."""
+        import shutil
+
+        domain = SessionDomain(m)
+        session = domain.start("dead")
+        domain.isolate(session.id, execute=True)
+        session = domain.get(session.id)
+        shutil.rmtree(session.worktree)
+        subprocess.run(["git", "worktree", "prune"], cwd=str(m.root), check=True,
+                       capture_output=True)
+        subprocess.run(
+            ["git", "branch", "-D", session.branch], cwd=str(m.root), check=True,
+            capture_output=True,
+        )
+
+        domain.reap_stranded()
+        row = domain.get(session.id).history[-1]
+        assert (row["from"], row["to"]) == ("isolated", "abandoned")
+
     def test_a_surviving_branch_is_not_reaped(self, m):
         """The narrow condition, and why it is narrow.
 
@@ -1551,9 +1572,11 @@ class TestReapStranded:
         domain.isolate(session.id, execute=True)
         session = domain.get(session.id)
         shutil.rmtree(session.worktree)
-        subprocess.run(["git", "worktree", "prune"], cwd=str(m.root), capture_output=True)
+        subprocess.run(["git", "worktree", "prune"], cwd=str(m.root), check=True,
+                       capture_output=True)
         subprocess.run(
-            ["git", "branch", "-D", session.branch], cwd=str(m.root), capture_output=True
+            ["git", "branch", "-D", session.branch], cwd=str(m.root), check=True,
+            capture_output=True,
         )
 
         assert [s.id for s in domain.reap_stranded(dry_run=True)] == [session.id]

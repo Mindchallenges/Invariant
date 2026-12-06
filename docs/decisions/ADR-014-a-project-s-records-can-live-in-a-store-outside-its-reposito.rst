@@ -974,6 +974,7 @@ after increment 2.
 +===========+=================================+============================+
 | 1         | This ADR and ADR-015, with the  | Docs only.                 |
 |           | rulings.                        |                            |
+|           | **Built.**                      |                            |
 +-----------+---------------------------------+----------------------------+
 | 2         | D1 to D4: ``records``,          | The user's step 2: one of  |
 |           | ``Manifest.locate``, identity,  | the four repos, linked     |
@@ -991,6 +992,7 @@ after increment 2.
 |           |                                 | by ``doctor``, and a key   |
 |           |                                 | the repo sets winning over |
 |           |                                 | it.                        |
+|           | **Built.**                      |                            |
 +-----------+---------------------------------+----------------------------+
 | 3         | D11 for Claude Code, as amended | In a store project with    |
 |           | by ADR-020 D9 (2026-11-10):     | ``local`` wiring:          |
@@ -1009,6 +1011,7 @@ after increment 2.
 |           |                                 | ``HOME`` with no setting   |
 |           |                                 | written. invariant and     |
 |           |                                 | Heap unchanged.            |
+|           | **Built.**                      |                            |
 +-----------+---------------------------------+----------------------------+
 | 4         | Split on 2026-11-11             | The union of the three     |
 |           | (DEC_ADR_014_I4A) into 4a, 4b   | rows below.                |
@@ -1023,6 +1026,7 @@ after increment 2.
 |           | one span, store bases). Memory  |                            |
 |           | outside the lock (ruling 20).   |                            |
 |           | The guidelines refusal lifted.  |                            |
+|           | **Built.**                      |                            |
 +-----------+---------------------------------+----------------------------+
 | 4a        | The lease and its CLI, no hooks | Two sessions on one store  |
 |           | and no gates:                   | reading the same area: the |
@@ -1042,6 +1046,7 @@ after increment 2.
 |           | released at landing, teardown   |                            |
 |           | and abandon, units in ``session |                            |
 |           | status`` and ``list``.          |                            |
+|           | **Built.**                      |                            |
 +-----------+---------------------------------+----------------------------+
 | 4b        | Enforcement and attribution:    | The second session denied  |
 |           | ``store.docs_lock_held`` with   | a doc read until the first |
@@ -1057,6 +1062,7 @@ after increment 2.
 |           | turn context, the oracle's      |                            |
 |           | alert), the oracle's list,      |                            |
 |           | panel and page.                 |                            |
+|           | **Built.**                      |                            |
 +-----------+---------------------------------+----------------------------+
 | 4c        | Split on 2026-11-11             | The union of the two rows  |
 |           | (DEC_ADR_014_I4C1) into 4c-1    | below.                     |
@@ -1072,6 +1078,7 @@ after increment 2.
 |           | update moved to the end of      |                            |
 |           | design under a store docs lock, |                            |
 |           | invariant's copy re-rendered.   |                            |
+|           | **Built.**                      |                            |
 +-----------+---------------------------------+----------------------------+
 | 4c-1      | Gates per leg and the lock      | A ``conf.py`` change held  |
 |           | released: ``_changed_set`` per  | by ``docs.updated`` until  |
@@ -1088,6 +1095,7 @@ after increment 2.
 |           | moved to the end of design      |                            |
 |           | under a store docs lock,        |                            |
 |           | invariant's copy re-rendered.   |                            |
+|           | **Built.**                      |                            |
 +-----------+---------------------------------+----------------------------+
 | 4c-2      | Guidelines in a store: the      | A grown store baseline     |
 |           | manifest's location a property, | refused. invariant's       |
@@ -1106,6 +1114,7 @@ after increment 2.
 |           | writes into store policy take   |                            |
 |           | 4b's on-access grant, or refuse |                            |
 |           | naming ``docs lock``.           |                            |
+|           | **Built.**                      |                            |
 +-----------+---------------------------------+----------------------------+
 | 5         | D6 and D7: release with fetch   | A forced repo-leg failure  |
 |           | and the same-file check, the    | finished by resume. A      |
@@ -1123,6 +1132,7 @@ after increment 2.
 |           |                                 | the declared commands, and |
 |           |                                 | a declined clone           |
 |           |                                 | registering nothing.       |
+|           | **Built.**                      |                            |
 +-----------+---------------------------------+----------------------------+
 | 5a        | D7, sync: the ``sync``          | Offline, behind, ahead and |
 |           | settings, ``core/storesync``    | diverged, each with its    |
@@ -1137,6 +1147,7 @@ after increment 2.
 |           |                                 | registering nothing.       |
 |           |                                 | invariant and Heap         |
 |           |                                 | unchanged.                 |
+|           | **Built.**                      |                            |
 +-----------+---------------------------------+----------------------------+
 | 5b        | D6, landing: the release        | A forced repo-leg failure  |
 |           | fetching first and stopping on  | finished by resume. A      |
@@ -1147,11 +1158,13 @@ after increment 2.
 |           | 22: session start naming every  | session start, old and     |
 |           | ``commands.*`` value a pull     | new. invariant and Heap    |
 |           | changed, old and new.           | unchanged.                 |
+|           | **Built.**                      |                            |
 +-----------+---------------------------------+----------------------------+
 | 6         | D8: push scan, store git hooks, | A home path refused at     |
 |           | store-aware routes, the         | push from a host, from a   |
 |           | no-remote relaxation.           | shell and from inside the  |
 |           |                                 | store.                     |
+|           | **Built.**                      |                            |
 +-----------+---------------------------------+----------------------------+
 | 7a        | D12 with ADR-020 D3, split      | A toy in-repo project      |
 |           | (decided 2026-11-15 by the      | moved to a store: ``config |
@@ -1167,6 +1180,7 @@ after increment 2.
 |           | session, the committed wiring   | written. invariant and     |
 |           | made local after the merge, and | Heap unchanged.            |
 |           | ``--to store``'s own refusals.  |                            |
+|           | **Built.**                      |                            |
 +-----------+---------------------------------+----------------------------+
 | 7b        | ``--to repo``: the keys         | The round trip ADR-020's   |
 |           | materialised, the store's entry | table lists, ``--to        |
@@ -1178,6 +1192,7 @@ after increment 2.
 |           | resume, its refusals with the   |                            |
 |           | root ``conf.py`` one; ADR-020   |                            |
 |           | increment 2 recorded.           |                            |
+|           | **Built.**                      |                            |
 +-----------+---------------------------------+----------------------------+
 | Later     | More than one repo leg per      | Not built here. D5's list  |
 |           | session (ruling 6).             | and D6's per-leg landing   |

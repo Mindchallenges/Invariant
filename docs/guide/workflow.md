@@ -106,6 +106,20 @@ it. Two gates read it:
   are commits on an unmerged branch. An open plan says "parked, on purpose",
   and the gate stays quiet for `session.plan_stale_days` (default 7).
 
+A session the oracle's queue started owes one more thing before its merge:
+its account of the entry's brief. `invariant session brief met` when every
+part landed, or `invariant session brief left "<what did not>" --carried-by
+<Qn or item>` naming the open queue entry or backlog item that carries the
+rest. `session.brief_accounted` refuses the merge until it is recorded, and
+the chain marks the entry done only with it; a landing without it fails the
+entry and queues a triage (ADR-031 increment 7).
+
+An accepted decision record lands only when each row of its `Increments`
+table is carried: queued with `invariant queue add ... --increment
+DEC_ADR_<n>#<inc>`, named by an open backlog item's `increment` field, marked
+`**Built.**`, or marked `**Dropped**` citing the user's ruling
+(`docs.increments_carried`).
+
 Numbers are never reissued after `remove`, so `done 3` means the same thing
 today as last week. A session with no plan is not held to one: the review
 agent reads `planned` and `complete` separately and treats "no checklist" as

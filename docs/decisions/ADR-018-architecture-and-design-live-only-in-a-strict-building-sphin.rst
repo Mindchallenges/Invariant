@@ -677,6 +677,10 @@ Decisions
    - **Prose that slipped through,** a decision in a report never declared, is
      the subject of a judgement rule, ``docs.decisions-are-declared``, beside
      the one in D8. It is answered by the review agent's cited verdict.
+   - **Amended by** :ref:`ADR-031 rulings 19 to 21 <adr-031-ruling-19>`
+     (BUG_172): an accepted record the session declares or changes lands only
+     when each of its increments is carried (``docs.increments_carried``,
+     :need:`DEC_ADR_031_D20`).
 
 .. dec:: Two states per project: migrating, then enforced
    :id: DEC_ADR_018_D10
@@ -864,6 +868,7 @@ the freeze lifts when it lands (ruling 15).
 +===========+=================================+===================================================+
 | Record    | This ADR, accepted. IDEA_045    | Docs only.                                        |
 |           | links it.                       |                                                   |
+|           | **Built.**                      |                                                   |
 +-----------+---------------------------------+---------------------------------------------------+
 | 1         | BUG_073 in the bugfix lane:     | The red test first (``bug-reproducer``). On       |
 |           | history persisted as the        | ``sphinx_needs``, a filed bug moved to            |
@@ -874,6 +879,7 @@ the freeze lifts when it lands (ruling 15).
 |           |                                 | history block. The block passes a strict build    |
 |           |                                 | without any change to ``conf.py`` (run on a copy  |
 |           |                                 | of Heap's backlog).                               |
+|           | **Built.**                      |                                                   |
 +-----------+---------------------------------+---------------------------------------------------+
 | 2         | ADR-015 D1, pulled forward: the | ADR-015 increment 2's adapter proofs on a toy     |
 |           | ``sphinx`` adapter (detection,  | Sphinx tree. A toy Python project with a          |
@@ -885,6 +891,7 @@ the freeze lifts when it lands (ruling 15).
 |           | rST reader (ADR-016 D1,         |                                                   |
 |           | deferred). Not ADR-015's lane   |                                                   |
 |           | or CI derivation.               |                                                   |
+|           | **Built.**                      |                                                   |
 +-----------+---------------------------------+---------------------------------------------------+
 | 3         | D1's ``docs.diagrams`` list     | On a toy docs project, enforced, in the pinned    |
 |           | (and ``docs.diagrams_current``  | environment: a dangling link, an unregistered     |
@@ -905,6 +912,7 @@ the freeze lifts when it lands (ruling 15).
 |           | where absent, with D5 and D6    |                                                   |
 |           | warning while migrating and     |                                                   |
 |           | blocking when enforced.         |                                                   |
+|           | **Built.**                      |                                                   |
 +-----------+---------------------------------+---------------------------------------------------+
 | 4         | D11: the Sphinx starter in      | ``init`` on a toy Python project and a toy        |
 |           | ``init``, interactive and not;  | Flutter tree: the starter builds strictly in the  |
@@ -916,6 +924,7 @@ the freeze lifts when it lands (ruling 15).
 |           | ``rules.rst`` rendered, and     | collision of two rule ids refused.                |
 |           | need ids in ``links`` and       |                                                   |
 |           | ``amended``.                    |                                                   |
+|           | **Built.**                      |                                                   |
 +-----------+---------------------------------+---------------------------------------------------+
 | 5         | D7's ``docs decision new``      | Enforced toy project: ``docs decision new``       |
 |           | (D8's refusals and D9's drafts  | minting the next record page and building         |
@@ -932,6 +941,7 @@ the freeze lifts when it lands (ruling 15).
 |           | agents' report formats and      | migrating: every one of these warns.              |
 |           | instructions name               |                                                   |
 |           | ``session decisions``.          |                                                   |
+|           | **Built.**                      |                                                   |
 +-----------+---------------------------------+---------------------------------------------------+
 | 6         | D14's commands:                 | A copy of this repository's backlog (161 items)   |
 |           | ``item migrate``,               | migrated and read back field for field and        |
@@ -940,6 +950,7 @@ the freeze lifts when it lands (ruling 15).
 |           |                                 | unconvertible construct left as an                |
 |           |                                 | ``invariant-unconverted`` directive that fails    |
 |           |                                 | the build.                                        |
+|           | **Built.**                      |                                                   |
 +-----------+---------------------------------+---------------------------------------------------+
 | 7         | invariant's own migration, as a | invariant's strict build green in its pinned      |
 |           | session with a plan (D14): the  | environment; its config reading                   |
@@ -955,6 +966,7 @@ the freeze lifts when it lands (ruling 15).
 |           | ``rules.rst``, the link rules   |                                                   |
 |           | met, and                        |                                                   |
 |           | ``docs.needs.state: enforced``. |                                                   |
+|           | **Built.**                      |                                                   |
 +-----------+---------------------------------+---------------------------------------------------+
 | 8         | After the freeze, alongside     | Each project's own strict build and its switch to |
 |           | normal work: D13 (documentation | enforced. One of the four documentation           |

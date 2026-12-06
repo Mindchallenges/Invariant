@@ -383,6 +383,7 @@ def test_the_clean_landing_carries_every_landing_gate(shipped):
         "docs.builds_strict",
         "docs.decisions_recorded",
         "docs.diagrams_current",
+        "docs.increments_carried",
         "docs.mandate_kept",
         "docs.needs_traceable",
         "docs.updated",

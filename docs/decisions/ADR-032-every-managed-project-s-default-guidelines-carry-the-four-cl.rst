@@ -755,7 +755,7 @@ ones need the earlier only for the whole ruling set to hold.
      - BUG_115, in its own session (bugfix lane, reproduced first): a
        change that adds a judgement guideline can record a verdict on it.
        Not part of this record's design; it comes first because increments
-       1b and 2 add judgement rules under a pinned ruleset.
+       1b and 2 add judgement rules under a pinned ruleset. **Built.**
      - BUG_115's committed reproduction test passes with its
        expected-failure wrapper removed and its assertion unchanged.
    * - 1a
@@ -764,7 +764,7 @@ ones need the earlier only for the whole ruling set to hold.
        ``catalogue`` keys; the catalogue file and its validation and
        rendering (D5); the starter's default set: layers (empty), the five
        SOLID rules (D4), ``patterns.named-or-declined``,
-       ``docs.design-before-code``, the two existing docs rules.
+       ``docs.design-before-code``, the two existing docs rules. **Built.**
      - A toy ruleset with a four-layer map derives three direction rules
        whose ``forbid`` lists every outer layer; a Python file in Use Cases
        importing Interface Adapters is a ``guidelines.mechanical_clean``
@@ -778,7 +778,7 @@ ones need the earlier only for the whole ruling set to hold.
        the five SOLID rules, the pattern rule, ``docs.design-before-code``,
        the catalogue, and a baseline of its derived findings; rendered with
        ``invariant guidelines render``, never hand-edited; the overview's
-       Layers section names the four layers.
+       Layers section names the four layers. **Built.**
      - ``guidelines.ruleset_valid`` and ``mechanical_clean`` pass on this
        repository with the baseline; ``invariant guidelines show --phase
        review`` prints the five SOLID rules by name; adding a ``cli``
@@ -789,7 +789,7 @@ ones need the earlier only for the whole ruling set to hold.
        terminal confirmation, ``config.rulings_by_user`` over the ruleset,
        ``guidelines.user_rules_ruled`` and ``guidelines.blocking_verdicts``
        with their profile levels; ``guidelines adopt`` (D8) and the starter
-       calling it; ``DOCSD --> GDOM`` in the overview.
+       calling it; ``DOCSD --> GDOM`` in the overview. **Built.**
      - An agent-submitted ``na`` verdict on ``solid.single-responsibility``
        is refused at submission; an agent's ``invariant override`` on it
        without a terminal is refused; an agent's edit adding an exception
@@ -805,7 +805,7 @@ ones need the earlier only for the whole ruling set to hold.
    * - 3
      - ``docs.ahead_of_code`` (D6): the design snapshot at the advance out
        of design, the gate beside ``docs.updated`` sharing its structural
-       reading, the early notice, levels in the three profiles.
+       reading, the early notice, levels in the three profiles. **Built.**
      - A tdd pipeline that edits ``docs/architecture`` in design and source
        in green passes; one that edits only source fails under
        ``standard`` and warns under ``loose``; a ``chore`` pipeline is N/A;
@@ -814,7 +814,7 @@ ones need the earlier only for the whole ruling set to hold.
      - The agent templates (D10): feature-architect's Phase 2 and Phase 4,
        compliance-reviewer's Phase 2, each naming the five SOLID principles,
        the layers, patterns and docs-ahead, and the propose-never-waive
-       shape; agents re-rendered.
+       shape; agents re-rendered. **Built.**
      - A template test asserts each of the five principle names, the
        layer, pattern and docs-ahead steps and the ``guidelines except``
        proposal appear in both rendered agents; ``agents.rendered_current``
@@ -822,7 +822,7 @@ ones need the earlier only for the whole ruling set to hold.
    * - 5
      - ``imports`` for Dart and TypeScript (``references`` in
        ``adapters/dart`` and ``adapters/node``); the ``fitness`` engine
-       (D3).
+       (D3). **Built.**
      - Toy Dart and TypeScript trees: a Use Cases file importing an outer
        layer is a finding, through ``package:``, ``tsconfig`` paths and
        relative specifiers; a third-party import is not; an unresolvable one
@@ -831,13 +831,13 @@ ones need the earlier only for the whole ruling set to hold.
    * - 6
      - The plan page (D11): ``invariant queue render``, the re-render on
        queue edits and at ``session merge``, ``docs.plan_current``, the
-       starter's index entry; invariant's own page rendered.
+       starter's index entry; invariant's own page rendered. **Built.**
      - A toy queue renders a page that builds strictly with items as need
        references; editing the queue without rendering fails
        ``docs.plan_current``; this repository's page matches its queue.
    * - 7
      - Rollout (D13): one session per other managed project, in that
-       project.
+       project. **Built.**
      - Per project: ``guidelines.ruleset_valid`` and the strict docs build
        pass there with the defaults, a baseline, and the plan page.
 
