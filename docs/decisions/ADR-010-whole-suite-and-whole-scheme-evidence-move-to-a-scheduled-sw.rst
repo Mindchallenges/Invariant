@@ -622,7 +622,8 @@ Increments
 |             | **Built.**                           |                           |
 +-------------+--------------------------------------+---------------------------+
 | Fast follow | Automatic bisect of a new red to its | —                         |
-|             | commit (out of v1 by ruling).        |                           |
+|             | commit (out of v1 by the user's      |                           |
+|             | ruling of 2026-10-26).               |                           |
 +-------------+--------------------------------------+---------------------------+
 
 Component plan

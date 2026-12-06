@@ -827,10 +827,12 @@ def write_store_settings(
     top: Mapping[str, Any] | None = None,
     repo: Mapping[str, Any] | None = None,
     remove_repo: Sequence[str] = (),
+    remove_top: Sequence[str] = (),
 ) -> StoreWrite:
     """Merge settings into the store at ``root`` (D3, 5b): ``top`` into the
     store's own level, ``repo`` into its ``store.repos.<key>`` block, and
-    ``remove_repo``, dotted keys, taken out of that block (ADR-017 ruling 12).
+    ``remove_repo`` and ``remove_top``, dotted keys, taken out of that block
+    and of the store's own level (ADR-017 ruling 12).
 
     The settings `init` chose for one repository go in that repository's
     block, so a store serving several is not changed for the others
@@ -854,11 +856,14 @@ def write_store_settings(
             by_hand=by_hand_block(key, top, repo),
             reason=(
                 f"{path} holds comments, and rewriting it would drop them, so "
-                f"nothing was written to it" + _removal_note(remove_repo, f"store.repos.{key}.")
+                f"nothing was written to it"
+                + _removal_note(
+                    [*remove_top, *(f"store.repos.{key}.{k}" for k in remove_repo)]
+                )
             ),
         )
     raw = _read_yaml(path, "the store config") or {}
-    body = _merged(raw, top or {})
+    body = _removed(_merged(raw, top or {}), [k for k in remove_top if k != "store"])
     block = dict(body.get("store") or {})
     listed = dict(block.get("repos") or {})
     listed[key] = _removed(_merged(repos[key], repo or {}), remove_repo)

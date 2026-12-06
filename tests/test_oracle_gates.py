@@ -547,7 +547,7 @@ class TestTheEvaluationTakesNoOptionalLock:
 
         monkeypatch.delenv("GIT_OPTIONAL_LOCKS", raising=False)
         _, row = self.row(gate_world)
-        assert git_envs and all(env is None for env in git_envs)
+        assert git_envs and all("GIT_OPTIONAL_LOCKS" not in env for env in git_envs)
         evaluate_row(row)
         assert "GIT_OPTIONAL_LOCKS" not in os.environ
 

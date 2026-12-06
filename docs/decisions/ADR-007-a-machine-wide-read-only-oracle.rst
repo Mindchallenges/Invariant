@@ -28,6 +28,12 @@ ADR-007 — A machine-wide, read-only oracle
    - **Amended 2026-12-01** by :need:`DEC_ADR_007_D20`: ``oracle status``
      and ``doctor`` judge each agent's interpreter, and the one running
      ``doctor``, against the requirements the installed invariant declares.
+   - **Amended 2026-12-04 for BUG_176** by :need:`DEC_ADR_007_B176`: a
+     host whose pid sources disagree is not read as waiting on its attention
+     record, and a permission notice does not replace an open question.
+   - **Amended 2026-12-04 for BUG_174** by :need:`DEC_ADR_007_B174`: the
+     directory a git call is given always decides its repository; the
+     caller's repository-locating ``GIT_*`` variables are dropped.
    - **Date:** 2026-10-22
    - **Supersedes:** nothing. This record adds the first state this library keeps
      outside any project.
@@ -737,6 +743,58 @@ Decisions recorded
      reader's pattern changes. A hand-back absorbed into a running turn
      fires no hook and is still not read (:need:`DEC_ADR_007_B166`).
 
+.. dec:: A wait two windows' records disagree on is not read, and a permission notice does not replace an open question
+   :id: DEC_ADR_007_B176
+   :status: accepted
+   :part_of: DEC_ADR_007
+   :amends: DEC_ADR_007_D5
+   :affects: COMP_ORACLE_SIGNALS, COMP_ORACLE_ATTENTION, COMP_HOSTS_CLAUDE_CODE, COMP_CLI_MAIN
+
+   BUG_176. A chained window called ``AskUserQuestion``; its ``PreToolUse``
+   recorded ``waiting: question``, and the host's ``Notification`` that
+   followed (``permission_prompt``, "Claude needs your permission")
+   overwrote it as ``permission``. Seconds later the same Claude session was
+   resumed in a second window, which interrupted the call. No hook of the
+   first window fired again, so the wait stood for days, and the scan, which
+   reads ``pid_source: conflict`` for the two live per-process records, had
+   no verified status to outrank it: the phone page showed "Waiting for your
+   permission" with its minute count growing.
+
+   *The design pass's readings*, each the fix's:
+
+   - **A conflict does not read the attention record's wait.** When the
+     pid sources disagree the oracle has no window it can say the wait
+     belongs to: the attention record names the prompt one window raised,
+     and another window holds the session. ``signals.turn_state`` reads the
+     wait as absent for a ``conflict`` host (``signals._record_wait``, one
+     helper ``classify`` reads too), so no ``waiting`` alert and no
+     ``your_turn`` marker comes from it; the rest of the record (the turn,
+     the ledger) is read as before. The conflict is not hidden: it keeps its
+     own words under Technical details ("process ids disagree: ..."), as it
+     does today. Clearing was chosen over a new chip ("two windows hold this
+     session") because the design system already names the conflict where
+     it names a host's facts, and a new Needs you card would ask the person
+     for something no step can do from the page.
+   - **Not keyed on the interrupted call.** The live record's wait is dated
+     two seconds after the transcript's interrupted-tool-call marker, so
+     "the wait predates the marker" would not have cleared it. A plain
+     interruption in one window is already answered by that window's own
+     verified status (``idle``), which outranks the attention record; it is
+     the takeover, which leaves no single status, that let the wait stand.
+   - **A permission notice keeps an open question.** The host adapter says,
+     on its ``waiting`` signal, which kinds already recorded it does not
+     replace (``AttentionSignal.keeps``). Claude Code puts the
+     ``AskUserQuestion`` dialog up through its permission prompt, so the
+     adapter's ``permission`` notice keeps a ``question``; the attention
+     store, host-neutral, leaves a wait of a kept kind in place and writes
+     nothing (``AttentionStore.wait(..., keeps=)``). Which tool asked stays
+     Claude Code knowledge in ``hosts/claude_code``; the oracle reads only
+     the kind. A question whose ``PostToolUse`` was missed is cleared, as
+     before, by the next prompt or stop.
+   - **Unchanged.** The scan, the conflict's pid rules, the panel's words
+     and the CLI's write table's shape: its ``waiting`` entry passes the
+     signal's ``keeps`` through.
+
 .. dec:: An interpreter is judged against the requirements invariant declares, read from the source pyproject.toml when the install is editable
    :id: DEC_ADR_007_D20
    :status: accepted
@@ -785,3 +843,72 @@ Decisions recorded
      module already fails loudly in its log, and the place the user looks is
      ``status`` and ``doctor``. No new dependency: the requirement and marker
      reader is a stdlib subset of PEP 508 and PEP 440 in ``core/pydeps``.
+
+.. dec:: The directory a git call is given always decides its repository: every invariant git spawn, and every git the suite spawns, drops the caller's repository-locating variables
+   :id: DEC_ADR_007_B174
+   :status: accepted
+   :part_of: DEC_ADR_007
+   :amends: DEC_ADR_007_D16
+   :affects: COMP_CORE_GIT, COMP_DOMAINS_SESSION, COMP_CLI_MAIN, COMP_CLI_CONFORMANCE
+
+   BUG_174. ``core/git``'s environment was ``os.environ``, plus
+   ``GIT_OPTIONAL_LOCKS=0`` inside :need:`DEC_ADR_007_D16`'s scope, and its
+   remote calls the same plus no prompt. Git reads ``GIT_DIR``,
+   ``GIT_WORK_TREE``, ``GIT_INDEX_FILE``, ``GIT_COMMON_DIR`` and their kin
+   ahead of the directory it runs in, and git hands them to every program it
+   starts: a hook, ``git bisect run``, ``git rebase --exec``. So a call made
+   from one of those, given another repository as its ``cwd``, acted on the
+   caller's repository instead. The suite had the same gap: run under
+   ``git bisect run``, its throwaway repositories committed into the
+   repository being bisected, and once set ``core.bare = true`` in the main
+   checkout's config.
+
+   The user ruled on 2026-12-04: ``core/git`` always drops them, so the
+   ``cwd`` it is given always decides the repository; the remote calls too.
+
+   *The design pass's readings*, each the fix's:
+
+   - **Which variables.** ``core/git.REPOSITORY_ENV``, one named constant:
+     the list git itself prints for ``git rev-parse --local-env-vars`` (the
+     variables git drops when it enters another repository, a submodule),
+     less the two that carry ``git -c`` settings, ``GIT_CONFIG_PARAMETERS``
+     and ``GIT_CONFIG_COUNT``, which git keeps across that boundary too. A
+     test holds the constant to the installed git's list.
+   - **One function builds every environment.** ``core/git.repository_env(cwd)``
+     is ``os.environ`` without ``REPOSITORY_ENV``, then
+     :need:`DEC_ADR_007_D16`'s ``GIT_OPTIONAL_LOCKS=0`` inside its scope.
+     ``_run``, ``_run_bytes``, the transfer calls and ``_remote_env`` (no
+     prompt, a batch-mode ssh, on top) all build on it, and so does every
+     other module that spawns git against a repository it names:
+     ``domains/session`` (``worktree add``, ``worktree remove``,
+     ``branch -d``, the branch listing), ``cli/main`` (``session rebase``,
+     its ``--abort``, ``session merge``'s ``switch`` and ``merge --ff-only``,
+     ``session push``) and ``cli/conformance`` (a scenario's own repository
+     and its worktree listing). ``core/shell`` and ``core/rules`` only read
+     a git command line, and ``oracle/launchd`` only names ``git`` as a
+     program its agent's path must find; none spawns git, so none changes.
+   - **The hook's own index is kept, and only it.** For ``git commit -a``
+     and ``git commit <paths>`` git stages into a temporary index
+     (``index.lock``, ``next-index-<pid>.lock``) and names it to the
+     ``pre-commit`` hook in ``GIT_INDEX_FILE``; the store's ``pre-commit``
+     screen reads the staged set through ``staged_files`` and
+     ``staged_blob``, and without it would read the index the commit is not
+     made from. So ``repository_env`` keeps ``GIT_INDEX_FILE`` exactly when
+     the file lies directly in the git directory ``cwd``'s repository
+     resolves to with the variables dropped (``git rev-parse
+     --absolute-git-dir``): the hook's own repository, a linked worktree's
+     included. An index anywhere else is dropped with the rest. Every other
+     variable git sets for a hook (``GIT_DIR`` in a linked worktree,
+     ``GIT_PREFIX``) is dropped, and the hook's ``cwd``, the top of its work
+     tree, finds the same repository by itself.
+   - **The suite.** ``tests/conftest.py`` deletes every name in
+     ``core/git.REPOSITORY_ENV`` before each test, beside its
+     ``CLAUDE_PROJECT_DIR`` and ``INVARIANT_SESSION_ID`` scrubs, so the
+     per-module ``git`` helpers, which spawn git themselves, can never reach
+     the repository the suite runs in. A test that wants one of the
+     variables sets it itself.
+   - **Unchanged.** What every query answers, the optional-lock scope, the
+     remote calls' prompt and time limit, and the commands a caller runs.
+     The remaining ``git -c`` settings and every non-locating ``GIT_*``
+     variable (an author, an editor, ``GIT_SSH_COMMAND``) still pass
+     through.

@@ -368,6 +368,24 @@ def holding_run(
     return None
 
 
+def session_anchor(found: Iterable[Mapping[str, Any]], session_id: Any) -> str | None:
+    """The merged commit as the record says it, for a merged session whose
+    branch git cannot read (BUG_144, DEC_ADR_021_B144), or ``None``.
+
+    The oldest run with a commit tagged with ``session_id``: ``session
+    merge`` runs the step with the session it merged, in the main checkout
+    right after the fast-forward, so that run's commit is the merged one, or
+    a later one containing it where the base already held the branch.
+    """
+    if not session_id:
+        return None
+    for record in found:
+        commit = record.get("commit")
+        if commit and record.get("session") == session_id:
+            return str(commit)
+    return None
+
+
 def debt_summary(debts: Iterable[Mapping[str, Any]]) -> list[dict[str, Any]]:
     """Open debts grouped by step: ``{step, count, since}``, ``since`` the
     commit of the oldest."""

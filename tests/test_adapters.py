@@ -42,6 +42,43 @@ class TestDetection:
         assert detect(tmp_path) == ["generic"]
 
 
+class _HoldsEverything(Adapter):
+    def holds(self, relative, root):
+        return True
+
+
+class _Packaged(Adapter):
+    yields_to_held_content = True
+    source_suffixes = frozenset({".py"})
+
+
+class TestYieldingToHeldContent:
+    """DEC_ADR_015_B118: the base's template the registry asks."""
+
+    def test_the_base_holds_nothing_and_never_yields(self, tmp_path):
+        (tmp_path / "a.py").write_text("", encoding="utf-8")
+        assert not Adapter().holds(Path("a.py"), tmp_path)
+        assert not Adapter().yields_to(tmp_path, [_HoldsEverything()])
+
+    def test_a_packaging_ecosystem_yields_when_every_source_file_is_held(self, tmp_path):
+        (tmp_path / "pkg").mkdir()
+        (tmp_path / "pkg" / "a.py").write_text("", encoding="utf-8")
+        (tmp_path / "README").write_text("", encoding="utf-8")
+        assert _Packaged().yields_to(tmp_path, [_HoldsEverything()])
+        assert not _Packaged().yields_to(tmp_path, [Adapter()])
+
+    def test_it_keeps_its_place_alone_or_with_nothing_to_hold(self, tmp_path):
+        assert not _Packaged().yields_to(tmp_path, [_HoldsEverything()])
+        (tmp_path / "a.py").write_text("", encoding="utf-8")
+        assert not _Packaged().yields_to(tmp_path, [])
+
+    def test_python_beside_node_with_no_python_source_keeps_both(self, tmp_path):
+        """No `.py` file: nothing for another ecosystem to hold."""
+        (tmp_path / "pyproject.toml").write_text("", encoding="utf-8")
+        (tmp_path / "package.json").write_text("{}", encoding="utf-8")
+        assert detect(tmp_path) == ["python", "node"]
+
+
 class TestTrustworthiness:
     def test_a_clean_pass_is_trustworthy(self):
         assert TestResult(passed=True, exit_code=0).trustworthy

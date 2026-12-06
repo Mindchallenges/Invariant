@@ -137,6 +137,8 @@ Setup
 
    invariant init [--ecosystem <id>] [--host claude_code] [--profile <name>]
                   [--home store|repo] [--store <path>] [--host-install]
+                  [--level <target>] [--set <id>=<value>]... [--answers <file.yaml>]
+                  [--yes] [--questions]
        Make the project's configuration home and write its configuration
        there: by default a store outside the repository, created or linked,
        with nothing written to the repository's working tree; or, with
@@ -349,7 +351,8 @@ Setup
 
        Built (ADR-017, increment 2): interactive `init` asks the core
        questions. The catalogue is data (`data/questionnaire/catalogue.yaml`,
-       `core/questionnaire`), and `cli/configure` asks it through the same
+       `core/questionnaire`), and `cli/configure` (since ADR-017 increment 3 the
+       `configure` plug-in, `cli/commands/configure`) asks it through the same
        `Prompter`. First the home (ADR-020 D4, above), then the target level:
        under `repo`, `user` (`defaults:` in `~/.invariant/config.yaml`) or
        `repo`, default `repo`; under `store`, `user`, `store` and `store-repo`,
@@ -407,19 +410,30 @@ Setup
        on its own, so a run whose questionnaire is not asked (only the docs step
        scripted) writes the body init always wrote.
 
-       Accepted, not yet built (ADR-017, increments 3 and 4). Then one
-       question, "configure advanced settings?", default no, which opens agents,
-       guidelines, records and store, privacy and session, and a review where any
-       answer can be moved to another level; the `store` and `store-repo` levels
-       for a store project. Scripted: `--set <id>=<value>`, `--answers
-       <file.yaml>`, `--yes` and `--level`, each answer validated the same way
-       and refused with exit 2 before anything is written; `--questions
-       [--json]` prints the questions instead of asking them. Non-interactive
-       `init` without those flags writes today's files byte for byte and adds
-       the report above. `init` never rewrites an existing manifest for this;
-       that is `invariant configure` (below). Increment 1 of ADR-017 built the
-       non-interactive report, 2 the interactive core, 3 builds the scripted
-       flags, and 4 the advanced step and the catalogue at the levels.
+       Built (ADR-017, increment 3; DEC_ADR_017_I3): the scripted flags, on
+       `init` as on `configure` (below). `--set <id>=<value>` (repeatable),
+       `--answers <file.yaml>`, `--yes` and `--level <target>`; each scripted
+       answer is checked exactly as a typed one and a refused one exits 2,
+       naming the question, the value and the reason, before anything is
+       written. `--yes` takes every unscripted question's default and asks
+       nothing; with a scripted answer but no `--yes`, a terminal is still
+       asked the rest, and a run without one takes their defaults. A
+       scripted `init` writes the changed answers only, like an interactive
+       one: `init --yes` writes the `project` block and no `enforcement`
+       block. A scripted `init` without a terminal lists the configuration
+       report above after its own, and creates no docs environment (it may
+       not ask, ADR-018 D4). `--questions` prints the questions `init` would
+       ask over the configuration it would write, the ecosystems pre-filled
+       from detection, and writes nothing. Non-interactive `init` without any
+       of `--set`, `--answers` and `--yes` writes today's files byte for byte
+       and adds the report above. `init` over an existing manifest still
+       refuses without `--force`, and now names `invariant configure` too.
+
+       Accepted, not yet built (ADR-017, increment 4). The one question,
+       "configure advanced settings?", default no, which opens agents,
+       guidelines, records and store, privacy and session, and a review where
+       any answer can be moved to another level; the `store` step shared by
+       `records` and `docs`; the `questionnaire` block at the levels.
 
        Built (ADR-020 D8, its increment 1): a new project's docs folder. With
        no `.claude/invariant.yaml` yet, `paths.docs` is
@@ -1074,24 +1088,80 @@ Setup
    invariant configure [section...] [--level user|store|store-repo|repo]
                        [--set <id>=<value>]... [--answers <file.yaml>] [--yes]
                        [--questions] [--dry-run] [--json]
-       Accepted, not yet built (ADR-017 D7, D8, increment 3; the advanced
-       sections with increment 4). Ask `init`'s questionnaire again on an
-       initialised project, whole or by section, each default the value the
-       project resolves to now with its provenance. Writes only changed answers,
-       at their levels, through the level writers and their comment rule: a file
-       holding a comment is not rewritten and the YAML to add by hand is
-       printed, except that the comment `init` itself writes does not count
-       (ruling 9); `--json` carries held files as `settings_by_hand`. It writes
-       configuration only and never commits; a change to `agents.library` or
-       `guidelines.*` names `invariant agents install` or `invariant guidelines
-       render` rather than running them. It writes the manifest of the tree it
-       stands in. `--questions --json` prints every question with its id, key,
-       kind, choices, default, provenance, current value, allowed levels and
-       required placeholders, for an agent or the oracle page to render and
-       answer through `--answers`. Refused, exit 2: outside a project (naming
-       `invariant init`), a section the catalogue does not hold (naming those it
-       does), and any scripted answer that does not validate, with nothing
-       written.
+       Built (ADR-017 D7, D8, increment 3; DEC_ADR_017_I3). Ask `init`'s
+       questionnaire again on an initialised project, whole or by section,
+       through the same engine and catalogue (`core/questionnaire`,
+       the `configure` plug-in, `cli/commands/configure`, which `init` requires;
+       ADR-017 ruling 14). First the level, offered as the project has it
+       (`user` and `repo`; in a store project `user`, `store`, `store-repo`
+       and `repo`, the pointer), default `repo`, in a store project
+       `store-repo`; then the sections named, or with none every core
+       section. Naming an advanced section asks it, without the advanced
+       question; the `store` step inside `records` is increment 4's and is
+       not asked yet. The `home` section names where the configuration
+       lives and the command that moves it (`store migrate`); it changes
+       nothing. Each default is the value the project resolves to now, "(now
+       tdd, from default)". The `docs` section is ADR-016 D4's offers on the
+       initialised project: where the docs live, within the project's own
+       docs root, then, when the docs at the chosen location have gaps, how
+       they are closed (`not_now` keeps the value as it is); scripted, its
+       questions are `docs:location` (a path, or `reuse` for the current one)
+       and `docs:onboarding` (`off`, `incremental` or `all_at_once`).
+
+       Every answer is checked as `init`'s are (ADR-017 D6) and goes to the
+       nearest level that may hold it, saying so (D4). After the last answer
+       the whole candidate is validated once more, and only then written,
+       level by level, lowest first; only answers that differ from the
+       default they were shown with are written, and one equal to what the
+       levels below its level resolve, at a level that sets the key, removes
+       the key there and says so (ruling 12). The writers keep the comment
+       rule: the user level through `core/home.write_user_defaults`; the
+       store's own level and this repository's block through
+       `core/stores.write_store_settings`; the repo level, the manifest of the
+       tree `configure` stands in (inside a session worktree the worktree's
+       copy, which lands through the session), through
+       `core/stores.write_repo_settings`, which rewrites a file whose only
+       comment is `init`'s own (ruling 9), putting that comment back, and
+       holds one carrying any other comment unless the answers append as a
+       block of their own. A held file writes nothing and prints the YAML to
+       add by hand; `--json` carries every one as `settings_by_hand`, a list
+       of `{"path", "reason", "yaml"}`. `configure` writes configuration only
+       and never commits: a change to `agents.library` names `invariant
+       agents install`, one to `guidelines.*` names `invariant guidelines
+       render`, and `docs.onboarding: all_at_once` names `invariant docs
+       assess --plan`, none of them run.
+
+       Scripted: `--set <id>=<value>`, repeatable, the value read as a YAML
+       scalar or flow sequence (`methodology.gates.coverage_min=85`,
+       `privacy.scope=[docs, memory]`), a command's or a path's as the text
+       given; `--answers <file.yaml>`, a mapping of `level` (optional, as
+       `--level`) and `answers`, each an id to a value or to `{value, level}`
+       for an answer's own level. `--set` wins over the file for the same id,
+       and `--level` over the file's `level`. An id is a question id: a plain
+       question's key, a command's `commands:<name>` (`commands:node.test` for
+       a further ecosystem) or a step's `docs:location`; an id the catalogue
+       does not hold is refused, naming the nearest. `--yes` takes every
+       unscripted question's default; without it a terminal is asked the rest
+       and a run without one takes their defaults. `--dry-run` prints the
+       writes by level and writes nothing. `--questions` prints the questions
+       instead of asking them, every section the catalogue asks (core, then
+       advanced) or the ones named: per question its id, key, kind, prompt,
+       choices, default, provenance, current value at the level, the levels
+       allowed and the placeholders required, and first the level question
+       with its choices and default; under `--json` that document, which an
+       agent or the oracle page answers back through `--answers`. It writes
+       nothing.
+
+       Refused, exit 2, with nothing written: outside a project (naming
+       `invariant init`), a section the catalogue does not hold (naming those
+       it does), a level the project does not have (naming those it does),
+       and any scripted answer that does not validate.
+
+       Under `--json`: `level`, `answers` (`{"id", "key", "value", "level"}`
+       for each answer that differs from its default), `writes` (`{"level",
+       "sets", "removes"}`), `notes` (every routing and removal said),
+       `actions`, `settings_by_hand`, `next` (the commands named above) and
+       `dry_run`.
 
    invariant store init [PATH]
        Create a store for the repository you stand in, and link it (ADR-014
@@ -1341,7 +1411,10 @@ Setup
        .claude/settings.local.json, its .git/info/exclude lines and its
        receipt are removed (the files are tracked now), the user level's
        link is removed (`store link`'s inverse), the move is recorded
-       finished and the marker removed. A repository merge that fails is
+       finished and the marker removed. The landing renders no plan page:
+       the page came back with its history, and the completed move leaves
+       the working tree clean (BUG_173, DEC_ADR_032_B173). A repository
+       merge that fails is
        half-landed and finished by `session merge` or `session resume`, run
        in the main checkout. --json carries `to`, `store`, `identity`,
        `session`, `worktree`, `branch`, `repo_commit`, `repo_commits`,
@@ -1930,6 +2003,11 @@ Session
        installs or repairs the store's privacy hooks (`store hook`, above),
        printing a line when it wrote one or could not.
 
+       Built (BUG_142, DEC_ADR_014_B142): in a store project the session is
+       registered with its store leg, recording `started_at_sha`, the store's
+       HEAD after the pull, from which `guidelines show --touched` reads the
+       store files the session's change touched. Nothing is printed for it.
+
        Built (ADR-014 ruling 22, increment 5b): a pull that moved the store
        names every `commands.*` value it changed, old and new, below the pull
        line ("the store's pull changed a command the gates run"), and
@@ -2034,7 +2112,13 @@ Session
        one line says so ("plan page <path>: <status>"), or why it was not
        ("plan page not rendered: <reason>"). It never fails the landing, and
        a project with no docs project prints nothing. `session resume`
-       finishing a landing does the same.
+       finishing a landing does the same. The landing of a whole `store
+       migrate` move (--to repo or --to store; BUG_173, DEC_ADR_032_B173)
+       renders none: the move carries the page with its history as it
+       stands, so the completed move leaves the working tree clean, and the
+       line is "plan page not rendered: store migrate --to <home> carries it
+       as it stands; the next queue edit renders it again". A queue move's
+       landing renders as below.
        Built (ADR-014 D6, increment 5b), in a store project: units the session
        still holds are released first, as `docs unlock` releases them, and a
        stop there merges nothing (exit 2). The merge then records
@@ -2657,7 +2741,11 @@ Session
        containing it passed or exited owed; no such run refuses too (a
        forced merge, `session transition merged`, a merge from before the
        step was declared). `invariant step run <name>` releases it; a forced
-       `session transition torn_down` passes it, recorded.
+       `session transition torn_down` passes it, recorded. BUG_144
+       (DEC_ADR_021_B144): a branch deleted by hand after the merge still
+       refuses; the merged commit is then the one of the step's oldest run
+       tagged with the session, and with none the refusal names
+       `invariant step run <name> --id <session>`.
 
        Built (ADR-014 D6, increment 5b, DEC_ADR_014_I5B): in a store
        project the docs land in the store when the session releases its
@@ -3512,7 +3600,10 @@ else; a verdict writes only the pipeline's evidence, under the state root;
        project is refused (exit 1). --touched adds the declared plus changed
        files of the session resolved from the working directory (its working
        tree, its branch's commits and its declared set; a declared file not yet
-       created counts). With both, the scope is the union. An empty scope is
+       created counts), and in a store project the store files changed since
+       the session started, committed or not, spelled store-relative as the
+       store's configuration spells them (DEC_ADR_014_B142). With both, the
+       scope is the union. An empty scope is
        no file filter: every rule of the phases.
 
        --json carries phase, phases, the selected rule ids in declared order
@@ -3737,6 +3828,23 @@ else; a verdict writes only the pipeline's evidence, under the state root;
        --json carries `request` (the id) and `signed` (the record id, or
        null).
 
+       Signed verdicts (ADR-037 rulings 12 to 14, DEC_ADR_037_D17, increment
+       5) take the same route through `guidelines verdicts propose` below:
+       one request per landing listing every verdict, the same request
+       found by its digest, the same push, the same signing.wait_minutes
+       wait and stderr line, the same "not signed yet" exit 1 and rerun. A
+       verdicts request differs in what the passkey signs: the challenge is
+       sha256(kept|nonce|who|when), where kept is the SHA-256 of the
+       canonical JSON {"digest": <the plan's digest>, "kept": [<the rule ids
+       the owner kept, sorted>]}, so the owner's choice is inside the
+       signature. The owner may reject any verdict with a note on the page;
+       a rejection takes no passkey and writes nothing.
+
+       Since ruling 15 (IDEA_085, DEC_ADR_037_D21) a verdict request is the
+       exception: a review agent records its verdicts itself with `verdicts
+       submit` and proceeds, and proposes them for signing only where its
+       host refuses that command for permission.
+
    invariant guidelines signer add <pending-id>
    invariant guidelines signer list
        Built (ADR-037 D2, increment 1). `add` turns a registration the
@@ -3798,7 +3906,15 @@ else; a verdict writes only the pipeline's evidence, under the state root;
              record carries the tree's digest, a rule the pin holds unchanged
              is judged against the pin, and a rule the change edited is
              refused naming it and both digests; when the pinned rules cannot
-             be read at the base, every rule is refused, naming why. A
+             be read at the base, every rule is refused, naming why.
+             "Unchanged" compares the rule's statement, applies_to (with
+             exclude) and check only (ADR-037 ruling 11, DEC_ADR_037_D16): a
+             ruling that moved only exceptions, ruled entries, severity or
+             prose keeps the pin. Each verdict recorded against the pin while
+             the tree's digest is another appends {rule, pin, tree, state} to
+             evidence["pin_judgements"]. The turn hook names the same rules
+             a verdict is refused on (core/verdicts.refused_on_pin), or says
+             every other rule is judged against the pin. A
              changed file present in the tree falls under the
              rule's applies_to outside its path exceptions (a deleted file
              does not count); the state carries the review role, and the
@@ -3870,6 +3986,63 @@ else; a verdict writes only the pipeline's evidence, under the state root;
        transcript shows, when it can be read (A7.3), and a submission naming
        model is refused as an unknown key too. No gate reads the agent, the
        model or the token (ADR-012 DN-12); pipeline status --json prints them.
+
+   invariant guidelines verdicts propose <file.json> [--by <signer>]
+       Built (ADR-037 rulings 12 to 14, DEC_ADR_037_D17, increment 5). The
+       verdicts are filed as one signing request for the owner to sign on
+       the oracle page, and recorded only once signed. The file is
+       `verdicts submit`'s JSON list; each object may also carry read, a
+       list of 1 to 20 texts of at most 200 characters naming what was read
+       to judge the rule, privacy-scanned as a note is, shown and signed but
+       never recorded in evidence["verdicts"].
+
+       Before filing, the list (read set aside) is checked by
+       core.rules.plan_verdicts exactly as `submit` checks it, P1 to P6; any
+       refusal refuses the whole, exit 1, nothing filed, printed as `submit`
+       prints it (--json the same {recorded, refused} document). With no
+       signer registered it is refused, exit 1, nothing filed.
+
+       The planned confirmation is the command, the project's identity, no
+       files, one shown line per verdict (and its citations, tests, N/A
+       condition, note and read), the question "Sign the verdicts you
+       keep?" and the payload {session, state, verdicts}: each verdict as it
+       would be recorded, with its read. The token and the clock are not in
+       it, so the same file over the same tree finds the same request. The
+       signer is --by's, or the only one (DEC_ADR_037_D7). The wait is the
+       signed route's.
+
+       Once the owner signs, the assertion is verified over the kept set's
+       challenge, the file is checked again and the confirmation rebuilt: a
+       verdict that no longer passes is refused, exit 1; a plan whose digest
+       is not the request's is refused, exit 2, "the plan changed since it
+       was signed", nothing recorded and the nonce not spent. Then the nonce
+       is spent (one spent already is refused, exit 1, nothing recorded),
+       and the kept verdicts are recorded with one token, each carrying
+       signed: <record id>, and the signed record ({id, digest, who, when,
+       nonce, key_id, authenticator_data, client_data_json, signature, plan,
+       kept, rejected}) is appended to evidence["signatures"] in the same
+       write. Nothing is written into the tree.
+
+       Each rejected verdict is named with the owner's note ("returned by
+       the owner:" lines; --json rejected: [{rule, note}]). A request whose
+       every verdict the owner rejected is sent back unsigned: nothing is
+       recorded, and the command answers at once.
+
+       Exit 0 when every proposed verdict was kept and recorded; 1 when any
+       was rejected (the kept ones recorded), when not signed yet, and for
+       every refusal but the changed plan's 2. The text's first line is
+       "recorded N verdicts signed by <who> (record <id>, ruleset <digest>,
+       state <state>, token <hex>)", so the host stamps the acting agent as
+       for `submit`. --json carries recorded, rejected, request, signed,
+       ruleset, state and token. `guidelines verdict` and `verdicts submit`
+       are unchanged (ruling 14), and guidelines.verdicts_complete reads no
+       signed.
+
+       Since ruling 15 (IDEA_085, DEC_ADR_037_D21) this is the exception's
+       route, not the review's: `compliance-reviewer` records its verdicts
+       with `verdicts submit` and proceeds, refusing no caller and filing no
+       request, and runs `propose` only where its host refused that
+       submission for permission. The command itself is unchanged.
 
    invariant guidelines verdicts show
        Show what guidelines.verdicts_complete sees over the change in hand

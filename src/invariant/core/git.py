@@ -41,11 +41,74 @@ def without_optional_locks() -> Iterator[None]:
         _NO_OPTIONAL_LOCKS.reset(token)
 
 
-def _env() -> dict[str, str] | None:
-    """The environment for a git call: inherited, unless optional locks are off."""
-    if not _NO_OPTIONAL_LOCKS.get():
-        return None
-    return {**os.environ, "GIT_OPTIONAL_LOCKS": "0"}
+#: The variables that tell git which repository to act on, ahead of the
+#: directory it runs in (DEC_ADR_007_B174). Git hands them to every program it
+#: starts (a hook, ``git bisect run``, ``git rebase --exec``), so a call
+#: inheriting them acts on the caller's repository, whatever ``cwd`` it was
+#: given. The list is git's own ``git rev-parse --local-env-vars``, which git
+#: drops when it enters a submodule, less the two carrying ``git -c`` settings
+#: (``GIT_CONFIG_PARAMETERS``, ``GIT_CONFIG_COUNT``), which git keeps there too.
+REPOSITORY_ENV: tuple[str, ...] = (
+    "GIT_ALTERNATE_OBJECT_DIRECTORIES",
+    "GIT_COMMON_DIR",
+    "GIT_CONFIG",
+    "GIT_DIR",
+    "GIT_GRAFT_FILE",
+    "GIT_IMPLICIT_WORK_TREE",
+    "GIT_INDEX_FILE",
+    "GIT_NAMESPACE",
+    "GIT_NO_REPLACE_OBJECTS",
+    "GIT_OBJECT_DIRECTORY",
+    "GIT_PREFIX",
+    "GIT_REPLACE_REF_BASE",
+    "GIT_SHALLOW_FILE",
+    "GIT_WORK_TREE",
+)
+
+
+def repository_env(cwd: Path | str) -> dict[str, str]:
+    """The environment for a git call in ``cwd``: ``cwd`` decides the repository.
+
+    ``os.environ`` without :data:`REPOSITORY_ENV`, so a caller's ``GIT_DIR``
+    and its kin never pick the repository (DEC_ADR_007_B174); then
+    ``GIT_OPTIONAL_LOCKS=0`` inside :func:`without_optional_locks`.
+
+    One exception, the pre-commit hook's own index: for ``git commit -a`` and
+    ``git commit <paths>`` git stages into a temporary index and names it in
+    ``GIT_INDEX_FILE``, and a hook reading the staged set without it reads
+    the index the commit is not made from. It is kept when it lies directly
+    in the git directory ``cwd`` resolves to, a linked worktree's included,
+    and dropped anywhere else.
+    """
+    env = {k: v for k, v in os.environ.items() if k not in REPOSITORY_ENV}
+    index = os.environ.get("GIT_INDEX_FILE")
+    if index and _in_git_dir(Path(index), Path(cwd), env):
+        env["GIT_INDEX_FILE"] = index
+    if _NO_OPTIONAL_LOCKS.get():
+        env["GIT_OPTIONAL_LOCKS"] = "0"
+    return env
+
+
+def _in_git_dir(index: Path, cwd: Path, env: dict[str, str]) -> bool:
+    """Whether ``index`` lies directly in the git directory of ``cwd``'s repository."""
+    try:
+        proc = subprocess.run(
+            ["git", "rev-parse", "--absolute-git-dir"],
+            cwd=str(cwd),
+            capture_output=True,
+            text=True,
+            timeout=30,
+            check=False,
+            env=env,
+        )
+    except (OSError, subprocess.TimeoutExpired, UnicodeDecodeError):
+        return False
+    if proc.returncode != 0 or not proc.stdout.strip():
+        return False
+    git_dir = Path(proc.stdout.strip())
+    if not index.is_absolute():
+        index = cwd / index
+    return index.resolve().parent == git_dir.resolve()
 
 
 def _run(args: list[str], cwd: Path) -> tuple[int, str, str]:
@@ -63,7 +126,7 @@ def _run(args: list[str], cwd: Path) -> tuple[int, str, str]:
             text=True,
             timeout=30,
             check=False,
-            env=_env(),
+            env=repository_env(cwd),
         )
     except (OSError, subprocess.TimeoutExpired):
         return 1, "", "git unavailable"
@@ -86,7 +149,7 @@ def _run_bytes(args: list[str], cwd: Path) -> tuple[int, bytes]:
             capture_output=True,
             timeout=30,
             check=False,
-            env=_env(),
+            env=repository_env(cwd),
         )
     except (OSError, subprocess.TimeoutExpired):
         return 1, b""
@@ -991,8 +1054,8 @@ _REMOTE_ENV = {"GIT_TERMINAL_PROMPT": "0"}
 _BATCH_SSH = "ssh -o BatchMode=yes"
 
 
-def _remote_env() -> dict[str, str]:
-    env = {**os.environ, **_REMOTE_ENV}
+def _remote_env(cwd: Path | str) -> dict[str, str]:
+    env = {**repository_env(cwd), **_REMOTE_ENV}
     env.setdefault("GIT_SSH_COMMAND", _BATCH_SSH)
     return env
 
@@ -1011,7 +1074,7 @@ def _run_remote(args: list[str], cwd: Path, timeout: float) -> tuple[int, str, s
             text=True,
             timeout=timeout,
             check=False,
-            env=_remote_env(),
+            env=_remote_env(cwd),
         )
     except subprocess.TimeoutExpired:
         return 1, "", f"no answer from the remote within {timeout:g}s"
@@ -1258,7 +1321,7 @@ def fast_export(cwd: Path, rev: str, paths: Sequence[str]) -> bytes | None:
                 capture_output=True,
                 timeout=TRANSFER_TIMEOUT_SECONDS,
                 check=False,
-                env=_env(),
+                env=repository_env(cwd),
             )
         except (OSError, subprocess.TimeoutExpired):
             return None
@@ -1286,7 +1349,7 @@ def fast_import(cwd: Path, stream: bytes) -> tuple[bool, str]:
             capture_output=True,
             timeout=TRANSFER_TIMEOUT_SECONDS,
             check=False,
-            env=_env(),
+            env=repository_env(cwd),
         )
     except (OSError, subprocess.TimeoutExpired) as exc:
         return False, str(exc)

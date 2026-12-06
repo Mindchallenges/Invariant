@@ -469,11 +469,19 @@ build settles what the text left open:
    :part_of: DEC_ADR_021
    :affects: COMP_CORE_STEPS, COMP_CORE_RULES, COMP_CORE_MACHINES, COMP_DOMAINS_STEPS, COMP_DOMAINS_SESSION, COMP_CMD_SESSION
 
+   *Amended 2026-12-04 for BUG_144 by* :need:`DEC_ADR_021_B144` *(ruling:
+   user, 2026-12-04: fail closed).* A merged session whose branch git cannot
+   read is held, like every other route that runs no step under
+   :need:`DEC_ADR_001_D25`; the first bullet's fail-open clause is replaced.
+
    - **The merged commit is read from git.** It is the session branch's
      tip, which the fast-forward made the base's, and the rule judges it
      only while the session is ``merged`` or ``pushed``. A session that has
-     not merged, or whose branch git cannot read, is never held. No field
-     is added to the session record.
+     not merged is never held. A merged session whose branch git cannot
+     read (deleted by hand before teardown) is held too, fail closed: the
+     merged commit is then read from the step's own record, as
+     :need:`DEC_ADR_021_B144` sets out. No field is added to the session
+     record.
    - **What holds, and what releases: fail closed.** The newest run at the
      merged commit or at a later commit containing it decides
      (``core/steps.holding_run``): a ``pass`` or ``owed`` releases the hold,
@@ -520,6 +528,48 @@ build settles what the text left open:
      record). Runs at commits not containing the merge do not count, so
      twenty of them push the deciding run out, and the session reads as
      having no run: held, never released, by the record's cap.
+
+.. dec:: BUG_144: a merged session whose branch git cannot read is held, its merge read from the step's own record
+   :id: DEC_ADR_021_B144
+   :status: accepted
+   :part_of: DEC_ADR_021
+   :amends: DEC_ADR_021_I2
+   :affects: COMP_CORE_STEPS, COMP_CORE_RULES, COMP_DOMAINS_SESSION, COMP_CMD_SESSION
+
+   BUG_144. :need:`DEC_ADR_021_I2` read the merged commit from the session
+   branch and, where git could not read the branch, held nothing, so a
+   branch deleted by hand between ``session merge`` and ``session
+   teardown`` let teardown go through with an owed ``block`` after-merge
+   step never run. The user ruled on 2026-12-04 that this route fails closed,
+   as every other route that runs no step does under
+   :need:`DEC_ADR_001_D25`.
+
+   - **Where the merge is read without the branch.** From the record of the
+     step being judged: the oldest run tagged with this session
+     (``core/steps.session_anchor``). ``session merge`` runs the step with
+     the session it merged, in the main checkout right after the
+     fast-forward, so that run's commit is the merged one, or a later one
+     containing it when the base already contained the branch. The newest
+     run at that commit or one containing it then decides, exactly as with
+     a readable branch (``holding_run``). No field is added to the session
+     record, and the branch, while git reads it, stays the source.
+   - **No run tagged with the session: held.** A forced merge, a ``session
+     transition merged`` and a merge from before the step was declared
+     record none, and with the branch gone nothing else says which commit
+     was merged. The verdict fails, naming ``invariant step run <name> --id
+     <session>``: a run tagged with the session becomes the anchor, and its
+     own outcome decides.
+   - **Unchanged.** A session that has not merged is never held; a
+     ``warn`` or ``off`` step holds nothing; a readable branch is judged as
+     before. The record's cap (the step's last 20 runs) can push the
+     session's own run out; the session then reads as having none and is
+     held, fail closed, until a run tagged with it is recorded.
+   - **Limit.** A run of an after-merge step tagged with the session before
+     it merged (``invariant step run --id`` while it was still working)
+     would be read as the anchor. Nothing in the lifecycle makes one; it is
+     named, not guarded.
+   - **Patterns.** ``session_anchor`` is a query over the record beside
+     ``holding_run``; no abstraction is added.
 
 As built: increment 3 (2026-11-16)
 ----------------------------------

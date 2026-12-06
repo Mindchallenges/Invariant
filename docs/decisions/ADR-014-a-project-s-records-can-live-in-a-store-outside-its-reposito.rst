@@ -1195,8 +1195,8 @@ after increment 2.
 |           | **Built.**                      |                            |
 +-----------+---------------------------------+----------------------------+
 | Later     | More than one repo leg per      | Not built here. D5's list  |
-|           | session (ruling 6).             | and D6's per-leg landing   |
-|           |                                 | are the seams.             |
+|           | session (:ref:`ruling 6         | and D6's per-leg landing   |
+|           | <adr-014-ruling-6>`).           | are the seams.             |
 +-----------+---------------------------------+----------------------------+
 
 .. mermaid::
@@ -2614,3 +2614,72 @@ baseline still wins at the base; a ruleset set only by the user is the base's
 ruleset; an in-repo project reads a user baseline at the base.
 ``tests/test_adr_014_docs_lock_host.py`` now expects the store's
 ``invariant.yaml`` governed and its git directory not.
+
+As built: the BUG_142 fix (2026-12-04)
+--------------------------------------
+
+The touched-file guideline selection read the repository leg alone (D9), so
+in a store project a change to a work item kept in the store brought no rule
+into play whose ``applies_to`` names the backlog, and
+``docs.items-carry-no-design`` was never selected (batch
+store-project-config-reads). The architecture docs now describe the fix
+(``state_model.rst``, the session record's ``legs`` and "A store project's
+changed set has two legs"; ``overview.rst``, ``core/rules``,
+``domains/session`` and ``domains/guidelines``; ``cli.rst``, ``guidelines
+show``). Decided under the user ruling of 2026-11-21:
+
+.. dec:: Guideline selection reads the store files changed since the session started
+   :id: DEC_ADR_014_B142
+   :status: accepted
+   :part_of: DEC_ADR_014
+   :amends: DEC_ADR_014_D9
+   :affects: COMP_CORE_RULES, COMP_DOMAINS_SESSION, COMP_DOMAINS_GUIDELINES
+
+   User ruling 2026-11-21.
+
+   - **The store leg records where the session started.** ``session start``
+     in a store project writes the store leg at once, with
+     ``started_at_sha``: the store's ``HEAD`` (after the start's pull) at the
+     moment the session is registered. A parked session records it when it
+     is parked. A store with no commit yet records none. An in-repo
+     session's ``legs`` stays empty.
+   - **What the selection reads.** The file scope guideline selection reads
+     (``touched_paths``, behind ``guidelines show --touched`` and the turn
+     index) is the repository leg's declared plus changed files, as before,
+     together with every store path changed since ``started_at_sha``: the
+     store's commits from it to its ``HEAD`` and the store's uncommitted
+     changes, untracked files included. A store path is spelled
+     store-relative, the spelling the store's configuration and the ruleset
+     written there use for the records kept in the store, so the backlog page
+     of a store project meets the ``applies_to`` that names it. A store write
+     by another session or the oracle in the same window counts too: the
+     selection only widens, which hides no rule.
+   - **Only the selection.** The other readers of the changed set are
+     unchanged: coverage, tests, the findings and the verdict facts read the
+     repository leg, the docs gates the docs-lock spans (D9).
+   - **A session started before this fix** has no ``started_at_sha``. Its
+     store part falls back to what can still be told as the session's: the
+     paths its docs-lock spans changed (``_store_leg``) and the store's
+     uncommitted changes. A work item committed in the store before the fix
+     reached that session is not seen; the fallback never reads the store's
+     whole history as the session's.
+   - **Unanswerable is no filter.** When git cannot read the store's commits
+     from ``started_at_sha`` or its uncommitted changes, the selection has no
+     file filter at all, the direction that hides no rule, and the turn index
+     says the scope is unknown, as for a repository leg nobody could read.
+   - **Rejected: the store's uncommitted changes only.** A work item filed
+     and committed in the store, as ``item new`` does in a store project, is
+     gone from the uncommitted changes at once, so the rule would still never
+     be selected for most item writes.
+   - **Rejected: recording each store write as it happens.** Every writer of
+     the store (the item backend, the hooks, ``docs`` commands, a user at the
+     terminal) would have to report to the session, and a write outside a
+     hook, such as a hand edit, would be missed; the store's own history
+     already says what changed.
+
+The proof is the reproducer's test, unchanged with its marker removed
+(``tests/test_bug_142_repro.py``), and ``tests/test_bug_142_store_selection.py``:
+the started sha recorded at start and absent for an in-repo session; a
+committed and an uncommitted store change each selected; a session with no
+``started_at_sha`` reading its spans and the uncommitted changes, not the
+store's history; an unreadable store giving no filter.

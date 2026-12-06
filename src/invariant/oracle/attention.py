@@ -171,16 +171,30 @@ class AttentionStore:
         kind: str,
         message: str | None,
         pid_source: PidSource | None = None,
-    ) -> None:
-        """The host is waiting on the person: a prompt, a question, or idle."""
+        keeps: Iterable[str] = (),
+    ) -> bool:
+        """The host is waiting on the person: a prompt, a question, or idle.
+
+        ``keeps`` names the kinds already waiting this wait does not replace
+        (BUG_176): a host whose permission notice can be the prompt for a
+        question it already reported keeps ``question``. A wait of a kept
+        kind is left in place and nothing is written. Returns whether it
+        wrote.
+        """
         if kind not in WAITING_KINDS:
             raise ValueError(f"{kind!r} is not one of {', '.join(WAITING_KINDS)}")
+        kept = frozenset(keeps)
+        if kept:
+            current = self._load_for_write(host_id)
+            waiting = current.waiting if current is not None else None
+            if isinstance(waiting, dict) and waiting.get("kind") in kept:
+                return False
         now = self.clock()
 
         def mutate(record: AttentionRecord) -> None:
             record.waiting = {"kind": kind, "message": message, "since": now}
 
-        self._update(host_id, mutate, pid_source)
+        return self._update(host_id, mutate, pid_source)
 
     def answered(self, host_id: str, pid_source: PidSource | None = None,
                  received: str | None = None) -> bool:

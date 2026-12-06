@@ -70,7 +70,11 @@ asks a name and calls ``navigator.credentials.create``, and each pending
 registration's line to run at a terminal. Since increment 3 a registration a
 key of its own name may approve carries "Approve…", which signs the
 approval's challenge with ``navigator.credentials.get`` (ADR-037 D12, D15).
-The passkey's own sheet is the confirm.
+The passkey's own sheet is the confirm. Since increment 5 a review's verdicts
+arrive as one request (ADR-037 D18): its card lists every verdict with
+"Reject…", which takes a note and no passkey, "Keep" to withdraw a
+rejection, one "Sign {n} kept…" over the kept set's challenge, and "Send
+back" when nothing is kept.
 
 **It shows a live window's last message** (ADR-029 increment 1, ADR-009
 D17). A card carries Claude's last text in an inset block under "Claude",
@@ -733,6 +737,10 @@ const ORACLE = (function () {
                      [h("span", {cls: "section-label", text: WORDS.signatures})])];
     const said = local.said || {};
     for (const r of signing.requests || []) {
+      if (r.kind === "verdicts") {
+        nodes.push(verdictCard(h, on, signing, local, r));
+        continue;
+      }
       const parts = [
         h("div", {cls: "meta"}, [h("span", {cls: "project", text: r.project})]),
         h("div", {cls: "card-title", text: r.command}),
@@ -796,6 +804,71 @@ const ORACLE = (function () {
     }
     if (signing.available && local.error) nodes.push(signingFailure(h, local.error));
     return h("div", {cls: "section signing"}, nodes);
+  }
+  // A review's verdicts (ADR-037 increment 5, D18): every verdict with its
+  // evidence, note and what was read; Reject… with a note on a kept one, Keep
+  // on a rejected one, neither taking a passkey; one Sign for the kept set,
+  // whose challenge is in the view, so its first deed is still the credential
+  // call (BUG_175); Send back when nothing is kept.
+  function verdictCard(h, on, signing, local, r) {
+    const parts = [
+      h("div", {cls: "meta"}, [h("span", {cls: "project", text: r.project})]),
+      h("div", {cls: "card-title", text: WORDS.signing_verdicts}),
+      h("div", {cls: "note", text: fill(WORDS.signing_by, {who: r.who})}),
+    ];
+    const open = signing.available && !r.signed && !local.busy;
+    const rejecting = local.rejecting || {};
+    for (const v of r.verdicts || []) {
+      const key = r.id + " " + v.rule;
+      const rejected = v.rejected !== null && v.rejected !== undefined;
+      const head = [h("span", {cls: "row-title", text: v.rule + " · " + v.status})];
+      if (open) {
+        head.push(rejected
+          ? h("button", {cls: "pill row-pill", on: {click: () => on.keepVerdict(r.id, v.rule)}},
+              [h("span", {text: WORDS.signing_keep})])
+          : h("button", {cls: "pill row-pill", on: {click: () => on.rejectOpen(key)}},
+              [h("span", {text: WORDS.signing_reject})]));
+      }
+      const body = [h("div", {cls: "inset-head"}, head)];
+      if ((v.evidence || []).length) {
+        body.push(h("div", {cls: "mono scroll"}, v.evidence.map((line) =>
+          h("div", {text: line}))));
+      }
+      if (v.note) body.push(h("p", {cls: "note", text: v.note}));
+      if ((v.read || []).length) {
+        body.push(h("p", {cls: "note", text: fill(WORDS.signing_read, {what: v.read.join(", ")})}));
+      }
+      if (rejected) body.push(h("p", {text: fill(WORDS.signing_rejected, {note: v.rejected})}));
+      if (open && !rejected && rejecting[key] !== undefined) {
+        const field = h("input", {cls: "signing-note-input", value: rejecting[key], attrs: {
+          type: "text", maxlength: "280", "aria-label": WORDS.signing_reject_note},
+          on: {input: (event, node) => on.rejectNote(key, node.value),
+               focus: () => on.signingTyping(true), blur: () => on.signingTyping(false)}});
+        body.push(h("div", {cls: "list-row signing-name"}, [
+          h("label", {cls: "field"}, [h("span", {cls: "label", text: WORDS.signing_reject_note}),
+                                      field]),
+          h("button", {cls: "pill row-pill", on: {click: () => on.rejectVerdict(r.id, v.rule)}},
+            [h("span", {text: WORDS.signing_reject_send})])]));
+      }
+      parts.push(h("div", {cls: rejected ? "inset deletes" : "inset"}, body));
+    }
+    const answer = (local.said || {})[r.id];
+    if (answer) {
+      parts.push(answer.failed ? signingFailure(h, answer.text)
+                               : h("div", {cls: "note", text: answer.text}));
+    }
+    const kept = (r.kept || []).length;
+    if (open && !(local.stale || {})[r.id]) {
+      if (kept && local.supported) {
+        parts.push(h("div", {cls: "buttons"}, [h("button", {
+          cls: "btn primary", text: fill(WORDS.signing_sign_kept, {n: kept}),
+          on: {click: () => on.signRequest(r.id)}})]));
+      } else if (!kept) {
+        parts.push(h("div", {cls: "buttons"}, [h("button", {
+          cls: "btn", text: WORDS.signing_return, on: {click: () => on.sendBack(r.id)}})]));
+      }
+    }
+    return h("div", {cls: "card sign-card"}, parts);
   }
   // This device's web push (ADR-027 increment 4): what the Mac offers, what
   // this browser can do (``local``, which only the browser knows), and the one
@@ -1450,7 +1523,7 @@ if (typeof document !== "undefined") {
               signing: {supported: !!(typeof window !== "undefined" && window.isSecureContext
                                       && window.PublicKeyCredential && navigator.credentials),
                         busy: false, error: "", hint: "", said: {}, name: "", typing: false,
-                        options: null, fetching: false}};
+                        options: null, fetching: false, rejecting: {}, stale: {}}};
   let current = null;
   // Every session's text dropped after a while in the background (ADR-009 D17).
   let dropped = false;
@@ -2328,6 +2401,52 @@ if (typeof document !== "undefined") {
     loop.wake();
   }
 
+  // A review's verdicts (ADR-037 D18): a rejection, keeping one again and a
+  // sending back post with no passkey. Each changes the kept set, so the
+  // view's challenge is stale until the next refresh brings the new one, and
+  // Sign waits for it.
+  async function verdictPost(id, url, body, done) {
+    const local = ui.signing;
+    local.busy = true;
+    delete local.said[id];
+    draw();
+    try {
+      await signingPost(url, body);
+      local.stale[id] = true;
+      done();
+    } catch (err) {
+      local.said[id] = {failed: true, text: ORACLE.fill(WORDS.signing_reject_failed,
+                                                        {error: credentialError(err)})};
+    }
+    local.busy = false;
+    local.typing = false;
+    draw();
+    loop.wake();
+  }
+
+  function rejectVerdict(id, rule) {
+    const local = ui.signing;
+    const key = id + " " + rule;
+    const note = (local.rejecting[key] || "").trim();
+    if (!note) {
+      local.said[id] = {failed: false, text: WORDS.signing_note_needed};
+      draw();
+      return;
+    }
+    verdictPost(id, "/api/signing/reject", {request: id, rule: rule, note: note},
+                () => { delete local.rejecting[key]; });
+  }
+
+  function keepVerdict(id, rule) {
+    verdictPost(id, "/api/signing/reject", {request: id, rule: rule, note: null}, () => {});
+  }
+
+  function sendBack(id) {
+    verdictPost(id, "/api/signing/return", {request: id}, () => {
+      ui.signing.said[id] = {failed: false, text: WORDS.signing_returned};
+    });
+  }
+
   // A further device's key, approved by a key of its name (ADR-037 D12): the
   // challenge is in the view, so the tap's first deed is the credential call.
   async function approvePending(id) {
@@ -2519,6 +2638,14 @@ if (typeof document !== "undefined") {
     pushOn: pushOn,
     pushOff: pushOff,
     signRequest: signRequest,
+    rejectOpen: (key) => {
+      if (ui.signing.rejecting[key] === undefined) ui.signing.rejecting[key] = "";
+      draw();
+    },
+    rejectNote: (key, value) => { ui.signing.rejecting[key] = value; },
+    rejectVerdict: rejectVerdict,
+    keepVerdict: keepVerdict,
+    sendBack: sendBack,
     registerPasskey: registerPasskey,
     approvePending: approvePending,
     signingName: (value) => {
@@ -2537,6 +2664,7 @@ if (typeof document !== "undefined") {
     noteBoot(data.boot);
     pushPrepare(data);
     signingPrepare(data);
+    ui.signing.stale = {};
     draw();
     const banner = byId("banner");
     banner.textContent = data.freshness.banner || "";
@@ -2620,7 +2748,8 @@ if (typeof document !== "undefined") {
   for (const name of ["pointerdown", "touchstart"]) {
     document.addEventListener(name, (event) => {
       if (ui.signing.typing && !(event.target && event.target.classList
-          && event.target.classList.contains("signing-name-input"))) {
+          && (event.target.classList.contains("signing-name-input")
+              || event.target.classList.contains("signing-note-input")))) {
         ui.signing.typing = false;
       }
     }, true);

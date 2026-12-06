@@ -233,7 +233,8 @@ REVIEW_COMMANDS = (
     "invariant guidelines show --phase review --touched",
     "invariant check guidelines.mechanical_clean",
     "invariant guidelines verdicts show",
-    "invariant guidelines verdict <rule-id> --status pass --cite <path> <first-line> <last-line>",
+    # ADR-037 ruling 15, DEC_ADR_037_D21: the reviewer records its own verdicts.
+    "invariant guidelines verdicts submit <file.json> --json",
 )
 
 
@@ -266,15 +267,14 @@ class TestTheBodiesAskTheEngine:
         positions = [named.index(command) for command in REVIEW_COMMANDS]
         assert positions == sorted(positions)
 
-    def test_the_reviewer_submits_one_verdict_per_rule_not_a_file(self):
-        named = commands_in(section("compliance-reviewer", "phase-2"))
-        assert not any("verdicts submit" in command for command in named)
-        statuses = {
-            tokens_of(c)[tokens_of(c).index("--status") + 1]
-            for c in named
-            if c.startswith("invariant guidelines verdict ")
-        }
-        assert statuses == {"pass", "fail", "na"}
+    def test_the_reviewer_records_every_verdict_in_one_submission(self):
+        # ADR-037 ruling 15, DEC_ADR_037_D21: one submission, pass, fail and
+        # na alike, recorded by the reviewer itself; never one verdict at a time.
+        text = section("compliance-reviewer", "phase-2")
+        named = commands_in(text)
+        assert not any(c.startswith("invariant guidelines verdict ") for c in named)
+        assert '"status": "pass"' in text and '"status": "na"' in text
+        assert "`pass`, `fail` and `na` alike" in " ".join(text.split())
 
     def test_the_reviewer_falls_back_on_the_engines_no_ruleset_line(self):
         text = section("compliance-reviewer", "phase-2")

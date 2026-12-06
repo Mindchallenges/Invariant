@@ -52,6 +52,8 @@ _NEEDS = f"{_STRICT} -b needs {{srcdir}} {{result_bundle}}/needs"
 _DOCUMENT_SUFFIXES = (".rst", ".md", ".txt", ".inc")
 #: Directories of a source directory that are Sphinx's own.
 _SPHINX_DIRS = frozenset({"_static", "_templates"})
+#: Where a source directory keeps the project's own Sphinx extensions.
+_EXTENSION_DIRS = frozenset({"_ext"})
 
 #: Settings in ``conf.py`` whose patterns narrow what a strict build refuses;
 #: ``linkcheck_anchors = False`` is the one boolean that does.
@@ -366,20 +368,23 @@ class SphinxAdapter(Adapter):
         claim sets a file aside from coverage, the relaxing direction.
         """
         root = Path(root)
-        for srcdir in self.source_dirs(root):
-            try:
-                inner = (root / relative).relative_to(srcdir)
-            except ValueError:
-                continue
-            if srcdir != root:
-                return True
-            if (
-                inner == Path("conf.py")
-                or inner.suffix in _DOCUMENT_SUFFIXES
-                or inner.parts[0] in _SPHINX_DIRS
-            ):
-                return True
-        return False
+        return _in_tree(root / relative, root, self.source_dirs(root), _SPHINX_DIRS)
+
+    def holds(self, relative: Path, root: Path) -> bool:
+        """A file of a content tree, the docs project's never: what
+        :meth:`claims` takes, and a root tree's ``_ext/`` extensions too.
+
+        It decides only whether a packaging-file ecosystem yields to this one
+        (DEC_ADR_015_B118), so an ``_ext/`` a stacked ecosystem measures keeps
+        its coverage floor.
+        """
+        root = Path(root)
+        return _in_tree(
+            root / relative,
+            root,
+            self.source_dirs(root, skip_docs_project=True),
+            _SPHINX_DIRS | _EXTENSION_DIRS,
+        )
 
     # -- running -----------------------------------------------------------
 
@@ -521,3 +526,23 @@ def _spelled(root: Path, path: Path) -> str:
         return path.relative_to(root).as_posix()
     except ValueError:
         return str(path)
+
+
+def _in_tree(path: Path, root: Path, srcdirs: Sequence[Path], owned_dirs: frozenset[str]) -> bool:
+    """Is ``path`` under one of ``srcdirs``? Under one below ``root``, any
+    file is; under ``root`` itself, only ``conf.py``, a document, or a file in
+    one of ``owned_dirs``, so a stacked ecosystem's code there is not taken."""
+    for srcdir in srcdirs:
+        try:
+            inner = path.relative_to(srcdir)
+        except ValueError:
+            continue
+        if srcdir != root:
+            return True
+        if (
+            inner == Path("conf.py")
+            or inner.suffix in _DOCUMENT_SUFFIXES
+            or inner.parts[0] in owned_dirs
+        ):
+            return True
+    return False

@@ -732,6 +732,55 @@ class Context:
 # -- init / doctor / config -------------------------------------------
 
 
+#: The config levels `--level` names (ADR-017 D4), lowest first.
+CONFIG_LEVELS = ("user", "store", "store-repo", "repo")
+
+
+def _add_scripted_flags(p) -> None:
+    """The questionnaire's scripted flags, alike on `init` and `configure`
+    (ADR-017 D8)."""
+    p.add_argument(
+        "--level",
+        choices=CONFIG_LEVELS,
+        help="the level the answers go to (default repo; store-repo in a store project)",
+    )
+    p.add_argument(
+        "--set",
+        action="append",
+        default=[],
+        metavar="ID=VALUE",
+        help="answer one question (repeatable), checked as a typed answer is",
+    )
+    p.add_argument(
+        "--answers", metavar="FILE", help="a YAML file of answers: level, answers"
+    )
+    p.add_argument(
+        "--yes", action="store_true", help="take every unscripted question's default; ask nothing"
+    )
+    p.add_argument(
+        "--questions",
+        action="store_true",
+        help="print the questions with their defaults and provenance; write nothing",
+    )
+
+
+def _configure_prompter(args):
+    """Who answers `invariant configure` (ADR-017 D7): a terminal, or nobody.
+    A seam, as ``_questionnaire_prompter`` is for `init`."""
+    from . import prompts
+
+    return prompts.TerminalPrompter() if prompts.interactive(args) else None
+
+
+def cmd_configure(args) -> int:
+    """Ask the questionnaire again on an initialised project (ADR-017 D7,
+    D8): the `configure` plug-in runs it and writes the plan; this emits."""
+    from .commands import configure
+
+    payload, text = configure.configure_command(args, Path.cwd(), _configure_prompter(args))
+    return emit(args, payload, text)
+
+
 def _init_prompter(args):
     """Who answers `init`'s docs offers: a terminal, or nobody (ADR-016 ruling H).
 
@@ -787,6 +836,9 @@ def _init_host_install(args) -> bool:
     the user saying so, and never at user level (ADR-020 ruling 8)."""
     if getattr(args, "host_install", False):
         return True
+    if getattr(args, "yes", False):
+        # --yes takes every default, and this one is no (ADR-017 D8).
+        return False
     asker = _host_install_prompter(args)
     if asker is None:
         return False
@@ -1345,7 +1397,8 @@ class _InitDocs:
     root: Path | None = None
 
 
-def _init_docs_step(prompter, docs: _InitDocs, candidate) -> None:
+def _init_docs_step(prompter, docs: _InitDocs, candidate, *, location: bool = True,
+                    onboarding_offer: bool = True) -> None:
     """ADR-016 D4.1 to D4.3 as the questionnaire's docs step, in their order
     and with their meaning: where the docs live, the assessment of that
     location, and how its gaps are closed.
@@ -1358,7 +1411,7 @@ def _init_docs_step(prompter, docs: _InitDocs, candidate) -> None:
     """
     from . import onboarding
 
-    if (docs.root / docs.choice.docs).exists():
+    if location and (docs.root / docs.choice.docs).exists():
         docs.choice = onboarding.offer_location(
             prompter,
             docs.root,
@@ -1366,27 +1419,19 @@ def _init_docs_step(prompter, docs: _InitDocs, candidate) -> None:
             within="the store" if docs.planned is not None else "the repository",
             new_project=docs.new,
         )
+    if not onboarding_offer:
+        return
     assessment, _report = _init_assessment(candidate(docs.choice))
     if assessment is not None and assessment.gaps:
         docs.mode = onboarding.offer_onboarding(prompter, assessment)
 
 
-def _init_ask(asker, prompter, args, root: Path, manifest_path: Path, name: str,
-              ecosystems: list[str], docs: _InitDocs):
-    """ADR-017 D3.1 and D3.2 after ADR-020 D4's home: the level, then the
-    core sections in catalogue order, the docs step at its place among them.
-    Returns ``(base, asked)``: the configuration the answers were asked
-    over, and the answers.
-
-    Under the store home the answers are asked over the store as planned,
-    and the level question offers ``user``, ``store`` and ``store-repo``,
-    the block the default: the repository's level is a pointer init does
-    not write. A flag given is an answer, checked as a typed one and not
-    asked: `--profile` (ADR-017 D5) and `--ecosystem`. A refused flag is a
-    usage error, before anything is written.
-    """
+def _init_base(root: Path, manifest_path: Path, name: str, ecosystems: list[str],
+               docs: _InitDocs):
+    """``(base, catalogue)``: the configuration init's questions are asked
+    over, the project alone or the store home as planned, and the
+    catalogue."""
     from ..core import questionnaire
-    from . import configure
 
     try:
         if docs.planned is not None:
@@ -1400,15 +1445,59 @@ def _init_ask(asker, prompter, args, root: Path, manifest_path: Path, name: str,
         catalogue = questionnaire.load_catalogue()
     except InvariantError as exc:
         raise UsageError(f"the questionnaire cannot be asked: {exc}") from exc
-    level = configure.ask_level(
-        asker, base, exclude=("repo",) if docs.planned is not None else ()
-    )
+    return base, catalogue
+
+
+def _init_level(asker, args, base: Manifest, level: str | None, docs: _InitDocs,
+                asking: bool) -> str:
+    """The level init's answers go to (ADR-017 D3.1, D4): ``--level`` or the
+    answers file's, checked against the levels offered, else asked, else
+    the default. The store home offers no `repo`: its pointer init does not
+    write (ADR-020 D4)."""
+    from ..core import questionnaire
+    from .commands import configure
+
+    exclude = ("repo",) if docs.planned is not None else ()
+    if level is not None:
+        offered = [t for t in questionnaire.targets(base) if t not in exclude]
+        if level not in offered:
+            raise UsageError(
+                f"--level {level}: the level {level!r} is not offered here; init "
+                f"offers {', '.join(offered)}"
+            )
+        return level
+    if not asking:
+        return questionnaire.default_target(base)
+    return configure.ask_level(asker, base, exclude=exclude)
+
+
+def _init_ask(asker, prompter, args, root: Path, manifest_path: Path, name: str,
+              ecosystems: list[str], docs: _InitDocs, *, asking: bool = True):
+    """ADR-017 D3.1 and D3.2 after ADR-020 D4's home: the level, then the
+    core sections in catalogue order, the docs step at its place among them.
+    Returns ``(base, asked)``: the configuration the answers were asked
+    over, and the answers.
+
+    Under the store home the answers are asked over the store as planned,
+    and the level question offers ``user``, ``store`` and ``store-repo``,
+    the block the default: the repository's level is a pointer init does
+    not write. A flag given is an answer, checked as a typed one and not
+    asked: `--profile` (ADR-017 D5) and `--ecosystem`. A refused flag is a
+    usage error, before anything is written.
+    """
+    from ..core import questionnaire
+    from .commands import configure
+
+    base, catalogue = _init_base(root, manifest_path, name, ecosystems, docs)
+    level, scripted = configure.scripted_flags(args, catalogue, base)
+    level = _init_level(asker, args, base, level, docs, asking)
     asked = configure.Asked(level=level, draft=questionnaire.Draft(base))
-    given: dict[str, tuple[Any, str]] = {}
+    given: dict[str, questionnaire.Scripted] = {}
     if args.ecosystem:
-        given["project.ecosystems"] = ([args.ecosystem], "--ecosystem")
+        given["project.ecosystems"] = questionnaire.Scripted([args.ecosystem], "--ecosystem")
     if args.profile is not None:
-        given["enforcement.profile"] = (args.profile, "--profile")
+        given["enforcement.profile"] = questionnaire.Scripted(args.profile, "--profile")
+    given.update(scripted)
 
     def candidate(choice):
         draft = asked.draft
@@ -1422,8 +1511,15 @@ def _init_ask(asker, prompter, args, root: Path, manifest_path: Path, name: str,
             return exc
 
     def docs_step(_asked) -> None:
+        _init_scripted_docs(asked, given, docs)
         if prompter is not None:
-            _init_docs_step(prompter, docs, candidate)
+            _init_docs_step(
+                prompter,
+                docs,
+                candidate,
+                location="paths.docs" not in given,
+                onboarding_offer="docs.onboarding" not in given,
+            )
 
     try:
         configure.ask_sections(
@@ -1435,10 +1531,73 @@ def _init_ask(asker, prompter, args, root: Path, manifest_path: Path, name: str,
             prefill={"project.ecosystems": (ecosystems, "detected")},
             # The home was asked first, before the level (ADR-020 D4).
             steps={"home": lambda _asked: None, "docs": docs_step},
+            asking=asking,
         )
+        # The docs answers are init's own (`docs`), never left to the rest.
+        configure.apply_rest(asker, catalogue, asked, given)
     except questionnaire.Refused as exc:
         raise UsageError(str(exc)) from exc
     return base, asked
+
+
+def _init_questions(args, root: Path, manifest_path: Path, name: str,
+                    ecosystems: list[str], docs: _InitDocs) -> int:
+    """`init --questions` (ADR-017 D8): the questions init would ask, over
+    the configuration it would write, the ecosystems pre-filled from
+    detection (D10). Writes nothing."""
+    from ..core import questionnaire
+    from .commands import configure
+
+    base, catalogue = _init_base(root, manifest_path, name, ecosystems, docs)
+    level, _given = configure.scripted_flags(args, catalogue, base)
+    level = _init_level(None, args, base, level, docs, asking=False)
+    document = questionnaire.questions_document(
+        catalogue, base, level, prefill={"project.ecosystems": (ecosystems, "detected")}
+    )
+    if docs.planned is not None:
+        document["level"]["choices"].remove("repo")
+    return emit(args, document, questionnaire.render_questions(document))
+
+
+def _init_scripted_docs(asked, given, docs: _InitDocs) -> None:
+    """A scripted `docs:location` or `docs:onboarding` at init (ADR-017 D8):
+    checked as a typed answer is, and held on ``docs``, which init writes
+    (ADR-016 D4). `reuse` keeps the location init chose; a new project's
+    docs project may not go in a content folder (ADR-020 D8)."""
+    from ..core import questionnaire
+    from ..core.manifest import project_relative
+    from ..domains.docs import refused_srcdir
+    from . import onboarding
+
+    level = "store-repo" if docs.planned is not None else "repo"
+    location, mode = questionnaire.resolve_entry(
+        asked.draft.manifest(), asked.level, "docs",
+        questionnaire.Entry(id="docs", kind="step", prompt="docs"),
+    )
+    if "paths.docs" in given:
+        scripted = given["paths.docs"]
+        value = scripted.value
+        if value != questionnaire.REUSE:
+            reason = questionnaire.check(location, value, asked.draft, level)
+            spelled = project_relative(value) if isinstance(value, str) else None
+            folder = refused_srcdir(spelled) if reason is None and docs.new and spelled else None
+            if folder is not None:
+                reason = (
+                    f"it would put invariant's docs project in {folder}/, a content "
+                    f"folder (ADR-020 D8)"
+                )
+            if reason is not None:
+                raise questionnaire.Refused(f"{scripted.flag} {value}: {reason}")
+            if spelled != docs.choice.docs:
+                docs.choice = onboarding.DocsChoice("path", spelled)
+        asked.applied.add("paths.docs")
+    if "docs.onboarding" in given:
+        scripted = given["docs.onboarding"]
+        reason = questionnaire.check(mode, scripted.value, asked.draft, level)
+        if reason is not None:
+            raise questionnaire.Refused(f"{scripted.flag} {scripted.value}: {reason}")
+        docs.mode = scripted.value if scripted.value in ONBOARDING_WRITTEN else None
+        asked.applied.add("docs.onboarding")
 
 
 def _init_plan(asker, base: Manifest, asked, docs: _InitDocs):
@@ -1448,7 +1607,7 @@ def _init_plan(asker, base: Manifest, asked, docs: _InitDocs):
     not write: an answer aimed at it goes to this repository's block in the
     store, saying so (D4)."""
     from ..core import questionnaire
-    from . import configure
+    from .commands import configure
 
     answers = [a for a in asked.answers if not a.key.startswith("project.")]
     if docs.planned is not None:
@@ -1469,15 +1628,16 @@ def _init_plan(asker, base: Manifest, asked, docs: _InitDocs):
 def cmd_init(args) -> int:
     from ..adapters import detect
     from ..hosts.claude_code import ClaudeCodeHost
-    from . import configure, onboarding
+    from . import onboarding
+    from .commands import configure
 
     root = Path(args.root or Path.cwd()).resolve()
     manifest_path = root / ".claude" / "invariant.yaml"
 
     if manifest_path.exists() and not args.force:
         raise UsageError(
-            f"{manifest_path.relative_to(root)} already exists; pass --force to "
-            f"overwrite, or edit it directly"
+            f"{manifest_path.relative_to(root)} already exists; 'invariant configure' "
+            f"changes its settings, --force rewrites it from scratch, or edit it directly"
         )
     stored = None if manifest_path.exists() else _init_existing_store(root)
     if stored is not None and not args.force:
@@ -1500,7 +1660,16 @@ def cmd_init(args) -> int:
     # the writes.
     prompter = _init_prompter(args)
     asker = _questionnaire_prompter(args)
-    home = _init_home(args, root, new, stored, asker)
+    # A run with a terminal may ask, and may create the docs environment
+    # (ADR-018 D4); `--yes` asks nothing, and a scripted run without a
+    # terminal takes the unscripted defaults (ADR-017 D8).
+    interactive_run = prompter is not None or asker is not None
+    asking = asker is not None and not args.yes
+    if args.yes:
+        prompter = None
+    if not asking:
+        asker = configure.Defaults() if args.set or args.answers or args.yes else None
+    home = _init_home(args, root, new, stored, asker if asking else None)
     # Where nothing is asked, the profile is written at the home's own level,
     # as the in-repo manifest always carried it.
     unasked = {"enforcement": {"profile": profile}} if asker is None else {}
@@ -1526,10 +1695,13 @@ def cmd_init(args) -> int:
         root=planned.home.root if planned is not None and _docs_in_store(planned, stored)
         else root,
     )
+    if args.questions:
+        return _init_questions(args, root, manifest_path, name, ecosystems, docs)
     asked = None
     if asker is not None:
         base, asked = _init_ask(
-            asker, prompter, args, root, manifest_path, name, ecosystems, docs
+            asker, prompter, args, root, manifest_path, name, ecosystems, docs,
+            asking=asking,
         )
         ecosystems = list(asked.value("project.ecosystems", ecosystems))
     elif prompter is not None:
@@ -1628,7 +1800,7 @@ def cmd_init(args) -> int:
             "srcdir": _spelled_under(root, starter.srcdir),
             "command": "invariant docs venv",
         }
-        if args.dry_run or (prompter is None and asker is None):
+        if args.dry_run or not interactive_run:
             actions.append(_venv_deferred(root, starter))
     notes_after = [starter_note] if starter_note else []
     if starter is not None and starter.note:
@@ -1651,6 +1823,15 @@ def cmd_init(args) -> int:
             + _assessment_text(assessment, report)
             + "".join(f"\n\n{note}" for note in eco_notes + notes_after)
         )
+        if plan is not None:
+            payload["writes"] = [
+                {"level": w.level, "sets": w.sets, "removes": list(w.removes)}
+                for w in plan.writes
+            ]
+            if plan.writes:
+                text += "\n\nwould write, by level:\n" + "\n".join(
+                    f"  - {line}" for line in configure.plan_lines(plan)
+                )
         if prompter is None:
             listed, payload["configuration"] = _init_configuration(candidate, home, False)
             text += f"\n\n{listed}"
@@ -1702,7 +1883,7 @@ def cmd_init(args) -> int:
         docs_domain.write_starter(starter)
         # The environment needs the network, so only a run that may ask
         # creates it (ADR-018 D4); a failure is reported, never a failed init.
-        if prompter is not None or asker is not None:
+        if interactive_run:
             try:
                 docs_domain.sync_venv(starter.srcdir)
             except InvariantError as exc:
@@ -1768,7 +1949,7 @@ def cmd_init(args) -> int:
     # Each core question's resolved value and where it came from (ADR-017
     # D9), the home first, after everything else. Only where nothing was
     # asked.
-    if prompter is None and asker is None:
+    if not interactive_run:
         listed, payload["configuration"] = _init_configuration(resolved, home, True)
         after.append(listed)
     return emit(
@@ -6046,6 +6227,7 @@ def cmd_session_sync(args) -> int:
         capture_output=True,
         text=True,
         check=False,
+        env=git.repository_env(ctx.cwd),
     )
     if proc.returncode != 0:
         abort = subprocess.run(
@@ -6054,6 +6236,7 @@ def cmd_session_sync(args) -> int:
             capture_output=True,
             text=True,
             check=False,
+            env=git.repository_env(ctx.cwd),
         )
         detail = (proc.stderr or proc.stdout).strip().splitlines()
         raise UsageError(
@@ -6331,7 +6514,8 @@ def _land_repo(
         with migrate.carrying(ctx, session, main) as carried:
             for command, cwd in steps:
                 proc = subprocess.run(
-                    command, cwd=str(cwd), capture_output=True, text=True, check=False
+                    command, cwd=str(cwd), capture_output=True, text=True, check=False,
+                    env=git.repository_env(cwd),
                 )
                 performed.append(" ".join(command))
                 if proc.returncode != 0:
@@ -6364,6 +6548,9 @@ def _land_repo(
         cwd=ctx.cwd,
     )
     _lift_cli_refusal(ctx, session)
+    # Asked before the move is recorded finished: a whole move carries the
+    # plan page as it stands, so its landing renders none (BUG_173).
+    carried_page = migrate.page_carried(merged)
     # A `store migrate` session completes its move once its repository leg
     # has landed: the committed wiring is wired locally only now (ADR-020 D3).
     moved = migrate.finish(ctx, merged, main)
@@ -6374,7 +6561,7 @@ def _land_repo(
     after = [] if force else ctx.sessions.run_after_merge(merged, cwd=main)
     # The landing's last docs write: the plan page, from the queue as the
     # main checkout holds it once the branch is merged (ADR-032 increment 6).
-    planned = _plan_page_lines(ctx)
+    planned = [carried_page] if carried_page else _plan_page_lines(ctx)
     verb = "already merged" if already else "merged"
     return (
         "\n".join(
@@ -6498,12 +6685,15 @@ def cmd_session_push(args) -> int:
             f"  Legal from {session.state!r}: {legal}"
         )
 
+    from ..core import git
+
     proc = subprocess.run(
         ["git", "push", args.remote, session.base],
         cwd=str(ctx.cwd),
         capture_output=True,
         text=True,
         check=False,
+        env=git.repository_env(ctx.cwd),
     )
     if proc.returncode != 0:
         raise UsageError(f"push failed: {proc.stderr.strip()}")
@@ -8837,25 +9027,38 @@ def cmd_guidelines_verdict(args) -> int:
 
 def cmd_guidelines_verdicts_submit(args) -> int:
     """A JSON list of D5 objects, recorded whole or refused whole (DN-11)."""
+    with _refusal_as_json(args):
+        submission = _submission_file(args.file)
+    return _submit_verdicts(args, submission)
+
+
+def _submission_file(name: str):
+    """A submission file's decoded JSON; :class:`VerdictRefused` for one
+    that cannot be read or is not JSON."""
     from ..core.rules import VerdictRefused
 
-    path = Path(args.file)
-    with _refusal_as_json(args):
-        try:
-            text = path.read_text(encoding="utf-8")
-        except (OSError, UnicodeDecodeError) as exc:
-            raise VerdictRefused.unreadable(
-                f"submission: {args.file} could not be read ({exc.__class__.__name__}); "
-                f"fix: name a UTF-8 JSON file"
-            ) from exc
-        try:
-            submission = json.loads(text)
-        except json.JSONDecodeError as exc:
-            raise VerdictRefused.unreadable(
-                f"submission: {args.file} is not JSON (line {exc.lineno}: {exc.msg}); "
-                f"fix: write a JSON list of verdict objects"
-            ) from exc
-    return _submit_verdicts(args, submission)
+    try:
+        text = Path(name).read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError) as exc:
+        raise VerdictRefused.unreadable(
+            f"submission: {name} could not be read ({exc.__class__.__name__}); "
+            f"fix: name a UTF-8 JSON file"
+        ) from exc
+    try:
+        return json.loads(text)
+    except json.JSONDecodeError as exc:
+        raise VerdictRefused.unreadable(
+            f"submission: {name} is not JSON (line {exc.lineno}: {exc.msg}); "
+            f"fix: write a JSON list of verdict objects"
+        ) from exc
+
+
+def cmd_guidelines_verdicts_propose(args) -> int:
+    """Verdicts filed for the owner's signature (ADR-037 D17); the body is
+    ``cli/signed_verdicts``'s."""
+    from .signed_verdicts import propose
+
+    return propose(args)
 
 
 def cmd_guidelines_verdicts_show(args) -> int:
@@ -11455,7 +11658,7 @@ def _signal_writes() -> dict:
 
     return {
         host.ATTENTION_WAITING: lambda store, hid, pid, s: store.wait(
-            hid, s.kind, s.message, pid_source=pid),
+            hid, s.kind, s.message, pid_source=pid, keeps=s.keeps),
         host.ATTENTION_ANSWERED: lambda store, hid, pid, s: store.answered(
             hid, pid_source=pid, received=s.received),
         host.ATTENTION_PROMPT: lambda store, hid, pid, s: store.prompt(
@@ -11694,7 +11897,17 @@ def build_parser(without: Collection[str] = ()) -> argparse.ArgumentParser:
         "empty or absent directory gets a new one (default: a new store under "
         "the invariant home)",
     )
+    _add_scripted_flags(p)
     p.set_defaults(func=cmd_init)
+
+    p = sub.add_parser(
+        "configure",
+        help="ask the configuration questionnaire again, whole or by section (ADR-017)",
+    )
+    p.add_argument("sections", nargs="*", metavar="section")
+    _add_scripted_flags(p)
+    p.add_argument("--dry-run", action="store_true")
+    p.set_defaults(func=cmd_configure)
 
     sub.add_parser(
         "doctor", help="check the installation", parents=[session_arg]
@@ -12733,6 +12946,15 @@ def build_parser(without: Collection[str] = ()) -> argparse.ArgumentParser:
     )
     q.add_argument("file", help="a JSON file holding a list of verdict objects")
     q.set_defaults(func=cmd_guidelines_verdicts_submit)
+    q = verdicts.add_parser(
+        "propose",
+        help="file a JSON list of verdicts as one signing request, wait for the owner's "
+        "signature on the oracle page, and record the verdicts kept (ADR-037 D17)",
+        parents=[session_arg],
+    )
+    q.add_argument("file", help="a JSON file holding a list of verdict objects")
+    q.add_argument("--by", help="the registered signer who signs (default: the only one)")
+    q.set_defaults(func=cmd_guidelines_verdicts_propose)
     q = verdicts.add_parser(
         "show",
         help="show how each judgement guideline the change owes a verdict stands, "

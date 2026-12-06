@@ -12,6 +12,7 @@ from pathlib import Path
 import pytest
 import yaml
 
+from invariant.core.git import REPOSITORY_ENV
 from invariant.core.manifest import MANIFEST_RELPATH, Manifest
 
 
@@ -46,6 +47,22 @@ def _no_ambient_session_id(monkeypatch):
     Tests that need the variable set it explicitly.
     """
     monkeypatch.delenv("INVARIANT_SESSION_ID", raising=False)
+
+
+@pytest.fixture(autouse=True)
+def _no_ambient_repository(monkeypatch):
+    """No test's git may act on the repository the suite runs in (BUG_174).
+
+    A git hook, ``git bisect run`` and ``git rebase --exec`` export
+    ``GIT_DIR`` and its kin to the program they start, and git reads them
+    ahead of the directory it runs in. The per-module ``git`` helpers spawn
+    git themselves, so under ``git bisect run`` their throwaway repositories
+    committed into the repository being bisected, and once set ``core.bare``
+    in its config. ``core/git.REPOSITORY_ENV`` is the one list of those
+    variables (DEC_ADR_007_B174). Tests that need one set it explicitly.
+    """
+    for name in REPOSITORY_ENV:
+        monkeypatch.delenv(name, raising=False)
 
 
 @pytest.fixture(autouse=True)

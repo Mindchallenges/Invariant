@@ -24,7 +24,6 @@ work items, the same as it is in an in-repo project".
 
 from __future__ import annotations
 
-import pytest
 from test_adr_014_docs_lock import run_json
 from test_docs_onboarding import (  # noqa: F401 - fixtures are used by name
     SRC,
@@ -58,10 +57,6 @@ def commit_all(root, like) -> None:
     git(root, "commit", "-qm", "set up")
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="BUG_142 is live — delete this marker with the fix",
-)
 def test_BUG_142_a_work_item_change_selects_items_carry_no_design(
     unrelated, capsys, interactive  # noqa: F811
 ):

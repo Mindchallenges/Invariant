@@ -139,6 +139,21 @@ With no signer registered nothing changes: the agent proposes the line and
 hands the ruling back to you. With several signer names it does the same, since
 which of you rules is not the agent's to choose.
 
+## Guideline verdicts are the agent's own
+
+You are not asked to sign the agents' judgement verdicts. `compliance-reviewer`
+judges each guideline the change owes a verdict, records the verdicts itself
+with `invariant guidelines verdicts submit`, and goes on with the landing. The
+verdicts are evidence in the pipeline's record, and the gate checks them like
+any other.
+
+A "Verdicts to sign" card appears on the page only where the agent could not
+record them itself: its host refused its `verdicts submit` for permission.
+Then it files them with `invariant guidelines verdicts propose`, reports that
+it waits, and you keep or reject each verdict and sign the ones you keep, as
+for a ruling. A forced advance is never the agent's: where a run cannot land
+without one, it hands you the exact line to run.
+
 ## On a timeout
 
 The command waits `signing.wait_minutes` minutes (10 by default, at most

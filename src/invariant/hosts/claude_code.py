@@ -232,6 +232,8 @@ class AttentionSignal:
     evidence says ended outside a turn of its own: a task the turn stopped,
     or a completion absorbed into a turn already running. It is not a turn;
     see :attr:`ClaudeCodeHost.ended` (BUG_166).
+    ``keeps`` accompanies ``waiting``: the kinds already waiting this wait
+    does not replace (BUG_176).
     """
 
     op: str
@@ -240,6 +242,7 @@ class AttentionSignal:
     rules: tuple[str, ...] = ()
     tasks: tuple[str, ...] = ()
     received: str | None = None
+    keeps: tuple[str, ...] = ()
 
 
 #: ``notification_type`` values as Claude Code sends them.
@@ -260,6 +263,12 @@ _NOTIFICATION_PATTERNS = (
 
 #: The tool whose call puts a question to the person.
 _QUESTION_TOOL = "AskUserQuestion"
+
+#: The waits a notice of each kind does not replace (BUG_176). Claude Code
+#: puts the ``AskUserQuestion`` dialog up through its permission prompt and
+#: notifies ``permission_prompt`` for it, so a permission notice that follows
+#: the question's own ``PreToolUse`` is that question, not a new prompt.
+_NOTICE_KEEPS = {"permission": ("question",)}
 
 #: The shell tool, whose ``tool_response`` names a ``backgroundTaskId`` when
 #: the command runs on in the background.
@@ -1887,6 +1896,7 @@ class ClaudeCodeHost:
                 ATTENTION_WAITING,
                 kind=kind,
                 message=message if isinstance(message, str) else None,
+                keeps=_NOTICE_KEEPS.get(kind, ()),
             )
         return {}
 

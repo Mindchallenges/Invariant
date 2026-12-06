@@ -3042,6 +3042,9 @@ An adapter is a Python class exposing ecosystem knowledge:
        def claims(self, relative: Path, root: Path) -> bool: ...
        def annotate(self, result: TestResult, root: Path) -> TestResult: ...
        def init_settings(self, root: Path) -> tuple[dict, list[str]]: ...
+       yields_to_held_content: bool                                # BUG_118
+       def holds(self, relative: Path, root: Path) -> bool: ...
+       def yields_to(self, root: Path, others) -> bool: ...
 
 ``coverage_applicable``, ``claims``, ``annotate`` and ``init_settings`` are ADR-015
 D1's, built with the ``sphinx`` adapter (below). Every other adapter keeps the
@@ -3195,6 +3198,13 @@ measure.
   content at ``docs/`` is detected as ``sphinx``, its docs project beside it
   in ``invariant-docs/`` (BUG_118's second cause). Two remaining trees are not
   guessed between: ``init`` writes no ``srcdir`` and its report names both.
+  A ``pyproject.toml`` or ``setup.py`` beside a content tree does not make the
+  repository ``python`` when every ``.py`` file it has (outside the docs
+  project, dot directories and virtual environments) is the tree's own:
+  ``conf.py``, an ``_ext/`` extension, or anything under a tree below the
+  root. Python then yields and the project is ``sphinx`` alone; one more
+  module anywhere keeps ``python`` first with ``sphinx`` stacked
+  (:need:`DEC_ADR_015_B118`, BUG_118's first cause).
 - **Commands.** ``-E`` re-reads every source, because an incremental build
   validates nothing it skips; ``-W`` turns a warning into a failure; ``-n`` is
   nitpicky; ``--keep-going`` reports every warning before failing. A failed

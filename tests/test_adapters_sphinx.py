@@ -212,6 +212,118 @@ class TestDetection:
         assert SPHINX.source_dir(tmp_path) is None
         assert SPHINX.source_dirs(tmp_path) == [tmp_path, tmp_path / "source"]
 
+    def test_BUG_118_a_sphinx_needs_repository_with_a_sphinx_only_pyproject_is_sphinx_first(
+        self, tmp_path
+    ):
+        """A documentation repository: its own content is a Sphinx-needs
+        project at the root, and its `pyproject.toml` only installs Sphinx.
+        `init` takes the first detected ecosystem as the primary, and hands
+        detection a new project's docs srcdir (`invariant-docs/`)."""
+        tree(
+            tmp_path,
+            {
+                "conf.py": "project = 'handbook'\nextensions = ['sphinx_needs']\n",
+                "index.rst": "Handbook\n========\n",
+                "pyproject.toml": (
+                    "[project]\nname = 'handbook-docs'\nversion = '0'\n"
+                    "dependencies = ['sphinx==9.1.1', 'sphinx-needs==9.2.0']\n"
+                ),
+            },
+        )
+        ecosystems = detect(tmp_path, docs_srcdir=tmp_path / "invariant-docs")
+        assert ecosystems[0] == "sphinx", ecosystems
+
+    def test_BUG_118_a_python_package_beside_a_root_conf_py_stays_python_first(self, tmp_path):
+        """A package is Python of its own: Sphinx is stacked, not primary."""
+        tree(
+            tmp_path,
+            {
+                "conf.py": "extensions = ['sphinx_needs']\n",
+                "index.rst": "x\n",
+                "pyproject.toml": "[project]\nname = 'toy'\n",
+                "src/toy/__init__.py": "",
+            },
+        )
+        assert detect(tmp_path, docs_srcdir=tmp_path / "invariant-docs") == ["python", "sphinx"]
+
+    def test_BUG_118_a_stray_top_level_module_keeps_python(self, tmp_path):
+        tree(
+            tmp_path,
+            {"conf.py": "", "index.rst": "x\n", "setup.py": "", "tasks.py": "x = 1\n"},
+        )
+        assert detect(tmp_path) == ["python", "sphinx"]
+
+    def test_BUG_118_extension_files_are_the_sphinx_tree_s_own(self, tmp_path):
+        """`_ext/` beside a root `conf.py`, and anything under a `docs/` tree,
+        is Sphinx's: Python yields and is not stacked."""
+        tree(
+            tmp_path,
+            {
+                "conf.py": "extensions = ['shout']\n",
+                "_ext/shout.py": "def setup(app):\n    return {}\n",
+                "_ext/helpers/__init__.py": "",
+                "pyproject.toml": "[project]\nname = 'handbook'\n",
+            },
+        )
+        assert detect(tmp_path) == ["sphinx"]
+        assert not SPHINX.claims(Path("_ext/shout.py"), tmp_path)
+        assert SPHINX.holds(Path("_ext/shout.py"), tmp_path)
+
+    def test_BUG_118_a_tree_below_the_root_holds_its_scripts(self, tmp_path):
+        tree(
+            tmp_path,
+            {
+                "docs/conf.py": "",
+                "docs/scripts/gen.py": "",
+                "pyproject.toml": "[project]\nname = 'handbook'\n",
+            },
+        )
+        assert detect(tmp_path, docs_srcdir=tmp_path / "invariant-docs") == ["sphinx"]
+
+    def test_BUG_118_the_docs_project_s_conf_py_neither_triggers_nor_counts(self, tmp_path):
+        """Invariant's own docs project is in neither consideration: its
+        `conf.py` makes no Sphinx tree, and is no Python source keeping
+        `python` beside a content tree."""
+        tree(
+            tmp_path,
+            {
+                "invariant-docs/conf.py": STARTER_CONF,
+                "invariant-docs/_ext/x.py": "",
+                "pyproject.toml": "[project]\nname = 'toy'\n",
+            },
+        )
+        srcdir = tmp_path / "invariant-docs"
+        assert detect(tmp_path, docs_srcdir=srcdir) == ["python"]
+        tree(tmp_path, {"conf.py": "", "index.rst": "x\n"})
+        assert detect(tmp_path, docs_srcdir=srcdir) == ["sphinx"]
+        assert not SphinxAdapter(docs_srcdir=srcdir).holds(
+            Path("invariant-docs/conf.py"), tmp_path
+        )
+
+    def test_BUG_118_virtual_environments_caches_and_dot_folders_are_not_source(self, tmp_path):
+        tree(
+            tmp_path,
+            {
+                "conf.py": "",
+                "pyproject.toml": "[project]\nname = 'handbook'\n",
+                "venv/pyvenv.cfg": "home = /usr/bin\n",
+                "venv/lib/site.py": "",
+                ".tox/x.py": "",
+                "__pycache__/conf.py": "",
+                "node_modules/pkg/build.py": "",
+            },
+        )
+        assert detect(tmp_path) == ["sphinx"]
+
+    def test_BUG_118_a_second_conf_py_still_asks(self, tmp_path):
+        """Both trees hold their own files; which one builds is still asked."""
+        tree(
+            tmp_path,
+            {"conf.py": "", "source/conf.py": "", "pyproject.toml": "[project]\n"},
+        )
+        assert detect(tmp_path) == ["sphinx"]
+        assert SPHINX.source_dir(tmp_path) is None
+
     def test_a_declared_project_whose_only_tree_is_at_docs_still_builds_it(self, tmp_path):
         """Declared `sphinx` by hand (`init --ecosystem sphinx`): with nothing
         but the skipped tree, that tree is the one the project builds."""

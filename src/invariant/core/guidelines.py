@@ -5998,6 +5998,12 @@ class TurnIndex:
     scope_unknown: bool = False
     show: str = _SHOW
     pin: str | None = None
+    #: With ``pin`` set: the rules a verdict is refused on by the pin, in
+    #: order (``core/verdicts.refused_on_pin``, ADR-037 ruling 11); ``None``
+    #: when the pinned rules could not be read, so every verdict is refused.
+    pin_refused: tuple[str, ...] | None = None
+    #: Why the pinned rules could not be read, when they could not.
+    pin_problem: str | None = None
     problem: str | None = None
 
 
@@ -6016,10 +6022,7 @@ def render_turn_index(index: TurnIndex, max_lines: int) -> list[str]:
         return [f"guidelines: {index.problem}"]
     items = []
     if index.pin is not None:
-        items.append(
-            f"- the ruleset in the tree ({index.digest}) is not the one this "
-            f"pipeline pinned ({index.pin}): a verdict is refused until they agree"
-        )
+        items.append(_pin_line(index))
     pinned = len(items)
     items += [
         f"- {rule.id} (always): {rule.title}" if "always" in rule.phases
@@ -6044,6 +6047,29 @@ def render_turn_index(index: TurnIndex, max_lines: int) -> list[str]:
     kept = items[: max(max_lines - 2, 0)]
     left = len(index.rules) - max(len(kept) - pinned, 0)
     return [header, *kept, f"- {left} more: {index.show}"]
+
+
+def _pin_line(index: TurnIndex) -> str:
+    """The pin line: the rules a verdict is refused on, and only they
+    (ADR-037 ruling 11, DEC_ADR_037_D16)."""
+    moved = (
+        f"- the ruleset in the tree ({index.digest}) is not the one this "
+        f"pipeline pinned ({index.pin})"
+    )
+    if index.pin_refused is None:
+        why = f", and the pinned rules cannot be read ({index.pin_problem})" if (
+            index.pin_problem) else ""
+        return f"{moved}{why}: a verdict is refused until they agree"
+    if index.pin_refused:
+        return (
+            f"{moved}: a verdict is refused on {', '.join(index.pin_refused)} (their "
+            f"statement, applies_to or check changed since the pin); every other rule "
+            f"is judged against the pin"
+        )
+    return (
+        f"{moved}, and no rule's statement, applies_to or check changed: every "
+        f"verdict is judged against the pin"
+    )
 
 
 # -- what an edit carries (ADR-012 ruling 9, D7, A3 increment 8, the A5 rulings D4 to D8) --

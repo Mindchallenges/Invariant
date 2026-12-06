@@ -195,7 +195,8 @@ below.
 ``session.after_merge`` steps once the fast-forward has happened and the
 session is ``merged``, in the main checkout; a forced merge and ``session
 transition merged`` run none, and are held until a run passes or exits
-owed (fail closed). The merge stands whatever they do. A ``block`` one is an entry gate of
+owed (fail closed), as is a merged session whose branch was deleted by hand
+before teardown (:need:`DEC_ADR_021_B144`). The merge stands whatever they do. A ``block`` one is an entry gate of
 ``torn_down`` that the edge judges and never runs, so a failing one holds
 ``session teardown`` (asked before anything is removed, so the refusal
 removes nothing) and ``session transition torn_down``, and ``session
@@ -397,7 +398,11 @@ before it existed reads exactly as it did.
 
 ``legs`` is the seventh (ADR-014 D5, increment 4a), under the same contract.
 A store project's session carries one store leg, ``{"kind": "store", "root",
-"lock_spans"}``; an in-repo session's list stays empty. A span opens when a
+"started_at_sha", "lock_spans"}``; an in-repo session's list stays empty.
+``started_at_sha`` is the store's ``HEAD`` when the session was started, written
+by ``session start`` itself (:need:`DEC_ADR_014_B142`), so the store files the
+session's change touched can be told from the store's history; a session started
+before BUG_142's fix, or in a store with no commit yet, has none. A span opens when a
 unit is granted (``lease``, ``unit``, ``acquired_at``, ``acquired_at_sha``, the
 store's ``HEAD``) and closes at release (``released_at``, ``released_at_sha``,
 and ``changed``: the unit's paths that differ across the span, empty when
@@ -1595,7 +1600,9 @@ one invalid entry enters nothing (DN-11). One entry:
   amended by :need:`DEC_ADR_012_B115`): the pin, or the tree's digest for a
   rule the pin lacks. With no pin, or a pin whose digest is null, the tree's
   digest stands in for the pin. A rule the change edited cannot be judged,
-  and its verdict is refused. At the gate, a recorded ``ruleset`` that is not
+  and its verdict is refused; "edited" means its statement, applies_to
+  (with exclude) or check changed (ADR-037 ruling 11), so a ruling that
+  moved only its exceptions or ruled entry keeps the pin. At the gate, a recorded ``ruleset`` that is not
   the digest the rule is judged against now, or a rule the change has since
   edited, makes the verdict stale; nothing repins.
 - **``state``** is the state the verdict was checked in, always a review-role
@@ -1633,6 +1640,33 @@ one invalid entry enters nothing (DN-11). One entry:
   ``agent``, ``model`` or ``token`` (D1 item 2). The gate's re-check drops all three
   with ``state`` and ``surface``. ``invariant pipeline status --json`` prints them.
   None needs a migration: a record without them loads unchanged.
+- **``signed``** (ADR-037 increment 5, :need:`DEC_ADR_037_D17`) is the id of
+  the signed record whose verdict request the owner signed on the oracle page
+  (``invariant guidelines verdicts propose``), ``sr-`` and the request's
+  twelve hex digits; absent on a verdict recorded with ``guidelines verdict``
+  or ``verdicts submit``. The engine's key, as ``token`` is: a submission
+  naming it is refused as an unknown key, and the gate's re-check drops it.
+  No gate reads it (ruling 14). Since ruling 15 (:need:`DEC_ADR_037_D21`) a
+  review agent records with ``verdicts submit``, so a verdict carries
+  ``signed`` only where the agent's own submission was refused for
+  permission and the owner signed its request.
+
+Two lists beside ``evidence["verdicts"]``, each append-only and written in the
+same save as the verdicts they speak of (ADR-037 increment 5):
+
+- **``evidence["signatures"]``** holds each signed record a verdict request
+  wrote, whole: ``{id, digest, who, when, nonce, key_id, authenticator_data,
+  client_data_json, signature, plan, kept, rejected}``. ``kept`` is the rule
+  ids the owner kept, which the passkey signed through the kept digest;
+  ``rejected`` is ``[{rule, note}]``. It verifies on its own with the
+  signer's public key (``core/signing.verify_record``). It sits here, not in
+  the tree: a file in the tree would be a changed file the verdicts would owe
+  verdicts on.
+- **``evidence["pin_judgements"]``** holds ``{rule, pin, tree, state}`` for
+  each verdict recorded against the pin while the tree's ruleset digest was
+  another (ADR-037 ruling 11, :need:`DEC_ADR_037_D16`): the log of each rule
+  judged against the pin although an exception, a baseline or a ruled entry
+  moved the digest. No gate reads it.
 
 .. mermaid::
 
@@ -1871,8 +1905,14 @@ Details that are load-bearing rather than incidental:
 
 - **A store project's changed set has two legs (ADR-014 D9, increment 4c-1;**
   :need:`DEC_ADR_014_I4C1`\ **).** ``_changed_set(ctx, leg)`` reads the
-  repository leg by default, which is everything above, so coverage, tests
-  and guideline selection are unchanged. The store leg is the commits inside
+  repository leg by default, which is everything above, so coverage and tests
+  are unchanged. Guideline selection reads the repository leg together with
+  the store paths changed since the session's ``started_at_sha`` (the store's
+  commits since then and its uncommitted changes, spelled store-relative), so a
+  work item kept in the store brings the rules naming the backlog into play
+  (BUG_142, :need:`DEC_ADR_014_B142`); a session with no ``started_at_sha``
+  reads its spans' paths and the uncommitted changes instead, and an
+  unreadable store leaves the selection with no file filter. The store leg is the commits inside
   the session's docs-lock spans, each kept to its unit, plus a held unit's
   uncommitted paths. With ``records.docs: store``, ``docs.updated`` takes
   "source changed" from the repository leg and counts a store doc only when
@@ -2244,7 +2284,10 @@ rules, none of which runs a command:
   its ``Increments`` table carried: a queue entry in ``queued``, ``started``
   or ``done``, or an open backlog item, naming ``<record id>#<increment>`` in
   its ``increment``; or the row marked ``**Built**``; or marked
-  ``**Dropped**`` citing a ruling. It fails naming each increment carried by
+  ``**Dropped**`` citing a ruling. A row whose id is not an increment number
+  (``Later``, ``Fast follow``) and that cites a ruling is ruled out of the
+  record's scope, not an increment, and is owed to nothing
+  (:need:`DEC_ADR_031_B177`). It fails naming each increment carried by
   nothing and ``queue add --increment``. N/A with no such record. It blocks
   in ``standard`` and ``strict`` and warns in ``loose``.
 - **``docs.mandate_kept``**, at the landing entry: a change moving
@@ -2274,7 +2317,7 @@ load (manifest.md), so the reasoned routes are the only ones left:
        LAND2 --> REC2["docs.decisions_recorded: session decisions, plan and commit ids"]
        LAND2 --> KEPT["docs.mandate_kept: docs.needs.state at base vs tree"]
        LAND2 --> INC["docs.increments_carried: an accepted record's Increments rows"]
-       INC -- "not built, dropped, or named by an entry or open item" --> NOTQ["fail: queue add --increment"]
+       INC -- "not built, dropped, ruled out, or named by an entry or open item" --> NOTQ["fail: queue add --increment"]
        REC2 --> GREEN["the green record of the tree as it stands"]
        REC2 -- "a draft" --> DRAFT["fail: docs decision new, session decisions resolve"]
        KEPT -- "enforced to anything else" --> FORCE["fail: --force --reason only"]
@@ -3557,7 +3600,12 @@ increment 2, :need:`DEC_ADR_021_I2`). ``session merge`` runs the
 ``merged``, so a run's commit is the merged one. The rule judges a session
 in ``merged`` or ``pushed`` at its merged commit, the tip of its branch
 (which the fast-forward made the base's), and nothing else: a session that
-has not merged, or whose branch git cannot read, is never held. The newest
+has not merged is never held. A merged session whose branch git cannot read
+(deleted by hand before teardown) is held too, fail closed (the user's ruling
+of 2026-12-04, BUG_144, :need:`DEC_ADR_021_B144`): its merged commit is read
+from the oldest run of the step tagged with the session, which ``session
+merge`` recorded at the merge, and with no such run it is held until
+``invariant step run <name> --id <session>`` records one. The newest
 run at the merged commit or at a later commit containing it decides: a
 ``pass`` or ``owed`` releases the hold (one install of the newest build
 covers every merge before it), and a ``fail`` holds it. No such run holds
@@ -3790,6 +3838,14 @@ own closes its entry too and changes nothing else (BUG_166,
 :need:`DEC_ADR_007_B166`): a task the main turn stopped, and a notice
 absorbed into a running turn, read from the transcript. It holds at most
 32 entries, oldest out.
+
+``waiting`` is replaced by each new wait, but for the kinds the wait says it
+keeps (BUG_176, :need:`DEC_ADR_007_B176`): a host adapter whose permission
+notice can be the prompt for a question already recorded says it keeps
+``question``, and the store then leaves that wait in place and writes
+nothing. The reader does not read ``waiting`` for a host whose pid sources
+disagree (:doc:`oracle.md </architecture/oracle>`, "A conflict is not read
+as waiting").
 
 Every field may be ``null`` or absent. A record nobody has written means nothing
 is known about that host.

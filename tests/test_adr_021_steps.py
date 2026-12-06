@@ -961,6 +961,30 @@ class TestHoldingRun:
         assert steps_reader.holding_run(found, self.MERGED, self.later)["outcome"] == "fail"
 
 
+class TestSessionAnchor:
+    """``core/steps.session_anchor``: the merged commit read from the record
+    when the session branch is gone (BUG_144)."""
+
+    def test_the_oldest_run_tagged_with_the_session_is_the_anchor(self):
+        found = [
+            {"commit": "a" * 40, "session": "other"},
+            {"commit": "m" * 40, "session": SID},
+            {"commit": "d" * 40, "session": SID},
+        ]
+        assert steps_reader.session_anchor(found, SID) == "m" * 40
+
+    def test_no_run_of_the_session_is_no_anchor(self):
+        assert steps_reader.session_anchor([], SID) is None
+        assert steps_reader.session_anchor(
+            [{"commit": "a" * 40, "session": None}], SID) is None
+        assert steps_reader.session_anchor(
+            [{"commit": "a" * 40, "session": SID}], None) is None
+
+    def test_a_run_of_the_session_with_no_commit_is_skipped(self):
+        found = [{"commit": None, "session": SID}, {"commit": "m" * 40, "session": SID}]
+        assert steps_reader.session_anchor(found, SID) == "m" * 40
+
+
 class TestTheAfterMergeRule:
     """The rule an after-merge step is, judged at the session's merged commit."""
 
@@ -1013,12 +1037,52 @@ class TestTheAfterMergeRule:
         StepsDomain(manifest).run("install", session=session, cwd=root)
         assert judge(manifest, root, "step.install", session).blocks
 
-    def test_a_branch_git_cannot_read_holds_nothing(self, tmp_path, flags):
+    def test_a_branch_git_cannot_read_still_holds(self, tmp_path, flags):
+        """BUG_144, fail closed (user ruling 2026-12-04): the merged commit
+        is read from the session's own run when the branch is gone."""
         root, manifest, session = self.setup(tmp_path, flags)
         StepsDomain(manifest).run("install", session=session, cwd=root)
+        for branch in ("gone", None):
+            verdict = judge(manifest, root, "step.install", {**session, "branch": branch})
+            assert verdict.blocks
+            assert "no phone" in verdict.verdict.message
+            assert "invariant step run install" in " ".join(verdict.verdict.fixes)
+
+    def test_a_branch_git_cannot_read_with_no_run_of_the_session_holds(
+        self, tmp_path, flags
+    ):
+        """No run tagged with the session says which commit merged: held,
+        naming the run that would anchor it."""
+        root, manifest, session = self.setup(tmp_path, flags)
+        (flags / "ok").write_text("", encoding="utf-8")
+        StepsDomain(manifest).run("install", session=None, cwd=root)
+        verdict = judge(manifest, root, "step.install", {**session, "branch": "gone"})
+        assert verdict.blocks
+        assert "cannot read" in verdict.verdict.message
+        assert f"invariant step run install --id {SID}" in " ".join(verdict.verdict.fixes)
+
+    def test_a_branch_git_cannot_read_is_released_by_a_later_pass(self, tmp_path, flags):
+        root, manifest, session = self.setup(tmp_path, flags)
+        StepsDomain(manifest).run("install", session=session, cwd=root)
+        self.advance_main(root)
+        (flags / "ok").write_text("", encoding="utf-8")
+        StepsDomain(manifest).run("install", session=None, cwd=root)
         verdict = judge(manifest, root, "step.install", {**session, "branch": "gone"})
         assert not verdict.blocks
-        verdict = judge(manifest, root, "step.install", {**session, "branch": None})
+        assert "passed" in verdict.verdict.message
+
+    def test_a_branch_git_cannot_read_on_a_session_not_merged_holds_nothing(
+        self, tmp_path, flags
+    ):
+        root, manifest, session = self.setup(tmp_path, flags)
+        verdict = judge(manifest, root, "step.install",
+                        {**session, "state": "working", "branch": "gone"})
+        assert not verdict.blocks
+
+    def test_a_warn_step_with_a_branch_git_cannot_read_holds_nothing(self, tmp_path, flags):
+        root, manifest, session = self.setup(tmp_path, flags, level="warn")
+        StepsDomain(manifest).run("install", session=session, cwd=root)
+        verdict = judge(manifest, root, "step.install", {**session, "branch": "gone"})
         assert not verdict.blocks
 
     def test_a_pass_at_a_later_commit_releases_it(self, tmp_path, flags):
@@ -1281,6 +1345,72 @@ class TestAfterMerge:
     def test_abandoning_a_merged_session_is_not_held(self, capsys, project, monkeypatch, flags):
         self.merged(capsys, project, monkeypatch, flags)
         code, text = run(capsys, "session", "transition", "abandoned", "--id", SID)
+        assert code == 0, text
+
+    # Repro for BUG_144 — see the work-item entry.
+    # Fails while the defect is live. When the fix lands, delete the
+    # expected-failure wrapper; the assertion must then pass unchanged.
+    def test_BUG_144_teardown_is_held_when_the_branch_was_deleted_by_hand(
+        self, capsys, project, monkeypatch, flags
+    ):
+        """A merged session whose branch git can no longer read is still held.
+
+        User ruling, 2026-12-04: BUG_144 fails closed. A merged session whose
+        branch git cannot read is held by a failing or unrun ``block``
+        ``session.after_merge`` step, like every other no-step route under
+        DEC_ADR_001_D25; the fix amends DEC_ADR_021_I2's fail-open clause.
+        """
+        root, worktree, payload = self.merged(capsys, project, monkeypatch, flags)
+        assert [r["outcome"] for r in payload["after_merge"]] == ["fail"]
+        branch = JsonStore(Manifest.locate(root).state_root).read(
+            f"sessions/{SID}.json")["branch"]
+        git(worktree, "checkout", "-q", "--detach")
+        git(root, "branch", "-D", branch)
+        assert not git(root, "branch", "--list", branch)
+        code, text = run(capsys, "session", "teardown", "--id", SID)
+        assert code == 1, text
+        assert "step.install" in text
+        assert worktree.is_dir()
+
+    def delete_branch(self, root: Path, worktree: Path) -> None:
+        branch = JsonStore(Manifest.locate(root).state_root).read(
+            f"sessions/{SID}.json")["branch"]
+        git(worktree, "checkout", "-q", "--detach")
+        git(root, "branch", "-D", branch)
+
+    def test_a_hand_deleted_branch_is_released_by_a_pass(
+        self, capsys, project, monkeypatch, flags
+    ):
+        root, worktree, _ = self.merged(capsys, project, monkeypatch, flags)
+        self.delete_branch(root, worktree)
+        (flags / "ok").write_text("", encoding="utf-8")
+        assert run(capsys, "step", "run", "install")[0] == 0
+        code, text = run(capsys, "session", "teardown", "--id", SID)
+        assert code == 0, text
+        assert not worktree.exists()
+
+    def test_a_forced_merge_with_a_hand_deleted_branch_is_held_until_a_run_of_the_session(
+        self, capsys, project, monkeypatch, flags
+    ):
+        root = project({"install": step("session.after_merge", owed_or_gated(flags))})
+        worktree = reviewed(capsys, root, monkeypatch)
+        assert run(capsys, "session", "merge", "--id", SID, "--force")[0] == 0
+        self.delete_branch(root, worktree)
+        code, text = run(capsys, "session", "teardown", "--id", SID)
+        assert code == 1, text
+        assert f"invariant step run install --id {SID}" in text
+        assert worktree.is_dir()
+        (flags / "ok").write_text("", encoding="utf-8")
+        assert run(capsys, "step", "run", "install", "--id", SID)[0] == 0
+        code, text = run(capsys, "session", "teardown", "--id", SID)
+        assert code == 0, text
+
+    def test_a_warn_step_with_a_hand_deleted_branch_holds_nothing(
+        self, capsys, project, monkeypatch, flags
+    ):
+        root, worktree, _ = self.merged(capsys, project, monkeypatch, flags, level="warn")
+        self.delete_branch(root, worktree)
+        code, text = run(capsys, "session", "teardown", "--id", SID)
         assert code == 0, text
 
     def test_a_project_with_no_steps_merges_as_before(self, capsys, project, monkeypatch):

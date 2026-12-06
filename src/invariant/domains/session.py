@@ -309,7 +309,10 @@ class Session(PreservesUnknownKeys):
     #: leg is the record's own ``worktree``, ``branch`` and ``base``, so a
     #: record written before legs existed is already a one-repo session and
     #: loads unchanged. A store project adds one store leg,
-    #: ``{"kind": "store", "root", "lock_spans": [...]}``, whose spans say
+    #: ``{"kind": "store", "root", "started_at_sha", "lock_spans": [...]}``.
+    #: ``started_at_sha`` is the store's HEAD when the session started
+    #: (DEC_ADR_014_B142), absent on a session started before it was
+    #: recorded or in a store with no commit. The spans say
     #: when the session held each docs-lock unit: ``lease``, ``unit``,
     #: ``acquired_at``, ``acquired_at_sha``, then at release ``released_at``,
     #: ``released_at_sha`` and ``changed`` (the unit's paths that differ
@@ -1151,9 +1154,21 @@ class SessionDomain:
             usage_at_start_host=baseline_host,
             host_ended=parked,
         )
+        self._record_store_start(session)
         self._save(session)
         self._register(session)
         return session
+
+    def _record_store_start(self, session: Session) -> None:
+        """Open the store leg with ``started_at_sha``, the store's HEAD now
+        (DEC_ADR_014_B142), so the store files the session's change touches can
+        be told from the store's history. Nothing for an in-repo project, and
+        no sha for a store with no commit yet."""
+        if self.manifest.store is None:
+            return
+        sha = git.resolve_commit(Path(self.manifest.store.root), "HEAD")
+        if sha:
+            self._store_leg(session)["started_at_sha"] = sha
 
     def _would_fork_a_plan_message(self, candidate: Session) -> str:
         """What to do instead of starting a second session for one plan."""
@@ -1223,6 +1238,7 @@ class SessionDomain:
             capture_output=True,
             text=True,
             check=False,
+            env=git.repository_env(self.manifest.root),
         )
         if proc.returncode != 0:
             raise StateError(f"worktree creation failed: {proc.stderr.strip()}")
@@ -2799,6 +2815,7 @@ class SessionDomain:
                 capture_output=True,
                 text=True,
                 check=False,
+                env=git.repository_env(repo),
             )
             if proc.returncode != 0:
                 raise StateError(
@@ -2812,6 +2829,7 @@ class SessionDomain:
                 capture_output=True,
                 text=True,
                 check=False,
+                env=git.repository_env(repo),
             )
             if proc.returncode != 0 and "not found" not in proc.stderr.lower():
                 raise StateError(
@@ -3541,6 +3559,7 @@ def _branch_names(root: Path) -> list[str]:
         capture_output=True,
         text=True,
         check=False,
+        env=git.repository_env(root),
     )
     if proc.returncode != 0:
         return []

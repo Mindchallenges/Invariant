@@ -1099,7 +1099,14 @@ class PipelineDomain:
             return NO_PIPELINE
         return RECORDED if changed else ALREADY
 
-    def record_verdicts(self, session_id: str, records: Sequence[Mapping[str, Any]]) -> int:
+    def record_verdicts(
+        self,
+        session_id: str,
+        records: Sequence[Mapping[str, Any]],
+        *,
+        signatures: Sequence[Mapping[str, Any]] = (),
+        pin_judgements: Sequence[Mapping[str, Any]] = (),
+    ) -> int:
         """Append accepted judgement verdicts to ``evidence["verdicts"]`` (ADR-012 D5).
 
         Append-only: a later verdict on a rule is added beside the earlier
@@ -1111,6 +1118,11 @@ class PipelineDomain:
         Each record names the state it was checked in. A pipeline that has
         moved since is refused, with nothing written: the review-role check
         (DN-2) was made against a state the pipeline is no longer in.
+
+        In the same write, ``signatures`` (the signed records of a verdict
+        request, ADR-037 D17) join ``evidence["signatures"]`` and
+        ``pin_judgements`` (each verdict judged against a moved pin, ruling
+        11) join ``evidence["pin_judgements"]``, each append-only.
         """
         from ..core.rules import VerdictRefused
 
@@ -1125,6 +1137,11 @@ class PipelineDomain:
                     f"were checked in {', '.join(moved)}; fix: submit them again"
                 )
             _evidence_list(pipeline, "verdicts").extend(dict(r) for r in records)
+            if signatures:
+                _evidence_list(pipeline, "signatures").extend(dict(r) for r in signatures)
+            if pin_judgements:
+                _evidence_list(pipeline, "pin_judgements").extend(
+                    dict(r) for r in pin_judgements)
             self._save(session_id, pipeline)
         return len(records)
 

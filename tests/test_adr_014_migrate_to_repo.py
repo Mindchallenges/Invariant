@@ -272,7 +272,11 @@ def test_a_project_with_no_wiring_installed_gets_none(tmp_path, monkeypatch, cap
     code, back = to_repo(capsys)
     assert code == 0, back
     assert back["wiring"] == {"hooks": False, "agents": False}
-    land_from(capsys, monkeypatch, Path(back["worktree"]), back["session"]["id"])
+    landed = land_from(capsys, monkeypatch, Path(back["worktree"]), back["session"]["id"])
+    assert (
+        "plan page not rendered: store migrate --to repo carries it as it stands; "
+        "the next queue edit renders it again"
+    ) in landed
     assert not (repo / ".claude/settings.json").exists()
     assert not (repo / ".claude/hooks").exists()
     assert resolved(repo)["project.name"][1] == "repo:.claude/invariant.yaml"
@@ -712,3 +716,26 @@ def test_the_move_back_start_is_reached_only_mid_move_back(tmp_path, monkeypatch
     (repo / ".claude").mkdir()
     (repo / ".claude/invariant.yaml").write_text("version: 1\n", encoding="utf-8")
     assert _move_back_start() is None  # the checkout resolves: the merge landed
+
+
+def test_only_a_whole_moves_landing_carries_the_plan_page():
+    """BUG_173, DEC_ADR_032_B173: a whole move's landing renders no plan page
+    and names why; a queue move's, a finished move's and any other session's
+    render as ever."""
+    from types import SimpleNamespace
+
+    from invariant.cli.migrate import page_carried
+
+    def landed(migrate):
+        return SimpleNamespace(migrate=migrate)
+
+    for home in ("repo", "store"):
+        line = page_carried(landed({"to": home, "store": "/s"}))
+        assert line == (
+            f"plan page not rendered: store migrate --to {home} carries it as it "
+            f"stands; the next queue edit renders it again"
+        )
+    assert page_carried(landed(None)) is None
+    assert page_carried(landed({})) is None
+    assert page_carried(landed({"to": "store", "records": ["queue"]})) is None
+    assert page_carried(landed({"to": "repo", "finished": "2026-12-04"})) is None

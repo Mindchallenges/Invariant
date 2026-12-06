@@ -28,6 +28,7 @@ from datetime import datetime
 from typing import Any
 
 from .scan import (
+    PID_CONFLICT,
     ROW_ERROR,
     ROW_HOST,
     ROW_SESSION,
@@ -219,7 +220,8 @@ def turn_state(
        (BUG_094). Without that check (liveness unknown) the record is not
        used.
     3. Without one, the attention record: a permission prompt or a question
-       is waiting; a ``running`` turn with no idle prompt after it is busy
+       is waiting, unless the pid sources disagree (:func:`_record_wait`,
+       BUG_176); a ``running`` turn with no idle prompt after it is busy
        while the host was heard from within ``orphan_idle_minutes``, because
        a missed Stop leaves it ``running`` for ever (no activity known is no
        proof of staleness, so such a turn still counts). Otherwise the turn
@@ -235,7 +237,7 @@ def turn_state(
             return TURN_BACKGROUND
         return host.status
     record = host.attention if isinstance(host.attention, dict) else {}
-    waiting = record.get("waiting") if isinstance(record.get("waiting"), dict) else {}
+    waiting = _record_wait(host) or {}
     if waiting.get("kind") in _ASKING:
         return TURN_WAITING
     stale = (last_activity is not None
@@ -278,6 +280,20 @@ def background_work(
     if _verified(host):
         counts[_COMMANDS] = max(counts[_COMMANDS], 1) if host.status == _SHELL else 0
     return counts
+
+
+def _record_wait(host: HostView) -> dict[str, Any] | None:
+    """The attention record's ``waiting``, when it speaks for ``host``.
+
+    Not on a host whose pid sources disagree (BUG_176): two windows hold
+    the session, the record names a prompt only one of them raised, and the
+    takeover may have cut it off with no hook to clear it.
+    """
+    if host.pid_source == PID_CONFLICT:
+        return None
+    record = host.attention if isinstance(host.attention, dict) else {}
+    waiting = record.get("waiting")
+    return waiting if isinstance(waiting, dict) else None
 
 
 def _verified(host: HostView) -> bool:
@@ -329,7 +345,7 @@ def _host_signals(row: Row, now: float, thresholds: Thresholds, add) -> None:
     state = turn_state(host, row.last_activity, now, thresholds)
     record = host.attention or {}
     gone = host.alive is False
-    waiting = record.get("waiting") if isinstance(record.get("waiting"), dict) else None
+    waiting = _record_wait(host)
     wait_kind = waiting.get("kind") if waiting else None
 
     if state == TURN_WAITING and wait_kind in _ASKING:

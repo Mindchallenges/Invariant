@@ -196,6 +196,9 @@ class VerdictRecord:
     agent: str | None = None
     token: str | None = None
     model: str | None = None
+    #: The signed record whose verdict request the owner signed on the oracle
+    #: page (ADR-037 D17); the engine's key, as ``token`` is.
+    signed: str | None = None
 
     def record(self) -> dict[str, Any]:
         recorded: dict[str, Any] = {
@@ -215,6 +218,8 @@ class VerdictRecord:
             recorded["token"] = self.token
         if self.model is not None:
             recorded["model"] = self.model
+        if self.signed is not None:
+            recorded["signed"] = self.signed
         return recorded
 
 
@@ -479,26 +484,76 @@ def applies_problems(
 def judged_against(rule: Guideline, facts: Facts) -> str | None:
     """The ruleset digest a verdict on ``rule`` is judged against, or ``None``.
 
-    DN-6, as amended for BUG_115 (DEC_ADR_012_B115). The pin governs every
-    rule it holds, and nothing repins:
+    DN-6, as amended for BUG_115 (DEC_ADR_012_B115) and by ADR-037 ruling 11
+    (DEC_ADR_037_D16): :func:`pinned_judgement` over the facts.
+    """
+    return pinned_judgement(rule, pin=facts.pin, tree_digest=facts.tree_digest,
+                            pinned_rules=facts.pinned_rules)
+
+
+def judged_alike(before: Guideline, now: Guideline) -> bool:
+    """Does ``now`` hold the obligation ``before`` held (ADR-037 ruling 11)?
+
+    A verdict answers a rule's statement over the files its ``applies_to``
+    meets (less ``exclude``) by the evidence its ``check`` asks; those alone
+    are compared. Exceptions, the ruled entry, severity, phases and prose may
+    move the ruleset's digest without changing what a verdict answers.
+    """
+    return (before.statement == now.statement and before.applies_to == now.applies_to
+            and before.exclude == now.exclude and before.check == now.check)
+
+
+def pinned_judgement(
+    rule: Guideline, *, pin: str | None, tree_digest: str,
+    pinned_rules: Mapping[str, Guideline] | None,
+) -> str | None:
+    """The one judgement of the digest a verdict on ``rule`` is judged against.
+
+    The pin governs every rule it holds, and nothing repins:
 
     - the tree is the pin (a null pin takes the tree's digest): the pin;
     - the tree moved, and the pinned rules were read: a rule the pin lacks
       holds no pinned obligation to dodge, so it is judged against the tree's
-      ruleset; a rule the pin holds exactly as the tree does is judged
-      against the pin; a rule the change edited is ``None``, since the pinned
-      rule it must be judged against is no longer in the tree;
+      ruleset; a rule the pin holds :func:`judged_alike` is judged against
+      the pin; a rule whose statement, applies_to or check changed is
+      ``None``, since the pinned rule it must be judged against is no longer
+      in the tree;
     - the tree moved, and the pinned rules could not be read: ``None``.
+
+    P1 asks it through :func:`judged_against`, and the turn hook through
+    :func:`refused_on_pin`, so the two cannot disagree.
     """
-    pinned = facts.pin or facts.tree_digest
-    if facts.tree_digest == pinned:
+    pinned = pin or tree_digest
+    if tree_digest == pinned:
         return pinned
-    if facts.pinned_rules is None:
+    if pinned_rules is None:
         return None
-    before = facts.pinned_rules.get(rule.id)
+    before = pinned_rules.get(rule.id)
     if before is None:
-        return facts.tree_digest
-    return pinned if before == rule else None
+        return tree_digest
+    return pinned if judged_alike(before, rule) else None
+
+
+def refused_on_pin(
+    rules: Iterable[Guideline], *, pin: str | None, tree_digest: str,
+    pinned_rules: Mapping[str, Guideline] | None,
+) -> tuple[str, ...] | None:
+    """The judgement rules a verdict is refused on by the pin, in order.
+
+    ``()`` when the tree is the pin or every rule is judged; ``None`` when
+    the tree moved and the pinned rules could not be read, so every verdict
+    is refused (ADR-037 ruling 11, DEC_ADR_037_D16).
+    """
+    if (pin or tree_digest) == tree_digest:
+        return ()
+    if pinned_rules is None:
+        return None
+    return tuple(
+        rule.id for rule in rules
+        if rule.check.kind == "judgement"
+        and pinned_judgement(rule, pin=pin, tree_digest=tree_digest,
+                             pinned_rules=pinned_rules) is None
+    )
 
 
 def _pin_problem(rule: Guideline, facts: Facts) -> Problem:
@@ -518,8 +573,9 @@ def _pin_problem(rule: Guideline, facts: Facts) -> Problem:
         )
     return Problem(
         "P1",
-        f"the ruleset in the tree is {facts.tree_digest}, and it edits {rule.id} as the "
-        f"pipeline pinned it in {pinned}; a verdict on a rule the pin holds is judged "
+        f"the ruleset in the tree is {facts.tree_digest}, and it edits {rule.id}'s "
+        f"statement, applies_to or check as the pipeline pinned it in {pinned}; a "
+        f"verdict on a rule the pin holds is judged "
         f"against the pin (DN-6)",
         f"restore {rule.id} as the pinned ruleset holds it, or {fresh}",
     )
@@ -883,7 +939,7 @@ STALE = "stale"
 ENGINE = "engine"
 
 #: The keys of a record the engine writes and a submission may not carry.
-_RECORD_ONLY_KEYS = frozenset({"state", "surface", "agent", "token", "model"})
+_RECORD_ONLY_KEYS = frozenset({"state", "surface", "agent", "token", "model", "signed"})
 
 
 @dataclass(frozen=True)

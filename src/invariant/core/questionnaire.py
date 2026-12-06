@@ -21,12 +21,14 @@ It prompts for nothing and writes nothing. It reads ``core/manifest``,
 ``core/machines``, ``core/home``, ``core/privacy`` and the adapters, and
 imports nothing above ``core``, so the oracle boundary holds by construction.
 ``cli/main`` renders its report after a non-interactive ``init`` (D9);
-``cli/configure`` asks the questions and applies the plan.
+the ``configure`` plug-in (``cli/commands/configure``) asks the questions
+and applies the plan.
 """
 
 from __future__ import annotations
 
 import copy
+import difflib
 import string
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
@@ -964,6 +966,214 @@ def plan(base: Manifest, answers: Sequence[Answer]) -> WritePlan:
         if level in sets or level in removes
     )
     return WritePlan(writes=writes, notes=tuple(notes))
+
+
+# -- scripted input and the questions as data (D8) -----------------------------------
+
+
+#: What the docs location offer calls the current location (ADR-016 D4.1):
+#: ``docs:location: reuse`` answers it as written (D8).
+REUSE = "reuse"
+
+#: The kinds whose scripted value is the text given, never read as YAML: a
+#: command's ``{selector}`` would read as a flow mapping.
+_TEXT_KINDS = ("command", "path")
+
+#: Why a question over no key is not scripted, by id.
+_UNSCRIPTED = {
+    "home:location": (
+        "is answered by 'invariant init --home', and an existing project's home "
+        "moves with 'invariant store migrate'"
+    ),
+    "store:location": "is the store step's, which ADR-017 increment 4 builds",
+}
+
+_ANSWERS_KEYS = ("level", "answers")
+
+
+@dataclass(frozen=True)
+class Scripted:
+    """An answer a flag gave: its value, the flag that gave it as the
+    refusal names it, and the level it was given for, when it has its own."""
+
+    value: Any
+    flag: str
+    level: str | None = None
+
+
+def parse_set(text: str) -> tuple[str, str]:
+    """``--set <id>=<value>`` split at its first ``=``; refused without one."""
+    qid, sep, value = text.partition("=")
+    if not sep or not qid.strip():
+        raise Refused(f"--set {text}: give it as <id>=<value>")
+    return qid.strip(), value
+
+
+def read_answers(path: Path) -> tuple[str | None, dict[str, Any]]:
+    """The ``--answers`` file: its ``level``, if any, and its ``answers``,
+    each an id to a value or to ``{value, level}`` (D8)."""
+    path = Path(path)
+    where = f"the answers file {path}"
+    try:
+        raw = yaml.safe_load(path.read_text(encoding="utf-8"))
+    except OSError as exc:
+        raise Refused(f"{where} cannot be read: {exc}") from exc
+    except yaml.YAMLError as exc:
+        raise Refused(f"{where} is not valid YAML: {exc}") from exc
+    if raw is None:
+        raw = {}
+    if not isinstance(raw, Mapping):
+        raise Refused(f"{where} must contain a mapping of level and answers")
+    for key in raw:
+        if key not in _ANSWERS_KEYS:
+            raise Refused(f"{where} has {key!r}, which is not one of level, answers")
+    level = raw.get("level")
+    if level is not None and level not in LEVELS:
+        raise Refused(f"{where}: level {level!r} is not one of {', '.join(LEVELS)}")
+    answers = raw.get("answers") or {}
+    if not isinstance(answers, Mapping):
+        raise Refused(f"{where}: answers must be a mapping of question id to answer")
+    return level, {str(k): v for k, v in answers.items()}
+
+
+def _per_answer(raw: Any) -> tuple[Any, str | None]:
+    """``(value, level)``: ``{value, level}`` unpacked, else ``raw``."""
+    if isinstance(raw, Mapping) and "value" in raw and set(raw) <= {"value", "level"}:
+        return raw["value"], raw.get("level")
+    return raw, None
+
+
+def _set_value(question: Question, text: str) -> Any:
+    if question.kind in _TEXT_KINDS:
+        stripped = text.strip()
+        return None if not stripped or stripped.lower() == "none" else stripped
+    try:
+        return yaml.safe_load(text) if text.strip() else None
+    except yaml.YAMLError:
+        return text
+
+
+def scripted(
+    questions: Sequence[Question],
+    sets: Sequence[str] = (),
+    answers: Mapping[str, Any] | None = None,
+    source: str = "--answers",
+) -> dict[str, Scripted]:
+    """Scripted answers by the key each writes (D8): ``answers`` from the
+    file named ``source``, then each ``--set`` over them for the same id.
+
+    An id is a question id among ``questions``; one they do not hold is
+    refused naming the nearest, and one over no key (a step's own) saying
+    why it is not scripted. A per-answer level must be one of ``LEVELS``;
+    whether the project has it is judged where the answer is applied.
+    """
+    by_id = {q.id: q for q in questions}
+    found: dict[str, Scripted] = {}
+
+    def question_for(qid: str, flag: str) -> Question:
+        if qid in _UNSCRIPTED:
+            raise Refused(f"{flag}: {qid} {_UNSCRIPTED[qid]}")
+        question = by_id.get(qid)
+        if question is None or question.key is None:
+            near = difflib.get_close_matches(
+                qid, [i for i, q in by_id.items() if q.key is not None], n=1
+            )
+            hint = f"; the nearest is {near[0]}" if near else ""
+            raise Refused(f"{flag}: the questionnaire has no question {qid!r}{hint}")
+        return question
+
+    for qid, raw in (answers or {}).items():
+        flag = f"{source} {qid}"
+        question = question_for(qid, flag)
+        value, level = _per_answer(raw)
+        if level is not None and level not in LEVELS:
+            raise Refused(f"{flag}: level {level!r} is not one of {', '.join(LEVELS)}")
+        found[str(question.key)] = Scripted(value, flag, level)
+    for text in sets:
+        qid, value_text = parse_set(text)
+        question = question_for(qid, f"--set {text}")
+        value = _set_value(question, value_text)
+        found[str(question.key)] = Scripted(value, f"--set {qid}")
+    return found
+
+
+def reused(question: Question, value: Any) -> Any:
+    """``reuse`` answered to ``docs:location`` is its current value (D8)."""
+    if question.id == "docs:location" and value == REUSE:
+        return question.default
+    return value
+
+
+def questions_document(
+    catalogue: Catalogue,
+    manifest: Manifest,
+    target: str,
+    sections: Sequence[str] | None = None,
+    prefill: Mapping[str, tuple[Any, str]] | None = None,
+) -> dict[str, Any]:
+    """What ``--questions`` prints (D8): the level question, then per
+    section its questions with their id, key, kind, prompt, choices,
+    default, provenance, current value, allowed levels and placeholders.
+    ``sections`` default to every asked one, core then advanced; ``prefill``
+    gives a key a default the configuration does not resolve (D10)."""
+    prefill = prefill or {}
+    if sections is None:
+        chosen = [(tier, s.id) for tier, s in catalogue.ordered()]
+    else:
+        chosen = [
+            ("core" if sid in catalogue.core else
+             "advanced" if sid in catalogue.advanced else "unlisted", sid)
+            for sid in sections
+        ]
+    listed = []
+    for tier, sid in chosen:
+        rows = []
+        for question in resolve(catalogue, manifest, target, [sid]):
+            row = question.to_dict()
+            if question.key in prefill:
+                row["default"], row["provenance"] = prefill[question.key]
+            rows.append(row)
+        listed.append(
+            {"id": sid, "title": catalogue.sections[sid].title, "tier": tier, "questions": rows}
+        )
+    return {
+        "level": {
+            "choices": list(targets(manifest)),
+            "default": default_target(manifest),
+            "value": target,
+        },
+        "sections": listed,
+    }
+
+
+def render_questions(document: Mapping[str, Any]) -> str:
+    """The ``--questions`` document as text."""
+    level = document["level"]
+    lines = [
+        (
+            f"level: {level['value']} (default {level['default']}; "
+            f"one of {', '.join(level['choices'])})"
+        )
+    ]
+    for section in document["sections"]:
+        lines.append("")
+        lines.append(f"{section['id']} ({section['tier']}): {section['title']}")
+        for q in section["questions"]:
+            lines.append(f"  {q['id']}  [{q['kind']}]  {q['prompt']}")
+            lines.append(f"      default {shown(q['default'])}, from {q['provenance']}")
+            if q["key"] is not None and q["key"] != q["id"]:
+                lines.append(f"      key {q['key']}")
+            if q["choices"] is not None:
+                lines.append("      choices: " + ", ".join(str(c) for c in q["choices"]))
+            if q["set_at_target"]:
+                lines.append(f"      set at {level['value']}: {shown(q['current'])}")
+            if q["allowed"]:
+                lines.append("      levels: " + ", ".join(q["allowed"]))
+            if q["placeholders"]:
+                lines.append(
+                    "      needs: " + ", ".join(f"{{{p}}}" for p in q["placeholders"])
+                )
+    return "\n".join(lines)
 
 
 # -- the non-interactive report (D9) -------------------------------------------

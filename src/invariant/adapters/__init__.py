@@ -62,10 +62,20 @@ def detect(root: Path, *, docs_srcdir: Path | None = None) -> list[str]:
 
     ``docs_srcdir`` is the docs project's resolved source directory, handed
     to each adapter so that invariant's own docs project is never detected as
-    the project's content (ADR-020 D8)."""
-    found: list[str] = []
+    the project's content (ADR-020 D8). An ecosystem that yields to the
+    others detected beside it is dropped (``Adapter.yields_to``,
+    DEC_ADR_015_B118)."""
+    root = Path(root)
+    found: dict[str, Adapter] = {}
     for name in ("swift_xcode", "python", "node", "flutter", "dart", "sphinx"):
         adapter = _REGISTRY[name](docs_srcdir=docs_srcdir)
-        if adapter.detect(Path(root)) and name not in found:
-            found.append(name)
-    return found or ["generic"]
+        if adapter.detect(root):
+            found[name] = adapter
+    kept = [
+        name
+        for name, adapter in found.items()
+        if not adapter.yields_to(
+            root, [other for key, other in found.items() if key != name]
+        )
+    ]
+    return kept or ["generic"]

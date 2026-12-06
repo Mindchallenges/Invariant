@@ -14,6 +14,7 @@ import pytest
 
 from invariant.oracle import signals as sig
 from invariant.oracle.scan import (
+    PID_CONFLICT,
     ROW_ERROR,
     ROW_HOST,
     ROW_SESSION,
@@ -147,6 +148,20 @@ class TestWaiting:
     def test_an_unknown_waiting_kind_says_nothing(self):
         row = session_row(hosts=[host(attention(waiting={"kind": "sleeping"}))])
         assert classify(row, NOW) == []
+
+    @pytest.mark.parametrize("kind", ["permission", "question", "idle"])
+    def test_a_host_two_windows_hold_is_not_read_as_waiting(self, kind):
+        view = host(attention(turn="running", waiting=waiting(kind)), alive=None)
+        view.pid_source = PID_CONFLICT
+        found = classify(session_row(hosts=[view], last_activity=NOW - 48 * 3600), NOW)
+        assert sig.WAITING not in kinds(found)
+        assert sig.YOUR_TURN not in kinds(found)
+        assert sig.turn_state(view, NOW - 48 * 3600, NOW) == sig.TURN_IDLE
+
+    def test_a_conflict_host_mid_turn_is_still_busy(self):
+        view = host(attention(turn="running", waiting=waiting("permission")), alive=None)
+        view.pid_source = PID_CONFLICT
+        assert sig.turn_state(view, NOW - 60, NOW) == sig.TURN_BUSY
 
 
 # -- gate blocked --------------------------------------------------------------

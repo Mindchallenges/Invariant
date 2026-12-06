@@ -830,7 +830,7 @@ class Accepting:
 
 class TestTheDriver:
     def run(self, tmp_path, sections, prompter=None):
-        from invariant.cli import configure
+        from invariant.cli.commands import configure
 
         prompter = prompter or Accepting()
         asked = configure.Asked(level="repo", draft=questionnaire.Draft(fresh(tmp_path)))
@@ -855,7 +855,7 @@ class TestTheDriver:
         assert "refused: '[' is not a number" in keyed.said
 
     def test_typed_spells_a_value_as_it_is_typed_back(self):
-        from invariant.cli.configure import typed
+        from invariant.cli.commands.configure import typed
 
         assert [typed(v) for v in (None, True, False, ["a", "b"], 85)] == [
             "",
@@ -946,7 +946,7 @@ def test_a_misshapen_default_is_accepted_as_it_is_and_never_loops(tmp_path):
     """A hand-written command of the wrong shape loads (ruling 13) and is the
     default shown; Enter accepts it, writing nothing, instead of refusing it
     for ever."""
-    from invariant.cli import configure
+    from invariant.cli.commands import configure
 
     base = Manifest.from_raw(
         {"version": 1, "project": {"ecosystems": ["python"]}, "commands": {"test_one": "pytest"}},

@@ -300,7 +300,8 @@ def commands(parser: argparse.ArgumentParser) -> tuple[str, ...]:
 class TestBuildParserWithout:
     def test_every_group_is_built_by_default(self):
         names = commands(build_parser())
-        assert len(names) == 27 and names[0] == "init" and names[-1] == "context"
+        assert len(names) == 28 and names[:2] == ("init", "configure")
+        assert names[-1] == "context"
 
     def test_the_named_groups_are_left_out_and_the_rest_kept_in_order(self):
         full = commands(build_parser())
@@ -347,16 +348,21 @@ class TestThisRepositorysMap:
             assert plugin.root == home
             assert plugin.paths[0] == f"{home}/**"
             assert plugin.entry == (f"{home}/__init__.py",)
-            assert not plugin.requires and not plugin.entitlements and plugin.essential is None
+            # init asks through the questionnaire engine, the configure
+            # plug-in (ADR-017 ruling 14); no other group requires one.
+            assert plugin.requires == (("configure",) if plugin.id == "init" else ())
+            assert not plugin.entitlements and plugin.essential is None
 
     def test_the_modules_only_one_group_uses_are_its(self):
         owned = {
             p.id: p.paths[1:] for p in repo_ruleset().plugins.plugins if len(p.paths) > 1
         }
-        assert owned == {
-            "init": ("src/invariant/cli/configure.py",),
-            "oracle": ("src/invariant/oracle/tui.py",),
-        }
+        assert owned == {"oracle": ("src/invariant/oracle/tui.py",)}
+
+    def test_configures_code_is_in_its_home(self):
+        home = REPO / "src" / "invariant" / "cli" / "commands" / "configure"
+        assert (home / "__init__.py").is_file()
+        assert not (REPO / "src" / "invariant" / "cli" / "configure.py").exists()
 
     def test_cli_main_is_the_host_composition_root_and_presence_registry(self):
         block = repo_ruleset().plugins
@@ -460,14 +466,15 @@ class TestANewImportIsFound:
         self, make_manifest, seeded
     ):
         rel = "src/invariant/core/m.py"
-        write(seeded, rel, "from invariant.cli import configure\n")
+        write(seeded, rel, "import invariant.cli.commands.configure.asking\n")
         verdict = verdict_of(
             "guidelines.mechanical_clean", seeded_context(make_manifest, seeded, [rel])
         )
         assert not verdict.ok
-        assert f"plugins.host-imports-entry-only {rel}:1 -> src/invariant/cli/configure.py" in (
-            verdict.message
-        )
+        assert (
+            f"plugins.host-imports-entry-only {rel}:1 -> "
+            "src/invariant/cli/commands/configure/asking.py"
+        ) in verdict.message
 
     def test_the_baselined_imports_still_pass(self, make_manifest, seeded):
         rel = "src/invariant/cli/main.py"

@@ -1444,6 +1444,10 @@ Decisions
      marked built (``**Built**``, any case, a full stop allowed); or its row
      is marked ``**Dropped**`` and cites a ruling (a ``:ref:`` whose target
      names a ruling). A deferred increment is a backlog item that carries it.
+     **Amended by** :need:`DEC_ADR_031_B177`: a row whose id is not an
+     increment number (``Later``, ``Fast follow``) and that cites a ruling
+     is put out of scope by that ruling, not an increment, and is owed to
+     nothing.
    - **The reference.** A queue entry's optional ``increment`` key, set by
      ``queue add --increment <record id>#<increment>`` and on an existing
      entry by ``queue increment <entry> <ref>`` (``--clear`` drops it); its
@@ -1505,7 +1509,49 @@ Decisions
      named the increments of Q155, Q156 and Q215 to Q219; and queued the rest
      as proposals, Q223 to Q235: ADR-010's fast follow, ADR-014's "Later",
      ADR-015 increments 3 and 4, ADR-018 increment 8 and ADR-034 increments
-     1 to 8.
+     1 to 8. The user removed Q223 and Q224 on 2026-12-02: those two rows
+     were never increments (:need:`DEC_ADR_031_B177`).
+
+.. dec:: BUG_177: a row a ruling put out of scope is not an increment
+   :id: DEC_ADR_031_B177
+   :status: accepted
+   :part_of: DEC_ADR_031
+   :amends: DEC_ADR_031_D20, DEC_ADR_031_D21
+   :affects: COMP_CORE_DOCFORMAT, COMP_CORE_RULES
+
+   BUG_177. :need:`DEC_ADR_031_D20` read every row of an accepted record's
+   ``Increments`` table as an increment owed to the queue. Two rows are not:
+   ADR-010's ``Fast follow`` ("out of v1 by ruling") and ADR-014's ``Later``
+   ("ruling 6", "Not built here"). The backfill (:need:`DEC_ADR_031_D21`)
+   queued them as Q223 and Q224, the user removed both, and the rule then
+   refused any landing that declared or changed either record.
+
+   *The design pass's readings*, each the fix's:
+
+   - **What such a row is.** An increment's id is an increment number: it
+     starts with a digit (``1``, ``2b``, ``4c-1``), as D20 already gave it.
+     A row whose id does not (``Later``, ``Fast follow``) and whose text
+     cites a ruling (the word "ruling" in its prose, or a ``:ref:`` to a
+     ruling's label) is *ruled out*: work a ruling put outside the record's
+     build, named so the next reader sees it, owed to no queue entry and no
+     backlog item. ``core/docformat.rst_increments`` still returns the row,
+     with ``Increment.ruled_out`` set; ``docs.increments_carried`` counts it
+     carried, and its clean verdict says how many it set aside.
+   - **Recognised as written, not by a new mark.** Both rows already say why
+     they are out of scope; a new mark (``**Deferred**``) would make every
+     record's author learn one more spelling for what the row's own first
+     cell and prose already say. :ref:`Ruling 20 <adr-031-ruling-20>` holds:
+     nothing leaves the record's scope without a ruling. A ``Later`` row that
+     cites none is still an increment owed to the queue, and its failure
+     says it cites no ruling.
+   - **A numbered row stays an increment.** A numbered row that a ruling
+     drops is marked ``**Dropped**`` and cites the ruling as a ``:ref:``, as
+     before; prose alone does not drop a planned increment.
+   - **The backfill.** It was done once, by hand, from the rule's list of
+     increments carried by nothing; that list no longer names a ruled-out
+     row, so a backfill run again queues neither. ADR-010's and ADR-014's
+     rows are worded to name their ruling (ADR-014's as a ``:ref:`` to
+     ruling 6); both were ruled out as first written.
 
 Increments
 ----------

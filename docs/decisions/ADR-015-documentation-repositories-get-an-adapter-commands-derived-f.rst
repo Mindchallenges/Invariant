@@ -12,6 +12,10 @@ ADR-015 — Documentation repositories get an adapter, commands derived from CI,
      on 2026-11-05 and are recorded below as decided. Each decision gives the design that
      carries out its ruling. Any choice beyond a ruling is marked
      *recommended*. No question is left open.
+   - **Amended 2026-12-04 for BUG_118** by :need:`DEC_ADR_015_B118`: a
+     detected Sphinx tree outranks a Python packaging file when the
+     repository holds no Python source outside the Sphinx tree, and Python
+     is then not detected at all.
    - **Date:** 2026-11-05
    - **Supersedes:** nothing. Generalises ADR-010, whose sweep cadence becomes
      something a measurement can trigger as well as a declaration. Adds an
@@ -564,3 +568,80 @@ phrases). No arrow moves. Where the build settles what the text left open:
      three.
    - **The oracle's phrases.** ``docs-project`` reads as the ``docs`` lane on a
      card, "Writing docs" and "In review", since its states are the same.
+
+BUG_118: a documentation repository with a packaging file (2026-12-04)
+----------------------------------------------------------------------
+
+D1 detected a ``conf.py`` and the python adapter a ``pyproject.toml`` or
+``setup.py``, and the registry checked in a fixed order whose first match is
+the primary. A documentation repository that carries a ``pyproject.toml``
+only to install Sphinx and its extensions was therefore ``python`` first,
+with ``sphinx`` stacked behind it, and ``init`` gave it Python's commands.
+The user ruled on 2026-12-04 (this bug's interview): a detected Sphinx tree
+outranks a Python packaging file when the repository has no Python source
+outside the Sphinx tree, judged by structure, never by the dependency list;
+and Python is then dropped, not stacked.
+
+.. dec:: BUG_118: an ecosystem detected only by a packaging file yields to another ecosystem's content tree that holds every one of its source files
+   :id: DEC_ADR_015_B118
+   :status: accepted
+   :part_of: DEC_ADR_015
+   :amends: DEC_ADR_015_D1
+   :affects: COMP_ADAPTERS_BASE, COMP_ADAPTERS_PYTHON, COMP_ADAPTERS_SPHINX
+
+   - **Rulings (user, 2026-12-04).** (1) A detected Sphinx tree outranks a
+     Python packaging file when the repository has no Python source outside
+     the Sphinx tree or trees: ``conf.py``, its ``_ext/`` and the other files
+     the sphinx adapter takes as its own. The rule is structural; the
+     packaging file's dependency list is not read. Any other ``.py`` module
+     (a ``src/`` package, a top-level module) keeps ``python`` primary with
+     ``sphinx`` stacked as before. (2) When the rule makes ``sphinx`` the
+     primary, ``python`` is dropped from the detected list: the manifest
+     gets ``sphinx`` alone. Invariant's own docs project (``docs_srcdir``)
+     counts in neither consideration, and a second ``conf.py`` still asks
+     rather than guesses (D1).
+   - **The seam is the adapter interface, not the python adapter.** Two
+     questions join the base (``adapters/base``, :need:`COMP_ADAPTERS_BASE`).
+     ``holds(relative, root)``: is this project file part of the ecosystem's
+     content tree, its code included? The base holds nothing.
+     ``yields_to(root, others)``: does this detected ecosystem give way to
+     the other detected ones? The base answers it once for every adapter
+     that sets ``yields_to_held_content`` (a class attribute, ``False`` in
+     the base): it yields when the project holds at least one of its source
+     files (``source_suffixes``) and another detected adapter ``holds``
+     every one. The registry (``adapters/__init__.detect``) asks each
+     detected adapter and drops the ones that yield. No adapter names
+     another: python knows no Sphinx, sphinx knows no Python, and the
+     registry knows neither.
+   - **Which files are the ecosystem's source.** A walk of the project from
+     its root that never enters invariant's docs project (``docs_srcdir``),
+     a directory whose name starts with a dot, ``__pycache__``,
+     ``node_modules``, or a virtual environment (a directory holding
+     ``pyvenv.cfg``). The walk stops at the first file no other adapter
+     holds, so a Python project pays for one file. It runs only when another
+     ecosystem was detected beside the yielding one.
+   - **What sphinx holds** (:need:`COMP_ADAPTERS_SPHINX`). Every file under a
+     content tree that is not the project root, and, for a ``conf.py`` at the
+     root, what Sphinx owns there: ``conf.py``, documents, ``_static/``,
+     ``_templates/`` and ``_ext/``, the conventional home of a project's own
+     Sphinx extensions. The docs project's tree is never a content tree.
+     ``holds`` differs from ``claims`` only by ``_ext/`` and by skipping the
+     docs project: ``claims`` sets a file aside from the coverage floor, the
+     relaxing direction, so a stacked ``python`` keeps its floor over an
+     ``_ext/`` it measures (ADR-013); ``holds`` only decides detection.
+   - **Python opts in** (:need:`COMP_ADAPTERS_PYTHON`) by setting
+     ``yields_to_held_content``: its marker is a packaging file, which is
+     not source. No other adapter sets it; whether a ``package.json`` beside
+     a Sphinx tree should yield too is not ruled.
+   - **The vacuous case does not yield.** A project with no file of the
+     yielding ecosystem's suffix at all keeps it: there is nothing to hold.
+     A detected Sphinx tree always has its ``conf.py``, so the ruled case is
+     never vacuous.
+   - **Pattern.** ``yields_to`` is a template method
+     (``patterns.rst#gof.template-method``): the base fixes the skeleton
+     (walk, hold, yield) and each adapter supplies the steps, its
+     ``source_suffixes``, its ``holds`` and its opt-in.
+   - **Unchanged.** The fixed detection order, the primary being the first
+     detected ecosystem, ``claims`` and the coverage N/A it drives, and the
+     D13 case (an existing project whose manifest resolves its docs project
+     to ``docs/``), which is ADR-018 increment 8's.

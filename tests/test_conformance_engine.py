@@ -16,6 +16,7 @@ import os
 import random
 import shutil
 import string
+import subprocess
 from collections import Counter
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, replace
@@ -401,6 +402,29 @@ def test_a_replay_leaves_the_caller_environment_and_cwd_alone(tmp_path, monkeypa
     replay(load_named("docs-first-breach"), workdir=tmp_path)
     assert dict(os.environ) == before_env
     assert Path.cwd() == before_cwd
+
+
+def test_a_replay_seeds_its_own_repository_under_a_callers_git_dir(tmp_path, monkeypatch):
+    """BUG_174: a replay run from a git hook or ``git bisect run`` commits the
+    scenario's tree into the scenario's repository, never the caller's."""
+    caller = tmp_path / "caller"
+    caller.mkdir()
+    subprocess.run(["git", "init", "-q", "-b", "trunk"], cwd=caller, check=True)
+    monkeypatch.setenv("GIT_DIR", str(caller / ".git"))
+    root = write_scenario(tmp_path / "s", body([]))
+    replay(load(root), workdir=tmp_path / "w", run=RecordingCli())
+    assert os.environ["GIT_DIR"] == str(caller / ".git")
+    monkeypatch.delenv("GIT_DIR")
+    caller_log = subprocess.run(
+        ["git", "log", "--all", "--format=%s"], cwd=caller, capture_output=True, text=True,
+        check=False,
+    ).stdout
+    assert caller_log == ""
+    sandbox_log = subprocess.run(
+        ["git", "log", "--format=%s"], cwd=tmp_path / "w" / "repo",
+        capture_output=True, text=True, check=True,
+    ).stdout.split()
+    assert sandbox_log == ["scenario", "tree"]
 
 
 # -- the replay, with a recording CLI ---------------------------------------

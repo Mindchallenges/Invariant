@@ -462,6 +462,9 @@ _BUILT = re.compile(r"\*\*\s*built\b[^*]*\*\*", re.IGNORECASE)
 _DROPPED = re.compile(r"\*\*\s*dropped\b[^*]*\*\*", re.IGNORECASE)
 #: A ``:ref:`` whose target names a ruling, the citation a dropped row owes.
 _RULING_REF = re.compile(r":ref:`(?:[^`<]*<)?([^`>]*ruling[^`>]*)>?`", re.IGNORECASE)
+#: Any citation of a ruling, prose (``ruling 6``, ``by ruling``) or a ``:ref:``
+#: to one: what a row that is not an increment number owes (BUG_177).
+_RULING_CITED = re.compile(r"\brulings?\b", re.IGNORECASE)
 _GRID_SEPARATOR = re.compile(r"^\s*\+[-=+]+\+\s*$")
 
 
@@ -472,7 +475,9 @@ class Increment:
     ``id`` is the first cell's text (``1``, ``2b``, ``4c-1``), ``text`` the
     whole row's, ``line`` where the row starts. ``built`` and ``dropped`` say
     whether the row carries that mark, and ``ruling`` the ruling label a
-    dropped row cites, or ``None``.
+    dropped row cites, or ``None``. ``ruled_out`` says a ruling put the row
+    outside the record's build (DEC_ADR_031_B177): its id is not an increment
+    number (``Later``, ``Fast follow``) and its text cites a ruling.
     """
 
     line: int
@@ -481,6 +486,7 @@ class Increment:
     built: bool
     dropped: bool
     ruling: str | None
+    ruled_out: bool = False
 
 
 def rst_increments(text: str) -> list[Increment]:
@@ -525,7 +531,9 @@ def _increments(rows: list[tuple[int, str, str]]) -> list[Increment]:
         found.append(Increment(line=line, id=first, text=whole,
                                built=bool(_BUILT.search(whole)),
                                dropped=bool(_DROPPED.search(whole)),
-                               ruling=ruling.group(1).strip() if ruling else None))
+                               ruling=ruling.group(1).strip() if ruling else None,
+                               ruled_out=(not first[:1].isdigit()
+                                          and bool(_RULING_CITED.search(whole)))))
     return found
 
 

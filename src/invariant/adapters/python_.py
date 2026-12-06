@@ -34,6 +34,11 @@ class PythonAdapter(Adapter):
     def detect(self, root: Path) -> bool:
         return (root / "pyproject.toml").is_file() or (root / "setup.py").is_file()
 
+    #: Detection reads a packaging file, which is not source: a project whose
+    #: every ``.py`` file another detected ecosystem holds is not Python
+    #: (DEC_ADR_015_B118).
+    yields_to_held_content: ClassVar[bool] = True
+
     guideline_engines: ClassVar[frozenset[str]] = frozenset({"mask", "imports"})
 
     source_suffixes: ClassVar[frozenset[str]] = frozenset({".py"})

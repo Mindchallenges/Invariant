@@ -15,7 +15,9 @@ Every one answers `None` when git cannot, and `None` relaxes nothing.
 
 from __future__ import annotations
 
+import os
 import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -445,3 +447,179 @@ class TestCarryWrites:
         assert git.restore_paths(repo, "-x", ["app.py"])[0] is False
         assert git.restore_paths(repo, "HEAD", ["-x"])[0] is False
         assert git.restore_paths(repo, "no-such-rev", ["app.py"])[0] is False
+
+
+# -- the cwd decides the repository (BUG_174, DEC_ADR_007_B174) ---------------------
+
+
+def _plain_env() -> dict[str, str]:
+    """This process's environment without a ``GIT_*`` variable a test exported."""
+    return {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+
+
+def plain(root: Path, *args: str) -> str:
+    """``sh`` with the repository-locating variables a test exported left out."""
+    return subprocess.run(
+        ["git", *args], cwd=root, env=_plain_env(), check=True, capture_output=True, text=True
+    ).stdout.strip()
+
+
+def _subjects(root: Path) -> list[str]:
+    out = subprocess.run(
+        ["git", "log", "--all", "--format=%s"],
+        cwd=root, env=_plain_env(), check=True, capture_output=True, text=True,
+    ).stdout
+    return [line for line in out.splitlines() if line]
+
+
+@pytest.fixture
+def caller(tmp_path: Path) -> Path:
+    """The repository a git hook or ``git bisect run`` would name in GIT_DIR."""
+    root = tmp_path / "caller"
+    root.mkdir()
+    env = _plain_env()
+    for args in (
+        ["init", "-q", "-b", "trunk"],
+        ["config", "user.email", "tests"],
+        ["config", "user.name", "T"],
+        ["commit", "-q", "--allow-empty", "-m", "seed"],
+    ):
+        subprocess.run(["git", *args], cwd=root, env=env, check=True, capture_output=True)
+    return root
+
+
+class TestTheCwdDecidesTheRepository:
+    def test_the_constant_holds_every_variable_git_calls_repository_local(self):
+        listed = subprocess.run(
+            ["git", "rev-parse", "--local-env-vars"],
+            check=True, capture_output=True, text=True,
+        ).stdout.split()
+        carriers = {"GIT_CONFIG_PARAMETERS", "GIT_CONFIG_COUNT"}
+        assert set(listed) - carriers <= set(git.REPOSITORY_ENV)
+        assert not carriers & set(git.REPOSITORY_ENV)
+
+    def test_a_read_answers_for_the_cwd_not_the_callers_git_dir(
+        self, repo, caller, monkeypatch
+    ):
+        monkeypatch.setenv("GIT_DIR", str(caller / ".git"))
+        monkeypatch.setenv("GIT_WORK_TREE", str(caller))
+        assert git.current_branch(repo) == "work"
+
+    def test_a_write_lands_in_the_cwd_not_the_callers_git_dir(
+        self, repo, caller, monkeypatch
+    ):
+        monkeypatch.setenv("GIT_DIR", str(caller / ".git"))
+        write(repo, "new.py", "n = 1\n")
+        made, said = git.commit_only(repo, ["new.py"], "into the cwd")
+        assert made, said
+        assert _subjects(caller) == ["seed"]
+        assert plain(repo, "log", "-1", "--format=%s") == "into the cwd"
+
+    def test_a_remote_call_reaches_the_cwds_remote(self, repo, caller, tmp_path, monkeypatch):
+        upstream = tmp_path / "upstream.git"
+        subprocess.run(
+            ["git", "clone", "-q", "--bare", str(repo), str(upstream)],
+            env=_plain_env(), check=True, capture_output=True,
+        )
+        sh(repo, "remote", "add", "origin", str(upstream))
+        monkeypatch.setenv("GIT_DIR", str(caller / ".git"))
+        fetched, said = git.fetch(repo, "origin", 30)
+        assert fetched, said
+        assert plain(repo, "rev-parse", "origin/work") == plain(repo, "rev-parse", "work")
+
+    def test_an_index_outside_the_cwds_git_directory_is_dropped(
+        self, repo, caller, monkeypatch
+    ):
+        write(repo, "app.py", "changed\n")
+        sh(repo, "add", "app.py")
+        monkeypatch.setenv("GIT_INDEX_FILE", str(caller / ".git" / "index"))
+        assert git.staged_files(repo) == [Path("app.py")]
+
+    def test_the_environment_drops_every_locating_variable(self, repo, monkeypatch):
+        for name in git.REPOSITORY_ENV:
+            monkeypatch.setenv(name, "/nowhere")
+        monkeypatch.setenv("GIT_AUTHOR_NAME", "kept")
+        env = git.repository_env(repo)
+        assert not set(git.REPOSITORY_ENV) & set(env)
+        assert env["GIT_AUTHOR_NAME"] == "kept"
+        assert "GIT_OPTIONAL_LOCKS" not in env
+        with git.without_optional_locks():
+            assert git.repository_env(repo)["GIT_OPTIONAL_LOCKS"] == "0"
+
+    def test_an_index_in_the_cwds_git_directory_is_kept(self, repo, monkeypatch):
+        index = repo / ".git" / "next-index-1.lock"
+        monkeypatch.setenv("GIT_INDEX_FILE", str(index))
+        assert git.repository_env(repo)["GIT_INDEX_FILE"] == str(index)
+
+    def test_a_relative_index_is_read_from_the_cwd(self, repo, monkeypatch):
+        monkeypatch.setenv("GIT_INDEX_FILE", ".git/index.lock")
+        assert git.repository_env(repo)["GIT_INDEX_FILE"] == ".git/index.lock"
+
+    def test_an_index_is_dropped_when_git_cannot_be_asked(self, repo, monkeypatch):
+        monkeypatch.setenv("GIT_INDEX_FILE", str(repo / ".git" / "index.lock"))
+
+        def missing(*args, **kwargs):
+            raise OSError("no git")
+
+        monkeypatch.setattr(git.subprocess, "run", missing)
+        assert "GIT_INDEX_FILE" not in git.repository_env(repo)
+
+    def test_an_index_is_dropped_where_the_cwd_is_no_repository(self, tmp_path, monkeypatch):
+        monkeypatch.setenv("GIT_INDEX_FILE", str(tmp_path / "index"))
+        assert "GIT_INDEX_FILE" not in git.repository_env(tmp_path)
+
+
+HOOK = """#!{python}
+import sys
+sys.path.insert(0, {src!r})
+from pathlib import Path
+from invariant.core import git
+staged = git.staged_files(Path.cwd())
+Path({out!r}).write_text(
+    "\\n".join(sorted(str(p) for p in staged)) if staged is not None else "NONE"
+)
+"""
+
+
+class TestThePreCommitHookReadsItsOwnIndex:
+    """git names a temporary index to pre-commit for ``commit -a`` and
+    ``commit <paths>``; the hook's own read keeps it (DEC_ADR_007_B174)."""
+
+    @pytest.fixture
+    def hooked(self, repo, tmp_path):
+        out = tmp_path / "staged.txt"
+        src = str(Path(git.__file__).resolve().parents[2])
+        hook = repo / ".git" / "hooks" / "pre-commit"
+        hook.write_text(HOOK.format(python=sys.executable, src=src, out=str(out)))
+        hook.chmod(0o755)
+        return repo, out
+
+    def _commit(self, root: Path, *args: str) -> None:
+        subprocess.run(
+            ["git", "commit", "-q", *args], cwd=root, env=_plain_env(),
+            check=True, capture_output=True,
+        )
+
+    def test_commit_all_sees_what_it_stages(self, hooked):
+        root, out = hooked
+        write(root, "app.py", "changed\n")
+        write(root, "staged.py", "s = 1\n")
+        sh(root, "add", "staged.py")
+        self._commit(root, "-a", "-m", "all")
+        assert out.read_text().split() == ["app.py", "staged.py"]
+
+    def test_commit_of_paths_sees_only_those_paths(self, hooked):
+        root, out = hooked
+        write(root, "app.py", "changed\n")
+        write(root, "staged.py", "s = 1\n")
+        sh(root, "add", "staged.py")
+        self._commit(root, "-m", "one path", "app.py")
+        assert out.read_text().split() == ["app.py"]
+
+    def test_a_linked_worktree_commit_all_sees_what_it_stages(self, hooked, tmp_path):
+        root, out = hooked
+        linked = tmp_path / "linked"
+        sh(root, "worktree", "add", "-q", str(linked), "-b", "side")
+        write(linked, "app.py", "changed\n")
+        self._commit(linked, "-a", "-m", "in the worktree")
+        assert out.read_text().split() == ["app.py"]

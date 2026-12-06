@@ -403,6 +403,16 @@ evidence is applied first.
 |                        |                        | matched instead. A          |
 |                        |                        | notification that matches   |
 |                        |                        | nothing writes nothing.     |
+|                        |                        | A ``permission`` notice     |
+|                        |                        | leaves a ``question``       |
+|                        |                        | already waiting in place    |
+|                        |                        | and writes nothing: Claude  |
+|                        |                        | Code puts the               |
+|                        |                        | ``AskUserQuestion`` dialog  |
+|                        |                        | up through its permission   |
+|                        |                        | prompt, so the signal says  |
+|                        |                        | it keeps ``question``       |
+|                        |                        | (``keeps``, BUG_176).       |
 +------------------------+------------------------+-----------------------------+
 | ``PreToolUse``,        | ``waiting``            | ``waiting: question``, with |
 | ``AskUserQuestion``    |                        | the first question's text.  |
@@ -874,6 +884,19 @@ liveness, and ``pid`` and ``alive`` stay ``null``. Unknown liveness is what no
 signal reads as gone, so a conflict never raises ``host_gone`` and never offers
 adopt. The TUI says ``pids disagree: attention 3 (gone), record 4 (alive)``.
 
+**A conflict is not read as waiting** (BUG_176, :need:`DEC_ADR_007_B176`).
+Two live windows on one host session (the session resumed in a second
+window) leave the attention record naming a prompt only one of them raised,
+and the first window's hooks may never fire again: its question or
+permission prompt was cut off by the takeover. With no status to outrank it,
+that wait stood for days as a Needs you card. So for a ``conflict`` host
+``signals`` reads the attention record's ``waiting`` as absent
+(``_record_wait``): no ``waiting`` alert and no ``your_turn`` marker comes
+from it, and ``turn_state`` reads the turn and the ledger as for any other
+host. The conflict keeps its own words under Technical details. It is not
+keyed on the transcript's interrupted-call marker: the live wait was dated
+two seconds after that marker.
+
 A host row also keeps the record's ``launched_name`` (the session name it was
 started with), ``cwd``, ``started`` (epoch seconds) and ``process_start`` (the
 start token, so a later action can compare it again at the moment it acts),
@@ -1183,7 +1206,11 @@ it on each row as ``turn_state``, the field the panel reads, and beside it
 | ``idle`` or ``waiting``          | the attention record             |
 +----------------------------------+----------------------------------+
 | the attention record waits on a  | ``waiting``                      |
-| ``permission`` or a ``question`` |                                  |
+| ``permission`` or a              |                                  |
+| ``question``, and the pid        |                                  |
+| sources do not                   |                                  |
+| disagree (a ``conflict`` host's  |                                  |
+| wait is not read, BUG_176)       |                                  |
 +----------------------------------+----------------------------------+
 | a ``running`` turn with no       | ``busy``                         |
 | ``idle`` prompt after it (an     |                                  |
@@ -4162,19 +4189,27 @@ the signature itself before it writes.
 |                        | and the assertion, each checked with   | that verified; revoke a   |
 |                        | ``core/signing`` before it is kept;    | key; offer signing over   |
 |                        | since increment 3 a further key's      | plain HTTP; import        |
-|                        | approval, asked of                     | ``hosts/``                |
-|                        | ``domains/signing.SignerApproval``     |                           |
+|                        | approval, asked of                     | ``hosts/``; record a      |
+|                        | ``domains/signing.SignerApproval``;    | verdict                   |
+|                        | since increment 5 a verdict request's  |                           |
+|                        | card, its rejections and its kept      |                           |
+|                        | set's signature                        |                           |
 +------------------------+----------------------------------------+---------------------------+
 | ``web``                | ``GET`` and ``POST                     | Accept a POST from        |
 |                        | /api/signing/register``, ``POST        | another origin            |
 |                        | /api/signing/sign`` and ``POST         |                           |
-|                        | /api/signing/approve``;                |                           |
+|                        | /api/signing/approve``; since          |                           |
+|                        | increment 5 ``POST                     |                           |
+|                        | /api/signing/reject`` and ``POST       |                           |
+|                        | /api/signing/return``;                 |                           |
 |                        | ``view.signing`` in ``/api/state``     |                           |
 +------------------------+----------------------------------------+---------------------------+
 | ``webpage``, ``panel`` | the Signatures section, its words      | Hold a word of its own    |
 +------------------------+----------------------------------------+---------------------------+
 | CLI                    | the request, its push and the wait     | Trust the page's check:   |
-|                        | (``_confirmed``); ``guidelines signer  | it verifies again         |
+|                        | (``_confirmed``, and ``verdicts        | it verifies again         |
+|                        | propose`` in ``cli/signed_verdicts``); |                           |
+|                        | ``guidelines signer                    |                           |
 |                        | add``, ``list`` and ``revoke``;        |                           |
 |                        | ``oracle web`` hands the page its      |                           |
 |                        | ``SigningPage`` with the signer writer |                           |
@@ -4273,6 +4308,57 @@ the challenge's ``seconds`` (``CHALLENGE_SECONDS``). A challenge is single
 use, and one an attempt left behind is never taken; each issue drops every
 expired one, so prefetching keeps at most the live few in
 ``signing/challenges/``.
+
+**Signed verdicts** (ADR-037 increment 5, rulings 12 to 14,
+:need:`DEC_ADR_037_D17`, :need:`DEC_ADR_037_D18`). A review agent files its
+judgement verdicts as one request (``invariant guidelines verdicts
+propose``), its ``kind`` ``verdicts``. The page shows it as one card listing
+every verdict: its rule and status, its evidence lines (citations, tests, the
+N/A condition), its note and what the agent read. Each verdict has
+"Reject…", which opens a note field: ``POST /api/signing/reject``
+``{request, rule, note}`` keeps the note beside the request in
+``signing/rejections/<id>.json``, and ``note: null`` (the "Keep" pill)
+withdraws it. Neither takes a passkey: a rejection writes nothing into any
+project, and its only effect is that the agent reworks the verdict. One
+"Sign {n} kept…" signs the verdicts still kept: the view's challenge is
+computed over the kept set (``kept`` digest: the plan's digest and the
+sorted kept rule ids), so the signature binds exactly that choice, and
+``POST /api/signing/sign`` verifies the assertion over it and keeps the kept
+set beside the signature. With every verdict rejected the card offers "Send
+back" instead (``POST /api/signing/return`` ``{request}``), unsigned. The
+routes are guarded as ``sign`` is; a rejection of a ruling's request, or of
+one signed, returned, spent or expired, answers 409. The waiting command
+verifies the signature again, checks the verdicts again, records the kept
+ones carrying ``signed`` and hands the rejected ones back with their notes.
+
+Since ruling 15 (IDEA_085, :need:`DEC_ADR_037_D21`) a verdict request is the
+exception: a review agent records its verdicts itself with ``invariant
+guidelines verdicts submit`` and proceeds, and files a request only where
+its host refuses that command for permission. The page, its card and its
+routes are unchanged, so the user still signs whatever is filed.
+
+.. mermaid::
+
+   sequenceDiagram
+       participant A as reviewer's command (verdicts propose)
+       participant H as <home>/signing/
+       participant N as notifier (Mac banner, web push)
+       participant P as Phone (the page)
+       participant W as oracle web
+       A->>A: plan_verdicts: P1 to P6 over every verdict; refused whole, nothing filed
+       A->>H: find the open request for the plan's digest, else file one (kind verdicts)
+       A->>N: "signature wanted": project, command
+       P->>W: GET /api/state: the card, every verdict, the kept set's challenge
+       P->>W: POST /api/signing/reject {request, rule, note} (no passkey)
+       W->>H: the note kept beside the request
+       P->>W: GET /api/state: the challenge over the verdicts still kept
+       P->>P: Sign n kept…: navigator.credentials.get first (Face ID)
+       P->>W: POST /api/signing/sign {request, assertion}
+       W->>H: verify over the kept challenge; the signature and the kept set kept
+       A->>H: the decision, read every 2 s for up to 10 min
+       A->>A: verify again; plan_verdicts again; a changed digest is refused (exit 2)
+       A->>A: spend the nonce; record the kept verdicts, each signed: <record id>
+       A->>A: name each rejected verdict and its note (exit 1 when any)
 
 The backlog on the queue (IDEA_057, ADR-027 increment 5)
 --------------------------------------------------------

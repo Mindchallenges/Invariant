@@ -71,8 +71,14 @@ plugins:
     - id: "init"
       title: "invariant init"
       root: "src/invariant/cli/commands/init"
-      paths: ["src/invariant/cli/commands/init/**", "src/invariant/cli/configure.py"]
+      paths: ["src/invariant/cli/commands/init/**"]
       entry: ["src/invariant/cli/commands/init/__init__.py"]
+      requires: ["configure"]
+    - id: "configure"
+      title: "invariant configure"
+      root: "src/invariant/cli/commands/configure"
+      paths: ["src/invariant/cli/commands/configure/**"]
+      entry: ["src/invariant/cli/commands/configure/__init__.py"]
     - id: "doctor"
       title: "invariant doctor"
       root: "src/invariant/cli/commands/doctor"

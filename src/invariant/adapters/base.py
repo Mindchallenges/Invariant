@@ -13,8 +13,9 @@ might not be.
 
 from __future__ import annotations
 
+import os
 import re
-from collections.abc import Sequence
+from collections.abc import Iterator, Sequence
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any, ClassVar
@@ -260,6 +261,63 @@ class Adapter:
 
     def detect(self, root: Path) -> bool:
         return False
+
+    #: Whether this ecosystem's :meth:`detect` reads only a packaging file,
+    #: which is not source, so that it gives way to another detected
+    #: ecosystem whose content tree holds all its source (:meth:`yields_to`,
+    #: DEC_ADR_015_B118).
+    yields_to_held_content: ClassVar[bool] = False
+
+    def holds(self, relative: Path, root: Path) -> bool:
+        """Is the project file ``relative`` (under ``root``) part of this
+        ecosystem's content tree, its code included?
+
+        Asked by another detected adapter's :meth:`yields_to`, so it only
+        decides detection; :meth:`claims` decides coverage. The base holds
+        nothing.
+        """
+        return False
+
+    def yields_to(self, root: Path, others: Sequence[Adapter]) -> bool:
+        """Does this detected ecosystem give way to the ``others`` detected
+        beside it, so that the registry drops it (DEC_ADR_015_B118)?
+
+        Only an adapter that sets :attr:`yields_to_held_content` yields, and
+        only when the project has at least one of its source files and each
+        is held by one of ``others``. A project with none keeps it: there is
+        nothing to hold.
+        """
+        if not self.yields_to_held_content or not others:
+            return False
+        root = Path(root)
+        found = False
+        for path in self._project_sources(root):
+            relative = path.relative_to(root)
+            if not any(other.holds(relative, root) for other in others):
+                return False
+            found = True
+        return found
+
+    #: Directories a project's own source never lives in.
+    _NOT_SOURCE_DIRS: ClassVar[frozenset[str]] = frozenset({"__pycache__", "node_modules"})
+
+    def _project_sources(self, root: Path) -> Iterator[Path]:
+        """The project's files this ecosystem calls source, walked from
+        ``root``: never inside the docs project (:attr:`docs_srcdir`), a
+        directory whose name starts with a dot, a cache, ``node_modules`` or
+        a virtual environment (a directory holding ``pyvenv.cfg``)."""
+        skipped = Path(self.docs_srcdir).resolve() if self.docs_srcdir is not None else None
+        for directory, subdirs, files in os.walk(root):
+            here = Path(directory)
+            subdirs[:] = sorted(
+                name
+                for name in subdirs
+                if not name.startswith(".")
+                and name not in self._NOT_SOURCE_DIRS
+                and not (here / name / "pyvenv.cfg").is_file()
+                and (here / name).resolve() != skipped
+            )
+            yield from self.source_files([here / name for name in sorted(files)])
 
     def default_commands(self) -> dict[str, str | None]:
         return dict(self.manifest_defaults.get("commands", {}))

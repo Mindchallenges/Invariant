@@ -1047,6 +1047,31 @@ class TestPublishingIsOptInThroughTheCli:
         captured = capsys.readouterr()
         assert "session lifecycle" not in captured.err + captured.out
 
+    def test_a_push_publishes_the_projects_base_not_a_callers_git_dir(
+        self, project, capsys, tmp_path, monkeypatch
+    ):
+        """BUG_174: a GIT_DIR a git hook exported does not pick what is pushed."""
+        self.project_with(project, push=True)
+        run("session", "start", "x")
+        upstream = tmp_path / "upstream.git"
+        subprocess.run(["git", "init", "-q", "--bare", str(upstream)], check=True)
+        subprocess.run(["git", "remote", "add", "origin", str(upstream)], cwd=project, check=True)
+        caller = tmp_path / "caller"
+        caller.mkdir()
+        subprocess.run(["git", "init", "-q", "-b", "trunk"], cwd=caller, check=True)
+        monkeypatch.setenv("GIT_DIR", str(caller / ".git"))
+        assert run("session", "push", "--force") == 0
+        monkeypatch.delenv("GIT_DIR")
+        pushed = subprocess.run(
+            ["git", "rev-parse", "master"], cwd=upstream, capture_output=True, text=True,
+            check=True,
+        ).stdout.strip()
+        head = subprocess.run(
+            ["git", "rev-parse", "master"], cwd=project, capture_output=True, text=True,
+            check=True,
+        ).stdout.strip()
+        assert pushed == head
+
     def test_teardown_reports_what_it_removed(self, project, capsys):
         self.project_with(project, push=False)
         run("session", "start", "x", "--json")

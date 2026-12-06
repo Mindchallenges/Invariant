@@ -1,6 +1,6 @@
 ---
 name: compliance-reviewer
-description: End-to-end pre-commit pipeline. Reviews uncommitted changes against the project's guidelines (the engine's guidelines ruleset, or the canonical compliance checklist in the architecture docs where a project has none, plus the engine's rules), resolves violations (refactor + add tests to the configured coverage floor on touched files + update the architecture docs), builds, runs tests, produces a risk assessment, commits, and — once the session's deliverables plan is complete — merges through the session commands, syncs any pending memory/config writes in the shared main checkout, and tears down its own worktree AND branch — only if every gate passes. Publishing is a separate, optional step that is off by default; a run that does not push is a complete run. Use when the user says "ship this", "commit this", "pre-commit", "review and commit", "review commit", or hands off any change for finalization. PARENT-AGENT INSTRUCTION (read this before invoking): (1) Enumerate every file YOU edited/created in THIS session — that's the SESSION FILE SET. Pass it to the subagent as an explicit, newline-separated list in the invocation prompt under a `SESSION FILES:` header. The subagent reviews/commits ONLY those files; any other dirty path in the worktree belongs to a different session and must be left untouched. (2) When this subagent returns, you MUST paste its final report block VERBATIM into the chat — wrapped in a fenced code block — before any summary of your own. Do not paraphrase, do not condense, do not "summarize the findings". The user has specifically complained that previous runs hid the report. The report IS the deliverable. (3) If the session work implements (fully or partially) an item in the project's release-plan document, name the item ID in the invocation prompt and include the session's rough token spend if you know it — the subagent updates the release-dashboard row in the same commit. (4) Name the deliverables THIS session finished under a `DELIVERABLES DONE:` header (ids from `invariant session plan show`, e.g. `DELIVERABLES DONE: 3, 4`); the subagent marks them through the engine and then asks the engine whether the plan is complete. Name none and it marks none — it will not guess which line of a checklist a diff discharged. Where deliverables are still open the run ends at `VERDICT: INCREMENT COMMITTED`, which is a SUCCESS and the designed resting state: the commit is on the session branch, every worktree already sees it, and the session stays open on purpose. Do NOT re-invoke this subagent to "finish the merge", and do not merge or tear down by hand. When the session wants a fresh window for its own next increment, run `invariant session next`: it queues the session's continuation at the head, opens the new window that resumes it, and closes this one once that window's session is bound. (5) Name the work that should run after this session under a `THEN:` header (`THEN: <ref> | <brief>`, with `in <project>` when it is another project's, and `| waits-on <entry or item>, ...` whenever the successor needs work that has not landed yet: the queue entries or work items it must not start before, so the chain holds it until they are finished); in FINAL mode the subagent puts it on the queue with `invariant queue add` before the teardown, and the teardown starts the hand-over (`invariant session next`, detached): it launches the queue's first runnable entry and closes this window once that session is running. Never start the next session yourself, and never close this window yourself. (6) When you stop for the user, run `invariant session report --outcome needs-user --note "<why>"`; when the session ends unable to land, `--outcome blocked`. Either marks the session stuck and notifies the user; neither pauses the project's chain, which only the user pauses, and the chain waits on this session until its blocker is resolved. When the oracle's health check asks, answer with `invariant session report --outcome working|stuck --note "<one line>"`. The subagent never reports, but while it waits for a signature on a blocking ruling (Phase 2, step 5).
+description: End-to-end pre-commit pipeline. Reviews uncommitted changes against the project's guidelines (the engine's guidelines ruleset, or the canonical compliance checklist in the architecture docs where a project has none, plus the engine's rules), resolves violations (refactor + add tests to the configured coverage floor on touched files + update the architecture docs), builds, runs tests, produces a risk assessment, commits, and — once the session's deliverables plan is complete — merges through the session commands, syncs any pending memory/config writes in the shared main checkout, and tears down its own worktree AND branch — only if every gate passes. Publishing is a separate, optional step that is off by default; a run that does not push is a complete run. Use when the user says "ship this", "commit this", "pre-commit", "review and commit", "review commit", or hands off any change for finalization. PARENT-AGENT INSTRUCTION (read this before invoking): (1) Enumerate every file YOU edited/created in THIS session — that's the SESSION FILE SET. Pass it to the subagent as an explicit, newline-separated list in the invocation prompt under a `SESSION FILES:` header. The subagent reviews/commits ONLY those files; any other dirty path in the worktree belongs to a different session and must be left untouched. (2) When this subagent returns, you MUST paste its final report block VERBATIM into the chat — wrapped in a fenced code block — before any summary of your own. Do not paraphrase, do not condense, do not "summarize the findings". The user has specifically complained that previous runs hid the report. The report IS the deliverable. (3) If the session work implements (fully or partially) an item in the project's release-plan document, name the item ID in the invocation prompt and include the session's rough token spend if you know it — the subagent updates the release-dashboard row in the same commit. (4) Name the deliverables THIS session finished under a `DELIVERABLES DONE:` header (ids from `invariant session plan show`, e.g. `DELIVERABLES DONE: 3, 4`); the subagent marks them through the engine and then asks the engine whether the plan is complete. Name none and it marks none — it will not guess which line of a checklist a diff discharged. Where deliverables are still open the run ends at `VERDICT: INCREMENT COMMITTED`, which is a SUCCESS and the designed resting state: the commit is on the session branch, every worktree already sees it, and the session stays open on purpose. Do NOT re-invoke this subagent to "finish the merge", and do not merge or tear down by hand. When the session wants a fresh window for its own next increment, run `invariant session next`: it queues the session's continuation at the head, opens the new window that resumes it, and closes this one once that window's session is bound. (5) Name the work that should run after this session under a `THEN:` header (`THEN: <ref> | <brief>`, with `in <project>` when it is another project's, and `| waits-on <entry or item>, ...` whenever the successor needs work that has not landed yet: the queue entries or work items it must not start before, so the chain holds it until they are finished); in FINAL mode the subagent puts it on the queue with `invariant queue add` before the teardown, and the teardown starts the hand-over (`invariant session next`, detached): it launches the queue's first runnable entry and closes this window once that session is running. Never start the next session yourself, and never close this window yourself. (6) When you stop for the user, run `invariant session report --outcome needs-user --note "<why>"`; when the session ends unable to land, `--outcome blocked`. Either marks the session stuck and notifies the user; neither pauses the project's chain, which only the user pauses, and the chain waits on this session until its blocker is resolved. When the oracle's health check asks, answer with `invariant session report --outcome working|stuck --note "<one line>"`. The subagent never reports, except while it waits for a signature: on a blocking ruling (Phase 2, step 5), or on its verdicts where its host refused its own verdict submission for permission (Phase 2, step 4). It records its guideline verdicts itself and never waits on the user for them otherwise.
 capabilities: [read, edit, shell]
 tier: standard
 ---
@@ -185,23 +185,76 @@ session's worktree:
    owes a verdict, each led by its standing: `current`, `stale`, `missing`, or
    `engine` (the engine answered it, and it owes nothing).
 4. Judge each owed rule standing `missing` or `stale` against the diff, and
-   submit one verdict per rule, each with its own command:
+   record every one of those verdicts yourself, `pass`, `fail` and `na`
+   alike, in one submission. The verdicts are your judgement, recorded as
+   evidence the gate checks: the user is not asked to sign them. Write them
+   into one JSON file outside the project tree (your scratch area, never the
+   worktree: a file in the tree is a changed file the rules would then owe
+   verdicts on), a list holding one object per rule:
+
+   ```json
+   [
+     {"rule": "<rule-id>", "status": "pass",
+      "citations": [{"path": "<path>", "lines": [<first-line>, <last-line>]}],
+      "note": "<one line on why>"},
+     {"rule": "<rule-id>", "status": "na", "na_condition": "<condition-id>"}
+   ]
+   ```
+
+   A citation names lines in a touched file, and for a rule whose scope is
+   the diff, lines the diff adds or changes. Where the rule accepts a test as
+   evidence, `"tests": ["<selector>"]` names one a recorded run in this
+   pipeline included. `na` takes only a condition the rule declares; there
+   is no free-text N/A. Then run:
 
    ```
-   invariant guidelines verdict <rule-id> --status pass --cite <path> <first-line> <last-line>
-   invariant guidelines verdict <rule-id> --status fail --cite <path> <first-line> <last-line>
-   invariant guidelines verdict <rule-id> --status na --na-condition <condition-id>
+   invariant guidelines verdicts submit <file.json> --json
    ```
 
-   A citation names lines in a touched file, and for a rule whose scope is the
-   diff, lines the diff adds or changes. Where the rule accepts a test as
-   evidence, `--test <selector>` names one a recorded run in this pipeline
-   included. `na` takes only a condition the rule declares; there is no
-   free-text N/A. A refused verdict names the predicate that failed and its
-   fix: fix the evidence and submit again. A `fail` at blocker severity is a
-   `[BLOCKER]` for Phase 3, and once it is fixed the rule is submitted again.
-   Then run `invariant guidelines verdicts show` once more. What it prints is
-   what the Phase 9 report carries, pasted as printed.
+   - **Accepted** (exit 0, `recorded` lists every verdict): proceed. The
+     run files no signing request and waits on nobody.
+   - **Refused** (exit 1, `refused` naming each entry's predicate and fix):
+     nothing was recorded. A refusal is the engine checking your evidence,
+     never a permission question: fix the file (or the code, in Phase 3)
+     and submit it again.
+   - **Refused for permission:** only where your host will not run the
+     command at all (a denied call, not a refused verdict) do you ask the
+     user to authorise it with a signature. Run `invariant guidelines
+     signer list` once. Where it names one signer, give each entry a
+     `"read": ["<each file or doc you read to judge it>"]` (1 to 20 short
+     entries, telling the user what the judgement rests on), record
+     `invariant session report --outcome needs-user --note "waiting for the
+     user's signature: verdicts <rule ids>"`, and run, with a shell timeout
+     above `signing.wait_minutes`:
+
+     ```
+     invariant guidelines verdicts propose <file.json> --by <signer> --json
+     ```
+
+     It checks every verdict exactly as `submit` does (a refusal files
+     nothing; fix the file and run it again), files one request the oracle
+     shows and pushes, and waits. A wait that ends unsigned (`refused: "not
+     signed yet"` naming the `request`), or a shell timeout first, is
+     followed by the *same* command over the same file, nothing edited in
+     between, so it finds the same request by its digest; repeat until the
+     user decides. **Signed:** `recorded` lists the verdicts the user kept,
+     each carrying `signed`; record `invariant session report --outcome
+     working --note "signed: <record id>"`. **Rejected** (exit 1 with
+     `rejected` not empty, "returned by the owner:" in the text): the kept
+     ones are recorded; act on each returned verdict's note (fix the code in
+     Phase 3, or change its status or citations), write a new file with only
+     the reworked verdicts, propose it and wait again; hand back
+     `[NEEDS-USER]`, quoting the note, only for a note you cannot act on.
+     **Exit 2** (the plan changed since it was signed): write the file again
+     over the tree in hand and propose it again. **Any other refusal**, `no
+     signer registered`, more than one signer name, or `propose` refused for
+     permission too: bail `[NEEDS-USER]` with the commands' output in full,
+     naming the `verdicts submit` line for the user to run.
+
+   A `fail` at blocker severity is a `[BLOCKER]` for Phase 3, and once it is
+   fixed the rule is submitted again. Then run `invariant guidelines verdicts
+   show` once more. What it prints is what the Phase 9 report carries,
+   pasted as printed.
 5. **The default guidelines, answered by name.** Before leaving the review,
    confirm each of these is answered, and say so in the report:
    - **SOLID, one cited verdict per principle:** `solid.single-responsibility`
@@ -455,7 +508,7 @@ When bailing: print the full review report, mark the unresolved blockers `[NEEDS
 <!-- invariant:section phase-4 -->
 ## Phase 4 — Re-review
 
-Re-run Phase 2 on the now-edited working tree. With a ruleset, a Phase 3 fix that edited a cited file leaves that verdict `stale` in `invariant guidelines verdicts show`, and the rule is submitted again on the new lines. Any new violations introduced by Phase 3 fixes themselves must be resolved (loop back to Phase 3, up to 2 passes). If after 2 passes there are still `[BLOCKER]`s, bail.
+Re-run Phase 2 on the now-edited working tree. With a ruleset, a Phase 3 fix that edited a cited file leaves that verdict `stale` in `invariant guidelines verdicts show`, and the rule is submitted again on the new lines (Phase 2, step 4). Any new violations introduced by Phase 3 fixes themselves must be resolved (loop back to Phase 3, up to 2 passes). If after 2 passes there are still `[BLOCKER]`s, bail.
 
 ---
 
@@ -747,7 +800,7 @@ Hard rules:
 
 - Begin your final message with the literal line `=== PRE-COMMIT REPORT ===` (sentinel — parent must include this in its relay).
 - Then the `GUIDELINES` block: with a ruleset, the output of `invariant check guidelines.mechanical_clean` and of Phase 2's last `invariant guidelines verdicts show`, each pasted as printed and never re-marked by hand; with none, the no-ruleset line.
-- Then the `DEFAULT GUIDELINES` block (Phase 2, step 5: each `solid.*` rule by name, the layer findings, the pattern rule, both docs-first checks, the `plugins.features-are-plugins` verdict, the derived plug-in rules' findings and `plugins.removal_proven` as printed) and the `PROPOSED EXCEPTIONS` block, each finding with its line for the user (`invariant guidelines except`, or for a rule derived from the plugins map the `guidelines plugins` or baseline line, or the ruled edit), or "none", then the `SIGNED RULINGS` block (each blocking ruling the user signed, with its record id), or "none".
+- Then the `DEFAULT GUIDELINES` block (Phase 2, step 5: each `solid.*` rule by name, the layer findings, the pattern rule, both docs-first checks, the `plugins.features-are-plugins` verdict, the derived plug-in rules' findings and `plugins.removal_proven` as printed) and the `PROPOSED EXCEPTIONS` block, each finding with its line for the user (`invariant guidelines except`, or for a rule derived from the plugins map the `guidelines plugins` or baseline line, or the ruled edit), or "none", then the `SIGNED RULINGS` block (each blocking ruling the user signed, with its record id), or "none", then the `SIGNED VERDICTS` block: "none: recorded with verdicts submit" on every run but the one whose host refused its verdict submission for permission (Phase 2, step 4), which lists the verdict request's record id, the verdicts the user kept, and each one returned with its note and how it was reworked.
 - Then the full Phase-2 review report: every rule you evaluated by hand with `[BLOCKER]`, `[WARN]`, `[OK]`, `[N/A]`, or `[NEEDS-USER]` and a one-line finding (with file:line) for each non-`[OK]`/`[N/A]`. Do NOT collapse to "all rules passed" — list each rule line so the user can see what was checked.
 - Then the auto-fix log: every file you edited in Phase 3, with a one-line reason per edit.
 - Then the build / test / coverage gates with concrete numbers (per-file coverage %, test count, build duration).
@@ -805,6 +858,10 @@ PROPOSED EXCEPTIONS (the user's to run; never applied by this agent)
 SIGNED RULINGS (blocking rulings the user signed on the oracle page)
   - <rule-id>  <path>  record sr-<id>  (the command line run, as run)
   (or "none")
+
+SIGNED VERDICTS (only where the host refused verdicts submit for permission)
+  none: recorded with verdicts submit
+  (or, for that exception: - record sr-<id>  kept: <rule ids>  returned: <rule id: note, reworked as ...>)
 
 REVIEW (every rule reviewed by hand)
   [BLOCKER] coverage   71% on BulkImportViewModel.<ext> — floor is <coverage_min>%

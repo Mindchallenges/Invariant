@@ -11222,7 +11222,7 @@ is a decision need, linked by id.
 
 .. bug:: A Sphinx-needs documentation repository is detected as Python, not Sphinx
    :id: BUG_118
-   :status: filed
+   :status: fixed
    :severity: medium
    :priority: medium
    :area: adapters (detection), cli (init)
@@ -11247,6 +11247,22 @@ is a decision need, linked by id.
    **Related:** :need:`DEC_ADR_020_D8` (2026-11-10: a new project's docs project moves to ``invariant-docs/`` and the sphinx adapter skips the resolved ``docs.needs.srcdir``, which removes cause 2 once ADR-020 increment 1 lands; cause 1 stays this bug's), :need:`DEC_ADR_018_D13` (documentation repositories: invariant's docs project in the store by default, ``records.docs: store``), scheduled for ADR-018 increment 8. That init does not offer to keep invariant's docs project outside such a repository is D13's work and NOT part of this bug, but the two should be built together: once D13's store default holds, ``docs/`` is no longer invariant's docs project in such a repository, which is what cause 2 needs to stop skipping it. :need:`BUG_114 <BUG_114>` is a different defect (the generic adapter's docs area in the assessment). :need:`IDEA_041 <IDEA_041>` is the umbrella for documentation repositories getting gates.
 
    **Fix sketch / next step:** Run ``bug-reproducer`` first: two red tests on toy repositories in the adapter tests, (a) root ``conf.py`` plus a Sphinx-only ``pyproject.toml`` asserting ``detect()`` puts ``sphinx`` first, (b) ``docs/conf.py`` asserting ``sphinx`` is detected. The fix is a design call for ``feature-architect`` alongside ADR-018 increment 8: whether a detected Sphinx content tree outranks a Python packaging file (for example when the package declares no importable source beyond Sphinx dependencies, or the ``conf.py`` loads ``sphinx_needs``), and how the skip of the docs project's source directory is resolved against D13's store default rather than the default ``paths.docs``. A second ``conf.py`` still asks rather than guesses (ADR-015 D1).
+
+   **Repro proof:** ``tests/test_adapters_sphinx.py::TestDetection::test_BUG_118_a_sphinx_needs_repository_with_a_sphinx_only_pyproject_is_sphinx_first``, committed ce57c79 (2026-12-04), strict xfail — cause 1: asserts ``detect()``, given a root ``conf.py`` loading ``sphinx_needs`` beside a ``pyproject.toml`` that declares only Sphinx dependencies and a new project's docs srcdir (``invariant-docs/``), puts ``sphinx`` first; today it returns ``['python', 'sphinx']``, so ``init`` makes ``python`` the primary.
+
+   **Repro attempt 2026-12-04 (cause 2):** no longer fires. A ``docs/conf.py`` content tree, with or without a ``pyproject.toml``, is detected as ``sphinx`` when ``detect()`` is handed ``init``'s new-project docs srcdir (``invariant-docs/``); skipping ``docs/`` instead loses it, so the check sees the surface. Fixed by ADR-020 increment 1 (:need:`DEC_ADR_020_D8`, pre-rewrite commit eb7ff19 of 2026-11-10, now inside the squashed history); red with that commit's parent, so revert-red: yes. Left for the fix: an existing project whose manifest resolves its docs project to ``docs/`` (the D13 case) still has that tree skipped.
+
+   .. invariant-history:
+      - from: filed
+        to: reproduced
+        reason: 'strict-xfail repro ce57c79 (tests/test_adapters_sphinx.py::TestDetection::test_BUG_118_a_sphinx_needs_repository_with_a_sphinx_only_pyproject_is_sphinx_first) is red on cause 1: detect() returns [''python'', ''sphinx''] for a root Sphinx-needs conf.py beside a Sphinx-only pyproject.toml; cause 2 no longer fires (ADR-020 D8)'
+        forced: false
+        evidence: ce57c79bbfb7c7426b4f3344a6918f900bb1f3e0
+      - from: reproduced
+        to: fixed
+        reason: 'DEC_ADR_015_B118: Sphinx tree outranks a Python packaging file'
+        forced: false
+        evidence: e39bdba88c9670ff774ae1f39eb90c0965de3ed6
 
 .. bug:: A privacy exemption marker stops covering its code block once docs migrate converts the page to rST
    :id: BUG_119
@@ -11912,7 +11928,7 @@ is a decision need, linked by id.
 
 .. bug:: In a store project the guideline docs.items-carry-no-design is never selected
    :id: BUG_142
-   :status: reproduced
+   :status: fixed
    :severity: medium
    :priority: medium
    :area: domains/guidelines (selection)
@@ -11944,6 +11960,11 @@ is a decision need, linked by id.
         reason: 'red: tests/test_bug_142_repro.py, a store work-item change does not select docs.items-carry-no-design'
         forced: false
         evidence: 2026-11-21 squash
+      - from: reproduced
+        to: fixed
+        reason: null
+        forced: false
+        evidence: 68f73bca4a8e9e6dac805abcc78c97192e3532a0
 
 .. bug:: In a store project the store's invariant.yaml is not under the docs lock
    :id: BUG_143
@@ -11987,7 +12008,7 @@ is a decision need, linked by id.
 
 .. bug:: An owed after-merge step is skipped when the session branch is deleted by hand before teardown
    :id: BUG_144
-   :status: filed
+   :status: fixed
    :severity: low
    :priority: low
    :area: core/steps (after-merge hold), domains/session (teardown)
@@ -12005,6 +12026,23 @@ is a decision need, linked by id.
    **Affected:** :need:`COMP_CORE_STEPS` (the holding run), :need:`COMP_DOMAINS_SESSION` (teardown), :need:`COMP_CMD_SESSION`.
 
    **Next step:** ask the user for the ruling; if it is fail closed, ``feature-architect`` amends :need:`DEC_ADR_021_I2` and ``bug-reproducer`` proves the red.
+
+   **Ruling (2026-12-04):** the user ruled fail closed. A merged session whose branch git can no longer read is held by a failing or unrun ``block`` ``session.after_merge`` step, like every other route that runs no step under :need:`DEC_ADR_001_D25`; the fix amends the fail-open clause of :need:`DEC_ADR_021_I2`.
+
+   **Repro proof:** ``tests/test_adr_021_steps.py::TestAfterMerge::test_BUG_144_teardown_is_held_when_the_branch_was_deleted_by_hand``, committed 75c8333 (2026-12-04), strict xfail — asserts ``session teardown`` is refused (exit 1, naming ``step.install``, worktree kept) after a merge whose ``block`` after-merge step failed and a hand deletion of the session branch; today it exits 0 and removes the worktree. ``test_a_branch_git_cannot_read_holds_nothing`` pins the old fail-open behaviour and is inverted by the fix.
+
+   .. invariant-history:
+      - from: filed
+        to: reproduced
+        reason: 'strict-xfail repro 75c8333 (tests/test_adr_021_steps.py::TestAfterMerge::test_BUG_144_teardown_is_held_when_the_branch_was_deleted_by_hand) is red: teardown exits 0 and removes the worktree after a hand-deleted branch; user ruled 2026-12-04 that this route fails closed (DEC_ADR_021_I2 fail-open clause to be amended by the fix)'
+        forced: false
+        ruling: 'user, 2026-12-04: fail closed'
+        evidence: 75c833399f834dee1bb3c99e5d81b0e4607df759
+      - from: reproduced
+        to: fixed
+        reason: fail closed per user ruling 2026-12-04; DEC_ADR_021_B144 amends DEC_ADR_021_I2
+        forced: false
+        evidence: 02f70cbcf714106e67fb8346482d25d80d86c4db
 
 .. bug:: item set accepts an affects value naming an unknown COMP id; only the strict docs build catches it
    :id: BUG_145
@@ -12896,7 +12934,7 @@ is a decision need, linked by id.
 
 .. bug:: A store to repo move leaves the plan page modified in the working tree, so four ADR-014 migrate tests fail on main
    :id: BUG_173
-   :status: filed
+   :status: fixed
    :severity: medium
    :priority: high
    :area: core/stores, domains/queue (store migrate --to repo, plan page render)
@@ -12914,9 +12952,23 @@ is a decision need, linked by id.
 
    **Fix sketch / next step:** Run bug-reproducer first: the four existing tests are already red on main, so confirm and record one as the proof. Bisect to the commit that introduced the dirty page, then feature-architect decides whether the re-render belongs inside the move's commit or must be skipped for a project that has just left the store. Red suite on main; the next sweep will report it too.
 
+   **Repro proof:** tests/test_bug_173_repro.py::test_BUG_173_a_completed_move_to_repo_leaves_the_working_tree_clean, committed 5ae31f1 (2026-12-04), one strict-xfail test: a project init'ed in-repo (no wiring), clean, moved to a store and landed, then moved back with store migrate --to repo (walked in the move's worktree, merged from the main checkout) expects git status --porcelain to be empty; today it reads " M invariant-docs/plan.rst". Confirmed at e62a9ac (2026-12-04): the same four tests in tests/test_adr_014_migrate_to_repo.py still fail with that line (33 run, 4 failed). Not bisected.
+
+   .. invariant-history:
+      - from: filed
+        to: reproduced
+        reason: 'red repro committed 5ae31f1: tests/test_bug_173_repro.py, one strict xfail'
+        forced: false
+        evidence: 5ae31f1341c0ca015e6a236436aac9e8260d7726
+      - from: reproduced
+        to: fixed
+        reason: null
+        forced: false
+        evidence: a9409da2646c3619ce7f24013b702f69c16edfeb
+
 .. bug:: The test suite writes into the caller's repository when GIT_DIR is exported, as under git bisect run
    :id: BUG_174
-   :status: filed
+   :status: fixed
    :severity: high
    :priority: high
    :area: tests/conftest.py, test git helpers, core/git.py
@@ -12933,6 +12985,20 @@ is a decision need, linked by id.
    **Affected:** tests/conftest.py (autouse environment fixtures) and the per-module git helpers in the tests. Product exposure to check: core/git.py (COMP_CORE_GIT) builds its environment as os.environ plus GIT_OPTIONAL_LOCKS in _env(), and the remote helper does the same, so a product call that targets another repository by cwd or -C while invoked from a git hook inherits the hook's GIT_DIR and acts on the hook's repository. Other git spawners to check: domains/session.py, core/shell.py, core/rules.py, oracle/launchd.py, cli/conformance.py, cli/main.py.
 
    **Fix sketch / next step:** Run bug-reproducer first: a test that sets GIT_DIR and GIT_WORK_TREE to a scratch repository, runs a helper that initialises a temporary repository, and asserts the scratch repository is untouched. Then feature-architect: add an autouse fixture in tests/conftest.py that deletes every repository-locating GIT_* variable (GIT_DIR, GIT_WORK_TREE, GIT_INDEX_FILE, GIT_COMMON_DIR, GIT_OBJECT_DIRECTORY, GIT_ALTERNATE_OBJECT_DIRECTORIES, GIT_NAMESPACE, GIT_PREFIX), and decide whether core/git.py scrubs them for a call that names a different repository than the caller's. Related: BUG_173 (its bisect surfaced this), BUG_058.
+
+   **Repro proof:** tests/test_bug_174_repro.py::test_BUG_174_suite_git_helpers_never_write_into_the_callers_repository, committed d0a218d (2026-12-04), one strict-xfail test: a scratch caller repository in tmp_path (one commit, seed), GIT_DIR exported at its git directory through monkeypatch, then an inner pytest session that loads tests/conftest.py and runs the suite's new_repo helper (git init and commit init in its own temporary directory). Expects the scratch repository untouched; today its history reads ['init', 'seed']. Asserts the suite-level symptom, not core/git.py's _env(). With GIT_WORK_TREE also exported the helper's commit finds nothing to commit, so the proof exports GIT_DIR alone. The test goes green with a conftest autouse scrub of GIT_DIR (checked locally, not committed). core.bare = true was not reproduced by this probe.
+
+   .. invariant-history:
+      - from: filed
+        to: reproduced
+        reason: 'red repro committed d0a218d: tests/test_bug_174_repro.py, one strict xfail'
+        forced: false
+        evidence: d0a218d4d711f2bee8996ea76cf9fd027f1acc11
+      - from: reproduced
+        to: fixed
+        reason: null
+        forced: false
+        evidence: f77b0d3bade8d06ea37b06e2e478e05c651bb9ef
 
 .. bug:: Register passkey shows a name prompt and then does nothing: the credential create runs after the tap's user activation is spent
    :id: BUG_175
@@ -12987,7 +13053,7 @@ is a decision need, linked by id.
 
 .. bug:: A permission wait cut off by a second window taking over the session stays on the Needs you card for days
    :id: BUG_176
-   :status: filed
+   :status: fixed
    :severity: medium
    :priority: medium
    :area: oracle/scan, hosts/claude_code_telemetry, oracle/panel
@@ -13005,9 +13071,23 @@ is a decision need, linked by id.
 
    **Fix sketch / next step:** bug-reproducer first: a red test that a host record whose waiting signal predates an interrupted-tool-call marker, or whose pid source is "conflict", does not render a pending-permission Needs you card; and a red test that an AskUserQuestion wait carries kind question. Start from where scan sets and clears the waiting signal and how the panel turns it into a card. The Darvag session of 2026-11-29 is the live evidence.
 
+   **Repro proof:** tests/test_bug_176_repro.py, committed ff0c75b (2026-12-04), two strict-xfail tests asserting the Needs you cards the panel shows. (a) test_BUG_176_a_session_taken_over_by_a_second_window_shows_no_pending_permission: a session whose host has a two-day-old permission wait and two live per-process records (the scan reads pid_source conflict) expects no "Waiting for your permission" card; today it shows one. (b) test_BUG_176_an_ask_user_question_wait_is_shown_as_a_question: the real hooks, in order prompt, PreToolUse of AskUserQuestion, then a Notification (permission_prompt, "Claude needs your permission"), expect the card "Waiting for your answer"; today it reads "Waiting for your permission". Live evidence note: the attention record's wait is dated two seconds after the transcript's interrupted-tool-call marker, not before it, so a fix keyed on "wait predates the marker" would not have cleared the live case.
+
+   .. invariant-history:
+      - from: filed
+        to: reproduced
+        reason: 'red repro committed ff0c75b: tests/test_bug_176_repro.py, two strict xfail'
+        forced: false
+        evidence: ff0c75b9670dbda2387e421be80af46c04f908a9
+      - from: reproduced
+        to: fixed
+        reason: Fixed in cfb9649; DEC_ADR_007_B176
+        forced: false
+        evidence: cfb9649cb7cc2cadb918ab195bb84a625a65e6c8
+
 .. bug:: docs.increments_carried demands a queue entry for rows the ruling put out of scope (ADR-010 Fast follow, ADR-014 Later)
    :id: BUG_177
-   :status: filed
+   :status: fixed
    :severity: medium
    :priority: medium
    :area: core/rules
@@ -13025,9 +13105,23 @@ is a decision need, linked by id.
 
    **Fix sketch / next step:** Run bug-reproducer first: a red test where an accepted record has a Later or Fast follow row, put out of scope by a ruling, with nothing queued, expecting docs.increments_carried to pass. Design is for feature-architect: either a recognised marker for a deferred row (for example Deferred citing a ruling, as Dropped does) or a rule that rows under a Later or Fast follow id are not increments; then mark or reword the ADR-010 and ADR-014 rows so neither fails the check. The backfill must not queue such rows again.
 
+   **Repro proof:** tests/test_bug_177_repro.py::test_BUG_177_rows_ruled_out_of_scope_are_not_demanded_on_the_queue, committed 88ce2a3 (2026-12-04), strict xfail. It asserts that docs.increments_carried passes for a declared, accepted record whose only unbuilt rows are ADR-010's Fast follow and ADR-014's Later rows (copied verbatim), with nothing on the queue or the backlog; today the gate blocks, naming DEC_ADR_001#Fast follow and DEC_ADR_001#Later. On the real pages, rst_increments returns exactly these two rows as neither built nor dropped by a ruling, and the queue names neither.
+
+   .. invariant-history:
+      - from: filed
+        to: reproduced
+        reason: 'red repro committed 88ce2a3: tests/test_bug_177_repro.py, strict xfail'
+        forced: false
+        evidence: 88ce2a323f8d9b38f9d8f3dd78eb64e914c1c56b
+      - from: reproduced
+        to: fixed
+        reason: docs.increments_carried skips rows a ruling put out of scope (DEC_ADR_031_B177)
+        forced: false
+        evidence: c3ef28d3cbda565f11b497b376c6ad4445d8b145
+
 .. bug:: Sweep: tests/test_adr_014_migrate_to_repo.py::test_a_failed_repo_merge_is_half_landed_and_resume_finishes_it fails
    :id: BUG_178
-   :status: filed
+   :status: fixed
    :sweep_key: test:tests/test_adr_014_migrate_to_repo.py::test_a_failed_repo_merge_is_half_landed_and_resume_finishes_it
    :sweep_range: a1fb5f8b4886..80b2ac863b05
    :affects: COMP_CORE_STOREMIGRATE
@@ -13042,10 +13136,20 @@ is a decision need, linked by id.
         now: COMP_CORE_STOREMIGRATE
         reason: link the sweep bug to the element its failing test exercises (docs.needs_traceable)
         date: '2026-12-03'
+      - from: filed
+        to: reproduced
+        reason: null
+        forced: false
+        evidence: 88147f68ca2597c5c424413e1fd922d5ec9be6be
+      - from: reproduced
+        to: fixed
+        reason: null
+        forced: false
+        evidence: a9409da2646c3619ce7f24013b702f69c16edfeb
 
 .. bug:: Sweep: tests/test_adr_014_migrate_to_repo.py::test_a_project_with_no_wiring_installed_gets_none fails
    :id: BUG_179
-   :status: filed
+   :status: fixed
    :sweep_key: test:tests/test_adr_014_migrate_to_repo.py::test_a_project_with_no_wiring_installed_gets_none
    :sweep_range: a1fb5f8b4886..80b2ac863b05
    :affects: COMP_CORE_STOREMIGRATE
@@ -13060,10 +13164,20 @@ is a decision need, linked by id.
         now: COMP_CORE_STOREMIGRATE
         reason: link the sweep bug to the element its failing test exercises (docs.needs_traceable)
         date: '2026-12-03'
+      - from: filed
+        to: reproduced
+        reason: null
+        forced: false
+        evidence: 88147f68ca2597c5c424413e1fd922d5ec9be6be
+      - from: reproduced
+        to: fixed
+        reason: null
+        forced: false
+        evidence: a9409da2646c3619ce7f24013b702f69c16edfeb
 
 .. bug:: Sweep: tests/test_adr_014_migrate_to_repo.py::test_an_edited_local_agent_is_committed_as_edited_and_named fails
    :id: BUG_180
-   :status: filed
+   :status: fixed
    :sweep_key: test:tests/test_adr_014_migrate_to_repo.py::test_an_edited_local_agent_is_committed_as_edited_and_named
    :sweep_range: a1fb5f8b4886..80b2ac863b05
    :affects: COMP_CORE_STOREMIGRATE
@@ -13078,10 +13192,20 @@ is a decision need, linked by id.
         now: COMP_CORE_STOREMIGRATE
         reason: link the sweep bug to the element its failing test exercises (docs.needs_traceable)
         date: '2026-12-03'
+      - from: filed
+        to: reproduced
+        reason: null
+        forced: false
+        evidence: 88147f68ca2597c5c424413e1fd922d5ec9be6be
+      - from: reproduced
+        to: fixed
+        reason: null
+        forced: false
+        evidence: a9409da2646c3619ce7f24013b702f69c16edfeb
 
 .. bug:: Sweep: tests/test_adr_014_migrate_to_repo.py::test_the_round_trip_resolves_the_same_values_labelled_store_then_repo fails
    :id: BUG_181
-   :status: filed
+   :status: fixed
    :sweep_key: test:tests/test_adr_014_migrate_to_repo.py::test_the_round_trip_resolves_the_same_values_labelled_store_then_repo
    :sweep_range: a1fb5f8b4886..80b2ac863b05
    :affects: COMP_CORE_STOREMIGRATE
@@ -13096,6 +13220,16 @@ is a decision need, linked by id.
         now: COMP_CORE_STOREMIGRATE
         reason: link the sweep bug to the element its failing test exercises (docs.needs_traceable)
         date: '2026-12-03'
+      - from: filed
+        to: reproduced
+        reason: null
+        forced: false
+        evidence: 88147f68ca2597c5c424413e1fd922d5ec9be6be
+      - from: reproduced
+        to: fixed
+        reason: null
+        forced: false
+        evidence: a9409da2646c3619ce7f24013b702f69c16edfeb
 
 .. idea:: The links pattern's TLD-like suffix rule drops a punycode IDN top-level domain
    :id: IDEA_001
@@ -18032,3 +18166,44 @@ is a decision need, linked by id.
    **Need:** a chained session's agent that needs the user's ruling runs the ruling command and waits, rerunning until the user signs (ADR-037 inc 4, DEC_ADR_037_I4, ruling 10). The page's Signatures section offers only Sign, so the user can decline only by interrupting the session in its window.
 
    **Related:** ADR-037, docs/guide/signed-rulings.md.
+
+.. idea:: Agents record guideline verdicts without waiting for a signature
+   :id: IDEA_085
+   :status: done
+   :priority: high
+   :effort: M
+   :area: oracle/signed-rulings
+
+   **Need:** The user ruled on 2026-12-04: the signature mechanism for guideline verdicts is unnecessary, because they cannot check every decision the agents make. Agents must judge their guideline verdicts themselves, record them, and proceed. They ask the user for a signature only where an agent cannot run the command itself: a permission refusal, a terminal-only or user-run ruling, or a forced advance. There the oracle page signature is the user's way to authorise it without typing at the iMac terminal. The user's words: "Do not force me to sign any single verdict. You only ask me for a signature if you cannot run the command yourself, and for some permission issue it doesn't allow you."
+
+   **Trigger:** During BUG_144 (session e4146b45) the compliance-reviewer judged 9 guideline verdicts, all pass. It followed its template (Phase 2 step 4 proposes and waits for the owner's signature; never runs verdicts submit on its own review), filed signing request 75b911bf2551, and blocked the landing for about 25 minutes.
+
+   **Acceptance:**
+
+   * A compliance-reviewer that judges guideline verdicts records them itself and the landing proceeds with no signing request filed.
+   * A signing request is filed only when the agent's own command is refused for permission, or the ruling is terminal-only or user-run, or the advance is forced.
+   * The oracle page still lets the user sign those requests.
+   * The rendered compliance-reviewer agent and its source template carry the new behaviour in every managed project.
+
+   **Related:** ADR-037 (needs an amendment before code), its inc 5 signed verdicts (09db659), core/verdicts.py, the compliance-reviewer agent template and its source template, IDEA_084.
+
+   **Why now / why this tier:** user-asked; it blocks every landing that carries judged verdicts.
+
+   .. invariant-history:
+      - from: proposed
+        to: accepted
+        reason: null
+        forced: false
+      - from: accepted
+        to: in_progress
+        reason: null
+        forced: false
+        ruling: user, 2026-12-04
+        evidence: 82b87863cd3bbdda6be8a38d8af5b96372e0c98f
+        intermediate: true
+      - from: in_progress
+        to: done
+        reason: null
+        forced: false
+        ruling: user, 2026-12-04
+        evidence: 82b87863cd3bbdda6be8a38d8af5b96372e0c98f

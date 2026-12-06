@@ -1,18 +1,14 @@
-"""A questionnaire run: asking the configuration through a Prompter (ADR-017 D2, D3).
+"""Asking the questionnaire through a Prompter (ADR-017 D2, D3, D8).
 
 `core/questionnaire` owns the catalogue and everything about it that is not
-asking: each question's default and provenance, the check of an answer, the
-level an answer goes to and the write plan. This module asks. The level once,
-then each section in catalogue order, each question shown with its default
-and where that comes from; every answer is checked as the configuration it
-produces and asked again, with the manifest's reason, when refused. A step
-the engine ships is asked by code: the `commands` step here, the `docs` step
-by its caller, which hands it in as a callable (it is `cli/onboarding`'s
-offers, and its writes belong to `init`).
-
-Nothing is written while asking. :func:`write_user` applies the user level's
-share of a plan through `core/home.write_user_defaults`; the caller applies
-the rest.
+asking. This module asks: the level once, then each section in catalogue
+order, each question shown with its default and where that comes from; every
+answer is checked as the configuration it produces and asked again, with the
+manifest's reason, when refused. A step the engine ships is asked by code:
+the `commands` step here, the others by the caller, handed in as callables.
+A scripted answer (`--set`, `--answers`, a flag) is applied as given and
+checked as a typed one; with ``asking`` false an unscripted question keeps
+its default. Nothing is written while asking.
 """
 
 from __future__ import annotations
@@ -21,11 +17,9 @@ from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field, replace
 from typing import Any
 
-from ..core import questionnaire
-from ..core.home import write_user_defaults
-from ..core.manifest import Manifest
-from ..domains.docs import setting_lines
-from .prompts import Prompter
+from ....core import questionnaire
+from ....core.manifest import Manifest
+from ...prompts import Prompter
 
 #: What each level is, as the level question offers it (D4).
 LEVEL_DESCRIPTIONS = {
@@ -51,6 +45,8 @@ class Asked:
     answers: list[questionnaire.Answer] = field(default_factory=list)
     #: Every redirect said while asking (D4).
     notes: list[str] = field(default_factory=list)
+    #: The keys a scripted answer was applied to (D8).
+    applied: set[str] = field(default_factory=set)
 
     def value(self, key: str, fallback: Any = None) -> Any:
         """The last answer given for ``key``, else ``fallback``."""
@@ -101,17 +97,20 @@ def ask_sections(
     asked: Asked,
     sections: Iterable[str],
     *,
-    given: Mapping[str, tuple[Any, str]] | None = None,
+    given: Mapping[str, questionnaire.Scripted] | None = None,
     prefill: Mapping[str, tuple[Any, str]] | None = None,
     steps: Mapping[str, Callable[[Asked], None]] | None = None,
+    asking: bool = True,
 ) -> Asked:
     """D3.2: ask ``sections`` in order, into ``asked``.
 
-    ``given`` maps a key to an answer a flag already gave and the flag's
-    name: it is not asked, and is checked as a typed answer is; a refusal is
-    raised as :class:`questionnaire.Refused`. ``prefill`` maps a key to a
-    default the configuration does not resolve by itself and its provenance
-    (D10). ``steps`` are the handlers of the steps the caller asks itself.
+    ``given`` maps a key to an answer a flag already gave (D8): it is not
+    asked, and is checked as a typed answer is; a refusal is raised as
+    :class:`questionnaire.Refused`. ``prefill`` maps a key to a default the
+    configuration does not resolve by itself and its provenance (D10).
+    ``steps`` are the handlers of the steps the caller asks itself. With
+    ``asking`` false (``--yes``, or no terminal) a question without a given
+    answer is not asked and keeps its default, which writes nothing.
     """
     given = given or {}
     prefill = prefill or {}
@@ -127,7 +126,7 @@ def ask_sections(
                 asked.draft.manifest(), asked.level, sid, entry
             )
             if entry.kind == "step" and entry.id == "commands":
-                _commands(prompter, questions, asked)
+                _commands(prompter, questions, asked, given, asking)
                 continue
             for question in questions:
                 if question.key is None:
@@ -136,15 +135,43 @@ def ask_sections(
                     value, label = prefill[question.key]
                     question = replace(question, default=value, provenance=label)
                 if question.key in given:
-                    _given(prompter, question, asked, *given[question.key])
-                else:
-                    _ask(prompter, question, asked)
+                    apply_given(prompter, question, asked, given[question.key])
+                elif asking:
+                    ask_one(prompter, question, asked)
     return asked
 
 
-def _destination(prompter: Prompter, question: questionnaire.Question, asked: Asked) -> str:
+def apply_rest(
+    prompter: Prompter,
+    catalogue: questionnaire.Catalogue,
+    asked: Asked,
+    given: Mapping[str, questionnaire.Scripted],
+) -> Asked:
+    """Every given answer the sections asked did not reach, applied in
+    catalogue order: a scripted answer to a section not asked this run
+    (``--set session.push=true`` beside the core) is still an answer (D8)."""
+    rest = [key for key in given if key not in asked.applied]
+    if not rest:
+        return asked
+    questions = questionnaire.resolve(
+        catalogue, asked.draft.manifest(), asked.level, list(catalogue.sections)
+    )
+    for question in questions:
+        if question.key in rest and question.key not in asked.applied:
+            apply_given(prompter, question, asked, given[question.key])
+    return asked
+
+
+def destination(
+    prompter: Prompter,
+    question: questionnaire.Question,
+    asked: Asked,
+    target: str | None = None,
+) -> str:
     level, note = questionnaire.route(
-        str(question.key), asked.level, store_project=asked.draft.base.store is not None
+        str(question.key),
+        target or asked.level,
+        store_project=asked.draft.base.store is not None,
     )
     if note is not None:
         prompter.say(note)
@@ -152,22 +179,33 @@ def _destination(prompter: Prompter, question: questionnaire.Question, asked: As
     return level
 
 
-def _given(
+def apply_given(
     prompter: Prompter,
     question: questionnaire.Question,
     asked: Asked,
-    value: Any,
-    flag: str,
+    given: questionnaire.Scripted,
 ) -> None:
-    level = _destination(prompter, question, asked)
+    """A flag's answer to ``question``, checked as a typed one is (D6, D8),
+    at its own level when it names one; refused as
+    :class:`questionnaire.Refused`, naming the flag, the value and why."""
+    value, flag = questionnaire.reused(question, given.value), given.flag
+    if given.level is not None:
+        offered = questionnaire.targets(asked.draft.base)
+        if given.level not in offered:
+            raise questionnaire.Refused(
+                f"{flag}: the level {given.level!r} is not one this project has; "
+                f"it has {', '.join(offered)}"
+            )
+    level = destination(prompter, question, asked, given.level)
     reason = questionnaire.check(question, value, asked.draft, level)
     if reason is not None:
         raise questionnaire.Refused(f"{flag} {typed(value)}: {reason}")
     prompter.say(f"{question.key}: {questionnaire.shown(value)} (given by {flag})")
+    asked.applied.add(str(question.key))
     asked.keep(questionnaire.Answer(question.key, value, level, question.default))
 
 
-def _ask(prompter: Prompter, question: questionnaire.Question, asked: Asked) -> None:
+def ask_one(prompter: Prompter, question: questionnaire.Question, asked: Asked) -> None:
     """One question, asked until its answer is accepted (D6).
 
     The default shown is accepted as it is: it is what the configuration
@@ -176,7 +214,7 @@ def _ask(prompter: Prompter, question: questionnaire.Question, asked: Asked) -> 
     make, a hand-written command of the wrong shape (ruling 13), at a
     terminal whose end of input answers every question with its default.
     """
-    level = _destination(prompter, question, asked)
+    level = destination(prompter, question, asked)
     while True:
         try:
             value = _read(prompter, question)
@@ -206,12 +244,26 @@ def _read(prompter: Prompter, question: questionnaire.Question) -> Any:
 
 
 def _commands(
-    prompter: Prompter, questions: list[questionnaire.Question], asked: Asked
+    prompter: Prompter,
+    questions: list[questionnaire.Question],
+    asked: Asked,
+    given: Mapping[str, questionnaire.Scripted] | None = None,
+    asking: bool = True,
 ) -> None:
     """The commands step (D1): every command of every declared ecosystem in
     one table with its default and provenance, then "change any?", default
     no; yes walks them one by one. Empty keeps a command's default. A
-    project declares at least one ecosystem, so the table is never empty."""
+    project declares at least one ecosystem, so the table is never empty.
+
+    A scripted command is applied first and left out of the table; with
+    ``asking`` false nothing more is shown or asked (D8)."""
+    given = given or {}
+    for question in questions:
+        if question.key in given:
+            apply_given(prompter, question, asked, given[question.key])
+    questions = [q for q in questions if q.key not in given]
+    if not asking or not questions:
+        return
     width = max(len(str(q.key)) for q in questions)
     values = [questionnaire.shown(q.default) for q in questions]
     value_width = max(len(v) for v in values)
@@ -234,7 +286,25 @@ def _commands(
     if change != "yes":
         return
     for question in questions:
-        _ask(prompter, replace(question, prompt=str(question.key)), asked)
+        ask_one(prompter, replace(question, prompt=str(question.key)), asked)
+
+
+class Defaults:
+    """The prompter of a run that may not ask (``--yes``, or no terminal):
+    every choice and question takes its default, and what is said is kept
+    for the run's report."""
+
+    def __init__(self) -> None:
+        self.said: list[str] = []
+
+    def say(self, text: str) -> None:
+        self.said.append(text)
+
+    def choose(self, question: str, options, default: str) -> str:
+        return default
+
+    def ask(self, question: str, default: str = "") -> str:
+        return default
 
 
 def say_notes(prompter: Prompter, notes: Iterable[str]) -> list[str]:
@@ -244,37 +314,3 @@ def say_notes(prompter: Prompter, notes: Iterable[str]) -> list[str]:
         prompter.say(note)
     return said
 
-
-@dataclass(frozen=True)
-class Applied:
-    """What a level writer did: the action line, and the held file, if any,
-    as ``{"path", "reason", "yaml"}`` to add by hand (D5)."""
-
-    action: str | None
-    by_hand: dict[str, str] | None = None
-
-
-def write_user(write: questionnaire.LevelWrite) -> Applied:
-    """The user level's share of a plan, through `write_user_defaults`."""
-    result = write_user_defaults(write.sets, write.removes)
-    if not result.written:
-        return Applied(
-            action=None,
-            by_hand={
-                "path": str(result.path),
-                "reason": result.reason,
-                "yaml": result.by_hand or "",
-            },
-        )
-    changed = [*setting_lines(write.sets), *(f"remove {key}" for key in write.removes)]
-    return Applied(action=f"write {', '.join(changed)} to the user level's defaults ({result.path})")
-
-
-def by_hand_lines(by_hand: Mapping[str, str]) -> list[str]:
-    """What a run prints for a user level file it would not rewrite."""
-    return [
-        f"The user level's defaults were not written: {by_hand['reason']}.",
-        f"Add these by hand to {by_hand['path']}, merging them into its defaults block:",
-        "",
-        by_hand["yaml"].rstrip("\n"),
-    ]

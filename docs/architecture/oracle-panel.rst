@@ -2050,7 +2050,9 @@ build decided what this page left open:
 +----------------------------------+-------------------------------------------------------------------------------+
 | A conflict row                   | "Its process ids disagree" on the leftovers screen, and "process ids          |
 |                                  | disagree: attention 3 (gone), record 4 (alive)" under Technical details,      |
-|                                  | instead of "process id not recorded"                                          |
+|                                  | instead of "process id not recorded". Never a Needs you card from its         |
+|                                  | attention record's wait: a prompt one window raised is not shown as pending   |
+|                                  | once two windows hold the session (BUG_176, :need:`DEC_ADR_007_B176`)         |
 +----------------------------------+-------------------------------------------------------------------------------+
 | Close beside Attach (a known     | Not offered. A row has one step, the one ``recommend`` derives, and the       |
 | gap)                             | confirm and the action are keyed by the row alone (ADR-008 D9), so a window   |
@@ -2397,6 +2399,61 @@ same tokens and components, with no mockup round.
 
 Owed on a phone, as for increment 1: approving a second device's passkey with
 the first device's Face ID.
+
+ADR-037 increment 5: a verdict request's card
+---------------------------------------------
+
+A review agent's judgement verdicts, one request per landing, signed for the
+verdicts the owner keeps (rulings 12 and 13, :need:`DEC_ADR_037_D18`), drawn
+from the same tokens and components with no mockup round. Since ruling 15
+(:need:`DEC_ADR_037_D21`) the card appears only for the exception, a review
+agent whose own ``verdicts submit`` its host refused for permission; the
+card itself is unchanged.
+
++----------------------------------+-------------------------------------------------------+
+| Question                         | Design                                                |
++==================================+=======================================================+
+| Where it lives                   | The Signatures section, one card per open verdict     |
+|                                  | request, among the ruling cards in filing order       |
++----------------------------------+-------------------------------------------------------+
+| The card                         | The project as the kicker, "Verdicts to sign" as the  |
+|                                  | title, the signer as a note; then one inset per       |
+|                                  | verdict: "<rule> · <status>" as its head, its         |
+|                                  | evidence lines (citations as ``path first-last``,     |
+|                                  | tests, the N/A condition) in monospace, its note, and |
+|                                  | "Read: …" for what the agent read. Every word is set  |
+|                                  | with ``textContent``                                  |
++----------------------------------+-------------------------------------------------------+
+| Reject…                          | A pill in each kept verdict's head. It opens an       |
+|                                  | inline field under the verdict ("Why, for the agent") |
+|                                  | with a "Reject" pill; an empty note says "Write why,  |
+|                                  | so the agent can act on it." and posts nothing. No    |
+|                                  | passkey: a rejection writes nothing. While the field  |
+|                                  | has focus a refresh does not redraw the overview, as  |
+|                                  | the name field; a touch off it ends the hold          |
++----------------------------------+-------------------------------------------------------+
+| A rejected verdict               | Its inset takes the problem inset's colours and reads |
+|                                  | "Rejected: {note}", with a "Keep" pill that withdraws |
+|                                  | the rejection                                         |
++----------------------------------+-------------------------------------------------------+
+| Sign                             | One primary button under the verdicts: "Sign {n}      |
+|                                  | kept…", whose first deed is                           |
+|                                  | ``navigator.credentials.get`` with the kept set's     |
+|                                  | challenge already in the view (BUG_175's rule). A     |
+|                                  | rejection, or keeping one again, changes the          |
+|                                  | challenge; the next refresh brings the new one        |
++----------------------------------+-------------------------------------------------------+
+| Nothing kept                     | The button is "Send back", a plain button, no         |
+|                                  | passkey; after it "Sent back. The agent reads each    |
+|                                  | note." and the card goes                              |
++----------------------------------+-------------------------------------------------------+
+| A failure                        | A problem inset (``role=alert``) in the card: "Not    |
+|                                  | signed: …" or "Not rejected: …", the browser's error  |
+|                                  | or the Mac's refusal                                  |
++----------------------------------+-------------------------------------------------------+
+
+Owed on a phone, as for increment 1: rejecting one verdict and signing the
+rest with Face ID.
 
 As built for ADR-027 increment 5: the backlog on the queue
 ----------------------------------------------------------

@@ -622,7 +622,11 @@ def _after_merge_verdict(ctx: RuleContext, step: steps_reader.Step) -> Verdict:
     ``fail`` holds, and no such run holds too (fail closed, ADR-001 D25), so
     a forced merge, a transition into ``merged`` and a merge from before the
     step was declared are each held until ``invariant step run`` runs it. A
-    session that has not merged, or whose branch git cannot read, is not.
+    session that has not merged is not. One whose branch git cannot read
+    (deleted by hand) is held too, fail closed (BUG_144, DEC_ADR_021_B144):
+    its merged commit is the one of the step's oldest run tagged with the
+    session (``core/steps.session_anchor``), and with none it is held until
+    a run tagged with it is recorded.
     """
     session = ctx.session or {}
     if session.get("state") not in steps_reader.MERGED_STATES:
@@ -631,15 +635,20 @@ def _after_merge_verdict(ctx: RuleContext, step: steps_reader.Step) -> Verdict:
             f"nothing is held"
         )
     repo = git.main_checkout(Path(ctx.manifest.root)) or Path(ctx.manifest.root)
+    recorded = steps_reader.runs(JsonStore(ctx.manifest.state_root), step.name)
     merged = git.resolve_commit(repo, str(session.get("branch") or ""))
     if merged is None:
-        return Verdict.clean(
-            f"{step.name}: git cannot read the commit this session merged, so "
-            f"nothing is held"
+        merged = steps_reader.session_anchor(recorded, session.get("id"))
+    if merged is None:
+        return Verdict.fail(
+            f"{step.name}: git cannot read the branch this session merged, and "
+            f"no run of {step.name} is recorded for it, so nothing says which "
+            f"commit it merged; held until a run of the session passes or exits owed",
+            fixes=(f"invariant step run {step.name} --id {session.get('id')}",),
         )
     commit = steps_reader.short(merged)
     found = steps_reader.holding_run(
-        steps_reader.runs(JsonStore(ctx.manifest.state_root), step.name),
+        recorded,
         merged,
         lambda later: git.is_ancestor(repo, merged, later) is True,
     )
@@ -3734,6 +3743,15 @@ def _session_brief_accounted(ctx: RuleContext) -> Verdict:
     return Verdict.clean(f"{entry.id}'s brief: the rest is carried by {', '.join(carriers)}")
 
 
+def _uncarried_note(increment) -> str:
+    """Why an increment carried by nothing was not set aside by its own row."""
+    if increment.dropped:
+        return " (marked dropped, citing no ruling)"
+    if not increment.id[:1].isdigit():
+        return " (not an increment number, citing no ruling)"
+    return ""
+
+
 @rule(
     "docs.increments_carried",
     summary="An accepted decision record lands only when each of its increments is carried.",
@@ -3748,7 +3766,9 @@ def _docs_increments_carried(ctx: RuleContext) -> Verdict:
     ``queued``, ``started`` or ``done`` naming ``<record id>#<increment>`` in
     its ``increment``, or an open backlog item naming it in its
     ``increment`` field; a row marked built; a row marked dropped that cites
-    a ruling. No commit message is read.
+    a ruling. A row ruled out of scope (DEC_ADR_031_B177: not an increment
+    number, citing a ruling) is not an increment and is owed to nothing. No
+    commit message is read.
     """
     from . import needs  # local: one reader of the docs project's types
 
@@ -3799,9 +3819,12 @@ def _docs_increments_carried(ctx: RuleContext) -> Verdict:
                                                queue_reader.DONE)}
     on_backlog: dict[str, str] | None = None
     missing: list[str] = []
-    counted = 0
+    counted = ruled_out = 0
     for need, _name, increments in records:
         for increment in increments:
+            if increment.ruled_out:
+                ruled_out += 1
+                continue
             counted += 1
             ref = f"{need}#{increment.id}"
             if increment.built or ref in on_queue:
@@ -3815,11 +3838,12 @@ def _docs_increments_carried(ctx: RuleContext) -> Verdict:
                     on_backlog = {}
             if ref in on_backlog:
                 continue
-            missing.append(ref + (" (marked dropped, citing no ruling)"
-                                  if increment.dropped else ""))
+            missing.append(ref + _uncarried_note(increment))
     if not missing:
+        aside = f"; {ruled_out} row(s) ruled out by a ruling" if ruled_out else ""
         return Verdict.clean(f"{counted} increment(s) of {len(records)} accepted record(s), "
-                             f"each built, queued, on the backlog or dropped by a ruling")
+                             f"each built, queued, on the backlog or dropped by a ruling"
+                             + aside)
     return Verdict.fail(
         f"{len(missing)} increment(s) of an accepted decision record carried by nothing: "
         f"neither on the queue nor on the backlog, nor marked built (an increment is "
@@ -3828,7 +3852,8 @@ def _docs_increments_carried(ctx: RuleContext) -> Verdict:
         + (f"; and {len(missing) - _DOCS_NAMED} more" if len(missing) > _DOCS_NAMED else ""),
         fixes=('invariant queue add "<LABEL>" --increment <INCREMENT_REF> --priority medium',
                'invariant item set <ITEM> --add increment=<INCREMENT_REF> --reason "<why>"',
-               "mark the row **Built.**, or **Dropped** citing the user's ruling"),
+               "mark the row **Built.**, or **Dropped** citing the user's ruling",
+               "a row a ruling put out of scope: an id such as Later, citing the ruling"),
     )
 
 
@@ -4134,10 +4159,29 @@ def touched_paths(ctx: RuleContext) -> tuple[str, ...]:
     ``_changed_set``'s union, so the working tree, the branch's commits and
     the declared set each count. A path not yet, or no longer, a file in the
     tree is kept: a declared file the session is about to create is the one
-    whose rules it most needs. Empty when nothing could be established, which
-    the selection reads as no file filter, the direction that hides no rule.
+    whose rules it most needs. In a store project the store paths changed
+    since the session started join it, store-relative (DEC_ADR_014_B142).
+    Empty when nothing could be established, which the selection reads as no
+    file filter, the direction that hides no rule.
     """
-    return _touched(ctx, _changed_set(ctx))
+    files, _unknown = _selection_scope(ctx, _changed_set(ctx))
+    return files
+
+
+def _selection_scope(ctx: RuleContext, changed: _ChangedSet) -> tuple[tuple[str, ...], bool]:
+    """The file scope guideline selection reads, and whether it is unknown.
+
+    The repository leg's touched files and the store's since the session
+    started. Either leg unreadable, the repository's with nothing to show,
+    gives the empty scope, no file filter, and says so.
+    """
+    files = _touched(ctx, changed)
+    if not files and not changed.answerable:
+        return (), True
+    store = _store_since_start(ctx)
+    if not store.answerable:
+        return (), True
+    return tuple(sorted({*files, *store.paths})), False
 
 
 def _touched(ctx: RuleContext, changed: _ChangedSet) -> tuple[str, ...]:
@@ -4201,16 +4245,20 @@ def _turn_guidelines(ctx: RuleContext) -> guidelines_reader.TurnIndex | None:
     files: tuple[str, ...] = ()
     unknown = False
     chosen = always
+    changed: _ChangedSet | None = None
     if pipeline:
-        changed = _changed_set(ctx)
-        files = _touched(ctx, changed)
-        unknown = not files and not changed.answerable
+        files, unknown = _selection_scope(ctx, _changed_set(ctx))
         chosen += tuple(
             rule for rule in guidelines_reader.select(ruleset, roles, files)
             if "always" not in rule.phases
         )
     pinned = (pipeline or {}).get("ruleset")
     pin = pinned.get("digest") if isinstance(pinned, Mapping) else None
+    moved = bool(pin) and pin != ruleset.digest
+    refused, problem = (
+        _pin_refusals(ctx, ruleset, pinned, changed.base if changed is not None else "")
+        if moved and isinstance(pinned, Mapping) else ((), None)
+    )
     return guidelines_reader.TurnIndex(
         source=policy_relpath(ctx, ctx.manifest.get("guidelines.ruleset")) or "",
         digest=ruleset.digest,
@@ -4220,8 +4268,24 @@ def _turn_guidelines(ctx: RuleContext) -> guidelines_reader.TurnIndex | None:
         files=files,
         scope_unknown=unknown,
         show=show,
-        pin=pin if pin and pin != ruleset.digest else None,
+        pin=pin if moved else None,
+        pin_refused=refused,
+        pin_problem=problem,
     )
+
+
+def _pin_refusals(
+    ctx: RuleContext, ruleset: guidelines_reader.Ruleset, pinned: Mapping[str, Any],
+    base: str,
+) -> tuple[tuple[str, ...] | None, str | None]:
+    """The rules a verdict is refused on while the tree is off the pin, read
+    exactly as ``plan_verdicts`` reads the pinned rules, and asked of the one
+    judgement P1 asks (ADR-037 ruling 11, DEC_ADR_037_D16)."""
+    rules, problem = _pinned_rules(ctx, change_tree(ctx), base, pinned)
+    refused = verdicts_reader.refused_on_pin(
+        ruleset.rules, pin=pinned.get("digest"), tree_digest=ruleset.digest,
+        pinned_rules=rules)
+    return refused, problem
 
 
 def _state_roles(pipeline: Mapping[str, Any], manifest: Manifest) -> tuple[str, ...]:
@@ -6771,6 +6835,18 @@ class VerdictPlan:
     #: submitted in; ``None`` when the plan could not get that far.
     ruleset: str | None = None
     state: str | None = None
+    #: The digest of the ruleset in the tree the plan read.
+    tree: str | None = None
+
+    @property
+    def pin_judgements(self) -> tuple[dict[str, Any], ...]:
+        """Each accepted verdict judged against the pin while the tree's
+        ruleset is another, as ``evidence["pin_judgements"]`` logs it
+        (ADR-037 ruling 11, DEC_ADR_037_D16)."""
+        return tuple(
+            {"rule": r.rule, "pin": r.ruleset, "tree": self.tree, "state": r.state}
+            for r in self.records if self.tree is not None and r.ruleset != self.tree
+        )
 
     @property
     def refusals(self) -> tuple[verdicts_reader.Refusal, ...]:
@@ -6843,7 +6919,7 @@ def plan_verdicts(ctx: RuleContext, submission: Any) -> VerdictPlan:
     checked = verdicts_reader.check_all(parsed, ruleset, facts)
     return VerdictPlan(
         checked=checked, whole=whole,
-        ruleset=facts.pin or facts.tree_digest, state=facts.state,
+        ruleset=facts.pin or facts.tree_digest, state=facts.state, tree=facts.tree_digest,
     )
 
 
@@ -9146,6 +9222,52 @@ def _store_leg(ctx: RuleContext) -> _StoreLeg:
                 if doclock.in_unit(rel, unit, config):
                     changes.append(_StoreChange(root / rel, rel, unit, lease, start, False))
     return _StoreLeg(root, tuple(changes))
+
+
+@dataclass(frozen=True)
+class _StoreSinceStart:
+    """The store paths changed since the session started, store-relative, or
+    that git could not say (DEC_ADR_014_B142)."""
+
+    paths: tuple[str, ...] = ()
+    answerable: bool = True
+
+
+def _store_started_at(session: Mapping | None) -> str:
+    """The store's HEAD when the session started, or ``""`` when not recorded."""
+    for leg in (session or {}).get("legs") or []:
+        if isinstance(leg, Mapping) and leg.get("kind") == STORE_LEG:
+            return str(leg.get("started_at_sha") or "")
+    return ""
+
+
+def _store_since_start(ctx: RuleContext) -> _StoreSinceStart:
+    """Every store path the session's change touched, as guideline selection
+    reads it (DEC_ADR_014_B142, user ruling 2026-11-21).
+
+    The store's commits from the store leg's ``started_at_sha`` to its HEAD,
+    plus the store's uncommitted changes, spelled store-relative: the spelling
+    the store's configuration and its ruleset use for a record kept there. A
+    session with no ``started_at_sha`` (started before it was recorded) reads
+    what is still the session's: its docs-lock spans' paths and the
+    uncommitted changes. Empty for an in-repo project; unanswerable when git
+    cannot read the store.
+    """
+    store = getattr(ctx.manifest, "store", None)
+    if store is None:
+        return _StoreSinceStart()
+    root = Path(store.root)
+    start = _store_started_at(ctx.session)
+    if start:
+        head = git.resolve_commit(root, "HEAD")
+        committed = [] if head == start else git.diff_names(root, start, head or "")
+    else:
+        leg = _store_leg(ctx)
+        committed = [change.rel for change in leg.changes] if leg.answerable else None
+    dirty = git.dirty_paths(root)
+    if committed is None or dirty is None:
+        return _StoreSinceStart(answerable=False)
+    return _StoreSinceStart(paths=tuple(sorted({*committed, *dirty})))
 
 
 def _repo_changed_set(ctx: RuleContext) -> _ChangedSet:

@@ -55,10 +55,11 @@ each top-level command group as a plug-in, its id the command's name
 (ruling 25). ``cli/main.py`` is host, the composition root and the presence
 registry: its parser names the groups, and the map must name the same ones.
 A plug-in's paths are the modules only its group uses, read strictly over
-the import graph (today ``cli/configure.py`` for ``init`` and
-``oracle/tui.py`` for ``oracle``), and the home its code moves to,
-``src/invariant/cli/commands/<id>/``, whose ``__init__.py`` is the entry
-the composition root will import. Every other module, ``core/`` and
+the import graph (today ``oracle/tui.py`` for ``oracle``), and the home its
+code moves to, ``src/invariant/cli/commands/<id>/``, whose ``__init__.py``
+is the entry the composition root will import. ``configure`` is the first
+group whose code is there (ADR-017 ruling 14, :need:`DEC_ADR_017_I3`): the
+questionnaire engine, which ``init`` requires. Every other module, ``core/`` and
 ``domains/`` included, is shared and so host. The host names no plug-in SDK
 yet, so a plug-in may import no host code. The findings of the rules derived
 from the map that existed when it was adopted are baselined like the layer
@@ -87,6 +88,7 @@ group into its home is backlog work, paid down by the Boy-Scout rule.
            CPROMPTS["prompts (ADR-016 D4)"]
            CCONFIG["configure: asks a questionnaire run (ADR-017 D2, D3)"]
            CMIGRATE["migrate: store migrate's sequence (ADR-014 D12, inc 7a, 7b)"]
+           CSIGNEDV["signed_verdicts: guidelines verdicts propose (ADR-037 D17, D19)"]
        end
 
        subgraph oracle["oracle/ — machine-wide view (ADR-007)"]
@@ -170,7 +172,7 @@ group into its home is backlog work, paid down by the Boy-Scout rule.
            STEPSD["steps (ADR-021 D3, D4): run, record, debts"]
            QUEUED["queue (ADR-027 D2, D10): what may go on it"]
            RECCOMMIT["recordcommit: RecordCommitter, NoCommit (ADR-035 D3; ADR-036 D2)"]
-           SIGNDOM["signing (ADR-037 D1, D2, D12, D13): RulingSigning, SignerEnrolment, SignerApproval, revocable"]
+           SIGNDOM["signing (ADR-037 D1, D2, D12, D13, D17): RulingSigning, VerdictSigning, SignerEnrolment, SignerApproval, revocable"]
        end
 
        subgraph adapters["adapters/ — ecosystem knowledge"]
@@ -389,13 +391,19 @@ group into its home is backlog work, paid down by the Boy-Scout rule.
        CSIGNSTORE -- "Confirmation, SignedRecord: what a request and a record hold" --> CSIGNING
        CSIGNSTORE -- "JsonStore: owner-only files under locks/signing.lock" --> STORE
        CSIGNSTORE -- "invariant_home: <home>/signing/" --> CHOME
-       OWEB -- "/api/signing/register, /api/signing/sign, /api/signing/approve; the Signatures view (ADR-037 D9, D15)" --> OSIGN
+       OWEB -- "/api/signing/register, /api/signing/sign, /api/signing/approve, /api/signing/reject, /api/signing/return; the Signatures view (ADR-037 D9, D15, D18)" --> OSIGN
        OSIGN -- "read_registration, verify_assertion, challenge" --> CSIGNING
        OSIGN -- "requests, registrations, challenges, signatures; the spent nonces (ADR-037 D12)" --> CSIGNSTORE
        OSIGN -- "load_user_config: the signers and the revoked keys" --> CHOME
        CLI -- "oracle web hands the page its SigningPage, the signer writer (add_signer) and the audit (ADR-037 D9, D12)" --> OSIGN
        GDOM -- "the ruled entry's signed key (ADR-037 D4)" --> CGUIDE
        RULES -- "guidelines.user_rules_ruled: read_record, verify_record, each signed ruling the change adds (ADR-037 inc 2)" --> CSIGNING
+       CLI -- "guidelines verdicts propose: the parser entry and its delegate (ADR-037 D19)" --> CSIGNEDV
+       CSIGNEDV -- "VerdictSigning: a verdict request found or filed, waited for, committed (ADR-037 D17)" --> SIGNDOM
+       CSIGNEDV -- "propose_verdicts, record_signed (ADR-037 D17)" --> GDOM
+       CSIGNEDV -- "Confirmation: the verdict request's plan (ADR-037 D17)" --> CSIGNING
+       CSIGNEDV -- "signing_home (ADR-037 D8)" --> CSIGNSTORE
+       CSIGNEDV -- "signers_of, wait_minutes" --> CHOME
        RULES -- "guidelines.user_rules_ruled: LOG_NAME, RulingLog.records; config.rulings_by_user: LOG_NAME, the log refused (ADR-037 inc 2)" --> CSIGNSTORE
        RULES -- "guidelines.user_rules_ruled: load_user_config, signers_of, only when a signed ruling is new (ADR-037 inc 2)" --> CHOME
 
@@ -437,7 +445,7 @@ group into its home is backlog work, paid down by the Boy-Scout rule.
        RULES --> GIT
        RULES -- "lex, git_options: the commit route of privacy.clean" --> CSHELL
        CLI -- "doctor and oracle status: probe an interpreter, check it against invariant's declared requirements (ADR-007 D20)" --> CPYDEPS
-       SESSION --> GIT
+       SESSION -- "repository_env: worktree add, worktree remove, branch -d, the branch listing (BUG_174); resolve_commit: the store's HEAD a session starts at, started_at_sha (BUG_142)" --> GIT
        SESSION -- "manifest_tracking: isolate copies a local manifest (ADR-020 D11)" --> MANIFEST
        WORKITEM --> GIT
        MANIFEST --> GIT
@@ -451,7 +459,7 @@ group into its home is backlog work, paid down by the Boy-Scout rule.
        CSTORES -- "init_repository: a new store" --> GIT
        CLI -- "store init, link, status; docs adopt's settings: write_repo_settings, write_store_settings; store clone: register_repos" --> CSTORES
        CLI -- "session start, resume, docs lock, store pull: pull, settings; store clone: clone_name, declared; store push and session merge's push after landing: push, with the store host's attribution trailers, settings_of" --> CSYNC
-       CLI -- "store clone: clone, a WRITE; doctor's data store row (ADR-035 D5): changed_under, remotes" --> GIT
+       CLI -- "store clone: clone, a WRITE; doctor's data store row (ADR-035 D5): changed_under, remotes; repository_env: the git session rebase, merge and push spawn (BUG_174)" --> GIT
        CSYNC -- "fetch, fast_forward, rebase, push (WRITES); ahead_behind, diff_names, diff_text, dirty_paths, merge_base" --> GIT
        CLI -- "store hook: scan_staged, scan_message, pre_push, relaxation, with the store host's attribution trailers (ADR-024 D5); install_hooks at store init, link, clone, push and session start; doctor's store privacy row: hooks_state, relaxation; doctor's data store row: hooks_state" --> CSCAN
        CSYNC -- "push: outgoing, scan_commits with the trailers handed in, relaxation" --> CSCAN
@@ -482,6 +490,7 @@ group into its home is backlog work, paid down by the Boy-Scout rule.
        DOCSD -- "plan_starter: the docs starter's templates (ADR-018 D11)" --> SCAFFOLD
        CREPLAY -- drives in-process --> CLI
        CREPLAY --> CONF
+       CREPLAY -- "REPOSITORY_ENV: a replay's git finds the scenario's repository by its directory (BUG_174)" --> GIT
        CONF -- get_rule --> RULES
        CONF -- PREDICATES and the standing names --> CVERD
        CONF --> CONFDATA
@@ -629,7 +638,9 @@ pipeline's seam), and ``CLI --> STEPSD`` for ``step run``, ``step list`` and
 open debts. Increment 2 (:need:`DEC_ADR_021_I2`) moves no arrow:
 ``SESSION --> STEPSD`` gains ``run_after_merge``, which ``session merge``
 calls once the session is ``merged``, and ``RULES --> CSTEPS`` gains
-``holding_run``, the run that decides an after-merge step's hold. ``core/machines`` attaches a step's rule as an entry gate of the
+``holding_run``, the run that decides an after-merge step's hold, and
+(BUG_144, :need:`DEC_ADR_021_B144`) ``session_anchor``, the merged commit
+read from the record when the session branch is gone. ``core/machines`` attaches a step's rule as an entry gate of the
 state its point names, by state id (``core/fsm``'s ``inject_entry``), and
 reads ``core/steps`` to know which.
 
@@ -1043,7 +1054,7 @@ at entry and by ``doctor``'s ``command shape`` row (ruling 13), which
 ``CLI --> CQUEST`` draws. ``CQUEST --> CSTORES`` also reads ``without``, the one
 removal of a dotted key the writers share.
 
-``CCONFIG`` is ``cli/configure``: it asks a run through ``CPROMPTS``, the level
+``CCONFIG`` is the ``configure`` plug-in, ``cli/commands/configure`` (``cli/configure`` until ADR-017 increment 3): it asks a run through ``CPROMPTS``, the level
 (``ask_level``) and then the sections in catalogue order (``ask_sections``),
 each entry re-resolved after the answers before it (``resolve_entry``), the
 ``commands`` step as one table and "change any?", and a step its caller
@@ -1163,7 +1174,18 @@ alert (ADR-007 D8, D16). ``OGATES --> GIT`` is one call,
 rules make in a worktree a host is working in runs with
 ``GIT_OPTIONAL_LOCKS=0``, so it cannot take ``index.lock`` there. The scope is a
 context variable inside ``core/git``, so the engine's own commands, which run
-in their own turn and worktree, are unchanged. ``PipelineDomain.relpath`` is public for this reader:
+in their own turn and worktree, are unchanged. The scope is one layer of
+``core/git.repository_env(cwd)``, the environment every git call the engine
+spawns runs with: ``os.environ`` without the variables that locate a
+repository (``REPOSITORY_ENV``: git's own ``rev-parse --local-env-vars`` less
+the two carrying ``git -c`` settings), so the ``cwd`` a call is given always
+decides its repository, even under a git hook, ``git bisect run`` or ``git
+rebase --exec``. A ``GIT_INDEX_FILE`` lying in that repository's own git
+directory, the temporary index git names to a ``pre-commit`` hook for ``git
+commit -a`` or ``git commit <paths>``, is kept so the store's screen reads
+the index the commit is made from; any other is dropped. ``SESSION --> GIT``
+and ``CLI --> GIT`` carry it for the git they spawn themselves
+(:need:`DEC_ADR_007_B174`). ``PipelineDomain.relpath`` is public for this reader:
 the fingerprint watches the pipeline record's write time, and must name the
 file the domain writes rather than a second spelling of it.
 
@@ -1290,7 +1312,10 @@ knows nothing about the CLI, so it sits in ``cli/conformance``
 its tests can put a recorder in its place. A replay strips every ``INVARIANT_*``
 and ``CLAUDE_*`` variable, gives the oracle a home of its own, and keeps git
 away from the machine's configuration, so two replays in fresh trees must
-agree. The suite proves they do.
+agree. The suite proves they do. It also drops every name in
+``core/git.REPOSITORY_ENV`` (``CREPLAY --> GIT``), so a replay run from a git
+hook or ``git bisect run`` seeds the scenario's repository, not the caller's
+(:need:`DEC_ADR_007_B174`).
 
 ``CGUIDE`` is the guidelines ruleset (IDEA_031 A2, ADR-012 D3): a project's
 coding guidelines as one YAML file, named by the manifest's
@@ -1572,7 +1597,8 @@ rendered as (``id_stem``) and whether a link is a need id (``is_need_id``).
 ``split_managed`` for ``guidelines show``, and ``select`` and ``render_selected`` for
 ``guidelines show --phase`` (A5 increment 1), whose ``--touched`` scope is
 ``core/rules``' ``touched_paths``, the session's declared plus changed files
-through ``_changed_set``. The CLI's write scope names this
+through ``_changed_set``, and in a store project the store paths changed since
+the session started (``_store_since_start``, :need:`DEC_ADR_014_B142`). The CLI's write scope names this
 class, generated files the manifest declares (cli.md, Conventions).
 
 The second effect is the ratchet baseline (A3 increment 5, ADR-012 D6):
@@ -2310,7 +2336,10 @@ Component responsibilities
    with ``guidelines.injection.on_edit`` false, and never raising; the file
    scope guideline selection reads (``touched_paths``, ADR-012 A5.1), the
    session's declared plus changed files project-relative, through
-   ``_changed_set``; the library agents' currency (``agents_currency``,
+   ``_changed_set``, and in a store project the store paths changed since the
+   store leg's ``started_at_sha``, committed or not, spelled store-relative
+   (``_store_since_start``; without the sha, the spans' paths and the
+   uncommitted changes; unreadable, no file filter; :need:`DEC_ADR_014_B142`); the library agents' currency (``agents_currency``,
    ``AgentCopy``, ADR-012 A6.4), the one judgement ``agents.rendered_current``
    and the host's ``library agents current`` row give, over a host install plan
    handed in as a callable (``RuleContext.host_agent_plan``); the
@@ -2386,7 +2415,9 @@ Component responsibilities
    run recorded over the tree the step judges, and runs nothing; an
    after-merge step's verdict is the hold on a merged session
    (``_after_merge_verdict``, ADR-021 D5, increment 2), judged at the
-   session's merged commit; ``privacy.clean``'s reading of a ``git commit``
+   session's merged commit, read from the step's record when the branch is
+   gone and held, fail closed, when neither says it
+   (:need:`DEC_ADR_021_B144`); ``privacy.clean``'s reading of a ``git commit``
    message (``_extract_commit_message``): every source git writes it from,
    each ``-m`` joined as git joins them, read, or the commit refused where
    the message cannot be read or git itself refuses the combination
@@ -2413,7 +2444,14 @@ Component responsibilities
    ``brief`` holds; ``docs.increments_carried`` (:need:`DEC_ADR_031_D20`), on
    the landing entry, reading each accepted record the session declares or
    changes through ``core/docformat.rst_increments`` and the queue and backlog
-   through ``core/queue`` and ``core/items``.
+   through ``core/queue`` and ``core/items``; a row ``rst_increments`` reads
+   as ruled out of scope is owed to nothing (:need:`DEC_ADR_031_B177`).
+
+   Since ADR-037 increment 5 (:need:`DEC_ADR_037_D16`): the turn index
+   reads the pinned rules when the tree moved off the pin and asks
+   ``core/verdicts.refused_on_pin``, so the hook names the rules a verdict
+   is refused on exactly as P1 refuses them; ``VerdictPlan`` carries the
+   tree's digest and its ``pin_judgements``.
 
    **Never does:** Decide policy — levels come from the manifest; write a
    generated file (``domains/guidelines`` does); evaluate a guideline itself
@@ -2520,11 +2558,19 @@ Component responsibilities
    untracked file git does not ignore by path, content and executable bit, an
    untracked symlink by its target, a submodule or an embedded repository by
    its own signature, and a tracked file git is told not to look at
-   (``--assume-unchanged``, ``--skip-worktree``) hashed from disk
+   (``--assume-unchanged``, ``--skip-worktree``) hashed from disk. The
+   environment every invariant git call runs with (``repository_env``,
+   :need:`DEC_ADR_007_B174`): the caller's, without the variables that locate
+   a repository (``REPOSITORY_ENV``), the hook's own temporary index kept
+   when it lies in ``cwd``'s git directory, plus ``GIT_OPTIONAL_LOCKS=0``
+   inside ``without_optional_locks``; the remote calls add no prompt and a
+   batch-mode ssh on top
 
    **Never does:** Decide what an answer means; a question it cannot answer
    returns ``None`` and relaxes nothing; push anything a caller has not
-   screened (``storesync`` screens first)
+   screened (``storesync`` screens first); let a caller's ``GIT_DIR``,
+   ``GIT_WORK_TREE`` or their kin pick the repository instead of the ``cwd``
+   it is given
 
 .. comp:: ``core/shell``
    :id: COMP_CORE_SHELL
@@ -3060,6 +3106,10 @@ Component responsibilities
    ``render_advisory``, moved down from the host, and ``render_edit``, the
    findings then the statements under one cap, A5.3)
 
+   Since ADR-037 increment 5: ``TurnIndex.pin_refused`` and
+   ``pin_problem``, and ``render_turn_index``'s pin line naming only the
+   rules a verdict is refused on (:need:`DEC_ADR_037_D16`)
+
    **Never does:** Import ``core/rules`` (the registered ids are a parameter);
    evaluate a check; write a file (``domains/guidelines`` does), or decide
    where one goes (``core/rules``' render plan does); decide where the ruleset
@@ -3140,6 +3190,14 @@ Component responsibilities
    show`` (A4 increment 4), the recorded verdicts on rules no longer owed
    (``unowed``)
 
+   Since ADR-037 increment 5: ``judged_alike`` (a rule's statement,
+   applies_to with exclude, and check), ``pinned_judgement``, the one
+   judgement of the digest a verdict is judged against, which
+   ``judged_against`` and ``refused_on_pin`` (the rule ids a verdict is
+   refused on, for the turn hook) both ask (:need:`DEC_ADR_037_D16`); and
+   ``signed`` on a ``VerdictRecord``, an engine-only key ``resubmitted``
+   drops (:need:`DEC_ADR_037_D17`)
+
    **Never does:** Read a file, call ``git``, read the clock or scan for
    privacy itself: the bytes, the added lines, the test runs, the pin, the scan
    and the engine's answer to a mechanical N/A condition arrive as ``Facts``.
@@ -3196,7 +3254,10 @@ Component responsibilities
    Since ADR-031 increment 7 (:need:`DEC_ADR_031_D20`): ``rst_increments``,
    the rows of a page's ``Increments`` section, read from its grid table or
    ``list-table`` (``Increment``: the first cell's id, the row's text, whether
-   it is marked built or dropped and the ruling it cites).
+   it is marked built or dropped and the ruling it cites). Since BUG_177
+   (:need:`DEC_ADR_031_B177`): whether the row is ruled out, its id not an
+   increment number (``Later``, ``Fast follow``) and its text citing a
+   ruling.
 
    **Never does:** Read a file; decide what a gap is (``domains/docs`` does)
 
@@ -3299,7 +3360,11 @@ Component responsibilities
    validated through a ``Draft`` of the levels; the nearest level that may hold
    an answer (``route``, D4); the write plan, changed answers only, the
    inherited value removing a key (``plan``, ``Answer``, ``LevelWrite``,
-   ``WritePlan``, D5, ruling 12)
+   ``WritePlan``, D5, ruling 12); scripted input and the questions as data
+   (increment 3, :need:`DEC_ADR_017_I3`): ``--set`` and the ``--answers``
+   file read (``parse_set``, ``read_answers``), ids mapped to answers with an
+   unknown id refused naming the nearest (``scripted``, ``Scripted``), and
+   the ``--questions`` document (``questions_document``)
 
    **Never does:** Prompt for anything; write any level; run a command; import
    above ``core``
@@ -3357,8 +3422,10 @@ Component responsibilities
    judges (``tree_of``: the session worktree, the main checkout for
    ``session.before_handoff`` and ``session.after_merge``); the record of
    runs and debts under the state root, ``steps.json`` (``runs``,
-   ``last_run``, ``open_debts``, ``matching_run``, and ``holding_run``, the
-   run that decides an after-merge hold), and the debts summarised for a status line, a handoff
+   ``last_run``, ``open_debts``, ``matching_run``, ``holding_run``, the
+   run that decides an after-merge hold, and ``session_anchor``, the
+   merged commit read from the session's own run when its branch is gone,
+   :need:`DEC_ADR_021_B144`), and the debts summarised for a status line, a handoff
    note and the oracle (``debt_summary``, ``debts_line``)
 
    **Never does:** run a step's command or write the record
@@ -3411,6 +3478,11 @@ Component responsibilities
    value: its approval plan, digest and challenge, its expiry, the signer
    it becomes (:need:`DEC_ADR_037_D12`); ``SigningRefused``, naming why
 
+   Since increment 5 (:need:`DEC_ADR_037_D17`): ``kept_digest``, a
+   request's ``kind`` (``ruling`` or ``verdicts``) and its
+   ``challenge(kept)`` over the verdicts the owner kept, and a signed
+   record's ``kept`` and ``rejected``, which ``verify_record`` reads
+
    **Never does:** read or write a file; ask anyone anything; implement a
    cryptographic primitive (``hashlib`` and ``cryptography`` do)
 
@@ -3428,6 +3500,11 @@ Component responsibilities
    (:need:`DEC_ADR_037_D4`), and its read, ``RulingLog.records``: each
    record by its id, and how many lines did not read
    (:need:`DEC_ADR_037_I2`)
+
+   Since increment 5 (:need:`DEC_ADR_037_D18`): a verdict request's
+   rejections and its sending back (``reject``, ``rejections``,
+   ``send_back``), the kept set beside its signature, and ``decision``,
+   what the owner decided on it
 
    **Never does:** verify a signature (``core/signing`` does); decide when a
    request is filed or a record written (``domains/signing`` does)
@@ -3500,7 +3577,9 @@ advance it. They are the only place where "what a session is" is encoded.
    decision types' prefixes through ``core/needs``; ``docs.decisions_recorded``
    reads them at the landing. It keeps a session's legs (ADR-014 D5,
    increment 4a): the repository leg is the record's own ``worktree``,
-   ``branch`` and ``base``, and a store project adds a store leg whose
+   ``branch`` and ``base``, and a store project adds a store leg, written at
+   ``start`` with ``started_at_sha``, the store's ``HEAD`` then
+   (:need:`DEC_ADR_014_B142`), whose
    ``lock_spans`` it opens and closes as the session's docs-lock units are
    granted and released (``docs_lock``, ``docs_unlock``, ``docs_wait``,
    ``docs_take_over``, which also writes the takeover into the previous
@@ -3547,7 +3626,10 @@ advance it. They are the only place where "what a session is" is encoded.
    ``session.after_merge`` steps, run once the session is ``merged``
    (``run_after_merge``, which ``session merge`` calls after the
    fast-forward); their rules ride ``torn_down`` as the hold, judged and
-   never run there.
+   never run there, a merged session whose branch was deleted by hand
+   included (BUG_144, :need:`DEC_ADR_021_B144`): the run it records at the
+   merge carries the session's id, which is how the hold finds the merge
+   without the branch.
    ADR-027 increment 1 (:need:`DEC_ADR_027_D1`, :need:`DEC_ADR_027_D11`):
    ``record_report``, how a session ended (``done``, ``blocked``,
    ``needs-user``), an event like a handoff, on the record's ``reports`` and
@@ -3680,6 +3762,11 @@ advance it. They are the only place where "what a session is" is encoded.
    ``domains/queue`` (:need:`DEC_ADR_035_I2`) so ``domains/workitem`` can
    take it too
 
+   Since ADR-037 increment 5: ``record_verdicts`` appends, in its one write,
+   the signed records to ``evidence["signatures"]`` and the verdicts judged
+   against the pin while the tree moved to ``evidence["pin_judgements"]``
+   (:need:`DEC_ADR_037_D16`, :need:`DEC_ADR_037_D17`)
+
    **Never does:** Commit anything itself, or know git: the implementations
    are injected by the CLI
 
@@ -3698,6 +3785,14 @@ advance it. They are the only place where "what a session is" is encoded.
    own name, spending its nonce through the ``NonceLedger`` port
    (:need:`DEC_ADR_037_D12`); ``revocable``, which key a revocation names
    and why it is refused (:need:`DEC_ADR_037_D13`)
+
+   Since increment 5 (:need:`DEC_ADR_037_D17`, :need:`DEC_ADR_037_D19`):
+   ``VerdictSigning``, a verdict request found or filed, announced, waited
+   for and verified over the kept set's challenge, answering ``Decided``,
+   ``Returned`` or ``Waiting`` over its ``VerdictDesk`` port, and
+   ``commit``, which refuses a plan changed since the signature
+   (``PlanChanged``) and spends the nonce; ``pick_signer``, D7's choice,
+   shared with ``RulingSigning``
 
    **Never does:** ask at a terminal or know a file (the CLI and the stores
    do); write the ruling itself
@@ -3975,6 +4070,12 @@ over Tailscale (IDEA_023) is shipping in increments; see
    entry a session serves and the problems of the carriers it names, read with
    the backlog's open items.
 
+   Since ADR-037 increment 5 (:need:`DEC_ADR_037_D17`):
+   ``propose_verdicts``, a proposal checked whole before it is filed and
+   again at the write, and ``record_signed``, the verdicts the owner kept
+   recorded with ``signed``, the signed record and the pin judgements,
+   through ``PipelineDomain.record_verdicts``.
+
    **Never does:** Create the home itself; read anything in it
 
 .. comp:: ``oracle/index``
@@ -3998,7 +4099,8 @@ over Tailscale (IDEA_023) is shipping in increments; see
    (``handed_back``, :need:`DEC_ADR_007_B164`); closing work the host
    learned ended outside a turn, only the entries the ledger holds and
    nothing else on the record (``background_ended``,
-   :need:`DEC_ADR_007_B166`)
+   :need:`DEC_ADR_007_B166`); leaving a wait of a kind the new wait says it
+   keeps in place (``wait(..., keeps=)``, :need:`DEC_ADR_007_B176`)
 
    **Never does:** Decide what a hook event means (the host adapter does);
    lock; raise into a hook (the CLI guards every call)
@@ -4033,7 +4135,9 @@ over Tailscale (IDEA_023) is shipping in increments; see
    whether a host is mid-turn (busy, waiting, or background: its turn over
    while work it started runs on, BUG_094), the one answer the class, the
    signals, the gate cache and the panel read (BUG_087); ``background_work``,
-   what a background host waits on
+   what a background host waits on; which attention wait speaks for a host
+   (``_record_wait``: none for a host whose pid sources disagree,
+   :need:`DEC_ADR_007_B176`)
 
    **Never does:** Read a store, a process table or the wall clock
 
@@ -4176,6 +4280,11 @@ over Tailscale (IDEA_023) is shipping in increments; see
    registrations a registered key of their name may approve, and the
    approval posted back, asked of ``domains/signing.SignerApproval``, which
    writes the signer through the writer the CLI injects, audited
+
+   Since increment 5 (:need:`DEC_ADR_037_D18`): a verdict request's card,
+   every verdict with its evidence, note and what was read, a rejection
+   with a note or its withdrawal, a sending back with nothing kept, and the
+   signature over the kept set's challenge
 
    **Never does:** write a ruling (the command does); write a signer other
    than by an approval that verified; revoke a key (``guidelines signer
@@ -4748,6 +4857,20 @@ tree is its docs project is not a ``sphinx`` ecosystem. It reads ``conf.py``
 through ``ast``, never by running it. It offers no guideline engine, so in the
 table above it is with ``node`` and ``generic``.
 
+Detection is one question per adapter, and one more the registry asks of
+them together (:need:`DEC_ADR_015_B118`, BUG_118). An ecosystem whose marker
+is only a packaging file, Python's ``pyproject.toml`` or ``setup.py``, sets
+``yields_to_held_content``; the base's ``yields_to(root, others)`` then walks
+the project for its source files (``source_suffixes``, never inside the docs
+project, a dot directory, ``__pycache__``, ``node_modules`` or a virtual
+environment) and yields when there is at least one and another detected
+adapter ``holds`` every one. ``detect()`` drops each adapter that yields. The
+sphinx adapter ``holds`` its content trees, ``conf.py`` and ``_ext/``
+included, so a documentation repository whose only Python is its Sphinx
+tree is ``sphinx`` alone, and a Python package beside a root ``conf.py``
+stays ``python`` with ``sphinx`` stacked. The arrows are unchanged: the
+registry already holds every adapter, and no adapter names another.
+
 Elements
 ^^^^^^^^
 
@@ -4757,7 +4880,10 @@ Elements
    **Owns:** the adapter interface every ecosystem implements (detection,
    default commands, ``read_run``, ``parse_coverage``, ``hazards``,
    ``source_areas``, ``mask``, ``references``, ``claims``, ``annotate``,
-   ``init_settings``; ``source_suffixes``, the one list a source file is told
+   ``init_settings``; ``holds`` and ``yields_to``, how an ecosystem detected
+   only by a packaging file gives way to another ecosystem's content tree that
+   holds all its source, asked by the registry's ``detect``,
+   :need:`DEC_ADR_015_B118`; ``source_suffixes``, the one list a source file is told
    by, which ``source_files`` filters on and ``source_globs`` spells as the
    globs the starter's default rules apply to, ADR-032 D4; ``test_globs``,
    its sibling, the globs relative to a plug-in's root its ``is_test_file``
@@ -4778,7 +4904,9 @@ Elements
    subpackage source areas, and the ``mask`` and ``imports`` guideline engines
    (``tokenize`` and ``ast``), an import outside both the project and the
    standard library reported as an external reference by its first segment
-   (:need:`DEC_ADR_033_I2`).
+   (:need:`DEC_ADR_033_I2`). Its detection is a packaging file, so it yields
+   (``yields_to_held_content``) when another detected ecosystem holds every
+   ``.py`` file the project has (:need:`DEC_ADR_015_B118`).
 
    **Never does:** run a tool found only on ``PATH`` when the manifest names
    one.
@@ -4824,7 +4952,11 @@ Elements
    literal ``exclude_patterns`` keep a folder out of its build
    (``conf_excludes``, ADR-020 D8), which ``store migrate --to repo`` asks
    of a content ``conf.py`` above the docs project, ``None`` when it cannot
-   be told.
+   be told; which files its content trees hold (``holds``: ``conf.py``,
+   documents, ``_static/``, ``_templates/`` and ``_ext/`` of a root tree,
+   everything under any other, never the docs project's), which decides
+   whether a packaging-file ecosystem yields to it
+   (:need:`DEC_ADR_015_B118`).
 
    **Never does:** run ``conf.py``; it reads it through ``ast``.
 
@@ -5247,7 +5379,10 @@ Elements
    event's signal as ``ended``: the task a ``TaskStop`` stopped, and, from
    the transcript's tail at ``PreToolUse``, ``PostToolUse`` and ``Stop``, a
    task-notification Claude Code absorbed into a running turn; the readers
-   are the ``_ENDED_READERS`` sequence.
+   are the ``_ENDED_READERS`` sequence. Which waits a ``Notification``'s
+   wait does not replace: a permission notice keeps a ``question``, since
+   Claude Code puts the ``AskUserQuestion`` dialog up through its permission
+   prompt (``AttentionSignal.keeps``, :need:`DEC_ADR_007_B176`).
 
    **Never does:** decide a rule, or grant a unit; it asks the engine through
    the CLI and its helpers.
@@ -5422,6 +5557,11 @@ agent is told to call it.
    the local wiring in its committed form, the store leg removed under the
    session's docs-lock grants and released; after the merge the local
    wiring retired and the user level's link removed (``finish``).
+   Whether a landing's plan page render is carried instead
+   (``page_carried``, :need:`DEC_ADR_032_B173`): a whole move's landing,
+   ``--to repo`` or ``--to store``, renders none, since the move carries the
+   page as it stands, and the line saying so is answered here; a queue
+   move's, and any other session's, renders as ever.
    ``--to store --records queue``'s (ADR-035 increment 3, ``queue_to_store``):
    the plan asked first, the data store created or added to, its privacy
    hooks installed, its ``invariant.yaml`` committed and the user level
@@ -5454,14 +5594,24 @@ agent is told to call it.
 
    **Never does:** call ``input`` from a command directly.
 
-.. comp:: ``cli/configure``
+.. comp:: ``cli/commands/configure``
    :id: COMP_CLI_CONFIGURE
 
    **Owns:** a questionnaire run (ADR-017 D2, D3): asking the catalogue's
    questions through a ``Prompter`` and handing the answers to
-   ``core/questionnaire``'s write plan.
+   ``core/questionnaire``'s write plan. Since increment 3
+   (:need:`DEC_ADR_017_I3`): scripted answers applied as given answers, the
+   ``Defaults`` prompter for a run that may not ask, ``invariant
+   configure``'s run (``run``: the level, the sections, its docs offers) and
+   a plan's writes through the level writers (``apply``: ``core/home`` for
+   the user level, ``core/stores`` for the store's two levels and the repo
+   manifest), held files collected for ``settings_by_hand``. It is the
+   ``configure`` plug-in (ADR-017 ruling 14): ``__init__`` is its entry,
+   the only module ``cli/main.py`` imports, over ``asking``, ``writes`` and
+   ``command``; ``init`` requires it.
 
    **Never does:** decide a default or a level; ``core/questionnaire`` does.
+   Emit, or register its parser: the composition root does.
 
 .. comp:: ``cli/host_close``
    :id: COMP_CLI_HOST_CLOSE
@@ -5492,6 +5642,27 @@ agent is told to call it.
    a window on a doubt: an unreadable stamp or record, a changed process.
    Wait on the background ledger, the carrier or the turn; launch a
    successor (``cli/session_next`` does).
+
+.. comp:: ``cli/signed_verdicts``
+   :id: COMP_CLI_SIGNED_VERDICTS
+
+   **Owns:** ``invariant guidelines verdicts propose`` (ADR-037 increment 5,
+   :need:`DEC_ADR_037_D17`, :need:`DEC_ADR_037_D19`): it reads the file,
+   asks ``domains/guidelines.propose_verdicts`` to check it, builds the
+   planned confirmation, runs ``domains/signing.VerdictSigning`` over the
+   signing home with the seams ``cli/main`` offers (the clock, the sleep,
+   the announcement), checks the plan again, commits the signature and asks
+   ``record_signed`` to record the kept verdicts; prints what was recorded
+   and each verdict the owner returned, with its note. ``cli/main`` holds
+   only its parser entry and a one-line delegate.
+
+   Since ruling 15 (:need:`DEC_ADR_037_D21`) it is the exception's route:
+   a review agent records its verdicts with ``verdicts submit`` and
+   proposes only where its host refused that submission for permission.
+
+   **Never does:** record a verdict the owner did not sign; verify a
+   signature itself (``domains/signing`` and ``core/signing`` do); import
+   the oracle (the announcement is ``cli/main``'s).
 
 .. comp:: ``cli/session_next``
    :id: COMP_CLI_SESSION_NEXT
@@ -5602,6 +5773,17 @@ The state machines under ``data/machines`` are the elements of :doc:`state_model
    Optional proposals stay lines in the report, and with no signer, or
    several, every ruling is proposed as before. Neither answers a ruling's
    question, nor edits the ruleset, the signers or the log by hand.
+
+   A judgement verdict is the reviewer's own record, not the user's
+   signature (:need:`ADR-037 <DEC_ADR_037_D21>` ruling 15, IDEA_085,
+   amending :need:`DEC_ADR_037_D20`). ``compliance-reviewer`` writes every
+   owed verdict into one file outside the tree and runs ``invariant
+   guidelines verdicts submit`` itself; a refusal names the predicate it
+   fixes, and an accepted submission lets the review proceed with no
+   signing request. Only where its host refuses that command for permission
+   does it file the verdicts with ``guidelines verdicts propose``, report
+   ``needs-user`` and wait, as for a blocking ruling. Its report's ``SIGNED
+   VERDICTS`` block reads "none" on every other run.
 
    **Never does:** compute or write the gate receipt
    (:need:`ADR-026 <DEC_ADR_026>` D3). ``feature-architect`` makes its recorded
@@ -5736,7 +5918,8 @@ D7, A5 increment 2). ``build_context`` appends it, so ``UserPromptSubmit``, the
 ``core/rules.turn_guidelines`` decides it: with no ``guidelines.ruleset`` it asks
 for nothing and reads nothing; otherwise it reads the state's roles from the
 machine the pipeline was started under, the session's declared plus changed
-files (``touched_paths``), the ruleset from the tree in hand and the pin, and
+files (``touched_paths``, the store's since the session started included in a
+store project), the ruleset from the tree in hand and the pin, and
 asks ``core/guidelines.select``. The pure renderer ``render_turn_index`` beside it
 writes ids and titles under one header, always rules first and listed
 whatever the phase and the files (the A5 ruling D12), capped at

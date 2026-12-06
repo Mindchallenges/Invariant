@@ -87,8 +87,11 @@ in ADR-008. In short:
   /api/signing/sign`` keeps a request's signature once it verifies; since
   increment 3 ``POST /api/signing/approve`` approves a further key of a
   registered name by one of that name's keys (ADR-037 D12), audited with the
-  device. The POSTs come from the page's own origin only, and all four need
-  HTTPS, whose name is the passkey's RP id.
+  device. Since increment 5 ``POST /api/signing/reject`` and ``POST
+  /api/signing/return`` reject one of a review's verdicts with a note, or
+  send every verdict back, with no passkey (ADR-037 D18). The POSTs come from
+  the page's own origin only, and all of them need HTTPS, whose name is the
+  passkey's RP id.
 * **A slow or greedy client is cut off**: a socket timeout per request, a cap
   on headers, and a cap on connections at once.
 * **Over HTTPS once there is a certificate** (IDEA_026, ADR-008 D19-D24).
@@ -213,7 +216,10 @@ UNSUBSCRIBE_PATH = "/api/push/unsubscribe"
 SIGNING_REGISTER_PATH = "/api/signing/register"
 SIGNING_SIGN_PATH = "/api/signing/sign"
 SIGNING_APPROVE_PATH = "/api/signing/approve"
-SIGNING_PATHS = (SIGNING_REGISTER_PATH, SIGNING_SIGN_PATH, SIGNING_APPROVE_PATH)
+SIGNING_REJECT_PATH = "/api/signing/reject"
+SIGNING_RETURN_PATH = "/api/signing/return"
+SIGNING_PATHS = (SIGNING_REGISTER_PATH, SIGNING_SIGN_PATH, SIGNING_APPROVE_PATH,
+                 SIGNING_REJECT_PATH, SIGNING_RETURN_PATH)
 SIGNING_BODY_CAP = 16 << 10
 
 #: Seconds a connection may sit between two reads before it is closed, so a
@@ -973,7 +979,8 @@ class WebApp:
     def _signing(self, request: Request, headers: Mapping[str, str], path: str,
                  device: Device) -> Response:
         """``/api/signing/register``, ``/api/signing/sign`` and
-        ``/api/signing/approve`` (ADR-037 D9, D15)."""
+        ``/api/signing/approve`` (ADR-037 D9, D15); ``/api/signing/reject``
+        and ``/api/signing/return``, a verdict request's (D18)."""
         rp_id = self._rp_id()
         if rp_id is None:
             return _json(HTTPStatus.CONFLICT, {
@@ -997,6 +1004,10 @@ class WebApp:
             status, body = page.register(sent, rp_id)
         elif path == SIGNING_APPROVE_PATH:
             status, body = page.approve(sent, rp_id, device)
+        elif path == SIGNING_REJECT_PATH:
+            status, body = page.reject(sent)
+        elif path == SIGNING_RETURN_PATH:
+            status, body = page.send_back(sent)
         else:
             status, body = page.sign(sent, rp_id)
         return _json(status, body)

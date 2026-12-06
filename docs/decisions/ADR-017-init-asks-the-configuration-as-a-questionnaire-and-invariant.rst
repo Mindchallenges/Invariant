@@ -144,6 +144,21 @@ the draft recommended:
 13. **Command shape at load (Q5).** No load refusal. A warn-level ``doctor``
     row names each malformed command.
 
+Ruling during increment 3 (user, 2026-12-04), answering that session's
+question:
+
+.. _adr-017-ruling-14:
+
+14. **configure is its own plug-in, built.** ADR-033 ruling 25 makes every
+    top-level command group a plug-in, so ``configure`` is one in the map,
+    after ``init``. The questionnaire engine moves out of ``init``'s paths
+    into ``src/invariant/cli/commands/configure/``, that plug-in's real
+    entry, which ``init`` and ``configure`` both call; ``init`` requires it.
+    It is the first group split out under ``cli/commands/``. Its derived
+    findings come from rules the base ruleset does not have, and are
+    baselined; ``init``'s and the composition root's old entries for the
+    module are pruned.
+
 Inferred by the parent session from the code and the standing preferences,
 and recorded here as *recommended*: commands are pre-filled from the
 adapter's detection now, and from CI-derived commands once ADR-015 D3 lands,
@@ -710,6 +725,8 @@ read-only, as ADR-016's first increment was.
 |           |                            | writing no ``enforcement``   |
 |           |                            | block; ``init`` with no flag |
 |           |                            | and no terminal unchanged.   |
+|           | **Built**                  |                              |
+|           | (:need:`DEC_ADR_017_I3`).  |                              |
 +-----------+----------------------------+------------------------------+
 | 4         | D3.3, D11: the advanced    | A store chosen under         |
 |           | step, the review of where  | ``records`` and under        |
@@ -729,10 +746,73 @@ read-only, as ADR-016's first increment was.
 |           |                            | respectively.                |
 +-----------+----------------------------+------------------------------+
 
+.. dec:: ADR-017 increment 3 as built: invariant configure and the scripted flags
+   :id: DEC_ADR_017_I3
+   :status: accepted
+   :part_of: DEC_ADR_017
+   :affects: COMP_CORE_QUESTIONNAIRE, COMP_CLI_CONFIGURE, COMP_CMD_SETUP, COMP_CORE_STORES
+
+   The build settles what D7 and D8 left to it. Beyond ruling 14, which
+   the user made during the increment, nothing here moves a ruling; each
+   point is *recommended* in the sense of this record.
+
+   - **Where the pieces live.** ``core/questionnaire`` reads scripted input
+     and owns the questions document: ``parse_set``, ``read_answers``
+     (the ``--answers`` file), ``scripted`` (ids to answers, an unknown id
+     refused naming the nearest) and ``questions_document``. The engine
+     that was ``cli/configure`` is the ``configure`` plug-in (ruling 14),
+     ``cli/commands/configure/``, one module per responsibility behind its
+     entry, ``__init__.py``: ``asking`` (``ask_level``, ``ask_sections``,
+     which takes ``Scripted`` answers, the value, the flag that gave it and
+     an optional level of its own, and an ``asking`` switch, ``apply_given``,
+     ``apply_rest`` and the ``Defaults`` prompter of a run that may not ask),
+     ``writes`` (``apply``, a plan through the level writers, ``write_user``
+     and the held-file lines) and ``command`` (``run``, a ``configure`` run,
+     its ``home`` and ``docs`` sections, ``scripted_flags`` and
+     ``configure_command``, which returns the payload and text).
+     ``cli/main`` registers the parser, its scripted flags on ``init`` and
+     ``configure`` alike, and emits; it imports only the entry.
+   - **What a scripted answer is.** Only a question over a key is scripted.
+     ``home:location`` is ``init --home``'s, and an existing project's home
+     moves with ``store migrate``; ``store:location`` is increment 4's
+     ``store`` step. Both are refused by ``--set`` and ``--answers``, saying
+     so. A ``--set`` value is read as YAML, except a ``command``'s and a
+     ``path``'s, which are the text given (``{selector}`` would read as a
+     flow mapping). ``docs:location: reuse`` is the docs offer's word for the
+     current location, so D8's example answers as written.
+   - **Unscripted questions.** With ``--yes``, or with no terminal, an
+     unscripted question is not asked and keeps its default, which writes
+     nothing (ruling 4); no question is asked of a prompter that cannot
+     answer, so no default can loop on its own check.
+   - **The commands step, scripted.** A scripted command is applied and
+     shown; the rest are tabled and "change any?" walks only those.
+   - **configure's docs section.** ADR-016 D4's offers on the initialised
+     project: the location offer where the docs exist, within the project's
+     docs root, then the onboarding offer when the chosen location has gaps,
+     read from the candidate configuration. ``not_now`` keeps the value as
+     it is. ``all_at_once`` is written and names ``invariant docs assess
+     --plan`` rather than recording the plan: ``configure`` writes
+     configuration only, as it does for ``agents.library`` and
+     ``guidelines.*``.
+   - **configure's sections.** With none named, the core sections. A named
+     advanced section is asked without the advanced question (D7); its
+     ``store`` step is not asked until increment 4. The ``home`` section says
+     where the configuration lives and names ``store migrate``.
+   - **The store's own level.** ``core/stores.write_store_settings`` gains
+     ``remove_top``, so ruling 12's removal reaches the store's own level as
+     it already reached this repository's block.
+   - **A scripted init.** Without a terminal it lists the configuration
+     report after its own (ruling 6) and creates no docs environment, since
+     only a run with a terminal does (ADR-018 D4). ``--yes`` at a terminal
+     asks nothing, yet is still a run with a terminal: it creates the docs
+     environment and lists no report. Its ``--dry-run`` lists the writes by
+     level under the actions.
+   - **Pinned** by ``tests/test_questionnaire_scripted.py``.
+
 .. mermaid::
 
    graph TD
-       CLI["cli: init, configure (NEW)"] --> DRIVE["cli/configure: drives a run (NEW)"]
+       CLI["cli: init, configure (NEW)"] --> DRIVE["cli/commands/configure: the configure plug-in, drives a run (NEW; ruling 14)"]
        DRIVE --> PROMPTS["cli/prompts: Prompter (unchanged)"]
        DRIVE --> ONB["cli/onboarding: the docs step (ADR-016 D4), store placement"]
        DRIVE --> Q["core/questionnaire: catalogue, defaults, provenance, checks, write plan (NEW)"]

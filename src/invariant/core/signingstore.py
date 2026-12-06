@@ -35,11 +35,14 @@ from .home import invariant_home
 from .signing import (
     CHALLENGE_SECONDS,
     REQUEST_HOURS,
+    RULING,
+    VERDICTS,
     Assertion,
     Confirmation,
     SignedRecord,
     SigningRefused,
     SigningRequest,
+    VerdictDecision,
     b64url,
     canonical_json,
     unb64url,
@@ -88,14 +91,16 @@ class SigningHome(JsonStore):
     # -- requests ------------------------------------------------------------------
 
     def file(
-        self, confirmation: Confirmation, *, who: str, keys: Iterable[str], rp_id: str, now: int
+        self, confirmation: Confirmation, *, who: str, keys: Iterable[str], rp_id: str,
+        now: int, kind: str = RULING,
     ) -> SigningRequest:
-        """A new request for ``confirmation``, with a fresh nonce."""
+        """A new request for ``confirmation``, with a fresh nonce; ``kind`` is
+        a ruling's or a review's verdicts' (ADR-037 D17)."""
         request = SigningRequest(
             id=secrets.token_hex(6), digest=confirmation.digest(),
             nonce=b64url(secrets.token_bytes(32)), who=who, when=int(now),
             expires=int(now) + REQUEST_HOURS * 3600, keys=tuple(keys), rp_id=rp_id,
-            plan=confirmation.to_dict(),
+            plan=confirmation.to_dict(), kind=kind,
         )
         with self.lock(_LOCK):
             self.write(f"requests/{request.id}.json", request.to_dict())
@@ -156,21 +161,105 @@ class SigningHome(JsonStore):
 
     # -- signatures ----------------------------------------------------------------
 
-    def put_signature(self, request_id: str, assertion: Assertion, *, at: int) -> None:
-        """Keep the one signature for ``request_id``, stored at ``at``."""
+    def put_signature(self, request_id: str, assertion: Assertion, *, at: int,
+                      kept: Iterable[str] | None = None) -> None:
+        """Keep the one signature for ``request_id``, stored at ``at``; for a
+        verdict request, beside the rule ids it was signed over (ADR-037 D18)."""
         with self.lock(_LOCK):
             if self.request(request_id) is None:
                 raise SigningRefused(f"there is no signing request {request_id!r}")
             rel = f"signatures/{request_id}.json"
             if self.exists(rel):
                 raise SigningRefused(f"request {request_id} is signed already")
-            self.write(rel, {**assertion.to_dict(), "at": int(at)})
+            if self._sent_back(request_id):
+                raise SigningRefused(f"request {request_id} was sent back")
+            stored: dict[str, Any] = {**assertion.to_dict(), "at": int(at)}
+            if kept is not None:
+                stored["kept"] = list(kept)
+            self.write(rel, stored)
 
     def signature(self, request_id: str) -> tuple[Assertion, int] | None:
         raw = self.read(f"signatures/{request_id}.json")
         if raw is None:
             return None
         return Assertion.from_dict(raw), int(raw.get("at", 0))
+
+    # -- a verdict request's rejections (ADR-037 D18) ----------------------------------
+
+    def _rejections_file(self, request_id: str) -> dict[str, Any]:
+        raw = self.read(f"rejections/{request_id}.json", {})
+        rejected = raw.get("rejected") if isinstance(raw, dict) else None
+        return {"rejected": dict(rejected) if isinstance(rejected, dict) else {},
+                "returned": raw.get("returned") if isinstance(raw, dict) else None}
+
+    def _sent_back(self, request_id: str) -> bool:
+        return self._rejections_file(request_id)["returned"] is not None
+
+    def _open_verdicts(self, request_id: str) -> SigningRequest:
+        request = self.request(request_id)
+        if request is None:
+            raise SigningRefused(f"there is no signing request {request_id!r}")
+        if request.kind != VERDICTS:
+            raise SigningRefused(f"request {request_id} is a ruling's; only a verdict is "
+                                 f"rejected")
+        if request.spent is not None or self.exists(f"signatures/{request_id}.json"):
+            raise SigningRefused(f"request {request_id} is decided already")
+        if self._sent_back(request_id):
+            raise SigningRefused(f"request {request_id} was sent back")
+        return request
+
+    def reject(self, request_id: str, rule: str, note: str | None) -> None:
+        """Keep the owner's note on one verdict, or with ``None`` keep the
+        verdict again; refused once the request is decided."""
+        with self.lock(_LOCK):
+            request = self._open_verdicts(request_id)
+            if rule not in request.rules:
+                raise SigningRefused(f"request {request_id} holds no verdict on {rule!r}")
+            current = self._rejections_file(request_id)
+            if note is None:
+                current["rejected"].pop(rule, None)
+            else:
+                current["rejected"][rule] = note
+            self.write(f"rejections/{request_id}.json", current)
+
+    def rejections(self, request_id: str) -> dict[str, str]:
+        """Each rejected rule's note, in the order the request lists them."""
+        rejected = self._rejections_file(request_id)["rejected"]
+        request = self.request(request_id)
+        order = request.rules if request is not None else tuple(rejected)
+        return {rule: str(rejected[rule]) for rule in order if rule in rejected}
+
+    def send_back(self, request_id: str, *, at: int) -> None:
+        """Every verdict rejected: the request goes back unsigned."""
+        with self.lock(_LOCK):
+            request = self._open_verdicts(request_id)
+            current = self._rejections_file(request_id)
+            kept = [r for r in request.rules if r not in current["rejected"]]
+            if kept:
+                raise SigningRefused(
+                    f"request {request_id} still keeps {', '.join(kept)}; reject them, or "
+                    f"sign what is kept")
+            current["returned"] = int(at)
+            self.write(f"rejections/{request_id}.json", current)
+
+    def decision(self, request_id: str) -> VerdictDecision | None:
+        """What the owner decided on a verdict request, or ``None`` while
+        nothing is decided."""
+        request = self.request(request_id)
+        if request is None:
+            return None
+        rejected = self.rejections(request_id)
+        stored = self.read(f"signatures/{request_id}.json")
+        if stored is not None:
+            kept = stored.get("kept")
+            kept = tuple(str(k) for k in kept) if isinstance(kept, list) else tuple(
+                r for r in request.rules if r not in rejected)
+            return VerdictDecision(Assertion.from_dict(stored), int(stored.get("at", 0)),
+                                   kept, rejected)
+        returned = self._rejections_file(request_id)["returned"]
+        if returned is not None:
+            return VerdictDecision(None, int(returned), (), rejected)
+        return None
 
     # -- the page's registrations --------------------------------------------------
 

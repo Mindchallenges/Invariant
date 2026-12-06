@@ -131,6 +131,25 @@ class TestSessionDomain:
         assert Path(plan["worktree"]).is_dir()
         assert domain.get(session.id).state == "isolated"
 
+    def test_isolate_branches_the_project_not_a_callers_git_dir(self, m, tmp_path, monkeypatch):
+        """BUG_174: a GIT_DIR a git hook or ``git bisect run`` exported does
+        not pick the repository the worktree and branch are made in."""
+        caller = tmp_path / "caller"
+        caller.mkdir()
+        subprocess.run(["git", "init", "-q", "-b", "trunk"], cwd=caller, check=True)
+        monkeypatch.setenv("GIT_DIR", str(caller / ".git"))
+        domain = SessionDomain(m)
+        session = domain.start("x")
+        plan = domain.isolate(session.id, execute=True)
+        monkeypatch.delenv("GIT_DIR")
+        assert Path(plan["worktree"]).is_dir()
+        listed = subprocess.run(
+            ["git", "branch", "--format=%(refname:short)"],
+            cwd=m.root, check=True, capture_output=True, text=True,
+        ).stdout.split()
+        assert plan["branch"] in listed
+        assert not (caller / ".git" / "worktrees").exists()
+
     def test_worktree_dir_places_the_worktree_inside_the_repository(self, tmp_path):
         """Some hosts trust exactly one location and confirm every other.
 

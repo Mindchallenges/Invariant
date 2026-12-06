@@ -772,6 +772,23 @@ def _lines(plan, session, isolated, repo_sha, commits, landed, wiring, kept_agen
     return lines
 
 
+def page_carried(session) -> str | None:
+    """The line a whole move's landing prints in place of the plan page render
+    (BUG_173, DEC_ADR_032_B173), or ``None`` where the landing renders as ever.
+
+    A whole move (``--to repo`` or ``--to store``) carries the page with its
+    history as it stands, so a render at its landing would leave the main
+    checkout's copy rewritten and uncommitted. A queue move's landing, a
+    finished move's and any other session's render as before."""
+    move = session.migrate or {}
+    if not move or move.get("records") or move.get("finished") is not None:
+        return None
+    return (
+        f"plan page not rendered: store migrate --to {move.get('to')} carries it "
+        f"as it stands; the next queue edit renders it again"
+    )
+
+
 def finish(ctx, session, main: Path) -> list[str]:
     """What follows a migrate session's repository leg landing (ADR-020 D3):
     the wiring the project had committed installed again as ``local``, the

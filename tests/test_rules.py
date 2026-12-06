@@ -7788,12 +7788,19 @@ class TestReadsWithoutOptionalLocks:
         monkeypatch.setattr(git.subprocess, "run", record)
         return seen
 
-    def test_outside_the_scope_git_inherits_the_environment(self, spy, tmp_path):
+    def test_outside_the_scope_git_takes_no_optional_lock_setting(
+        self, spy, tmp_path, monkeypatch
+    ):
         from invariant.core import git
 
+        monkeypatch.delenv("GIT_OPTIONAL_LOCKS", raising=False)
+        monkeypatch.setenv("SOME_MARKER", "kept")
         git.is_repo(tmp_path)
         git.staged_blob(tmp_path, "x")
-        assert spy == [None, None]
+        assert len(spy) == 2
+        for env in spy:
+            assert "GIT_OPTIONAL_LOCKS" not in env
+            assert env["SOME_MARKER"] == "kept"
 
     def test_inside_it_both_runners_turn_optional_locks_off(self, spy, tmp_path, monkeypatch):
         from invariant.core import git
@@ -7807,13 +7814,14 @@ class TestReadsWithoutOptionalLocks:
             assert env["GIT_OPTIONAL_LOCKS"] == "0"
             assert env["SOME_MARKER"] == "kept"
 
-    def test_the_scope_ends_with_the_block_even_on_an_error(self, spy, tmp_path):
+    def test_the_scope_ends_with_the_block_even_on_an_error(self, spy, tmp_path, monkeypatch):
         from invariant.core import git
 
+        monkeypatch.delenv("GIT_OPTIONAL_LOCKS", raising=False)
         with pytest.raises(RuntimeError), git.without_optional_locks():
             raise RuntimeError("boom")
         git.is_repo(tmp_path)
-        assert spy == [None]
+        assert len(spy) == 1 and "GIT_OPTIONAL_LOCKS" not in spy[0]
 
     def test_it_nests(self, spy, tmp_path):
         from invariant.core import git
@@ -7824,16 +7832,17 @@ class TestReadsWithoutOptionalLocks:
             git.is_repo(tmp_path)
         assert spy[0]["GIT_OPTIONAL_LOCKS"] == "0"
 
-    def test_another_thread_is_not_in_the_scope(self, spy, tmp_path):
+    def test_another_thread_is_not_in_the_scope(self, spy, tmp_path, monkeypatch):
         import threading
 
         from invariant.core import git
 
+        monkeypatch.delenv("GIT_OPTIONAL_LOCKS", raising=False)
         with git.without_optional_locks():
             worker = threading.Thread(target=git.is_repo, args=(tmp_path,))
             worker.start()
             worker.join()
-        assert spy == [None]
+        assert len(spy) == 1 and "GIT_OPTIONAL_LOCKS" not in spy[0]
 
     def test_the_process_environment_is_never_changed(self, tmp_path, monkeypatch):
         import os

@@ -50,6 +50,7 @@ from ..core.conformance import (
     StepResult,
     reduce,
 )
+from ..core.git import REPOSITORY_ENV
 from ..core.manifest import MANIFEST_RELPATH
 
 #: A CLI entry point: ``argv`` in, exit code out, its document on stdout.
@@ -103,7 +104,7 @@ def _isolated(home: Path, gitconfig: Path) -> Iterator[None]:
     saved_stdin = sys.stdin
     try:
         for name in list(os.environ):
-            if name.startswith(STRIPPED_PREFIXES):
+            if name.startswith(STRIPPED_PREFIXES) or name in REPOSITORY_ENV:
                 del os.environ[name]
         os.environ["INVARIANT_HOME"] = str(home)
         os.environ["GIT_CONFIG_GLOBAL"] = str(gitconfig)

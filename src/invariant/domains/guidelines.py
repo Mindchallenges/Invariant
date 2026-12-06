@@ -104,14 +104,17 @@ import yaml
 
 from ..core import guidelines
 from ..core import needs as needs_reader
+from ..core import verdicts as verdicts_reader
 from ..core.errors import InvariantError
 from ..core.manifest import project_relative
+from ..core.privacy import PrivacyScanner
 from ..core.rules import (
     BaselineChange,
     BlockRendered,
     RuleContext,
     StandingsRead,
     StandingsRefused,
+    VerdictPlan,
     VerdictRefused,
     all_rules,
     guidelines_relpath,
@@ -196,6 +199,70 @@ class VerdictsRecorded:
     #: prints it, and a host that can name the acting agent reads it back
     #: out of that output to stamp these records.
     token: str | None = None
+
+
+#: What a proposed verdict may say it read (ADR-037 D17).
+READ_MAX_ITEMS = 20
+READ_MAX_CHARS = 200
+
+
+@dataclass(frozen=True)
+class VerdictProposal:
+    """A proposal checked whole, ready to be signed (ADR-037 D17): the plan
+    ``plan_verdicts`` accepted, and what each verdict says it read."""
+
+    session: str
+    plan: VerdictPlan
+    reads: Mapping[str, tuple[str, ...]]
+
+    def verdicts(self) -> list[dict[str, Any]]:
+        """Each verdict as it would be recorded, with what it read: the
+        payload's list, which the owner signs."""
+        listed = []
+        for record in self.plan.records:
+            shown = {k: v for k, v in record.record().items()
+                     if k not in ("state", "surface")}
+            listed.append({**shown, "read": list(self.reads.get(record.rule, ()))})
+        return listed
+
+    def payload(self) -> dict[str, Any]:
+        return {"session": self.session, "state": self.plan.state,
+                "verdicts": self.verdicts()}
+
+    def shown(self) -> list[str]:
+        """The lines the owner reads: each verdict, then its evidence."""
+        lines = []
+        for verdict in self.verdicts():
+            lines.append(f"{verdict['rule']} {verdict['status']}")
+            lines += [f"  cites {c['path']} {c['lines'][0]}-{c['lines'][1]}"
+                      for c in verdict["citations"]]
+            lines += [f"  test {t}" for t in verdict["tests"]]
+            if verdict["na_condition"]:
+                lines.append(f"  n/a {verdict['na_condition']}")
+            if verdict["note"]:
+                lines.append(f"  note {verdict['note']}")
+            lines += [f"  read {r}" for r in verdict["read"]]
+        return lines
+
+
+def _read_problems(index: int, rule: Any, read: Any,
+                   scan: Callable[[str], Sequence[Any]]) -> list[verdicts_reader.Refusal]:
+    """``read``'s shape: 1 to 20 texts of at most 200 characters, each
+    privacy-clean (ADR-037 D17)."""
+    named = f"entry {index} ({rule})" if isinstance(rule, str) and rule else f"entry {index}"
+    rule_name = rule if isinstance(rule, str) else None
+
+    def refuse(predicate: str, message: str) -> verdicts_reader.Refusal:
+        return verdicts_reader.Refusal(predicate, f"{named}: {predicate}: {message}", index,
+                                       rule_name)
+
+    if not (isinstance(read, list) and 1 <= len(read) <= READ_MAX_ITEMS and all(
+            isinstance(r, str) and r.strip() and len(r) <= READ_MAX_CHARS for r in read)):
+        return [refuse(verdicts_reader.SHAPE,
+                       f"read must be a list of 1 to {READ_MAX_ITEMS} texts of at most "
+                       f"{READ_MAX_CHARS} characters; fix: name each file or doc read")]
+    return [refuse("P6", f"read {text!r} carries {found}; fix: name the file, not its content")
+            for text in read for found in scan(text)[:1]]
 
 
 def new_submission_token() -> str:
@@ -1127,6 +1194,66 @@ class GuidelinesDomain:
         problem per entry, and nothing is recorded (DN-11, ruling 6). The
         session is the rule context's, resolved by working directory.
         """
+        session = self._verdict_session()
+        plan = plan_verdicts(self.ctx, submission)
+        if not plan.ok:
+            raise plan.refusal()
+        token = new_submission_token()
+        records = tuple(replace(record, token=token).record() for record in plan.records)
+        self.pipelines.record_verdicts(  # type: ignore[union-attr]
+            session, records, pin_judgements=plan.pin_judgements)
+        return VerdictsRecorded(
+            records=records, ruleset=plan.ruleset, state=plan.state, token=token
+        )
+
+    def propose_verdicts(self, submission: Any) -> VerdictProposal:
+        """Check a proposal whole before it is filed for signing, and again at
+        the write (ADR-037 D17): ``submit``'s checks over the list with each
+        entry's ``read`` set aside, and ``read``'s own. Records nothing;
+        raises :class:`VerdictRefused` naming every problem."""
+        session = self._verdict_session()
+        reads: dict[str, tuple[str, ...]] = {}
+        refused: list[verdicts_reader.Refusal] = []
+        stripped = submission
+        if isinstance(submission, list):
+            stripped = []
+            scanner = PrivacyScanner.from_manifest(self.manifest)
+            for index, entry in enumerate(submission, start=1):
+                if isinstance(entry, Mapping) and "read" in entry:
+                    rule = entry.get("rule")
+                    problems = _read_problems(index, rule, entry["read"],
+                                              lambda text: scanner.scan_text(text))
+                    refused += problems
+                    if not problems and isinstance(rule, str):
+                        reads[rule] = tuple(entry["read"])
+                    entry = {k: v for k, v in entry.items() if k != "read"}
+                stripped.append(entry)
+        plan = plan_verdicts(self.ctx, stripped)
+        if refused or not plan.ok:
+            raise VerdictRefused((*plan.refusals, *refused))
+        return VerdictProposal(session=session, plan=plan, reads=reads)
+
+    def record_signed(self, proposal: VerdictProposal, *, kept: Sequence[str],
+                      record: Mapping[str, Any]) -> VerdictsRecorded:
+        """Record the verdicts the owner kept, each carrying ``signed``, with
+        the signed record and their pin judgements, in one write (ADR-037
+        D17)."""
+        session = self._verdict_session()
+        token = new_submission_token()
+        signed = str(record["id"])
+        records = tuple(
+            replace(r, token=token, signed=signed).record()
+            for r in proposal.plan.records if r.rule in kept
+        )
+        judged = tuple(j for j in proposal.plan.pin_judgements if j["rule"] in kept)
+        self.pipelines.record_verdicts(  # type: ignore[union-attr]
+            session, records, signatures=(record,), pin_judgements=judged)
+        return VerdictsRecorded(records=records, ruleset=proposal.plan.ruleset,
+                                state=proposal.plan.state, token=token)
+
+    def _verdict_session(self) -> str:
+        """The session a verdict is recorded in; refused with none, or with no
+        pipeline domain to record through."""
         session = self.ctx.session
         if not session or not session.get("id"):
             raise VerdictRefused.precondition(
@@ -1138,15 +1265,7 @@ class GuidelinesDomain:
                 "pipeline: this guidelines domain was built without the pipeline "
                 "domain a verdict is recorded in; fix: submit through the CLI"
             )
-        plan = plan_verdicts(self.ctx, submission)
-        if not plan.ok:
-            raise plan.refusal()
-        token = new_submission_token()
-        records = tuple(replace(record, token=token).record() for record in plan.records)
-        self.pipelines.record_verdicts(str(session["id"]), records)
-        return VerdictsRecorded(
-            records=records, ruleset=plan.ruleset, state=plan.state, token=token
-        )
+        return str(session["id"])
 
     def verdict_standings(self) -> StandingsRead:
         """How each judgement guideline the change owes a verdict stands, as

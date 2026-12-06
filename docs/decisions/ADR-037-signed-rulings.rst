@@ -18,6 +18,23 @@ ADR-037 — Signed rulings: a ruling the user confirms with a passkey on the ora
      :ref:`5 <adr-037-ruling-5>` to :ref:`7 <adr-037-ruling-7>`, and
      increment 4's (the user, 2026-12-04) rulings :ref:`8 <adr-037-ruling-8>`
      to :ref:`10 <adr-037-ruling-10>`.
+   - **Amended 2026-12-04** (increment 5, signed guideline verdicts): the
+     user's interview gave rulings :ref:`11 <adr-037-ruling-11>` to
+     :ref:`14 <adr-037-ruling-14>`, designed by :need:`DEC_ADR_037_D16` to
+     :need:`DEC_ADR_037_D20`. A judgement verdict a review agent proposes is
+     signed by the owner on the oracle page, one request per landing, and a
+     ruling that moved only exceptions, baselines or ruled entries no longer
+     takes the pin away from the verdicts. This amends ADR-012's DN-6 as
+     :need:`DEC_ADR_012_B115` amended it.
+   - **Amended 2026-12-04** (IDEA_085, agents record their verdicts): the
+     user's ruling :ref:`15 <adr-037-ruling-15>`, designed by
+     :need:`DEC_ADR_037_D21`. A review agent judges its guideline verdicts,
+     records them itself with ``guidelines verdicts submit`` and proceeds.
+     A signing request is filed only for what an agent cannot run itself: its
+     own command refused for permission, a ruling that is terminal-only or
+     user-run, or a forced advance. This amends ruling
+     :ref:`14 <adr-037-ruling-14>` and :need:`DEC_ADR_037_D20`; the verdict
+     request, its card and rulings 12 and 13 stay, for the exception.
    - **Date:** 2026-11-30
    - **Backlog:** none; the work is queue entry Q238 (a free label), an
      emergency the user raised.
@@ -149,6 +166,62 @@ what it waits for, and ``working`` once signed. This is the one exception to
 :need:`DEC_ADR_027_D22`'s "subagents never report". A Decline action on the
 page is a later idea, filed on the backlog; until then the user declines by
 interrupting the session.
+
+.. _adr-037-ruling-11:
+
+**Ruling 11 — the pin survives a ruling that changes no rule's obligation**
+(the user, 2026-12-04): keep the pin. A rule whose statement, applies_to and
+check are unchanged from the pinned ruleset is judged against the pin, even
+when exceptions, baselines or ruled entries moved the ruleset's digest. Each
+such judgement is recorded in the session's log. Verdicts already recorded
+stay valid. A rule whose statement, applies_to or check changed is still
+refused, as before. The turn hook's message agrees with the verdict check: it
+names only the rules a verdict is actually refused on, or says that untouched
+rules are judged against the pin; the two share one judgement so they cannot
+drift. Not chosen: an automatic repin.
+
+.. _adr-037-ruling-12:
+
+**Ruling 12 — a verdict request is signed for the verdicts the owner kept**
+(the user, 2026-12-04): a review agent's verdicts go to the owner as one
+signing request per landing listing every verdict. One passkey signature
+covers the verdicts the owner kept, and those are recorded carrying
+``signed: <record id>``. The ones the owner rejected go back to the agent,
+each with the owner's note. Not chosen: any rejection returns the whole
+request.
+
+.. _adr-037-ruling-13:
+
+**Ruling 13 — after a rejection the agent reworks and asks again** (the
+user, 2026-12-04): ``compliance-reviewer`` acts on the note (fixes the code,
+or changes the verdict's status or citations), files a new request covering
+only the reworked verdicts, and waits again. It hands back ``needs-user``
+only when it cannot act on the note.
+
+.. _adr-037-ruling-14:
+
+**Ruling 14 — enforcement is the instructions'** (the user, 2026-12-04): the
+agents file every verdict (pass, fail, na) through the signing request. The
+direct ``guidelines verdict`` command keeps working for a person or a script,
+and the gate still judges evidence, not who filed it (invariant is
+model-agnostic). Not chosen: the engine refuses unsigned verdicts.
+*Amended by ruling* :ref:`15 <adr-037-ruling-15>`: the agents no longer
+file every verdict through the request; they record them themselves.
+
+.. _adr-037-ruling-15:
+
+**Ruling 15 — the agents record their verdicts; a signature only where they
+cannot run the command** (the user, 2026-12-04, IDEA_085): "Do not force me
+to sign any single verdict. You only ask me for a signature if you cannot run
+the command yourself, and for some permission issue it doesn't allow you."
+The user cannot check every judgement an agent makes, so a review agent
+judges its guideline verdicts, records them itself and proceeds. A signing
+request is filed only where the agent cannot run the command itself: its own
+command is refused for permission, the ruling is terminal-only or user-run,
+or the advance is forced. There the oracle page's signature is how the user
+authorises it without typing at the Mac's terminal. Not chosen: a signature
+on every verdict (ruling 14's instructions, which held a landing for about 25
+minutes on nine passing verdicts during BUG_144).
 
 Decisions
 ---------
@@ -690,6 +763,372 @@ Decisions
      as a note; a failure is a problem inset with its reason
      (``signing_approve_failed``, "Not approved: {error}").
 
+.. dec:: Ruling 11: a rule whose statement, applies_to and check the pin holds unchanged is judged against the pin, by one judgement the verdict check and the turn hook share
+   :id: DEC_ADR_037_D16
+   :status: accepted
+   :part_of: DEC_ADR_037
+   :amends: DEC_ADR_012_B115
+   :affects: COMP_CORE_VERDICTS, COMP_CORE_RULES, COMP_CORE_GUIDELINES, COMP_DOMAINS_PIPELINE, COMP_DOMAINS_GUIDELINES
+
+   Ruling :ref:`11 <adr-037-ruling-11>`, the user's; the readings below are
+   *design readings*.
+
+   - **What "unchanged" compares.** A rule the pin holds is judged against
+     the pin when its ``statement``, its ``applies_to`` (with ``exclude``,
+     the globs a derived rule takes back out of it) and its ``check`` equal
+     the pinned rule's (``core/verdicts.judged_alike``). Its exceptions, its
+     ``ruled`` entry, its severity, phases, rationale, links, amendments and
+     origin are not compared: a signed exception, loosen or layer exception
+     moves the digest and changes no obligation a verdict answers. Before,
+     the whole ``Guideline`` was compared, so a layer exception the user
+     signed refused every verdict on the derived layer rules.
+   - **One judgement.** ``core/verdicts.pinned_judgement(rule, pin,
+     tree_digest, pinned_rules)`` is the one reading: the digest a verdict
+     on the rule is judged against, or ``None``. ``judged_against`` (P1, at
+     submission and at the gate) asks it over its ``Facts``;
+     ``refused_on_pin(rules, ...)`` asks it over every judgement rule of the
+     tree and answers the ids refused, or ``None`` when the pinned rules
+     cannot be read (every verdict is refused then, as before). The turn
+     index asks ``refused_on_pin`` with the pinned rules read exactly as
+     ``plan_verdicts`` reads them (``core/rules._pinned_rules``), so the two
+     cannot disagree.
+   - **The hook's words** (``core/guidelines.render_turn_index``), only when
+     the tree moved off the pin: with rules refused, "a verdict is refused on
+     <ids> (their statement, applies_to or check changed since the pin);
+     every other rule is judged against the pin"; with none, "no rule's
+     statement, applies_to or check changed, so every verdict is judged
+     against the pin"; with the pinned rules unreadable, the refusal it
+     printed before, naming why.
+   - **The log.** "The session's log" is read as the session's pipeline
+     record: each recorded verdict whose ``ruleset`` is the pin while the
+     tree's digest is another appends ``{rule, pin, tree, state}`` to
+     ``evidence["pin_judgements"]``, in the same write as the verdicts
+     (``PipelineDomain.record_verdicts``). Append-only, read by no gate,
+     printed by ``pipeline status --json``.
+   - **Recorded verdicts stay valid** without a migration: the gate checks a
+     recorded verdict through the same judgement, so a verdict judged
+     against the pin before a signed exception still holds after it.
+   - **Not chosen:** a repin, automatic or by a command (the ruling).
+
+.. dec:: Rulings 12 to 14: guidelines verdicts propose files every verdict as one signing request, waits, and records the verdicts the owner kept, each carrying signed
+   :id: DEC_ADR_037_D17
+   :status: accepted
+   :part_of: DEC_ADR_037
+   :amends: DEC_ADR_037_D1, DEC_ADR_037_D5
+   :affects: COMP_CMD_GUIDELINES, COMP_CLI_SIGNED_VERDICTS, COMP_DOMAINS_SIGNING, COMP_DOMAINS_GUIDELINES, COMP_DOMAINS_PIPELINE, COMP_CORE_SIGNING, COMP_CORE_SIGNINGSTORE, COMP_CORE_VERDICTS
+
+   Rulings :ref:`12 <adr-037-ruling-12>` and :ref:`14 <adr-037-ruling-14>`,
+   the user's; the command, the plan, the binding, the exits and the place
+   of the record are *design readings*.
+
+   - **The command.** ``invariant guidelines verdicts propose <file.json>
+     [--by <signer>]``, ``--json`` as everywhere. The file is
+     ``verdicts submit``'s JSON list of D5 objects; each object may also
+     carry ``read``, a list of 1 to 20 texts of at most 200 characters each
+     naming what the agent read to judge the rule, privacy-scanned as a note
+     is (P6). ``read`` is shown and signed, and kept in the signed record; it
+     never enters ``evidence["verdicts"]``. A sibling of ``submit`` rather
+     than a flag on it, so the route that records at once and the route
+     that waits for the owner are two commands, each with one outcome
+     shape.
+   - **Checked before filing.** The list (``read`` set aside) is checked by
+     ``plan_verdicts``, P1 to P6, one rule twice, the review role, exactly as
+     ``submit`` checks it; any refusal refuses the whole (DN-11), exit 1,
+     nothing filed, with ``submit``'s lines and ``--json`` document. So the
+     owner never signs a verdict the engine would refuse. With no signer
+     registered it is refused, exit 1, nothing filed, naming ``guidelines
+     signer list``.
+   - **The planned confirmation** (D5's ``Confirmation``): the command
+     ``guidelines verdicts propose``, the project, no files (a verdict writes
+     nothing into the tree), the lines shown (one per verdict, then its
+     citations, tests, N/A condition, note and ``read``), the question "Sign
+     the verdicts you keep?", and the payload ``{session, state, verdicts}``,
+     each verdict as it would be recorded (rule, status, citations with
+     their blobs, tests, na_condition, note, ruleset) with its ``read``. The
+     submission token and the clock are not in it, so the same file over the
+     same tree is the same digest and a rerun finds the request (D1).
+   - **What the passkey signs.** A request gains ``kind``: ``ruling`` (a
+     request filed before this increment reads as one) or ``verdicts``. A
+     verdicts request's challenge is D5's ``sha256(digest | nonce | who |
+     when)`` with ``digest`` the *kept digest*: the SHA-256 of the canonical
+     JSON ``{"digest": <the plan's digest>, "kept": [<kept rule ids,
+     sorted>]}``. The page's choice of kept verdicts is thereby inside the
+     signature: another choice is another challenge, and an assertion over
+     one never verifies for another.
+   - **The wait** is D1's: the request found by its digest or filed and
+     announced through the oracle's notifier, ``signing.wait_minutes``, the
+     same stderr line, the same ``not signed yet`` exit 1 naming the request,
+     and a rerun of the same command picking up a decision made since.
+   - **Signed.** The command verifies the assertion over the kept challenge
+     with a key of the signer's that the request allows, refusing one stored
+     after the expiry; checks the file again with ``plan_verdicts`` and
+     rebuilds the confirmation. A plan that no longer passes is refused,
+     exit 1, naming each predicate; a plan whose digest is not the
+     request's (a cited file edited, the pipeline moved, the file changed)
+     is refused, exit 2, "the plan changed since it was signed", nothing
+     recorded and the nonce not spent: that signature cannot write another
+     plan. Then the nonce is spent (a spent one is refused, exit 1, nothing
+     recorded) and the kept verdicts are recorded, each carrying ``signed:
+     sr-<request id>``, with one submission token, in one write.
+   - **Rejected.** Each verdict the owner rejected is named with the owner's
+     note: ``rejected: [{rule, note}]`` under ``--json``, and "returned by
+     the owner:" lines in the text. A request whose every verdict was
+     rejected is sent back without a signature: nothing is recorded, its
+     nonce is spent so it leaves the page, and the command answers at once.
+   - **Exits.** 0 when every proposed verdict was kept and recorded; 1 when
+     any was rejected (the kept ones recorded and named), when not signed
+     yet, and for every refusal above but the changed plan's 2. ``--json``
+     carries ``recorded``, ``rejected``, ``request``, ``signed`` (the record
+     id or null), ``ruleset``, ``state`` and ``token``; the token is printed
+     as ``submit`` prints it, so the host stamps the acting agent as before.
+   - **Where the record goes.** Not ``signed-rulings.jsonl``, and not the
+     tree: verdicts are evidence in the pipeline's record (D5), and a log in
+     the tree would be a changed file the judgement rules' ``applies_to``
+     could meet, owing verdicts on itself. The full signed record, D5's
+     ``{id, digest, who, when, nonce, key_id, authenticator_data,
+     client_data_json, signature, plan}`` with ``kept`` and ``rejected``,
+     is appended to ``evidence["signatures"]`` in the same write as the
+     verdicts, and verifies on its own (``core/signing.verify_record``
+     derives the kept digest when the record carries ``kept``).
+   - **``signed`` on a verdict** is the engine's key, as ``token`` is: a
+     submission naming it is refused as an unknown key, and ``resubmitted``
+     drops it, so a signed verdict goes stale exactly as any other.
+   - **Ruling 14.** ``guidelines.verdicts_complete`` reads no ``signed``,
+     and ``guidelines verdict`` and ``verdicts submit`` are unchanged: the
+     gate judges evidence, not who filed it.
+
+.. dec:: The page: one card per verdict request, a Reject… with a note on each verdict, one Sign for the kept ones, Send back when none is kept; a rejection takes no passkey
+   :id: DEC_ADR_037_D18
+   :status: proposed
+   :part_of: DEC_ADR_037
+   :amends: DEC_ADR_037_D9
+   :affects: COMP_ORACLE_SIGNING, COMP_ORACLE_WEB, COMP_ORACLE_WEBPAGE, COMP_ORACLE_PANEL, COMP_CORE_SIGNINGSTORE
+
+   *Design reading*, drawn from the panel's tokens and components as D9 and
+   D15 were, with no mockup round (the brief).
+
+   - **The view.** A request carries ``kind``. A verdicts request also
+     carries ``verdicts``, each ``{rule, status, evidence, note, read,
+     rejected}`` (``evidence`` the citations as ``path first-last``, the
+     tests and the N/A condition as lines; ``rejected`` the owner's note or
+     null), ``kept`` (the rule ids not rejected) and its ``challenge`` over
+     the kept set (D17), so the tap's first deed is still the credential
+     call (BUG_175's rule).
+   - **The card.** The project and the command as a ruling's card shows
+     them, then one inset per verdict: ``<rule> · <status>``, its evidence
+     lines in mono, its note and what it read. A kept verdict has a
+     "Reject…" pill that opens an inline note field with a "Reject" button;
+     a rejected one is drawn in the problem inset's colours with "Rejected:
+     <note>" and a "Keep" pill that withdraws the rejection. Under them one
+     primary "Sign {n} kept…" button, or, with every verdict rejected,
+     "Send back", which takes no passkey. While the note field has focus a
+     refresh does not redraw the overview, as the name field.
+   - **The routes.** ``POST /api/signing/reject`` ``{request, rule,
+     note}``: a note of 1 to 280 characters rejects the verdict, ``note:
+     null`` keeps it again; 200 ``{request, rule, rejected}``. ``POST
+     /api/signing/return`` ``{request}``: only when every verdict is
+     rejected; 200 ``{returned: true, request}``. Each behind the device
+     token, from the page's own origin, over HTTPS, at most 16 KiB, as
+     ``/api/signing/sign``: 404 no such request; 409 a ruling's request, one
+     signed, returned, spent or expired, or (``return``) a verdict still
+     kept; 400 a rule the request does not hold, or a note empty or too
+     long. ``/api/signing/sign`` on a verdicts request verifies over the
+     kept challenge and keeps the kept set beside the assertion; with
+     nothing kept it answers 409, naming Send back.
+   - **The signing home** keeps the rejections and the sending back beside
+     the request (``signing/rejections/<id>.json``: ``{rejected: {rule:
+     note}, returned}``), owner-only, under the signing lock. A rejection
+     is refused once the request is signed, returned, spent or expired.
+   - **No passkey for a rejection** or a sending back: neither writes into
+     any project or record; its only effect is that the agent reworks the
+     verdict (ruling 13). Only what is recorded needs the owner's signature.
+   - **New words** in ``WORDS``: ``signing_verdicts`` ("Verdicts to sign"),
+     ``signing_reject`` ("Reject…"), ``signing_reject_note`` ("Why, for the
+     agent"), ``signing_reject_send`` ("Reject"), ``signing_rejected``
+     ("Rejected: {note}"), ``signing_keep`` ("Keep"), ``signing_sign_kept``
+     ("Sign {n} kept…"), ``signing_return`` ("Send back"),
+     ``signing_returned`` ("Sent back. The agent reads each note."),
+     ``signing_note_needed`` ("Write why, so the agent can act on it."),
+     ``signing_reject_failed`` ("Not rejected: {error}"),
+     ``signing_read`` ("Read: {what}").
+
+.. dec:: Owners of increment 5: the verdict request is a second flow in domains/signing, composed by a new cli/signed_verdicts
+   :id: DEC_ADR_037_D19
+   :status: proposed
+   :part_of: DEC_ADR_037
+   :affects: COMP_CLI_SIGNED_VERDICTS, COMP_CLI_MAIN, COMP_DOMAINS_SIGNING, COMP_DOMAINS_GUIDELINES, COMP_DOMAINS_PIPELINE, COMP_CORE_SIGNING, COMP_CORE_SIGNINGSTORE, COMP_CORE_VERDICTS, COMP_CORE_RULES, COMP_CORE_GUIDELINES, COMP_ORACLE_SIGNING, COMP_ORACLE_WEB
+
+   *Design reading.* Each behaviour stays with the owner D6 gave its kind.
+
+   - **``core/verdicts``** (Entities): ``judged_alike``,
+     ``pinned_judgement`` and ``refused_on_pin`` (D16); ``signed`` on
+     ``VerdictRecord``, an engine-only key.
+   - **``core/rules``** (Entities): the turn index reads the pinned rules
+     when the tree moved and asks ``refused_on_pin``; ``VerdictPlan``
+     carries the tree's digest, and its ``pin_judgements`` (D16).
+   - **``core/guidelines``** (Entities): ``TurnIndex.pin_refused`` and
+     ``pin_problem``, and ``render_turn_index``'s words.
+   - **``core/signing``** (Entities): ``kept_digest``; ``SigningRequest.kind``
+     and its ``challenge(kept)``; ``SignedRecord``'s ``kept`` and
+     ``rejected``; ``verify_record`` over the kept digest.
+   - **``core/signingstore``** (Entities): ``file(kind=...)``; the
+     rejections, the sending back and the signature's kept set
+     (``reject``, ``rejections``, ``send_back``, ``put_signature(kept=)``,
+     ``decision``).
+   - **``domains/signing``** (Use Cases): ``VerdictSigning`` runs D17's
+     flow over its port ``VerdictDesk`` (find, file, decision, spend), with
+     the clock, the sleep, the notice and the wait line injected as
+     ``RulingSigning`` has them; ``Decided`` and ``Returned`` are its
+     outcomes beside ``Waiting``; ``commit(decided, current)`` refuses a
+     changed plan (``PlanChanged``, exit 2) and spends the nonce;
+     ``pick_signer`` is D7's choice, now shared by both flows.
+   - **``domains/guidelines``** (Use Cases): ``propose_verdicts`` (the
+     check before filing and again at the write, refusing whole) and
+     ``record_signed`` (the kept records with ``signed``, the signed record
+     and the pin judgements, through the pipeline domain).
+   - **``domains/pipeline``** (Use Cases): ``record_verdicts`` also appends
+     the signed records and the pin judgements in its one write.
+   - **``oracle/signing``** (Frameworks & Drivers): the verdict request's
+     view, ``reject`` and ``send_back``, and ``sign`` over the kept
+     challenge; ``oracle/web`` routes the two new paths;
+     ``oracle/webpage`` and ``oracle/panel`` draw and word the card.
+   - **``cli/signed_verdicts``** (new, Frameworks & Drivers, host):
+     the ``propose`` command's body, composing the domains, the signing home,
+     the notice and the seams ``cli/main`` already offers
+     (``_signing_clock``, ``_signing_sleep``, ``_signing_announce``), so
+     ``cli/main`` gains only the parser entry and a one-line delegate.
+
+   **Arrows**, each inward or within a layer: ``cli/main`` →
+   ``cli/signed_verdicts``; ``cli/signed_verdicts`` → ``domains/signing``,
+   ``domains/guidelines``, ``core/signing``, ``core/signingstore``,
+   ``core/home``; ``domains/guidelines`` → ``core/verdicts`` (exists);
+   ``core/rules`` → ``core/verdicts`` (exists). No module under ``core`` or
+   ``domains`` imports the oracle, and the oracle imports no host.
+
+   **SOLID.** *Single responsibility:* ``VerdictSigning`` waits for and
+   commits a verdict request; ``RulingSigning`` is unchanged but for asking
+   ``pick_signer``; the guidelines domain checks and records; the page only
+   reads and posts. *Open/closed:* the verdict request is a new flow and
+   new routes behind the existing signing home and page Facade; the ruling
+   route's code paths are untouched, and a request with no ``kind`` reads
+   as a ruling. *Liskov substitution:* ``SigningHome`` and the suite's
+   fakes honour ``VerdictDesk`` as they honour ``SigningDesk``.
+   *Interface segregation:* ``VerdictDesk`` is the four operations the
+   flow needs; the page's ``reject`` and ``send_back`` are
+   ``SigningHome``'s own, used only by ``oracle/signing``.
+   *Dependency inversion:* the domain owns its port; the store, the notice,
+   the clock and the sleep are injected by the CLI.
+
+   **Patterns.** ``VerdictDesk`` is a port of the Repository pattern
+   (``patterns.rst#enterprise.repository``) implemented by
+   ``SigningHome``; ``Decided`` and ``Returned`` are value objects
+   (``patterns.rst#domain.value-object``); ``VerdictSigning`` names no
+   pattern of its own, one use case with one caller, as ``RulingSigning``
+   is. ``cli/signed_verdicts`` adds no abstraction.
+
+   **Plug-in.** None added (:need:`DEC_ADR_037_D10`): ``guidelines
+   verdicts propose`` is in the ``guidelines`` group, and every module above
+   is host; the change owes the ``empty`` removal run.
+
+.. dec:: Rulings 13 and 14: compliance-reviewer files its verdicts for signing, waits, and reworks what the owner returned
+   :id: DEC_ADR_037_D20
+   :status: accepted
+   :part_of: DEC_ADR_037
+   :amends: DEC_ADR_037_I4
+   :affects: COMP_DATA_AGENTS
+
+   Rulings :ref:`13 <adr-037-ruling-13>` and :ref:`14 <adr-037-ruling-14>`,
+   the user's; where the file lives and the no-signer case are *design
+   readings*. *Amended by* :need:`DEC_ADR_037_D21` (ruling
+   :ref:`15 <adr-037-ruling-15>`): the reviewer records its verdicts with
+   ``verdicts submit`` and proceeds; what follows holds only for the
+   exception, a submission its host refused for permission.
+
+   - **Every verdict through the request.** Phase 2 step 4 of
+     ``compliance-reviewer`` writes every owed verdict standing ``missing``
+     or ``stale`` (pass, fail and na) into one JSON file, each with what it
+     read, outside the project tree (a file in the tree would be a changed
+     file), and runs ``invariant guidelines verdicts propose <file> --by
+     <signer> --json``. It never runs ``guidelines verdict`` or ``verdicts
+     submit`` for a verdict on its own review.
+   - **The wait** is increment 4's: ``session report --outcome needs-user``
+     naming the request before the first run, the shell timeout above
+     ``signing.wait_minutes``, the same command again after a ``not signed
+     yet``, ``working`` once signed. Exit 2 (the plan changed since it was
+     signed) means a cited file moved: the agent writes the file again over
+     the current tree and proposes it again.
+   - **A rejection** (ruling 13): for each returned verdict the agent acts on
+     the note (fixes the code in Phase 3, or changes the status or the
+     citations), writes a new file with only the reworked verdicts, proposes
+     it and waits again. It hands back ``[NEEDS-USER]`` only for a note it
+     cannot act on, quoting it.
+   - **No signer registered.** Nothing can be signed, so the agent records
+     its verdicts with ``verdicts submit`` as before and says so in the
+     report; ``guidelines signer list`` decides, read once per run.
+   - **Words.** Host-neutral, as increment 4's.
+
+.. dec:: Ruling 15: a review agent records its verdicts with verdicts submit and proceeds; it files a signing request only for a command it cannot run itself
+   :id: DEC_ADR_037_D21
+   :status: accepted
+   :part_of: DEC_ADR_037
+   :amends: DEC_ADR_037_D20
+   :affects: COMP_DATA_AGENTS, COMP_CLI_SIGNED_VERDICTS, COMP_CMD_GUIDELINES
+
+   Ruling :ref:`15 <adr-037-ruling-15>`, the user's (IDEA_085). What
+   "refused for permission" means for a verdict, and that the engine is
+   left as it is, are *design readings*.
+
+   - **The reviewer records its own verdicts.** Phase 2 step 4 of
+     ``compliance-reviewer`` writes every owed verdict standing ``missing``
+     or ``stale`` (pass, fail and na) into one JSON file outside the project
+     tree, as before, and runs ``invariant guidelines verdicts submit
+     <file.json> --json`` itself. A refusal (exit 1, ``refused`` naming each
+     entry's predicate and fix) is the engine checking the evidence, not a
+     permission: the agent fixes the file, or the code in Phase 3, and
+     submits again. Accepted, it proceeds; it files no signing request and
+     waits on nobody. It no longer reads ``guidelines signer list`` for its
+     verdicts.
+   - **The exception.** Only where the host refuses to run the reviewer's
+     own ``verdicts submit`` for permission (a denied call, not a refused
+     verdict) does it take :need:`DEC_ADR_037_D20`'s route: each entry
+     gains its ``read``, ``invariant guidelines verdicts propose <file.json>
+     --by <signer> --json`` with ``signer list`` naming one signer, the
+     ``needs-user`` report, the wait, the rerun, a rejection reworked
+     (ruling 13), and ``[NEEDS-USER]`` with no signer or several. The
+     propose command is an agent's command too: where it is refused for
+     permission as well, the run bails ``[NEEDS-USER]`` naming both
+     commands for the user to run.
+   - **Rulings are unchanged.** The commands that record the user's ruling
+     on a guideline (``except``, ``loosen``, ``retire``, ``plugins
+     essential``, ``approve``, ``adopt``, an ``override`` of an ``owner:
+     user`` guideline) are terminal-only or user-run, and stay increment
+     4's: signed only where the run cannot land without them (rulings 8 to
+     10). Every other proposal stays a line in the report.
+   - **A forced advance** is the user's: an agent never forces a gate. No
+     command offers a signed route for ``--force`` today, so a run that
+     cannot land without one bails ``[NEEDS-USER]`` with the exact line;
+     a signed route for it would be the request's next use, not this
+     change's.
+   - **The engine already allows it** (ruling 14 kept the enforcement in
+     the instructions): ``guidelines verdict`` and ``verdicts submit`` refuse
+     no caller by role or agent, the host's stamp (``_VERDICT_SUBMISSION``)
+     only records who submitted, ``guidelines.verdicts_complete`` and
+     ``guidelines.blocking_verdicts`` read no ``signed``, and no landing
+     gate reads ``evidence["signatures"]``. So nothing in ``core``,
+     ``domains``, ``cli`` or ``oracle`` changes. A test holds it: with a
+     signer registered, a submission files no signing request, records no
+     ``signed`` and passes ``verdicts_complete``.
+   - **The report.** The reviewer's ``SIGNED VERDICTS`` block reads "none:
+     recorded with verdicts submit" on every run but the exception, which
+     lists the request's record id, the kept verdicts and each returned one.
+   - **Every managed project.** The source is package data
+     (``src/invariant/data/agents/compliance-reviewer.md``); each project
+     carries it once it runs ``invariant agents install`` on an invariant
+     that holds this change (``agents.rendered_current`` warns until then).
+     This repository's copy is re-rendered in the same change.
+   - **Plug-in.** None added; the agent sources are host package data, so
+     the change owes the ``empty`` removal run.
+
 Increments
 ----------
 
@@ -745,6 +1184,33 @@ runs only (:need:`DEC_ADR_010_D10`).
      - agents (data); none
      - The rendered agents name the wait; the guide builds strict.
        **Built** (:need:`DEC_ADR_037_I4`).
+   * - 5
+     - the pin judged by statement, applies_to and check, shared with the
+       turn hook (D16); ``guidelines verdicts propose``, the verdict request,
+       per-verdict rejection and the kept set's signature (D17, D18, D19);
+       ``compliance-reviewer`` files and waits (D20). Docs first:
+       ``cli.rst``, ``oracle.rst``, ``oracle-panel.rst``, ``overview.rst``,
+       ``state_model.rst``.
+     - host; all four layers and the agents (data)
+     - New ``tests/test_adr_037_signed_verdicts.py``: a verdict request
+       round trip (filed, signed with ``webauthn_fake``'s passkey, recorded
+       carrying ``signed``, ``guidelines.verdicts_complete`` passing), a
+       partial rejection, a spent nonce, a plan changed after signing, the
+       page's reject and send back, and the pin after an exception-only
+       change agreeing with the turn hook. **Built**
+       (:need:`DEC_ADR_037_I5`).
+   * - 6
+     - ``compliance-reviewer`` records its verdicts with ``verdicts
+       submit`` and proposes only on a permission refusal (D21, ruling 15,
+       IDEA_085); this repository's rendered copy. Docs first: this page,
+       ``cli.rst``, ``oracle.rst``, ``oracle-panel.rst``, ``overview.rst``,
+       ``state_model.rst``, the signed-rulings guide.
+     - agents (data); none
+     - New ``tests/test_idea_085_agents_record_verdicts.py``: a submission
+       with a signer registered files no request and passes
+       ``verdicts_complete``; the source and the rendered reviewer name
+       ``verdicts submit`` as the route and ``verdicts propose`` only for
+       the exception. **Built** (:need:`DEC_ADR_037_D21`).
 
 Consequences
 ------------
@@ -992,6 +1458,69 @@ As built
      beyond the oracle page, and no harness's tool names.
    - **Plug-in.** None added (:need:`DEC_ADR_037_D10`); the agent sources
      are package data, host, so the change owes the ``empty`` removal run.
+
+.. dec:: ADR-037 increment 5 as built: the pin judged by statement, applies_to and check; guidelines verdicts propose; the verdict card
+   :id: DEC_ADR_037_I5
+   :status: accepted
+   :part_of: DEC_ADR_037
+   :affects: COMP_CORE_VERDICTS, COMP_CORE_RULES, COMP_CORE_GUIDELINES, COMP_CORE_SIGNING, COMP_CORE_SIGNINGSTORE, COMP_DOMAINS_SIGNING, COMP_DOMAINS_GUIDELINES, COMP_DOMAINS_PIPELINE, COMP_ORACLE_SIGNING, COMP_ORACLE_WEB, COMP_ORACLE_WEBPAGE, COMP_ORACLE_PANEL, COMP_CLI_SIGNED_VERDICTS, COMP_CLI_MAIN, COMP_DATA_AGENTS
+
+   Built as rulings 11 to 14 and :need:`DEC_ADR_037_D16` to
+   :need:`DEC_ADR_037_D20` say. What the build settled:
+
+   - **The judgement.** ``core/verdicts.judged_alike`` compares
+     ``statement``, ``applies_to``, ``exclude`` and ``check``;
+     ``pinned_judgement`` is the one reading, ``judged_against`` and
+     ``refused_on_pin`` its two askers. P1's refusal now says the change
+     edits the rule's "statement, applies_to or check".
+   - **The hook.** ``core/rules._turn_guidelines`` reads the pinned rules
+     only when the tree's digest is not the pin, through ``_pinned_rules``
+     (the merge base and its store), and fills ``TurnIndex.pin_refused`` and
+     ``pin_problem``; ``core/guidelines._pin_line`` words it. A
+     ``TurnIndex`` built with a ``pin`` and no ``pin_refused`` reads as
+     unreadable pinned rules, the line printed before.
+   - **The log.** ``VerdictPlan.tree`` and ``VerdictPlan.pin_judgements``;
+     ``guidelines verdict``, ``verdicts submit`` and ``verdicts propose`` all
+     log through ``PipelineDomain.record_verdicts(..., pin_judgements=)``.
+   - **The request.** ``SigningRequest.kind`` (``ruling`` or ``verdicts``,
+     written on every request since), ``SigningRequest.rules`` (a verdict
+     request's rule ids, read from its plan), ``challenge(kept)``;
+     ``core/signing.kept_digest`` and ``VerdictDecision``;
+     ``SignedRecord.kept``, ``rejected`` and ``signed_digest()``, written
+     only on a verdict request's record, so a ruling's record is unchanged.
+   - **The signing home.** ``signing/rejections/<id>.json`` holds
+     ``{rejected: {rule: note}, returned}``; ``reject``, ``rejections``,
+     ``send_back`` and ``decision``; ``put_signature(kept=)`` keeps the kept
+     set beside the assertion and refuses a request sent back.
+   - **The flow.** ``domains/signing.VerdictSigning.confirm`` answers
+     ``Decided`` (verified, unspent), ``Returned`` (its request spent as
+     ``returned``) or ``Waiting``; ``commit`` raises ``PlanChanged`` (exit 2)
+     before it spends. ``pick_signer`` is the module function both flows ask.
+   - **The domain.** ``GuidelinesDomain.propose_verdicts`` answers a
+     ``VerdictProposal`` (the plan, each verdict's ``read``, the payload and
+     the shown lines); ``read`` is refused as ``shape`` (not 1 to 20 texts
+     of at most 200 characters) or ``P6`` (a privacy finding);
+     ``record_signed`` writes the kept records with one token and
+     ``signed``; ``submit_verdicts`` and both share ``_verdict_session``.
+   - **The CLI.** ``cli/signed_verdicts.propose``; ``cli/main`` gained
+     ``_submission_file`` (shared with ``verdicts submit``),
+     ``cmd_guidelines_verdicts_propose`` and the parser entry. The seams are
+     ``cli/main``'s ``_signing_clock``, ``_signing_sleep`` and
+     ``_signing_announce``.
+   - **The page.** ``SigningPage.reject`` and ``send_back``; the view leaves
+     out a request sent back; ``/api/signing/reject`` and
+     ``/api/signing/return``. The card is ``verdictCard`` in the page's
+     script; a rejected verdict uses the delete inset's colours
+     (``inset deletes``), and after a rejection or a keep Sign waits for the
+     next refresh's challenge (``ui.signing.stale``).
+   - **The reviewer.** ``compliance-reviewer``'s Phase 2 step 4 and its
+     report's ``SIGNED VERDICTS`` block; re-rendered into
+     ``.claude/agents/`` with ``invariant agents install``.
+   - **Not checkable here.** Rejecting and signing on a real phone with Face
+     ID; the suite signs with ``webauthn_fake``'s keys and drives the page's
+     script against a fake credential API.
+   - **Plug-in.** None added (:need:`DEC_ADR_037_D19`); host code, so the
+     change owes the ``empty`` removal run.
 
 .. dec:: BUG_175: a passkey's credential call is the tap's first deed; the name is typed in an inline field and the creation options are fetched before the tap
    :id: DEC_ADR_037_B175

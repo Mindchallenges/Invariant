@@ -2102,6 +2102,44 @@ ADR_037_I4 = {
 }
 
 
+#: ADR-037 increment 5 (DEC_ADR_037_D20), whose reviewer rewrites the golden
+#: never recorded, and IDEA_085 (ruling 15, DEC_ADR_037_D21): the reviewer
+#: records its own verdicts with `verdicts submit` and proposes them for
+#: signing only where its host refused that command for permission.
+ADR_037_I5_IDEA_085 = {
+    'compliance-reviewer': (
+        (
+            'but while it waits for a signature on a blocking ruling (Phase 2, step 5).',
+            'except while it waits for a signature: on a blocking ruling (Phase 2, step 5), or on its verdicts where its host refused its own verdict submission for permission (Phase 2, step 4). It records its guideline verdicts itself and never waits on the user for them otherwise.',
+        ),
+        (
+            'submit one verdict per rule, each with its own command:\n\n   ```\n   invariant guidelines verdict <rule-id> --status pass --cite <path> <first-line> <last-line>\n   invariant guidelines verdict <rule-id> --status fail --cite <path> <first-line> <last-line>\n   invariant guidelines verdict <rule-id> --status na --na-condition <condition-id>',
+            'record every one of those verdicts yourself, `pass`, `fail` and `na`\n   alike, in one submission. The verdicts are your judgement, recorded as\n   evidence the gate checks: the user is not asked to sign them. Write them\n   into one JSON file outside the project tree (your scratch area, never the\n   worktree: a file in the tree is a changed file the rules would then owe\n   verdicts on), a list holding one object per rule:\n\n   ```json\n   [\n     {"rule": "<rule-id>", "status": "pass",\n      "citations": [{"path": "<path>", "lines": [<first-line>, <last-line>]}],\n      "note": "<one line on why>"},\n     {"rule": "<rule-id>", "status": "na", "na_condition": "<condition-id>"}\n   ]',
+        ),
+        (
+            'is the\n   diff,',
+            'is\n   the diff,',
+        ),
+        (
+            '`--test <selector>` names one a recorded run in this pipeline\n   included. `na` takes only a condition the rule declares; there is no\n   free-text N/A. A refused verdict names the predicate that failed and its\n   fix: fix the evidence and submit again. A `fail` at blocker severity is a\n   `[BLOCKER]` for Phase 3, and once it is fixed the rule is submitted again.\n   Then run `invariant guidelines verdicts show` once more. What it prints is\n   what the Phase 9 report carries,',
+            '`"tests": ["<selector>"]` names one a recorded run in this\n   pipeline included. `na` takes only a condition the rule declares; there\n   is no free-text N/A. Then run:\n\n   ```\n   invariant guidelines verdicts submit <file.json> --json\n   ```\n\n   - **Accepted** (exit 0, `recorded` lists every verdict): proceed. The\n     run files no signing request and waits on nobody.\n   - **Refused** (exit 1, `refused` naming each entry\'s predicate and fix):\n     nothing was recorded. A refusal is the engine checking your evidence,\n     never a permission question: fix the file (or the code, in Phase 3)\n     and submit it again.\n   - **Refused for permission:** only where your host will not run the\n     command at all (a denied call, not a refused verdict) do you ask the\n     user to authorise it with a signature. Run `invariant guidelines\n     signer list` once. Where it names one signer, give each entry a\n     `"read": ["<each file or doc you read to judge it>"]` (1 to 20 short\n     entries, telling the user what the judgement rests on), record\n     `invariant session report --outcome needs-user --note "waiting for the\n     user\'s signature: verdicts <rule ids>"`, and run, with a shell timeout\n     above `signing.wait_minutes`:\n\n     ```\n     invariant guidelines verdicts propose <file.json> --by <signer> --json\n     ```\n\n     It checks every verdict exactly as `submit` does (a refusal files\n     nothing; fix the file and run it again), files one request the oracle\n     shows and pushes, and waits. A wait that ends unsigned (`refused: "not\n     signed yet"` naming the `request`), or a shell timeout first, is\n     followed by the *same* command over the same file, nothing edited in\n     between, so it finds the same request by its digest; repeat until the\n     user decides. **Signed:** `recorded` lists the verdicts the user kept,\n     each carrying `signed`; record `invariant session report --outcome\n     working --note "signed: <record id>"`. **Rejected** (exit 1 with\n     `rejected` not empty, "returned by the owner:" in the text): the kept\n     ones are recorded; act on each returned verdict\'s note (fix the code in\n     Phase 3, or change its status or citations), write a new file with only\n     the reworked verdicts, propose it and wait again; hand back\n     `[NEEDS-USER]`, quoting the note, only for a note you cannot act on.\n     **Exit 2** (the plan changed since it was signed): write the file again\n     over the tree in hand and propose it again. **Any other refusal**, `no\n     signer registered`, more than one signer name, or `propose` refused for\n     permission too: bail `[NEEDS-USER]` with the commands\' output in full,\n     naming the `verdicts submit` line for the user to run.\n\n   A `fail` at blocker severity is a `[BLOCKER]` for Phase 3, and once it is\n   fixed the rule is submitted again. Then run `invariant guidelines verdicts\n   show` once more. What it prints is what the Phase 9 report carries,\n  ',
+        ),
+        (
+            'lines. Any',
+            'lines (Phase 2, step 4). Any',
+        ),
+        (
+            '"none".',
+            '"none", then the `SIGNED VERDICTS` block: "none: recorded with verdicts submit" on every run but the one whose host refused its verdict submission for permission (Phase 2, step 4), which lists the verdict request\'s record id, the verdicts the user kept, and each one returned with its note and how it was reworked.',
+        ),
+        (
+            '"none")\n\nREVIEW',
+            '"none")\n\nSIGNED VERDICTS (only where the host refused verdicts submit for permission)\n  none: recorded with verdicts submit\n  (or, for that exception: - record sr-<id>  kept: <rule ids>  returned: <rule id: note, reworked as ...>)\n\nREVIEW',
+        ),
+    ),
+}
+
+
 def source_text(name):
     return (LIBRARY / f"{name}.md").read_text(encoding="utf-8")
 
@@ -2138,6 +2176,7 @@ def expected_render(name):
         *ADR_038_I1.get(name, ()),
         *ADR_038_I2.get(name, ()),
         *ADR_037_I4.get(name, ()),
+        *ADR_037_I5_IDEA_085.get(name, ()),
     ):
         assert text.count(old) == 1, f"{name}: the rewrite no longer matches {old!r}"
         text = text.replace(old, new)

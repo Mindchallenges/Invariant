@@ -19,6 +19,9 @@ ADR-032 — Every managed project's default guidelines carry the four clean-arch
    - **Amended 2026-11-26 for BUG_169** by :need:`DEC_ADR_032_B169`: the
      design snapshot is taken where the build begins, a state the lane
      names with the ``build`` role, not where the design state is left.
+   - **Amended 2026-12-04 for BUG_173** by :need:`DEC_ADR_032_B173`: the
+     landing of a whole ``store migrate`` move renders no plan page; the
+     move carries the page as it stands.
    - **Date:** 2026-11-22
    - **Backlog:** IDEA_065. The factual baseline is
      :doc:`/audits/default-guidelines-gap-2026-11`.
@@ -1520,6 +1523,55 @@ As built
    - **Patterns.** None added: ``build`` is a role, a data entry on the
      machines the existing role injection already reads, so a new lane names
      its build state without a code change (open/closed).
+
+.. dec:: BUG_173: the landing of a whole store migrate move renders no plan page; the move carries the page as it stands
+   :id: DEC_ADR_032_B173
+   :status: accepted
+   :part_of: DEC_ADR_032
+   :amends: DEC_ADR_032_I6
+   :affects: COMP_CMD_SESSION, COMP_CLI_MIGRATE
+
+   BUG_173. :need:`DEC_ADR_032_I6` has every landing render the plan page
+   last, from the main checkout's queue once the branch is merged. Under
+   ``records.queue: repo`` that write is left in the main checkout for the
+   reviewer's memory/config sync to commit, as a queue edit is. The landing
+   of ``store migrate --to repo`` (:need:`DEC_ADR_014_I7B`) is the one
+   landing where that leaves the move incomplete: the move carries the page
+   back from the store with its history, as ``invariant init`` or the last
+   queue edit rendered it, and the render then writes a page that differs
+   only in its session part (a dated snapshot, or the starter's "rendered
+   without the session plans"), so the completed move leaves
+   ``plan.rst`` modified in the working tree. The ``--to store`` move's
+   landing rendered nothing only because its context still read the
+   repository's moved-away docs.
+
+   *The design pass's readings*, each the fix's:
+
+   - **Skipped, not committed.** A whole move (``store migrate --to repo``
+     or ``--to store``: the session's ``migrate`` names no ``records``)
+     moves records, it edits none: "the same relative paths, nothing
+     rewritten" (:need:`DEC_ADR_014_I7A`), and the queue is the one it
+     carried, so the page's queue part, the part ``docs.plan_current``
+     judges, is current. Its landing therefore renders no plan page and
+     prints one line, "plan page not rendered: store migrate --to <home>
+     carries it as it stands; the next queue edit renders it again". The
+     alternative, a commit on the base branch at the landing, was weighed
+     and declined: no landing commits on the base branch, and a repository
+     queue's page is committed by the reviewer's sync, not by the queue.
+     Rendering the page into the move's branch was declined too: its
+     session part is dated and reads the live sessions, so the landing's
+     render could still differ from it.
+   - **Who answers.** ``cli/migrate`` knows what a move is, so it answers
+     whether the landing's render is carried instead
+     (``migrate.page_carried(session)``: the line, or ``None``); ``session
+     merge`` and ``session resume`` ask it, through ``_land_repo``, before
+     the move is recorded finished, and otherwise render as before.
+   - **Unchanged.** A queue move (``--to store --records queue``,
+     :need:`DEC_ADR_035_I4`) still renders at its landing, written and
+     committed in the data store with the queue. Every other landing, every
+     queue edit and ``queue render`` are as :need:`DEC_ADR_032_I6` says.
+   - **Patterns.** None added: one query on an existing module, no new
+     abstraction.
 
 Consequences
 ------------

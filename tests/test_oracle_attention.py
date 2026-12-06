@@ -142,6 +142,30 @@ class TestStore:
         }
         assert doc["host_session_id"] == HOST
 
+    def test_a_wait_leaves_a_kind_it_keeps_in_place_and_writes_nothing(self, attention, store):
+        attention.wait(HOST, "question", "Which option?")
+        path = store.root / ATTENTION_DIR / f"{HOST}.json"
+        before = path.stat().st_mtime_ns
+        assert attention.wait(HOST, "permission", "Claude needs your permission",
+                              keeps=("question",)) is False
+        assert on_disk(store)["waiting"]["kind"] == "question"
+        assert on_disk(store)["waiting"]["message"] == "Which option?"
+        assert path.stat().st_mtime_ns == before
+
+    @pytest.mark.parametrize("earlier", [None, "idle", "permission"])
+    def test_a_wait_replaces_any_kind_it_does_not_keep(self, attention, store, earlier):
+        if earlier:
+            attention.wait(HOST, earlier, "before")
+        assert attention.wait(HOST, "permission", "Claude needs your permission",
+                              keeps=("question",)) is True
+        assert on_disk(store)["waiting"] == {
+            "kind": "permission", "message": "Claude needs your permission", "since": NOW}
+
+    def test_a_wait_keeping_nothing_replaces_a_question(self, attention, store):
+        attention.wait(HOST, "question", "Which option?")
+        assert attention.wait(HOST, "permission", None) is True
+        assert on_disk(store)["waiting"]["kind"] == "permission"
+
     def test_an_unknown_waiting_kind_is_refused(self, attention):
         with pytest.raises(ValueError):
             attention.wait(HOST, "coffee", None)
@@ -467,8 +491,15 @@ class TestHostSignals:
         body = {"notification_type": "permission_prompt", "message": "Claude needs your permission"}
         assert host.handle("notification", json.dumps(body), ctx) == {}
         assert host.attention == AttentionSignal(
-            cc.ATTENTION_WAITING, kind="permission", message="Claude needs your permission"
+            cc.ATTENTION_WAITING, kind="permission", message="Claude needs your permission",
+            keeps=("question",),
         )
+
+    @pytest.mark.parametrize("notice", ["elicitation_dialog", "idle_prompt"])
+    def test_only_a_permission_notice_keeps_an_open_question(self, host, ctx, notice):
+        signal = self.signal(host, ctx, "notification", {"notification_type": notice})
+        assert signal.op == cc.ATTENTION_WAITING
+        assert signal.keeps == ()
 
     def test_an_unrecognised_notification_signals_nothing(self, host, ctx):
         assert self.signal(host, ctx, "notification", {"message": "hello"}) is None
