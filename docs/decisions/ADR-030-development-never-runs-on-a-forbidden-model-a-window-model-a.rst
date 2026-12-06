@@ -145,6 +145,11 @@ Decisions
      names the gap (``models  not checked against the forbidden list ...``,
      from ``domains/pipeline.unchecked_agents``). A host that reports no model
      keeps working.
+   - *Amended by* :need:`DEC_ADR_037_D22` (ADR-037 ruling 22, 2026-12-06):
+     the same comparison places a queue entry's model on the model ladder
+     the user's signing block keeps, and there an unknown model is not "no
+     fact": a model on no rung needs the user's signature, failing closed.
+     The gates and the forbidden list are unchanged.
 
 .. dec:: The audit's one reader on the way into a rule (amends ADR-012 D1 item 2 and D9)
    :id: DEC_ADR_030_D4
@@ -255,6 +260,13 @@ Decisions
      confirm showed, so a window never runs on a model the person did not see.
    - The oracle imports no host and the CLI alone joins them, as
      :need:`DEC_ADR_027_D9` requires.
+   - *Amended by* :need:`DEC_ADR_037_D26` (IDEA_087, 2026-12-06): a window
+     launched for a queue entry (``session next``, ``oracle chain start``,
+     the crash resume) runs on the entry's ``model``, so the order is the
+     person's choice, else the entry's model, else ``host.window_model``,
+     else the adapter's default. An entry's model at or above the user's
+     minimum model is used only when its signature verifies at the launch;
+     otherwise the default applies and the user is told.
 
 .. dec:: A dispatch whose asked model is forbidden is refused at the hook
    :id: DEC_ADR_030_D7

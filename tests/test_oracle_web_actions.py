@@ -1432,7 +1432,7 @@ class FakeStarter:
         #: The model each prepare was asked for, beside ``prepared``.
         self.models: list = []
 
-    def prepare(self, key, label, prompt, project, model=None):
+    def prepare(self, key, label, prompt, project, model=None, effort=None):
         from invariant.core.errors import UsageError
 
         self.prepared.append((key, label, prompt, project))
@@ -1825,7 +1825,7 @@ class TestStartThroughTheCommand:
         (plan,) = _no_real_terminal_launch.plans
         assert Path(plan.cwd).resolve() == machine_world["gamma"].root.resolve()
         assert plan.argv[1:] == ("--name", "gamma-flaky", "--remote-control", "gamma-flaky",
-                                 "--model", "opus", "look at it")
+                                 "--model", "opus", "--effort", "high", "look at it")
         assert job["ok"] is True and "pid 4242" in job["output"]
         lines = (oracle_home() / AUDIT_FILE).read_text().splitlines()
         assert [json.loads(line)["kind"] for line in lines] == ["start", "start"]

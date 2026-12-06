@@ -75,7 +75,7 @@ def test_BUG_162_work_free_abandon_of_a_chained_session_is_not_a_failure(project
 
     entry = queue().add("increment eight").id
 
-    def start(key, label, prompt):
+    def start(key, label, prompt, entry=None):
         return {"name": f"demo-{label}", "pid": 4242}
 
     hands = ChainHands(

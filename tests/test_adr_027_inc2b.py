@@ -388,7 +388,7 @@ class Hands:
         self.nudge_code = ("typed", "")
         self.close_error: Exception | None = None
 
-    def start(self, key, label, prompt):
+    def start(self, key, label, prompt, entry=None):
         self.calls.append(("start", key, label))
         return {"name": f"demo-{label}", "pid": 4242}
 

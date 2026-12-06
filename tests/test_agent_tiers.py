@@ -180,10 +180,10 @@ class TestTheHostResolves:
         tier_map(project, light=ONE, standard=ONE, deep=ONE)
         assert model_of(plan(project)[DEEP].text) is None
 
-    def test_an_empty_map_leaves_the_render_alone(self, project):
+    def test_an_empty_map_adds_no_model_line(self, project):
         for name, step in plan(project).items():
             source = parse((LIBRARY / f"{name}.md").read_text(encoding="utf-8"), name)
-            assert step.text == render_agent(source)
+            assert step.text == render_agent(source, effort=cc.TIER_EFFORT[source.tier])
 
     def test_no_manifest_means_no_map(self, tmp_path):
         host = ClaudeCodeHost(tmp_path)
@@ -528,7 +528,7 @@ class TestTheCommands:
         assert run("agents", "show", DEEP) == 0
         out = capsys.readouterr().out
         assert out == plan(project)[DEEP].text
-        assert f"\nmodel: {ONE}\n---\n" in out
+        assert f"\nmodel: {ONE}\neffort: high\n---\n" in out
 
     def test_agents_show_with_no_entry_prints_none(self, project, capsys):
         tier_map(project, deep=ONE)

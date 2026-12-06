@@ -669,7 +669,8 @@ class TestTheHostKeys:
 
     def test_a_manifest_with_no_host_section_loads(self, minimal):
         assert minimal.get("host") == {"kind": "claude_code", "tier_map": {},
-                                       "window_model": None, "forbidden_models": None}
+                                       "window_model": None, "forbidden_models": None,
+                                       "window_effort": None, "tier_effort": None}
 
     def test_a_host_section_with_only_kind_loads(self, tmp_path):
         assert self.load(tmp_path, {"kind": "claude_code"}).get("host.kind") == "claude_code"

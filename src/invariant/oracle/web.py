@@ -89,7 +89,9 @@ in ADR-008. In short:
   registered name by one of that name's keys (ADR-037 D12), audited with the
   device. Since increment 5 ``POST /api/signing/reject`` and ``POST
   /api/signing/return`` reject one of a review's verdicts with a note, or
-  send every verdict back, with no passkey (ADR-037 D18). The POSTs come from
+  send every verdict back, with no passkey (ADR-037 D18); since increment 8
+  ``POST /api/signing/decline`` declines a ruling's request with an optional
+  note, no passkey, audited (D30). The POSTs come from
   the page's own origin only, and all of them need HTTPS, whose name is the
   passkey's RP id.
 * **A slow or greedy client is cut off**: a socket timeout per request, a cap
@@ -218,8 +220,10 @@ SIGNING_SIGN_PATH = "/api/signing/sign"
 SIGNING_APPROVE_PATH = "/api/signing/approve"
 SIGNING_REJECT_PATH = "/api/signing/reject"
 SIGNING_RETURN_PATH = "/api/signing/return"
+#: Where a ruling's request is declined (ADR-037 D30).
+SIGNING_DECLINE_PATH = "/api/signing/decline"
 SIGNING_PATHS = (SIGNING_REGISTER_PATH, SIGNING_SIGN_PATH, SIGNING_APPROVE_PATH,
-                 SIGNING_REJECT_PATH, SIGNING_RETURN_PATH)
+                 SIGNING_REJECT_PATH, SIGNING_RETURN_PATH, SIGNING_DECLINE_PATH)
 SIGNING_BODY_CAP = 16 << 10
 
 #: Seconds a connection may sit between two reads before it is closed, so a
@@ -980,7 +984,8 @@ class WebApp:
                  device: Device) -> Response:
         """``/api/signing/register``, ``/api/signing/sign`` and
         ``/api/signing/approve`` (ADR-037 D9, D15); ``/api/signing/reject``
-        and ``/api/signing/return``, a verdict request's (D18)."""
+        and ``/api/signing/return``, a verdict request's (D18);
+        ``/api/signing/decline``, a ruling's (D30)."""
         rp_id = self._rp_id()
         if rp_id is None:
             return _json(HTTPStatus.CONFLICT, {
@@ -1008,6 +1013,8 @@ class WebApp:
             status, body = page.reject(sent)
         elif path == SIGNING_RETURN_PATH:
             status, body = page.send_back(sent)
+        elif path == SIGNING_DECLINE_PATH:
+            status, body = page.decline(sent, device)
         else:
             status, body = page.sign(sent, rp_id)
         return _json(status, body)

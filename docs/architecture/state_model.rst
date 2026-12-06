@@ -2130,8 +2130,10 @@ other run, so the gate reads evidence and runs nothing:
   ``GUIDELINES_GATES``, beside ``guidelines.blocking_verdicts``, and is N/A
   where the ruleset has no plugins map naming a plug-in or the block is
   paused. It asks ``core/guidelines.removal_owed`` which runs the change owes
-  (the touched plug-ins and their transitive dependants, ``absent`` and
-  ``locked``; ``empty`` for touched host code, SDK surface or composition
+  (the touched plug-ins and their transitive dependants, through
+  ``requires`` and ``extends`` (:need:`DEC_ADR_033_D28`), ``absent`` and
+  ``locked``, and ``resolved`` for each of them another plug-in requires,
+  unless it is essential; ``empty`` for touched host code, SDK surface or composition
   root; each edited build profile, mode ``profile``) and answers each from
   the latest run of its filled selector over the final tree
   (``core/findings.fitness_answer``): a red one or none fails, naming the
@@ -2148,7 +2150,7 @@ other run, so the gate reads evidence and runs nothing:
        CH["the changed set"] --> OWED["core/guidelines.removal_owed"]
        MAP["the plugins map"] --> OWED
        BASE["the base's build profiles"] --> OWED
-       OWED --> RUNS["owed runs: absent, locked, empty, profile"]
+       OWED --> RUNS["owed runs: absent, locked, resolved, empty, profile"]
        RUNS --> FA["core/findings.fitness_answer over test_runs"]
        FA --> V{"each run"}
        V -- "passed over the final tree" --> OK["clean"]
@@ -3028,7 +3030,11 @@ writes it through ``core/queue`` and the oracle only reads it (D9).
                  "placed": "rank", "serves": "IDEA_8"},
                 {"id": "Q11", "ref": "<the session's name>", "added_by": "<session>",
                  "state": "done", "resumes": "<session id>",
-                 "brief": "<the continuation prompt>"}],
+                 "brief": "<the continuation prompt>"},
+                {"id": "Q12", "ref": "IDEA_87", "added_by": "<session>",
+                 "state": "queued", "model": "<the host's model text>",
+                 "signed": {"by": "<signer>", "request": "<request id>",
+                            "record": {"id": "sr-<request id>", "...": "ADR-037 D5's record"}}}],
     "mirrored": ["BUG_12"]}
 
 ``triage_of`` and ``retry_of`` are written no more since ADR-038 increment 1
@@ -3036,7 +3042,10 @@ writes it through ``core/queue`` and the oracle only reads it (D9).
 ``invariant queue prune --triage`` removes the triage ones. ``resumes``
 (ADR-038 D5) marks a session's continuation, a launch vehicle the hand-over
 adds at the head and marks done once the resumed session is bound to its new
-window.
+window. ``model`` and ``signed`` (ADR-037 increment 7, :need:`DEC_ADR_037_D23`)
+name the model the entry's window runs on and, for one at or above the
+user's minimum model, the user's signature on it: the signer, the request
+and the full signed record, which the launch verifies.
 
 +----------------------------------+----------------------------------+
 | Property                         | Why                              |
@@ -3109,6 +3118,22 @@ window.
 |                                  | compares by tier and priority    |
 |                                  | only and a newcomer goes behind  |
 |                                  | on a tie (:need:`DEC_ADR_031_I3`)|
++----------------------------------+----------------------------------+
+| **An entry's model** (ADR-037    | ``model`` is the host's own text |
+| increment 7)                     | for the model the entry's window |
+|                                  | runs on; unset, the window takes |
+|                                  | ``host.window_model``. At or     |
+|                                  | above the user's minimum model   |
+|                                  | it is written only with          |
+|                                  | ``signed`` (the signer, the      |
+|                                  | request and the signed record),  |
+|                                  | and a launch uses it             |
+|                                  | only when that record verifies   |
+|                                  | for this entry and no other      |
+|                                  | carries it                       |
+|                                  | (:need:`DEC_ADR_037_D26`). Both  |
+|                                  | are left out while unset, and an |
+|                                  | older build keeps them, BUG_061. |
 +----------------------------------+----------------------------------+
 | **One queue per project**        | A repository queue is the main   |
 |                                  | checkout's, whatever worktree    |

@@ -9,7 +9,9 @@
 #
 # `core/questionnaire` loads and checks this file: an unknown kind, a key the
 # manifest does not have, `choices` on a kind that takes none and a section
-# listed twice are refused naming the entry.
+# listed twice are refused naming the entry. A level's `questionnaire` block
+# (the user level, the store, an in-repo manifest) reorders, moves, drops and
+# adds over it, never defining a step (ADR-017 D11, ruling 11).
 version: 1
 
 core: [home, ecosystems, profile, lane, coverage, docs]

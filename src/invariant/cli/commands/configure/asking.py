@@ -8,13 +8,17 @@ manifest's reason, when refused. A step the engine ships is asked by code:
 the `commands` step here, the others by the caller, handed in as callables.
 A scripted answer (`--set`, `--answers`, a flag) is applied as given and
 checked as a typed one; with ``asking`` false an unscripted question keeps
-its default. Nothing is written while asking.
+its default. After the core, a run that may ask asks the advanced question
+and then reviews where each answer goes, any one movable to another level
+(D3.3); the `store` step names the one placement (D3). Nothing is written
+while asking.
 """
 
 from __future__ import annotations
 
-from collections.abc import Callable, Iterable, Mapping
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
+from pathlib import Path
 from typing import Any
 
 from ....core import questionnaire
@@ -34,6 +38,13 @@ LEVEL_QUESTION = "Which level do these answers go to?"
 
 #: The commands step's one question (D1: "change any?", default no).
 COMMANDS_QUESTION = "Commands: change any of them?"
+
+#: The one question that opens the advanced sections (D3.3, ruling 1).
+ADVANCED_QUESTION = "Configure advanced settings?"
+
+#: The review's questions (D3.3): whether to move an answer, which, where.
+MOVE_QUESTION = "Move an answer to another level?"
+WHICH_ANSWER = "Which answer?"
 
 
 @dataclass
@@ -56,8 +67,36 @@ class Asked:
         return fallback
 
     def keep(self, answer: questionnaire.Answer) -> None:
+        """Keep ``answer``, placed in the draft unless it is the default it
+        was shown with: that writes nothing (ruling 4), and the draft already
+        resolves it, where a resolved value need not load as written (a
+        store record's path reads back absolute)."""
         self.answers.append(answer)
-        self.draft = self.draft.placed(answer.key, answer.value, answer.level)
+        if answer.value != answer.default:
+            self.draft = self.draft.placed(answer.key, answer.value, answer.level)
+
+    def answered(self, key: str | None) -> bool:
+        """Whether ``key`` has an answer in this run already."""
+        return any(answer.key == key for answer in self.answers)
+
+    def move(self, key: str, level: str) -> str | None:
+        """Move the answer to ``key`` to ``level`` (D3.3): re-routed to the
+        nearest level that may hold it (D4), and the whole candidate judged
+        again. Returns the routing note, if any; refused as
+        :class:`questionnaire.Refused`, the answer left where it was."""
+        found = [i for i, answer in enumerate(self.answers) if answer.key == key]
+        if not found:
+            raise questionnaire.Refused(f"there is no answer to {key} to move")
+        index = found[-1]
+        old = self.answers[index]
+        to, note = questionnaire.route(
+            key, level, store_project=self.draft.base.store is not None
+        )
+        self.draft = self.draft.moved(key, old.value, old.level, to)
+        self.answers[index] = replace(old, level=to)
+        if note is not None:
+            self.notes.append(note)
+        return note
 
 
 def typed(value: Any) -> str:
@@ -101,6 +140,7 @@ def ask_sections(
     prefill: Mapping[str, tuple[Any, str]] | None = None,
     steps: Mapping[str, Callable[[Asked], None]] | None = None,
     asking: bool = True,
+    skip: Mapping[str, str] | None = None,
 ) -> Asked:
     """D3.2: ask ``sections`` in order, into ``asked``.
 
@@ -111,10 +151,15 @@ def ask_sections(
     ``steps`` are the handlers of the steps the caller asks itself. With
     ``asking`` false (``--yes``, or no terminal) a question without a given
     answer is not asked and keeps its default, which writes nothing.
+    ``skip`` maps a key another step answers to why: it is said, not asked.
+    A question already answered in this run, one a level lists in two
+    sections, is asked once (D11), and a choice with one option that is
+    already its value is said, not asked.
     """
     given = given or {}
     prefill = prefill or {}
     steps = steps or {}
+    skip = skip or {}
     for sid in sections:
         section = catalogue.sections[sid]
         prompter.say(f"-- {section.title}")
@@ -129,7 +174,16 @@ def ask_sections(
                 _commands(prompter, questions, asked, given, asking)
                 continue
             for question in questions:
-                if question.key is None:
+                if question.key is None or asked.answered(question.key):
+                    continue
+                if question.key in skip:
+                    prompter.say(f"{question.key}: {skip[question.key]}")
+                    continue
+                if _only_choice(question):
+                    prompter.say(
+                        f"{question.key}: {questionnaire.shown(question.default)} "
+                        f"(the only choice here)"
+                    )
                     continue
                 if question.key in prefill:
                     value, label = prefill[question.key]
@@ -139,6 +193,109 @@ def ask_sections(
                 elif asking:
                     ask_one(prompter, question, asked)
     return asked
+
+
+def _only_choice(question: questionnaire.Question) -> bool:
+    """A choice with one option, which is already its value: nothing to ask."""
+    return (
+        question.kind == "choice"
+        and question.choices is not None
+        and len(question.choices) == 1
+        and question.choices[0] == question.default
+    )
+
+
+def ask_advanced(
+    prompter: Prompter,
+    catalogue: questionnaire.Catalogue,
+    asked: Asked,
+    **sections: Any,
+) -> bool:
+    """D3.3: "Configure advanced settings?", default no; yes asks the
+    advanced sections in order, through `ask_sections` with ``sections``'
+    keywords. Returns whether they were asked."""
+    if not catalogue.advanced:
+        return False
+    titles = ", ".join(catalogue.sections[sid].title for sid in catalogue.advanced)
+    answer = prompter.choose(
+        ADVANCED_QUESTION,
+        [("no", "keep them as they resolve"), ("yes", f"ask them: {titles}")],
+        "no",
+    )
+    if answer != "yes":
+        return False
+    ask_sections(prompter, catalogue, asked, catalogue.advanced, **sections)
+    return True
+
+
+def review(
+    prompter: Prompter,
+    asked: Asked,
+    levels: Sequence[str],
+    listed: Callable[[questionnaire.Answer], bool] | None = None,
+) -> None:
+    """D3.3: where each answer goes. Every answer the plan writes, with its
+    level, then "move an answer to another level?", default no, until no;
+    ``levels`` are those the run offers, and ``listed`` picks the answers
+    the review lists (`init` leaves out its own)."""
+    while True:
+        answers = [a for a in asked.answers if listed is None or listed(a)]
+        rows, _plan = questionnaire.placed(asked.draft.base, answers)
+        if not rows:
+            prompter.say("where each answer goes: nothing to write")
+            return
+        prompter.say(
+            "\n".join(
+                [
+                    "where each answer goes:",
+                    *(
+                        f"  {row.key}: {questionnaire.shown(row.value)} at {row.level}"
+                        + (", removed there: the levels below resolve it" if row.removed else "")
+                        for row in rows
+                    ),
+                ]
+            )
+        )
+        move = prompter.choose(
+            MOVE_QUESTION,
+            [("no", "write them as listed"), ("yes", "move one to another level")],
+            "no",
+        )
+        if move != "yes":
+            return
+        key = prompter.choose(
+            WHICH_ANSWER,
+            [(row.key, f"{questionnaire.shown(row.value)} at {row.level}") for row in rows],
+            rows[0].key,
+        )
+        current = next(row.level for row in rows if row.key == key)
+        level = prompter.choose(
+            f"Which level for {key}?",
+            [(t, LEVEL_DESCRIPTIONS[t]) for t in levels],
+            current if current in levels else levels[0],
+        )
+        try:
+            note = asked.move(key, level)
+        except questionnaire.Refused as exc:
+            prompter.say(f"refused: {exc}")
+            continue
+        if note is not None:
+            prompter.say(note)
+
+
+def store_step(prompter: Prompter, asked: Asked, root: Path | None) -> None:
+    """The `store` step (D3): it asks no path of its own. The store is the
+    home's, one per project, so it names the placement the records under
+    `store` use, or says no record is under one."""
+    records = asked.draft.manifest().get("records") or {}
+    under = [record for record, location in records.items() if location == "store"]
+    if not under or root is None:
+        prompter.say("store: no record is under store here, so no store is placed")
+        return
+    prompter.say(
+        f"store: the records under store ({', '.join(under)}) live in the store "
+        f"{root}: one store per project"
+    )
 
 
 def apply_rest(
@@ -239,7 +396,12 @@ def _read(prompter: Prompter, question: questionnaire.Question) -> Any:
     if question.kind == "bool":
         options = [("yes", ""), ("no", "")]
         return prompter.choose(heading(question), options, typed(bool(question.default))) == "yes"
-    text = prompter.ask(heading(question), typed(question.default))
+    shown = typed(question.default)
+    text = prompter.ask(heading(question), shown)
+    if text.strip() == shown.strip():
+        # The default as shown is the default, whatever its kind reads back
+        # as: `{}` typed back is not the mapping it shows.
+        return question.default
     return questionnaire.parse_answer(question, text)
 
 

@@ -74,7 +74,8 @@ The passkey's own sheet is the confirm. Since increment 5 a review's verdicts
 arrive as one request (ADR-037 D18): its card lists every verdict with
 "Reject…", which takes a note and no passkey, "Keep" to withdraw a
 rejection, one "Sign {n} kept…" over the kept set's challenge, and "Send
-back" when nothing is kept.
+back" when nothing is kept. Since increment 8 a ruling's card also carries
+"Decline…" (ADR-037 D30): an optional note, then "Decline", no passkey.
 
 **It shows a live window's last message** (ADR-029 increment 1, ADR-009
 D17). A card carries Claude's last text in an inset block under "Claude",
@@ -754,9 +755,32 @@ const ORACLE = (function () {
         parts.push(answer.failed ? signingFailure(h, answer.text)
                                  : h("div", {cls: "note", text: answer.text}));
       }
-      if (signing.available && local.supported && !r.signed && !local.busy) {
-        parts.push(h("div", {cls: "buttons"}, [h("button", {
-          cls: "btn primary", text: WORDS.sign, on: {click: () => on.signRequest(r.id)}})]));
+      // Decline… (ADR-037 D30): an optional note, no passkey, so it shows
+      // where the browser cannot use passkeys too.
+      const open = signing.available && !r.signed && !local.busy && !(local.declined || {})[r.id];
+      const declining = (local.declining || {})[r.id];
+      if (open && declining !== undefined) {
+        const field = h("input", {cls: "signing-note-input", value: declining, attrs: {
+          type: "text", maxlength: "280", "aria-label": WORDS.signing_decline_note},
+          on: {input: (event, node) => on.declineNote(r.id, node.value),
+               focus: () => on.signingTyping(true), blur: () => on.signingTyping(false)}});
+        parts.push(h("div", {cls: "list-row signing-name"}, [
+          h("label", {cls: "field"}, [h("span", {cls: "label", text: WORDS.signing_decline_note}),
+                                      field]),
+          h("button", {cls: "pill row-pill", on: {click: () => on.declineRequest(r.id)}},
+            [h("span", {text: WORDS.signing_decline_send})])]));
+      }
+      if (open) {
+        const buttons = [];
+        if (local.supported) {
+          buttons.push(h("button", {cls: "btn primary", text: WORDS.sign,
+                                    on: {click: () => on.signRequest(r.id)}}));
+        }
+        if (declining === undefined) {
+          buttons.push(h("button", {cls: "btn", text: WORDS.signing_decline,
+                                    on: {click: () => on.declineOpen(r.id)}}));
+        }
+        if (buttons.length) parts.push(h("div", {cls: "buttons"}, buttons));
       }
       nodes.push(h("div", {cls: "card sign-card"}, parts));
     }
@@ -1523,7 +1547,8 @@ if (typeof document !== "undefined") {
               signing: {supported: !!(typeof window !== "undefined" && window.isSecureContext
                                       && window.PublicKeyCredential && navigator.credentials),
                         busy: false, error: "", hint: "", said: {}, name: "", typing: false,
-                        options: null, fetching: false, rejecting: {}, stale: {}}};
+                        options: null, fetching: false, rejecting: {}, stale: {},
+                        declining: {}, declined: {}}};
   let current = null;
   // Every session's text dropped after a while in the background (ADR-009 D17).
   let dropped = false;
@@ -2447,6 +2472,29 @@ if (typeof document !== "undefined") {
     });
   }
 
+  // A ruling declined (ADR-037 D30): the note, if any, and no passkey. The
+  // card stays until the next refresh, which no longer lists the request.
+  async function declineRequest(id) {
+    const local = ui.signing;
+    const note = (local.declining[id] || "").trim();
+    local.busy = true;
+    delete local.said[id];
+    draw();
+    try {
+      await signingPost("/api/signing/decline", {request: id, note: note || null});
+      delete local.declining[id];
+      local.declined[id] = true;
+      local.said[id] = {failed: false, text: WORDS.signing_declined};
+    } catch (err) {
+      local.said[id] = {failed: true, text: ORACLE.fill(WORDS.signing_decline_failed,
+                                                        {error: credentialError(err)})};
+    }
+    local.busy = false;
+    local.typing = false;
+    draw();
+    loop.wake();
+  }
+
   // A further device's key, approved by a key of its name (ADR-037 D12): the
   // challenge is in the view, so the tap's first deed is the credential call.
   async function approvePending(id) {
@@ -2646,6 +2694,12 @@ if (typeof document !== "undefined") {
     rejectVerdict: rejectVerdict,
     keepVerdict: keepVerdict,
     sendBack: sendBack,
+    declineOpen: (id) => {
+      if (ui.signing.declining[id] === undefined) ui.signing.declining[id] = "";
+      draw();
+    },
+    declineNote: (id, value) => { ui.signing.declining[id] = value; },
+    declineRequest: declineRequest,
     registerPasskey: registerPasskey,
     approvePending: approvePending,
     signingName: (value) => {

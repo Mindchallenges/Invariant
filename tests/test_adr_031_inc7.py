@@ -265,7 +265,7 @@ def _hands(root: Path, marks: list) -> ChainHands:
         return _queue(root).mark(entry, state, session, reason)
 
     return ChainHands(
-        start=lambda key, label, prompt: {"name": f"demo-{label}", "pid": 4242},
+        start=lambda key, label, prompt, entry=None: {"name": f"demo-{label}", "pid": 4242},
         begin=lambda key, entry, ref: _queue(root).begin(entry, ref),
         mark=mark,
         fail=lambda key, entry, reason: _queue(root).fail(entry, reason),

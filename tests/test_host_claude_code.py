@@ -364,8 +364,9 @@ class TestMarkerDigest:
 
     def test_the_marker_is_read_back(self, installed):
         text = (agents_dir(installed) / SHIPPED[0].name).read_text(encoding="utf-8")
+        source = parse(SHIPPED[0].read_text(encoding="utf-8"), SHIPPED[0].stem)
         assert assets.marker_digest(text) == assets.digest_of(
-            render_agent(parse(SHIPPED[0].read_text(encoding="utf-8"), SHIPPED[0].stem))
+            render_agent(source, effort=claude_code.TIER_EFFORT.get(source.tier))
         )
 
 

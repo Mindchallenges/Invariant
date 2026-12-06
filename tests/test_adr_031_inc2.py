@@ -61,7 +61,7 @@ class Hands:
     def __init__(self):
         self.calls: list[tuple] = []
 
-    def start(self, key, label, prompt):
+    def start(self, key, label, prompt, entry=None):
         self.calls.append(("start", key, label))
         return {"name": f"demo-{label}", "pid": 4242 if label == "IDEA_1" else 5151}
 

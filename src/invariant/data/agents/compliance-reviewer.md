@@ -409,9 +409,10 @@ session's worktree:
    4. **Wait; neither proceed nor stop to hand back.** When the wait ends
       unsigned (exit 1, `refused: "not signed yet"` naming the `request`), or
       the host's own timeout ends the call first, run the *same* command
-      again: the same arguments, and nothing it writes edited in between, so
-      it finds the same request by its digest and pushes nothing a second
-      time. Repeat until it is signed.
+      again (never after `refused: "declined"`, step 7): the same
+      arguments, and nothing it writes edited in between, so it finds the
+      same request by its digest and pushes nothing a second time. Repeat
+      until it is signed.
    5. **Signed.** Exit 0, `written: true` and `signed: <record id>`: the
       command verified the signature and wrote the ruling in the same call.
       Record `invariant session report --outcome working --note "signed: <record id>"`,
@@ -420,10 +421,21 @@ session's worktree:
       `signed-rulings.jsonl` beside the ruleset are files of this change:
       add them to the session file set and commit them with it (Phase 8),
       and list the ruling under `SIGNED RULINGS` in the report.
-   6. **Refused.** Any other exit 1 (`refused: <why>`: a signature that does
-      not verify, a `--by` naming no signer) or an exit 2 (a file changed
-      since the plan was signed): bail `[NEEDS-USER]` with the command's
-      output in full; never rerun it blindly.
+   6. **Refused.** Any other exit 1 but a decline (`refused: <why>`: a
+      signature that does not verify, a `--by` naming no signer) or an exit
+      2 (a file changed since the plan was signed): bail `[NEEDS-USER]` with
+      the command's output in full; never rerun it blindly.
+   7. **Declined.** Exit 1 with `refused: "declined"` and `declined:
+      {note}`: the user declined the ruling on the oracle page. It is the
+      user's no, not a wait that ended: never run the same command again,
+      which answers `declined` at once for the request's 24 hours. Act on
+      the note where you can: fix the code in Phase 3 so the finding goes,
+      or change the proposal it objects to (another path, fingerprint,
+      reason or rule), which is another plan and so another request, and
+      follow this block again from step 2. With no note, or one you cannot
+      act on, record `invariant session report --outcome needs-user --note
+      "declined: <command> <rule or plug-in>: <note>"` and bail
+      `[NEEDS-USER]` quoting the note.
 
    Nothing is written without a verified signature. Never edit the ruleset,
    the `signing` block of the user config or `signed-rulings.jsonl` by hand

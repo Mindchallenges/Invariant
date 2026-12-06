@@ -44,8 +44,9 @@ FENCE = "---"
 #: everything after the first colon is the value.
 _KEY_LINE = re.compile(r"^([A-Za-z0-9_-]+)\s*:\s*(.*)$")
 
-#: The one frontmatter line a tier hint changes (ADR-012 D9).
-_MODEL_LINE = re.compile(r"^\s*model\s*:")
+#: The frontmatter lines a tier hint changes: the model (ADR-012 D9) and the
+#: effort level (DEC_ADR_039_D4).
+_HINT_LINE = re.compile(r"^\s*(?:model|effort)\s*:")
 
 
 @dataclass(frozen=True)
@@ -251,8 +252,9 @@ ABSENT = "absent"
 LOCAL = "edited locally"
 OLDER = "installed from an older version"
 UNREADABLE = "unreadable"
-#: An untouched agent copy differing from today's render only in its model line
-#: (the A7 ruling 6). An install still applies it, and no gate calls it drift.
+#: An untouched agent copy differing from today's render only in its hint lines,
+#: model and effort (the A7 ruling 6, DEC_ADR_039_I1). An install still applies
+#: it, and no gate calls it drift.
 TIER_MOVED = "tier hint moved"
 
 
@@ -278,7 +280,8 @@ def classify(installed: str | None, shipped: str, *, tier_hints: bool = False) -
     to classify a copy any release wrote. Which input made a stale copy
     stale is :func:`changed_input`'s question, not this one's.
 
-    ``tier_hints`` is for a kind whose model line is a rendered hint, an agent.
+    ``tier_hints`` is for a kind whose model and effort lines are rendered
+    hints, an agent.
     It only tells apart two copies the witness already calls untouched: a
     hand-edited model line breaks the witness like any other edit.
     """
@@ -291,18 +294,19 @@ def classify(installed: str | None, shipped: str, *, tier_hints: bool = False) -
         return CURRENT
     if marker_digest(installed) != digest_of(rebuilt):
         return LOCAL
-    if tier_hints and _without_model_line(rebuilt) == _without_model_line(shipped):
+    if tier_hints and _without_hint_lines(rebuilt) == _without_hint_lines(shipped):
         return TIER_MOVED
     return OLDER
 
 
-def _without_model_line(text: str) -> str | None:
-    """``text`` with any ``model`` key removed from its frontmatter, and only there."""
+def _without_hint_lines(text: str) -> str | None:
+    """``text`` with any ``model`` or ``effort`` key removed from its frontmatter,
+    and only there."""
     split = split_frontmatter(text)
     if split is None:
         return None
     front, body = split
-    kept = [line for line in front if not _MODEL_LINE.match(line)]
+    kept = [line for line in front if not _HINT_LINE.match(line)]
     return "\n".join([FENCE, *kept, FENCE, body])
 
 

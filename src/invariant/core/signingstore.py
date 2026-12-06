@@ -6,7 +6,8 @@ Two stores, each one file layout and nothing else:
   ruling commands file, the signature the oracle page stores for each, the
   page's pending registrations (each with the nonce its approval signs,
   ADR-037 D12) and creation challenges, and the ledger of spent nonces, which
-  requests and approvals share. It is machine-wide, beside the oracle's own records, because a
+  requests and approvals share, and since ADR-037 increment 8 the requests
+  the user declined (D29). It is machine-wide, beside the oracle's own records, because a
   ruling may be asked from any project's worktree and signed on one page.
   Every file is created owner-only in an owner-only directory, and every
   read-modify-write holds ``locks/signing.lock``.
@@ -39,6 +40,7 @@ from .signing import (
     VERDICTS,
     Assertion,
     Confirmation,
+    Decline,
     SignedRecord,
     SigningRefused,
     SigningRequest,
@@ -123,8 +125,10 @@ class SigningHome(JsonStore):
         return matches[-1] if matches else None
 
     def open_requests(self, now: int) -> list[SigningRequest]:
-        """Every request the page may still sign, oldest first."""
-        return [r for r in self._requests() if r.spent is None and r.expires >= now]
+        """Every request the page may still sign, oldest first: neither spent,
+        expired nor declined (ADR-037 D29)."""
+        return [r for r in self._requests() if r.spent is None and r.expires >= now
+                and not self.exists(f"declines/{r.id}.json")]
 
     def spend(self, request: SigningRequest, record_id: str) -> None:
         """Spend ``request``'s nonce once; :class:`SigningRefused` on a second time."""
@@ -173,6 +177,8 @@ class SigningHome(JsonStore):
                 raise SigningRefused(f"request {request_id} is signed already")
             if self._sent_back(request_id):
                 raise SigningRefused(f"request {request_id} was sent back")
+            if self.exists(f"declines/{request_id}.json"):
+                raise SigningRefused(f"request {request_id} was declined on the oracle page")
             stored: dict[str, Any] = {**assertion.to_dict(), "at": int(at)}
             if kept is not None:
                 stored["kept"] = list(kept)
@@ -183,6 +189,43 @@ class SigningHome(JsonStore):
         if raw is None:
             return None
         return Assertion.from_dict(raw), int(raw.get("at", 0))
+
+    # -- a ruling's request declined (ADR-037 D29) --------------------------------------
+
+    def decline(self, request_id: str, note: str | None, *, at: int) -> SigningRequest:
+        """Keep the user's no on an open ruling's request, with their note.
+
+        Under the signing lock, so a signature and a decline never both
+        stand: refused for no such request, a verdict request (rejected or
+        sent back instead), and one signed, spent, expired or declined
+        already. The request is neither spent nor marked: :meth:`find` still
+        answers it for its digest, and its waiting command reads the
+        decline."""
+        with self.lock(_LOCK):
+            request = self.request(request_id)
+            if request is None:
+                raise SigningRefused(f"there is no signing request {request_id!r}")
+            if request.kind != RULING:
+                raise SigningRefused(f"request {request_id} is a review's verdicts; reject "
+                                     f"them or send them back instead")
+            if request.spent is not None:
+                raise SigningRefused(f"request {request_id} was spent already")
+            if self.exists(f"signatures/{request_id}.json"):
+                raise SigningRefused(f"request {request_id} is signed already")
+            if request.expires < at:
+                raise SigningRefused(f"request {request_id} expired")
+            rel = f"declines/{request_id}.json"
+            if self.exists(rel):
+                raise SigningRefused(f"request {request_id} was declined already")
+            self.write(rel, Decline(at=int(at), note=note or None).to_dict())
+        return request
+
+    def declined(self, request_id: str) -> Decline | None:
+        """The user's decline of ``request_id``, or ``None``."""
+        if not isinstance(request_id, str) or not _ID.fullmatch(request_id):
+            return None
+        raw = self.read(f"declines/{request_id}.json")
+        return Decline.from_dict(raw) if isinstance(raw, dict) else None
 
     # -- a verdict request's rejections (ADR-037 D18) ----------------------------------
 

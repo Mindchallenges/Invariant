@@ -80,6 +80,19 @@ every edit, :meth:`QueueDomain.mirror` and :meth:`QueueDomain.render` now ask
 the injected :data:`QueueHome` for the manifest and the committer as the
 project stands then, and take both, so that writer writes and commits in the
 new home. With none injected the domain keeps what it was built with.
+
+ADR-037 increment 7 (IDEA_087, D22 to D28) adds the gate on an entry's model.
+The queue owns the policy: an entry whose model the line
+(``core/modelline.ModelLine``) says needs the user's signature is written only
+with the signed record, and a window is launched on such a model only while
+that record holds (:meth:`QueueDomain.launch_model`). How the line is read,
+how a signature is asked and how a record is verified are the injected
+:class:`EntryModels` port's, which the CLI implements. :meth:`QueueDomain.add`
+takes ``model`` and ``by``, :meth:`QueueDomain.set_model` switches a queued
+entry (ruling 20), and :meth:`QueueDomain.add_continuation` takes the
+session's model and asks its own signature (ruling 23). With no port injected
+an entry naming a model is refused and the launch answers none: the gate fails
+closed.
 """
 
 from __future__ import annotations
@@ -92,13 +105,14 @@ from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any
+from typing import Any, Protocol
 
 from ..core import needs as needs_reader
 from ..core import queue as record
 from ..core.docformat import rst_directives
 from ..core.errors import InvariantError, ManifestError, UsageError
 from ..core.guidelines import managed_state
+from ..core.modelline import ModelLine
 from ..core.privacy import PrivacyScanner
 from ..core.queue import (
     BACKLOG,
@@ -125,6 +139,8 @@ from ..core.queue import (
     rank_key,
     ranks_after,
 )
+from ..core.rules import forbidden_entry
+from ..core.signing import RECORD_PREFIX, Confirmation, SignedRecord, SigningDeclined
 from ..core.store import InertStore, JsonStore
 from .recordcommit import NoCommit, RecordCommitter
 from .session import HANDOFF_NOTE_MAX, SessionDomain, vet_line
@@ -144,6 +160,8 @@ USER_RULING = "done by the user's ruling: "
 MIRROR_ROLE = "mirror"
 #: A source directory's folders that are never pages of it.
 _NOT_PAGES = frozenset({"_build", "__pycache__"})
+#: The longest model text an entry takes (ADR-037 D23).
+MODEL_MAX = 100
 
 
 #: Where the queue lives as the project stands now, and what commits it there
@@ -151,6 +169,43 @@ _NOT_PAGES = frozenset({"_build", "__pycache__"})
 #: queue's lock is held (an Abstract Factory, the two always of one home). The
 #: CLI, the composition root, injects it.
 QueueHome = Callable[[], tuple[Any, RecordCommitter]]
+
+
+class EntryModels(Protocol):
+    """What the gate on an entry's model asks outside the queue (ADR-037 D28).
+
+    A port this domain owns; the composition root injects its implementation
+    (``cli/signed_entries.CliEntryModels``). ``line`` is the model line in
+    force, ``forbidden`` the forbidden-model list, ``project`` the identity a
+    signed plan names; ``sign`` files the planned confirmation as a signing
+    request, waits, and answers the verified record, its nonce spent, or
+    raises ``SigningRefused`` (no signer, not signed in the wait, a signature
+    that does not hold), ``SigningDeclined`` among them when the user declined
+    the request on the oracle page (ADR-037 D31); ``verify`` raises ``SigningRefused`` for a record
+    this machine's signers do not verify.
+    """
+
+    def line(self) -> ModelLine: ...
+
+    def forbidden(self) -> tuple[str, ...]: ...
+
+    def project(self) -> str: ...
+
+    def sign(self, confirmation: Confirmation, by: str | None) -> SignedRecord: ...
+
+    def verify(self, record: SignedRecord) -> None: ...
+
+
+@dataclass(frozen=True)
+class LaunchModel:
+    """The model a window launched for an entry runs on (ADR-037 D26): a value.
+
+    ``model`` ``None`` is the default window model; ``note`` says why an
+    entry's own model was not used, for the user.
+    """
+
+    model: str | None
+    note: str | None = None
 
 
 @dataclass(frozen=True)
@@ -175,7 +230,8 @@ class QueueDomain:
     def __init__(self, manifest, store: JsonStore,
                  today: Callable[[], str] | None = None,
                  committer: RecordCommitter | None = None,
-                 home: QueueHome | None = None) -> None:
+                 home: QueueHome | None = None,
+                 models: EntryModels | None = None) -> None:
         self.manifest = manifest
         #: The state root's store: its ``locks/queue.lock`` guards each edit.
         self.store = store
@@ -184,6 +240,8 @@ class QueueDomain:
         #: Asked under the lock for the queue's home now (ADR-035 D7); none
         #: keeps the manifest and committer above.
         self.home = home
+        #: The gate's outside (ADR-037 D28); none refuses every model.
+        self.models = models
         #: The date the plan page's session part is dated with.
         self.today = today or (lambda: datetime.now(UTC).astimezone().date().isoformat())
         #: Why an edit's render of the plan page wrote nothing, one line each.
@@ -267,6 +325,8 @@ class QueueDomain:
         increment: str | None = None,
         waits_on: list[str] | None = None,
         retry_of: str | None = None,
+        model: str | None = None,
+        by: str | None = None,
     ) -> Entry:
         """Put ``ref`` on the queue: by rank, at the end, or at position ``at``.
 
@@ -280,7 +340,16 @@ class QueueDomain:
 
         ``retry_of`` adds a retry of a failed entry (ADR-027 D77), checked
         under the lock (:meth:`_retried`): stored with the work's first entry,
-        and taking the failed entry's brief, waits and mode where none is given.
+        and taking the failed entry's brief, waits, mode and model where none
+        is given.
+
+        ``model`` names the model the entry's window runs on (ADR-037 D23).
+        Where the model line says it needs the user's signature, every check
+        that writes nothing runs first, then the injected port signs the
+        add's planned confirmation (``by`` the signer, else the only one),
+        outside the lock, and the entry is written with ``model`` and
+        ``signed``. A retry's model is the failed entry's where none is given,
+        and it is signed on its own, never copied (ruling 23).
         """
         ref = vet_line(
             self.manifest, ref, noun="queue ref",
@@ -300,14 +369,21 @@ class QueueDomain:
             increment = record.check_increment(increment)
         rank, key, by_id = self._ranked(ref, added_by, priority, tier, serves)
         by_rank = _is_session(added_by) and at is None
+        if retry_of is not None or model is not None:
+            brief, mode, model, waits_on = self._before_signing(
+                ref, brief, mode, model, waits_on, retry_of)
+        signed = self._signature(
+            model, command="queue add", by=by, question=f"Add this entry on {model}?",
+            shown=[f"queue add {ref} on {model}", *_brief_line(brief),
+                   f"  added by {added_by}"],
+            payload={"ref": ref, "model": model, "brief": brief, "mode": mode,
+                     "serves": serves, "increment": increment,
+                     "waits_on": list(waits_on) if waits_on else None,
+                     "retry_of": retry_of, "at": at, "priority": priority, "tier": tier,
+                     "added_by": added_by})
         with self._editing("add") as queue:
             failed = self._retried(queue, retry_of, ref) if retry_of is not None else None
-            held = queue.holding(ref)
-            if held is not None:
-                raise UsageError(
-                    f"{ref} is already on the queue as {held.id} ({held.state}); "
-                    f"move it with 'invariant queue move {held.id} --to N'"
-                )
+            _refuse_held(queue, ref)
             if failed is not None:
                 brief = failed.brief if brief is None else brief
                 mode = failed.mode if mode is None else mode
@@ -317,7 +393,8 @@ class QueueDomain:
                 at = self._place(queue, key, by_id)
             entry = queue.add(ref, added_by=added_by, brief=brief, at=at, mode=mode,
                               serves=serves, increment=increment, waits_on=deps,
-                              retry_of=(failed.retry_of or failed.id) if failed else None)
+                              retry_of=(failed.retry_of or failed.id) if failed else None,
+                              model=model, signed=signed)
             entry.rank = rank
             entry.placed = RANK if by_rank else None
             return entry
@@ -341,6 +418,23 @@ class QueueDomain:
             raise UsageError(f"{live.id} already retries {entry_id} ({live.state}); "
                              f"nothing was queued")
         return failed
+
+    def _before_signing(self, ref: str, brief: str | None, mode: str | None,
+                        model: str | None, waits_on: list[str] | None,
+                        retry_of: str | None) -> tuple:
+        """What an add would write, checked before any signature is asked
+        (ADR-037 D23): the ref not held, a retry's failed entry and what it
+        carries over, the model vetted. Read without the lock; the locked add
+        checks again."""
+        queue = self.list()
+        if retry_of is not None:
+            failed = self._retried(queue, retry_of, ref)
+            brief = failed.brief if brief is None else brief
+            mode = failed.mode if mode is None else mode
+            model = failed.model if model is None else model
+            waits_on = waits_on or failed.waits_on
+        _refuse_held(queue, ref)
+        return brief, mode, (self._vet_model(model) if model is not None else None), waits_on
 
     def _ranked(self, ref: str, added_by: str, priority: str | None, tier: int | None,
                 serves: str | None) -> tuple[dict | None, tuple, dict]:
@@ -447,6 +541,105 @@ class QueueDomain:
             entry = queue.find(entry_id)
             entry.increment = increment
             return entry
+
+    # -- an entry's model (ADR-037 increment 7) ---------------------------------
+
+    def set_model(self, entry_id: str, model: str | None, by: str | None = None) -> Entry:
+        """Switch queued entry ``entry_id`` to ``model``, or to none (ruling 20, D24).
+
+        At or above the line the switch is signed as an add is, its plan
+        naming the entry; below it, or to none, it is written at once and any
+        signature the entry carried is dropped with its old model. Only a
+        queued entry switches; a refusal writes nothing.
+        """
+        if model is not None:
+            model = self._vet_model(model)
+        current = self.list().find(entry_id)
+        _switchable(current)
+        signed = self._signature(
+            model, command="queue model", by=by, question=f"Run {current.id} on {model}?",
+            shown=[(f"queue model {current.id} {current.ref}: "
+                    f"{current.model or 'the default model'} to {model}"),
+                   *_brief_line(current.brief)],
+            payload={"entry": current.id, "ref": current.ref, "brief": current.brief,
+                     "model": model})
+        with self._editing("model", entry_id) as queue:
+            entry = queue.find(entry_id)
+            _switchable(entry)
+            if (entry.ref, entry.brief) != (current.ref, current.brief):
+                raise UsageError(f"{entry_id} changed while its switch was signed; nothing "
+                                 f"was written")
+            entry.model, entry.signed = model, signed
+            return entry
+
+    def launch_model(self, entry_id: str | None) -> LaunchModel:
+        """The model a window launched for entry ``entry_id`` runs on (ADR-037 D26).
+
+        No entry, or one naming no model: none, the default. Below the line:
+        the entry's. At or above it: the entry's only while its signed record
+        holds (``core/queue.signature_problem``); otherwise none, with a note
+        saying why. Nothing is filed: the launch takes no further signature.
+        """
+        if entry_id is None:
+            return LaunchModel(None)
+        queue = self.list()
+        entry = next((e for e in queue.entries if e.id == entry_id), None)
+        if entry is None or not entry.model:
+            return LaunchModel(None)
+        if self.models is None:
+            return LaunchModel(None, f"{entry.id} names {entry.model}, but no model line is "
+                                     f"in force here, so it runs on the default model")
+        try:
+            if not self.models.line().needs_signature(entry.model):
+                return LaunchModel(entry.model)
+            problem = record.signature_problem(entry, queue, self.models.project(),
+                                               self.models.verify)
+        except InvariantError as exc:
+            problem = f"its model line or signature could not be read ({exc})"
+        if problem is None:
+            return LaunchModel(entry.model)
+        return LaunchModel(None, f"{entry.id} names {entry.model}, at or above the minimum "
+                                 f"model, and {problem}, so it runs on the default model")
+
+    def _vet_model(self, model: str) -> str:
+        """``model`` as one word the launch takes and the forbidden list allows (D23)."""
+        text = model.strip() if isinstance(model, str) else ""
+        if (not text or len(text.split()) != 1 or text.startswith("-")
+                or len(text) > MODEL_MAX):
+            raise UsageError(
+                f"an entry's model is one word of the host's own text, not starting with "
+                f"'-', at most {MODEL_MAX} characters; got {model!r}. Nothing was written"
+            )
+        held = forbidden_entry(text, self._models().forbidden())
+        if held is not None:
+            raise UsageError(
+                f"{text} is on the forbidden-model list (it holds {held!r}), so no entry runs "
+                f"on it; nothing was written"
+            )
+        return text
+
+    def _models(self) -> EntryModels:
+        if self.models is None:
+            raise UsageError("no model line is in force here, so an entry naming a model is "
+                             "refused; nothing was written")
+        return self.models
+
+    def _signature(self, model: str | None, *, command: str, payload: dict,
+                   shown: list[str], question: str, by: str | None) -> dict | None:
+        """The user's signature on ``model`` where the line asks one (ADR-037 D23):
+        ``{by, request, record}``; ``None`` for no model or one below the line."""
+        if model is None:
+            return None
+        models = self._models()
+        line = models.line()
+        if not line.needs_signature(model):
+            return None
+        confirmation = Confirmation(
+            command=command, project=models.project(), files=(),
+            shown=(*shown, line.why(model)), question=question, payload=payload)
+        signed = models.sign(confirmation, by)
+        return {"by": signed.who, "request": signed.id.removeprefix(RECORD_PREFIX),
+                "record": signed.to_dict()}
 
     # -- waits (ADR-027 ruling 22) ---------------------------------------------
 
@@ -620,19 +813,46 @@ class QueueDomain:
         vetted as any brief is. A continuation of the same session already
         queued is moved to the head and returned; one already started is
         refused. A refusal writes nothing.
+
+        A new continuation takes the model of the entry that started or last
+        continued the session (``core/queue.session_entry``); where the line
+        asks a signature it is asked here, its own (ADR-037 ruling 23, D25),
+        and a refusal (not signed in the wait) queues nothing. Declined on the
+        oracle page, the continuation is queued on the default model, its
+        reason and :attr:`told` saying so (ruling 31, D32).
         """
         brief = self._vet_brief(brief)
+        model = signed = declined = None
+        queue = self.list()
+        if _continuation(queue, session_id) is None:
+            source = record.session_entry(queue, session_id)
+            model = self._vet_model(source.model) if source and source.model else None
+            try:
+                signed = self._signature(
+                    model, command="session next", by=None,
+                    question=f"Continue this session on {model}?",
+                    shown=[f"session next: continue {name} ({session_id}) on {model}"],
+                    payload={"resumes": session_id, "ref": name, "brief": brief,
+                             "model": model})
+            except SigningDeclined as exc:
+                said = f": {exc.note}" if exc.note else ""
+                declined = (f"{model} was declined on the oracle page{said}; it runs on "
+                            f"the default model")
+                model = None
         with self._editing("continue") as queue:
-            open_ = next((e for e in queue.entries if e.resumes == session_id
-                          and e.state in OPEN_STATES), None)
+            open_ = _continuation(queue, session_id)
             if open_ is not None and open_.state != QUEUED:
                 raise UsageError(f"{open_.id} already resumes session {session_id} "
                                  f"({open_.state}); nothing was queued")
             if open_ is not None:
                 queue.move(open_.id, 1)
                 return open_
-            return queue.add(name, added_by=session_id, brief=brief, at=1,
-                             resumes=session_id)
+            entry = queue.add(name, added_by=session_id, brief=brief, at=1,
+                              resumes=session_id, model=model, signed=signed)
+            if declined is not None:
+                entry.reason = declined
+                self.told.append(declined)
+            return entry
 
     def requeue(self, entry_id: str, to: int | None = None) -> Entry:
         """Put an entry back ``queued`` with no session, at ``to``, in one edit.
@@ -1040,6 +1260,33 @@ class QueueDomain:
         prefix = re.escape(self.manifest.get("items.id_prefix") or "")
         types = "|".join(t.upper() for t in ITEM_TYPES)
         return re.fullmatch(rf"{prefix}(?:{types})_[A-Za-z0-9_.-]+", ref) is not None
+
+
+def _refuse_held(queue: Queue, ref: str) -> None:
+    """Refuse a ``ref`` an open entry already holds: one open entry per ref."""
+    held = queue.holding(ref)
+    if held is not None:
+        raise UsageError(
+            f"{ref} is already on the queue as {held.id} ({held.state}); "
+            f"move it with 'invariant queue move {held.id} --to N'"
+        )
+
+
+def _continuation(queue: Queue, session_id: str) -> Entry | None:
+    """The queued or started continuation of session ``session_id``, if any."""
+    return next((e for e in queue.entries if e.resumes == session_id
+                 and e.state in OPEN_STATES), None)
+
+
+def _switchable(entry: Entry) -> None:
+    """Refuse a switch of an entry that is not queued (ADR-037 D24)."""
+    if entry.state != QUEUED:
+        raise UsageError(f"{entry.id} is {entry.state}; only a queued entry switches its "
+                         f"model. Nothing was written")
+
+
+def _brief_line(brief: str | None) -> list[str]:
+    return [f"  brief: {brief}"] if brief else []
 
 
 def _by_id(queue: Queue) -> dict[str, str]:

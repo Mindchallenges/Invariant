@@ -189,12 +189,16 @@ class TestScripted:
         with pytest.raises(questionnaire.Refused, match="nearest is commands:test"):
             questionnaire.scripted(resolved(tmp_path), ["commands.test=pytest"])
 
-    @pytest.mark.parametrize(
-        "qid, reason", [("home:location", "init --home"), ("store:location", "increment 4")]
-    )
-    def test_a_step_question_is_not_scripted(self, tmp_path, qid, reason):
-        with pytest.raises(questionnaire.Refused, match=reason):
-            questionnaire.scripted(resolved(tmp_path), (), {qid: "x"})
+    def test_a_step_question_is_not_scripted(self, tmp_path):
+        with pytest.raises(questionnaire.Refused, match="init --home"):
+            questionnaire.scripted(resolved(tmp_path), (), {"home:location": "x"})
+
+    def test_the_store_step_is_scripted_by_its_id(self, tmp_path):
+        # ADR-017 increment 4: the store step's answer is read by the step.
+        found = questionnaire.scripted(
+            resolved(tmp_path), ["store:location=/s"], {"store:location": "/t"}
+        )
+        assert found["store:location"] == questionnaire.Scripted("/s", "--set store:location")
 
     def test_reuse_is_the_current_docs_location(self, tmp_path):
         location = next(q for q in resolved(tmp_path) if q.id == "docs:location")

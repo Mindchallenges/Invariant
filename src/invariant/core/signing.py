@@ -23,6 +23,9 @@ network.
   pending registration as a value: the plan a key of its own name signs to
   approve it, that plan's digest and D5's challenge over it, its expiry, and
   the signer it becomes.
+* **A decline** (ADR-037 D29, D31). :class:`Decline` is a ruling's request
+  the user declined on the page, with their note; :class:`SigningDeclined`
+  is the refusal a waiting command answers with for it.
 
 Every refusal is a :class:`SigningRefused` naming why.
 """
@@ -67,6 +70,18 @@ class SigningRefused(InvariantError):
     """A signature, a registration or a request does not hold; nothing is written."""
 
     exit_code = 1
+
+
+class SigningDeclined(SigningRefused):
+    """The user declined the request on the oracle page (ADR-037 rulings 27
+    and 28, D31): nothing is written, and ``note`` is what they said, if
+    anything. A caller tells it from every other refusal by its type."""
+
+    def __init__(self, request: str, note: str | None = None) -> None:
+        said = f": {note}" if note else ""
+        super().__init__(f"declined on the oracle page{said}")
+        self.request = request
+        self.note = note or None
 
 
 # -- encodings ------------------------------------------------------------------------
@@ -391,6 +406,24 @@ class VerdictDecision:
     at: int
     kept: tuple[str, ...]
     rejected: Mapping[str, str]
+
+
+@dataclass(frozen=True)
+class Decline:
+    """A ruling's request declined on the page (ADR-037 D29): when, and the
+    user's note, ``None`` when they wrote none. A value object."""
+
+    at: int
+    note: str | None = None
+
+    def to_dict(self) -> dict[str, Any]:
+        return {"at": int(self.at), "note": self.note}
+
+    @classmethod
+    def from_dict(cls, raw: Mapping[str, Any]) -> Decline:
+        note = raw.get("note")
+        return cls(at=int(raw.get("at", 0)), note=note if isinstance(note, str) and note
+                   else None)
 
 
 _REGISTRATION_TEXTS = ("id", "name", "key_id", "public_key", "rp_id")

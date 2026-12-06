@@ -842,7 +842,9 @@ class TestTheDriver:
         prompter, asked = self.run(tmp_path, ["session", "records"])
         keys = [a.key for a in asked.answers]
         assert "session.push" in keys and "session.plan_stale_days" in keys
-        assert "records.docs" in keys
+        # In-repo, records.docs has one location: said, not asked
+        # (ADR-017 increment 4); the hooks have two.
+        assert "records.hooks" in keys and "records.docs" not in keys
         assert not any(q.startswith("Where is the store") for q in prompter.asked)
         assert asked.value("session.push") is False
         assert asked.value("nothing.here", "fallback") == "fallback"

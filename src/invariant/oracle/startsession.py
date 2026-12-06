@@ -54,46 +54,51 @@ class Starter:
 
     The CLI builds it (the oracle imports nothing from ``hosts/`` or the CLI):
 
-    * ``prepare(project, label, prompt, scanned, model)`` answers what the
-      command would print with ``--dry-run --json`` for that selector, label,
-      prompt and ``--model``, the facts read from ``scanned``, one project of
-      the ``assess`` document (``{}`` when the read has none). ``model``
-      ``None`` takes the configured window model, and the answer's
-      ``model`` says which one runs (DEC_ADR_030_D6). It refuses, with an
-      ``InvariantError``, whatever the command refuses: a project the index
-      does not name, a label with no letter or digit, a prompt that reads as
-      a flag, a model the forbidden list holds. Nothing is launched. The
-      oracle never names a model; it carries the person's text.
+    * ``prepare(project, label, prompt, scanned, model, effort)`` answers
+      what the command would print with ``--dry-run --json`` for that
+      selector, label, prompt, ``--model`` and ``--effort``, the facts read
+      from ``scanned``, one project of the ``assess`` document (``{}`` when
+      the read has none). ``model`` ``None`` takes the configured window
+      model, and the answer's ``model`` says which one runs
+      (DEC_ADR_030_D6); ``effort`` ``None`` takes the configured level, and
+      the answer's ``effort`` says which (DEC_ADR_039_D4). It refuses, with
+      an ``InvariantError``, whatever the command refuses: a project the
+      index does not name, a label with no letter or digit, a prompt that
+      reads as a flag, a model the forbidden list holds, a level the host
+      does not know. Nothing is launched. The oracle never names a model or
+      a level; it carries the person's text.
     * ``launch(prepared)`` opens the window ``prepare`` described, through
       the one launcher, and returns the lines the command prints; it raises
       ``InvariantError`` when the window did not open.
     """
 
-    prepare: Callable[[str, str | None, str | None, dict[str, Any], str | None],
+    prepare: Callable[[str, str | None, str | None, dict[str, Any], str | None, str | None],
                       dict[str, Any]]
     launch: Callable[[dict[str, Any]], str]
 
     def prepare_in(self, document: dict[str, Any], key: str, label: str | None,
-                   prompt: str | None, model: str | None = None) -> dict[str, Any]:
+                   prompt: str | None, model: str | None = None,
+                   effort: str | None = None) -> dict[str, Any]:
         """``prepare`` with the facts read from project ``key`` of ``document``."""
-        return self.prepare(key, label, prompt, project_of(document, key), model)
+        return self.prepare(key, label, prompt, project_of(document, key), model, effort)
 
     def again(self, document: dict[str, Any], key: str, label: str, name: str,
-              prompt: str | None, model: str | None = None,
+              prompt: str | None, model: str | None = None, effort: str | None = None,
               ) -> tuple[dict[str, Any] | None, str | None]:
         """At the button: ``(prepared, None)`` if the confirm still holds, else ``(None, why)``.
 
-        ``label``, ``name``, ``prompt`` and ``model`` are what the confirm
-        showed, the label and the model already resolved, so a default time
-        label is not taken again, and the window runs on the model the
-        confirm showed even if the configured one moved since.
+        ``label``, ``name``, ``prompt``, ``model`` and ``effort`` are what the
+        confirm showed, the label, the model and the level already resolved,
+        so a default time label is not taken again, and the window runs on the
+        model and at the level the confirm showed even if the configured ones
+        moved since.
         The start is prepared once more from ``document``, a fresh read. A
         refusal the command makes, and a name another window took since the
         confirm, start nothing: a window is never started under a name the
         person did not see. ``why`` ends in "nothing ran".
         """
         try:
-            prepared = self.prepare_in(document, key, label, prompt, model)
+            prepared = self.prepare_in(document, key, label, prompt, model, effort)
         except InvariantError as exc:
             return None, f"{exc}; nothing ran"
         if (prepared["name"], prepared["prompt"]) != (name, prompt):

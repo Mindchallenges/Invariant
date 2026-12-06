@@ -429,11 +429,31 @@ Setup
        and adds the report above. `init` over an existing manifest still
        refuses without `--force`, and now names `invariant configure` too.
 
-       Accepted, not yet built (ADR-017, increment 4). The one question,
-       "configure advanced settings?", default no, which opens agents,
-       guidelines, records and store, privacy and session, and a review where
-       any answer can be moved to another level; the `store` step shared by
-       `records` and `docs`; the `questionnaire` block at the levels.
+       Built (ADR-017, increment 4; DEC_ADR_017_I4). After the core
+       sections a run that may ask asks one question, "Configure advanced
+       settings?", default no. Yes asks the advanced sections in catalogue
+       order (agents, guidelines, records and the `store` step, privacy,
+       session), then a review of where each answer goes: every answer that
+       will be written with its level, and every removal, then "Move an
+       answer to another level?", default no, asked until no. Yes moves any
+       one answer, core answers included, to a level the run offers,
+       re-routed to the nearest level that may hold it and saying so; the
+       moved candidate is validated again, and a refusal keeps the answer
+       where it was. The project block and the docs step's location and
+       mode are init's own and are not listed. The records section offers
+       the locations the home has: `store` only under the store home, so an
+       in-repo project is offered `repo` (and `local` for hooks and agents),
+       and a choice with one option is said, not asked. `records.docs`,
+       `records.backlog` and `records.guidelines` are not asked by init: the
+       docs step placed the docs project in the home, and the starter writes
+       the backlog and the ruleset inside it; a scripted answer to one is
+       refused, naming `invariant configure records`. The `store` step asks
+       no path of its own: the home's store is the one placement, one store
+       per project, and the step names it. `--set store:location=<path>`
+       answers it as `--store <path>` does; with a different `--store` it is
+       refused, naming both. The catalogue asked is the one the levels'
+       `questionnaire` block makes (manifest.rst), and the configuration
+       report lists the core sections it holds.
 
        Built (ADR-020 D8, its increment 1): a new project's docs folder. With
        no `.claude/invariant.yaml` yet, `paths.docs` is
@@ -859,6 +879,12 @@ Setup
        the row naming the refusal rather than stopping the diagnosis. With an empty agents.library there is no row.
        Commands and skills keep their own currency rows, which no rule reads.
 
+       The `effort levels` row (ADR-039 D1, D4) names the level windows run at
+       (host.window_effort) and each tier's (host.tier_effort), each the host
+       adapter's where no level sets it. It FAILS naming each key whose level
+       the host does not know, with the host's levels, because a launch and an
+       agent render refuse that level.
+
        A copy whose tier hint moved is current on that row. The `agent tier hints`
        row names it, `<name> (tier hint moved)`, with `invariant agents install`
        as the way to apply it (the A7 ruling 6). It reads no gate and no gate reads
@@ -896,6 +922,8 @@ Setup
        Each warns only when its state cannot be read; `signing requests`
        also warns while a request is unsigned or a registration waits,
        since each is the user's step on the oracle page or at a terminal.
+       A request declined on the oracle page is not open, so the row no
+       longer names it (ADR-037 increment 8, DEC_ADR_037_D29).
 
        When the oracle's LaunchAgent is installed, one more row, `oracle agent
        interpreter`, fails if the interpreter its plist names no longer exists:
@@ -1005,8 +1033,10 @@ Setup
        the agent's host-neutral source (ADR-012 D8, A6 increment 2) with the
        project's overlay applied (agents.overlays, A6 increment 3): for Claude
        Code, the capabilities as a `tools:` line, the section anchors dropped,
-       and a `model` line only where host.tier_map maps the agent's tier (ADR-012
-       D9, A7 increment 2). Printed byte for byte, so it can be redirected and
+       a `model` line only where host.tier_map maps the agent's tier (ADR-012
+       D9, A7 increment 2), and, for an agent with a tier, an `effort` line from
+       host.tier_effort, else the host adapter's level for that tier (ADR-039
+       D4); a level the host does not know is refused, naming its levels. Printed byte for byte, so it can be redirected and
        diffed against an installed copy. --sections lists the section anchors
        instead, in order, those an overlay inserts included: the ids an overlay
        can target. A name the library does not ship is refused naming the ones
@@ -1096,9 +1126,16 @@ Setup
        (`user` and `repo`; in a store project `user`, `store`, `store-repo`
        and `repo`, the pointer), default `repo`, in a store project
        `store-repo`; then the sections named, or with none every core
-       section. Naming an advanced section asks it, without the advanced
-       question; the `store` step inside `records` is increment 4's and is
-       not asked yet. The `home` section names where the configuration
+       section and then, on a terminal, "Configure advanced settings?",
+       default no, and the review of where each answer goes (`init`, above;
+       ADR-017 increment 4, DEC_ADR_017_I4). Naming an advanced section asks
+       it, without the advanced question, and the review follows it. The
+       `store` step inside `records` names the project's store, the one
+       placement its records under `store` use; scripted, `store:location`
+       must name that store, and another path is refused naming `invariant
+       store migrate`. The sections are the catalogue as the levels'
+       `questionnaire` block makes it: a section in neither `core` nor
+       `advanced` is not asked unless named. The `home` section names where the configuration
        lives and the command that moves it (`store migrate`); it changes
        nothing. Each default is the value the project resolves to now, "(now
        tdd, from default)". The `docs` section is ADR-016 D4's offers on the
@@ -1139,7 +1176,7 @@ Setup
        for an answer's own level. `--set` wins over the file for the same id,
        and `--level` over the file's `level`. An id is a question id: a plain
        question's key, a command's `commands:<name>` (`commands:node.test` for
-       a further ecosystem) or a step's `docs:location`; an id the catalogue
+       a further ecosystem) or a step's `docs:location` or `store:location`; an id the catalogue
        does not hold is refused, naming the nearest. `--yes` takes every
        unscripted question's default; without it a terminal is asked the rest
        and a run without one takes their defaults. `--dry-run` prints the
@@ -2555,8 +2592,19 @@ Session
        open, it hands over to its own continuation: an entry at the head of
        the queue (ref its name, `resumes` its id) whose prompt runs
        `invariant session resume <name>` in a new window, the worktree and
-       pipeline kept. Torn down, it hands over to the queue's first runnable
-       entry (oracle/chain.successor). Live with no deliverable open is
+       pipeline kept. The continuation takes the model of the entry that
+       started or last continued the session; at or above the user's
+       minimum model it files its own signing request before the start is
+       claimed and waits (ADR-037 ruling 23, DEC_ADR_037_D25), and not
+       signed in the wait the hand-over is withheld, its line naming the
+       request: sign it on the oracle page, then run session next again.
+       Declined on the oracle page, the continuation is queued on the
+       default model, its reason saying so, the user is told through the
+       notifier, and the hand-over goes ahead (ADR-037 ruling 31,
+       DEC_ADR_037_D32).
+       Torn down, it hands over to the queue's first runnable
+       entry (oracle/chain.successor). Every window it launches runs on its
+       entry's model, verified at the launch (DEC_ADR_037_D26). Live with no deliverable open is
        refused (exit 2): land it first; its teardown hands over. Withheld,
        writing nothing, by the user's pause, the weekly-usage hold, and,
        only where set, oracle.chain.daily_cap, chain.machine_cap and a
@@ -3007,11 +3055,16 @@ The queue
    ``add --retry-of`` find and link a retry from its failed entry, and
    ``list`` says "retry of" and "triage of" (:need:`DEC_ADR_027_D76`,
    :need:`DEC_ADR_027_D77`); each command's contract is in this section.
+   Since ADR-037 increment 7 (IDEA_087, :need:`DEC_ADR_037_D23`,
+   :need:`DEC_ADR_037_D24`) an entry names the model it runs on, ``add
+   --model``, and ``model`` switches a queued entry's; an entry at or above
+   the user's minimum model is written only once the user signs it on the
+   oracle page.
 
 
 ::
 
-   invariant queue add REF [--brief "<line>"] [--at N] [--priority high|medium|low] [--tier N] [--propose] [--serves ITEM] [--increment REF] [--waits-on REF]... [--retry-of Q<n>] [--project <name|key|root>] [--id <id>] [--json]
+   invariant queue add REF [--brief "<line>"] [--at N] [--priority high|medium|low] [--tier N] [--propose] [--serves ITEM] [--increment REF] [--waits-on REF]... [--retry-of Q<n>] [--model MODEL] [--by NAME] [--project <name|key|root>] [--id <id>] [--json]
        Put work on the project's queue: a session's entry by rank, a user's
        at the end, or either at position N (counting from 1). REF is a work item id, which must name an item in no terminal
        state of its machine, or any other one-line label (at most 200
@@ -3048,7 +3101,36 @@ The queue
        the first entry of the work (Q<n>'s own retry_of, else Q<n>), as the
        chain's retry stores it, so a triage brief and a wait find it; with no
        --brief it takes Q<n>'s brief, with no --waits-on its waits, and its
-       mode.
+       mode; with no --model, its model (never its signature).
+       --model names the model the entry's window runs on, one word of the
+       host's own text (ADR-037 rulings 16 to 19, DEC_ADR_037_D22,
+       DEC_ADR_037_D23); with none the window takes host.window_model as
+       before. A model that is blank, holds a space or starts with '-', or
+       one the forbidden-model list holds, is refused (exit 2). The model
+       line is the user config's signing.minimum_model on its
+       signing.model_ladder, each else the host adapter's (Claude Code:
+       fable on haiku < sonnet < opus < fable); a model is placed on the
+       ladder as a forbidden model is matched, ignoring case, and one on no
+       rung counts as at or above the minimum. An entry at or above the line
+       needs the user's signature, at a terminal too: every check that
+       writes nothing runs first, then the add files a signing request (the
+       command "queue add", the shown lines, "Add this entry on <model>?",
+       the add's own arguments as the payload), announces it and waits up to
+       signing.wait_minutes, as a ruling's signed route does (DEC_ADR_037_D1;
+       --by names the signer, else the only one). Signed, the entry is
+       written with its model and signed: {by, request, record}, and is an
+       ordinary entry from then on. Refused, exit 1, nothing written: no
+       signer registered (naming guidelines signer list), not signed in the
+       wait ("not signed yet", naming the request: run the same command
+       again once it is signed), a signature that does not verify, several
+       signers and no --by; under --json {"written": false, "refused",
+       "request", "signed": null}. Declined on the oracle page (ADR-037
+       rulings 28 and 31, DEC_ADR_037_D31): exit 1, nothing written,
+       refused "declined" with declined: {note}, its text "declined on the
+       oracle page: <note>. Nothing was written."; the same command
+       answers so again at once until the request expires (24 h). Adding
+       the entry with no --model, on the default model, is the queuing
+       session's own next step. A model below the line needs nothing.
        A session's entry with no --at is placed by rank (ADR-031 ruling 9,
        DEC_ADR_031_D10, DEC_ADR_031_I3): before the first queued ranked entry
        (added_by `backlog`, or placed by rank) that ranks after it by
@@ -3078,9 +3160,11 @@ The queue
        {"path", "next", "entries": [{"id", "ref", "added_by", "state",
        "brief", "session", "reason", "mode", "triage_of", "retry_of",
        "serves", "blind", "rank", "placed", "increment", "waits_on",
-       "resumes"}]}, an unset key
+       "resumes", "model", "signed"}]}, an unset key
        left out; an entry naming an increment shows (increment REF), and a
-       session's continuation (resumes <session>) (ADR-038 increment 1).
+       session's continuation (resumes <session>) (ADR-038 increment 1); an
+       entry naming a model (model MODEL), with ", signed by NAME" when it
+       carries a signature (ADR-037 increment 7).
    invariant queue remove (ID | --retry-of Q<n>) [--if-queued-at N] [--json]
        Take entry ID (Q<n>) off the queue; its id is never issued again.
        --retry-of Q<n> names the entry by the failed one it retries (ADR-027
@@ -3124,6 +3208,18 @@ The queue
        example DEC_ADR_035#2), or --clear it; naming both, or neither, or a
        reference of another shape, is refused (exit 2).
        `docs.increments_carried` reads it. JSON: {"entry"}.
+   invariant queue model ID (MODEL | --clear) [--by NAME] [--json]
+       Built (ADR-037 increment 7, ruling 20, DEC_ADR_037_D24). Switch
+       queued entry ID to MODEL, or --clear it to the default window model;
+       naming both, or neither, an entry that is not queued, or a model
+       --model refuses, is refused (exit 2) with nothing written. At or
+       above the model line the switch is signed exactly as queue add
+       --model is (the command "queue model", "Run ID on MODEL?", the
+       payload {entry, ref, brief, model}), with the same exits, a decline
+       on the oracle page included; signed, the entry's model and signed are
+       replaced. Below the line, or --clear, it
+       is written at once and any signature the entry carried is dropped.
+       JSON: {"entry"}.
    invariant queue wait-on ID (REF... | --clear) [--json]
        Built (ADR-027 increment 7, DEC_ADR_027_D67). Replace what queued
        entry ID waits on with REF... (each as --waits-on takes them), or
@@ -3375,7 +3471,9 @@ person runs it; the engine judges the evidence it leaves, not what started it.
        Where the guidelines ruleset's plugins map names a plug-in, the
        removal matrix runs after the suite (ADR-033 D16, D19,
        DEC_ADR_033_I4): every plug-in's absent and locked (locked skipped
-       for an essential one), empty, every declared build profile and the
+       for an essential one) and, for each plug-in another requires, its
+       resolved (DEC_ADR_033_D28; none for an essential one), empty, every
+       declared build profile and the
        implied all and none, each alone through commands.test_one with the
        removal selector filled, as `pipeline test --selector` spawns it. The
        record's removal field holds each run's key, mode, plug-in, profile,
@@ -3737,8 +3835,10 @@ else; a verdict writes only the pipeline's evidence, under the state root;
        Built (ADR-033 D21, increment 5; DEC_ADR_033_I5). Mark a plug-in of
        the plugins map essential: its map entry's essential: {reason, ruled:
        {by, date: today, reason}}, the one --reason serving both, replacing
-       an older one. An essential plug-in is in every build profile, carries
-       no entitlement and owes no locked run; it still owes absent and empty.
+       an older one. An essential plug-in is enabled in every build profile
+       (a profile only resolving it is refused, DEC_ADR_033_D27), carries no
+       entitlement and owes no locked or resolved run; it still owes absent
+       and empty.
        The same terminal confirmation ("Mark this plug-in essential?"),
        in-place write, read-back and docs lock as `except`; with no terminal,
        or under --json, it refuses and writes nothing (exit 1). There is no
@@ -3827,6 +3927,17 @@ else; a verdict writes only the pipeline's evidence, under the state root;
        same files finds the request by its digest and uses the signature.
        --json carries `request` (the id) and `signed` (the record id, or
        null).
+
+       Declined (ADR-037 increment 8, rulings 25 to 29, DEC_ADR_037_D29,
+       DEC_ADR_037_D31). The user may decline a ruling's request on the
+       oracle page, with an optional note of at most 280 characters and no
+       passkey. The wait ends at its next read: exit 1, nothing written;
+       --json carries refused "declined", `request`, `declined` ({note}) and
+       signed null; the text is "declined on the oracle page: <note>.
+       Nothing was written." The declined request is not spent, so until it
+       expires (24 h) the same command over the same plan answers declined
+       at once, filing and pushing nothing; a changed plan is a new
+       request, and after the expiry the command files afresh.
 
        Signed verdicts (ADR-037 rulings 12 to 14, DEC_ADR_037_D17, increment
        5) take the same route through `guidelines verdicts propose` below:
@@ -4223,8 +4334,10 @@ Rules and gates
 
        Built (ADR-033 D3, D16, increment 4, DEC_ADR_033_I4). The removal runs
        the change owes: for each plug-in whose paths it touches and each
-       transitive dependant, absent and locked (an essential plug-in owes no
-       locked); empty when it touches host source, the SDK surface or the
+       transitive dependant (through requires and extends, DEC_ADR_033_D28),
+       absent and locked (an essential plug-in owes no locked), and resolved
+       for each of them another plug-in requires (none for an essential
+       one); empty when it touches host source, the SDK surface or the
        composition root; each build profile it adds or edits, mode profile.
        Each is answered by the latest recorded run of its filled selector
        over the final tree, as a fitness test is: a red run fails, naming
@@ -4756,10 +4869,15 @@ they run from any directory.
        Terminal; refused or unanswered (30 s), it says so and how to allow it.
        JSON: {"host_id", "pid", "tty", "lines"}.
 
-   invariant oracle start-session PROJECT [--prompt TEXT] [--name LABEL] [--model MODEL] [--dry-run] [--json]
+   invariant oracle start-session PROJECT [--prompt TEXT] [--name LABEL] [--model MODEL] [--effort LEVEL] [--dry-run] [--json]
        Open a new macOS Terminal window running `claude --name <name>
-       --remote-control <name> --model <model> [TEXT]` in a registered
-       project's main checkout (IDEA_030, ADR-009 D16, ADR-030 D6). MODEL
+       --remote-control <name> --model <model> --effort <level> [TEXT]` in a
+       registered project's main checkout (IDEA_030, ADR-009 D16, ADR-030 D6,
+       ADR-039 D4). LEVEL defaults to host.window_effort, resolved as MODEL
+       is, else the host adapter's (high for claude_code); a level the host
+       does not know (claude_code: low, medium, high, xhigh, max) is refused
+       (exit 1), naming them, and nothing launches. Every window invariant
+       opens carries --effort as it carries --model. MODEL
        defaults to host.window_model, resolved at the project over the user
        level, else the host adapter's default (opus for claude_code); one that
        host.forbidden_models holds, or that claude would misread (blank, a
@@ -4787,7 +4905,7 @@ they run from any directory.
        is seen alive; otherwise exit 1 with the line to run by hand. Off macOS,
        or without claude on PATH, exit 1. --dry-run prints the command and the
        facts and launches nothing. JSON: {"project", "name", "label", "model",
-       "cwd", "argv", "prompt", "by_hand", "facts": {"open_windows", "uncommitted",
+       "effort", "cwd", "argv", "prompt", "by_hand", "facts": {"open_windows", "uncommitted",
        "dirty"}, "dry_run", "successor": {"pid"} | null}; "label" is the label
        the name was made from (the time when --name was not given). The web
        page's "New session…" sheet and the dashboard's n run this command's own

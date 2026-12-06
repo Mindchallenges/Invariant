@@ -346,9 +346,10 @@ class TestTheCommand:
         assert Path(out["cwd"]).resolve() == project.resolve()
         assert out["argv"] == [
             str(macos_with_claude), "--name", out["name"], "--remote-control", out["name"],
-            "--model", "opus",
+            "--model", "opus", "--effort", "high",
         ]
         assert out["model"] == "opus"
+        assert out["effort"] == "high"
         assert list(plan.argv) == out["argv"]
         assert out["successor"] == {"pid": 4242}
         assert out["facts"] == {"open_windows": 0, "uncommitted": 0, "dirty": False}
@@ -674,7 +675,7 @@ class TestConfirmingAgain:
     def _starter(self, taken=(), refuse=None):
         calls = []
 
-        def prepare(key, label, prompt, project, model=None):
+        def prepare(key, label, prompt, project, model=None, effort=None):
             calls.append((key, label, prompt, project))
             if refuse:
                 raise InvariantError(refuse)

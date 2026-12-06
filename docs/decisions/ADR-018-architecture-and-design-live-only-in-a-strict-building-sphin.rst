@@ -18,8 +18,8 @@ ADR-018 — Architecture and design live only in a strict-building sphinx-needs 
      beyond a ruling is marked *recommended*. No question is open.
    - **Increment 8 planned (2026-11-23).** Four more rulings (21 to 24, the
      user's answers to increment 8's interview) settle D13 and BUG_118.
-     "Planned: increment 8" sets out its decisions, which stay *proposed*
-     until the user approves the plan.
+     "Planned: increment 8" sets out its decisions. The user approved the
+     plan on 2026-12-05 (ruling 25), and the decisions are accepted.
    - **Date:** 2026-11-09
    - **Supersedes:** nothing. Amends
      :need:`ADR-016 <DEC_ADR_016>`
@@ -260,6 +260,19 @@ designed.
     the suite. Its proof on one of the user's four repositories is owed and is
     run on the other machine, where they live, as ADR-014's real-Sphinx proof
     is. (Chosen over cloning one of the four here.)
+
+Ruling (user, 2026-12-05: increment 8's plan approved)
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+.. _adr-018-ruling-25:
+
+25. **Increment 8's plan is approved.** Its decisions I8A to I8G are
+    accepted. Ruling 24 stands: toy repositories here, the real repository on
+    the other machine. BUG_118's fix landed before the approval
+    (:need:`DEC_ADR_015_B118`), without the ``doctor`` ecosystem row I8B
+    names. That row is built with 8b. (Chosen over dropping the row, and
+    over filing it as an item of its own.) Builds 8b and 8c are queued, 8c
+    after 8b.
 
 What was run to write this
 ~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -1737,14 +1750,14 @@ Planned: increment 8 (2026-11-23)
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
 Increment 8 is D13 (documentation repositories) together with BUG_118's
-fix, settled by rulings 21 to 24. Nothing below is built yet. Each decision
-stays *proposed* until the user approves the plan, and then the builds
-start. Where a decision settles something D13 left open, it amends D13; the
-accepted text above stays as written.
+fix, settled by rulings 21 to 24. The user approved the plan on 2026-12-05
+(ruling 25), so each decision below is accepted. Build 8a has landed; 8b and
+8c have not. Where a decision settles something D13 left open, it amends
+D13; the accepted text above stays as written.
 
 .. dec:: Increment 8's scope: D13 and BUG_118 only
    :id: DEC_ADR_018_I8A
-   :status: proposed
+   :status: accepted
    :part_of: DEC_ADR_018
    :amends: DEC_ADR_018_D13
    :affects: COMP_CORE_RULES
@@ -1769,7 +1782,7 @@ accepted text above stays as written.
 
 .. dec:: Detection: a Sphinx content tree outranks a packaging file unless the repository ships code
    :id: DEC_ADR_018_I8B
-   :status: proposed
+   :status: accepted
    :part_of: DEC_ADR_018
    :amends: DEC_ADR_015_D1
    :affects: COMP_ADAPTERS_BASE, COMP_ADAPTERS_PYTHON, COMP_ADAPTERS_SPHINX, COMP_CLI_ONBOARDING
@@ -1797,10 +1810,25 @@ accepted text above stays as written.
      ecosystem row says when detection now disagrees with the manifest,
      naming both.
    - **Two content trees still ask** (ADR-015 D1), whatever the precedence.
+   - **As built (2026-12-04, e39bdba).** BUG_118's fix landed as
+     :need:`DEC_ADR_015_B118`, which keeps the rule and moves the seam: the
+     base adapter gains ``holds`` and ``yields_to``, the sphinx adapter
+     answers ``holds``, and the python adapter opts in with
+     ``yields_to_held_content``, in place of ``ships_code`` on the python
+     adapter. What is set aside differs too: B118's sphinx adapter ``holds``
+     every file under a content tree below the root, and beside a root
+     ``conf.py`` what Sphinx owns there plus ``_ext/``; it does not read
+     ``conf.py``'s ``sys.path`` entries. Its walk skips the docs project, dot
+     directories, ``__pycache__``, ``node_modules`` and virtual environments;
+     it does not consult git's ignore rules. For detection, where the two
+     differ, B118 holds. ``holds`` decides detection only, so it is not
+     where I8F's gate finds the local extension directories (I8F, "As
+     planned for 8c"). The ``doctor`` ecosystem row was not built there; it
+     is built with 8b (ruling 25).
 
 .. dec:: An in-repo docs project beside the content: the content must not build it
    :id: DEC_ADR_018_I8C
-   :status: proposed
+   :status: accepted
    :part_of: DEC_ADR_018
    :amends: DEC_ADR_018_D13
    :affects: COMP_CORE_MANIFEST, COMP_CMD_SETUP, COMP_ADAPTERS_SPHINX
@@ -1825,7 +1853,7 @@ accepted text above stays as written.
 
 .. dec:: Read-only links: the content's needs.json, built by invariant and fed to the docs project
    :id: DEC_ADR_018_I8D
-   :status: proposed
+   :status: accepted
    :part_of: DEC_ADR_018
    :amends: DEC_ADR_018_D13
    :affects: COMP_DOMAINS_DOCS, COMP_CORE_RULES, COMP_CORE_MANIFEST, COMP_ADAPTERS_SPHINX
@@ -1857,7 +1885,7 @@ accepted text above stays as written.
 
 .. dec:: The content tree is a refused home for invariant's own needs only
    :id: DEC_ADR_018_I8E
-   :status: proposed
+   :status: accepted
    :part_of: DEC_ADR_018
    :amends: DEC_ADR_018_D13
    :affects: COMP_CORE_RULES
@@ -1874,7 +1902,7 @@ accepted text above stays as written.
 
 .. dec:: The designed structure: content elements by path, and a gate on tooling and schema changes
    :id: DEC_ADR_018_I8F
-   :status: proposed
+   :status: accepted
    :part_of: DEC_ADR_018
    :amends: DEC_ADR_018_D13
    :affects: COMP_CORE_RULES, COMP_CORE_NEEDS, COMP_CORE_GUIDELINES, COMP_DOMAINS_DOCS
@@ -1910,10 +1938,22 @@ accepted text above stays as written.
      moves a toctree root or a top-level section says whether the designed
      structure changed and, if so, records a decision that affects the
      toctree element.
+   - **As planned for 8c (2026-12-05).** "The local extension directories
+     from I8B" are I8B's definition as written: the literal ``sys.path``
+     entries of each content ``conf.py``, read by the sphinx adapter's
+     ``conf_facts`` (:need:`COMP_ADAPTERS_SPHINX`), and a directory named
+     ``_ext`` where they cannot be read. BUG_118's fix
+     (:need:`DEC_ADR_015_B118`) built neither: its ``holds`` takes ``_ext/``
+     beside a root ``conf.py`` and every file of a content tree below the
+     root, prose included, and decides detection only. So 8c teaches
+     ``conf_facts`` the ``sys.path`` entries and does not reuse ``holds``
+     (*recommended*: holding the gate to ``_ext/`` alone would narrow what
+     ruling 22 covers, and ``holds`` would gate prose that ruling 22 leaves
+     free).
 
 .. dec:: The starter for a documentation repository describes the content it finds
    :id: DEC_ADR_018_I8G
-   :status: proposed
+   :status: accepted
    :part_of: DEC_ADR_018
    :amends: DEC_ADR_018_D11, DEC_ADR_018_D13
    :affects: COMP_CMD_SETUP, COMP_CLI_ONBOARDING, COMP_DOMAINS_DOCS
@@ -1940,11 +1980,11 @@ Increment 8's builds, each its own session:
 |           |                                 | ruling 24)                                        |
 +===========+=================================+===================================================+
 | 8a        | BUG_118 in the bugfix lane      | The red test first (``bug-reproducer``): a root   |
-|           | (I8B): ``ships_code``, the      | ``conf.py`` plus a Sphinx-only ``pyproject.toml`` |
-|           | precedence in                   | detects ``sphinx`` alone; adding ``src/pkg``      |
-|           | ``adapters.detect``, and the    | gives ``python`` then ``sphinx``; a content       |
-|           | ``doctor`` ecosystem row.       | ``docs/conf.py`` detects ``sphinx``; a            |
-|           |                                 | ``conf.py``-listed ``_ext`` package is not code.  |
+|           | (I8B): the precedence in        | ``conf.py`` plus a Sphinx-only ``pyproject.toml`` |
+|           | ``adapters.detect``. **Landed** | detects ``sphinx`` alone; adding ``src/pkg``      |
+|           | 2026-12-04 (e39bdba,            | gives ``python`` then ``sphinx``; a content       |
+|           | DEC_ADR_015_B118); the          | ``docs/conf.py`` detects ``sphinx``; an           |
+|           | ``doctor`` row moved to 8b.     | ``_ext/`` beside a root ``conf.py`` is not code.  |
 +-----------+---------------------------------+---------------------------------------------------+
 | 8b        | I8C and I8D: the in-repo home   | An in-repo docs project under a root ``conf.py``  |
 |           | check at load and in            | refused at load until ``exclude_patterns`` lists  |
@@ -1954,16 +1994,20 @@ Increment 8's builds, each its own session:
 |           | into the state root, the        | landing, naming the link; a second build with no  |
 |           | starter ``conf.py`` reading it, | content change does not rebuild the content's     |
 |           | and the digest covering it.     | ``needs.json``. Plain Sphinx content: no entry,   |
-|           |                                 | green.                                            |
+|           | I8B's ``doctor`` ecosystem row  | green. A manifest saying ``python`` where         |
+|           | (ruling 25).                    | detection says ``sphinx``: the row names both.    |
 +-----------+---------------------------------+---------------------------------------------------+
 | 8c        | I8E, I8F and I8G:               | A ``.. dec::`` written under the content refused; |
 |           | ``design_home`` over the        | the content's own declared need written freely.   |
 |           | content, the ``paths`` field,   | A ``conf.py`` change with no decision blocked,    |
-|           | ``docs.content_decided``, the   | and passing once a declared decision affects the  |
-|           | judgement guideline, and        | element; an unclaimed CI file named; a prose-only |
-|           | ``content.rst`` in the starter. | change N/A. ``init`` on the toy writes            |
-|           |                                 | ``content.rst`` that builds strictly, and nothing |
-|           |                                 | in the content tree.                              |
+|           | ``docs.content_decided`` with   | and passing once a declared decision affects the  |
+|           | the extension directories it    | element; an unclaimed CI file named; a prose-only |
+|           | covers (``conf_facts`` reading  | change N/A. A change under a directory the        |
+|           | literal ``sys.path`` entries),  | content ``conf.py`` puts on ``sys.path`` owes a   |
+|           | the judgement guideline, and    | decision, and so does one under ``_ext/`` where   |
+|           | ``content.rst`` in the starter. | those entries cannot be read. ``init`` on the toy |
+|           |                                 | writes ``content.rst`` that builds strictly, and  |
+|           |                                 | nothing in the content tree.                      |
 +-----------+---------------------------------+---------------------------------------------------+
 | Owed      | The real-repository proof       | One of the four repositories on the other         |
 |           | (ruling 24).                    | machine: ``init`` detecting ``sphinx``, the       |
@@ -1979,8 +2023,8 @@ elements that 8b's content build makes linkable, so 8b comes before it.
 .. mermaid::
 
    graph TD
-       DETECT["adapters: detect + precedence (8a)"] --> PY["adapters/python_: ships_code (8a)"]
-       DETECT --> SPX["adapters/sphinx: set-aside dirs, content needs builder"]
+       DETECT["adapters: detect drops an ecosystem that yields (8a, built)"] --> PY["adapters/python_: yields_to_held_content (8a, built)"]
+       DETECT --> SPX["adapters/sphinx: holds (8a, built), content needs builder (8b), sys.path entries in conf_facts (8c)"]
        DOCS["domains/docs: content needs.json, INVARIANT_NEEDS_EXTERNAL, content.rst starter (8b, 8c)"] --> SPX
        DOCS --> NEEDS["core/needs: paths field, external needs"]
        MANIFEST["core/manifest: docs.needs.external, in-repo home check (8b)"]
@@ -2094,4 +2138,4 @@ surfaced, the level floor, was ruled as ruling 19, and the one increment 6
 raised, item bodies, as ruling 20 (option (a) of the three it set out;
 "As built: ruling 20"). Every other default is marked *recommended*.
 Increment 8's questions were ruled on 2026-11-23 as rulings 21 to 24. Its
-plan ("Planned: increment 8") waits on the user's approval.
+plan ("Planned: increment 8") was approved on 2026-12-05 (ruling 25).

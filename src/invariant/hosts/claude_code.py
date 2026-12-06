@@ -34,9 +34,11 @@ import json
 import os
 import re
 from collections import Counter
+from collections.abc import Mapping
 from contextlib import suppress
 from dataclasses import dataclass, field
 from pathlib import Path
+from types import MappingProxyType
 
 import yaml
 
@@ -74,7 +76,7 @@ from ..domains.session import ambiguity_message
 from . import assets
 from . import claude_code_wiring as wiring
 from .assets import ABSENT, CURRENT, LOCAL, OLDER, TIER_MOVED, digest_of
-from .claude_code_launch import HANDOFF_ENV
+from .claude_code_launch import EFFORT_LEVELS, HANDOFF_ENV, require_known_effort
 from .claude_code_telemetry import TAIL_BLOCK_BYTES, scan_tail, subagent_model
 
 DATA_DIR = Path(__file__).resolve().parent.parent / "data"
@@ -345,6 +347,9 @@ CHECK_AGENTS_CURRENT = "library agents current"
 #: A row of its own, read by no gate (the A7 ruling 6), present only while a
 #: copy's tier hint has moved.
 CHECK_AGENT_TIER_HINTS = "agent tier hints"
+#: The levels windows and each tier run at, and a level this host does not
+#: know (DEC_ADR_039_D1).
+CHECK_EFFORT_LEVELS = "effort levels"
 
 
 @dataclass
@@ -477,6 +482,18 @@ WINDOW_MODEL = "opus"
 FORBIDDEN_MODELS: tuple[str, ...] = ("haiku",)
 
 
+#: This host's models, lowest first, where the user config sets no
+#: ``signing.model_ladder`` (DEC_ADR_037_D22, the user's ruling 22): the order
+#: a queue entry's model is placed on, each rung matched as a forbidden model
+#: is (``core/rules.forbidden_entry``).
+MODEL_LADDER: tuple[str, ...] = ("haiku", "sonnet", "opus", "fable")
+
+#: The model at and above which a queue entry needs the user's signature,
+#: where the user config sets no ``signing.minimum_model`` (DEC_ADR_037_D22,
+#: the user's rulings 18 and 21: Fable for now).
+SIGNED_MINIMUM_MODEL = "fable"
+
+
 def forbidden_models(manifest: Manifest | None) -> tuple[str, ...]:
     """The forbidden-model list in force: the configured one, else this host's default.
 
@@ -493,6 +510,47 @@ def window_model(manifest: Manifest | None) -> str:
     """The model a window opened in ``manifest``'s project runs on, unless one is chosen."""
     configured = manifest.get("host.window_model") if manifest is not None else None
     return str(configured) if configured else WINDOW_MODEL
+
+
+#: The effort level a window this host opens runs at where no level sets
+#: ``host.window_effort`` (DEC_ADR_039_D1, the user's ruling 1), passed to
+#: ``claude`` as ``--effort``. The levels themselves are ``EFFORT_LEVELS``.
+WINDOW_EFFORT = "high"
+
+#: Each tier's effort level where ``host.tier_effort`` leaves it out
+#: (DEC_ADR_039_D1, the user's ruling 1), rendered as an agent's ``effort``
+#: line. A level lives here and in configuration, never in the engine.
+TIER_EFFORT: Mapping[str, str] = MappingProxyType(
+    {"deep": "high", "standard": "medium", "light": "medium"}
+)
+
+
+def window_effort(manifest: Manifest | None) -> str:
+    """The level a window opened in ``manifest``'s project runs at, unless one is chosen.
+
+    ``host.window_effort``, else :data:`WINDOW_EFFORT`. A configured level
+    this host does not know is refused, naming its levels, so no window opens
+    on a level ``claude`` would refuse or misread.
+    """
+    configured = manifest.get("host.window_effort") if manifest is not None else None
+    if configured is None:
+        return WINDOW_EFFORT
+    return require_known_effort(configured, "host.window_effort")
+
+
+def tier_effort(manifest: Manifest | None, tier: str | None) -> str | None:
+    """The effort level configured for ``tier``, unjudged; ``None`` with no tier.
+
+    ``host.tier_effort``'s entry for the tier, else :data:`TIER_EFFORT`'s, so
+    a map that leaves a tier out still gives it the adapter's level. The
+    render judges the level, because the render is where it is acted on.
+    """
+    if tier is None:
+        return None
+    configured = (manifest.get("host.tier_effort") if manifest is not None else None) or {}
+    value = configured.get(tier)
+    return TIER_EFFORT.get(tier) if value is None else value
+
 
 #: Each neutral capability as this host's tools (ADR-012 D8). ``dispatch`` is
 #: the host's own agent tool, the one :data:`AGENT_TOOLS` names today.
@@ -535,13 +593,19 @@ def _model_line(value: str) -> str:
     return f"model: {quoted.rstrip()}"
 
 
-def render_agent(source: AgentSource, model: str | None = None) -> str:
+def render_agent(
+    source: AgentSource, model: str | None = None, effort: str | None = None
+) -> str:
     """A neutral agent source as this host's agent file, before its marker.
 
     The capabilities become a ``tools:`` line and the section anchors are
     dropped. ``model`` is the operator's ``host.tier_map`` value for this agent's
     tier (ADR-012 D9), resolved by :meth:`ClaudeCodeHost.tier_hint`. It writes one
     line after ``tools:`` and changes nothing else; with none, no line is written.
+    ``effort`` is the tier's effort level (DEC_ADR_039_D4), written as one
+    ``effort`` line after the model's, or after ``tools:`` with no model; with
+    none, no line. It is one of this host's levels, a plain word, so it is
+    written bare.
     """
     granted = {
         tool for capability in source.capabilities for tool in CAPABILITY_TOOLS[capability]
@@ -554,6 +618,7 @@ def render_agent(source: AgentSource, model: str | None = None) -> str:
             f"description: {source.description}",
             f"tools: {tools}",
             *([_model_line(model)] if model is not None else []),
+            *([f"effort: {effort}"] if effort is not None else []),
             assets.FENCE,
             source.body(),
         ]
@@ -569,6 +634,9 @@ class TierHint:
     origin: str | None = None
     #: The ``host.tier_map`` value, which the engine never interprets.
     value: str | None = None
+    #: The tier's effort level (``host.tier_effort``, else the adapter's),
+    #: not yet judged; ``None`` with no tier (DEC_ADR_039_D4).
+    effort: str | None = None
 
 
 class ClaudeCodeHost:
@@ -576,6 +644,11 @@ class ClaudeCodeHost:
     ATTRIBUTION_TRAILERS = ATTRIBUTION_TRAILERS
     FORBIDDEN_MODELS = FORBIDDEN_MODELS
     WINDOW_MODEL = WINDOW_MODEL
+    MODEL_LADDER = MODEL_LADDER
+    SIGNED_MINIMUM_MODEL = SIGNED_MINIMUM_MODEL
+    EFFORT_LEVELS = EFFORT_LEVELS
+    WINDOW_EFFORT = WINDOW_EFFORT
+    TIER_EFFORT = TIER_EFFORT
 
     def __init__(
         self, root: Path, manifest: Manifest | None = None, *, record: bool = True
@@ -1200,7 +1273,7 @@ class ClaudeCodeHost:
         return [self._target_for(kind, kind.identity(s)) for s in shipped]
 
     def verify(self) -> list[tuple[str, bool, str]]:
-        checks: list[tuple[str, bool, str]] = [self.wiring_check()]
+        checks: list[tuple[str, bool, str]] = [self.wiring_check(), self.effort_check()]
         plan = self.wiring_plan(self.hooks_location)
         hooks_dir = plan.hooks_dir
         if not self.hooks_installed():
@@ -1541,19 +1614,55 @@ class ClaudeCodeHost:
 
         ``agents.tiers``, then the source's, then none; then ``host.tier_map``.
         A tier with no map entry has no value, so it runs on the host's default.
+        The tier's effort level comes with it (:func:`tier_effort`).
         """
         configured = self.manifest.get if self.manifest is not None else lambda _key: None
         override = (configured("agents.tiers") or {}).get(source.name)
         tier_map = configured("host.tier_map") or {}
         if override:
-            return TierHint(override, "agents.tiers", tier_map.get(override))
-        if source.tier:
-            return TierHint(source.tier, "source", tier_map.get(source.tier))
-        return TierHint()
+            tier, origin = override, "agents.tiers"
+        elif source.tier:
+            tier, origin = source.tier, "source"
+        else:
+            return TierHint()
+        return TierHint(tier, origin, tier_map.get(tier), tier_effort(self.manifest, tier))
 
     def render(self, source: AgentSource) -> str:
-        """The agent as this project installs it: the render, with its hint."""
-        return render_agent(source, model=self.tier_hint(source).value)
+        """The agent as this project installs it: the render, with its hints.
+
+        A tier's effort level this host does not know is refused, naming the
+        key and the levels, so an install, ``agents show`` and ``doctor``'s
+        currency row refuse it alike (DEC_ADR_039_I1).
+        """
+        hint = self.tier_hint(source)
+        if hint.effort is not None:
+            require_known_effort(hint.effort, f"host.tier_effort.{hint.tier}")
+        return render_agent(source, model=hint.value, effort=hint.effort)
+
+    def effort_check(self) -> tuple[str, bool, str]:
+        """``doctor``'s ``effort levels`` row (DEC_ADR_039_D1, DEC_ADR_039_I1).
+
+        The level windows run at and each tier's, each resolved as a launch
+        and a render resolve it. It fails naming every key whose level this
+        host does not know, with the host's levels, because a launch and a
+        render refuse that level.
+        """
+        levels: list[str] = []
+        problems: list[str] = []
+        try:
+            levels.append(f"windows {window_effort(self.manifest)}")
+        except InvariantError as exc:
+            problems.append(str(exc))
+        tiers: list[str] = []
+        for tier in TIER_EFFORT:
+            value = tier_effort(self.manifest, tier)
+            try:
+                tiers.append(f"{tier} {require_known_effort(value, f'host.tier_effort.{tier}')}")
+            except InvariantError as exc:
+                problems.append(str(exc))
+        if problems:
+            return CHECK_EFFORT_LEVELS, False, "; ".join(problems)
+        return CHECK_EFFORT_LEVELS, True, "; ".join([*levels, ", ".join(tiers)])
 
     def _overlay_text(self, name: str) -> tuple[str, str] | None:
         """``(project-relative path, text)`` of the agent's overlay, if named.

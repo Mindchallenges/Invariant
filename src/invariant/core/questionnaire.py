@@ -8,6 +8,12 @@ default (the value the configuration resolves to now), that value's
 provenance label as ``config show`` prints it, its current value at the
 target level, the levels allowed to hold its key, and its choices.
 
+The levels change the catalogue (D11): a ``questionnaire`` block at the user
+level, the store or an in-repo manifest reorders, moves, drops and adds
+sections and plain questions, and `catalogue` applies it over the shipped
+file through `overridden`, the one judgement `Manifest.validate` also calls
+at load, so a refused block is refused when the manifest loads.
+
 It also judges an answer (D6): parsed by its kind (`parse_answer`), checked
 against its choices, its path rule and, for a command, its shape
 (`command_problem`, the one check `doctor`'s `command shape` row reads too),
@@ -29,8 +35,9 @@ from __future__ import annotations
 
 import copy
 import difflib
+import functools
 import string
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -44,6 +51,7 @@ from .home import PROJECT_SPECIFIC, load_user_config
 from .manifest import (
     COMMAND_NAMES,
     DATA_DIR,
+    DATA_STORE_RECORDS,
     DEFAULTS,
     ONBOARDING_MODES,
     RECORD_LOCATIONS,
@@ -116,6 +124,20 @@ REPORTED_COMMANDS = ("test", "test_one")
 _TOP_KEYS = ("version", "core", "advanced", "sections")
 _SECTION_KEYS = ("title", "questions")
 _QUESTION_KEYS = ("id", "key", "kind", "prompt", "choices", "choices_from", "placeholders")
+
+#: The keys of a level's ``questionnaire`` block (D11).
+OVERRIDE_KEYS = ("core", "advanced", "sections", "questions")
+#: What a level may write for a question: a new plain one, or a shipped
+#: one's prompt and choices (ruling 11).
+_LEVEL_QUESTION_KEYS = ("key", "kind", "prompt", "choices", "choices_from")
+
+#: Keys no question is asked over, shipped or at a level, each with why.
+UNASKED_KEYS = {
+    "docs.format": (
+        "docs.format is not asked: the docs are Sphinx (ADR-018 ruling 1), and "
+        "no question, shipped or at a level, is asked over it (ADR-018 D11)"
+    ),
+}
 
 
 @dataclass(frozen=True)
@@ -209,11 +231,19 @@ def load_catalogue(path: Path | None = None) -> Catalogue:
     """Read and check a catalogue, the shipped one unless ``path`` is given.
 
     Every malformed entry is refused naming the file and the entry: an
-    unknown kind, a question over a key the manifest does not have, choices on
-    a kind that takes none, a step the engine does not ship, a section listed
-    in both tiers or not at all among the sections, and an id used twice.
+    unknown kind, a question over a key the manifest does not have (or one
+    of ``UNASKED_KEYS``), choices on a kind that takes none, a step the
+    engine does not ship, a section listed in both tiers or not at all among
+    the sections, and an id used twice. Read once per file as it stands,
+    since every manifest with a ``questionnaire`` block is judged against
+    it at load.
     """
     path = CATALOGUE if path is None else Path(path)
+    return _read_catalogue(path, path.stat().st_mtime_ns)
+
+
+@functools.lru_cache(maxsize=8)
+def _read_catalogue(path: Path, _mtime: int) -> Catalogue:
     where = f"the questionnaire catalogue {path}"
     try:
         raw = yaml.safe_load(path.read_text(encoding="utf-8"))
@@ -308,6 +338,8 @@ def _entry(where: str, raw: Any) -> Entry:
         raise ManifestError(f"{where}: a plain question writes one key, and its id is its key")
     if not _is_manifest_key(qid):
         raise ManifestError(f"{where}: {qid!r} is not a manifest key")
+    if qid in UNASKED_KEYS:
+        raise ManifestError(f"{where}: {UNASKED_KEYS[qid]}")
     if (choices is not None or source is not None) and kind not in _CHOICE_KINDS:
         raise ManifestError(f"{where}: a {kind} question takes no choices")
     if choices is not None and source is not None:
@@ -350,6 +382,210 @@ def _refuse_unknown(where: str, mapping: Mapping[str, Any], known: Sequence[str]
     for key in mapping:
         if key not in known:
             raise ManifestError(f"{where} has {key!r}, which is not one of {', '.join(known)}")
+
+
+# -- the catalogue at the levels (D11) ------------------------------------------
+
+
+def catalogue(manifest: Manifest) -> Catalogue:
+    """The catalogue ``manifest``'s levels make (D2, D11): the shipped one
+    with the resolved ``questionnaire`` block applied."""
+    return overridden(load_catalogue(), manifest.get("questionnaire"), manifest.source_of)
+
+
+def overridden(
+    shipped: Catalogue,
+    block: Any,
+    source: Callable[[str], str] | None = None,
+) -> Catalogue:
+    """``shipped`` with a level's ``questionnaire`` block applied (D11,
+    ruling 11), or refused naming the entry and, through ``source``, the
+    level that set it.
+
+    ``core`` and ``advanced`` replace the shipped lists. ``questions`` adds a
+    plain question (its id is its key) or replaces a shipped one's prompt
+    and choices; a step may not be defined or redefined there. ``sections``
+    adds a section or replaces a shipped one's title or question list, its
+    ids naming a shipped question, a step included, or one under
+    ``questions``. A section in neither list is not asked by a whole run.
+    """
+    if block is None or block == DEFAULTS["questionnaire"]:
+        return shipped
+
+    def at(key: str) -> str:
+        return f" ({source(key)})" if source is not None else ""
+
+    def refused(key: str, message: str) -> ManifestError:
+        return ManifestError(f"{message}{at(key)}")
+
+    if not isinstance(block, Mapping):
+        raise refused(
+            "questionnaire", f"questionnaire must be a mapping of {', '.join(OVERRIDE_KEYS)}"
+        )
+    try:
+        _refuse_unknown("questionnaire", block, OVERRIDE_KEYS)
+    except ManifestError as exc:
+        unknown = next(str(k) for k in block if k not in OVERRIDE_KEYS)
+        raise refused(f"questionnaire.{unknown}", str(exc)) from exc
+    shipped_entries = {e.id: e for s in shipped.sections.values() for e in s.questions}
+    defined = _level_questions(block.get("questions"), shipped_entries, refused)
+    entries = {**shipped_entries, **defined}
+    sections = {
+        sid: Section(sid, section.title, tuple(defined.get(e.id, e) for e in section.questions))
+        for sid, section in shipped.sections.items()
+    }
+    sections.update(_level_sections(block.get("sections"), sections, entries, refused))
+    core = _level_tier(block, "core", shipped.core, sections, refused)
+    advanced = _level_tier(block, "advanced", shipped.advanced, sections, refused)
+    both = [sid for sid in core if sid in advanced]
+    if both:
+        raise refused(
+            "questionnaire.core",
+            f"questionnaire: section {both[0]!r} is listed in both core and advanced",
+        )
+    return Catalogue(core=core, advanced=advanced, sections=sections)
+
+
+def _level_questions(
+    raw: Any, shipped: Mapping[str, Entry], refused: Callable[[str, str], ManifestError]
+) -> dict[str, Entry]:
+    """``questionnaire.questions``: each a new plain question, or a shipped
+    one's prompt and choices. A step's id, or ``kind: step``, is refused: a
+    level may move a step, never define or redefine one (ruling 11)."""
+    if raw is None:
+        return {}
+    if not isinstance(raw, Mapping):
+        raise refused(
+            "questionnaire.questions",
+            "questionnaire.questions must be a mapping of question id to question",
+        )
+    defined: dict[str, Entry] = {}
+    for qid, body in raw.items():
+        qid = str(qid)
+        key = f"questionnaire.questions.{qid}"
+        if not isinstance(body, Mapping):
+            raise refused(
+                key, f"{key} must be a mapping of {', '.join(_LEVEL_QUESTION_KEYS)}"
+            )
+        old = shipped.get(qid)
+        if qid in STEPS or (old is not None and old.kind == "step"):
+            raise refused(
+                key,
+                f"{key}: {qid} is a step: a level may move a step, never redefine it "
+                f"(ADR-017 ruling 11)",
+            )
+        if body.get("kind") == "step":
+            raise refused(
+                key,
+                f"{key}: a step is code the engine ships: a level may move a step, "
+                f"never define one (ADR-017 ruling 11)",
+            )
+        try:
+            _refuse_unknown(key, body, _LEVEL_QUESTION_KEYS)
+            defined[qid] = _entry(key, _level_question(key, qid, body, old))
+        except ManifestError as exc:
+            raise refused(key, str(exc)) from exc
+    return defined
+
+
+def _level_question(key: str, qid: str, body: Mapping[str, Any], old: Entry | None) -> dict:
+    """The catalogue entry a level's question writes: ``body`` as given for
+    a new question, or a shipped one with its prompt and choices replaced."""
+    if old is None:
+        return {"id": qid, **body}
+    if "kind" in body and body["kind"] != old.kind:
+        raise ManifestError(
+            f"{key}: a shipped question keeps its kind, {old.kind}; a level "
+            f"replaces its prompt and choices"
+        )
+    raw: dict[str, Any] = {"id": qid, "kind": old.kind, "prompt": body.get("prompt", old.prompt)}
+    if "key" in body:
+        raw["key"] = body["key"]
+    if "choices" in body or "choices_from" in body:
+        raw.update({k: body[k] for k in ("choices", "choices_from") if k in body})
+    elif old.choices is not None:
+        raw["choices"] = list(old.choices)
+    elif old.choices_from is not None:
+        raw["choices_from"] = old.choices_from
+    if old.placeholders:
+        raw["placeholders"] = list(old.placeholders)
+    return raw
+
+
+def _level_sections(
+    raw: Any,
+    sections: Mapping[str, Section],
+    entries: Mapping[str, Entry],
+    refused: Callable[[str, str], ManifestError],
+) -> dict[str, Section]:
+    """``questionnaire.sections``: a new section, or a shipped one's title or
+    question list replaced whole, each id naming a question ``entries``
+    holds."""
+    if raw is None:
+        return {}
+    if not isinstance(raw, Mapping):
+        raise refused(
+            "questionnaire.sections",
+            "questionnaire.sections must be a mapping of section id to section",
+        )
+    found: dict[str, Section] = {}
+    for sid, body in raw.items():
+        sid = str(sid)
+        key = f"questionnaire.sections.{sid}"
+        if not isinstance(body, Mapping):
+            raise refused(key, f"{key} must be a mapping of {', '.join(_SECTION_KEYS)}")
+        try:
+            _refuse_unknown(key, body, _SECTION_KEYS)
+        except ManifestError as exc:
+            raise refused(key, str(exc)) from exc
+        old = sections.get(sid)
+        title = body.get("title", None if old is None else old.title)
+        if not isinstance(title, str) or not title.strip():
+            raise refused(key, f"{key}: section {sid!r} needs a title")
+        ids = body.get("questions", None if old is None else [e.id for e in old.questions])
+        if not isinstance(ids, list) or not ids:
+            raise refused(key, f"{key}: section {sid!r} needs a list of questions")
+        listed: list[Entry] = []
+        for qid in ids:
+            entry = entries.get(str(qid))
+            if entry is None:
+                raise refused(
+                    key,
+                    f"{key} names the question {qid!r}, which neither the catalogue "
+                    f"nor questionnaire.questions holds",
+                )
+            if entry in listed:
+                raise refused(key, f"{key} lists the question {qid!r} twice")
+            listed.append(entry)
+        found[sid] = Section(sid, title, tuple(listed))
+    return found
+
+
+def _level_tier(
+    block: Mapping[str, Any],
+    tier: str,
+    shipped: tuple[str, ...],
+    sections: Mapping[str, Section],
+    refused: Callable[[str, str], ManifestError],
+) -> tuple[str, ...]:
+    """``questionnaire.core`` or ``.advanced``: the shipped list unless a
+    level replaces it whole, every id a section."""
+    ids = block.get(tier)
+    if ids is None:
+        return shipped
+    key = f"questionnaire.{tier}"
+    if not isinstance(ids, list):
+        raise refused(key, f"{key} must be a list of section ids")
+    for index, sid in enumerate(ids):
+        if sid not in sections:
+            raise refused(
+                key,
+                f"{key} names {sid!r}, which is not a section; the sections are "
+                f"{', '.join(sections)}",
+            )
+        if sid in ids[:index]:
+            raise refused(key, f"{key} lists {sid!r} twice")
+    return tuple(ids)
 
 
 # -- levels ----------------------------------------------------------------
@@ -588,7 +824,20 @@ class _Resolver:
             return sorted(p.stem for p in (DATA_DIR / "agents").glob("*.md"))
         if source == "privacy_patterns":
             return tuple(PATTERNS)
-        return RECORD_LOCATIONS[str(entry.key).split(".", 1)[1]]
+        return offered_locations(self.manifest, str(entry.key).split(".", 1)[1])
+
+
+def offered_locations(manifest: Manifest, record: str) -> tuple[str, ...]:
+    """The locations ``record`` is offered in ``manifest``'s project: they
+    follow the home (ADR-020 D4). ``store`` only where the project has a
+    store, or an in-repo project's data store for a record it may hold
+    (ADR-035 D4); an in-repo manifest names no other store."""
+    locations = RECORD_LOCATIONS[record]
+    if manifest.store is not None:
+        return locations
+    if manifest.data_store is not None and record in DATA_STORE_RECORDS:
+        return locations
+    return tuple(location for location in locations if location != "store")
 
 
 def home_of(manifest: Manifest) -> str:
@@ -780,6 +1029,9 @@ def check(question: Question, value: Any, draft: Draft, level: str) -> str | Non
     produces is resolved through `Manifest.validate`, the same code a
     hand-written value meets at load; its refusal is the reason.
     """
+    if question.kind == "bool" and not isinstance(value, bool):
+        # Nothing at load reads a bool key's shape, so it is judged here.
+        return f"{value!r} is not yes or no"
     choices = question.choices
     if choices is not None:
         for entry in value if isinstance(value, list) else [value]:
@@ -840,11 +1092,14 @@ class Draft:
             at = next(i for i, (t, _l, _r) in enumerate(levels) if t == "store") + 1
             levels.insert(at, ["store-repo", store.repo_label, {}])
         self._levels = levels
+        #: The levels as read, before any answer: what `restored` puts back.
+        self._original = copy.deepcopy(levels)
 
     def _copy(self) -> Draft:
         other = object.__new__(Draft)
         other.base = self.base
         other._levels = [[t, label, copy.deepcopy(raw)] for t, label, raw in self._levels]
+        other._original = self._original
         return other
 
     def _index(self, level: str) -> int:
@@ -865,6 +1120,30 @@ class Draft:
         other = self._copy()
         _set(other._levels[other._index(level)][2], key, value)
         return other
+
+    def restored(self, key: str, level: str) -> Draft:
+        """A draft where ``level`` holds ``key`` as it was read, before any
+        answer was placed there: the half of moving an answer (D3.3) that
+        takes it off its old level."""
+        other = self._copy()
+        index = other._index(level)
+        raw = without(other._levels[index][2], key)
+        original = _dig(self._original[index][2], key)
+        if original is not _UNSET:
+            _set(raw, key, copy.deepcopy(original))
+        other._levels[index][2] = raw
+        return other
+
+    def moved(self, key: str, value: Any, old: str, new: str) -> Draft:
+        """A draft with the answer ``key: value`` moved from the level
+        ``old`` to ``new`` (D3.3), resolved and validated as a load would;
+        refused as :class:`Refused`, naming the manifest's reason."""
+        draft = self.restored(key, old).placed(key, value, new)
+        try:
+            draft.manifest()
+        except ManifestError as exc:
+            raise Refused(str(exc)) from exc
+        return draft
 
     def below(self, key: str, level: str) -> Draft:
         """A draft where ``key`` resolves from the levels below ``level``:
@@ -968,6 +1247,63 @@ def plan(base: Manifest, answers: Sequence[Answer]) -> WritePlan:
     return WritePlan(writes=writes, notes=tuple(notes))
 
 
+# -- the review of where each answer goes (D3.3) ------------------------------------
+
+
+@dataclass(frozen=True)
+class Placed:
+    """One row of the review: an answer the plan writes, and its level.
+    ``removed`` is ruling 12's: the key is taken out of that level."""
+
+    key: str
+    value: Any
+    level: str
+    removed: bool = False
+
+
+def placed(base: Manifest, answers: Sequence[Answer]) -> tuple[list[Placed], WritePlan]:
+    """The review's rows, in the order answered, and the plan they come
+    from (D3.3): every answer `plan` writes or removes, with its level. An
+    accepted default writes nothing at any level, so it is not a row. Pure."""
+    written = plan(base, answers)
+    latest: dict[str, Answer] = {}
+    for answer in answers:
+        latest[answer.key] = answer
+    rows = []
+    for answer in latest.values():
+        write = written.at(answer.level)
+        if answer.key in write.removes:
+            rows.append(Placed(answer.key, answer.value, answer.level, removed=True))
+        elif _dig(write.sets, answer.key) is not _UNSET:
+            rows.append(Placed(answer.key, answer.value, answer.level))
+    return rows, written
+
+
+# -- the store step: one placement (D3) ------------------------------------------------
+
+#: The store step's question, answered by a path (D1, D8).
+STORE_LOCATION = "store:location"
+
+
+def store_location_problem(value: Any, root: Path | None) -> str | None:
+    """Why ``value`` is refused as ``store:location`` in a project whose
+    store is at ``root`` (``None``: it has none), or ``None``. One store per
+    project (D3): the answer may only name the store the project has."""
+    if root is None:
+        return (
+            "this project has no store: its configuration and records are in its "
+            "repository; 'invariant store migrate --to store' moves them into one"
+        )
+    if not isinstance(value, str) or not value.strip():
+        return f"{value!r} is not a path"
+    if Path(value).expanduser().resolve() != Path(root).resolve():
+        return (
+            f"this project's store is {root}, and a project has one store; "
+            f"'invariant store migrate' moves a project to another"
+        )
+    return None
+
+
 # -- scripted input and the questions as data (D8) -----------------------------------
 
 
@@ -985,8 +1321,11 @@ _UNSCRIPTED = {
         "is answered by 'invariant init --home', and an existing project's home "
         "moves with 'invariant store migrate'"
     ),
-    "store:location": "is the store step's, which ADR-017 increment 4 builds",
 }
+
+#: The step questions a flag may answer, by id; each is read by the step
+#: that asks it (`step_answer`), never written as a key.
+SCRIPTED_STEPS = (STORE_LOCATION,)
 
 _ANSWERS_KEYS = ("level", "answers")
 
@@ -1083,6 +1422,8 @@ def scripted(
         return question
 
     for qid, raw in (answers or {}).items():
+        if qid in SCRIPTED_STEPS:
+            continue
         flag = f"{source} {qid}"
         question = question_for(qid, flag)
         value, level = _per_answer(raw)
@@ -1091,9 +1432,35 @@ def scripted(
         found[str(question.key)] = Scripted(value, flag, level)
     for text in sets:
         qid, value_text = parse_set(text)
+        if qid in SCRIPTED_STEPS:
+            continue
         question = question_for(qid, f"--set {text}")
         value = _set_value(question, value_text)
         found[str(question.key)] = Scripted(value, f"--set {qid}")
+    for qid in SCRIPTED_STEPS:
+        step = step_answer(qid, sets, answers, source)
+        if step is not None:
+            found[qid] = step
+    return found
+
+
+def step_answer(
+    qid: str,
+    sets: Sequence[str] = (),
+    answers: Mapping[str, Any] | None = None,
+    source: str = "--answers",
+) -> Scripted | None:
+    """The scripted answer to the step question ``qid`` (one of
+    ``SCRIPTED_STEPS``), ``--set`` over the answers file, or ``None``: a path,
+    the text given."""
+    found = None
+    if qid in (answers or {}):
+        value, _level = _per_answer((answers or {})[qid])
+        found = Scripted(value, f"{source} {qid}")
+    for text in sets:
+        given, value_text = parse_set(text)
+        if given == qid:
+            found = Scripted(value_text.strip(), f"--set {qid}")
     return found
 
 

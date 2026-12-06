@@ -307,7 +307,7 @@ class Hands:
         self.calls: list[tuple] = []
         self.next_entry = 50
 
-    def start(self, key, label, prompt):  # pragma: no cover - the step's own launch
+    def start(self, key, label, prompt, entry=None):  # pragma: no cover - the step's own launch
         raise AssertionError("the hand-over launches; the step does not")
 
     def begin(self, key, entry, ref):
@@ -1070,6 +1070,8 @@ class FakeStep:
 class FakeQueue:
     def __init__(self):
         self.calls: list[tuple] = []
+        #: What the domain tells the user (ADR-037 D32); nothing by default.
+        self.told: list[str] = []
 
     def add_continuation(self, session_id, name, brief):
         self.calls.append(("continue", session_id, name, brief))
@@ -1119,7 +1121,7 @@ def _parts(session=None, limits=None, queue_=None, start=None, host_of=None, typ
         machine=type("M", (), {"terminal": ("torn_down", "abandoned")})(),
         sessions=lambda: FakeSessions(by_host or {}), queue=lambda: queue, step=step,
         limits=lambda: limits or {}, inputs=lambda: inputs,
-        start=start or (lambda key, label, prompt: {"name": f"demo-{label}", "pid": 7,
+        start=start or (lambda key, label, prompt, entry=None: {"name": f"demo-{label}", "pid": 7,
                                                     "prompt": prompt}),
         host_of=host_of or (lambda pid: "h-new"), alive=lambda pid: True,
         end_process=end_process or (lambda pid: [f"ended {pid}"]),

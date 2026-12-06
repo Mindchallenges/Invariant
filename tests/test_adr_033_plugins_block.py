@@ -373,7 +373,8 @@ class TestBuildProfiles:
         block = toy_block()
         entry(block, "example-base").pop("essential")
         block["build_profiles"][1]["plugins"] = ["example-feature"]
-        refused(block, "keeps example-feature but leaves out example-base, which it requires")
+        refused(block, "keeps example-feature but neither enables nor resolves example-base, "
+                       "which it requires")
 
     def test_a_profile_leaving_out_an_essential_plug_in_is_refused(self):
         block = toy_block()
@@ -626,7 +627,7 @@ class TestIdsAndShapes:
              "names an entry and no path"),
             (("tiers",), ["x"], "must be a mapping with id and grants"),
             (("tiers",), [{"id": "Bad", "grants": []}], "id must be lowercase"),
-            (("build_profiles",), ["x"], "must be a mapping with id, plugins and tier"),
+            (("build_profiles",), ["x"], "must be a mapping with id, plugins, resolves and tier"),
             (("build_profiles",), [{"id": "p", "plugins": "all", "tier": 3}],
              "tier must be a tier id"),
             (("build_profiles",), [{"id": "Bad", "plugins": "all"}], "id must be lowercase"),

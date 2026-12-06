@@ -68,7 +68,7 @@ plugins:
   capabilities: [network, storage, files, purchases, notifications, location, camera, microphone]
   capability_surfaces: {}    # capability: [SDK globs that hand it out]
   tiers: []                  # [{id, grants: [entitlement, ...]}]
-  build_profiles: []         # [{id, plugins, tier}]; all and none are implied
+  build_profiles: []         # [{id, plugins, resolves, tier}]; all and none are implied
   removal_test:
     selector: null           # a test selector template naming {plugin} and {mode}
   map: []                    # the plug-ins: [{id, title, root, paths, ...}]

@@ -57,7 +57,7 @@ class Hands:
         self.on_nudge = None
         self.on_close = None
 
-    def start(self, key, label, prompt):
+    def start(self, key, label, prompt, entry=None):
         self.calls.append(("start", key, label))
         return {"name": f"demo-{label}", "pid": 4242}
 

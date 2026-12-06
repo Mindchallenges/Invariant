@@ -2140,6 +2140,52 @@ ADR_037_I5_IDEA_085 = {
 }
 
 
+#: ADR-037 increment 7 (IDEA_087, ruling 24, DEC_ADR_037_D27): feature-architect's
+#: parent instruction dispatches it on a signed entry's model, over host.tier_map.
+ADR_037_I7 = {
+    'feature-architect': (
+        (
+            'not your paraphrase.\n',
+            'not your paraphrase. When the queue entry this session was started for carries a signed model (`invariant queue list` shows it on the started entry naming this session as `model <m>, signed by <name>`), dispatch this agent with that model, over the `host.tier_map` its rendered copy names: the entry\'s signature covers the window and its design agent (ADR-037 ruling 24). Otherwise dispatch it as rendered, naming no model of your own.\n',
+        ),
+    ),
+}
+
+
+#: ADR-037 increment 8 (IDEA_084, ruling 30, DEC_ADR_037_D33): a ruling declined
+#: on the oracle page is the user's no; the agent acts on its note, files only
+#: a changed request, or hands back NEEDS-USER quoting it.
+ADR_037_I8 = {
+    'feature-architect': (
+        (
+            'run the *same* command again: the same arguments',
+            'run the *same* command again (never after `refused: "declined"`, step 7): the same arguments',
+        ),
+        (
+            '6. **Refused.** Any other exit 1 (',
+            '6. **Refused.** Any other exit 1 but a decline (',
+        ),
+        (
+            'never rerun it blindly.\n',
+            'never rerun it blindly.\n7. **Declined.** Exit 1 with `refused: "declined"` and `declined: {note}`: the user declined the ruling on the oracle page. It is the user\'s no, not a wait that ended: never run the same command again, which answers `declined` at once for the request\'s 24 hours. Act on the note where you can: fix the code so the finding goes, or change the proposal it objects to (another path, fingerprint, reason or rule), which is another plan and so another request, and follow this block again from step 2. With no note, or one you cannot act on, record `invariant session report --outcome needs-user --note "declined: <command> <rule or plug-in>: <note>"` and hand back `[NEEDS-USER]` quoting the note.\n',
+        ),
+    ),
+    'compliance-reviewer': (
+        (
+            'command\n      again: the same arguments, and nothing it writes edited in between, so\n      it finds the same request by its digest and pushes nothing a second\n      time. Repeat until it is signed.',
+            'command\n      again (never after `refused: "declined"`, step 7): the same\n      arguments, and nothing it writes edited in between, so it finds the\n      same request by its digest and pushes nothing a second time. Repeat\n      until it is signed.',
+        ),
+        (
+            '   6. **Refused.** Any other exit 1 (`refused: <why>`: a signature that does\n      not verify, a `--by` naming no signer) or an exit 2 (a file changed\n      since the plan was signed): bail `[NEEDS-USER]` with the command\'s\n      output in full; never rerun it blindly.\n',
+            (
+                '   6. **Refused.** Any other exit 1 but a decline (`refused: <why>`: a\n      signature that does not verify, a `--by` naming no signer) or an exit\n      2 (a file changed since the plan was signed): bail `[NEEDS-USER]` with\n      the command\'s output in full; never rerun it blindly.\n'
+                '   7. **Declined.** Exit 1 with `refused: "declined"` and `declined:\n      {note}`: the user declined the ruling on the oracle page. It is the\n      user\'s no, not a wait that ended: never run the same command again,\n      which answers `declined` at once for the request\'s 24 hours. Act on\n      the note where you can: fix the code in Phase 3 so the finding goes,\n      or change the proposal it objects to (another path, fingerprint,\n      reason or rule), which is another plan and so another request, and\n      follow this block again from step 2. With no note, or one you cannot\n      act on, record `invariant session report --outcome needs-user --note\n      "declined: <command> <rule or plug-in>: <note>"` and bail\n      `[NEEDS-USER]` quoting the note.\n'
+            ),
+        ),
+    ),
+}
+
+
 def source_text(name):
     return (LIBRARY / f"{name}.md").read_text(encoding="utf-8")
 
@@ -2177,6 +2223,8 @@ def expected_render(name):
         *ADR_038_I2.get(name, ()),
         *ADR_037_I4.get(name, ()),
         *ADR_037_I5_IDEA_085.get(name, ()),
+        *ADR_037_I7.get(name, ()),
+        *ADR_037_I8.get(name, ()),
     ):
         assert text.count(old) == 1, f"{name}: the rewrite no longer matches {old!r}"
         text = text.replace(old, new)
@@ -2185,6 +2233,13 @@ def expected_render(name):
 
 def rendered(name):
     return render_agent(parse(source_text(name), name))
+
+
+def installed_render(name):
+    """The render as a project with no tier settings installs it: the source's
+    tier gives the adapter's effort level (ADR-039 D4)."""
+    source = parse(source_text(name), name)
+    return render_agent(source, effort=claude_code.TIER_EFFORT[source.tier])
 
 
 def test_the_library_ships_the_four_agents():
@@ -2323,8 +2378,8 @@ class TestThePlanRenders:
     def test_an_install_writes_the_rendered_text_under_its_marker(self, host, name):
         host.install_assets(only="agent")
         installed = target(host, name).read_text(encoding="utf-8")
-        assert assets.reconstruct_source(installed) == rendered(name)
-        assert assets.marker_digest(installed) == assets.digest_of(rendered(name))
+        assert assets.reconstruct_source(installed) == installed_render(name)
+        assert assets.marker_digest(installed) == assets.digest_of(installed_render(name))
 
     def test_a_fresh_install_is_current(self, host):
         host.install_assets(only="agent")
@@ -2409,7 +2464,7 @@ class TestAgentsShow:
         capsys.readouterr()
         assert main(["agents", "show", "compliance-reviewer"]) == 0
         out = capsys.readouterr().out
-        assert out == rendered("compliance-reviewer")
+        assert out == installed_render("compliance-reviewer")
         assert files_under(project) == before
 
     def test_json_carries_the_text(self, project, capsys):
@@ -2418,7 +2473,8 @@ class TestAgentsShow:
         capsys.readouterr()
         assert main(["agents", "show", "feature-architect", "--json"]) == 0
         body = json.loads(capsys.readouterr().out)
-        assert body == {"agent": "feature-architect", "text": rendered("feature-architect")}
+        assert body == {"agent": "feature-architect",
+                        "text": installed_render("feature-architect")}
 
     def test_sections_lists_the_anchor_ids(self, project, capsys):
         from invariant.cli.main import main

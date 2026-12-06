@@ -1,8 +1,9 @@
 """An `invariant configure` run (ADR-017 D7, D8).
 
-The level (asked unless given), the sections named or every core one, the
-`home` and `docs` sections handled here, every scripted answer the sections
-did not reach, the whole candidate checked once more, then the plan. The
+The level (asked unless given), the sections named or every core one and
+the advanced question, the `home`, `docs` and `store` steps handled here,
+every scripted answer the sections did not reach, the review of where each
+answer goes, the whole candidate checked once more, then the plan. The
 scripted flags are read here for `init` and `configure` alike
 (`scripted_flags`), and `configure_command` returns a run's payload and text;
 the composition root registers the parser and emits.
@@ -24,11 +25,14 @@ from .asking import (
     Defaults,
     apply_given,
     apply_rest,
+    ask_advanced,
     ask_level,
     ask_one,
     ask_sections,
     destination,
+    review,
     say_notes,
+    store_step,
 )
 from .writes import apply, held_lines, plan_lines
 
@@ -100,6 +104,16 @@ def _docs_root(manifest: Manifest):
     if manifest.store_root is not None and manifest.get("records.docs") == "store":
         return manifest.store_root
     return manifest.root
+
+
+def _store_root(manifest: Manifest) -> Path | None:
+    """The one store this project's records may be placed in (D3): its
+    home's, or an in-repo project's data store; ``None`` for neither."""
+    if manifest.store is not None:
+        return manifest.store.root
+    if manifest.data_store is not None:
+        return manifest.data_store.root
+    return None
 
 
 def _home_step(prompter: Prompter, manifest: Manifest) -> None:
@@ -178,33 +192,46 @@ def run(
     prompter: Prompter,
     catalogue: questionnaire.Catalogue,
     *,
-    sections: list[str],
+    sections: list[str] | None,
     level: str | None,
     given: Mapping[str, questionnaire.Scripted],
     asking: bool,
 ) -> Run:
-    """A `configure` run (D7): the level (asked unless given), the sections in
-    order, every scripted answer they did not reach, then the plan. Nothing
-    is written. A refused scripted answer raises
-    :class:`questionnaire.Refused`."""
+    """A `configure` run (D7): the level (asked unless given), the sections
+    named, or the core and then the advanced question (D3.3), every
+    scripted answer they did not reach, the review where a section beyond
+    the core was asked, then the plan. Nothing is written. A refused
+    scripted answer raises :class:`questionnaire.Refused`, a
+    ``store:location`` naming any store but the project's among them (D3)."""
+    root = _store_root(manifest)
+    placement = given.get(questionnaire.STORE_LOCATION)
+    if placement is not None:
+        problem = questionnaire.store_location_problem(placement.value, root)
+        if problem is not None:
+            raise questionnaire.Refused(f"{placement.flag} {placement.value}: {problem}")
     if level is None:
         level = ask_level(prompter, manifest) if asking else questionnaire.default_target(
             manifest
         )
     asked = Asked(level=level, draft=questionnaire.Draft(manifest))
+    steps = {
+        "home": lambda _asked: _home_step(prompter, manifest),
+        "docs": lambda a: _docs_step(prompter, a, given, asking),
+        "store": lambda a: store_step(prompter, a, root),
+    }
+    named = list(sections or [])
     ask_sections(
-        prompter,
-        catalogue,
-        asked,
-        sections,
-        given=given,
-        steps={
-            "home": lambda _asked: _home_step(prompter, manifest),
-            "docs": lambda a: _docs_step(prompter, a, given, asking),
-        },
-        asking=asking,
+        prompter, catalogue, asked, named or catalogue.core,
+        given=given, steps=steps, asking=asking,
     )
+    beyond = any(sid not in catalogue.core for sid in named)
+    if asking and not named:
+        beyond = ask_advanced(
+            prompter, catalogue, asked, given=given, steps=steps, asking=asking
+        )
     apply_rest(prompter, catalogue, asked, given)
+    if asking and beyond:
+        review(prompter, asked, questionnaire.targets(manifest))
     # The whole candidate once more, before anything is written (D5).
     try:
         asked.draft.manifest()
@@ -257,7 +284,7 @@ def configure_command(args, cwd: Path, terminal: Prompter | None) -> tuple[dict,
     if not manifest.located:
         raise UsageError(f"{cwd} is not in an initialised project; run 'invariant init' first")
     try:
-        catalogue = questionnaire.load_catalogue()
+        catalogue = questionnaire.catalogue(manifest)
     except InvariantError as exc:
         raise UsageError(f"the questionnaire cannot be asked: {exc}") from exc
     unknown = [s for s in args.sections if s not in catalogue.sections]
@@ -287,7 +314,7 @@ def configure_command(args, cwd: Path, terminal: Prompter | None) -> tuple[dict,
             manifest,
             prompter,
             catalogue,
-            sections=list(args.sections) or list(catalogue.core),
+            sections=list(args.sections) or None,
             level=level,
             given=given,
             asking=asking,

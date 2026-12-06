@@ -42,7 +42,7 @@ class Hands:
         self.typed_code = "typed"
         self.resume_error: Exception | None = None
 
-    def start(self, key, label, prompt):
+    def start(self, key, label, prompt, entry=None):
         self.calls.append(("start", key, label, prompt))
         return {"name": f"demo-{label}", "pid": 4242}
 
@@ -63,8 +63,8 @@ class Hands:
         self.calls.append(("type", tty, text))
         return self.typed_code, ""
 
-    def resume(self, key, cwd, host, label, line):
-        self.calls.append(("resume", key, cwd, host, label, line))
+    def resume(self, key, cwd, host, label, line, entry=None):
+        self.calls.append(("resume", key, cwd, host, label, line, entry))
         if self.resume_error is not None:
             raise self.resume_error
         return {"name": f"demo-{label}", "pid": 5151}
@@ -483,8 +483,9 @@ class TestTheCrashedWindow:
         actions = step.step(_doc([gone]), NOON + 100 + chainstep.GONE_SECONDS)
         resumes = [c for c in hands.calls if c[0] == "resume"]
         assert len(resumes) == 1
-        _, key, cwd, host, label, line = resumes[0]
+        _, key, cwd, host, label, line, entry = resumes[0]
         assert label == "IDEA_1"
+        assert entry == "Q1"  # the start's entry, whose model the window runs on (ADR-037 D26)
         assert (key, cwd, host) == (KEY, "/work/demo/.wt/s9", "h9")
         assert line == chain.crash_line("crashy")
         assert [a["action"] for a in actions] == ["reopened"]
@@ -725,7 +726,7 @@ class TestTheCli:
         monkeypatch.setattr(cli_main, "_open_claude_window", fake)
         index = cli_main._project_index()
         key = index.match("demo").key
-        out = cli_main._chain_resumer(index)(key, "/w/s9", "h9", "IDEA_1", "carry on")
+        out = cli_main._chain_resumer(index)(key, "/w/s9", "h9", "IDEA_1", "carry on", None)
         assert out == {"name": "demo-IDEA_1", "pid": 5151}
         assert opened == [("demo-idea-1", "carry on", "/w/s9", "h9")]
 

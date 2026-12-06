@@ -366,4 +366,6 @@ class TestTheRenderDoesNotDependOnTheRuleset:
         configure_ruleset(project)
         assert main(["agents", "show", name]) == 0
         with_one = capsys.readouterr().out
-        assert with_one == without == render_agent(parse(source_text(name), name))
+        source = parse(source_text(name), name)
+        assert with_one == without == render_agent(
+            source, effort=claude_code.TIER_EFFORT[source.tier])

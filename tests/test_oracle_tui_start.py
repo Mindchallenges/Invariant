@@ -59,7 +59,7 @@ class FakeStarter:
         #: The model each prepare was asked for, beside ``prepared``.
         self.models: list[str | None] = []
 
-    def prepare(self, key, label, prompt, project, model=None):
+    def prepare(self, key, label, prompt, project, model=None, effort=None):
         self.prepared.append((key, label, prompt, project))
         self.models.append(model)
         if self.refuse:

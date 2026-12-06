@@ -670,7 +670,7 @@ class RemoteActions:
         except InvariantError as exc:
             return Answer(HTTPStatus.OK, {**body, "refused": str(exc)})
         command = (START, key, prepared["label"], prepared["name"], prepared["prompt"],
-                   prepared.get("model"))
+                   prepared.get("model"), prepared.get("effort"))
         confirm = self.confirms.bind(device.id, _start_row(key), command)
         return Answer(HTTPStatus.OK, {
             **body, "nonce": confirm.nonce, "expires_in": self.confirms.ttl,
@@ -684,12 +684,12 @@ class RemoteActions:
             return _refused(HTTPStatus.FORBIDDEN, why)
         if not command or command[0] != START:
             return _refused(HTTPStatus.FORBIDDEN, "this confirm is not a start; nothing ran")
-        _, _, label, name, prompt, model = command
+        _, _, label, name, prompt, model, effort = command
         document, failed = self._document()
         if failed:
             return _refused(HTTPStatus.SERVICE_UNAVAILABLE, f"{failed}; nothing ran")
         prepared, moved = self.starter.again(  # type: ignore[union-attr]
-            document, key, label, name, prompt, model)
+            document, key, label, name, prompt, model, effort)
         if prepared is None:
             return _refused(HTTPStatus.CONFLICT, str(moved))
         job = self._reserve(device, _start_row(key), prepared["project"].get("name") or "",

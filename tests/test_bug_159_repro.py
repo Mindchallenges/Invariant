@@ -121,7 +121,7 @@ def test_BUG_159_a_chained_start_launches_on_the_default_model(
 ):
     index = cli_main._project_index()
     hands = cli_main._real_chain_hands(index)
-    hands.start(index.match("demo").key, "chained", "work the next queue entry")
+    hands.start(index.match("demo").key, "chained", "work the next queue entry", None)
     (plan,) = _no_real_terminal_launch.plans
     assert _model_of(plan.argv) == "opus", (
         f"the chain step launched {list(plan.argv)}: no --model opus, so the "

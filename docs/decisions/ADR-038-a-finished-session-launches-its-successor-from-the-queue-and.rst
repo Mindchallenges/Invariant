@@ -273,6 +273,12 @@ user may overrule any of them.
    window. A teardown with the plan open schedules nothing, as today: the
    continuation is asked for by running ``session next``.
 
+   *Amended by* :need:`DEC_ADR_037_D25` (IDEA_087, 2026-12-06): the
+   continuation takes the model of the entry that started or last continued
+   the session; at or above the user's minimum model it files its own
+   signing request before the start is claimed and waits, and a request not
+   signed in the wait withholds the hand-over, naming the request.
+
 .. dec:: The window ends only after the bind, and asks first if the person typed
    :id: DEC_ADR_038_D6
    :status: accepted

@@ -13,7 +13,9 @@ instead. The command files a signing request, the page shows it (and pushes
 it, where you turned notifications on), you tap Sign… and confirm with your
 face, finger or passcode, and the command checks the signature and writes
 the ruling in the same call. No agent can make that signature: the key never
-leaves your device. The decisions behind it are in
+leaves your device. A queue entry on a costly model is signed the same way,
+and only that way ([Queue entries on a costly
+model](#queue-entries-on-a-costly-model)). The decisions behind it are in
 [ADR-037](../decisions/ADR-037-signed-rulings.rst).
 
 You need the oracle page over HTTPS ([The oracle on your
@@ -107,9 +109,29 @@ Every signed ruling is also written to `signed-rulings.jsonl` beside the
 ruleset, and its ruled entry names it (`signed: <record id>`). Both are
 committed with the change, and the landing checks the signature again.
 
-There is no Decline button. To refuse a ruling, leave the request unsigned
-and stop the session's wait yourself: interrupt it in its window and say
-what to do instead. An agent never takes an unsigned request as a no.
+## Decline a ruling
+
+To refuse a ruling, tap **Decline…** on its card instead of Sign…. You may
+write a note for the agent, up to 280 characters, saying why or what to do
+instead; then tap **Decline**. No passkey is needed: a decline writes
+nothing, it only ends the wait. Each decline goes to the oracle's audit log
+with your note and the device it came from.
+
+The card says "Declined. The command stops and the agent reads your note."
+and goes. The waiting command stops at once, exits 1 and writes nothing; its
+output says `declined on the oracle page: <your note>` (under `--json`,
+`refused: "declined"` with `declined: {note}`). Every ruling's card has
+Decline…: a guideline ruling, a queue entry on a costly model and a
+session's continuation. A "Verdicts to sign" card keeps its Reject… and Send
+back instead.
+
+A declined request stays declined for its 24 hours: running the same command
+again answers "declined" at once, with no new card and no push. A changed
+command (another path, reason or rule) is a new request.
+
+Until increment 8 of the signed-rulings design (ADR-037 ruling 25) there
+was no Decline button; interrupting the session in its window still works,
+and an agent never takes an unsigned request as a no.
 
 ## What the agents do while they wait
 
@@ -135,6 +157,12 @@ It never goes on without your signature and never writes the ruling, the
 ruleset or the signers by hand. A refused signature, or any other refusal,
 is handed back to you with the command's output; it is not retried.
 
+When you decline, the agent reads your note and acts on it: it fixes the
+code so the ruling is no longer needed, or changes what it asks (another
+path, reason or rule), which files a new request, and never runs the same
+command again. With no note, or a note it cannot act on, it reports that it
+needs you, quoting your note, and hands the ruling back.
+
 With no signer registered nothing changes: the agent proposes the line and
 hands the ruling back to you. With several signer names it does the same, since
 which of you rules is not the agent's to choose.
@@ -153,6 +181,44 @@ Then it files them with `invariant guidelines verdicts propose`, reports that
 it waits, and you keep or reject each verdict and sign the ones you keep, as
 for a ruling. A forced advance is never the agent's: where a run cannot land
 without one, it hands you the exact line to run.
+
+## Queue entries on a costly model
+
+A queue entry may name the model its window runs on (`invariant queue add
+REF --model <model>`, or `invariant queue model Q<n> <model>` for a queued
+one). An entry on a model at or above your minimum model, Fable by default,
+is added or switched only once you sign it: the command files a signing
+request, the page shows it with the entry and the model, and the command
+waits as a ruling's does. Once signed, the entry is an ordinary entry and the
+chain runs it on that model, its design agent too, with no further signature.
+Each such entry is signed on its own; an entry on a model below the line, or
+on none, needs nothing.
+
+The line is two keys of the `signing` block in your user config, which only
+you edit:
+
+```yaml
+signing:
+  minimum_model: fable                       # absent: the host's default
+  model_ladder: [haiku, sonnet, opus, fable] # lowest first; absent: the host's
+```
+
+A model is placed on the ladder by its name, ignoring case, so
+`claude-fable-5` stands on `fable`. A model on no rung needs your signature.
+Raising or lowering `minimum_model` moves the line at once.
+
+A session continued by `invariant session next` asks again: its continuation
+on the same model is a new entry, so it files its own request and waits, and
+if you do not sign in the wait the window stays open, naming the request.
+
+Declining such a request writes nothing on that model. For `queue add` and
+`queue model` the session may add the entry, or keep it, with no model, so it
+runs on the default model, and it says so in its report. A declined
+continuation is queued on the default model at once, its reason saying the
+model was declined, you are told, and the next window starts. At
+each launch the entry's signature is checked again; an entry whose signature
+does not hold (written into the queue by hand, or copied from another entry)
+runs on the default model, and you are told.
 
 ## On a timeout
 
@@ -182,4 +248,5 @@ an agent's edit of the `signing` block is refused.
 | The command says "refused: a ruling on a guideline is the user's to record … at a terminal" | No signer is registered. Register a passkey and add the signer (steps 1 and 2), or run the command at a terminal. |
 | "refused: … names no registered signer" | The ruling's `--by` must be a signer's name exactly as `invariant guidelines signer list` prints it. |
 | "Not signed: …" on the card | The page refused the signature, naming why: an expired request, a revoked key, or a cancelled passkey sheet. Sign again, or rerun the command for a fresh request. |
+| The command says "declined on the oracle page" at once | The request was declined within the last 24 hours. Change the command (another path, reason or rule) for a new request, or wait for it to expire. |
 | `invariant doctor` warns on its signing requests row | A request or a registration is waiting for you: sign or approve it on the page, or run the terminal line it names. |

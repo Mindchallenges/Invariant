@@ -420,7 +420,9 @@ class TestResolveInAnInRepoProject:
         assert "python" in q["project.ecosystems"].choices
         assert "feature-architect" in q["agents.library"].choices
         assert q["privacy.patterns"].choices == tuple(PATTERNS)
-        assert q["records.docs"].choices == RECORD_LOCATIONS["docs"]
+        # The record locations follow the home (ADR-020 D4, ADR-017
+        # increment 4): an in-repo project is offered no store.
+        assert q["records.docs"].choices == ("repo",)
         assert q["records.hooks"].choices == RECORD_LOCATIONS["hooks"]
         assert q["methodology.gates.coverage_min"].choices is None
 

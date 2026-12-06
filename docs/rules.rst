@@ -1,4 +1,4 @@
-.. invariant-managed: 16f0d8801b59
+.. invariant-managed: b1dda1aec4c0
 
 Guideline rules
 ===============
@@ -2146,9 +2146,10 @@ Removal proof
 
 The project's removal test is ``tests/test_plugin_removal.py::test_{mode}_{plugin}``: a selector template the test runner understands, filled with ``{plugin}``, ``{mode}`` and ``{profile}``, each a run does not use left empty; a plug-in's own removal_test overrides it for its runs. The harness behind it is the project's, and meets this contract:
 
-- ``absent``: the project is built with the plug-in's paths and its dependants' excluded from the build's inputs, and without their composition-root registration and registry entries; a runtime flag is not removal. It builds and its tests pass, the plug-in's slots and contributions are gone, and a plug-in whose data is dormant has it seeded, is built without it, is built with it again, and has its data read back.
+- ``absent``: the project is built with the paths of the plug-in and of its dependants through requires and extends excluded from the build's inputs, and without their composition-root registration and registry entries; a runtime flag is not removal. It builds and its tests pass, the plug-in's slots and contributions are gone, and a plug-in whose data is dormant has it seeded, is built without it, is built with it again, and has its data read back.
 - ``locked``: built in with none of its entitlements granted; it builds, its tests pass, its features are refused through the entitlement port, and no data is touched. An essential plug-in owes none.
+- ``resolved``: owed by a plug-in another one requires, unless it is essential. Every other plug-in is built in; this one's code is in the build's inputs, with its composition-root registration, slot contributions, offered slots and own screens and commands off, and the plug-ins that extend it, with their dependants, are left out as absent leaves them out. It builds and its tests pass.
 - ``empty``: no plug-in at all; the host builds and its tests pass.
-- ``profile``: the build profile named by ``{profile}`` (the implied all and none included) builds and its tests pass.
+- ``profile``: the build profile named by ``{profile}`` (the implied all and none included) builds and its tests pass; its enabled plug-ins are built in, and its resolved plug-ins' code is built with their surfaces off.
 
-Per change, each plug-in the change touches and each of its dependants owe absent and locked, a change to host code, the SDK surface or the composition root owes empty, and an edited build profile owes its run; each is recorded with invariant pipeline test --selector and the filled selector, and plugins.removal_proven reads the runs. The daily sweep runs every run of the matrix.
+Per change, each plug-in the change touches and each of its dependants owe absent and locked, and resolved where another plug-in requires it; a change to host code, the SDK surface or the composition root owes empty, and an edited build profile owes its run; each is recorded with invariant pipeline test --selector and the filled selector, and plugins.removal_proven reads the runs. The daily sweep runs every run of the matrix.

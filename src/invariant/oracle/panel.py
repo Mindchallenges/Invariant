@@ -265,6 +265,12 @@ WORDS: dict[str, str] = {
     "signing_note_needed": "Write why, so the agent can act on it.",
     "signing_reject_failed": "Not rejected: {error}",
     "signing_read": "Read: {what}",
+    # A ruling's request declined, with no passkey (ADR-037 increment 8, D30).
+    "signing_decline": "Decline…",
+    "signing_decline_note": "Why, for the agent (optional)",
+    "signing_decline_send": "Decline",
+    "signing_declined": "Declined. The command stops and the agent reads your note.",
+    "signing_decline_failed": "Not declined: {error}",
     # Web push, this device's own setting (ADR-027 increment 4, DEC_ADR_027_D42).
     "notifications": "Notifications",
     "push_title": "Alerts on this device",

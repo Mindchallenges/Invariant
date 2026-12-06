@@ -166,7 +166,7 @@ class TestTheMatrix:
     def test_every_plugin_absent_and_locked_then_empty_then_every_profile(self):
         assert keys(guidelines.removal_matrix(the_map())) == [
             "absent:base",
-            "absent:feat", "locked:feat",
+            "absent:feat", "locked:feat", "resolved:feat",
             "absent:paid", "locked:paid",
             "absent:free", "locked:free",
             "absent:ext", "locked:ext",
@@ -213,14 +213,16 @@ def owed(paths, *, edited=(), plugins=None, sources=("**/*.py",)):
 class TestTheOwedRuns:
     def test_a_touched_plugin_owes_its_runs_and_its_dependants(self):
         found = owed(["src/features/feat/view.py"])
-        assert keys(found.runs) == ["absent:feat", "locked:feat", "absent:paid", "locked:paid"]
+        assert keys(found.runs) == [
+            "absent:feat", "locked:feat", "resolved:feat", "absent:paid", "locked:paid",
+        ]
         assert found.touched == ("feat",) and found.dependants == ("paid",)
 
     def test_dependants_are_transitive_and_include_externals(self):
         found = owed(["src/features/base/view.py"])
         assert keys(found.runs) == [
-            "absent:base", "absent:feat", "locked:feat", "absent:paid", "locked:paid",
-            "absent:ext", "locked:ext",
+            "absent:base", "absent:feat", "locked:feat", "resolved:feat", "absent:paid",
+            "locked:paid", "absent:ext", "locked:ext",
         ]
 
     def test_a_deleted_file_of_a_plugin_counts(self):
@@ -254,7 +256,9 @@ class TestTheOwedRuns:
 
     def test_runs_are_each_owed_once_in_map_order(self):
         found = owed(["src/features/paid/a.py", "src/features/feat/b.py"])
-        assert keys(found.runs) == ["absent:feat", "locked:feat", "absent:paid", "locked:paid"]
+        assert keys(found.runs) == [
+            "absent:feat", "locked:feat", "resolved:feat", "absent:paid", "locked:paid",
+        ]
 
     def test_no_change_owes_the_whole_matrix(self):
         everything = ["src/features/base/a.py", "src/features/feat/a.py",
@@ -661,7 +665,7 @@ class TestTheSweep:
         matrix = {e["key"]: e for e in sweep(main_checkout, runner).record.removal}
         assert matrix["empty"]["outcome"] == "unfilled" and matrix["empty"]["selector"] is None
         assert matrix["absent:feat"]["outcome"] == "pass"
-        assert len(runner.calls) == 1 + 2  # the suite, feat's absent and locked
+        assert len(runner.calls) == 1 + 3  # the suite, feat's absent, locked and resolved
 
     def test_a_red_run_is_filed_against_a_previous_matrix(self, main_checkout):
         assert sweep(main_checkout, Runner()).baseline

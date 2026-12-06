@@ -509,7 +509,7 @@ class Hands:
         self.calls: list[tuple] = []
         self.mirror_out = {"added": [("Q7", "IDEA_7")], "removed": []}
 
-    def start(self, key, label, prompt):
+    def start(self, key, label, prompt, entry=None):
         self.calls.append(("start", key, label, prompt))
         return {"name": f"demo-{label}", "pid": 4242}
 

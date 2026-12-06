@@ -1133,6 +1133,12 @@ Decisions
    - **BUG_168.** Its landing symptom is gone with the wait. Its other
      readers (the chain step's ``ongoing`` for an older record, the panel's
      background count) still read the ledger, and are left to its builder.
+     Judged on 2026-12-05 (BUG_168 closed as already fixed): both read the
+     turn state the oracle's assessment computes with the row's last
+     activity, so the one shared lapse (``stuck_minutes``) applies to them
+     and no second copy of the rule exists. ``tests/test_bug_168_repro.py``
+     pins it end to end: a stale, never-closed entry holds the landing while
+     the host is fresh and lets it go past the lapse.
 
 .. dec:: ADR-031 increment 3 as built: a session's follow-up placed by rank, and session handoff deprecated
    :id: DEC_ADR_031_I3

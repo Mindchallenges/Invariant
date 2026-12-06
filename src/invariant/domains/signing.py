@@ -4,7 +4,8 @@
 picks the signer, finds the open request for the confirmation's digest or
 files one and has it announced, waits for the signature the oracle page
 stores, verifies it, spends its nonce and appends the record to the
-project's log. :class:`SignerEnrolment` turns a registration the page filed
+project's log, or answers :class:`Declined` when the user declined the
+request on the page (ADR-037 D29). :class:`SignerEnrolment` turns a registration the page filed
 into a signer, once the user confirmed it at a terminal; :class:`SignerApproval`
 does the same on the page, once a key already registered under the
 registration's own name signed its approval (rulings 5 and 6, D12).
@@ -33,6 +34,7 @@ from ..core.signing import (
     VERDICTS,
     Assertion,
     Confirmation,
+    Decline,
     Registration,
     SignedRecord,
     Signer,
@@ -54,6 +56,8 @@ class SigningDesk(Protocol):
     def signature(self, request_id: str) -> tuple[Assertion, int] | None: ...
 
     def spend(self, request: SigningRequest, record_id: str) -> None: ...
+
+    def declined(self, request_id: str) -> Decline | None: ...
 
 
 class SignedLog(Protocol):
@@ -112,6 +116,16 @@ class Waiting:
     note: str = ""
 
 
+@dataclass(frozen=True)
+class Declined:
+    """The user declined the request on the page (ADR-037 D29); nothing is
+    written, and the request stays declined until it expires."""
+
+    request: SigningRequest
+    #: What the user said, ``None`` when nothing.
+    note: str | None = None
+
+
 class RulingSigning:
     """Ruling 1's flow, over its ports (ADR-037 D1)."""
 
@@ -142,11 +156,19 @@ class RulingSigning:
         return pick_signer(self.signers, by)
 
     def confirm(self, confirmation: Confirmation, *, by: str | None,
-                log: SignedLog) -> Signed | Waiting:
+                log: SignedLog) -> Signed | Waiting | Declined:
+        """The request for ``confirmation`` found or filed, announced when new,
+        and waited for until it is signed, declined (ADR-037 D29) or the wait
+        ends. A found request the user declined answers at once until it
+        expires; then a new one is filed."""
         who, keys = self.signer_keys(by)
         now = int(self.clock())
         request = self.desk.find(confirmation.digest(), who)
         note = ""
+        if request is not None and request.expires >= now:
+            declined = self.desk.declined(request.id)
+            if declined is not None:
+                return Declined(request, declined.note)
         if request is None or (request.expires < now and self.desk.signature(request.id) is None):
             request = self.desk.file(confirmation, who=who, keys=[k.key_id for k in keys],
                                      rp_id=keys[0].rp_id, now=now)
@@ -161,6 +183,9 @@ class RulingSigning:
             stored = self.desk.signature(request.id)
             if stored is not None:
                 return Signed(self._accept(request, keys, *stored, log=log))
+            declined = self.desk.declined(request.id)
+            if declined is not None:
+                return Declined(request, declined.note)
             if self.clock() >= deadline:
                 return Waiting(request, note)
             self.sleep(self.poll_seconds)

@@ -433,7 +433,8 @@ background work has a live host and is not paused.
    placeholder "Leave it empty for the default.", and under it "Runs on
    ``<model>``", the model the Mac's answer says the window runs on. A blank
    field is not sent, so the Mac answers with the configured model; the nonce
-   binds the model shown.
+   binds the model shown, and the effort level the Mac's answer carries
+   (ADR-039 D4), which the command block shows as ``--effort``.
 5. **Checked just now**: an inset block, "N Claude windows already open here"
    (or "No Claude window is open here") and "Main folder has uncommitted
    changes (N files)" (or "has no uncommitted changes", or "Could not tell
@@ -2454,6 +2455,48 @@ card itself is unchanged.
 
 Owed on a phone, as for increment 1: rejecting one verdict and signing the
 rest with Face ID.
+
+ADR-037 increment 8: Decline… on a ruling's card
+------------------------------------------------
+
+A ruling the user will not give is declined on the page, ending the
+command's wait (rulings 25 to 27, :need:`DEC_ADR_037_D30`), drawn from the
+same tokens and components with no mockup round, as Approve… and Reject…
+were.
+
++----------------------------------+-------------------------------------------------------+
+| Question                         | Design                                                |
++==================================+=======================================================+
+| Where it lives                   | Every ruling's card in the Signatures section: a      |
+|                                  | guideline ruling, ``queue add --model``, ``queue      |
+|                                  | model`` and a ``session next`` continuation. A        |
+|                                  | verdict card keeps Reject… and Send back; a pending   |
+|                                  | registration's row gets nothing                       |
++----------------------------------+-------------------------------------------------------+
+| Decline…                         | A secondary button ("btn") beside the primary         |
+|                                  | "Sign…", in the same button row, while the request is |
+|                                  | unsigned and the section offers signing. It needs no  |
+|                                  | passkey, so it shows where the browser cannot use     |
+|                                  | passkeys too                                          |
++----------------------------------+-------------------------------------------------------+
+| The note                         | The tap opens an inline field under the card ("Why,   |
+|                                  | for the agent (optional)", at most 280 characters)    |
+|                                  | with a "Decline" pill. An empty note declines with    |
+|                                  | none. While the field has focus a refresh does not    |
+|                                  | redraw the overview, as the rejection's field; a      |
+|                                  | touch off it ends the hold                            |
++----------------------------------+-------------------------------------------------------+
+| After a tap                      | "Declined. The command stops and the agent reads your |
+|                                  | note." as the card's note; the card goes on the next  |
+|                                  | refresh, since a declined request is no longer open   |
++----------------------------------+-------------------------------------------------------+
+| A failure                        | A problem inset (``role=alert``) in the card: "Not    |
+|                                  | declined: …", the Mac's refusal (signed, expired or   |
+|                                  | declined already)                                     |
++----------------------------------+-------------------------------------------------------+
+
+Owed on a phone: declining a waiting ruling with a note, and seeing the agent
+quote it.
 
 As built for ADR-027 increment 5: the backlog on the queue
 ----------------------------------------------------------

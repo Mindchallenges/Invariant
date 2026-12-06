@@ -744,6 +744,10 @@ read-only, as ADR-016's first increment was.
 |           |                            | the store's own level and    |
 |           |                            | this repository's block      |
 |           |                            | respectively.                |
+|           | **Built**                  |                              |
+|           | (:need:`DEC_ADR_017_I4`;   |                              |
+|           | D10's CI pre-fill waits    |                              |
+|           | for ADR-015 increment 3).  |                              |
 +-----------+----------------------------+------------------------------+
 
 .. dec:: ADR-017 increment 3 as built: invariant configure and the scripted flags
@@ -808,6 +812,125 @@ read-only, as ADR-016's first increment was.
      environment and lists no report. Its ``--dry-run`` lists the writes by
      level under the actions.
    - **Pinned** by ``tests/test_questionnaire_scripted.py``.
+
+.. dec:: ADR-017 increment 4 as built: the advanced step, the review, one store, and the questionnaire at the levels
+   :id: DEC_ADR_017_I4
+   :status: accepted
+   :part_of: DEC_ADR_017
+   :affects: COMP_CORE_QUESTIONNAIRE, COMP_CLI_CONFIGURE, COMP_CMD_SETUP, COMP_CORE_MANIFEST
+
+   The build settles what D3.3, D4, D11 and the ``store`` step left to it.
+   No ruling moves; each point is *recommended* in the sense of this
+   record. ADR-020 D4 and :need:`DEC_ADR_020_I3` changed the ground since
+   acceptance: the store is the home's, chosen first, and the docs step
+   offers no store of its own, so D3's "one placement" is read against
+   that.
+
+   - **The advanced step (D3.3).** After the core sections, a run that may
+     ask asks "Configure advanced settings?", default no: ``init``, and
+     ``configure`` naming no section. Yes asks the advanced sections in
+     catalogue order, then the review. A run that may not ask never asks
+     it; a scripted answer to an advanced question is applied as in
+     increment 3. ``configure`` naming an advanced section asks it without
+     the question (D7), and the review follows it.
+   - **The review.** Every answer the plan will write, with its level, and
+     every removal (ruling 12), then "Move an answer to another level?",
+     default no. Yes chooses one answer, core answers included, and a level
+     among those the run offers (``init`` under the store home offers no
+     ``repo``); the answer is re-routed by D4's nearest-level rule
+     (``route``), saying so, and the whole candidate is validated again: a
+     refusal keeps the answer where it was and says why. The question is
+     asked again until the answer is no. Only an answer that writes is
+     listed: an accepted default writes nothing at any level (ruling 4). At
+     ``init`` the project block and the docs step's location and mode are
+     ``init``'s own, written where the home puts them (ADR-020 D4), and are
+     not listed. ``core/questionnaire.placed`` is the pure half: the rows
+     and the plan they come from.
+   - **The records follow the home.** ADR-020 D4's home-following choices,
+     which :need:`DEC_ADR_020_I3` left to this increment: the
+     ``record_locations`` source offers ``store`` only where the project has
+     a store, or an in-repo project's data store for a record it may hold
+     (ADR-035 D4). An in-repo project is offered ``repo``, and ``local`` too
+     for ``hooks`` and ``agents``. A choice with one option, which is already
+     its value, is said and not asked.
+   - **At init the docs project's records are the docs step's.**
+     ``records.docs``, ``records.backlog`` and ``records.guidelines`` are not
+     asked by ``init``'s records section: the home and the docs step placed
+     the docs project, and the starter writes the backlog and the ruleset
+     inside it. Each is said, and a scripted answer to one at ``init`` is
+     refused, exit 2, naming ``invariant configure records``, which asks them
+     on the initialised project. The docs step's store choice and
+     ``records.docs`` are one answer: that is D3's shared placement.
+   - **The store step: one placement.** The ``store`` step asks no path of
+     its own. The store is the home's, so the records answered ``store`` and
+     a docs project in the store are in one store, one per project. Asked,
+     the step names it: the records under ``store`` and the store's root.
+     ``store:location`` is now a scripted answer: at ``init`` it answers the
+     home's store step exactly as ``--store`` does, and one naming another
+     path than ``--store`` is refused naming both; at ``configure`` it must
+     name the project's own store, and another path is refused naming
+     ``invariant store migrate``. The store is created or linked first among
+     the writes, unchanged since increment 2, and nothing else is written
+     when it is refused.
+   - **A run that changes the project's shape (D4).** With the records
+     following the home, no questionnaire run makes an in-repo project a
+     store project: ``store migrate`` does (ADR-020 D2). D4's rule for that
+     case is the one ``init``'s store home already applies: an answer aimed
+     at the pointer goes to ``store-repo``, saying so.
+   - **The questionnaire key (D11).** ``DEFAULTS`` carries ``questionnaire``:
+     ``core`` and ``advanced`` null, meaning the shipped catalogue's lists,
+     and ``sections`` and ``questions`` empty. It resolves like any key
+     through the user level's ``defaults:``, the store, this repository's
+     block and an in-repo manifest, each with its label. ``core`` and
+     ``advanced`` are lists, replaced whole by the level above; ``sections``
+     and ``questions`` merge by id, and a section's ``questions`` list is
+     replaced whole. The pointer refuses the key, as it refuses every policy
+     key. ``core/questionnaire.catalogue(manifest)`` applies the resolved
+     block over the shipped catalogue (``overridden``), and
+     ``Manifest.validate`` calls the same function, so each refusal is at
+     load, naming the key and the level that set it: a section id in
+     neither the catalogue nor ``sections``; one in both ``core`` and
+     ``advanced``; a question over a key the manifest does not have; a kind
+     outside D1's; a step defined (``kind: step``) or redefined (a step's id
+     under ``questions``); ``choices`` on a kind that takes none; and a key
+     the block does not read.
+   - **The shapes D11 left open.** ``sections.<id>`` is ``{title,
+     questions}``, the questions a list of question ids. A shipped section
+     keeps its title unless one is given; a new section needs both. An id
+     names a shipped question, a step included (moving a step is placing it
+     in another section), or one under ``questions``. ``questions.<id>`` is
+     ``{key, kind, prompt, choices, choices_from}``: over a shipped plain
+     question only its prompt and choices change, and a ``kind`` or ``key``
+     given must be its own; a new question needs a kind and a prompt, and
+     its key is its id. A question listed in two sections a run asks is
+     asked once, at its first place, so a level moving a question need not
+     rewrite the section it left. A question defined and listed nowhere is
+     not asked.
+   - **No question over** ``docs.format``. One is refused at load, at a
+     level or in the shipped catalogue, naming ADR-018 ruling 1 and D11
+     (``UNASKED_KEYS``). This is where ADR-018 D11's refusal is built;
+     ADR-018 itself is not amended.
+   - **The report.** A non-interactive ``init`` lists the core sections as
+     the levels set them: a core section dropped at the user level is not
+     listed, and ``configure <section>`` still asks it.
+   - **--level store and store-repo.** ``configure`` writes the store's own
+     level through ``write_store_settings``' ``top`` and ``remove_top``, and
+     this repository's block through ``repo`` and ``remove_repo``; ``init``
+     under the store home writes the first through the placement's
+     ``write_top`` and the second into the block it writes. That code is
+     increment 3's; this increment proves it.
+   - **Answers the build met on the way.** A ``bool`` answer that is not
+     yes or no is refused at entry (``--set session.push=maybe``), since
+     nothing at load reads a bool key's shape. A default typed back as shown
+     is the default, whatever its kind reads back as (``agents.tiers``'
+     ``{}``), and an accepted default is not placed in the draft: it writes
+     nothing, and a store record's path resolves absolute, which would not
+     load as written.
+   - **Not built: D10's CI pre-fill.** ADR-015 increment 3 has not landed,
+     so there is no ``commands derive`` to own the acceptance, and a command
+     still shows the adapter's default. D10's CI leg is owed to the
+     increment that lands ADR-015 D3.
+   - **Pinned** by ``tests/test_questionnaire_levels.py``.
 
 .. mermaid::
 

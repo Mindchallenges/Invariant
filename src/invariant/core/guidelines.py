@@ -241,6 +241,9 @@ APPROVED_RULE = "approved"
 SDK_SEMVER_RULE = "sdk-semver"
 FLAGS_RULE = "flags-only-narrow"
 ABSENT, LOCKED, EMPTY, PROFILE = "absent", "locked", "empty", "profile"
+#: The run proving a required plug-in's code builds with its surfaces off
+#: (ADR-033 D28, ruling 28).
+RESOLVED = "resolved"
 #: Each registry's derived rule and what the rule and the pages call it.
 REGISTRY_RULES = {
     "presence": (PRESENCE_RULE, "presence registry"),
@@ -321,10 +324,11 @@ _HOST_KEYS = frozenset({"composition_root", "sdk", "ports", "slots"})
 _SDK_KEYS = frozenset({"surface", "version", "compat_test"})
 _PORTS_KEYS = frozenset({"entitlements", "flags"})
 _PLUGIN_KEYS = frozenset({
-    "id", "title", "root", "paths", "exclude", "entry", "surface", "requires", "sdk",
-    "entitlements", "runtime_only", "capabilities", "contributes", "offers", "data",
+    "id", "title", "root", "paths", "exclude", "entry", "surface", "requires", "extends",
+    "sdk", "entitlements", "runtime_only", "capabilities", "contributes", "offers", "data",
     "removal_test", "kit_skip", "ruled", "essential", "source", "approved",
 })
+_PROFILE_KEYS = frozenset({"id", "plugins", "resolves", PROFILE_TIER_KEY})
 #: What an external plug-in has none of: its paths' and its kit's keys (D20).
 _IN_REPO_ONLY = ("root", "paths", "exclude", "kit_skip")
 _DATA_KEYS = frozenset({"on_remove", "on_lock", "migrations"})
@@ -687,13 +691,15 @@ class Tier:
 
 @dataclass(frozen=True)
 class BuildProfile:
-    """A set of present plug-ins plus a tier (ADR-033 D19). ``plugins`` is
-    ``None`` for ``all``; ``tier_id``, the profile's ``tier``, is ``None``
-    where none is named."""
+    """A set of present plug-ins plus a tier (ADR-033 D19). ``plugins``, the
+    enabled ones, is ``None`` for ``all``; ``tier_id``, the profile's
+    ``tier``, is ``None`` where none is named; ``resolves`` names the
+    plug-ins whose code it builds with their surfaces off (D27)."""
 
     id: str
     plugins: tuple[str, ...] | None
     tier_id: str | None = None
+    resolves: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -770,6 +776,9 @@ class Plugin:
     entry: tuple[str, ...] = ()
     surface: tuple[str, ...] = ()
     requires: tuple[str, ...] = ()
+    #: The plug-ins whose offered slots it draws in, each enabled wherever
+    #: it is (ADR-033 D26).
+    extends: tuple[str, ...] = ()
     sdk: str | None = None
     entitlements: tuple[str, ...] = ()
     runtime_only: bool = False
@@ -856,9 +865,9 @@ class PluginMap:
         return plugin.removal_test or self.removal_selector
 
     def dependants_of(self, ids: Iterable[str]) -> tuple[str, ...]:
-        """Every plug-in that requires one of ``ids``, directly or through
-        another, in map order, ``ids`` themselves left out (ADR-033 D7's
-        cascade)."""
+        """Every plug-in that requires or extends one of ``ids``, directly or
+        through another, in map order, ``ids`` themselves left out (ADR-033
+        D7's cascade, through both keys since D26)."""
         wanted = set(ids)
         found: set[str] = set()
         grew = True
@@ -867,10 +876,22 @@ class PluginMap:
             for plugin in self.plugins:
                 if plugin.id in found or plugin.id in wanted:
                     continue
-                if any(r in wanted or r in found for r in plugin.requires):
+                if any(r in wanted or r in found for r in (*plugin.requires, *plugin.extends)):
                     found.add(plugin.id)
                     grew = True
         return tuple(p.id for p in self.plugins if p.id in found)
+
+    def extenders_of(self, plugin_id: str) -> tuple[str, ...]:
+        """What a ``resolved`` build of ``plugin_id`` leaves out (ADR-033 D28):
+        each plug-in extending it, and their dependants through both keys,
+        in map order."""
+        children = [p.id for p in self.plugins if plugin_id in p.extends]
+        found = {*children, *self.dependants_of(children)} - {plugin_id}
+        return tuple(p.id for p in self.plugins if p.id in found)
+
+    def is_required(self, plugin_id: str) -> bool:
+        """Does another plug-in name ``plugin_id`` in its ``requires``?"""
+        return any(plugin_id in p.requires for p in self.plugins if p.id != plugin_id)
 
 
 @dataclass(frozen=True)
@@ -990,30 +1011,51 @@ def _expanded(op: str, version: SemVer) -> list[tuple[str, SemVer]]:
     return [(op, version)]
 
 
-def _requires_cycles(plugins: Iterable[Plugin]) -> list[list[str]]:
-    """Each cycle in the ``requires`` graph, once, in the order the map leads
-    into it (ADR-033 D13); a self-requirement is a cycle of one."""
-    edges = {plugin.id: [r for r in plugin.requires] for plugin in plugins}
-    cycles: list[list[str]] = []
+def _plugin_cycles(plugins: Iterable[Plugin]) -> list[str]:
+    """Each cycle in the graph of ``requires`` and ``extends`` together,
+    once, in the order the map leads into it, each edge named by its key
+    (ADR-033 D13, D26): ``a extends b requires a``. A self-requirement or a
+    self-extension is a cycle of one."""
+    edges = {
+        plugin.id: [*((r, "requires") for r in plugin.requires),
+                    *((e, "extends") for e in plugin.extends)]
+        for plugin in plugins
+    }
+    cycles: list[str] = []
     seen: set[frozenset[str]] = set()
     done: set[str] = set()
 
-    def visit(node: str, path: list[str]) -> None:
-        if node in path:
-            cycle = path[path.index(node):]
-            if frozenset(cycle) not in seen:
-                seen.add(frozenset(cycle))
-                cycles.append(cycle)
+    def visit(node: str, path: list[tuple[str, str]]) -> None:
+        nodes = [step for step, _key in path]
+        if node in nodes:
+            cycle = path[nodes.index(node):]
+            if frozenset(step for step, _key in cycle) not in seen:
+                seen.add(frozenset(step for step, _key in cycle))
+                cycles.append(_cycle_named(cycle))
             return
         if node in done or node not in edges:
             return
-        for wanted in edges[node]:
-            visit(wanted, [*path, node])
+        for wanted, key in edges[node]:
+            visit(wanted, [*path, (node, key)])
         done.add(node)
 
     for plugin_id in edges:
         visit(plugin_id, [])
     return cycles
+
+
+def _drawn_in(child: Plugin, parent: Plugin) -> tuple[str, ...]:
+    """The slots of ``parent`` that ``child`` contributes to (ADR-033 D26)."""
+    offered = {slot.id for slot in parent.offers}
+    return tuple(slot for slot in child.contributes if slot in offered)
+
+
+def _cycle_named(cycle: list[tuple[str, str]]) -> str:
+    """``a requires cycle: a requires b requires a``, the cycle's kind its keys'."""
+    keys = list(dict.fromkeys(key for _step, key in cycle))
+    kind = " and ".join(sorted(keys, key=("requires", "extends").index))
+    walk = " ".join(f"{step} {key}" for step, key in cycle)
+    return f"{'an' if kind == 'extends' else 'a'} {kind} cycle: {walk} {cycle[0][0]}"
 
 
 #: Each plain comparator a range holds, as the comparison of two version keys.
@@ -1515,7 +1557,8 @@ class RemovalRun:
 
     @property
     def key(self) -> str:
-        """``absent:<id>``, ``locked:<id>``, ``empty`` or ``profile:<id>``."""
+        """``absent:<id>``, ``locked:<id>``, ``resolved:<id>``, ``empty`` or
+        ``profile:<id>``."""
         if self.mode == EMPTY:
             return EMPTY
         return f"{self.mode}:{self.profile if self.mode == PROFILE else self.plugin}"
@@ -1528,10 +1571,16 @@ def fill_removal(template: str, *, mode: str, plugin: str = "", profile: str = "
 
 
 def _plugin_runs(block: PluginMap, plugin: Plugin) -> list[RemovalRun]:
-    """A plug-in's ``absent`` and, unless it is essential, its ``locked``:
-    an essential plug-in is never tier-locked (D21)."""
+    """A plug-in's ``absent`` and, unless it is essential, its ``locked`` and,
+    where another plug-in requires it, its ``resolved``: an essential
+    plug-in is never tier-locked (D21) and never resolved (D28, ruling 28)."""
     template = block.removal_selector_for(plugin)
-    modes = (ABSENT,) if plugin.essential is not None else (ABSENT, LOCKED)
+    if plugin.essential is not None:
+        modes: tuple[str, ...] = (ABSENT,)
+    elif block.is_required(plugin.id):
+        modes = (ABSENT, LOCKED, RESOLVED)
+    else:
+        modes = (ABSENT, LOCKED)
     return [
         RemovalRun(mode, plugin.id, selector=None if template is None else fill_removal(
             template, mode=mode, plugin=plugin.id,
@@ -1564,10 +1613,10 @@ def _template_fields(template: str) -> set[str]:
 
 
 def removal_matrix(block: PluginMap) -> tuple[RemovalRun, ...]:
-    """Every run the map names (D16, D19): each plug-in's ``absent`` and
-    ``locked`` in map order, ``empty``, then each declared build profile and
-    the implied ``all`` and ``none``. What the daily sweep runs; an empty map
-    names none."""
+    """Every run the map names (D16, D19, D28): each plug-in's ``absent``,
+    ``locked`` and ``resolved`` in map order, ``empty``, then each declared
+    build profile and the implied ``all`` and ``none``. What the daily sweep
+    runs; an empty map names none."""
     if not block.plugins:
         return ()
     runs = [run for plugin in block.plugins for run in _plugin_runs(block, plugin)]
@@ -1599,10 +1648,11 @@ def removal_owed(
 ) -> RemovalOwed:
     """The runs a change touching ``touched`` (project-relative, present or
     gone) owes (D16): each plug-in holding one of them, and each transitive
-    dependant of those, owes ``absent`` and ``locked``; a touched file no
-    plug-in holds that is a project source file (``sources``, every file
-    where none is given) or names the SDK surface or the composition root
-    owes ``empty``; each edited build profile owes its run. Never the matrix:
+    dependant of those through ``requires`` and ``extends``, owes ``absent``,
+    ``locked`` and, where another requires it, ``resolved`` (D28); a touched
+    file no plug-in holds that is a project source file (``sources``, every
+    file where none is given) or names the SDK surface or the composition
+    root owes ``empty``; each edited build profile owes its run. Never the matrix:
     no untouched plug-in and no implied profile is owed."""
     paths = sorted(set(touched))
     host_globs = (*(tuple(sources) or ("**",)), *block.host.sdk_surface,
@@ -1624,9 +1674,9 @@ def removal_owed(
 
 
 def edited_profiles(before: PluginMap | None, now: PluginMap) -> tuple[str, ...]:
-    """The declared build profiles of ``now`` that are new or whose plug-ins
-    or tier differ from ``before`` (D19), in declared order; every one where
-    there was no map before."""
+    """The declared build profiles of ``now`` that are new or whose plug-ins,
+    resolved plug-ins or tier differ from ``before`` (D19, D27), in declared
+    order; every one where there was no map before."""
     then = {p.id: p for p in before.build_profiles} if before is not None else {}
     return tuple(
         profile.id for profile in now.build_profiles
@@ -1636,7 +1686,7 @@ def edited_profiles(before: PluginMap | None, now: PluginMap) -> tuple[str, ...]
 
 def _profile_shape(profile: BuildProfile) -> tuple:
     members = None if profile.plugins is None else tuple(sorted(profile.plugins))
-    return members, profile.tier_id
+    return members, tuple(sorted(profile.resolves)), profile.tier_id
 
 
 def _canonical(value: Any) -> Any:
@@ -4027,15 +4077,17 @@ class _Reader:
 
     def build_profiles(self, raw: Any) -> tuple[BuildProfile, ...]:
         if not isinstance(raw, list):
-            self.problem("plugins: build_profiles must be a list of {id, plugins, tier}")
+            self.problem(
+                "plugins: build_profiles must be a list of {id, plugins, resolves, tier}"
+            )
             return ()
         found: list[BuildProfile] = []
         for position, item in enumerate(raw, start=1):
             at = f"plugins: build_profiles[{position}]"
             if not isinstance(item, Mapping):
-                self.problem(f"{at} must be a mapping with id, plugins and tier")
+                self.problem(f"{at} must be a mapping with id, plugins, resolves and tier")
                 continue
-            self.unknown(at, item, frozenset({"id", "plugins", PROFILE_TIER_KEY}))
+            self.unknown(at, item, _PROFILE_KEYS)
             profile_id = item.get("id")
             if profile_id in IMPLIED_PROFILES:
                 self.problem(
@@ -4057,12 +4109,13 @@ class _Reader:
             if tier is not None and not isinstance(tier, str):
                 self.problem(f"{at}: tier must be a tier id")
                 tier = None
+            resolves = self.names(at, "resolves", item.get("resolves", []), "plug-in ids")
             if profile_id is None:
                 continue
             if any(p.id == profile_id for p in found):
                 self.problem(f"plugins: profile {profile_id!r} is declared twice")
                 continue
-            found.append(BuildProfile(profile_id, members, tier))
+            found.append(BuildProfile(profile_id, members, tier, resolves))
         return tuple(found)
 
     def removal_test(self, at: str, raw: Any, *, required: bool) -> str | None:
@@ -4163,6 +4216,7 @@ class _Reader:
             entry=self.project_globs(at, "entry", raw.get("entry", []), empty_ok=True),
             surface=self.project_globs(at, "surface", raw.get("surface", []), empty_ok=True),
             requires=self.names(at, "requires", raw.get("requires", []), "plug-in ids"),
+            extends=self.names(at, "extends", raw.get("extends", []), "plug-in ids"),
             sdk=sdk if isinstance(sdk, str) else None,
             entitlements=entitlements,
             runtime_only=runtime_only,
@@ -4293,11 +4347,9 @@ class _Reader:
                         f"plug-in {plugin.id}: requires {wanted!r}, which no plug-in in the "
                         f"map is (ADR-033 D7)"
                     )
-        for cycle in _requires_cycles(block.plugins):
-            self.problem(
-                f"plugins: a requires cycle: {' requires '.join([*cycle, cycle[0]])} "
-                f"(ADR-033 D13)"
-            )
+            self.plugin_extends(plugin, known)
+        for cycle in _plugin_cycles(block.plugins):
+            self.problem(f"plugins: {cycle} (ADR-033 D13, D26)")
         self.plugin_slot_semantics(block)
         self.plugin_tier_semantics(block)
         for profile in block.build_profiles:
@@ -4314,6 +4366,24 @@ class _Reader:
                         f"the composition root is host code (ADR-033 D9)"
                     )
         self.globbed_root(block, globbed)
+
+    def plugin_extends(self, plugin: Plugin, known: Mapping[str, Plugin]) -> None:
+        """Each parent ``extends`` names is a plug-in offering a slot the child
+        contributes to (ADR-033 D26); a self-extension is the cycle check's."""
+        for parent_id in plugin.extends:
+            parent = known.get(parent_id)
+            if parent is None:
+                self.problem(
+                    f"plug-in {plugin.id}: extends {parent_id!r}, which no plug-in in the "
+                    f"map is (ADR-033 D26)"
+                )
+            elif parent_id != plugin.id and not _drawn_in(plugin, parent):
+                offered = ", ".join(slot.id for slot in parent.offers) or "none"
+                self.problem(
+                    f"plug-in {plugin.id}: extends {parent_id} but contributes to none of "
+                    f"the slots it offers ({offered}); a child draws in its parent's slot "
+                    f"(ADR-033 D26)"
+                )
 
     def globbed_root(self, block: PluginMap, globbed: list[str]) -> None:
         """A globbed composition root compared with the plug-ins over the
@@ -4381,26 +4451,50 @@ class _Reader:
     def profile_semantics(
         self, block: PluginMap, profile: BuildProfile, known: Mapping[str, Plugin]
     ) -> None:
+        """A profile enables or resolves each plug-in it keeps (ADR-033 D19 as
+        D26 and D27 amend it): every requirement of a kept plug-in is kept,
+        every parent of an enabled one enabled, every resolved one there for
+        what an enabled one requires, every essential one enabled (D21), and
+        every kept one within the SDK range (D22)."""
         at = f"plugins: profile {profile.id!r}"
         members = tuple(known) if profile.plugins is None else profile.plugins
         for name in members:
             if name not in known:
                 self.problem(f"{at} names plug-in {name!r}, which the map does not")
+        for name in profile.resolves:
+            if name not in known:
+                self.problem(f"{at} resolves plug-in {name!r}, which the map does not")
         if profile.tier_id is not None and profile.tier_id not in {
             t.id for t in block.tier_bundles
         }:
             self.problem(f"{at} names tier {profile.tier_id!r}, which no tier is")
-        kept = [known[name] for name in members if name in known]
-        ids = {plugin.id for plugin in kept}
-        for plugin in kept:
-            for wanted in plugin.requires:
-                if wanted in known and wanted not in ids:
-                    self.problem(
-                        f"{at} keeps {plugin.id} but leaves out {wanted}, which it requires "
-                        f"(ADR-033 D19)"
-                    )
+        if profile.plugins is None and profile.resolves:
+            self.problem(
+                f"{at} enables every plug-in, so it has nothing to resolve (ADR-033 D27)"
+            )
+        enabled = [known[name] for name in members if name in known]
+        on = {plugin.id for plugin in enabled}
+        for name in profile.resolves:
+            if name in on:
+                self.problem(
+                    f"{at} both enables and resolves {name}; a plug-in is one or the other "
+                    f"(ADR-033 D27)"
+                )
+        resolved = [known[name] for name in profile.resolves if name in known and name not in on]
+        resolved_ids = {plugin.id for plugin in resolved}
+        kept = [*enabled, *resolved]
+        self.profile_requirements(at, kept, known)
+        self.profile_parents(at, enabled, resolved_ids, known)
+        self.profile_resolved_reached(at, enabled, resolved)
         for plugin in block.plugins:
-            if plugin.essential is not None and plugin.id not in ids:
+            if plugin.essential is None or plugin.id in on:
+                continue
+            if plugin.id in resolved_ids:
+                self.problem(
+                    f"{at} only resolves {plugin.id}, which is essential; an essential "
+                    f"plug-in is enabled in every profile (ADR-033 D21, D27)"
+                )
+            else:
                 self.problem(f"{at} leaves out {plugin.id}, which is essential (ADR-033 D21)")
         version = block.host.sdk_version
         if version is None:
@@ -4417,6 +4511,66 @@ class _Reader:
                 self.problem(
                     f"{at}: {plugin.id}'s sdk range {plugin.sdk!r} excludes the SDK version "
                     f"{version} (ADR-033 D22)"
+                )
+
+    def profile_requirements(
+        self, at: str, kept: list[Plugin], known: Mapping[str, Plugin]
+    ) -> None:
+        """Each requirement of a kept plug-in, enabled or resolved, is kept too
+        (ADR-033 D19 as D27 amends it): its code imports what it requires."""
+        kept_ids = {plugin.id for plugin in kept}
+        for plugin in kept:
+            for wanted in plugin.requires:
+                if wanted in known and wanted not in kept_ids:
+                    self.problem(
+                        f"{at} keeps {plugin.id} but neither enables nor resolves {wanted}, "
+                        f"which it requires (ADR-033 D19, D27)"
+                    )
+
+    def profile_parents(
+        self, at: str, enabled: list[Plugin], resolved: set[str], known: Mapping[str, Plugin]
+    ) -> None:
+        """Each parent of an enabled plug-in is enabled (ADR-033 D26); a parent
+        the profile only resolves is named as such (D27)."""
+        on = {plugin.id for plugin in enabled}
+        for plugin in enabled:
+            for parent_id in plugin.extends:
+                parent = known.get(parent_id)
+                if parent is None or parent_id in on:
+                    continue
+                drawn = ", ".join(_drawn_in(plugin, parent)) or "none of its slots"
+                if parent_id in resolved:
+                    self.problem(
+                        f"{at} enables {plugin.id} but only resolves {parent_id}, which it "
+                        f"extends (it draws in {drawn}); a parent is enabled, never "
+                        f"resolved (ADR-033 D26, D27)"
+                    )
+                else:
+                    self.problem(
+                        f"{at} enables {plugin.id} but not {parent_id}, which it extends "
+                        f"(it draws in {drawn}) (ADR-033 D26)"
+                    )
+
+    def profile_resolved_reached(
+        self, at: str, enabled: list[Plugin], resolved: list[Plugin]
+    ) -> None:
+        """Each resolved plug-in is reached through ``requires`` from an enabled
+        one, directly or through other resolved ones (ADR-033 D27): it is
+        there only for what an enabled plug-in requires."""
+        waiting = {plugin.id: plugin for plugin in resolved}
+        reached: set[str] = set()
+        frontier = list(enabled)
+        while frontier:
+            for wanted in frontier.pop().requires:
+                if wanted in waiting and wanted not in reached:
+                    reached.add(wanted)
+                    frontier.append(waiting[wanted])
+        for plugin in resolved:
+            if plugin.id not in reached:
+                self.problem(
+                    f"{at} resolves {plugin.id}, which nothing it enables requires; a "
+                    f"resolved plug-in is there only for what an enabled one requires "
+                    f"(ADR-033 D27)"
                 )
 
     # -- the pattern catalogue (ADR-032 D5) ---------------------------------------------
@@ -5419,6 +5573,7 @@ class _Writer:
             *(
                 f"- Build profile {self.code(profile.id)}: "
                 + ("every plug-in" if profile.plugins is None else listed(profile.plugins))
+                + (f"; resolves {listed(profile.resolves)}" if profile.resolves else "")
                 + ("" if profile.tier_id is None else f"; tier {self.code(profile.tier_id)}")
                 for profile in block.build_profiles
             ),
@@ -5437,6 +5592,8 @@ class _Writer:
             parts = [f"{self.code(plugin.id)}: {plugin.title}", where]
             if plugin.requires:
                 parts.append(f"requires {listed(plugin.requires)}")
+            if plugin.extends:
+                parts.append(f"extends {listed(plugin.extends)}")
             if plugin.entitlements:
                 parts.append(f"entitlements {listed(plugin.entitlements)}")
             if plugin.sdk is not None:
@@ -5487,8 +5644,9 @@ class _Writer:
             ),
             "",
             (
-                f"- {self.code(ABSENT)}: the project is built with the plug-in's paths "
-                f"and its dependants' excluded from the build's inputs, and without "
+                f"- {self.code(ABSENT)}: the project is built with the paths of the "
+                f"plug-in and of its dependants through requires and extends excluded "
+                f"from the build's inputs, and without "
                 f"their composition-root registration and registry entries; a runtime "
                 f"flag is not removal. It builds and its tests pass, the plug-in's slots "
                 f"and contributions are gone, and a plug-in whose data is dormant has "
@@ -5502,18 +5660,28 @@ class _Writer:
                 f"none."
             ),
             (
+                f"- {self.code(RESOLVED)}: owed by a plug-in another one requires, "
+                f"unless it is essential. Every other plug-in is built in; this one's "
+                f"code is in the build's inputs, with its composition-root "
+                f"registration, slot contributions, offered slots and own screens and "
+                f"commands off, and the plug-ins that extend it, with their dependants, "
+                f"are left out as absent leaves them out. It builds and its tests pass."
+            ),
+            (
                 f"- {self.code(EMPTY)}: no plug-in at all; the host builds and its "
                 f"tests pass."
             ),
             (
                 f"- {self.code(PROFILE)}: the build profile named by "
                 f"{self.code('{profile}')} (the implied all and none included) builds "
-                f"and its tests pass."
+                f"and its tests pass; its enabled plug-ins are built in, and its "
+                f"resolved plug-ins' code is built with their surfaces off."
             ),
             "",
             (
                 "Per change, each plug-in the change touches and each of its dependants "
-                "owe absent and locked, a change to host code, the SDK surface or the "
+                "owe absent and locked, and resolved where another plug-in requires it; "
+                "a change to host code, the SDK surface or the "
                 "composition root owes empty, and an edited build profile owes its run; "
                 "each is recorded with invariant pipeline test --selector and the "
                 "filled selector, and plugins.removal_proven reads the runs. The daily "

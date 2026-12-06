@@ -468,14 +468,14 @@ class TestTheLaunch:
     ):
         assert main(["oracle", "start-session", "demo", "--model", ALLOWED, "--json"]) == 0
         (plan,) = _no_real_terminal_launch.plans
-        assert plan.argv[-2:] == ("--model", ALLOWED)
+        assert plan.argv[-4:-2] == ("--model", ALLOWED)
         assert json.loads(capsys.readouterr().out)["model"] == ALLOWED
 
     def test_start_session_names_the_model_and_refuses_a_forbidden_one(
         self, project, capsys, _no_real_terminal_launch, macos_with_claude, successor  # noqa: F811
     ):
         assert main(["oracle", "start-session", "demo", "--dry-run"]) == 0
-        assert f" on {WINDOW_MODEL} — dry run" in capsys.readouterr().out
+        assert f" on {WINDOW_MODEL} at " in capsys.readouterr().out
         assert main(["oracle", "start-session", "demo", "--model", FORBIDDEN]) == 1
         assert "forbidden-model list forbids it" in capsys.readouterr().err
         assert _no_real_terminal_launch.plans == []
@@ -483,7 +483,7 @@ class TestTheLaunch:
     def test_the_starter_carries_the_model_to_prepare(self):
         calls = []
 
-        def prepare(key, label, prompt, scanned, model=None):
+        def prepare(key, label, prompt, scanned, model=None, effort=None):
             calls.append(model)
             return {"name": "k-x", "label": "x", "prompt": prompt, "model": model}
 

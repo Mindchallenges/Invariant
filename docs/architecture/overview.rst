@@ -64,7 +64,9 @@ questionnaire engine, which ``init`` requires. Every other module, ``core/`` and
 yet, so a plug-in may import no host code. The findings of the rules derived
 from the map that existed when it was adopted are baselined like the layer
 findings; ``tests/test_plugin_removal.py`` proves each group removable
-(``absent``, ``locked``) and the host without any (``empty``). Moving each
+(``absent``, ``locked``), ``configure``, which ``init`` requires, buildable
+with its command off (``resolved``, :need:`DEC_ADR_033_D28`), and the host
+without any (``empty``). Moving each
 group into its home is backlog work, paid down by the Boy-Scout rule.
 
 .. mermaid::
@@ -89,6 +91,7 @@ group into its home is backlog work, paid down by the Boy-Scout rule.
            CCONFIG["configure: asks a questionnaire run (ADR-017 D2, D3)"]
            CMIGRATE["migrate: store migrate's sequence (ADR-014 D12, inc 7a, 7b)"]
            CSIGNEDV["signed_verdicts: guidelines verdicts propose (ADR-037 D17, D19)"]
+           CSIGNEDE["signed_entries: CliEntryModels, an entry's model signed (ADR-037 D23, D28)"]
        end
 
        subgraph oracle["oracle/ — machine-wide view (ADR-007)"]
@@ -157,6 +160,7 @@ group into its home is backlog work, paid down by the Boy-Scout rule.
            CQUEUE["queue (ADR-027 D2, D10): the record, its edits"]
            CSIGNING["signing (ADR-037 D5): Confirmation, the digest, the challenge, the CBOR and WebAuthn checks"]
            CSIGNSTORE["signingstore (ADR-037 D8): SigningHome, RulingLog"]
+           CMODELLINE["modelline (ADR-037 D22): ModelLine, the model ladder and the minimum"]
            CPYDEPS["pydeps (ADR-007 D20): the probe, the requirement reader, DependencyCheck"]
        end
 
@@ -333,8 +337,8 @@ group into its home is backlog work, paid down by the Boy-Scout rule.
        OPUSH -- "a send skips an unpaired device" --> ODEV
        OWEB -- "subscribe, unsubscribe, the key for the view" --> OPUSH
        CLI -- "oracle chain status, pause, resume, start; watch --no-chain" --> OCHAINSTEP
-       CLI -. "injects ChainHands: start-session's launch, domains/queue's begin, mark, fail" .-> OCHAINSTEP
-       CLI -- "chain hands: begin, mark, fail, requeue, mirror, reproduced (inc 5)" --> QUEUED
+       CLI -. "injects ChainHands: start-session's launch, domains/queue's begin, mark, fail; start and resume carry the entry's id, whose model the CLI resolves (ADR-037 D26)" .-> OCHAINSTEP
+       CLI -- "chain hands: begin, mark, fail, requeue, mirror, reproduced (inc 5); launch_model (ADR-037 D26)" --> QUEUED
        CLI -- "queue link, queue mirror (inc 5)" --> QUEUED
        QUEUED -- "mirror, and a session's add by rank: every item, the mirror states, read in the main checkout (inc 5; ADR-031 inc 3)" --> WORKITEM
        QUEUED -- "mirror: live sessions naming an item, through an inert store (inc 5)" --> SESSION
@@ -404,6 +408,21 @@ group into its home is backlog work, paid down by the Boy-Scout rule.
        CSIGNEDV -- "Confirmation: the verdict request's plan (ADR-037 D17)" --> CSIGNING
        CSIGNEDV -- "signing_home (ADR-037 D8)" --> CSIGNSTORE
        CSIGNEDV -- "signers_of, wait_minutes" --> CHOME
+       CLI -- "queue add --model, queue model: _queue_of injects CliEntryModels (ADR-037 D23, D24, D28)" --> CSIGNEDE
+       CLI -- "MODEL_LADDER, SIGNED_MINIMUM_MODEL: host_model_line, the host's defaults (ADR-037 D22)" --> CC
+       CSIGNEDE -. "implements EntryModels, the port the queue domain owns (ADR-037 D28)" .-> QUEUED
+       CSIGNEDE -- "RulingSigning: an entry's request filed, waited for, verified (ADR-037 D23)" --> SIGNDOM
+       CSIGNEDE -- "ModelLine: the line from the signing block, else the host's (ADR-037 D22)" --> CMODELLINE
+       CSIGNEDE -- "Confirmation, verify_record (ADR-037 D23, D26)" --> CSIGNING
+       CSIGNEDE -- "signing_home (ADR-037 D8)" --> CSIGNSTORE
+       CSIGNEDE -- "signers_of, wait_minutes, minimum_model_of, model_ladder_of (ADR-037 D22)" --> CHOME
+       CSIGNEDE -- "repo_identity: the project an entry's plan names" --> CIDENT
+       CSIGNEDE -- "main_root: the project's main checkout" --> CQUEUE
+       QUEUED -- "ModelLine: whether an entry's model needs the user's signature (ADR-037 D22)" --> CMODELLINE
+       QUEUED -- "Confirmation, RECORD_PREFIX: an entry's signed plan (ADR-037 D23)" --> CSIGNING
+       QUEUED -- "forbidden_entry: an entry's model on the forbidden list refused (ADR-037 D22)" --> RULES
+       CQUEUE -- "SignedRecord, SigningRefused: signature_problem, an entry's record at the launch (ADR-037 D26)" --> CSIGNING
+       CMODELLINE -- "forbidden_entry: ADR-030 D3's one match places a model on a rung" --> RULES
        RULES -- "guidelines.user_rules_ruled: LOG_NAME, RulingLog.records; config.rulings_by_user: LOG_NAME, the log refused (ADR-037 inc 2)" --> CSIGNSTORE
        RULES -- "guidelines.user_rules_ruled: load_user_config, signers_of, only when a signed ruling is new (ADR-037 inc 2)" --> CHOME
 
@@ -480,12 +499,12 @@ group into its home is backlog work, paid down by the Boy-Scout rule.
        PIPELINE --> adapters
        CC -- reads the sources --> AGENTS
        CC -- "parse, merge, AgentSource: plan_assets renders every agent with its overlay" --> CAGENTS
-       CC -- "agents.library, agents.overlays, agents.tiers, host.tier_map; project_relative" --> MANIFEST
+       CC -- "agents.library, agents.overlays, agents.tiers, host.tier_map, host.tier_effort, host.window_effort; project_relative" --> MANIFEST
        CC -- "the overlay's privacy scan; AttributionTrailer, which ATTRIBUTION_TRAILERS declares (ADR-024 D1)" --> PRIVACY
        CC -- "is_exempt_path: an overlay is policy (D10); agents_currency, AgentCopy, AGENTS_REPAIR: the library agents current and agent tier hints rows" --> RULES
        CLI -- "AgentSource, for agents show and its section list" --> CAGENTS
        CAGENTS -- the neutral format it parses --> AGENTS
-       MANIFEST -- "TIERS: the vocabulary agents.tiers and host.tier_map are checked against" --> CAGENTS
+       MANIFEST -- "TIERS: the vocabulary agents.tiers, host.tier_map and host.tier_effort are checked against" --> CAGENTS
        AGENTS -. names commands, each parsed by a test .-> CLI
        DOCSD -- "plan_starter: the docs starter's templates (ADR-018 D11)" --> SCAFFOLD
        CREPLAY -- drives in-process --> CLI
@@ -586,12 +605,13 @@ group into its home is backlog work, paid down by the Boy-Scout rule.
        CSTOREMIG -. "RECORD_PATH_KEYS, manifest_tracking, from_raw, _overlaid; srcdir_of, imported at call time" .-> MANIFEST
        MANIFEST -. "marker_note: a store that does not list the repo mid-move, imported at call time" .-> CSTOREMIG
        SESSION -- "write_marker, clear_marker" --> CSTOREMIG
-       CLI -- "init's configuration report: load_catalogue, core_report, render_report; the home: HOMES, home_question, home_of (ADR-020 D4)" --> CQUEST
+       CLI -- "init's configuration report: catalogue, core_report, render_report; the home: HOMES, home_question, home_of (ADR-020 D4)" --> CQUEST
        CLI -- "init's questionnaire: Draft, plan, route; command_problems for doctor" --> CQUEST
        CLI -- "interactive init: the level, the core sections, the user level's writes" --> CCONFIG
        CLI -- "_questionnaire_prompter: a terminal, or nobody" --> CPROMPTS
        CCONFIG -- "say, choose, ask" --> CPROMPTS
-       CCONFIG -- "resolve_entry, parse_answer, check, route, Draft" --> CQUEST
+       CCONFIG -- "resolve_entry, parse_answer, check, route, Draft; placed: the review's rows (ADR-017 D3.3)" --> CQUEST
+       MANIFEST -. "validate: overridden, the questionnaire block at load (ADR-017 D11), imported at call time" .-> CQUEST
        CCONFIG -- "write_user_defaults" --> CHOME
        CHOME -. "StoreWrite, holds_comments: at call time" .-> CSTORES
        CQUEST --> QCAT
@@ -833,6 +853,17 @@ state of ``assets.classify`` for the agent kind. The host reports such a copy as
 current on its ``AgentCopy``, so ``agents_currency`` and everything behind it never
 see the state, and no gate can read a hint. ``doctor``'s ``agent tier hints`` row is
 the host's own and is outside every gate.
+
+ADR-039 increment 1 adds a second rendered hint (:need:`DEC_ADR_039_D4`,
+:need:`DEC_ADR_039_I1`). ``CC --> MANIFEST`` gains ``host.tier_effort`` and
+``host.window_effort``, ``MANIFEST --> CAGENTS`` checks ``tier_effort``'s keys
+against ``TIERS``, and no arrow is added. A tiered agent's ``TierHint`` also
+carries its effort level, ``host.tier_effort``'s entry else the host
+adapter's, and ``render_agent`` writes it as one ``effort`` line after the
+``model`` line. A tiered agent's render therefore always carries a level;
+``assets.classify`` reads the ``model`` and ``effort`` lines alike as the
+hint, so a copy installed before them reads ``tier hint moved``. The levels
+themselves (``EFFORT_LEVELS``) are the host's, never the engine's.
 
 A7 increment 3 adds the audit record (ADR-012 rulings 9 to 11), and one arrow:
 ``CC --> CCTEL``, labelled for the one name it carries. ``claude_code`` asks
@@ -1088,9 +1119,23 @@ for a half-landed move. The questionnaire's prompter comes from its
 own seam, ``_questionnaire_prompter``, beside ``_init_prompter``, which answers
 the docs step; both answer by ``prompts.interactive``.
 
-**Accepted, not yet built (ADR-017, increments 3 and 4).** ``invariant configure`` and the scripted flags (D7, D8) reuse ``CCONFIG``, and the catalogue
-gains the levels' ``questionnaire`` settings (D11), the advanced step and the
-review of where each answer goes (D3.3).
+**Built (ADR-017, increments 3 and 4; :need:`DEC_ADR_017_I3`,
+:need:`DEC_ADR_017_I4`).** ``invariant configure`` and the scripted flags
+(D7, D8) reuse ``CCONFIG``. The catalogue a run asks is
+``core/questionnaire.catalogue(manifest)``: the shipped one with the levels'
+``questionnaire`` block applied (``overridden``, D11). ``MANIFEST -.-> CQUEST``
+is ``validate`` calling that same function at load, imported at call time
+(``core/questionnaire`` imports ``core/manifest`` at load), so a level's
+block that would be refused by a run is refused when the manifest loads,
+and a question over ``docs.format`` with it (ADR-018 D11). ``CCONFIG`` asks
+the advanced step after the core sections, "Configure advanced settings?"
+(``ask_advanced``), then the review of where each answer goes
+(``review``, over ``core/questionnaire.placed``): every answer that will be
+written with its level, and any one moved to another level, re-routed by
+``route`` and validated again (D3.3). The ``store`` step (``store_step``)
+names the one placement, the home's store; ``init``'s records section
+leaves the docs project's records to the docs step, and the record
+locations follow the home.
 
 ``oracle/`` is the newest layer and the only one whose state is not a
 project's. It sits below the CLI and beside ``domains/``, and the arrows into it
@@ -1437,6 +1482,26 @@ block's kit ``tests`` part is filled from the adapters' ``test_globs``;
 (``exists``, ``listed``); ``core/rules`` gains ``plugins.removal_proven``;
 ``domains/guidelines`` writes the user's rulings on the map; ``adapters/base``'
 ``Reference`` gains an external form for package imports. No new arrow.
+
+**extends and resolves (ADR-033 rulings 27 and 28,** :need:`DEC_ADR_033_D26`,
+:need:`DEC_ADR_033_D27`, :need:`DEC_ADR_033_D28`\ **; built as increment 9,**
+:need:`DEC_ADR_033_I9`\ **).** A map
+entry gains ``extends``, the list of plug-ins whose offered slots it draws in
+(surfaces, never code: a child needing its parent's code also names it in
+``requires``), and a build profile gains ``resolves``, the plug-ins it builds
+without enabling (their code in, none of their own surfaces on), there only
+for what a plug-in it enables requires. The same validation pass then refuses
+a profile that enables a child without enabling every parent, one that keeps
+a plug-in whose requirement it neither enables nor resolves, a resolved
+plug-in required by nothing the profile enables, a resolved essential
+plug-in, a plug-in both enabled and resolved, ``plugins: all`` with
+``resolves``, an ``extends`` on a plug-in offering no slot the child
+contributes to, and a cycle through ``requires`` and ``extends`` together.
+``dependants_of``, and so the removal cascade and the runs a change owes,
+follows both keys, and the removal test gains a fourth mode, ``resolved``,
+for each plug-in another requires (``is_required``; none for an essential
+one), whose build leaves out the plug-ins extending it (``extenders_of``).
+All of it stays in ``core/guidelines``; no new arrow.
 
 ``CFIND`` is ``core/findings``, the evaluators of the mechanical guidelines
 (IDEA_031 A3 increments 3 and 4, ADR-012 D4, D5 and the A3 rulings DN-2 to
@@ -2266,6 +2331,8 @@ Component responsibilities
    its declaration below ``enforcement.rules`` (``rule_level``,
    ``rule_source``), and a step's command filled from ``vars`` and
    ``discover`` as a command is (``step_command``, ADR-021 D1, increment 1);
+   the ``questionnaire`` block's refusals, asked of ``core/questionnaire`` at
+   load (``overridden``, ADR-017 D11, :need:`DEC_ADR_017_I4`);
    the profile, levels and provenance as configured, before the
    environment's escapes (``configured``, ADR-021 D6, increment 3), the
    loosenings that carry no ruling (``unruled``), and the refusal of a
@@ -2287,10 +2354,12 @@ Component responsibilities
    default prompts, :need:`DEC_ADR_027_D19`, ``bind_wait`` and
    ``DEFAULT_CONTINUE_PROMPT``, :need:`DEC_ADR_038_I1`); ``host.window_model`` and
    ``host.forbidden_models`` and their refusals, each null for the host
-   adapter's default (:need:`DEC_ADR_030_D2`)
+   adapter's default (:need:`DEC_ADR_030_D2`); ``host.window_effort`` and
+   ``host.tier_effort`` and their refusals of a wrong shape, each null for the
+   host adapter's default (:need:`DEC_ADR_039_D1`, :need:`DEC_ADR_039_I1`)
 
    **Never does:** Read state; run commands; interpret a ``host.tier_map``
-   value, or hold a list of model names
+   value, or hold a list of model names or effort levels
 
 .. comp:: ``core/rules``
    :id: COMP_CORE_RULES
@@ -2635,6 +2704,12 @@ Component responsibilities
    the signers to the revoked list under the same rule; and ``add_signer``
    refuses a revoked key or one registered already before it writes
 
+   Since ADR-037 increment 7 (:need:`DEC_ADR_037_D22`):
+   ``signing.minimum_model`` (one line of text) and ``signing.model_ladder``
+   (distinct lines of text, lowest first), read and checked, and
+   ``minimum_model_of`` and ``model_ladder_of``, each ``None`` when unset so
+   the CLI takes the host adapter's
+
    **Never does:** Merge a level into a configuration (``manifest`` does);
    write ``repos:`` (``stores`` does, for ``store link``); resolve a store
 
@@ -2959,6 +3034,17 @@ Component responsibilities
    and ``retry_of`` are read on old entries and no longer written by the
    chain.
 
+   Since ADR-037 increment 7 (IDEA_087, :need:`DEC_ADR_037_D23` to
+   :need:`DEC_ADR_037_D26`): an entry's ``model`` (one word, refused at
+   read when it is no text) and ``signed`` (``{by, request, record}``, read
+   as written); ``Queue.add`` takes both; ``session_entry``, the newest
+   entry that started or continued a session; ``ENTRY_COMMANDS`` and
+   ``signature_problem``, why an entry's record does not hold its model at
+   the launch (unread, carried by another entry, for another project,
+   command, ref, brief, model, entry or session, or not verifying through
+   the ``verify`` it is handed), or ``None``; the plan page's status cell
+   names the model and whether it is signed.
+
    **Never does:** Decide which ``ref`` may go on it or vet a ``brief``
    (``domains/queue`` does); write a clock time; decide what runs next;
    write the plan page, read the docs project's needs or a session
@@ -3012,13 +3098,20 @@ Component responsibilities
    mode, a plug-in, a build profile and its filled selector), the template
    filled per run (``fill_removal``), the whole matrix the map names
    (``removal_matrix``: each plug-in's ``absent`` and, unless essential,
-   ``locked``, ``empty``, every build profile with the implied ``all`` and
+   ``locked`` and, where another plug-in requires it, ``resolved``,
+   ``empty``, every build profile with the implied ``all`` and
    ``none``), the runs a change owes (``removal_owed``, ``RemovalOwed``: the
    touched plug-ins and their transitive dependants, ``empty`` for touched
    host code, the SDK surface or the composition root, the edited profiles,
    ``edited_profiles`` against the base's map), the derived
    ``plugins.<id>.removal-test`` rule on the derived-only tree kind
-   ``declared``, and the removal contract the rules page states (D15); the
+   ``declared``, and the removal contract the rules page states (D15);
+   a map entry's ``extends`` and a build profile's ``resolves``
+   (:need:`DEC_ADR_033_D26`, :need:`DEC_ADR_033_D27`,
+   :need:`DEC_ADR_033_I9`), the profile checks over them, the cascade
+   through ``requires`` and ``extends`` together (``dependants_of``,
+   ``extenders_of``) and the ``resolved`` removal run of each plug-in
+   another requires (``is_required``, :need:`DEC_ADR_033_D28`); the
    user's rulings on the map and the SDK's rules (:need:`DEC_ADR_033_I5`):
    ``set_plugin_ruling``, the line edit that writes a map entry's
    ``essential`` or ``approved``, the block read by ``unruled_changes`` (an
@@ -3215,7 +3308,9 @@ Component responsibilities
    naming every problem (``AgentSourceError``); ``model``, ``tools`` and
    ``roles`` refused by name. The tier vocabulary (``TIERS``, A7 increment 1,
    ADR-012 D9): ``light``, ``standard`` and ``deep``, read as the optional
-   frontmatter ``tier`` and refused naming the three. The overlay (A6 increment
+   frontmatter ``tier`` and refused naming the three; ``effort`` refused by
+   name beside ``model``, in a source and in an overlay
+   (:need:`DEC_ADR_039_D1`). The overlay (A6 increment
    3): ``merge`` applies a versioned YAML overlay's ``append``,
    ``insert_after``, ``replace`` and ``description_append`` operations in
    order, and refuses it whole, each problem with its fix (``OverlayError``,
@@ -3364,7 +3459,16 @@ Component responsibilities
    (increment 3, :need:`DEC_ADR_017_I3`): ``--set`` and the ``--answers``
    file read (``parse_set``, ``read_answers``), ids mapped to answers with an
    unknown id refused naming the nearest (``scripted``, ``Scripted``), and
-   the ``--questions`` document (``questions_document``)
+   the ``--questions`` document (``questions_document``); since increment 4
+   (:need:`DEC_ADR_017_I4`) the levels' ``questionnaire`` block applied over
+   the shipped catalogue and every refusal of it, the one function
+   ``Manifest.validate`` calls at load (``catalogue``, ``overridden``,
+   ``UNASKED_KEYS``: no question over ``docs.format``, ADR-018 D11), the
+   record locations a project's home offers (``offered_locations``), the
+   review's rows (``placed``, ``Placed``), an answer moved between levels and
+   judged again (``Draft.restored``, ``Draft.moved``) and the one-store check
+   of a scripted ``store:location`` (``STORE_LOCATION``, ``step_answer``,
+   ``store_location_problem``)
 
    **Never does:** Prompt for anything; write any level; run a command; import
    above ``core``
@@ -3483,6 +3587,12 @@ Component responsibilities
    ``challenge(kept)`` over the verdicts the owner kept, and a signed
    record's ``kept`` and ``rejected``, which ``verify_record`` reads
 
+   Since increment 8 (:need:`DEC_ADR_037_D29`, :need:`DEC_ADR_037_D31`):
+   ``Decline``, a ruling's request declined on the page as a value (when,
+   and the user's note), and ``SigningDeclined``, the refusal that carries
+   the request and the note, so a caller tells a decline from every other
+   refusal
+
    **Never does:** read or write a file; ask anyone anything; implement a
    cryptographic primitive (``hashlib`` and ``cryptography`` do)
 
@@ -3506,8 +3616,30 @@ Component responsibilities
    ``send_back``), the kept set beside its signature, and ``decision``,
    what the owner decided on it
 
+   Since increment 8 (:need:`DEC_ADR_037_D29`): a ruling's request declined
+   on the page (``decline``, ``declined``; ``signing/declines/<id>.json``),
+   refused once the request is signed, spent, expired or declined, and
+   never signed after; a declined request is neither spent nor open, so
+   ``find`` still answers it for its digest and ``open_requests`` leaves it
+   out
+
    **Never does:** verify a signature (``core/signing`` does); decide when a
    request is filed or a record written (``domains/signing`` does)
+
+.. comp:: ``core/modelline``
+   :id: COMP_CORE_MODELLINE
+
+   **Owns:** which models a queue entry needs the user's signature for
+   (ADR-037 increment 7, :need:`DEC_ADR_037_D22`): ``ModelLine``, a value
+   of the model ladder (lowest first) and the minimum model, both
+   configured text. A model's rung is the highest rung its text holds,
+   through ``core/rules.forbidden_entry`` (ADR-030 D3's one match);
+   ``needs_signature`` is true for a model at or above the minimum's rung,
+   on no rung, or under a minimum on no rung, and false for no model or no
+   minimum; ``why`` words it
+
+   **Never does:** name a model or a host; read the user config (the CLI
+   hands it the line); ask for a signature
 
 .. comp:: ``core/errors``
    :id: COMP_CORE_ERRORS
@@ -3794,6 +3926,12 @@ advance it. They are the only place where "what a session is" is encoded.
    (``PlanChanged``) and spends the nonce; ``pick_signer``, D7's choice,
    shared with ``RulingSigning``
 
+   Since increment 8 (:need:`DEC_ADR_037_D29`): ``RulingSigning`` reads a
+   decline through ``SigningDesk.declined`` and answers ``Declined`` (the
+   request and the user's note) beside ``Signed`` and ``Waiting``: at once
+   for a found request declined and not expired, and at the next read
+   during a wait
+
    **Never does:** ask at a terminal or know a file (the CLI and the stores
    do); write the ruling itself
 
@@ -3879,6 +4017,27 @@ advance it. They are the only place where "what a session is" is encoded.
    and its pair replaces the domain's, so a writer that waited out a queue
    move's landing writes and commits in the new home; with none injected
    the domain keeps what it was built with.
+   ADR-037 increment 7 (IDEA_087, :need:`DEC_ADR_037_D22` to
+   :need:`DEC_ADR_037_D28`): the gate on an entry's model. ``EntryModels``,
+   the port it owns (``line``, ``forbidden``, ``project``, ``sign``,
+   ``verify``), injected by the CLI; ``add`` takes ``model`` (a retry's taken
+   from its failed entry) and ``by``, refuses a model of the wrong shape or
+   one the forbidden list holds, and, where ``core/modelline.ModelLine``
+   says the model needs a signature, runs every check that writes nothing,
+   asks ``sign`` with the add's planned confirmation outside the lock, and
+   writes the entry with ``model`` and ``signed`` in the locked add;
+   ``set_model``, a queued entry's switch (ruling 20); ``add_continuation``
+   taking the model of the entry that started or continued the session, its
+   own signature asked the same way (ruling 23); ``launch_model``, the model
+   a window launched for an entry runs on (``LaunchModel``): the entry's
+   below the line, else the entry's when ``core/queue.signature_problem``
+   finds nothing, else none, with a note. With no port injected an entry
+   naming a model is refused and the launch answers none: the gate fails
+   closed. ADR-037 increment 8 (IDEA_084, :need:`DEC_ADR_037_D32`):
+   ``add_continuation`` catches ``core/signing.SigningDeclined`` and queues
+   the continuation with no model, its reason and a ``told`` line saying the
+   model was declined; ``add`` and ``set_model`` let the decline through,
+   writing nothing.
 
 .. comp:: ``domains/guidelines``
    :id: COMP_DOMAINS_GUIDELINES
@@ -4241,7 +4400,9 @@ over Tailscale (IDEA_023) is shipping in increments; see
    :id: COMP_ORACLE_TUI
 
    **Owns:** The Textual app: the table, its refresh, and the confirm, info and output
-   modals. Imported only by ``oracle tui``
+   modals. Imported only by ``oracle tui``. Its "New session" Start binds the
+   model and the effort level the confirm showed (:need:`DEC_ADR_030_D6`,
+   :need:`DEC_ADR_039_I1`)
 
    **Never does:** Decide what ``dashboard`` and ``actions`` decide
 
@@ -4285,6 +4446,9 @@ over Tailscale (IDEA_023) is shipping in increments; see
    every verdict with its evidence, note and what was read, a rejection
    with a note or its withdrawal, a sending back with nothing kept, and the
    signature over the kept set's challenge
+
+   Since increment 8 (:need:`DEC_ADR_037_D30`): a ruling's request declined
+   with an optional note, no passkey, audited as ``signing-declined``
 
    **Never does:** write a ruling (the command does); write a signer other
    than by an approval that verified; revoke a key (``guidelines signer
@@ -4347,7 +4511,9 @@ over Tailscale (IDEA_023) is shipping in increments; see
    scan, one at a time per row, its polled result, and the audit log
    ``web/actions.log``. Since ADR-027 increment 3, a chain action on the same
    path: named by its chain key, derived by ``chainview`` from a fresh read
-   through the injected ``ChainReader``, one per project at a time
+   through the injected ``ChainReader``, one per project at a time. A start's
+   nonce binds the model and the effort level its confirm showed
+   (:need:`DEC_ADR_030_D6`, :need:`DEC_ADR_039_I1`)
 
    **Never does:** Run an ``argv``, ``cwd`` or environment a client sent; add a
    refusal of its own; answer a prompt
@@ -4458,7 +4624,9 @@ over Tailscale (IDEA_023) is shipping in increments; see
    apart from the launch so the panel's confirm sheet and the dashboard show
    the same facts from the same functions. The ``Starter`` carries the
    person's model text to ``prepare`` and the prepared answer's ``model``
-   back to ``again``, and names no model itself (:need:`DEC_ADR_030_D6`).
+   back to ``again``, and names no model itself (:need:`DEC_ADR_030_D6`); the
+   same for the effort level, ``prepare``'s sixth argument and the answer's
+   ``effort`` (:need:`DEC_ADR_039_D4`, :need:`DEC_ADR_039_I1`).
 
    **Never does:** launch a host; the CLI injects the launcher from
    ``hosts/claude_code_launch``.
@@ -4584,6 +4752,11 @@ over Tailscale (IDEA_023) is shipping in increments; see
    stuck or missing answer, and reopens a crashed chained window once per
    host session through ``ChainHands.resume``. ``start_now`` is refused
    while the project has a live chained window.
+
+   Since ADR-037 increment 7 (:need:`DEC_ADR_037_D26`): ``ChainHands.start``
+   and ``ChainHands.resume`` carry the entry's id (the reserved start's,
+   kept on ``_Reopen`` for a crash), so the CLI launches the window on the
+   entry's model; the step never reads or names a model.
 
    **Never does:** write a project's record (the CLI's ``ChainHands`` do,
    through ``domains/queue``); open a window itself; type into or close one
@@ -5365,6 +5538,17 @@ Elements
    (``window_model``, ``forbidden_models``, :need:`DEC_ADR_030_D2`); the
    refusal, at ``PreToolUse`` and before the rules, of a dispatch whose asked
    model the list forbids (``_forbidden_dispatch``, :need:`DEC_ADR_030_D7`).
+   The host's effort defaults, ``WINDOW_EFFORT`` and ``TIER_EFFORT``, beside
+   ``WINDOW_MODEL``, and their resolution over ``host.window_effort`` and
+   ``host.tier_effort`` (``window_effort``, ``tier_effort``); each tiered
+   agent's level as an ``effort`` line in its render (``TierHint.effort``),
+   a level the host does not know refusing the render; and ``doctor``'s
+   ``effort levels`` row (:need:`DEC_ADR_039_D1`, :need:`DEC_ADR_039_D4`,
+   :need:`DEC_ADR_039_I1`).
+   The host's model line defaults, ``MODEL_LADDER`` (lowest first) and
+   ``SIGNED_MINIMUM_MODEL``, which the user config's ``signing.model_ladder``
+   and ``signing.minimum_model`` replace (:need:`DEC_ADR_037_D22`); the CLI
+   reads them through ``host_model_line``.
    The landing's carrier (:need:`DEC_ADR_031_D5`, :need:`DEC_ADR_031_I1`):
    from ``PostToolUse`` of a shell call that ran ``session teardown``, the
    work that carried it, ``task`` with the call's ``agent_id`` (the key its
@@ -5463,7 +5647,11 @@ Elements
    into its tab, never into a tab where only a shell runs. Every plan's
    ``--model`` and the refusal of a model ``claude`` would misread or the
    forbidden list holds (``require_allowed_model``, :need:`DEC_ADR_030_D6`);
-   the CLI resolves which model (``_window_model``). Since ADR-031 increment 6
+   the CLI resolves which model (``_window_model``). The host's effort levels,
+   lowest first (``EFFORT_LEVELS``, the values ``claude --effort`` takes),
+   every plan's ``--effort`` after ``--model``, and the refusal of a level
+   the host does not know (``require_known_effort``); the CLI resolves which
+   level (``_window_effort``, :need:`DEC_ADR_039_D4`, :need:`DEC_ADR_039_I1`). Since ADR-031 increment 6
    (:need:`DEC_ADR_031_D16`, :need:`DEC_ADR_031_I6`), a plan given a
    ``TerminalTabs`` writes its ``arm_lines`` at the end of the launch file and
    sets ``INVARIANT_TAB=self_closing`` on the typed line (a ``HOST_MARKERS``
@@ -5498,7 +5686,9 @@ Elements
 
    **Owns:** the managed host assets (agents, commands, skills): their format
    and the one classifier of a managed file, hashed and drift-checked alike for
-   install, ``doctor`` and ``uninstall``.
+   install, ``doctor`` and ``uninstall``; an agent's rendered hint lines,
+   ``model`` and ``effort``, which alone moving reads ``tier hint moved``
+   (:need:`DEC_ADR_039_I1`).
 
    **Never does:** write an asset; ``hosts/claude_code`` plans and writes them.
 
@@ -5605,7 +5795,12 @@ agent is told to call it.
    configure``'s run (``run``: the level, the sections, its docs offers) and
    a plan's writes through the level writers (``apply``: ``core/home`` for
    the user level, ``core/stores`` for the store's two levels and the repo
-   manifest), held files collected for ``settings_by_hand``. It is the
+   manifest), held files collected for ``settings_by_hand``. Since
+   increment 4 (:need:`DEC_ADR_017_I4`): the advanced question
+   (``ask_advanced``), the review of where each answer goes and the move of
+   one to another level (``review``, ``Asked.move``), questions a run leaves
+   to another step said and not asked (``ask_sections``' ``skip``), and the
+   ``store`` step naming the one placement (``store_step``). It is the
    ``configure`` plug-in (ADR-017 ruling 14): ``__init__`` is its entry,
    the only module ``cli/main.py`` imports, over ``asking``, ``writes`` and
    ``command``; ``init`` requires it.
@@ -5664,6 +5859,30 @@ agent is told to call it.
    signature itself (``domains/signing`` and ``core/signing`` do); import
    the oracle (the announcement is ``cli/main``'s).
 
+.. comp:: ``cli/signed_entries``
+   :id: COMP_CLI_SIGNED_ENTRIES
+
+   **Owns:** ``CliEntryModels`` (ADR-037 increment 7,
+   :need:`DEC_ADR_037_D23`, :need:`DEC_ADR_037_D28`), the Adapter that
+   implements ``domains/queue.EntryModels``: the model line from the user
+   config's ``signing`` block over the host's defaults
+   (``cli/main.host_model_line``), the forbidden list
+   (``cli/main.host_forbidden_models``), the project's identity
+   (``core/identity``'s key, else its main checkout's folder), ``sign``
+   through ``domains/signing.RulingSigning`` over the signing home with the
+   seams ``cli/main`` offers the signed route (``_signing_clock``,
+   ``_signing_sleep``, ``_signing_announce``), and ``verify`` through
+   ``core/signing.verify_record`` with this machine's signers;
+   ``NotSigned``, the refusal of a wait that ended unsigned, carrying the
+   request; ``refusal``, the document a queue command prints for it. Since
+   increment 8 (:need:`DEC_ADR_037_D31`): ``sign`` raises
+   ``core/signing.SigningDeclined`` for a request declined on the page, and
+   ``refusal`` prints it as ``refused: "declined"`` with the note
+
+   **Never does:** decide that an entry needs a signature
+   (``core/modelline`` and ``domains/queue`` do); write the queue; ask at a
+   terminal
+
 .. comp:: ``cli/session_next``
    :id: COMP_CLI_SESSION_NEXT
 
@@ -5680,6 +5899,16 @@ agent is told to call it.
    (``ChainStep.session_start`` and its siblings), ``oracle start-session``'s
    launch, the host's per-process records, ``cli/host_close``'s end, the
    typer under ``oracle/talk.typist`` and the notifier.
+
+   Since ADR-037 increment 7 (:need:`DEC_ADR_037_D25`,
+   :need:`DEC_ADR_037_D26`): the launch passes its candidate's entry to the
+   start, so the successor runs on the entry's model; a continuation's own
+   signing request is asked through ``domains/queue.add_continuation`` in
+   the claim, and a request not signed in the wait withholds the hand-over
+   (a refusal at the claim), naming the request. Since increment 8
+   (:need:`DEC_ADR_037_D32`): a continuation whose model was declined is
+   queued on the default model, and the claim tells the domain's ``told``
+   line through the notifier; the hand-over goes ahead.
 
    **Never does:** decide what runs next (``oracle/chain.successor`` does);
    write the queue but through ``domains/queue``; end a window before its
@@ -5784,6 +6013,14 @@ The state machines under ``data/machines`` are the elements of :doc:`state_model
    does it file the verdicts with ``guidelines verdicts propose``, report
    ``needs-user`` and wait, as for a blocking ruling. Its report's ``SIGNED
    VERDICTS`` block reads "none" on every other run.
+
+   The design agent follows a signed entry's model (:need:`ADR-037
+   <DEC_ADR_037_D27>` ruling 24, IDEA_087): ``feature-architect``'s parent
+   instruction dispatches it with the model of the queue entry the session
+   was started for, when that entry carries a signed model (``invariant
+   queue list`` shows ``model <m>, signed by <name>``), over the
+   ``host.tier_map`` its rendered copy names. It names keys and commands,
+   never a model.
 
    **Never does:** compute or write the gate receipt
    (:need:`ADR-026 <DEC_ADR_026>` D3). ``feature-architect`` makes its recorded

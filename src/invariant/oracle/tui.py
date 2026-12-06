@@ -519,7 +519,8 @@ class OracleApp(App):
         starter: Starter = self.starter  # type: ignore[assignment]
         try:
             again, why = starter.again(document, key, prepared["label"], prepared["name"],
-                                       prepared["prompt"], prepared.get("model"))
+                                       prepared["prompt"], prepared.get("model"),
+                                       prepared.get("effort"))
             if again is None:
                 return Outcome(False, f"did not start: {why}")
             return Outcome(True, f"started as {again['name']}\n{starter.launch(again)}")

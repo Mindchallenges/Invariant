@@ -195,10 +195,12 @@ class LedgerError(StateError):
 class ChainHands:
     """What the CLI hands the step: the launch, the queue's writes, the typer.
 
-    * ``start(key, label, prompt)`` opens the window through ``oracle
+    * ``start(key, label, prompt, entry)`` opens the window through ``oracle
       start-session``'s path and returns ``{"name", "pid"}``; it raises
       :class:`InvariantError` when no window opened in the main checkout.
       Only the user's start (``oracle chain start``) launches through it.
+      ``entry`` is the started entry's id, so the window runs on the entry's
+      model (ADR-037 D26); the step never reads or names a model.
     * ``begin(key, entry, ref)`` marks the entry ``started`` (a backlog start,
       ``entry`` ``None``, is minted as one) and returns its id.
     * ``mark(key, entry, state, session, reason)`` moves an entry.
@@ -218,10 +220,11 @@ class ChainHands:
       verdict (``red``, ``closed``, ``owed`` or ``blind``).
     * ``strand(key, entry, reason)`` marks a queued entry whose wait can
       never finish failed with the reason (ruling 24, D78).
-    * ``resume(key, cwd, host, label, line)`` opens a window in ``cwd``
+    * ``resume(key, cwd, host, label, line, entry)`` opens a window in ``cwd``
       resuming the host session ``host``'s conversation, its first message
-      ``line``, under the window model's guard, and returns ``{"name",
-      "pid"}``; it raises :class:`InvariantError` when none opened (D10).
+      ``line``, under the window model's guard, on the model of ``entry``,
+      the start's entry (ADR-037 D26), and returns ``{"name", "pid"}``; it
+      raises :class:`InvariantError` when none opened (D10).
 
     The optional ones are ``None`` in hands built without them: nothing is
     typed (a health check and a waiting window are then said, not asked),
@@ -231,7 +234,7 @@ class ChainHands:
     ``queued`` where it stands.
     """
 
-    start: Callable[[str, str, str], dict[str, Any]]
+    start: Callable[[str, str, str, str | None], dict[str, Any]]
     begin: Callable[[str, str | None, str], str]
     mark: Callable[..., Any]
     fail: Callable[[str, str, str], Any]
@@ -241,7 +244,7 @@ class ChainHands:
     mirror: Callable[[str], dict[str, Any]] | None = None
     reproduced: Callable[[str, str, str], Any] | None = None
     strand: Callable[[str, str, str], Any] | None = None
-    resume: Callable[[str, str, str, str, str], dict[str, Any]] | None = None
+    resume: Callable[[str, str, str, str, str, str | None], dict[str, Any]] | None = None
 
 
 def machine_cap(user_config) -> int | None:
@@ -570,6 +573,8 @@ class _Reopen:
     label: str
     line: str
     what: str
+    #: The start's entry, whose model the reopened window runs on (ADR-037 D26).
+    entry: str | None = None
 
 
 @dataclass
@@ -833,7 +838,8 @@ class ChainStep:
         opened: dict[str, Any] | None = None
         try:
             opened = self.hands.start(launch.key, chain.label_for(candidate),
-                                      chain.render_prompt(launch.settings, candidate))
+                                      chain.render_prompt(launch.settings, candidate),
+                                      candidate.entry)
         except Exception as exc:  # noqa: BLE001 - any launch failure is triaged
             error = str(exc) or type(exc).__name__
         with self.store.lock(LEDGER_FILE):
@@ -1228,7 +1234,8 @@ class ChainStep:
         self._reopens.append(_Reopen(key, name, current.get("id"), str(cwd), hid,
                                      chain.label_for(Candidate("queue", current.get("ref") or
                                                                "chain", current.get("entry"))),
-                                     chain.crash_line(session_name), what))
+                                     chain.crash_line(session_name), what,
+                                     current.get("entry")))
 
     @staticmethod
     def _succeeded(state, current) -> bool:
@@ -1252,7 +1259,7 @@ class ChainStep:
         opened, error = None, None
         try:
             opened = self.hands.resume(reopen.key, reopen.cwd, reopen.host, reopen.label,
-                                       reopen.line)
+                                       reopen.line, reopen.entry)
         except Exception as exc:  # noqa: BLE001 - a reopen that fails is said
             error = str(exc) or type(exc).__name__
         with self.store.lock(LEDGER_FILE):

@@ -343,7 +343,8 @@ class HandOverParts:
     ``limits`` the pause, the usage hold and the caps as
     ``{"paused", "usage", "started_today", "machine_live", "machine_cap"}``;
     ``inputs`` the project's ``chain.read_inputs``; ``start`` opens a
-    window, ``(key, label, prompt) -> {"name", "pid"}``; ``host_of`` the host
+    window, ``(key, label, prompt, entry) -> {"name", "pid"}``, on the
+    entry's model (ADR-037 D26); ``host_of`` the host
     session id a process runs, from the host's per-process records; ``alive``
     whether a pid exists; ``end_process`` ends a successor's window by pid;
     ``end_window`` the finished window's end (``cli/host_close``);
@@ -362,7 +363,7 @@ class HandOverParts:
     step: Any
     limits: Callable[[], dict[str, Any]]
     inputs: Callable[[], Any]
-    start: Callable[[str, str, str], dict[str, Any]]
+    start: Callable[[str, str, str, str | None], dict[str, Any]]
     host_of: Callable[[int], str | None]
     alive: Callable[[int], bool]
     end_process: Callable[[int], list[str]]
@@ -409,9 +410,15 @@ class CliHandOverHands:
     def claim(self, order: HandOverOrder, candidate) -> dict[str, Any]:
         parts = self.parts
         if candidate.resumes:
-            entry = parts.queue().add_continuation(candidate.resumes, candidate.ref,
-                                                   candidate.brief or "")
+            queue = parts.queue()
+            entry = queue.add_continuation(candidate.resumes, candidate.ref,
+                                           candidate.brief or "")
             candidate = replace(candidate, entry=entry.id)
+            # A model declined on the oracle page (ADR-037 D32): the hand-over
+            # goes ahead on the default model, and the user is told. Nothing is
+            # typed into this window, which is about to close.
+            for line in queue.told:
+                self._notice(f"{entry.id} {candidate.ref}: {line}")
         return parts.step.session_start(parts.key, parts.name, parts.root, candidate,
                                         self._settings(), order.session_id, parts.clock())
 
@@ -420,7 +427,8 @@ class CliHandOverHands:
 
         prompt = (candidate.brief if candidate.resumes
                   else chain.render_prompt(self._settings(), candidate))
-        return self.parts.start(self.parts.key, chain.label_for(candidate), prompt)
+        return self.parts.start(self.parts.key, chain.label_for(candidate), prompt,
+                                candidate.entry)
 
     def launched(self, claim, opened, error) -> None:
         self.parts.step.session_launched(self.parts.key, claim, opened, self.parts.clock(),
@@ -478,13 +486,17 @@ class CliHandOverHands:
                 f"their yes run: {close}")
         self.tell(order, line)
 
-    def tell(self, order: HandOverOrder, line: str) -> None:
-        line = " ".join(line.split())  # one line: a typed line break would submit it early
+    def _notice(self, line: str) -> None:
+        """One notice, kept in what the hand-over said; one that fails is said."""
         self.parts.said.append(line)
         try:
             self.parts.notify(line)
         except Exception as exc:  # noqa: BLE001 - a notice that fails is said, not raised
             self.parts.said.append(f"the notice was not sent ({exc})")
+
+    def tell(self, order: HandOverOrder, line: str) -> None:
+        line = " ".join(line.split())  # one line: a typed line break would submit it early
+        self._notice(line)
         if order.pid is None:
             return
         _start, tty = self.parts.facts(order.pid)

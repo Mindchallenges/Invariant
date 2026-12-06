@@ -81,6 +81,10 @@ _OPTIONAL = ("tier",)
 #: Keys a host's own agent file carries, refused by name so the reason is said.
 _REFUSED = {
     "model": "a neutral source never names a model (ADR-012 D1, D9)",
+    "effort": (
+        "a neutral source never names an effort level; its tier selects one "
+        "through host.tier_effort (ADR-039 D1)"
+    ),
     "tools": "a neutral source declares capabilities, not a host's tool names",
     "roles": "dropped by the A6 ruling 7; the manifest's agents.roles owns it",
 }
@@ -263,7 +267,7 @@ OPERATIONS: dict[str, tuple[str, ...]] = {
 _OVERLAY_KEYS = ("version", "operations")
 
 #: Keys an overlay may not carry at all, refused by name with the reason.
-_OVERLAY_REFUSED = ("capabilities", "model", "tools", "tier", "name", "roles")
+_OVERLAY_REFUSED = ("capabilities", "model", "effort", "tools", "tier", "name", "roles")
 _RULING_5 = (
     "an overlay changes body sections and the description only (the A6 ruling 5)"
 )

@@ -3677,7 +3677,7 @@ aside yields its entry back to the queue, which is no failure
            S->>S: propose, or a cap that holds: one notice
        end
        S->>L: write, unlock
-       S->>H: start(key, label, prompt): start-session's launch, outside the lock
+       S->>H: start(key, label, prompt, entry): start-session's launch on the entry's model, outside the lock
        S->>L: lock: running (name, pid), or failed and triaged
        S->>S: deliver the owed notices
 
@@ -4193,7 +4193,9 @@ the signature itself before it writes.
 |                        | ``domains/signing.SignerApproval``;    | verdict                   |
 |                        | since increment 5 a verdict request's  |                           |
 |                        | card, its rejections and its kept      |                           |
-|                        | set's signature                        |                           |
+|                        | set's signature; since increment 8 a   |                           |
+|                        | ruling's request declined, with an     |                           |
+|                        | optional note and no passkey, audited  |                           |
 +------------------------+----------------------------------------+---------------------------+
 | ``web``                | ``GET`` and ``POST                     | Accept a POST from        |
 |                        | /api/signing/register``, ``POST        | another origin            |
@@ -4201,7 +4203,9 @@ the signature itself before it writes.
 |                        | /api/signing/approve``; since          |                           |
 |                        | increment 5 ``POST                     |                           |
 |                        | /api/signing/reject`` and ``POST       |                           |
-|                        | /api/signing/return``;                 |                           |
+|                        | /api/signing/return``; since           |                           |
+|                        | increment 8 ``POST                     |                           |
+|                        | /api/signing/decline``;                |                           |
 |                        | ``view.signing`` in ``/api/state``     |                           |
 +------------------------+----------------------------------------+---------------------------+
 | ``webpage``, ``panel`` | the Signatures section, its words      | Hold a word of its own    |
@@ -4241,6 +4245,11 @@ the signature itself before it writes.
        A->>H: the signature, read every 2 s for up to 10 min
        A->>A: verify again; spend the nonce; append the record to signed-rulings.jsonl
        A->>A: write the ruling, ruled: {..., signed: <record id>}
+       Note over P,A: or, since increment 8, the user declines instead
+       P->>W: Decline…: POST /api/signing/decline {request, note} (no passkey)
+       W->>H: the decline kept beside the request (declines/<id>.json); audit signing-declined
+       A->>H: the decline, read with the signature every 2 s
+       A->>A: nothing written; exit 1, refused "declined", the note
 
 **What the page shows** (:need:`DEC_ADR_037_D9`). ``view.signing`` is
 ``null`` from a server built without a ``SigningPage``. Otherwise it says
@@ -4258,6 +4267,23 @@ attestation statement is not checked, since a key is trusted only once the
 user adds it at a terminal. It checks an assertion against the request's
 challenge and the signer's key before keeping it, so a bad one is refused at
 once, and the command checks it again before it writes.
+
+**Declining a ruling** (ADR-037 increment 8, rulings 25 to 31,
+:need:`DEC_ADR_037_D29`, :need:`DEC_ADR_037_D30`). A ruling's card (every
+request of kind ``ruling``: a guideline ruling, ``queue add --model``,
+``queue model``, a ``session next`` continuation) has "Decline…" beside
+"Sign…": an optional note of at most 280 characters, then ``POST
+/api/signing/decline`` ``{request, note}``, guarded as ``sign`` is and
+taking no passkey. The signing home keeps ``{at, note}`` in
+``signing/declines/<id>.json`` under its lock: whichever of a signature and
+a decline reaches the lock first holds, and a verdict request, or one
+signed, spent, expired or declined, answers 409. The page audits
+``signing-declined`` with the device, the request, its command and project,
+and the note. The request is neither spent nor open: the card goes, and the
+waiting command, which reads the decline with the signature, ends its wait
+with ``refused: "declined"`` and the note, writing nothing; the same plan
+meets the same declined request until it expires (24 h), so nothing is
+filed or pushed again.
 
 **A further device's key** (ADR-037 increment 3, :need:`DEC_ADR_037_D12`,
 :need:`DEC_ADR_037_D15`). A pending registration under a name that already
@@ -4861,10 +4887,10 @@ step starts nothing at all.
        T->>N: HandOverOrder (root, session, pid, host, prompts, end, final)
        N->>C: successor(queue, ready, settings, pause, usage hold, caps, hours, continuation?)
        Note over N: withheld or nothing runnable: one notice, one line typed into this window; it stays (rulings 7, 9)
-       N->>Q: a continuation: add_continuation at the head (resumes)
+       N->>Q: a continuation: add_continuation at the head (resumes), on the session's model, its own signing request waited for where the line asks one (ADR-037 D25); declined, on the default model (D32)
        N->>L: session_start: this session's own start followed to its end, then the successor reserved (by session)
        L->>Q: begin: the entry started
-       N->>W: launch (the model guard, the successor watch)
+       N->>W: launch with the entry (its model verified, the model guard, the successor watch)
        N->>L: session_launched (name, pid)
        loop every 5 s, up to oracle.chain.bind_wait
            N->>P: the successor's pid names a host session
@@ -4902,6 +4928,22 @@ lands first. Withheld: the user's pause, the weekly-usage hold
 ``oracle.chain.hours`` window. Any of them, or nothing runnable, keeps the
 window open with one notice and one line typed into it, and records the
 landing's outcome ``withheld``.
+
+**On the entry's model** (ADR-037 increment 7, :need:`DEC_ADR_037_D25`,
+:need:`DEC_ADR_037_D26`). The launch passes the candidate's entry to the
+start, and the CLI launches the window on that entry's ``model``: below the
+user's minimum model as it stands, at or above it only when the entry's
+signed record verifies for it (``QueueDomain.launch_model``), else on the
+default model with a notice naming why. The oracle carries the entry's id
+and never a model. A continuation takes the model of the entry that started
+or last continued the session; at or above the line, ``add_continuation``
+files its own signing request in the claim and waits
+(``signing.wait_minutes``); not signed in the wait, the claim is refused and
+the hand-over withheld, the line typed into the window naming the request:
+sign it on the oracle page, then run ``invariant session next`` again.
+Declined on the page (ADR-037 ruling 31, :need:`DEC_ADR_037_D32`), the
+continuation is queued on the default model, its reason saying so, the
+user is told through the notifier, and the hand-over goes ahead.
 
 **Running** (:need:`DEC_ADR_038_D2`). The window appearing is not enough:
 the successor is running once its pid names a host session in the host's
@@ -5019,7 +5061,7 @@ window.
        end
        S->>L: write, unlock
        S->>H: nudge(tty, line) under the tab's typist lock: the health check, the waiting window's line
-       S->>H: resume(key, cwd, host, label, crash_line): claude --resume in a new window
+       S->>H: resume(key, cwd, host, label, crash_line, entry): claude --resume in a new window, on the entry's model
        S->>L: lock: what was typed or opened, the notices owed
        S->>S: deliver the notices
 
@@ -5084,7 +5126,9 @@ worktree (else the main checkout) running ``claude --resume <host session
 id>``, its first line ``chain.crash_line`` (naming ``invariant session resume``
 for a window that comes up unbound). The CLI opens it through
 ``_open_claude_window``, under the window model and its forbidden list
-(ADR-030 D6). Once per host session (``current.resumed_hosts``, the new
+(ADR-030 D6) and at the window's effort level (ADR-039 D4); ``resume``
+carries the start's entry, so the window runs on the entry's model as its
+first launch did (:need:`DEC_ADR_037_D26`). Once per host session (``current.resumed_hosts``, the new
 window's host added once seen); gone again, one notice and nothing more. A
 pause withholds it until the user resumes. Without the hand, or without a
 host session id, one notice.

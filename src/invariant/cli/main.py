@@ -1088,7 +1088,7 @@ def _init_configuration(resolved, home: _InitHome, written: bool) -> tuple[str, 
     error = resolved if isinstance(resolved, InvariantError) else None
     if error is None:
         try:
-            rows = questionnaire.core_report(questionnaire.load_catalogue(), resolved)
+            rows = questionnaire.core_report(questionnaire.catalogue(resolved), resolved)
         except InvariantError as exc:
             error = exc
         else:
@@ -1442,10 +1442,48 @@ def _init_base(root: Path, manifest_path: Path, name: str, ecosystems: list[str]
                 manifest_path,
                 {"version": 1, "project": {"name": name, "ecosystems": ecosystems}},
             )
-        catalogue = questionnaire.load_catalogue()
+        catalogue = questionnaire.catalogue(base)
     except InvariantError as exc:
         raise UsageError(f"the questionnaire cannot be asked: {exc}") from exc
     return base, catalogue
+
+
+#: The records `init`'s records section leaves to the docs step (ADR-017
+#: D3, DEC_ADR_017_I4): the home and the docs step placed the docs project,
+#: and the starter writes the backlog and the ruleset inside it.
+INIT_DOCS_RECORDS = ("records.docs", "records.backlog", "records.guidelines")
+INIT_DOCS_RECORDS_REASON = (
+    "follows the docs project, which init places in the home with the docs "
+    "step; 'invariant configure records' asks it once the project is initialised"
+)
+
+
+def _init_store_answer(args):
+    """``store:location`` given to `init` (ADR-017 D3, D8), which answers the
+    home's store step exactly as ``--store`` does; one naming another store
+    than ``--store`` is refused: one store per project. Sets ``args.store``."""
+    from ..core import questionnaire
+
+    try:
+        _level, answers = (
+            questionnaire.read_answers(Path(args.answers)) if args.answers else (None, {})
+        )
+        given = questionnaire.step_answer(
+            questionnaire.STORE_LOCATION, args.set, answers, f"--answers {args.answers}"
+        )
+    except ManifestError as exc:
+        raise UsageError(str(exc)) from exc
+    if given is None:
+        return
+    value = str(given.value)
+    if args.store is not None and (
+        Path(args.store).expanduser().resolve() != Path(value).expanduser().resolve()
+    ):
+        raise UsageError(
+            f"--store {args.store} and {given.flag} {value} name two stores: one "
+            f"store per project (ADR-017 D3); give one of them"
+        )
+    args.store = value
 
 
 def _init_level(asker, args, base: Manifest, level: str | None, docs: _InitDocs,
@@ -1498,6 +1536,9 @@ def _init_ask(asker, prompter, args, root: Path, manifest_path: Path, name: str,
     if args.profile is not None:
         given["enforcement.profile"] = questionnaire.Scripted(args.profile, "--profile")
     given.update(scripted)
+    for key in INIT_DOCS_RECORDS:
+        if key in given:
+            raise UsageError(f"{given[key].flag}: {key} {INIT_DOCS_RECORDS_REASON}")
 
     def candidate(choice):
         draft = asked.draft
@@ -1521,6 +1562,14 @@ def _init_ask(asker, prompter, args, root: Path, manifest_path: Path, name: str,
                 onboarding_offer="docs.onboarding" not in given,
             )
 
+    store_root = docs.planned.home.root if docs.planned is not None else None
+    steps = {
+        # The home was asked first, before the level (ADR-020 D4), and its
+        # store is the one placement the records' store step names (ADR-017 D3).
+        "home": lambda _asked: None,
+        "docs": docs_step,
+        "store": lambda a: configure.store_step(asker, a, store_root),
+    }
     try:
         configure.ask_sections(
             asker,
@@ -1529,14 +1578,31 @@ def _init_ask(asker, prompter, args, root: Path, manifest_path: Path, name: str,
             catalogue.core,
             given=given,
             prefill={"project.ecosystems": (ecosystems, "detected")},
-            # The home was asked first, before the level (ADR-020 D4).
-            steps={"home": lambda _asked: None, "docs": docs_step},
+            steps=steps,
             asking=asking,
+        )
+        advanced = asking and configure.ask_advanced(
+            asker,
+            catalogue,
+            asked,
+            given=given,
+            steps=steps,
+            asking=asking,
+            skip=dict.fromkeys(INIT_DOCS_RECORDS, INIT_DOCS_RECORDS_REASON),
         )
         # The docs answers are init's own (`docs`), never left to the rest.
         configure.apply_rest(asker, catalogue, asked, given)
     except questionnaire.Refused as exc:
         raise UsageError(str(exc)) from exc
+    if advanced:
+        # Where each answer goes (ADR-017 D3.3); the project block is init's own.
+        exclude = ("repo",) if docs.planned is not None else ()
+        configure.review(
+            asker,
+            asked,
+            [t for t in questionnaire.targets(base) if t not in exclude],
+            listed=lambda answer: not answer.key.startswith("project."),
+        )
     return base, asked
 
 
@@ -1639,6 +1705,7 @@ def cmd_init(args) -> int:
             f"{manifest_path.relative_to(root)} already exists; 'invariant configure' "
             f"changes its settings, --force rewrites it from scratch, or edit it directly"
         )
+    _init_store_answer(args)
     stored = None if manifest_path.exists() else _init_existing_store(root)
     if stored is not None and not args.force:
         raise UsageError(
@@ -5400,8 +5467,32 @@ def _window_model(root, chosen: str | None = None) -> tuple[str, tuple[str, ...]
     return chosen or window_model(manifest), forbidden_models(manifest)
 
 
+def _window_effort(root, chosen: str | None = None) -> str:
+    """The effort level a window opened in ``root`` runs at (DEC_ADR_039_D4).
+
+    ``chosen`` is the person's choice at a start; blank or ``None`` takes the
+    project's ``host.window_effort``, resolved at ``root`` over the user level,
+    else the host adapter's default, as ``_window_model`` resolves the model.
+    A level the host does not know is refused, naming its levels. A root whose
+    configuration does not load takes the adapter's level. The host is joined
+    here because the oracle may not import it.
+    """
+    from ..hosts.claude_code import window_effort
+    from ..hosts.claude_code_launch import require_known_effort
+
+    chosen = chosen.strip() if chosen else ""
+    if chosen:
+        return require_known_effort(chosen, "the chosen effort")
+    try:
+        manifest = Manifest.locate(Path(root), required=False)
+    except (InvariantError, OSError):
+        manifest = None
+    return window_effort(manifest)
+
+
 def _open_claude_window(name: str, prompt: str | None, cwd, token: str | None = None,
-                        after: str = "", model: str | None = None, resume: str | None = None):
+                        after: str = "", model: str | None = None, resume: str | None = None,
+                        effort: str | None = None):
     """The one way invariant opens a new Claude window: ``(plan, successor pid)``.
 
     A new macOS Terminal window in ``cwd`` running ``claude --name <name>
@@ -5414,16 +5505,19 @@ def _open_claude_window(name: str, prompt: str | None, cwd, token: str | None = 
     with the line to run by hand, off macOS; refused without ``claude`` on
     PATH. Nothing here records or ends anything. Every window runs on
     ``--model``: ``model`` when the person chose one, else the configured
-    window model (``_window_model``, DEC_ADR_030_D6). ``resume`` names a host
-    session whose conversation the window resumes (ADR-038 D10).
+    window model (``_window_model``, DEC_ADR_030_D6), and at ``--effort``:
+    ``effort`` when the person chose one, else the configured window level
+    (``_window_effort``, DEC_ADR_039_D4). ``resume`` names a host session
+    whose conversation the window resumes (ADR-038 D10).
     """
     from ..hosts import claude_code_launch as launch
 
     model, forbidden = _window_model(cwd, model)
+    effort = _window_effort(cwd, effort)
     if launch.host_platform() != "darwin":
         preview = launch.plan_launch(launch.CLAUDE_BINARY, name, prompt, cwd, token,
                                      stage=False, model=model, forbidden=forbidden,
-                                     resume=resume)
+                                     effort=effort, resume=resume)
         raise InvariantError(
             "opening a Terminal window needs macOS. Run it by hand:\n"
             f"    {preview.by_hand}"
@@ -5432,7 +5526,8 @@ def _open_claude_window(name: str, prompt: str | None, cwd, token: str | None = 
     if claude is None:
         raise InvariantError(f"no claude on PATH to start; {launch.CLAUDE_BINARY} was not found")
     plan = launch.plan_launch(claude, name, prompt, cwd, token, model=model,
-                              forbidden=forbidden, tabs=_terminal_tabs(), resume=resume)
+                              forbidden=forbidden, effort=effort, tabs=_terminal_tabs(),
+                              resume=resume)
     return plan, _launch_successor(launch, plan, after)
 
 
@@ -5621,9 +5716,10 @@ def cmd_session_handoff(args) -> int:
     claude = launch.resolve_claude()
     note = _with_debts(ctx, vetted)
     model, forbidden = _window_model(main_checkout)
+    effort = _window_effort(main_checkout)
     plan = launch.plan_launch(
         claude or launch.CLAUDE_BINARY, name, note, main_checkout, stage=False,
-        model=model, forbidden=forbidden, tabs=_terminal_tabs(),
+        model=model, forbidden=forbidden, effort=effort, tabs=_terminal_tabs(),
     )
     result = {
         "session": session.id,
@@ -5706,7 +5802,8 @@ def cmd_session_handoff(args) -> int:
     note = _with_debts(ctx, vetted)
     result["note"] = note
     result["argv"] = list(launch.plan_launch(claude, name, note, main_checkout, stage=False,
-                                             model=model, forbidden=forbidden).argv)
+                                             model=model, forbidden=forbidden,
+                                             effort=effort).argv)
 
     updated = ctx.sessions.record_handoff(session.id, note, name)
     token = handoff_token(updated.id, updated.handoffs[-1]["at"])
@@ -7305,13 +7402,16 @@ def _queue_of(manifest, store: JsonStore | None = None):
     """The one place the CLI builds a ``QueueDomain``: the queue commands,
     ``ChainHands``, the landing's re-render. A queue not on this machine is
     refused first, exit 2, naming the link (ADR-035 D12); the committer and
-    the home asked under the lock are injected here, the composition root."""
+    the home asked under the lock are injected here, the composition root,
+    and the gate on an entry's model (ADR-037 D28), ``CliEntryModels``."""
     from ..core.queue import refuse_unavailable
     from ..domains.queue import QueueDomain
+    from .signed_entries import CliEntryModels
 
     refuse_unavailable(manifest)
     return QueueDomain(manifest, store if store is not None else JsonStore(manifest.state_root),
-                       committer=_queue_committer(manifest), home=_queue_home(manifest))
+                       committer=_queue_committer(manifest), home=_queue_home(manifest),
+                       models=CliEntryModels(manifest))
 
 
 def _registered_queue(selector: str):
@@ -7363,6 +7463,7 @@ def _queue_lines(queue) -> list[str]:
         extra += f" (retry of {entry.retry_of})" if entry.retry_of else ""
         extra += f" (triage of {entry.triage_of})" if entry.triage_of else ""
         extra += f" (resumes {entry.resumes})" if entry.resumes else ""
+        extra += _model_words(entry)
         extra += " (by rank)" if entry.placed else ""
         lines.append(
             f"  {position}. {entry.id}  {entry.state:<8} {entry.ref}{extra}  "
@@ -7371,6 +7472,16 @@ def _queue_lines(queue) -> list[str]:
         if entry.brief:
             lines.append(f"       brief: {entry.brief}")
     return lines
+
+
+def _model_words(entry) -> str:
+    """`` (model M)``, with ``, signed by NAME`` when it carries a signature
+    (ADR-037 D23); nothing for an entry naming no model."""
+    if not entry.model:
+        return ""
+    signed = entry.signed if isinstance(entry.signed, dict) else None
+    by = f", signed by {signed.get('by')}" if signed else ""
+    return f" (model {entry.model}{by})"
 
 
 def _queue_document(domain, queue) -> dict:
@@ -7428,14 +7539,24 @@ def cmd_queue_add(args) -> int:
     starts on its own (ADR-027 ruling 9). ``--waits-on`` names the entries and
     work items it waits on (ruling 22, D67); what the check said is printed.
     ``--retry-of`` adds a retry of a failed entry, linked to it (ruling 23, D77).
+    ``--model`` names the model the entry's window runs on; at or above the
+    user's minimum model the add waits for the user's signature (ADR-037
+    D23), and a refused or unsigned one writes nothing, exit 1.
     """
+    from ..core.signing import SigningRefused
+    from .signed_entries import refusal
+
     adder = _queue_adder(args)
     domain = (_registered_queue(args.project) if args.project
               else _queue_domain(Context(session_id=args.id)))
-    entry = domain.add(args.ref, brief=args.brief, added_by=adder, at=args.at,
-                       mode="propose" if args.propose else None, serves=args.serves,
-                       priority=args.priority, tier=args.tier, increment=args.increment,
-                       waits_on=args.waits_on, retry_of=args.retry_of)
+    try:
+        entry = domain.add(args.ref, brief=args.brief, added_by=adder, at=args.at,
+                           mode="propose" if args.propose else None, serves=args.serves,
+                           priority=args.priority, tier=args.tier, increment=args.increment,
+                           waits_on=args.waits_on, retry_of=args.retry_of,
+                           model=args.model, by=args.by)
+    except SigningRefused as exc:
+        return refusal(args, exc)
     _page_notes(domain)
     queue = domain.list()
     position = next(n for n, e in enumerate(queue.entries, start=1) if e.id == entry.id)
@@ -7493,6 +7614,28 @@ def cmd_queue_increment(args) -> int:
     _page_notes(domain)
     text = (f"{entry.id} carries {entry.increment}" if entry.increment
             else f"{entry.id} carries no increment")
+    return emit(args, {"entry": entry.to_dict()}, text)
+
+
+def cmd_queue_model(args) -> int:
+    """Switch a queued entry's model, or ``--clear`` it (ADR-037 ruling 20, D24).
+
+    At or above the user's minimum model the switch waits for the user's
+    signature, as ``queue add --model`` does; below it, or cleared, it is
+    written at once and any signature the entry carried is dropped.
+    """
+    from ..core.signing import SigningRefused
+    from .signed_entries import refusal
+
+    if (args.model is None) == (not args.clear):
+        raise UsageError("name the model the entry runs on, or give --clear; not both")
+    domain = _queue_domain(Context())
+    try:
+        entry = domain.set_model(args.entry, None if args.clear else args.model, by=args.by)
+    except SigningRefused as exc:
+        return refusal(args, exc)
+    _page_notes(domain)
+    text = f"{entry.id}{_model_words(entry) or ' runs on the default window model'}"
     return emit(args, {"entry": entry.to_dict()}, text)
 
 
@@ -8208,6 +8351,20 @@ def host_forbidden_models(manifest) -> tuple[str, ...]:
     return tuple(str(entry) for entry in manifest.get("host.forbidden_models") or ())
 
 
+def host_model_line(manifest) -> tuple[tuple[str, ...], str | None]:
+    """The host adapter's model line for ``manifest``'s ``host.kind``: its
+    ladder, lowest first, and the minimum model a queue entry needs the
+    user's signature at (DEC_ADR_037_D22). The user config's
+    ``signing.model_ladder`` and ``signing.minimum_model`` replace them
+    (``cli/signed_entries``). A host kind with no adapter has neither, and
+    then only the user config draws a line."""
+    from ..hosts.claude_code import ClaudeCodeHost
+
+    if manifest.get("host.kind") == "claude_code":
+        return tuple(ClaudeCodeHost.MODEL_LADDER), ClaudeCodeHost.SIGNED_MINIMUM_MODEL
+    return (), None
+
+
 def host_agent_plan(manifest):
     """The host adapter's agent install plan for ``manifest``'s ``host.kind``.
 
@@ -8529,11 +8686,12 @@ def _confirmed(
 
 def _signed(args, shown, payload, question, config, *, ctx, command, files, by, log_rel):
     """The signed route (ADR-037 D1): the request filed or found, announced,
-    waited for, verified and logged by ``domains/signing``."""
+    waited for, verified and logged by ``domains/signing``; declined on the
+    oracle page, nothing is written (D31)."""
     from ..core.home import signers_of, wait_minutes
-    from ..core.signing import Confirmation, SigningRefused
+    from ..core.signing import Confirmation, SigningDeclined, SigningRefused
     from ..core.signingstore import signing_home
-    from ..domains.signing import RulingSigning, Waiting
+    from ..domains.signing import Declined, RulingSigning, Waiting
 
     minutes = wait_minutes(config)
     confirmation = Confirmation(
@@ -8564,8 +8722,19 @@ def _signed(args, shown, payload, question, config, *, ctx, command, files, by, 
              f"{note}. Sign it on the oracle page, then run the same command again; "
              f"nothing was written.")
         return None
+    if isinstance(outcome, Declined):
+        declined = SigningDeclined(outcome.request.id, outcome.note)
+        emit(args, {**payload, **declined_document(declined)}, f"{declined}. Nothing was written.")
+        return None
     print(f"signed by {outcome.record.who}: record {outcome.record.id}", file=sys.stderr)
     return _Confirmed(outcome.record.id)
+
+
+def declined_document(declined) -> dict:
+    """What a command declined on the oracle page prints under --json
+    (ADR-037 ruling 28, D31): nothing written, the request and the note."""
+    return {"written": False, "refused": "declined", "request": declined.request,
+            "declined": {"note": declined.note}, "signed": None}
 
 
 def _signing_announce(request) -> None:
@@ -9629,7 +9798,7 @@ def _oracle_launch_plan(step, stage: bool):
     claude = launch.resolve_claude() or launch.CLAUDE_BINARY
     model, forbidden = _window_model(step.cwd)
     return launch.plan_launch(claude, name, note, step.cwd, stage=stage, model=model,
-                              forbidden=forbidden)
+                              forbidden=forbidden, effort=_window_effort(step.cwd))
 
 
 def _oracle_terminal(step) -> str:
@@ -9742,7 +9911,8 @@ def _oracle_names_in_use() -> set[str]:
 
 
 def _start_prepare(index, selector: str, label: str | None, prompt: str | None, now: float,
-                   project: dict | None = None, model: str | None = None):
+                   project: dict | None = None, model: str | None = None,
+                   effort: str | None = None):
     """What ``oracle start-session`` would start: ``(entry, result)``, nothing launched.
 
     The one place a start is decided, for the command and the page alike
@@ -9754,7 +9924,9 @@ def _start_prepare(index, selector: str, label: str | None, prompt: str | None, 
     project of the ``assess`` document, else from a scan of this project now.
     ``model`` is the person's choice of window model; blank takes the
     project's configured one, and one the forbidden list holds is refused
-    (DEC_ADR_030_D6).
+    (DEC_ADR_030_D6). ``effort`` is the person's choice of level; blank takes
+    the project's ``host.window_effort``, and one the host does not know is
+    refused (DEC_ADR_039_D4).
     """
     from ..hosts import claude_code_launch as launch
     from ..oracle import startsession
@@ -9783,15 +9955,17 @@ def _start_prepare(index, selector: str, label: str | None, prompt: str | None, 
         project = projects[0] if projects else {}
     facts = startsession.start_facts(project, startsession.checkout_changes(entry.root))
     model, forbidden = _window_model(entry.root, model)
+    effort = _window_effort(entry.root, effort)
     preview = launch.plan_launch(
         launch.resolve_claude() or launch.CLAUDE_BINARY, name, prompt, entry.root, stage=False,
-        model=model, forbidden=forbidden,
+        model=model, forbidden=forbidden, effort=effort,
     )
     return entry, {
         "project": entry.to_dict(),
         "name": name,
         "label": label,
         "model": model,
+        "effort": effort,
         "cwd": preview.cwd,
         "argv": list(preview.argv),
         "prompt": prompt,
@@ -9810,7 +9984,7 @@ def _start_launch(result: dict) -> tuple[dict, list[str]]:
     """
     name = result["name"]
     plan, pid = _open_claude_window(name, result["prompt"], result["project"]["root"],
-                                    model=result.get("model"))
+                                    model=result.get("model"), effort=result.get("effort"))
     lines = [
         f"  opened a new Terminal window in {plan.cwd}:",
         f"    {shlex.join(plan.argv)}",
@@ -9830,8 +10004,9 @@ def _oracle_starter(index):
     from ..oracle.startsession import Starter
 
     def prepare(selector: str, label: str | None, prompt: str | None, project: dict,
-                model: str | None = None) -> dict:
-        return _start_prepare(index, selector, label, prompt, time.time(), project, model)[1]
+                model: str | None = None, effort: str | None = None) -> dict:
+        return _start_prepare(index, selector, label, prompt, time.time(), project, model,
+                              effort)[1]
 
     def launch(prepared: dict) -> str:
         return "\n".join(_start_launch(prepared)[1])
@@ -9856,10 +10031,10 @@ def cmd_oracle_start_session(args) -> int:
     from ..oracle import startsession
 
     entry, result = _start_prepare(_project_index(), args.project, args.name, args.prompt,
-                                   time.time(), model=args.model)
+                                   time.time(), model=args.model, effort=args.effort)
     result["dry_run"] = bool(args.dry_run)
     head = [
-        f"start {result['name']} in {entry.name} on {result['model']}"
+        f"start {result['name']} in {entry.name} on {result['model']} at {result['effort']}"
         + (" — dry run, nothing launched" if args.dry_run else ""),
         *(f"  {line}" for line in startsession.fact_lines(result["facts"])),
     ]
@@ -9990,8 +10165,9 @@ def _real_chain_hands(index):
     def queue_of(key: str) -> QueueDomain:
         return _queue_of(Manifest.locate(Path(index.match(key).root)))
 
-    def start(key: str, label: str, prompt: str) -> dict:
-        _, prepared = _start_prepare(index, key, label, prompt, time.time())
+    def start(key: str, label: str, prompt: str, entry: str | None) -> dict:
+        model = _entry_model(index.match(key).root, entry)
+        _, prepared = _start_prepare(index, key, label, prompt, time.time(), model=model)
         result, _lines = _start_launch(prepared)
         return {"name": result["name"], "pid": (result.get("successor") or {}).get("pid")}
 
@@ -10040,13 +10216,47 @@ def _chain_typer():
 def _real_chain_resumer(index):
     from ..oracle import startsession
 
-    def resume(key: str, cwd: str, host: str, label: str, line: str) -> dict:
-        entry = index.match(key)
-        name = startsession.session_name(entry.name, label, _oracle_names_in_use())
-        plan, pid = _open_claude_window(name, line, cwd, resume=host)
+    def resume(key: str, cwd: str, host: str, label: str, line: str,
+               entry: str | None) -> dict:
+        project = index.match(key)
+        name = startsession.session_name(project.name, label, _oracle_names_in_use())
+        plan, pid = _open_claude_window(name, line, cwd, resume=host,
+                                        model=_entry_model(project.root, entry))
         return {"name": plan.name, "pid": pid}
 
     return resume
+
+
+def _entry_model(root, entry: str | None) -> str | None:
+    """The model a window launched for queue entry ``entry`` runs on
+    (DEC_ADR_037_D26): the entry's, where ``QueueDomain.launch_model`` finds
+    it holds; ``None`` for the default window model otherwise. Why an entry's
+    own model was not used is sent to the user through the oracle's
+    notifier, never raised: the window still opens, on the default."""
+    if not entry:
+        return None
+    try:
+        chosen = _queue_of(Manifest.locate(Path(root))).launch_model(entry)
+    except (InvariantError, OSError) as exc:
+        _entry_model_said(root, f"{entry}'s model could not be read ({exc}), so it runs on "
+                                f"the default model")
+        return None
+    if chosen.note:
+        _entry_model_said(root, chosen.note)
+    return chosen.model
+
+
+def _entry_model_said(root, note: str) -> None:
+    """Tell the user why an entry runs on the default model; a notice that
+    fails is said on stderr, since the launch goes on either way."""
+    from ..oracle.notify import Notification
+
+    try:
+        _oracle_notifier().notify(Notification(
+            title=f"invariant: {Path(str(root)).name}", subtitle="entry model",
+            message=note))
+    except Exception as exc:  # noqa: BLE001 - the window opens on the default whatever the notice
+        print(f"invariant: {note} (the notice was not sent: {exc})", file=sys.stderr)
 
 
 def _chain_resumer(index):
@@ -12503,7 +12713,22 @@ def build_parser(without: Collection[str] = ()) -> argparse.ArgumentParser:
     q.add_argument("--retry-of", default=None, metavar="Q<n>",
                    help="a retry of this failed entry of the same ref, with no other retry "
                         "queued or started (ADR-027 ruling 23)")
+    q.add_argument("--model", default=None, metavar="MODEL",
+                   help="the model the entry's window runs on, the host's own text; at or "
+                        "above the user's minimum model it waits for the user's signature "
+                        "(ADR-037 D23)")
+    q.add_argument("--by", default=None, metavar="NAME",
+                   help="the registered signer who signs an entry's model (default: the "
+                        "only one)")
     q.set_defaults(func=cmd_queue_add)
+    q = queue.add_parser("model", help="switch a queued entry's model (ADR-037 ruling 20)")
+    q.add_argument("entry", help="the entry's id, Q<n>")
+    q.add_argument("model", nargs="?", default=None,
+                   help="the model its window runs on, the host's own text")
+    q.add_argument("--clear", action="store_true", help="it runs on the default window model")
+    q.add_argument("--by", default=None, metavar="NAME",
+                   help="the registered signer who signs the switch (default: the only one)")
+    q.set_defaults(func=cmd_queue_model)
     q = queue.add_parser("wait-on", help="say what a queued entry waits on")
     q.add_argument("entry", help="the entry's id, Q<n>")
     q.add_argument("refs", nargs="*", default=[], metavar="REF",
@@ -13093,6 +13318,10 @@ def build_parser(without: Collection[str] = ()) -> argparse.ArgumentParser:
     q.add_argument("--model", default=None,
                    help="the model the window runs on (default: host.window_model, "
                         "else the host's own default); a forbidden one is refused")
+    q.add_argument("--effort", default=None,
+                   help="the effort level the window runs at (default: "
+                        "host.window_effort, else the host's own default); one the "
+                        "host does not know is refused")
     q.add_argument("--dry-run", action="store_true",
                    help="print the command and the facts; launch nothing")
     q.set_defaults(func=cmd_oracle_start_session)

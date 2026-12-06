@@ -18,6 +18,8 @@ the user level of the configuration is its ``config.yaml``:
       wait_minutes: 10
       signers: [{name, key_id, public_key, rp_id, added}]
       revoked: [{key_id, revoked}]    # ADR-037 D13: never a signer again
+      minimum_model: fable            # ADR-037 D22: the model line, null = the host's
+      model_ladder: [haiku, sonnet, opus, fable]   # lowest first, null = the host's
 
 The user level holds no project-specific keys except ``repos:`` (D3), so a
 project's policy can never be set by one operator's home directory alone:
@@ -67,9 +69,10 @@ _TOP_KEYS = ("version", "store_naming", "defaults", "repos", "chain", "signing")
 _CHAIN_KEYS = ("machine_cap", "weekly_usage_max")
 
 #: The keys of ``signing`` (ADR-037 D2): the signers whose passkeys may sign
-#: a ruling, the keys revoked (D13), and how long a ruling command waits for a
-#: signature.
-_SIGNING_KEYS = ("signers", "revoked", "wait_minutes")
+#: a ruling, the keys revoked (D13), how long a ruling command waits for a
+#: signature, and the model line a queue entry's model is judged against
+#: (D22): the minimum model and the ladder, lowest first.
+_SIGNING_KEYS = ("signers", "revoked", "wait_minutes", "minimum_model", "model_ladder")
 #: The keys of one signer, each a non-empty string; ``added`` a date.
 _SIGNER_KEYS = ("name", "key_id", "public_key", "rp_id", "added")
 #: The keys of one revoked key (ADR-037 D13), each a non-empty string; ``revoked`` a date.
@@ -264,7 +267,8 @@ def _signing(raw: Mapping[str, Any], where: str) -> dict[str, Any]:
         return {}
     if not isinstance(signing, Mapping):
         raise ManifestError(
-            f"the user config {where}: signing must be a mapping of signers and wait_minutes"
+            f"the user config {where}: signing must be a mapping of "
+            f"{', '.join(_SIGNING_KEYS)}"
         )
     for key in signing:
         if key not in _SIGNING_KEYS:
@@ -307,10 +311,41 @@ def _signing(raw: Mapping[str, Any], where: str) -> dict[str, Any]:
             f"the user config {where}: signing.wait_minutes is {wait!r}; give a number of "
             f"minutes above 0 and at most {MAX_WAIT_MINUTES}"
         )
+    _model_line(signing, where)
     checked = {**signing, "signers": [dict(s) for s in signers]}
     if "revoked" in signing:
         checked["revoked"] = [dict(entry) for entry in revoked]
     return checked
+
+
+def _one_line(value: Any) -> bool:
+    return isinstance(value, str) and bool(value.strip()) and "\n" not in value
+
+
+def _model_line(signing: Mapping[str, Any], where: str) -> None:
+    """``minimum_model`` and ``model_ladder``, checked (ADR-037 D22): what each
+    says is the host's, so only the shape is judged."""
+    minimum = signing.get("minimum_model")
+    if minimum is not None and not _one_line(minimum):
+        raise ManifestError(
+            f"the user config {where}: signing.minimum_model is {minimum!r}; give one line "
+            f"of text, the model at and above which a queue entry needs your signature"
+        )
+    ladder = signing.get("model_ladder")
+    if ladder is None:
+        return
+    if not isinstance(ladder, list) or not all(_one_line(rung) for rung in ladder):
+        raise ManifestError(
+            f"the user config {where}: signing.model_ladder is {ladder!r}; give a list of "
+            f"models, each one line of text, lowest first"
+        )
+    folded = [rung.strip().casefold() for rung in ladder]
+    twice = sorted({rung for rung in folded if folded.count(rung) > 1})
+    if twice:
+        raise ManifestError(
+            f"the user config {where}: signing.model_ladder names {', '.join(twice)} twice; "
+            f"each rung is named once, ignoring case"
+        )
 
 
 def _revoked(revoked: Any, where: str) -> list:
@@ -347,6 +382,20 @@ def signers_of(config: UserConfig) -> list:
     from .signing import Signer
 
     return [Signer.from_dict(s) for s in config.signing.get("signers") or []]
+
+
+def minimum_model_of(config: UserConfig) -> str | None:
+    """The minimum model a queue entry needs a signature at (ADR-037 D22), or
+    ``None`` when unset: the CLI then takes the host adapter's."""
+    minimum = config.signing.get("minimum_model")
+    return minimum.strip() if minimum is not None else None
+
+
+def model_ladder_of(config: UserConfig) -> tuple[str, ...] | None:
+    """The model ladder, lowest first (ADR-037 D22), or ``None`` when unset:
+    the CLI then takes the host adapter's."""
+    ladder = config.signing.get("model_ladder")
+    return tuple(rung.strip() for rung in ladder) if ladder is not None else None
 
 
 def wait_minutes(config: UserConfig) -> float:

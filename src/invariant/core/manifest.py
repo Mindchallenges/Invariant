@@ -514,8 +514,11 @@ DEFAULTS: dict[str, Any] = {
     # and in every shipped file, so every agent runs on the host's default.
     # `window_model` and `forbidden_models` are null: the host adapter's
     # defaults, so no model name lives in core (DEC_ADR_030_D2).
+    # `window_effort` (a window's level) and `tier_effort` (tier -> level) are
+    # null too, for the adapter's, so no effort level lives in core either
+    # (DEC_ADR_039_D1).
     "host": {"kind": "claude_code", "tier_map": {}, "window_model": None,
-             "forbidden_models": None},
+             "forbidden_models": None, "window_effort": None, "tier_effort": None},
     # What the oracle may start in this project, and when (ADR-027 D4, D5).
     # `chain.queue` and `chain.backlog` each take auto, propose or off: work
     # from the queue, and work the oracle picks from the backlog when the
@@ -595,13 +598,19 @@ DEFAULTS: dict[str, Any] = {
         "injection": {"max_lines": 40, "on_edit": True},
         "verdicts": {"note_max_chars": 280},
     },
+    # What `init` and `invariant configure` ask (ADR-017 D11): `core` and
+    # `advanced` null are the shipped catalogue's lists, and `sections` and
+    # `questions` add to it or replace a shipped entry. Checked at load by
+    # `core/questionnaire.overridden`, the function a run applies it with.
+    "questionnaire": {"core": None, "advanced": None, "sections": {}, "questions": {}},
 }
 
 #: The `agents` keys this build reads.
 _AGENTS_KEYS = ("library", "local", "roles", "overlays", "tiers")
 
 #: The `host` keys this build reads.
-_HOST_KEYS = ("kind", "tier_map", "window_model", "forbidden_models")
+_HOST_KEYS = ("kind", "tier_map", "window_model", "forbidden_models", "window_effort",
+              "tier_effort")
 
 #: The `oracle` keys this build reads, and those of `oracle.chain`
 #: (ADR-027 D4, D5; increment 1).
@@ -1361,6 +1370,7 @@ class Manifest:
         self._validate_rulings()
         self._validate_docs_assess()
         self._validate_docs_adopt()
+        self._validate_questionnaire()
         self._validate_agents()
         self._validate_host()
         self._validate_oracle()
@@ -1379,6 +1389,18 @@ class Manifest:
             find_machine_file(methodology, self)
         except ManifestError as exc:
             raise ManifestError(f"methodology.pipeline: {exc}") from exc
+
+    def _validate_questionnaire(self) -> None:
+        """The levels' ``questionnaire`` block, judged as a run applies it
+        (ADR-017 D11): ``core/questionnaire.overridden`` over the shipped
+        catalogue, each refusal naming the entry and the level that set it.
+        Nothing to judge where no level sets one."""
+        block = self.data.get("questionnaire")
+        if block == DEFAULTS["questionnaire"]:
+            return
+        from .questionnaire import load_catalogue, overridden
+
+        overridden(load_catalogue(), block, self.source_of)
 
     def _validate_rulings(self) -> None:
         """Each loosening of a built-in carries a ruling, and each ruling a
@@ -2170,7 +2192,10 @@ class Manifest:
         host. The engine checks the shape and never what the value says, so
         core holds no list of model names (ADR-012 D1 item 3, ruling 10).
         `window_model` is one line and `forbidden_models` a list of them, each
-        null for the host adapter's default (DEC_ADR_030_D2).
+        null for the host adapter's default (DEC_ADR_030_D2). `window_effort`
+        is one line and `tier_effort` a mapping shaped as `tier_map` is, each
+        null for the adapter's; which levels exist is the host's answer, so
+        only the shape is judged here (DEC_ADR_039_D1).
         `kind` is not judged here: which kinds have an adapter is the host
         layer's answer, asked by the commands that need one.
         """
@@ -2189,21 +2214,22 @@ class Manifest:
                 f"host.tier_map must be a mapping of tier to the host's own choice, "
                 f"got {tier_map!r}"
             )
-        for tier, choice in tier_map.items():
-            if not _is_tier(tier):
+        _check_tier_lines("host.tier_map", tier_map)
+        tier_effort = section.get("tier_effort")
+        if tier_effort is not None:
+            if not isinstance(tier_effort, Mapping):
                 raise ManifestError(
-                    f"host.tier_map names {tier!r}, which is not one of {', '.join(TIERS)}."
+                    f"host.tier_effort must be a mapping of tier to the host's effort "
+                    f"level, or null for the host's default, got {tier_effort!r}"
                 )
-            if not _is_one_line(choice):
+            _check_tier_lines("host.tier_effort", tier_effort)
+        for key in ("window_model", "window_effort"):
+            window = section.get(key)
+            if window is not None and not _is_one_line(window):
                 raise ManifestError(
-                    f"host.tier_map.{tier} must be one line of text, got {choice!r}"
+                    f"host.{key} must be one line of text, or null for the host's "
+                    f"default, got {window!r}"
                 )
-        window = section.get("window_model")
-        if window is not None and not _is_one_line(window):
-            raise ManifestError(
-                f"host.window_model must be one line of text, or null for the host's "
-                f"default, got {window!r}"
-            )
         forbidden = section.get("forbidden_models")
         if forbidden is not None and (
             not isinstance(forbidden, list) or not all(_is_one_line(f) for f in forbidden)
@@ -3033,6 +3059,19 @@ def _spelled_from(base: Path, path: Path) -> str:
         return path.relative_to(base.resolve()).as_posix()
     except ValueError:
         return str(path)
+
+
+def _check_tier_lines(key: str, mapping: Mapping[Any, Any]) -> None:
+    """Refuse a tier mapping naming no tier, or a value that is not one line.
+
+    ``host.tier_map`` and ``host.tier_effort`` share the shape: tier to one
+    line of text the host acts on, whose meaning core never judges.
+    """
+    for tier, choice in mapping.items():
+        if not _is_tier(tier):
+            raise ManifestError(f"{key} names {tier!r}, which is not one of {', '.join(TIERS)}.")
+        if not _is_one_line(choice):
+            raise ManifestError(f"{key}.{tier} must be one line of text, got {choice!r}")
 
 
 def _is_one_line(value: Any) -> bool:

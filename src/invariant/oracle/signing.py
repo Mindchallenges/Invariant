@@ -9,7 +9,9 @@ user adds at a terminal with ``invariant guidelines signer add``, or, for a
 further key of a name already registered, approves here with one of that
 name's keys (ADR-037 rulings 5 and 6, D12). Since increment 5 a review's
 verdicts arrive as one request: each verdict may be rejected with a note, and
-one signature covers the verdicts kept (rulings 12 and 13, D18).
+one signature covers the verdicts kept (rulings 12 and 13, D18). Since
+increment 8 a ruling's request may be declined with an optional note and no
+passkey, audited (rulings 25 to 27, D30).
 
 :class:`SigningPage` is the Facade the web routes call: the Signatures view,
 the creation options, and the attestation, the assertion and the approval
@@ -55,7 +57,8 @@ from .panel import WORDS
 
 #: The longest signer name a registration takes.
 MAX_NAME = 64
-#: The longest note a rejected verdict carries back (ADR-037 D18).
+#: The longest note a rejected verdict or a declined ruling carries back
+#: (ADR-037 D18, D30).
 MAX_NOTE = 280
 
 Answer = tuple[int, dict[str, Any]]
@@ -181,6 +184,8 @@ class SigningPage:
                           f"the request expired ({REQUEST_HOURS} h); run the command again")
         if self.desk.signature(request.id) is not None:
             return _error(HTTPStatus.CONFLICT, "the request is signed already")
+        if self.desk.declined(request.id) is not None:
+            return _error(HTTPStatus.CONFLICT, "the request was declined")
         kept = None
         if request.kind == VERDICTS:
             if self.desk.decision(request.id) is not None:
@@ -201,6 +206,33 @@ class SigningPage:
         except SigningRefused as exc:
             return _error(HTTPStatus.BAD_REQUEST, str(exc))
         return HTTPStatus.OK, {"signed": True, "request": request.id}
+
+    # -- a ruling declined (ADR-037 D29, D30) ---------------------------------------------
+
+    def decline(self, sent: Mapping[str, Any], device: Any = None) -> Answer:
+        """A ruling's request declined, with the user's note or none. No
+        passkey: a decline writes nothing but itself, and ends the wait."""
+        request = self.desk.request(str(sent.get("request", "")))
+        if request is None:
+            return _error(HTTPStatus.NOT_FOUND, "there is no such signing request")
+        note = sent.get("note")
+        if note is not None and not isinstance(note, str):
+            return _error(HTTPStatus.BAD_REQUEST, "a decline's note is text")
+        note = (note or "").strip() or None
+        if note is not None and len(note) > MAX_NOTE:
+            return _error(HTTPStatus.BAD_REQUEST,
+                          f"say it in at most {MAX_NOTE} characters")
+        try:
+            self.desk.decline(request.id, note, at=self._now())
+        except SigningRefused as exc:
+            return _error(HTTPStatus.CONFLICT, str(exc))
+        line: dict[str, Any] = {"event": "signing-declined"}
+        if device is not None:
+            line.update({"device": device.id, "device_name": device.name})
+        line.update({"request": request.id, "command": request.plan.get("command", ""),
+                     "project": request.plan.get("project", ""), "note": note})
+        self._record(line)
+        return HTTPStatus.OK, {"declined": True, "request": request.id, "note": note}
 
     # -- a review's verdicts (ADR-037 D17, D18) -------------------------------------------
 
@@ -331,12 +363,16 @@ class SigningPage:
         return HTTPStatus.OK, {"approved": True, "pending": pending_id, "name": signer.name}
 
     def _audit(self, device: Any, pending_id: str, signer: Signer) -> None:
-        if self.audit is None:
-            return
         line: dict[str, Any] = {"event": "signer-approved"}
         if device is not None:
             line.update({"device": device.id, "device_name": device.name})
         line.update({"pending": pending_id, "name": signer.name, "key_id": signer.key_id})
+        self._record(line)
+
+    def _record(self, line: dict[str, Any]) -> None:
+        """One audit line; one that cannot be written undoes nothing."""
+        if self.audit is None:
+            return
         try:
             self.audit(line)
         except StateError:

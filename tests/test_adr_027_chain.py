@@ -338,7 +338,7 @@ class Hands:
         self.pid = 4242
         self.next_entry = 50
 
-    def start(self, key, label, prompt):
+    def start(self, key, label, prompt, entry=None):
         self.calls.append(("start", key, label, prompt))
         if self.fail_launch is not None:
             raise self.fail_launch

@@ -66,6 +66,14 @@ lock is held, and a queue that is not on this machine (:func:`unavailable`)
 is refused by :func:`queue_path` as :class:`QueueUnavailable` rather than read
 from the repository's ``paths.queue``. Committing a write is the injected
 committer's (``domains/queue``); nothing here commits.
+
+ADR-037 increment 7 (IDEA_087, D23 to D26) adds an entry's ``model``, the
+host's own text for the model its window runs on, and ``signed``, the user's
+signature on it (``{by, request, record}``, the record ADR-037 D5's);
+:func:`session_entry`, the entry a session's model is taken from; and
+:func:`signature_problem`, why an entry's record does not hold its model at
+the launch. Whether a model needs a signature is ``core/modelline``'s; asking
+for one is ``domains/queue``'s.
 """
 
 from __future__ import annotations
@@ -83,6 +91,7 @@ from . import git, needs
 from . import guidelines as managed
 from . import plan as plan_reader
 from .errors import StateError, UsageError
+from .signing import SignedRecord, SigningRefused
 from .store import UNKNOWN_KEYS, JsonStore, PreservesUnknownKeys
 
 VERSION = 1
@@ -159,7 +168,7 @@ class Wait:
 #: ``mode``, ``triage_of`` and ``retry_of`` came with increment 2; an older
 #: build keeps them as unknown keys (BUG_061), so it writes them back intact.
 _OPTIONAL = ("brief", "session", "reason", "mode", "triage_of", "retry_of", "serves",
-             "blind", "rank", "placed", "increment", "waits_on", "resumes")
+             "blind", "rank", "placed", "increment", "waits_on", "resumes", "model", "signed")
 #: An increment reference (ADR-031 D20): a decision record's need id, ``#``,
 #: then the increment's id as its row names it (``DEC_ADR_035#2``).
 INCREMENT_RE = re.compile(r"^[A-Za-z][A-Za-z0-9_]*#[^#\s][^#]*$")
@@ -211,6 +220,13 @@ class Entry(PreservesUnknownKeys):
     #: new window. ``triage_of`` and ``retry_of`` are no longer written since
     #: ADR-038 ruling 5, and are read on the entries already there.
     resumes: str | None = None
+    #: The model the entry's window runs on, the host's own text (ADR-037
+    #: D23); ``None`` runs on ``host.window_model``.
+    model: str | None = None
+    #: The user's signature on ``model`` where the model line asks one
+    #: (ADR-037 D23): ``{by, request, record}``, read as written and judged at
+    #: the launch (:func:`signature_problem`).
+    signed: Any = None
     _extra: dict[str, Any] = field(default_factory=dict)
 
     def to_dict(self) -> dict:
@@ -290,6 +306,8 @@ class Queue:
         increment: str | None = None,
         waits_on: list[str] | None = None,
         resumes: str | None = None,
+        model: str | None = None,
+        signed: Any = None,
     ) -> Entry:
         """Mint an entry for ``ref`` and place it, at the end or at ``at``."""
         if mode is not None and mode not in MODES:
@@ -300,7 +318,7 @@ class Queue:
         entry = Entry(id=f"Q{self.next}", ref=ref, added_by=added_by, brief=brief, mode=mode,
                       state=state, triage_of=triage_of, retry_of=retry_of, serves=serves,
                       increment=increment, waits_on=list(waits_on) if waits_on else None,
-                      resumes=resumes)
+                      resumes=resumes, model=model, signed=signed)
         self.next += 1
         self.entries.insert(index, entry)
         return entry
@@ -383,6 +401,72 @@ def serving_session(queue: Queue, session_id: str | None) -> Entry | None:
         return None
     return next((e for e in queue.entries
                  if e.state == STARTED and e.session == session_id), None)
+
+
+def session_entry(queue: Queue, session_id: str | None) -> Entry | None:
+    """The newest entry that started session ``session_id`` or continued it
+    (``session`` or ``resumes`` naming it): the one a continuation takes its
+    model from (ADR-037 D25)."""
+    if not session_id:
+        return None
+    named = [e for e in queue.entries if session_id in (e.session, e.resumes)]
+    return max(named, key=lambda e: _number(e.id)) if named else None
+
+
+#: The commands whose signed plan names one entry's model (ADR-037 D23 to D25).
+ENTRY_COMMANDS = ("queue add", "queue model", "session next")
+
+
+def signature_problem(entry: Entry, queue: Queue, project: str,
+                      verify: Callable[[SignedRecord], Any]) -> str | None:
+    """Why ``entry``'s signed record does not hold its model, or ``None`` (ADR-037 D26).
+
+    The record must read; no other entry of ``queue`` may carry it, since one
+    signature covers one entry; its plan must name ``project``, a command of
+    :data:`ENTRY_COMMANDS`, and the entry's own ref, brief and model (its id
+    for a switch, the session it resumes for a continuation); and ``verify``
+    (the machine's signers' check, handed in) must not refuse it.
+    """
+    record, problem = _signed_record(entry)
+    if record is None:
+        return problem
+    carried = [e.id for e in queue.entries if e is not entry and _record_id(e) == record.id]
+    if carried:
+        return (f"its signature {record.id} is carried by {', '.join(carried)} too, and one "
+                f"signature covers one entry")
+    plan = record.plan
+    payload = plan.get("payload") if isinstance(plan.get("payload"), Mapping) else {}
+    if plan.get("project") != project:
+        return f"its signature {record.id} is for another project"
+    if plan.get("command") not in ENTRY_COMMANDS:
+        return f"its signature {record.id} signs {plan.get('command')!r}, not an entry"
+    for key, value in (("ref", entry.ref), ("brief", entry.brief), ("model", entry.model)):
+        if payload.get(key) != value:
+            return f"its signature {record.id} is for another {key}"
+    if "entry" in payload and payload["entry"] != entry.id:
+        return f"its signature {record.id} is for another entry"
+    if "resumes" in payload and payload["resumes"] != entry.resumes:
+        return f"its signature {record.id} is for another session"
+    try:
+        verify(record)
+    except SigningRefused as exc:
+        return f"its signature {record.id} does not verify ({exc})"
+    return None
+
+
+def _signed_record(entry: Entry) -> tuple[SignedRecord | None, str]:
+    raw = entry.signed.get("record") if isinstance(entry.signed, Mapping) else None
+    if not isinstance(raw, Mapping):
+        return None, "it carries no signature"
+    try:
+        return SignedRecord.from_dict(raw), ""
+    except SigningRefused as exc:
+        return None, f"its signature does not read ({exc})"
+
+
+def _record_id(entry: Entry) -> Any:
+    raw = entry.signed.get("record") if isinstance(entry.signed, Mapping) else None
+    return raw.get("id") if isinstance(raw, Mapping) else None
 
 
 def carrier_problems(queue: Queue, open_items: Container[str], carriers: Sequence[str],
@@ -726,6 +810,12 @@ def _entry(row: Any, where: str) -> Entry:
             f"{where}: entry {row['id']} has waits_on {waits_on!r}; it is a list of entry "
             f"and work item ids"
         )
+    model = row.get("model")
+    if model is not None and (not isinstance(model, str) or len(model.split()) != 1):
+        raise StateError(
+            f"{where}: entry {row['id']} has model {model!r}; an entry's model is one word "
+            f"of text (ADR-037 D23)"
+        )
     held = {k: v for k, v in row.items() if k != UNKNOWN_KEYS}
     return Entry.from_dict(held)
 
@@ -999,12 +1089,21 @@ def _queue_table(queue: Queue, needs: Container[str], is_item: Callable[[str], b
             ),
             ", ".join(f":need:`{dep}`" if dep in needs else _plain(dep)
                       for dep in entry.waits_on or ()) or "none",
-            entry.state + (", proposed" if entry.mode == PROPOSE else ""),
+            _status(entry),
         ])
     for row in rows:
         lines.append(f"   * - {row[0]}")
         lines += [f"     - {cell}" for cell in row[1:]]
     return [*lines, ""]
+
+
+def _status(entry: Entry) -> str:
+    """The status cell: the state, a proposal, and the model with whether it
+    is signed (ADR-037 D23)."""
+    status = entry.state + (", proposed" if entry.mode == PROPOSE else "")
+    if entry.model:
+        status += f", model {_plain(entry.model)}" + (", signed" if entry.signed else "")
+    return status
 
 
 def _kind(entry: Entry, is_item: Callable[[str], bool]) -> str:

@@ -12823,7 +12823,7 @@ is a decision need, linked by id.
 
 .. bug:: A stale background ledger entry never lapses at the landing, so a final landing stays ongoing
    :id: BUG_168
-   :status: filed
+   :status: fixed
    :severity: high
    :priority: high
    :area: cli/host_close
@@ -12840,6 +12840,23 @@ is a decision need, linked by id.
    **Affected:** COMP_CLI_HOST_CLOSE (the landing closer), COMP_ORACLE_ATTENTION (the lapse the landing should share). Breaks ADR-031 D5. Related: BUG_166 (closes entries on completion evidence; this is the fallback), BUG_094, IDEA_037, IDEA_064.
 
    **Fix sketch / next step:** Run bug-reproducer first: a red test with a stale, never-closed ledger entry and a final landing that asserts the outcome is ended once the entry is past the lapse. Then feature-architect designs how the landing passes the last-activity time into the shared lapse rule, reusing the oracle's rule rather than a second copy. Land after BUG_166's fix, which touches the same reader.
+
+   **Repro attempt 2026-12-05:** passes on the main branch; fixed by 3c9facf (ADR-031 inc 6, ruling 14 / :need:`DEC_ADR_031_D15`: the landing closer no longer reads the background ledger or the turn), and ce2d44b (ADR-038 inc 1) later replaced that closer with ``end_landed_window``, which reads only the prompt guard and never returns ongoing. Revert-red: yes, by tree: a symptom test (a never-closed ledger entry open at a final landing, expecting ended) is red on the parent of 3c9facf (outcome ongoing) and green on 3c9facf; a literal git revert of 3c9facf on today's tree conflicts and was not run. Today's tree pins it in ``tests/test_adr_031_landing_closer.py::TestEnded::test_the_ledger_carrier_and_turn_decide_nothing``. The two surviving ledger readers (the chain step's ongoing for an older record, and the panel's background count) both read the turn state from ``recommend.assess`` with the row's last activity and lapse at ``stuck_minutes``: an end-to-end test (a scanned row with a stale, never-closed agent entry fed to the chain step) holds while the host is fresh and lets the landing go past the lapse; its inverted assertion fails.
+
+   .. invariant-history:
+      - from: filed
+        to: reproduced
+        reason: 'already fixed by 3c9facf (ADR-031 inc 6): symptom test red on its parent, green on it; bug-reproducer verdict ALREADY-FIXED, session 48392c1e'
+        forced: false
+        ruling: Mohsen Sadeghipour, 2026-12-05
+        evidence: 3c9facfd8fc26e20846c42ba49ce6879f3c36688
+        intermediate: true
+      - from: reproduced
+        to: fixed
+        reason: 'already fixed by 3c9facf (ADR-031 inc 6): symptom test red on its parent, green on it; bug-reproducer verdict ALREADY-FIXED, session 48392c1e'
+        forced: false
+        ruling: Mohsen Sadeghipour, 2026-12-05
+        evidence: 3c9facfd8fc26e20846c42ba49ce6879f3c36688
 
 .. bug:: docs.ahead_of_code refuses a bugfix whose design docs were written while reproducing, so every bugfix landing needs a force
    :id: BUG_169
@@ -13230,6 +13247,74 @@ is a decision need, linked by id.
         reason: null
         forced: false
         evidence: a9409da2646c3619ce7f24013b702f69c16edfeb
+
+.. bug:: A session needing a user-only command hands the user a line to type instead of filing a signing request, and an override of guidelines.user_rules_ruled needs no signature
+   :id: BUG_182
+   :status: filed
+   :severity: medium
+   :priority: high
+   :area: signed-rulings
+   :affects: COMP_CORE_RULES,COMP_DATA_AGENTS,COMP_CLI_SIGNED_VERDICTS
+   :decided_by: DEC_ADR_037_D21
+
+   **Symptom:** A managed project's session was blocked at the merge by the engine gate guidelines.user_rules_ruled (its compliance-reviewer had committed the change). The session stopped and handed the user a line to type at the terminal: invariant override guidelines.user_rules_ruled --id <session> --by <signer> --reason "<why>". The reviewer bailed [NEEDS-USER] instead of filing a signing request. Separately, the same override, on an engine rule, needs no signature at all.
+
+   **Expected:** Where a signer is registered, a session that needs a command only the user may authorise files a signing request (ADR-037), the user signs on the oracle page or phone, and the session runs the command and goes on. A line to type at the Mac is not the route (user, 2026-12-05: "the main intention behind designing the signing procedure in Oracle was to be able to proceed with this kind of commands"). And a pass on a gate that guards the user's own rulings is not something a session grants itself.
+
+   **Repro:** (1) In a project with a registered signer, change an owner: user rule or layer map without a new ruling so guidelines.user_rules_ruled blocks the merge; the reviewer's only offered route is a bail with a line to type. (2) In a session, run invariant override guidelines.user_rules_ruled --reason x: it is granted at once with no --by, no confirmation and no signature. Shown by mistake on 2026-12-05; the grant was withdrawn unspent with --clear.
+
+   **Suspected cause:** Two gaps, both read in the code and docs, not run. (a) cmd_override (src/invariant/cli/main.py, about line 4819) reaches _confirmed, and so the signed route, only when get_rule(rule) is None and user_owned_guideline(...) holds. An engine rule such as guidelines.user_rules_ruled (src/invariant/core/rules.py, about line 7331) skips that branch: no by, no confirmation, no signature. (b) The compliance-reviewer template (src/invariant/data/agents/compliance-reviewer.md, "A blocking ruling, signed on the oracle page", about lines 381-420) names only except, loosen, retire, plugins essential and plugins approve as signable. ADR-037 D21 lists an override of an owner: user guideline among the rulings that stay "signed only where the run cannot land without them (rulings 8 to 10)", so the template omits a command D21 puts in the signed set. D21 does not mention an override of an engine gate guarding user rulings; that case is a design question.
+
+   **Affected:** :need:`COMP_CORE_RULES`, :need:`COMP_DATA_AGENTS` (compliance-reviewer template), :need:`COMP_CLI_SIGNED_VERDICTS`; ADR-037 (D21, DEC_ADR_037_D21), ADR-032 D7. Related: IDEA_085, IDEA_084 (Decline on the page).
+
+   **Fix sketch / next step:** Run bug-reproducer first: a red test that override of guidelines.user_rules_ruled granted by a session with no signature is refused, and a test that the reviewer template lists override among the signable blocking rulings. Design for feature-architect, which should rule: (1) whether the override of an engine gate that guards user rulings (guidelines.user_rules_ruled, and any sibling such as the baseline shrink gate) needs --by and the signed route like an owner: user guideline; (2) the reviewer template gains override of an owner: user guideline, and of such a gate, as signable blocking rulings; (3) the report and bail text no longer tell the user to type the line where a signer is registered.
+
+.. bug:: The session-id parser walk test fails on main: guidelines verdicts propose carries the shared --id but resolves no session
+   :id: BUG_183
+   :status: filed
+   :severity: low
+   :priority: medium
+   :area: cli,tests
+   :affects: COMP_CMD_SESSION
+
+   **Symptom.** tests/test_idea_042_session_id_arg.py::TestTheParserWalk::test_the_shared_id_is_on_no_command_that_resolves_nothing fails on main at 3be3672, before IDEA_087 touched anything. The stray command it names is guidelines verdicts propose: the parser walk finds the shared --id option on a command that resolves no session.
+
+   **Expected.** The shared --id appears only on commands that resolve a session, as IDEA_042 requires; the walk passes.
+
+   **Repro.** Run that one test on the base commit. It fails the same way there. Seen in a scoped run by the IDEA_087 feature-architect.
+
+   **Suspected cause.** guidelines verdicts propose was added by ADR-037 increment 5 (DEC_ADR_037_I5) and registered with the shared session argument without resolving a session. Either the command should not carry --id, or it should resolve one; or the test needs an explicit, reasoned allowance. Not established.
+
+   **Why it matters.** Pre-existing red on main; it fails test.all_pass for every session that runs the file.
+
+   **Next step.** Decide which side is wrong against IDEA_042 intent, then fix that side. Reproduce first.
+
+.. bug:: The ruleset pin test hard-codes a digest that changes with every ruleset render, and fails on main
+   :id: BUG_184
+   :status: filed
+   :severity: low
+   :priority: medium
+   :area: guidelines,tests
+   :affects: COMP_DOMAINS_GUIDELINES
+
+   **Symptom.** tests/test_adr_014_guidelines_store.py::TestTheProof::test_this_repositorys_ruleset_pin_is_unchanged asserts the ruleset digest d8f4e1c17577, while this repository ruleset is now af128d485c50 (CLAUDE.md, docs/guidelines/ruleset.yaml). It fails on main.
+
+   **Expected.** The test proves the repository pin matches its own ruleset by reading the pin, not by comparing against a literal that changes with each render.
+
+   **Repro.** Run that one test on main. It fails with the stored digest against the literal.
+
+   **Suspected cause.** A digest literal copied into the test when the ruleset was rendered; every later render invalidates it.
+
+   **Why it matters.** Pre-existing red on main; every ruleset change will break it again until it reads the pin.
+
+   **Next step.** Change the test to read the pin from the rendered ruleset (or the manifest pin) and compare it with the digest recomputed from the ruleset file. Reproduce first; the test itself is the proof.
+
+.. bug:: Hook says 'pinned rules cannot be read (no base recorded) ... verdict refused' when nothing is refused
+   :id: BUG_185
+   :status: filed
+   :affects: COMP_CORE_RULES
+
+   Seen in a managed project's session whose tree changed the ruleset after the pipeline pinned it. The guidelines hook prints 'the ruleset in the tree is not the one this pipeline pinned, and the pinned rules cannot be read (no base recorded ...): a verdict is refused until they agree', yet verdicts submit was accepted with no --force. Reading of the code (unverified by a test): core/rules.py _turn_guidelines declares changed = None and never assigns it, so _pin_refusals always gets an empty base. The message misleads agents into stopping.
 
 .. idea:: The links pattern's TLD-like suffix rule drops a punycode IDN top-level domain
    :id: IDEA_001
@@ -16724,7 +16809,7 @@ is a decision need, linked by id.
 
 .. idea:: The dart adapter names failing tests and reads a dart test run's scope
    :id: IDEA_046
-   :status: proposed
+   :status: dropped
    :priority: low
    :effort: S
    :area: adapters/dart
@@ -16747,9 +16832,15 @@ is a decision need, linked by id.
 
    **Related:** ADR-019, ADR-010 D5, IDEA_036.
 
+   .. invariant-history:
+      - from: proposed
+        to: dropped
+        reason: Folded wholly into IDEA_091 (duplicate-of), user ruling 2026-12-06
+        forced: false
+
 .. idea:: The dart adapter reads Dart for guideline checks, comment-only edits and workspace source areas
    :id: IDEA_047
-   :status: proposed
+   :status: dropped
    :priority: low
    :effort: M
    :area: adapters/dart
@@ -16773,6 +16864,12 @@ is a decision need, linked by id.
    **Why now / why this tier:** Low: matters once a Dart project writes guideline rules or hits a comment-only coverage block. Filed so ADR-019 D7 is on record.
 
    **Related:** ADR-019, ADR-012 D4, IDEA_038 (the same gap for node), BUG_114.
+
+   .. invariant-history:
+      - from: proposed
+        to: dropped
+        reason: Folded wholly into IDEA_091 (duplicate-of), user ruling 2026-12-06
+        forced: false
 
 .. idea:: An in-repo project can keep .claude/ machine-local and out of git
    :id: IDEA_048
@@ -18158,14 +18255,32 @@ is a decision need, linked by id.
 
 .. idea:: A Decline on the oracle page ends a waiting signing request
    :id: IDEA_084
-   :status: proposed
+   :status: done
    :priority: medium
    :effort: M
    :area: oracle/signed-rulings
 
    **Need:** a chained session's agent that needs the user's ruling runs the ruling command and waits, rerunning until the user signs (ADR-037 inc 4, DEC_ADR_037_I4, ruling 10). The page's Signatures section offers only Sign, so the user can decline only by interrupting the session in its window.
 
+   **User rulings (2026-12-06):** the seven interview answers, each the recommended option, are recorded as ADR-037 rulings 25 to 31: every ruling-kind request gets Decline (verdict cards and pending registrations do not); no passkey, any paired device, audited; an optional note of 0 to 280 characters; exit 1 with refused "declined"; no re-filing for the request's 24 hours; the agents act on the note or hand back NEEDS-USER; a declined costly model writes nothing on it, and a declined continuation runs on the default model.
+
+   **Decisions:** :need:`DEC_ADR_037_D29` to :need:`DEC_ADR_037_D34`.
+
    **Related:** ADR-037, docs/guide/signed-rulings.md.
+
+   .. invariant-history:
+      - from: proposed
+        to: accepted
+        reason: null
+        forced: false
+      - from: accepted
+        to: in_progress
+        reason: null
+        forced: false
+      - from: in_progress
+        to: done
+        reason: null
+        forced: false
 
 .. idea:: Agents record guideline verdicts without waiting for a signature
    :id: IDEA_085
@@ -18207,3 +18322,165 @@ is a decision need, linked by id.
         forced: false
         ruling: user, 2026-12-04
         evidence: 82b87863cd3bbdda6be8a38d8af5b96372e0c98f
+
+.. idea:: A forced pipeline advance has a signed route, so a blocked run waits for the user's signature
+   :id: IDEA_086
+   :status: proposed
+   :priority: medium
+   :effort: M
+   :tier: T2
+   :affects: COMP_CLI_SIGNED_VERDICTS,COMP_DATA_AGENTS
+   :decided_by: DEC_ADR_037_D21
+
+   **Need:** pipeline advance --force is the user's alone (an agent never forces a gate), and no command offers it a signed route, so a run that cannot land without a forced advance always ends in a hand-back with a line for the user to type at the Mac (ADR-037 D21: "a signed route for it would be the request's next use"). The user's intent for signing (2026-12-05) is that such a run files a signing request, the user signs on the oracle page or phone, and the run then goes on.
+
+   **Shape:** a forced advance, with its reason and the gate it passes, is a ruling the signing request can carry, through the same confirm-and-wait route as except or loosen (_confirmed in src/invariant/cli/main.py); the agent templates that may meet a blocked advance name it with the others as a signable blocking ruling. The same question is open for the other user-only commands a session can be blocked on.
+
+   **Acceptance:**
+
+   * Where a signer is registered, a forced advance run with --json files a signing request, waits, and is applied once the user signs; unsigned it changes nothing.
+   * A decline or no signer registered leaves the existing refusal, and an agent still never forces a gate without a signature.
+   * The signed force is recorded on the session with the signer and the request id.
+
+   **Related:** BUG_182, IDEA_084, IDEA_085, ADR-037 (D21, DEC_ADR_037_D21), ADR-032 D7.
+
+.. idea:: A queue entry on a model at or above the minimum model is added only once the user signs it
+   :id: IDEA_087
+   :status: proposed
+   :priority: high
+   :effort: M
+   :tier: T1
+   :affects: COMP_CLI_SIGNED_VERDICTS
+
+   **Need:** The user wants to run design tasks on Fable, the costliest model tier, and wants that to happen only on their say-so. Today an entry carries a tier hint but no model of its own; the window's model comes from host.window_model and host.tier_map (ADR-039, ADR-030). The queuing session (today on Opus) should judge, per entry, which model the entry runs on. An entry on a model at or above a configured minimum model (Fable today) needs the user's signature before queue add accepts it; once signed and added it is an ordinary auto entry that the chain runs by itself with no further step.
+
+   **User rulings (2026-12-05):**
+
+   1. Who picks the model: the queuing session judges per entry which model it runs on. Nothing is pinned by default; the stated purpose is to run design tasks on Fable.
+   2. What gets signed: only an entry whose model is at or above the minimum model (Fable today). Every other entry is added with no signature. Each such entry is signed on its own; there is no standing ruling for a class of entries.
+   3. The line is a minimum required model for the signature: a signature is required for any entry whose model is at or above a configured minimum model, a threshold in model capability or cost order, not a list. The setting's value is Fable for now (user: "a minimum required model for the signature, which we set it to Fable for now").
+   4. Flow: the session's judgement that an entry needs a model at or above the minimum files a signing request; the user signs; the entry is then added as an ordinary auto entry and the chain runs it automatically on that model with no further signature.
+   5. Switching an existing entry to a model at or above the minimum is the same judgement and needs the same signature (user: "if you want to switch to Fable, you need to ask for signature").
+
+   **Design note (not a ruling):** how models are ordered for the comparison is left to the design, which must keep the engine model-agnostic. How an entry records its model (a field on the entry, a role or tier mapped in config, or a launch-time model) is also the design's to settle.
+
+   **Shape:** queue add of an entry on a model at or above the minimum model files a signing request where a signer is registered (ADR-037, the confirm-and-wait route used by except and loosen, _confirmed in src/invariant/cli/main.py); on signature the add is applied and the entry runs as any auto entry. Never queue add --propose (user ruling 2026-12-02).
+
+   **Acceptance:**
+
+   * Adding an entry on a model at or above the minimum model (Fable today), with no signature, changes nothing and files a signing request where a signer is registered.
+   * After the user signs, the same add is applied and the entry is an auto entry the chain runs on that model without a further signature or a hand-back.
+   * An entry on a model below the minimum needs no signature and is unchanged; raising or lowering the setting moves the line without a code change.
+   * Each entry at or above the minimum needs its own signature; one signature never covers a second entry.
+   * Switching an existing entry to a model at or above the minimum, unsigned, changes nothing and files a signing request; once signed the switch is applied.
+   * The signed add is recorded on the entry with the signer and the request id.
+   * With no signer registered the add is refused with a reason; an agent never adds such an entry unsigned.
+
+   **Risks / open questions:**
+
+   * Whether an agent's own judgement can be checked: the engine can only see the model an entry names, not that the work needed it, so the gate must key on the recorded model.
+   * Overlaps in mechanism, not in scope, with BUG_182 and IDEA_086 (signed route for user-only commands): same _confirmed route, so the three should share one design.
+
+   **Why now / why this tier:** The user marked it high priority; high value as cost and authority control, effort M because it reuses the ADR-037 signing route and the ADR-039 model configuration.
+
+.. idea:: Only a signed entry's window may dispatch an agent on a model at or above the minimum model
+   :id: IDEA_088
+   :status: proposed
+   :priority: medium
+   :effort: M
+   :tier: T3
+   :affects: COMP_CLI_SIGNED_VERDICTS
+
+   **Need:** A window that is not running for a signed entry can still dispatch a subagent by hand on a model at or above signing.minimum_model (Fable by default; DEC_ADR_037_D22). The dispatch hook refuses only forbidden models (ADR-030 D7). IDEA_087 ruling 24 (DEC_ADR_037_D27) covers only the signed entry design agent, so a hand dispatch bypasses the signature the user asked for.
+
+   **Shape:** Gate an agent dispatch at or above the line against the window entry: only a window running a signed entry may dispatch on such a model; any other dispatch at or above the line is refused with a reason. The comparison reuses the configured minimum model and keeps the engine model-agnostic.
+
+   **Acceptance:**
+
+   * A dispatch on a model at or above the minimum model from a window with no signed entry is refused with a reason naming the line.
+   * The same dispatch from a window running a signed entry is allowed.
+   * A dispatch below the minimum model is unchanged.
+   * Moving signing.minimum_model moves the line with no code change.
+
+   **Risks / open questions:**
+
+   * How the hook learns the window entry and whether it is signed.
+   * Whether the signed entry model or any model at or above the line is the allowance.
+
+   **Why now / why this tier:** Closes the hand-dispatch gap left by IDEA_087; effort S-M, value medium, scope expansion of the signing line. Related: IDEA_087, ADR-037 D22-D27, ADR-030 D7.
+
+.. idea:: The oracle phone page queue rows show an entry's model and its signer
+   :id: IDEA_089
+   :status: proposed
+   :priority: low
+   :effort: S
+   :tier: T6
+   :affects: COMP_CMD_QUEUE
+
+   **Need:** The oracle phone page queue view (chainview and panel) does not show an entry model or its signer, though invariant queue list and the plan page do (IDEA_087, DEC_ADR_037_I7). The user cannot see from the phone which entries run on a gated model or who signed them.
+
+   **Shape:** Show "model M, signed by NAME" on each queue row of the page, only where the entry carries them.
+
+   **Acceptance:**
+
+   * A queue row for an entry with a model shows that model.
+   * A row for a signed entry also shows the signer name.
+   * A row with neither is unchanged.
+   * The row follows the page auto-refresh.
+
+   **Risks / open questions:**
+
+   * Row width on a phone screen.
+
+   **Why now / why this tier:** Parity with the CLI and plan page after IDEA_087; effort S, value low-medium.
+
+.. idea:: Let a project declare its version scheme for plugins.sdk-semver (which number is the breaking one)
+   :id: IDEA_090
+   :status: proposed
+
+   A consuming project (owner ruling 2026-12-06) versions its plug-in SDK as GEN.MAJOR.MINOR[+PATCH]: the second number is the breaking one, and a patch goes after '+' because pub reads '-' as a pre-release that sorts before its version. plugins.sdk-semver's statement says 'raises host.sdk.version's major number', read as the first number, so a 0.2.0 -> 0.3.0 breaking step was blocked until the owner ruled. A host.sdk key naming the scheme (semver, the index of the breaking component, or the pre-1.0 caret convention) would let the derived rule check it mechanically. Fits the user-configurable pipeline goal.
+
+.. idea:: Dart and Flutter adapters carry the build, test, hazard and style gates for a five-platform app
+   :id: IDEA_091
+   :status: proposed
+   :priority: high
+   :effort: L
+   :tier: 2
+   :area: adapters/dart,adapters/flutter,domains/pipeline,domains/sweep
+
+   **Context:** A consuming Flutter project targeting five platforms (iOS, Android, macOS, Windows, Linux) needs the Dart and Flutter adapters (ADR-019) to carry the same gates every other ecosystem gets: a build gate, scoped tests, the coverage floor, the hazards of its toolchain, and a gate rejecting literal style values in view code. Today the adapters read test counts and lcov coverage and know one hazard (dart_test.no_tests_ran); the imports engine for .dart exists (ADR-032 inc 5) and so does Reference's external package form (ADR-033 inc 2). The gaps: invariant has no build gate for any ecosystem (commands.build is declared in the manifest but no gate or pipeline leg runs it), and the dart adapter has no lexical mask, so a guideline pattern rule with in: code cannot be answered on .dart.
+
+   **Proposal:** a build gate for every ecosystem, and for dart and flutter the test, coverage, hazard and style-value gates below. This item folds in IDEA_046 (failing-test names and a dart test run's scope; the nightly matrix needs the sweep reading) and IDEA_047 (the Dart lexical mask, references and workspace source areas; the style gate needs the mask, and a shared-core app is likely a pub workspace). Both are closed into this item.
+
+   **Rulings (user, 2026-12-06):**
+
+   1. Build cadence: each change builds ONE fast target the project configures; the full five-target build matrix runs on the sweep cadence (nightly; ADR-010, DEC_ADR_010_D10 spirit).
+   2. Windows and Linux builds run locally on the same Mac through virtualization: Linux in a Docker container, Windows in a VirtualBox VM (the Windows 11 evaluation image, rebuilt when it expires). Invariant stays generic: a build target is a command, and a container or VM runner is just the project's configured command. Provisioning the container and the VM is the consuming project's own work item, not this one; until it lands, the Windows and Linux legs of the proof are owed.
+   3. Tests: per change, the host-VM test run (flutter test / dart test, unit and widget) is the test and coverage gate; integration tests run per target on the sweep cadence, alongside the build matrix.
+   4. Hazards beyond "No tests ran" (all four): (a) a run with --update-goldens, which passes by rewriting its own expected images; (b) a change that adds analyzer suppressions (// ignore:, // ignore_for_file:); (c) a change that adds coverage ignores (// coverage:ignore-file, coverage:ignore-start/end); (d) an integration or build run with no explicit device or target, so Flutter picks whatever device is attached.
+   5. Literal style values: BOTH a Dart lexical mask in the adapter, so a guideline pattern rule with in: code works on .dart (the project writes its own patterns and view globs; zero from day one; the per-file baseline only shrinks), AND an AST lint owned by the consuming app as an analyzer plugin run by flutter analyze, reaching invariant through the existing lint command (built by the consumer later; this item proves only the wiring on a sample).
+   6. IDEA_046 and IDEA_047 fold wholly into this item.
+   7. Proof: on a throwaway app made by flutter create for all five platforms, outside the repository, as ADR-019 was proved (Flutter 3.47.9 on this Mac; iOS, Android and macOS toolchains present).
+
+   **Acceptance:**
+
+   * A change is gated on a build of the one fast target the project configures, for any ecosystem that declares commands.build; a failing build blocks the change, and a project that declares no build command is unaffected.
+   * The sweep runs the full build matrix (one configured command per target) and the per-target integration tests, and files each red per target.
+   * A flutter test / dart test run on the host is the test and coverage gate for a change; scoped runs and failing-test names read as IDEA_046 asks.
+   * Each of the four hazards is reported when it fires: a run with --update-goldens, an added // ignore: or // ignore_for_file:, an added coverage ignore marker, and an integration or build run with no explicit device or target.
+   * A guideline pattern rule with in: code, comments or strings is answered on a .dart file, and a comment-only .dart edit is set aside by the coverage floor, as IDEA_047 asks.
+   * A literal style value in a sample view file is rejected through the pattern rule, and a sample analyzer-plugin lint reaches the gate through the project's lint command.
+   * The proof on a throwaway five-platform flutter create app, outside the repository, shows each gate firing on the macOS, iOS and Android legs; the Windows and Linux legs are recorded as owed until the consuming project provisions its container and VM.
+
+   **Risks / open questions:**
+
+   * The Windows and Linux legs of the proof depend on the consuming project's provisioning, which this item does not own; the item may need to close with those legs owed.
+   * The Windows 11 evaluation image expires and is rebuilt; a nightly matrix leg that cannot start must read as owed or red, not as a pass.
+   * A build gate for every ecosystem is a cross-cutting change; how a project that declares no build command, or a slow build, is treated is for the ADR.
+   * Lexing Dart strings with ${} nesting (carried from IDEA_047): the reader must answer None rather than guess.
+   * Detecting an added suppression or coverage ignore means reading the change, not the file; what counts as added is for the ADR.
+   * Test names with quotes or regex characters must survive the shell (carried from IDEA_046).
+
+   **Why now / why this tier:** High value for the consumer: it is one of the spikes its go/no-go waits on. Effort L: a new gate across ecosystems plus new adapter seams. Goes ADR first, then increments.
+
+   **Related:** ADR-019, ADR-010, ADR-012, ADR-013, ADR-032, ADR-033, IDEA_036, IDEA_038, BUG_018; folds IDEA_046 and IDEA_047.

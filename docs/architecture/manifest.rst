@@ -229,6 +229,15 @@ Full schema
                                   # case-insensitive substring of a model's
                                   # name; null = the adapter's default ([haiku]
                                   # for claude_code), [] = none. ADR-030 D2 to D7
+     window_effort: null          # the effort level a window invariant opens
+                                  # runs at, passed as --effort; null = the
+                                  # host adapter's default (high for
+                                  # claude_code). ADR-039 D1, D4
+     tier_effort: null            # tier -> the effort level its agents run at,
+                                  # rendered as each agent's effort line; null,
+                                  # or a tier left out, = the adapter's entry
+                                  # (deep: high, standard: medium, light:
+                                  # medium for claude_code). ADR-039 D1, D4
 
    guidelines:                    # the project's coding guidelines (ADR-012 D3, D13)
      ruleset: null                # path of the one YAML ruleset; null = no
@@ -305,14 +314,29 @@ under ``methodology.gates.schedule`` (D5). Every new key defaults to today's
 behaviour. Each key lands with its decision's increment: ADR-014's 2 for D1
 to D4, 4 for D5, 5 for D7 and 6 for D8; ADR-015's 3 for D3 and 4 for D5.
 
-**Accepted, not yet built (:need:`ADR-017 <DEC_ADR_017>` D11, increment 4).** A top-level
+**Built (:need:`ADR-017 <DEC_ADR_017>` D11, increment 4; :need:`DEC_ADR_017_I4`).** A top-level
 ``questionnaire`` block changes the catalogue ``init`` and ``invariant configure``
-ask: ``core`` and ``advanced``, lists of section ids in order (the defaults are
-``[ecosystems, profile, lane, coverage, docs]`` and ``[agents, guidelines, records, privacy, session]``); ``sections``, a new section or a shipped one's
-question list replaced whole; and ``questions``, a new plain question over any
-manifest key (its id is its key) or a shipped one's prompt and choices. A
-step (``docs``, ``store``, ``commands``) may be moved, never defined (ruling 11).
-Every default is the shipped catalogue, which changes no resolved value.
+ask:
+
+.. code:: yaml
+
+   questionnaire:
+     core: null        # section ids in order; null: the shipped list,
+                       # [home, ecosystems, profile, lane, coverage, docs]
+     advanced: null    # null: [agents, guidelines, records, privacy, session]
+     sections: {}      # id -> {title, questions: [question ids]}: a new section,
+                       # or a shipped one's title or question list replaced whole
+     questions: {}     # id -> {key, kind, prompt, choices, choices_from}: a new
+                       # plain question (its id is its key), or a shipped one's
+                       # prompt and choices
+
+A section left out of both lists is not asked, and still answers to
+``configure <section>``. A section's question ids name a shipped question,
+a step included (a step may be moved, never defined: ruling 11), or one
+under ``questions``; one listed in two sections a run asks is asked once, at
+its first place. A new question needs a kind and a prompt; over a shipped
+one only the prompt and the choices change. Every default is the shipped
+catalogue, which changes no resolved value.
 
 **Built (:need:`ADR-018 <DEC_ADR_018>` increment 3; D1 to D3, D5, D6, D10).** ``docs`` has a ``needs`` block:
 
@@ -396,8 +420,10 @@ enforced load with the two build rules, and ``docs.mandate_kept``, ``block`` in
 every profile. All six carry the floor of ``block`` (see "An override either
 takes effect or says it did not").
 
-**Accepted, not yet built (ADR-018 D13, increment 8).** For a documentation
-repository ``docs.needs`` gains ``home`` and ``external``.
+**Accepted, not yet built (ADR-018 D13, increment 8, build 8b).** For a
+documentation repository ``docs.needs`` gains ``external``
+(:need:`DEC_ADR_018_I8D`). D13's ``home`` is not a key: ``records.docs`` already
+says where the docs project lives (:need:`DEC_ADR_018_I8C`).
 
 **Built (:need:`ADR-016 <DEC_ADR_016>` D9, increment 1).** ``docs.assess`` configures the
 docs assessment (``invariant docs assess``, cli.md), and ``enforcement.rules``
@@ -1108,13 +1134,20 @@ value becomes one ``model`` line after ``tools:`` in the installed file, and it 
 the only line the hint changes. A tier with no map entry, or no tier at all,
 writes no line, so an empty map leaves the render alone. A value is written bare
 where it reads back as itself and as a double-quoted scalar where it would not,
-so ``x: y`` keeps the frontmatter valid (ADR-012, "As built: A7 increment 2").
+so ``x: y`` keeps the frontmatter valid (ADR-012, "As built: A7 increment 2"). The same
+tier also selects the agent's effort level through ``host.tier_effort``, else
+the adapter's entry for it, written as one ``effort`` line after the ``model``
+line, or after ``tools:`` where there is none; an agent with no tier writes
+none (ADR-039 D4, :need:`DEC_ADR_039_I1`).
 
 **The window model and the forbidden list** (:need:`DEC_ADR_030_D2` to
 :need:`DEC_ADR_030_D7`). ``host.window_model`` is the model every window
 invariant opens runs on: ``oracle start-session``, chained, triage and
 reproduce starts, the dashboard's terminal step and ``session handoff`` all
-pass it to the host as ``--model``, unless the person chose one at a start.
+pass it to the host as ``--model``, unless the person chose one at a start,
+or the queue entry the window is launched for names one (its ``model``,
+verified at the launch when it stands at or above the user's minimum model,
+:need:`DEC_ADR_037_D26`).
 ``host.forbidden_models`` lists the models no development may run on: a
 window or a dispatch asking for one is refused, and a design, review or repro
 agent the audit observed on one fails the gate its work would satisfy. An
@@ -1124,8 +1157,31 @@ the engine's defaults, which means the host adapter's own (``opus`` and
 nothing. Both resolve at the user level like any key, so one ``defaults:``
 entry in ``~/.invariant/config.yaml`` covers every project.
 
-A copy nobody touched that differs from today's render only in that line reads
-``tier hint moved``. It is not drift: ``agents.rendered_current`` and ``doctor``'s
+**The effort levels** (:need:`DEC_ADR_039_D1`, :need:`DEC_ADR_039_D4`,
+built by :need:`DEC_ADR_039_I1`). Effort joins the model.
+``host.window_effort`` is the level every window invariant opens runs at:
+the same windows that carry ``--model`` carry ``--effort <level>``, unless
+the person chose a level at a start (``oracle start-session --effort``).
+``host.tier_effort`` maps a tier to the level its agents run at, rendered
+as each tiered agent's ``effort`` line beside its ``model`` line, so an agent
+no longer inherits its parent's level. Both are null in the engine's
+defaults, which means the host adapter's (Claude Code: ``high``; ``deep:
+high``, ``standard: medium``, ``light: medium``), and a ``tier_effort`` that
+leaves a tier out takes the adapter's entry for it. Both resolve at the user
+level like any key. A value is one line of text whose meaning is the host's:
+Claude Code knows ``low``, ``medium``, ``high``, ``xhigh`` and ``max``,
+lowest first, and a launch, an agent render and ``doctor``'s ``effort
+levels`` row refuse any other, naming them. Core holds no level name, so
+the manifest judges only the shape.
+
+**Accepted, not yet built (ADR-039 increments 2 to 4).** ``effort.kinds``,
+the level a kind of work raises a window and its deep-tier agents to, never
+lowering one (:need:`DEC_ADR_039_D2`; Claude Code: ``adr: max``, ``design:
+xhigh``); and a design agent's run recorded below its required level failing
+``agents.design_agent_ran`` at ``block`` (:need:`DEC_ADR_039_D6`).
+
+A copy nobody touched that differs from today's render only in those lines, its
+``model`` and ``effort`` lines, reads ``tier hint moved``. It is not drift: ``agents.rendered_current`` and ``doctor``'s
 ``library agents current`` row read it as current, while ``agents install`` still
 applies it and says so, and ``doctor``'s ``agent tier hints`` row, outside any gate,
 names it. A model line edited by hand breaks the copy's witness and reads as
@@ -2575,13 +2631,16 @@ agent is refused with the fix to remove it, and any other name with the fix to
 add it to ``library`` or remove its tier.
 
 ``host`` must be a mapping whose keys this build reads (``kind``, ``tier_map``,
-``window_model`` and ``forbidden_models``). Any
+``window_model``, ``forbidden_models``, ``window_effort`` and
+``tier_effort``). Any
 other key is refused by name, because it would load and do nothing, so a
 downstream manifest with a stray host key now fails at load (the A7 ruling 14).
 ``tier_map`` is a mapping whose keys are tiers and whose values are each one line
 of text: empty, not a string, or holding a line break, a trailing one included,
 is refused. ``window_model`` is null or one such line, and ``forbidden_models``
-null or a list of them (ADR-030 D2). What a value says is never checked. ``kind`` is not judged at load:
+null or a list of them (ADR-030 D2). ``window_effort`` is null or one such
+line, and ``tier_effort`` null or a mapping shaped as ``tier_map`` is: tiers
+to one line each (ADR-039 D1). What a value says is never checked. ``kind`` is not judged at load:
 the commands that need an adapter refuse a kind with none, by name.
 
 **Built (:need:`ADR-021 <DEC_ADR_021>` D1, D2, increment 1).** ``steps`` is
@@ -2633,11 +2692,17 @@ read them (``float(value or 0)``). Command shape is the exception: it is not
 refused at load (ruling 13), and ``doctor``'s ``command shape`` row warns
 instead, reading the questionnaire's own check.
 
-**Accepted, not yet built (ADR-017 D11, increment 4).** ``questionnaire`` is refused, naming the
-entry, for a section id the catalogue and ``sections`` do not hold, a section
-in both ``core`` and ``advanced``, a question over a key the manifest does not
-have, an unknown kind, a step defined or redefined, and ``choices`` on a kind
-that takes none (increment 4).
+**Built (ADR-017 D11, increment 4; :need:`DEC_ADR_017_I4`).** ``questionnaire`` is refused at
+load, naming the entry and the level that set it, for a section id the
+catalogue and ``sections`` do not hold, a section in both ``core`` and
+``advanced``, a question over a key the manifest does not have, a kind
+outside the catalogue's, a step defined (``kind: step``) or redefined (a
+step's id under ``questions``), ``choices`` on a kind that takes none, and a
+key the block does not read. A question over ``docs.format`` is refused too
+(:need:`ADR-018 <DEC_ADR_018>` D11: the docs are Sphinx, ruling 1, and no
+level asks otherwise). ``validate`` calls ``core/questionnaire.overridden``,
+the function ``catalogue(manifest)`` applies the block with, so a load and a
+run judge one rule.
 
 An override either takes effect or says it did not
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -2771,9 +2836,14 @@ holding none: it is rewritten merged and the comment put back at its end
 (ruling 9); any other comment, or init's edited, holds the file as before.
 At ``init`` the repo level's answers are folded into the manifest it writes.
 
-**Accepted, not yet built (ADR-017 D11, increment 4).** ``questionnaire``
-resolves at user ``defaults:``, the store and an in-repo manifest like any
-key, a list replaced whole; the pointer refuses it.
+**Built (ADR-017 D11, increment 4).** ``questionnaire`` resolves at user
+``defaults:``, the store's own level, this repository's block and an
+in-repo manifest like any key, each with its label in ``config show``;
+``core`` and ``advanced`` are lists, replaced whole by the level above, and
+``sections`` and ``questions`` merge by id. The pointer refuses it, as it
+refuses every policy key. ``--level store`` and ``--level store-repo`` write
+the store's own level and this repository's block (``write_store_settings``'
+``top`` and ``repo``, each with its removals).
 
 **Built (ADR-017 D2, increment 1): the reading half.** A resolved
 ``Manifest`` keeps its config levels as read, ``Manifest.levels``, lowest
@@ -2814,6 +2884,8 @@ always sit side by side. Its shape:
           rp_id: mac.example.ts.net, added: "2026-11-30"}
      revoked:                # ADR-037 D13, increment 3
        - {key_id: <base64url>, revoked: "2026-12-04"}
+     minimum_model: fable    # ADR-037 D22, increment 7: null = the host adapter's
+     model_ladder: [haiku, sonnet, opus, fable]   # lowest first; null = the adapter's
 
 Its ``defaults`` are merged as layer 5a, **below** the project's own manifest,
 for in-repo projects too (ruling 19), so a key the project sets always wins.
@@ -2837,13 +2909,25 @@ add`` at a terminal or, for a further key of a name already registered, by
 the oracle page's approval (:need:`DEC_ADR_037_D12`); the keys revoked,
 written only by ``invariant guidelines signer revoke`` at a terminal
 (:need:`DEC_ADR_037_D13`); and how long a ruling command waits for a signature
-(``wait_minutes``, 10 by default, at most 120). Refused at load: a key other
-than ``signers``, ``revoked`` and ``wait_minutes``; a revoked entry that is not
+(``wait_minutes``, 10 by default, at most 120); and, since ADR-037 increment 7
+(:need:`DEC_ADR_037_D22`), the model line: a queue entry whose model stands at
+or above ``minimum_model`` on ``model_ladder`` is written only once the user
+signs it (:need:`DEC_ADR_037_D23`). Each is the host adapter's when absent or
+null (Claude Code: ``fable``, on ``haiku``, ``sonnet``, ``opus``, ``fable``);
+a model is placed on the ladder as a forbidden model is matched, ignoring
+case, and one on no rung counts as at or above the minimum. The line lives
+here and in no project level, so no project's configuration moves it.
+Refused at load: a key other
+than ``signers``, ``revoked``, ``wait_minutes``, ``minimum_model`` and
+``model_ladder``; a revoked entry that is not
 a mapping of exactly ``key_id`` and ``revoked`` (a date); a key revoked twice,
 or both revoked and a signer; a signer that is not a mapping of
 exactly ``name``, ``key_id``, ``public_key``, ``rp_id`` and ``added``, each a
 non-empty string, ``added`` a date; two signers with one ``key_id``; a
-``wait_minutes`` that is not a number above 0 and at most 120. An agent's
+``wait_minutes`` that is not a number above 0 and at most 120; a
+``minimum_model`` that is not one non-empty line of text; a ``model_ladder``
+that is not a list of non-empty lines of text, or names a rung twice
+(ignoring case). An agent's
 Edit or Write that changes the block in any way is refused by
 ``config.rulings_by_user`` (:need:`DEC_ADR_037_I2`), as is any edit of the
 signed-ruling log, and ``guidelines.user_rules_ruled`` verifies each signed

@@ -53,7 +53,7 @@ def _queue(root: Path) -> QueueDomain:
 def _hands(root: Path, launched: list) -> ChainHands:
     """The CLI's queue hands against the real queue; the launch is recorded only."""
 
-    def start(key, label, prompt):
+    def start(key, label, prompt, entry=None):
         launched.append((label, prompt))
         return {"name": f"demo-{label}", "pid": 4242}
 

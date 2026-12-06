@@ -35,6 +35,28 @@ ADR-037 — Signed rulings: a ruling the user confirms with a passkey on the ora
      user-run, or a forced advance. This amends ruling
      :ref:`14 <adr-037-ruling-14>` and :need:`DEC_ADR_037_D20`; the verdict
      request, its card and rulings 12 and 13 stay, for the exception.
+   - **Amended 2026-12-06** (IDEA_087, an entry on a costly model is
+     signed): the item's rulings of 2026-12-05, recorded here as rulings
+     :ref:`16 <adr-037-ruling-16>` to :ref:`20 <adr-037-ruling-20>`, and the
+     design interview of 2026-12-06, rulings :ref:`21 <adr-037-ruling-21>`
+     to :ref:`24 <adr-037-ruling-24>`, designed by :need:`DEC_ADR_037_D22`
+     to :need:`DEC_ADR_037_D28`. A queue entry on a model at or above a
+     configured minimum model is added, or switched to it, only once the
+     user signs it; the chain then runs it on that model. This amends
+     ADR-030 D3 and D6 (:need:`DEC_ADR_030_D3`, :need:`DEC_ADR_030_D6`). The
+     same route is what BUG_182 and IDEA_086 would use; their scope stays
+     theirs.
+   - **Amended 2026-12-06** (IDEA_084, a Decline on the page): the user's
+     answers of 2026-12-06, recorded here as rulings
+     :ref:`25 <adr-037-ruling-25>` to :ref:`31 <adr-037-ruling-31>`,
+     designed by :need:`DEC_ADR_037_D29` to :need:`DEC_ADR_037_D34`. A
+     ruling's signing request may be declined on the oracle page, with an
+     optional note and no passkey; the waiting command answers
+     ``declined`` at once, writes nothing, and answers so again to the same
+     plan until the request expires. This amends ruling
+     :ref:`10 <adr-037-ruling-10>`, :need:`DEC_ADR_037_I4`'s "Declining",
+     :need:`DEC_ADR_037_D1`'s wait, :need:`DEC_ADR_037_D23`'s exits and
+     :need:`DEC_ADR_037_D25`'s continuation.
    - **Date:** 2026-11-30
    - **Backlog:** none; the work is queue entry Q238 (a free label), an
      emergency the user raised.
@@ -165,7 +187,9 @@ agent waits for a signature it reports the session ``needs-user``, naming
 what it waits for, and ``working`` once signed. This is the one exception to
 :need:`DEC_ADR_027_D22`'s "subagents never report". A Decline action on the
 page is a later idea, filed on the backlog; until then the user declines by
-interrupting the session.
+interrupting the session. *Amended by ruling* :ref:`25 <adr-037-ruling-25>`:
+every ruling's request now has a Decline on the page (IDEA_084), which ends
+the wait; interrupting the session still works.
 
 .. _adr-037-ruling-11:
 
@@ -222,6 +246,145 @@ or the advance is forced. There the oracle page's signature is how the user
 authorises it without typing at the Mac's terminal. Not chosen: a signature
 on every verdict (ruling 14's instructions, which held a landing for about 25
 minutes on nine passing verdicts during BUG_144).
+
+Rulings 16 to 20 are the user's, given on 2026-12-05 when IDEA_087 was filed
+("a queue entry on a model at or above the minimum model is added only once
+the user signs it").
+
+.. _adr-037-ruling-16:
+
+**Ruling 16 — who picks the model** (the user, 2026-12-05): the queuing
+session judges, per entry, which model the entry runs on. Nothing is pinned
+by default; the stated purpose is to run design tasks on Fable.
+
+.. _adr-037-ruling-17:
+
+**Ruling 17 — what gets signed** (the user, 2026-12-05): only an entry whose
+model is at or above the minimum model. Every other entry is added with no
+signature. Each such entry is signed on its own; there is no standing ruling
+for a class of entries.
+
+.. _adr-037-ruling-18:
+
+**Ruling 18 — the line is a minimum** (the user, 2026-12-05): a signature is
+required for any entry whose model is at or above a configured minimum model,
+a threshold in capability or cost order, not a list. Its value is Fable for
+now ("a minimum required model for the signature, which we set it to Fable
+for now").
+
+.. _adr-037-ruling-19:
+
+**Ruling 19 — the flow** (the user, 2026-12-05): the session's judgement that
+an entry needs a model at or above the minimum files a signing request; the
+user signs; the entry is then added as an ordinary auto entry, and the chain
+runs it on that model with no further signature.
+
+.. _adr-037-ruling-20:
+
+**Ruling 20 — a switch is the same** (the user, 2026-12-05): switching an
+existing entry to a model at or above the minimum is the same judgement and
+needs the same signature ("if you want to switch to Fable, you need to ask
+for signature").
+
+Rulings 21 to 24 are the user's answers in the design interview of
+2026-12-06 (session 1fa2c3e3), each picked from concrete options.
+
+.. _adr-037-ruling-21:
+
+**Ruling 21 — where the line lives** (the user, 2026-12-06): the minimum
+model is a key of the user config's ``signing`` block, machine-wide, so
+``config.rulings_by_user``, which refuses an agent's change to that block
+(:need:`DEC_ADR_037_I2`), already stops a session from moving the line
+unsigned. Its value is Fable for now.
+
+.. _adr-037-ruling-22:
+
+**Ruling 22 — the order of models** (the user, 2026-12-06): a configured
+ladder kept beside the minimum in the same block, its default the host
+adapter's (Claude Code: haiku, sonnet, opus, fable, lowest first). A model
+is matched to a rung as ADR-030 D3 matches a forbidden model, as
+case-insensitive text. A model on no rung counts as at or above the minimum,
+so it needs a signature: here an unknown model fails closed. Raising or
+lowering the minimum moves the line with no code change.
+
+.. _adr-037-ruling-23:
+
+**Ruling 23 — copies** (the user, 2026-12-06): strictly one signature per
+entry. ``session next``, continuing a session that ran on a signed model,
+files its own signing request and waits. A retry or a triage the oracle adds,
+with nobody there to sign, is queued on the default model, with a note saying
+so.
+
+.. _adr-037-ruling-24:
+
+**Ruling 24 — the design agent follows** (the user, 2026-12-06): the window
+dispatches its design agent (``feature-architect``, the deep-tier agent) on
+the signed entry's model, over ``host.tier_map``; one signature covers the
+window and its design agent. The agent templates' parent instructions say
+how, naming configuration keys and never a model (ADR-012, ADR-030 and
+ADR-039's model-agnostic stance).
+
+Rulings 25 to 31 are the user's answers of 2026-12-06 to the design
+interview of IDEA_084 (a Decline on the oracle page), each the option the
+interview recommended.
+
+.. _adr-037-ruling-25:
+
+**Ruling 25 — what may be declined** (the user, 2026-12-06): every request
+of the ruling kind gets a Decline on the page: the guideline rulings
+(``except``, ``loosen``, ``retire``, ``plugins essential`` and ``approve``,
+``adopt``, ``override``), ``queue add --model``, ``queue model`` and the
+``session next`` continuation. A verdict request keeps its Reject… and Send
+back (rulings 12 and 13). A pending registration gets nothing.
+
+.. _adr-037-ruling-26:
+
+**Ruling 26 — no passkey** (the user, 2026-12-06): a decline takes no
+passkey. It only ends a wait, as a rejection and a sending back take none
+(:need:`DEC_ADR_037_D18`). Any paired device may decline, and each decline
+is written to the oracle's audit log.
+
+.. _adr-037-ruling-27:
+
+**Ruling 27 — the note** (the user, 2026-12-06): a decline carries an
+optional note of 0 to 280 characters, the same field a rejected verdict
+has. The waiting command prints it and carries it under ``--json``; the
+agent quotes it in its session report and its hand-back; the audit log
+keeps it. It is never written into the project.
+
+.. _adr-037-ruling-28:
+
+**Ruling 28 — the exit** (the user, 2026-12-06): a declined command exits
+1, as "not signed yet" does, and is told apart by its words. Under
+``--json``: ``{written: false, refused: "declined", request, declined:
+{note}, signed: null}``. Its text: "declined on the oracle page: <note>.
+Nothing was written."
+
+.. _adr-037-ruling-29:
+
+**Ruling 29 — no re-filing for the request's life** (the user, 2026-12-06):
+until the declined request expires (24 h), the same command over the same
+plan answers "declined" at once: no new request, no push. A changed plan is
+a new request, as today. After the expiry the command files afresh.
+
+.. _adr-037-ruling-30:
+
+**Ruling 30 — the agents act on the note** (the user, 2026-12-06), as
+ruling :ref:`13 <adr-037-ruling-13>` has them act on a rejected verdict's:
+fix the code or change the proposal, and file only a changed request, never
+the same command again. Where they cannot act on it, or there is no note,
+they report ``needs-user`` "declined: <command> <rule>: <note>" and hand
+back ``[NEEDS-USER]`` quoting the note.
+
+.. _adr-037-ruling-31:
+
+**Ruling 31 — a declined costly model** (the user, 2026-12-06): on a
+declined ``queue add --model`` or ``queue model`` nothing is written on
+that model; the queuing session may add the entry, or keep it, with no
+model (the default model), and says so in its report. A declined ``session
+next`` continuation is queued on the default model with a note saying so,
+as ruling :ref:`23 <adr-037-ruling-23>` does for an unsigned copy, and the
+hand-over goes ahead.
 
 Decisions
 ---------
@@ -1129,6 +1292,548 @@ Decisions
    - **Plug-in.** None added; the agent sources are host package data, so
      the change owes the ``empty`` removal run.
 
+.. dec:: Rulings 18, 21 and 22: the model line is the signing block's minimum_model and model_ladder, null for the host adapter's, judged by ModelLine and failing closed
+   :id: DEC_ADR_037_D22
+   :status: accepted
+   :part_of: DEC_ADR_037
+   :amends: DEC_ADR_030_D3
+   :affects: COMP_CORE_MODELLINE, COMP_CORE_HOME, COMP_HOSTS_CLAUDE_CODE, COMP_CLI_SIGNED_ENTRIES
+
+   Rulings :ref:`18 <adr-037-ruling-18>`, :ref:`21 <adr-037-ruling-21>`
+   and :ref:`22 <adr-037-ruling-22>`, the user's; the key names, the
+   shapes and the owners are *design readings*.
+
+   - **The keys.** The user config's ``signing`` block gains
+     ``minimum_model`` (one line of text) and ``model_ladder`` (a list of
+     distinct lines of text, lowest first). Each absent or ``null`` means the
+     host adapter's own, as ``host.window_model`` does
+     (:need:`DEC_ADR_030_D2`): Claude Code's adapter ships ``MODEL_LADDER``
+     (``haiku``, ``sonnet``, ``opus``, ``fable``) and
+     ``SIGNED_MINIMUM_MODEL`` (``fable``) in ``hosts/claude_code``, so the
+     line stands at Fable with nothing written (ruling 21's "for now"). A
+     host kind with no adapter has neither: only the user config draws a
+     line there. ``core/home`` checks the shapes at load, as it checks
+     ``wait_minutes``: a minimum that is not one non-empty line, and a
+     ladder that is not a list of non-empty lines with no rung twice
+     (ignoring case), are refused naming the file. ``config.rulings_by_user``
+     refuses an agent's edit of the block as before (:need:`DEC_ADR_037_I2`):
+     moving the line is the user's.
+   - **Not a project key.** The line lives in the user config alone, never
+     in a manifest level, so no project's configuration (which a session may
+     edit) can move it.
+   - **The judgement** is ``core/modelline.ModelLine(ladder, minimum)``, a
+     value. A text's *rung* is the highest rung of the ladder it holds,
+     matched by ADR-030 D3's one comparison (``core/rules.forbidden_entry``:
+     a case-insensitive substring), so ``claude-fable-5`` stands on
+     ``fable``. ``needs_signature(model)``: no model (blank or ``None``)
+     needs none, and nor does any model where no minimum is in force;
+     otherwise a model needs one when its rung is at or above the
+     minimum's, when it stands on no rung (ruling 22, failing closed), or
+     when the minimum itself stands on no rung (every named model, failing
+     closed). ``why(model)`` words the judgement for the signing request.
+   - **ADR-030 D3, as amended.** "An unknown model is no fact" still holds
+     for the gates and the forbidden list; for the model line an unknown
+     model needs a signature (ruling 22).
+   - **The forbidden list stands** (ADR-030 ruling 4): a model it holds is
+     refused at the add and at the switch, signed or not, and at the launch
+     as before.
+
+.. dec:: Rulings 16, 17 and 19: queue add --model files a signing request for an entry at or above the line, waits, and writes the entry with its model and the signed record
+   :id: DEC_ADR_037_D23
+   :status: accepted
+   :part_of: DEC_ADR_037
+   :amends: DEC_ADR_037_D1
+   :affects: COMP_CMD_QUEUE, COMP_DOMAINS_QUEUE, COMP_CORE_QUEUE, COMP_CLI_SIGNED_ENTRIES, COMP_DOMAINS_SIGNING
+
+   Rulings :ref:`16 <adr-037-ruling-16>`, :ref:`17 <adr-037-ruling-17>` and
+   :ref:`19 <adr-037-ruling-19>`, the user's; the field, the plan and the
+   exits are *design readings*.
+
+   - **The field.** An entry gains ``model``, one word of the host's own
+     text (as a ``host.tier_map`` value is), written with ``invariant queue
+     add REF --model <text>``; an older build keeps it as an unknown key
+     (BUG_061), as ADR-039 D2 reads ``kind``. An entry with no ``model``
+     runs on ``host.window_model`` as before and needs no signature. A
+     model that is blank, holds a space or a line break, or starts with
+     ``-`` is refused (exit 2), as the launch refuses it.
+   - **The gate keys on the recorded model** (the item's first risk): the
+     engine cannot judge that the work needed the model, only what the
+     entry names.
+   - **The signed route, never the terminal question.** An add the line
+     says needs a signature takes ``_signed``'s route (D1) at a terminal
+     too: ``_confirmed``'s ``[y/N]`` is not offered. A yes at a terminal
+     leaves no signed record, and the launch verifies the record
+     (:need:`DEC_ADR_037_D26`), so a terminal yes would launch nothing on
+     the model; ruling 17 names a signature. The user adding such an entry
+     by hand signs on the oracle page while the command waits, as an agent's
+     add does.
+   - **Checked before filing.** Everything the add checks without writing
+     runs first (the ref and the brief vetted, a work item open, the ref not
+     held by an open entry, a retry's failed entry, the model's shape and
+     the forbidden list), so the user never signs an add the queue would
+     refuse. The checks under the lock run again at the write; a refusal
+     there writes nothing, and the signature it spent is gone (the user
+     signs the next run's request).
+   - **The planned confirmation** (D5's ``Confirmation``): the command
+     ``queue add``, the project's identity (``core/identity``'s key, else
+     the main checkout's folder name, so a worktree and the main checkout
+     agree), no files, the lines shown (the ref, the model, the brief, and
+     the line's words: ``<model> is at or above the minimum model
+     <minimum> (signing.minimum_model)``), the question ``Add this entry on
+     <model>?``, and the payload ``{ref, model, brief, mode, serves,
+     increment, waits_on, retry_of, at, priority, tier, added_by}`` as the
+     add would write them, a retry's inherited brief and model included.
+     No clock and no entry id is in it (the id is minted under the lock),
+     so a rerun of the same command finds the request by its digest.
+   - **The wait** is D1's: the request found or filed and announced, the
+     stderr line, ``signing.wait_minutes``, a rerun picking up a signature
+     given since. ``who`` is D7's: ``--by``, else the only signer.
+   - **Signed.** The record verifies and its nonce is spent
+     (``domains/signing.RulingSigning``); the entry is written in the locked
+     add with ``model`` and ``signed: {by, request, record}``, ``record``
+     D5's full record, so the entry carries the signer and the request id
+     (the acceptance) and verifies on its own. It is an ordinary entry from
+     then on: queued in the user's ``mode`` (never ``propose`` unless asked),
+     ranked and started as any other.
+   - **Exits.** No signer registered: exit 1, nothing filed or written,
+     ``refused`` naming ``guidelines signer list`` and how a passkey is
+     added. Not signed in the wait: exit 1, ``refused: "not signed yet"``
+     with the ``request``, nothing written. A signature that does not
+     verify, or several signers and no ``--by``: exit 1, ``refused`` naming
+     why. Under ``--json`` each prints ``{"written": false, "refused",
+     "request", "signed": null}``; a written entry prints the add's own
+     document, ``signed`` the record id.
+   - **One signature, one entry** (ruling 17). The plan names one add; the
+     nonce is spent once, when that add is written; a second entry files a
+     request of its own.
+
+.. dec:: Ruling 20: queue model switches a queued entry's model, signed at or above the line, plainly below it or to none
+   :id: DEC_ADR_037_D24
+   :status: accepted
+   :part_of: DEC_ADR_037
+   :affects: COMP_CMD_QUEUE, COMP_DOMAINS_QUEUE, COMP_CLI_SIGNED_ENTRIES
+
+   Ruling :ref:`20 <adr-037-ruling-20>`, the user's; the command is a
+   *design reading*.
+
+   - **The command.** ``invariant queue model Q<n> (MODEL | --clear) [--by
+     <signer>] [--json]``, beside ``queue link`` and ``queue increment``.
+     Only a ``queued`` entry switches: a started one runs already, and a
+     done or failed one runs no more (exit 2, nothing written).
+   - **At or above the line**: D23's route with the command ``queue
+     model``, the question ``Run <entry> on <model>?`` and the payload
+     ``{entry, ref, brief, model}``; signed, the entry's ``model`` and
+     ``signed`` are replaced in one locked edit, which first checks that the
+     entry is still queued with the same ref and brief.
+   - **Below the line, or ``--clear``**: written with no signature, and the
+     entry's ``signed`` is dropped with its old model, so no signature
+     outlives the model it was for.
+   - Exits and documents are D23's; a written switch prints ``{"entry"}``.
+
+.. dec:: Ruling 23: a copy is signed on its own: a retry takes the failed entry's model and its own signature, a continuation files its own request and waits, and the chain's own entries carry no model
+   :id: DEC_ADR_037_D25
+   :status: accepted
+   :part_of: DEC_ADR_037
+   :amends: DEC_ADR_038_D5
+   :affects: COMP_DOMAINS_QUEUE, COMP_CORE_QUEUE, COMP_CLI_SESSION_NEXT
+
+   Ruling :ref:`23 <adr-037-ruling-23>`, the user's; what counts as a copy
+   and the withheld hand-over are *design readings*.
+
+   - **A retry added by hand** (``queue add --retry-of Q<n>``, ADR-027 D77)
+     takes the failed entry's ``model`` where no ``--model`` is given, as it
+     takes its brief, and is an add like any other: at or above the line it
+     files its own request. A failed entry's ``signed`` is never copied.
+   - **A session's continuation** (``session next``, ADR-038 D5) takes the
+     model of the newest entry that started or continued the session
+     (``core/queue.session_entry``: ``session`` or ``resumes`` naming it).
+     At or above the line the hand-over files its own request, payload
+     ``{resumes, ref, brief, model}``, command ``session next``, before it
+     claims the start, and waits (D1's wait, in the hand-over's process).
+     Signed, the continuation is added at the head with its ``model`` and
+     ``signed``. Not signed in the wait, the hand-over is withheld: nothing
+     is started, the window stays open, and the line typed into it names the
+     request and says to sign it, then run ``invariant session next`` again
+     (ADR-038 ruling 7's withheld outcome). A continuation already queued
+     for the session is reused as before, its own signature with it.
+   - **The chain's own entries.** Since ADR-038 ruling 5 the oracle queues
+     no triage and no retry, and the entries the chain does mint (a backlog
+     start through ``begin``, the mirror's) name no model, so they run on
+     the default model. Ruling 23's oracle-added copy therefore has no
+     writer today; one added later is minted with no model and a note in
+     its reason saying the model it would have copied needs a signature.
+   - **Not a copy.** ``requeue``, a reproduce-first entry routed back to the
+     head (``after_reproduce``) and a Retry of a stalled start keep the same
+     entry, so its model and its signature stay with it.
+
+.. dec:: Every window launched for an entry runs on the entry's model, verified at the launch: the person's choice, else the entry's model, else host.window_model
+   :id: DEC_ADR_037_D26
+   :status: accepted
+   :part_of: DEC_ADR_037
+   :amends: DEC_ADR_030_D6
+   :affects: COMP_ORACLE_CHAINSTEP, COMP_CLI_SESSION_NEXT, COMP_CLI_MAIN, COMP_DOMAINS_QUEUE, COMP_CORE_QUEUE
+
+   Ruling :ref:`19 <adr-037-ruling-19>`, the user's ("the chain runs it
+   automatically on that model"); the threading and the check are *design
+   readings*.
+
+   - **The entry reaches the launch.** ``ChainHands.start(key, label,
+     prompt, entry)`` and ``ChainHands.resume(key, cwd, host, label, line,
+     entry)`` carry the entry's id: the chain step passes its reserved
+     start's entry (a user's ``oracle chain start``, and the crash resume,
+     ADR-038 D10), and the hand-over passes its candidate's (``session
+     next``). The oracle carries the id and never reads or names a model.
+   - **The CLI resolves the model** through ``QueueDomain.launch_model``
+     and hands it to ``_start_prepare`` or ``_open_claude_window`` as the
+     window's model. **ADR-030 D6, as amended**: a window's model is the
+     person's choice at a start, else the entry's model, else
+     ``host.window_model``, else the adapter's default. The forbidden list
+     still refuses at the launch.
+   - **Verified, not trusted** (the acceptance: "an agent never adds such
+     an entry unsigned"). An entry's model below the line is used as it
+     stands. One at or above it is used only when its ``signed`` holds
+     (``core/queue.signature_problem``): the record reads; no other entry
+     carries the same record id; its plan names this project, a command
+     that signs an entry (``queue add``, ``queue model``, ``session
+     next``) and the entry's own ref, brief and model (and its id for a
+     switch, the session it resumes for a continuation); and it verifies
+     with this machine's signers (``core/signing.verify_record``), so a
+     revoked key verifies nothing. Otherwise the window runs on the default
+     model, and the CLI notifies the user, naming the entry and why. So an
+     entry written into the queue file by hand, or a signature copied onto
+     another entry, never launches on a model at or above the line.
+   - **No further signature** at the launch (ruling 19): the record is
+     checked, nothing is filed.
+
+.. dec:: Ruling 24: feature-architect's parent instruction dispatches it on the signed entry's model, over host.tier_map; the engine is unchanged
+   :id: DEC_ADR_037_D27
+   :status: accepted
+   :part_of: DEC_ADR_037
+   :affects: COMP_DATA_AGENTS
+
+   Ruling :ref:`24 <adr-037-ruling-24>`, the user's; the words are a
+   *design reading*.
+
+   - **The instruction.** ``feature-architect``'s description, in its
+     ``PARENT-AGENT INSTRUCTION``, gains: when the queue entry this session
+     was started for carries a signed model (``invariant queue list`` shows
+     it on the started entry naming the session as ``model <m>, signed by
+     <name>``), dispatch this agent with that model, over the
+     ``host.tier_map`` its rendered copy names; otherwise dispatch it as
+     rendered. It names configuration keys and commands, never a model.
+   - **Only the design agent** (the ruling). The review, repro and curator
+     agents keep their rendered model.
+   - **The engine is unchanged.** The dispatch hook still refuses only a
+     forbidden model (:need:`DEC_ADR_030_D7`); it does not check that a
+     window's dispatch matches its entry. The source is package data, so
+     each managed project carries it once it runs ``invariant agents
+     install``; this repository's copy is re-rendered in the same change.
+
+.. dec:: Owners of increment 7: ModelLine is a new core value, the queue domain owns the gate behind its EntryModels port, cli/signed_entries is its adapter
+   :id: DEC_ADR_037_D28
+   :status: accepted
+   :part_of: DEC_ADR_037
+   :affects: COMP_CORE_MODELLINE, COMP_CORE_QUEUE, COMP_DOMAINS_QUEUE, COMP_CLI_SIGNED_ENTRIES, COMP_CLI_MAIN, COMP_CORE_HOME, COMP_HOSTS_CLAUDE_CODE, COMP_ORACLE_CHAINSTEP, COMP_CLI_SESSION_NEXT
+
+   *Design reading.* Each behaviour stays with the owner its kind has.
+
+   - **``core/modelline``** (Entities, new): ``ModelLine``, D22's judgement,
+     pure; it imports ``core/rules.forbidden_entry`` and nothing else.
+   - **``core/queue``** (Entities): an entry's ``model`` and ``signed``;
+     ``Queue.add`` takes them; ``session_entry``; ``signature_problem`` and
+     ``ENTRY_COMMANDS``, the launch's check of an entry's record, over a
+     ``verify`` callable it is handed; the plan page's status cell names
+     a model and whether it is signed.
+   - **``core/home``** (Entities): ``minimum_model`` and ``model_ladder``
+     read and checked; ``minimum_model_of`` and ``model_ladder_of``.
+   - **``domains/queue``** (Use Cases): the policy. ``EntryModels``, the
+     port it owns (``line``, ``forbidden``, ``project``, ``sign``,
+     ``verify``); ``add`` with ``model`` and ``by``; ``set_model`` (D24);
+     ``add_continuation`` taking the session's model (D25);
+     ``launch_model`` answering a ``LaunchModel`` (D26). With no port
+     injected, an entry naming a model is refused and the launch uses the
+     default: the gate fails closed.
+   - **``cli/signed_entries``** (Frameworks & Drivers, new, host):
+     ``CliEntryModels``, the Adapter implementing ``EntryModels`` over the
+     user config, the host's defaults (``cli/main.host_model_line``), the
+     forbidden list, ``domains/signing.RulingSigning`` over the signing
+     home with ``cli/main``'s seams, and ``core/signing.verify_record``;
+     ``NotSigned``, a ``SigningRefused`` carrying the request; the refusal
+     document the queue commands print.
+   - **``cli/main``** (composition root): ``_queue_of`` injects
+     ``CliEntryModels``; ``queue add --model --by``, ``queue model``,
+     ``queue list``'s words; ``host_model_line``; the chain hands' ``start``
+     and the resumer resolve the entry's model (``_entry_model``).
+   - **``hosts/claude_code``**: ``MODEL_LADDER`` and
+     ``SIGNED_MINIMUM_MODEL``.
+   - **``oracle/chainstep``**: ``ChainHands.start`` and ``resume`` carry the
+     entry; ``_Reopen`` keeps it. **``cli/session_next``**: the launch
+     passes its candidate's entry.
+
+   **Arrows**, each inward or within a layer: ``core/modelline`` →
+   ``core/rules``; ``core/queue`` → ``core/signing``; ``domains/queue`` →
+   ``core/modelline``, ``core/signing``, ``core/rules`` (the forbidden
+   list's match); ``cli/signed_entries`` → ``domains/signing``,
+   ``core/modelline``, ``core/signing``, ``core/signingstore``,
+   ``core/home``, ``core/identity``, ``core/queue``, and ``cli/main`` (the
+   signed route's seams, the host's defaults), implementing
+   ``domains/queue.EntryModels`` by its shape, with no import; ``cli/main``
+   → ``cli/signed_entries``, ``hosts/claude_code``. No module under ``core`` or ``domains`` imports
+   the oracle or a host, and the oracle imports no host.
+
+   **SOLID.** *Single responsibility:* ``ModelLine`` only judges a model;
+   ``signature_problem`` only checks an entry's record; the queue domain
+   decides when an entry's write needs a signature and never how one is
+   asked; ``CliEntryModels`` only joins the outer details. *Open/closed:*
+   the signed route is reused unchanged (``RulingSigning``); a new command
+   that signs an entry adds its name to ``ENTRY_COMMANDS`` and a payload.
+   *Liskov substitution:* ``CliEntryModels`` and the suite's fakes honour
+   ``EntryModels``, and the domain never asks which it holds.
+   *Interface segregation:* ``EntryModels`` is the five operations the
+   queue's writes and its launch question use, nothing of the signing
+   home's own. *Dependency inversion:* the domain owns its port; the user
+   config, the host's defaults and the signed route are injected by the
+   composition root.
+
+   **Patterns.** ``ModelLine`` is a value object
+   (``patterns.rst#domain.value-object``) acting as a Specification
+   (``patterns.rst#domain.specification``): whether a model satisfies
+   "needs the user's signature". ``EntryModels`` is a port injected by the
+   composition root (``patterns.rst#enterprise.dependency-injection``),
+   which ``CliEntryModels`` implements as an Adapter
+   (``patterns.rst#gof.adapter``). ``LaunchModel`` is a value object.
+
+   **Plug-in.** None added (:need:`DEC_ADR_037_D10`): the ``queue`` group's
+   code is still in ``cli/main.py`` (its move is IDEA_072), and every module
+   above is host, so the change owes the ``empty`` removal run.
+
+.. dec:: Rulings 25, 26 and 29: a ruling's request is declined in the signing home, unsigned and unspent, and answers declined to the same plan until it expires
+   :id: DEC_ADR_037_D29
+   :status: accepted
+   :part_of: DEC_ADR_037
+   :amends: DEC_ADR_037_D1, DEC_ADR_037_D8, DEC_ADR_037_D14, DEC_ADR_037_I4
+   :affects: COMP_CORE_SIGNING, COMP_CORE_SIGNINGSTORE, COMP_DOMAINS_SIGNING, COMP_CMD_SETUP
+
+   Rulings :ref:`25 <adr-037-ruling-25>`, :ref:`26 <adr-037-ruling-26>` and
+   :ref:`29 <adr-037-ruling-29>`, the user's; where the decline is kept and
+   how the flow reads it are *design readings*.
+
+   - **What may be declined.** An open request of kind ``ruling``: not
+     signed, not spent, not expired and not declined already. Every command
+     that files one is covered by that one kind (ruling 25): the guideline
+     rulings through ``_confirmed``, ``queue add --model``, ``queue model``
+     and the ``session next`` continuation through ``RulingSigning``. A
+     ``verdicts`` request is refused (it has Reject… and Send back), and a
+     pending registration is no request.
+   - **Where it is kept.** ``signing/declines/<id>.json``, ``{at, note}``
+     (``note`` ``null`` when none was written), owner-only beside the
+     request, written under the signing lock (D8). ``SigningHome.decline``
+     refuses, under the lock, a request that is not there, a verdict
+     request, one signed, spent, expired or declined already;
+     ``put_signature`` refuses a declined request. Whichever reaches the
+     lock first holds: a signature and a decline never both stand.
+   - **The request is not spent.** Its nonce stays out of the ledger and
+     ``spent`` stays unset, so ``SigningHome.find`` still answers it for the
+     same digest and signer (ruling 29). ``open_requests``, "every request
+     the page may still sign", leaves a declined one out, so the page's
+     card goes and ``doctor``'s ``signing requests`` row no longer counts it
+     (amending :need:`DEC_ADR_037_D14`).
+   - **The flow.** ``RulingSigning.confirm`` asks the desk's new read,
+     ``declined(request_id)``, beside ``signature``. A found request that is
+     declined and not expired answers ``Declined(request, note)`` at once:
+     no request filed, nothing announced, no wait line. During a wait the
+     decline is read with the signature every ``POLL_SECONDS``, so it ends
+     the wait at the next read. A declined request past its expiry is
+     treated as an expired unsigned one (D1): a new request is filed and
+     announced.
+   - **What a decline writes.** Only its own file in the signing home: no
+     project file, no ``signed-rulings.jsonl`` record, no nonce spent, no
+     push (ruling 26). The page's audit line is :need:`DEC_ADR_037_D30`'s.
+
+.. dec:: Rulings 25 to 27: the page's Decline… on a ruling's card, an optional note, POST /api/signing/decline, audited as signing-declined
+   :id: DEC_ADR_037_D30
+   :status: accepted
+   :part_of: DEC_ADR_037
+   :amends: DEC_ADR_037_D9
+   :affects: COMP_ORACLE_SIGNING, COMP_ORACLE_WEB, COMP_ORACLE_WEBPAGE, COMP_ORACLE_PANEL
+
+   Rulings :ref:`25 <adr-037-ruling-25>` to :ref:`27 <adr-037-ruling-27>`,
+   the user's; the card, the route and the words are *design readings*,
+   drawn from the panel's tokens and components with no mockup round, as
+   Approve… (:need:`DEC_ADR_037_D15`) and Reject… (:need:`DEC_ADR_037_D18`)
+   were.
+
+   - **The card.** A ruling's card gains a secondary "Decline…" button
+     beside the primary "Sign…", shown wherever the section offers signing
+     (over HTTPS) and the request is not signed, whether or not the browser
+     can use passkeys (a decline takes none). It opens an inline note field
+     under the card ("Why, for the agent (optional)", at most 280
+     characters) with a "Decline" button; an empty note declines with none.
+     While the field has focus a refresh does not redraw the overview, as
+     the rejection's field. After it, "Declined. The command stops and the
+     agent reads your note." as the card's note; the card goes on the next
+     refresh. A failure is a problem inset (``role=alert``), "Not declined:
+     {error}". A verdict card is unchanged.
+   - **The route.** ``POST /api/signing/decline`` ``{request, note}``:
+     behind the device token, from the page's own origin, over HTTPS, at
+     most 16 KiB, as ``/api/signing/reject``. 200 ``{declined: true,
+     request, note}``; 404 no such request; 409 a verdict request, or one
+     signed, spent, expired or declined already (a race lost at the lock
+     included); 400 a note that is not text, or longer than 280 characters
+     once trimmed. ``note`` absent, ``null`` or blank is no note.
+   - **The audit** (ruling 26): ``{event: "signing-declined", device,
+     device_name, request, command, project, note}``, through the audit the
+     CLI hands the page for an approval (:need:`DEC_ADR_037_I3`). A line
+     that cannot be written does not undo the decline.
+   - **No push** on a decline: the waiting command reads it within
+     ``POLL_SECONDS``.
+   - **New words** in ``WORDS``: ``signing_decline`` ("Decline…"),
+     ``signing_decline_note`` ("Why, for the agent (optional)"),
+     ``signing_decline_send`` ("Decline"), ``signing_declined`` ("Declined.
+     The command stops and the agent reads your note.") and
+     ``signing_decline_failed`` ("Not declined: {error}").
+
+.. dec:: Rulings 27 and 28: a declined command exits 1 with refused "declined" and the note, writing nothing
+   :id: DEC_ADR_037_D31
+   :status: accepted
+   :part_of: DEC_ADR_037
+   :amends: DEC_ADR_037_D1, DEC_ADR_037_D23
+   :affects: COMP_CORE_SIGNING, COMP_CLI_MAIN, COMP_CLI_SIGNED_ENTRIES, COMP_CMD_GUIDELINES, COMP_CMD_QUEUE
+
+   Rulings :ref:`27 <adr-037-ruling-27>` and :ref:`28 <adr-037-ruling-28>`,
+   the user's; the refusal's type is a *design reading*.
+
+   - **A ruling command** (``_signed``, every command ``_confirmed``
+     serves): exit 1, nothing written; under ``--json`` the payload it
+     prints for every outcome with ``written: false``, ``refused:
+     "declined"``, ``request``, ``declined: {note}`` and ``signed: null``;
+     its text "declined on the oracle page: <note>. Nothing was written.",
+     or "declined on the oracle page. Nothing was written." with no note.
+   - **``queue add --model`` and ``queue model``**: the same exit, document
+     and text through ``cli/signed_entries.refusal``, nothing written.
+   - **The refusal.** ``core/signing.SigningDeclined``, a ``SigningRefused``
+     carrying the request id and the note, so the queue's domain, which may
+     not import the CLI, tells a decline from every other refusal
+     (:need:`DEC_ADR_037_D32`). ``CliEntryModels.sign`` raises it for a
+     ``Declined`` outcome, as it raises ``NotSigned`` for ``Waiting``.
+
+.. dec:: Ruling 31: a declined model writes nothing on it; a declined continuation is queued on the default model, its reason saying so, and the hand-over goes ahead
+   :id: DEC_ADR_037_D32
+   :status: accepted
+   :part_of: DEC_ADR_037
+   :amends: DEC_ADR_037_D25
+   :affects: COMP_DOMAINS_QUEUE, COMP_CLI_SESSION_NEXT, COMP_CMD_QUEUE
+
+   Ruling :ref:`31 <adr-037-ruling-31>`, the user's; where the note goes is
+   a *design reading*.
+
+   - **``queue add --model`` and ``queue model``** are refused as
+     :need:`DEC_ADR_037_D31` says and write nothing. Adding the entry, or
+     keeping it, with no model is the queuing session's own next command,
+     never the engine's: the engine does not guess that a declined model
+     means the default.
+   - **A continuation** (``QueueDomain.add_continuation``): a
+     ``SigningDeclined`` from the signed route is caught, and the
+     continuation is added at the head with no ``model`` and no ``signed``,
+     its ``reason`` "<model> was declined on the oracle page[: <note>]; it
+     runs on the default model" (shown by ``queue list``, as ruling 23's note
+     is), and the same line in ``QueueDomain.told``. Every other refusal
+     still queues nothing and withholds the hand-over (D25).
+   - **The hand-over** (``cli/session_next``) goes ahead: the claim tells
+     each of the domain's ``told`` lines through the notifier and keeps it in
+     what the hand-over said. Nothing is typed into the finished window: it
+     is about to close.
+   - **A rerun** of ``session next`` over the same continuation's plan
+     before the expiry meets the declined request again (ruling 29), so it
+     runs on the default model at once, with no wait.
+
+.. dec:: Ruling 30: feature-architect and compliance-reviewer act on a decline's note, file only a changed request, and hand back NEEDS-USER when they cannot
+   :id: DEC_ADR_037_D33
+   :status: accepted
+   :part_of: DEC_ADR_037
+   :amends: DEC_ADR_037_I4
+   :affects: COMP_DATA_AGENTS
+
+   Ruling :ref:`30 <adr-037-ruling-30>`, the user's; the words are a
+   *design reading*, host-neutral as increment 4's.
+
+   - **Where.** The "A blocking ruling, signed on the oracle page" block of
+     both agents gains a step between the wait and the signed outcome:
+     ``refused: "declined"`` (exit 1) is the user's no, never a wait that
+     ended, so the agent never runs the same command again.
+   - **Acting on it.** With a note it can act on, the agent fixes the code
+     (and the finding goes), or changes the proposal (another path,
+     fingerprint, reason, or the looser rule the note asks for), which is
+     another plan and so another request, and follows the block again from
+     its first step.
+   - **Handing back.** With no note, or one it cannot act on, it records
+     ``invariant session report --outcome needs-user --note "declined:
+     <command> <rule or plug-in>: <note>"`` and hands back
+     ``[NEEDS-USER]`` quoting the note.
+   - **Every managed project** carries the change once it runs ``invariant
+     agents install``; this repository's copies are re-rendered in the same
+     change. The guide's Signed rulings page says what Decline does.
+
+.. dec:: Owners of increment 8: the decline is the signing home's, the flow's third outcome, a route on the page's Facade, a refusal the queue's domain reads
+   :id: DEC_ADR_037_D34
+   :status: accepted
+   :part_of: DEC_ADR_037
+   :affects: COMP_CORE_SIGNING, COMP_CORE_SIGNINGSTORE, COMP_DOMAINS_SIGNING, COMP_DOMAINS_QUEUE, COMP_ORACLE_SIGNING, COMP_ORACLE_WEB, COMP_ORACLE_WEBPAGE, COMP_ORACLE_PANEL, COMP_CLI_MAIN, COMP_CLI_SIGNED_ENTRIES, COMP_CLI_SESSION_NEXT, COMP_DATA_AGENTS
+
+   *Design reading.* Each behaviour stays with the owner its kind has
+   (:need:`DEC_ADR_037_D6`, :need:`DEC_ADR_037_D19`, :need:`DEC_ADR_037_D28`).
+
+   - **``core/signing``** (Entities): ``Decline``, a decline as a value
+     (``at``, ``note``); ``SigningDeclined``, the refusal carrying the
+     request and the note.
+   - **``core/signingstore``** (Entities): ``decline``, ``declined``;
+     ``put_signature`` and ``open_requests`` read the decline.
+   - **``domains/signing``** (Use Cases): ``SigningDesk`` gains
+     ``declined``; ``RulingSigning.confirm`` answers ``Declined`` beside
+     ``Signed`` and ``Waiting``.
+   - **``domains/queue``** (Use Cases): ``add_continuation`` catches
+     ``SigningDeclined`` (D32).
+   - **``oracle/signing``**: ``SigningPage.decline``, and its audit line;
+     **``oracle/web``** routes ``/api/signing/decline``;
+     **``oracle/webpage``** and **``oracle/panel``** draw and word the
+     button and the field.
+   - **``cli/main``**: ``_signed`` answers a ``Declined``.
+     **``cli/signed_entries``**: ``sign`` raises ``SigningDeclined``,
+     ``refusal`` prints it. **``cli/session_next``**: the claim tells the
+     domain's ``told``.
+   - **``data/agents``**: ``feature-architect`` and ``compliance-reviewer``
+     (D33).
+
+   **Arrows.** None added: ``domains/queue`` → ``core/signing`` and
+   ``cli/signed_entries`` → ``domains/signing`` exist (D28), and so does
+   every other one above. No module under ``core`` or ``domains`` imports
+   the oracle or a host, and the oracle imports no host.
+
+   **SOLID.** *Single responsibility:* the store keeps the decline, the
+   flow reads it, the page takes it, the CLI prints it; each is the owner
+   that already answers for its kind. *Open/closed:* a decline is a new
+   outcome of the existing flow and a new route behind the existing Facade;
+   no command that confirms a ruling changes, since they all share
+   ``_signed`` or ``RulingSigning``. *Liskov substitution:* ``SigningHome``
+   honours the widened ``SigningDesk``, and ``SigningDeclined`` is a
+   ``SigningRefused``, so every caller that handled a refusal still does.
+   *Interface segregation:* ``SigningDesk`` gains only the one read the flow
+   needs; ``decline`` is ``SigningHome``'s own, used only by
+   ``oracle/signing``; ``VerdictDesk`` is unchanged. *Dependency
+   inversion:* the domain owns its port; the store, the clock, the sleep
+   and the audit are injected by the CLI.
+
+   **Patterns.** ``Decline`` and ``Declined`` are value objects
+   (``patterns.rst#domain.value-object``), as ``Returned`` is;
+   ``SigningDesk`` stays a Repository port
+   (``patterns.rst#enterprise.repository``); ``SigningPage.decline`` is one
+   more operation of the Facade (``patterns.rst#gof.facade``).
+   ``SigningDeclined`` names no pattern: it is an error type carrying two
+   values, as ``NotSigned`` is.
+
+   **Plug-in.** None added (:need:`DEC_ADR_037_D10`): every module above is
+   host, so the change owes the ``empty`` removal run.
+
 Increments
 ----------
 
@@ -1211,6 +1916,42 @@ runs only (:need:`DEC_ADR_010_D10`).
        ``verdicts_complete``; the source and the rendered reviewer name
        ``verdicts submit`` as the route and ``verdicts propose`` only for
        the exception. **Built** (:need:`DEC_ADR_037_D21`).
+   * - 7
+     - an entry's model signed at or above the line (D22 to D28, rulings 16
+       to 24, IDEA_087): ``core/modelline``; the signing block's
+       ``minimum_model`` and ``model_ladder``; an entry's ``model`` and
+       ``signed``; ``queue add --model``, ``queue model``; the
+       continuation's own request; the entry's model at every launch,
+       verified; ``feature-architect``'s parent instruction. Docs first:
+       this page, ADR-030's notes, ``overview.rst``, ``cli.rst``,
+       ``state_model.rst``, ``manifest.rst``, ``oracle.rst``, the
+       signed-rulings guide.
+     - host; all four layers and the agents (data)
+     - New ``tests/test_idea_087_signed_model_entries.py``: an unsigned add
+       on the line writes nothing and files a request; signed, the entry
+       carries its model, signer and request; below the line no signature;
+       a moved minimum moves the line; a second entry needs its own; a
+       switch unsigned and signed; no signer refused with a reason; an
+       unknown model fails closed; the launch passes a verified entry's
+       model and refuses a forged one; a continuation files its own request.
+       **Built** (:need:`DEC_ADR_037_I7`).
+   * - 8
+     - a Decline on a ruling's request (D29 to D34, rulings 25 to 31,
+       IDEA_084): the signing home's decline, ``RulingSigning``'s
+       ``Declined``, ``POST /api/signing/decline`` and the card's
+       Decline…, the commands' ``declined`` answer, a declined continuation
+       on the default model, the agents acting on the note. Docs first:
+       this page, ``overview.rst``, ``oracle.rst``, ``oracle-panel.rst``,
+       ``cli.rst``, the signed-rulings guide.
+     - host; all four layers and the agents (data)
+     - New ``tests/test_idea_084_decline.py``: a decline ends the wait with
+       its note and writes nothing; a rerun answers declined at once with
+       no new request and no push until the expiry, then files afresh; a
+       verdict request, a signed or expired one cannot be declined, and a
+       declined one cannot be signed; the page's route, its audit line and
+       the card's button; ``queue add --model`` declined writes nothing; a
+       declined continuation is queued on the default model with its note;
+       the agents name the declined step. **Built** (:need:`DEC_ADR_037_I8`).
 
 Consequences
 ------------
@@ -1449,7 +2190,12 @@ As built
      blindly.
    - **Declining.** The page offers no Decline: a ruling the user will not
      give is said to the session (in its window, or from the oracle page's
-     session view), which ends the wait. The guide says so.
+     session view), which ends the wait. The guide says so. *Amended by*
+     :need:`DEC_ADR_037_D29` and :need:`DEC_ADR_037_D33` (rulings
+     :ref:`25 <adr-037-ruling-25>` and :ref:`30 <adr-037-ruling-30>`): the
+     page offers Decline… on a ruling's request, which ends the wait with
+     ``refused: "declined"`` and the user's note; the agent acts on the
+     note, or hands back ``[NEEDS-USER]`` quoting it.
    - **The guide.** ``docs/guide/signed-rulings.md``, in the guide's
      toctree and linked from ``oracle-web.md`` and ``agents.md``: register a
      passkey, add the signer, approve a further device, revoke, sign, what
@@ -1520,6 +2266,121 @@ As built
      ID; the suite signs with ``webauthn_fake``'s keys and drives the page's
      script against a fake credential API.
    - **Plug-in.** None added (:need:`DEC_ADR_037_D19`); host code, so the
+     change owes the ``empty`` removal run.
+
+.. dec:: ADR-037 increment 7 as built: an entry's model signed at or above the line, verified at every launch
+   :id: DEC_ADR_037_I7
+   :status: accepted
+   :part_of: DEC_ADR_037
+   :affects: COMP_CORE_MODELLINE, COMP_CORE_HOME, COMP_CORE_QUEUE, COMP_DOMAINS_QUEUE, COMP_CLI_SIGNED_ENTRIES, COMP_CLI_MAIN, COMP_CMD_QUEUE, COMP_HOSTS_CLAUDE_CODE, COMP_ORACLE_CHAINSTEP, COMP_CLI_SESSION_NEXT, COMP_DATA_AGENTS
+
+   Built as rulings 16 to 24 and :need:`DEC_ADR_037_D22` to
+   :need:`DEC_ADR_037_D28` say (IDEA_087). What the build settled:
+
+   - **The line.** ``core/modelline.ModelLine(ladder, minimum)`` with
+     ``rung``, ``needs_signature`` and ``why``; a minimum or a model is
+     matched to the highest rung its text holds. ``core/home`` checks
+     ``signing.minimum_model`` and ``signing.model_ladder`` (a rung twice
+     is refused ignoring case) and answers them through
+     ``minimum_model_of`` and ``model_ladder_of``, each stripped, ``None``
+     unset. ``hosts/claude_code`` ships ``MODEL_LADDER`` and
+     ``SIGNED_MINIMUM_MODEL``, which ``cli/main.host_model_line`` reads for
+     ``host.kind: claude_code`` and answers ``((), None)`` for any other.
+   - **The entry.** ``Entry.model`` and ``Entry.signed``; ``Queue.add``
+     takes both; a stored model that is not one word of text is refused at
+     read, naming the entry; ``signed`` is kept as written and judged only
+     at the launch. ``core/queue.session_entry``, ``ENTRY_COMMANDS`` and
+     ``signature_problem`` (a record carried by two entries holds for
+     neither). The plan page's status cell reads ``queued, model <m>``,
+     ``, signed`` when it carries one, and is unchanged for an entry naming
+     no model, so no page goes stale.
+   - **The gate.** ``domains/queue.EntryModels`` and ``LaunchModel``;
+     ``QueueDomain(models=)``; ``add(model=, by=)`` checks before signing
+     through ``_before_signing`` (one unlocked read: the held ref and a
+     retry's failed entry, its brief, mode, model and waits carried over,
+     the model vetted), asks ``_signature`` and writes in the locked add;
+     the held-ref refusal is one helper, ``_refuse_held``, for both reads.
+     ``set_model`` checks again under the lock that the entry is still
+     queued with the ref and brief it signed. ``add_continuation`` asks the
+     continuation's signature only when no continuation of the session is
+     open, so a reused one keeps its own. ``launch_model`` answers none,
+     with a note, for an entry naming a model when no port is injected or
+     the line cannot be read, failing closed. A model is one word, at most
+     ``MODEL_MAX`` (100) characters, not starting with ``-``.
+   - **The CLI.** ``cli/signed_entries.CliEntryModels`` (its ``sign``
+     reads the signers at each call, refuses with none, runs
+     ``RulingSigning`` with ``signing.wait_minutes`` and a log held in hand,
+     ``_Kept``, since the entry carries the record; ``NotSigned`` on a wait
+     that ended unsigned) and ``refusal``; ``_queue_of`` injects it into
+     every ``QueueDomain`` the CLI builds, the chain's and the hand-over's
+     included. ``queue add --model --by``, ``queue model ID (MODEL |
+     --clear) --by`` (``cmd_queue_model``), and ``queue list``'s ``(model
+     <m>, signed by <name>)`` (``_model_words``). ``_entry_model(root,
+     entry)`` asks ``launch_model`` and, for a note, tells the user through
+     the oracle's notifier (``_entry_model_said``, on stderr when the
+     notice fails); the chain hands' ``start`` and the resumer pass the
+     answer as the window's model.
+   - **The launch.** ``ChainHands.start(key, label, prompt, entry)`` and
+     ``resume(key, cwd, host, label, line, entry)``; ``_Reopen.entry``;
+     ``HandOverParts.start`` the same, the hand-over's launch passing its
+     candidate's entry. The suite's hands take the new argument.
+   - **The agents.** ``feature-architect``'s parent instruction (D27),
+     re-rendered into ``.claude/agents/`` with ``invariant agents install``
+     run on this tree; its model and effort lines are unchanged.
+   - **Not checkable here.** Signing on a real phone; the suite signs with
+     ``webauthn_fake``'s keys from the sleep seam, as increments 1 to 5 do.
+   - **Plug-in.** None added (:need:`DEC_ADR_037_D28`); host code, so the
+     change owes the ``empty`` removal run.
+
+.. dec:: ADR-037 increment 8 as built: a ruling's request declined on the page, answered declined by every waiting command
+   :id: DEC_ADR_037_I8
+   :status: accepted
+   :part_of: DEC_ADR_037
+   :affects: COMP_CORE_SIGNING, COMP_CORE_SIGNINGSTORE, COMP_DOMAINS_SIGNING, COMP_DOMAINS_QUEUE, COMP_ORACLE_SIGNING, COMP_ORACLE_WEB, COMP_ORACLE_WEBPAGE, COMP_ORACLE_PANEL, COMP_CLI_MAIN, COMP_CLI_SIGNED_ENTRIES, COMP_CLI_SESSION_NEXT, COMP_DATA_AGENTS
+
+   Built as rulings 25 to 31 and :need:`DEC_ADR_037_D29` to
+   :need:`DEC_ADR_037_D34` say (IDEA_084). What the build settled:
+
+   - **The value and the refusal.** ``core/signing.Decline(at, note)``
+     reads a stored note that is not non-empty text as ``None``;
+     ``SigningDeclined(request, note)`` says "declined on the oracle
+     page[: <note>]", and its ``note`` is ``None`` for an empty one.
+   - **The signing home.** ``SigningHome.decline(request_id, note, *, at)``
+     checks, under the lock and in this order, the request, its kind, its
+     ``spent``, its signature, its expiry and an earlier decline;
+     ``declined`` reads ``declines/<id>.json``; ``put_signature`` refuses a
+     declined request after its sent-back check; ``open_requests`` leaves a
+     declined one out.
+   - **The flow.** ``RulingSigning.confirm`` asks ``declined`` for a found
+     request that has not expired before anything else, and again after
+     each signature read in the wait. ``VerdictSigning`` is unchanged.
+   - **The page.** ``SigningPage.decline(sent, device=None)`` reads the note
+     (``None``, blank or absent is none; not text, or over ``MAX_NOTE``
+     once trimmed, is 400), asks the store (its refusal is 409) and audits
+     through ``_record``, which ``_audit`` now shares, so a failed audit
+     line undoes nothing for either. ``sign`` answers 409 for a declined
+     request before it verifies. The card's script keeps the field's text
+     in ``ui.signing.declining`` and the declined ids in
+     ``ui.signing.declined``, so a declined card offers nothing more until
+     the refresh drops it; a blank note posts ``note: null``.
+   - **The CLI.** ``cli/main.declined_document`` is the one ``--json``
+     shape, used by ``_signed`` and ``cli/signed_entries.refusal``;
+     ``CliEntryModels.sign`` raises ``SigningDeclined``.
+   - **The continuation.** ``QueueDomain.add_continuation`` catches
+     ``SigningDeclined`` around the signature only; its reason and ``told``
+     line read "<model> was declined on the oracle page[: <note>]; it runs
+     on the default model". ``CliHandOverHands.claim`` passes each ``told``
+     line, prefixed with the entry and the ref, to ``_notice``, which
+     ``tell`` now shares.
+   - **The agents.** ``feature-architect``'s and ``compliance-reviewer``'s
+     blocking-ruling block gains step 7, Declined, and step 6 and step 4
+     exclude it; re-rendered into ``.claude/agents/`` with ``invariant
+     agents install`` run on this tree; their model and effort lines are
+     unchanged. ``tests/test_agent_rendering.py`` declares the rewrites as
+     ``ADR_037_I8``.
+   - **Not checkable here.** Declining on a real phone; the suite declines
+     from the sleep seam and drives the page's script against fakes.
+   - **Plug-in.** None added (:need:`DEC_ADR_037_D34`); host code, so the
      change owes the ``empty`` removal run.
 
 .. dec:: BUG_175: a passkey's credential call is the tap's first deed; the name is typed in an inline field and the creation options are fetched before the tap

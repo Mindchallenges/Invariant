@@ -172,7 +172,8 @@ HANDOFF_ENV = "INVARIANT_HANDOFF"
 #: existed, not a new failure. ``COLORTERM`` is here because Terminal.app never
 #: sets it, so in the successor's window it can only be the launcher's.
 #: ``CLAUDE_EFFORT`` and ``GIT_EDITOR`` are Claude Code's exports for its own
-#: tool shells (BUG_069): the first would pin the successor's effort level, and
+#: tool shells (BUG_069): the first would pin the successor's effort level (now
+#: harmlessly, since every window passes ``--effort``, DEC_ADR_039_D4), and
 #: ``GIT_EDITOR=true`` makes git skip the editor, so a ``git commit`` without
 #: ``-m`` in the new window would finish silently. Unsetting it lets git fall
 #: back to the user's own ``core.editor`` / ``VISUAL`` / ``EDITOR``.
@@ -408,6 +409,28 @@ def require_allowed_model(model: str | None, forbidden=()) -> None:
         )
 
 
+#: The effort levels ``claude --effort`` takes, lowest first (DEC_ADR_039_D1,
+#: DEC_ADR_039_I1). The host's vocabulary, never the engine's: a level is
+#: compared by its position here, and any other text is refused naming these.
+EFFORT_LEVELS: tuple[str, ...] = ("low", "medium", "high", "xhigh", "max")
+
+
+def require_known_effort(level, where: str = "the effort level") -> str:
+    """``level`` when the host knows it; otherwise refused, naming the levels.
+
+    ``where`` says where the level came from (``host.window_effort``,
+    ``host.tier_effort.deep``, the person's choice), so the refusal points at
+    the setting to change. A known level is one word, so it can never be read
+    as another flag.
+    """
+    if isinstance(level, str) and level in EFFORT_LEVELS:
+        return level
+    raise InvariantError(
+        f"{where} is {level!r}, which is not an effort level claude knows; its "
+        f"levels, lowest first, are {', '.join(EFFORT_LEVELS)}"
+    )
+
+
 class Launcher(Protocol):
     """The seam the CLI is handed. A test passes a recorder."""
 
@@ -542,6 +565,7 @@ def plan_launch(
     stage: bool = True,
     model: str | None = None,
     forbidden=(),
+    effort: str | None = None,
     tabs: TerminalTabs | None = None,
     resume: str | None = None,
 ) -> LaunchPlan:
@@ -585,6 +609,10 @@ def plan_launch(
     own default. One that ``forbidden`` holds is refused
     (``require_allowed_model``).
 
+    ``effort`` is the window's effort level, given to ``--effort`` right
+    after the model (DEC_ADR_039_D4); ``None`` passes none. One the host does
+    not know is refused before any plan is built (``require_known_effort``).
+
     ``tabs`` is the terminal-app port the window's tab closes itself through
     (ADR-031 D16): its ``arm_lines`` end the launch file, and, when it has
     any, the typed line sets ``TAB_ENV`` so the closers leave the tab to it.
@@ -604,9 +632,12 @@ def plan_launch(
     if note:
         require_prompt_is_not_a_flag(note)
     require_allowed_model(model, forbidden)
+    if effort is not None:
+        require_known_effort(effort, "the window's effort level")
     argv = (claude, *(("--resume", resume) if resume else ()),
             "--name", name, "--remote-control", name,
-            *(("--model", model) if model is not None else ()), *((note,) if note else ()))
+            *(("--model", model) if model is not None else ()),
+            *(("--effort", effort) if effort is not None else ()), *((note,) if note else ()))
     require_remote_control(argv, name)
     env = ((HANDOFF_ENV, token),) if token else ()
     arm = tuple(tabs.arm_lines()) if tabs is not None else ()
