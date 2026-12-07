@@ -15,7 +15,7 @@ from __future__ import annotations
 
 import os
 import re
-from collections.abc import Iterator, Sequence
+from collections.abc import Iterable, Iterator, Sequence
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any, ClassVar
@@ -135,6 +135,63 @@ class Reference:
     def external(cls, package: str, line: int, text: str) -> Reference:
         """An import of ``package`` from outside the project, on ``line``."""
         return cls("", line, text, package)
+
+
+@dataclass(frozen=True)
+class LintFinding:
+    """One finding a lint run printed (ADR-041 D5, ``lint_findings``).
+
+    A value object (``patterns.rst#domain.value-object``): ``path`` is
+    project-relative in POSIX spelling, so ``lint.clean`` compares it with the
+    files a change touches as every other gate compares a declared path;
+    ``line`` is 1-based; ``code`` is the tool's rule code and ``message`` its
+    text, as printed.
+    """
+
+    path: str
+    line: int
+    code: str
+    message: str
+
+
+def placed_findings(
+    rows: Iterable[tuple[str, int, str, str]], root: Path
+) -> list[LintFinding] | None:
+    """Findings as a tool printed them, ``(path, line, code, message)``,
+    placed in the project: the one placing every ``lint_findings`` reader
+    shares (ADR-041 D5, :need:`DEC_ADR_041_I2`).
+
+    An absolute path inside ``root`` is made relative to it; one outside it
+    is dropped, as is a relative path that climbs out. A relative path is read
+    against ``root``, where the lint runs. One that names no file there makes
+    the whole reading ``None``: a lint run from a subfolder prints paths
+    relative to it, and placing them at the root would pass a finding in a
+    touched file.
+    """
+    bases = _root_spellings(root)
+    placed: list[LintFinding] = []
+    for raw, line, code, message in rows:
+        given = Path(raw)
+        spelled = os.path.normpath(given if given.is_absolute() else Path(bases[0], raw))
+        relative = next(
+            (Path(os.path.relpath(spelled, base)) for base in bases
+             if spelled == base or spelled.startswith(base.rstrip(os.sep) + os.sep)),
+            None,
+        )
+        if relative is None:
+            continue
+        if not (root / relative).is_file():
+            return None
+        placed.append(LintFinding(relative.as_posix(), line, code, message))
+    return placed
+
+
+def _root_spellings(root: Path) -> list[str]:
+    """``root`` as given and as resolved, the given spelling first: a tool
+    prints an absolute path through whichever it was started in."""
+    given = os.path.normpath(os.path.abspath(root))
+    resolved = os.path.normpath(Path(root).resolve())
+    return [given] if resolved == given else [given, resolved]
 
 
 class Adapter:
@@ -675,6 +732,22 @@ class Adapter:
 
     def hazards(self) -> list[Hazard]:
         return []
+
+    def lint_findings(
+        self, stdout: str, stderr: str, root: Path
+    ) -> list[LintFinding] | None:
+        """The findings a lint run printed, each placed in the project
+        (ADR-041 D5): asked by the pipeline domain of the ecosystem whose lint
+        ran, and read by ``lint.clean`` against the files a change touches.
+
+        ``None`` is "cannot read where": ``lint.clean`` then reads the run's
+        exit status. A reader answers it for any output it cannot account
+        for, so a line it does not know never hides a finding. An empty list
+        is "this output names no finding". ``root`` is where the lint ran;
+        :func:`placed_findings` places each path against it. The base answer
+        knows no tool: ``None``.
+        """
+        return None
 
 
 #: The regions a lexical mask can keep (ADR-012 D4). A pattern rule's fourth

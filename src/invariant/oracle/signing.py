@@ -54,6 +54,7 @@ from ..domains.signing import (
     approvers,
 )
 from .panel import WORDS
+from .reviews import verdict_view
 
 #: The longest signer name a registration takes.
 MAX_NAME = 64
@@ -71,12 +72,6 @@ def _local_date(seconds: int) -> str:
 
 def _error(status: int, message: str) -> Answer:
     return status, {"error": message}
-
-
-def _cited(citation: Mapping[str, Any]) -> str:
-    """A citation as one evidence line: ``path first-last``."""
-    lines = citation.get("lines") or ["", ""]
-    return f"{citation.get('path')} {lines[0]}-{lines[-1]}"
 
 
 class SigningPage:
@@ -248,14 +243,10 @@ class SigningPage:
         payload = request.plan.get("payload") or {}
         listed = []
         for verdict in payload.get("verdicts") or ():
-            evidence = [_cited(c) for c in verdict.get("citations") or ()]
-            evidence += [f"test {t}" for t in verdict.get("tests") or ()]
-            if verdict.get("na_condition"):
-                evidence.append(f"n/a {verdict['na_condition']}")
+            seen = verdict_view(verdict)
             listed.append({
-                "rule": verdict.get("rule"), "status": verdict.get("status"),
-                "evidence": evidence, "note": verdict.get("note"),
-                "read": list(verdict.get("read") or ()),
+                "rule": seen["rule"], "status": seen["status"],
+                "evidence": seen["evidence"], "note": seen["note"], "read": seen["read"],
                 "rejected": rejected.get(str(verdict.get("rule"))),
             })
         kept = self._kept(request)

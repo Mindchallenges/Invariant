@@ -305,7 +305,8 @@ class TestTheDomain:
     def test_an_unknown_phase_is_refused_naming_the_phases(self, make_manifest, tree):
         with pytest.raises(SelectionRefused, match="unknown phase 'build'") as caught:
             domain(make_manifest, tree).select("build")
-        assert "design, review, landing, abandon" in str(caught.value)
+        # The judge role (ADR-040 D6) sees what the review role sees.
+        assert "design, review, judge, landing, abandon" in str(caught.value)
 
     def test_touched_with_no_session_is_refused(self, make_manifest, tree):
         with pytest.raises(SelectionRefused, match="no session is active here"):

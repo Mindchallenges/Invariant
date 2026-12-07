@@ -14,8 +14,9 @@ from collections.abc import Sequence
 from pathlib import Path
 from typing import Any, ClassVar
 
-from .base import Adapter, Hazard, Reference, TestResult
+from .base import Adapter, Hazard, LintFinding, Reference, TestResult
 from .dart_imports import dart_references
+from .dart_lint import analyzer_findings
 
 #: `docs` defaults shared by both runners, as every shipped adapter gives.
 _DOCS = {"format": "markdown", "diagrams": "mermaid"}
@@ -149,6 +150,14 @@ class DartAdapter(Adapter):
                 detect=r"(?m)^No tests ran\.",
             ),
         ]
+
+    def lint_findings(
+        self, stdout: str, stderr: str, root: Path
+    ) -> list[LintFinding] | None:
+        """``dart analyze``'s and ``flutter analyze``'s findings, either
+        format whichever runner this is (ADR-041 D5, ``adapters/dart_lint``);
+        both print them on the standard output."""
+        return analyzer_findings(stdout, root)
 
     def read_run(self, stdout: str, stderr: str, code: int, bundle=None) -> TestResult:
         """The console is the only record a Dart run writes.

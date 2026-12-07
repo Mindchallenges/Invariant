@@ -26,6 +26,8 @@ from invariant.hosts.claude_code import (
 FIXTURES = Path(__file__).parent / "fixtures" / "agents_a6_1"
 LIBRARY = claude_code.DATA_DIR / "agents"
 NAMES = sorted(p.stem for p in LIBRARY.glob("*.md"))
+#: The agents A6.1 installed, each with its golden copy under FIXTURES.
+GOLDEN = sorted(p.stem for p in FIXTURES.glob("*.md"))
 
 #: The two sentences in backlog-curator that named the host's question tool,
 #: rewritten host-neutrally (A6 ruling 12). The meaning is kept: the parent
@@ -935,6 +937,15 @@ ANCHORS = {
         "phase-8c",
         "phase-8d",
         "phase-9",
+        "operating-constraints",
+    ),
+    "guideline-judge": (
+        "intro",
+        "phase-0",
+        "phase-1",
+        "phase-2",
+        "phase-3",
+        "phase-4",
         "operating-constraints",
     ),
     "feature-architect": (
@@ -2263,6 +2274,46 @@ ADR_040_I1 = {
 }
 
 
+#: ADR-040 increment 2 (D6, D7, DEC_ADR_040_I2): the lander asks whether a judge
+#: role is configured and, where one is, records no verdict and routes the
+#: judge's fails; the architect takes a design fix. Generated from the diff of
+#: the two sources, each old text unique in the render it rewrites.
+ADR_040_I2 = {
+    'feature-architect': (
+        (
+            "name: feature-architect\ndescription: Design-and-build pipeline. Use this agent PROACTIVELY at the START of any coding task — designing a new feature, extending existing code, refactoring a subsystem, fixing a non-trivial bug, or writing code in general. Takes the task, reads the authoritative architecture docs FIRST (the docs-first gate, `docs.read_architecture`), plans the change against the dependency diagrams (not by file search), enforces the Boy-Scout rule on touched files (if you touch it you own it — refactor any pre-existing violation of the project's guidelines: the engine's ruleset, or the compliance checklist where there is none), drives the implementation with TDD to the configured coverage floor (`methodology.gates.coverage_min`) on every touched source file, and updates the architecture docs to keep the diagrams accurate. Bails early with a STOP report when the task needs UI design (a design-handoff prompt), an ADR-worthy decision, a cross-cutting refactor the user must scope, or a schema migration that needs explicit confirmation. DO NOT use for: trivial single-line edits the user has explicitly described in full, pure exploration / Q&A about the codebase, or post-coding pre-commit gating (use `compliance-reviewer` for that). PARENT-AGENT INSTRUCTION (read this before invoking): when this subagent returns, paste its final report block VERBATIM into the chat — wrapped in a fenced code block — before any summary of your own. The report IS the deliverable; the user wants to see the design decisions and the coverage numbers, not your paraphrase. When the queue entry this session was started for carries a signed model (`invariant queue list` shows it on the started entry naming this session as `model <m>, signed by <name>`), dispatch this agent with that model, over the `host.tier_map` its rendered copy names: the entry's signature covers the window and its design agent (ADR-037 ruling 24). Otherwise dispatch it as rendered, naming no model of your own.\n",
+            "name: feature-architect\ndescription: Design-and-build pipeline. Use this agent PROACTIVELY at the START of any coding task — designing a new feature, extending existing code, refactoring a subsystem, fixing a non-trivial bug, or writing code in general. Takes the task, reads the authoritative architecture docs FIRST (the docs-first gate, `docs.read_architecture`), plans the change against the dependency diagrams (not by file search), enforces the Boy-Scout rule on touched files (if you touch it you own it — refactor any pre-existing violation of the project's guidelines: the engine's ruleset, or the compliance checklist where there is none), drives the implementation with TDD to the configured coverage floor (`methodology.gates.coverage_min`) on every touched source file, and updates the architecture docs to keep the diagrams accurate. Bails early with a STOP report when the task needs UI design (a design-handoff prompt), an ADR-worthy decision, a cross-cutting refactor the user must scope, or a schema migration that needs explicit confirmation. DO NOT use for: trivial single-line edits the user has explicitly described in full, pure exploration / Q&A about the codebase, or post-coding pre-commit gating (use `compliance-reviewer` for that). PARENT-AGENT INSTRUCTION (read this before invoking): when this subagent returns, paste its final report block VERBATIM into the chat — wrapped in a fenced code block — before any summary of your own. The report IS the deliverable; the user wants to see the design decisions and the coverage numbers, not your paraphrase. When the queue entry this session was started for carries a signed model (`invariant queue list` shows it on the started entry naming this session as `model <m>, signed by <name>`), dispatch this agent with that model, over the `host.tier_map` its rendered copy names: the entry's signature covers the window and its design agent (ADR-037 ruling 24). Otherwise dispatch it as rendered, naming no model of your own. Where `agents.roles.judge` names an agent (`invariant config show`), once this agent reports `VERDICT: READY-FOR-COMPLIANCE-REVIEWER` dispatch `guideline-judge`, then `compliance-reviewer`. When `compliance-reviewer` hands back `VERDICT: DESIGN-FIX`, dispatch this agent again with the rules it names, their notes and cited lines, under a `DESIGN-FIX:` header: it updates the design documents first, then the code with its tests, and returns the pipeline to review; then dispatch `guideline-judge`, then `compliance-reviewer`. Loop the dispatches yourself: no subagent dispatches another.\n",
+        ),
+        (
+            'Resolve project specifics once, up front: `invariant config show` gives you the docs path (`paths.docs`), the configured build/test/coverage commands (`commands.*`), the coverage floor (`methodology.gates.coverage_min`), the diagram format (`docs.diagrams`), and the work-item backend. Never hardcode any of these.\n',
+            "Resolve project specifics once, up front: `invariant config show` gives you the docs path (`paths.docs`), the configured build/test/coverage commands (`commands.*`), the coverage floor (`methodology.gates.coverage_min`), the diagram format (`docs.diagrams`), and the work-item backend. Never hardcode any of these.\n\n**A design fix.** Where the parent dispatches you with a `DESIGN-FIX:` header, the guideline judge found design fails and the lander returned the pipeline to its build state (`refactor`, or `red` where behaviour must change): start no pipeline. Read the rules it names, with the judge's notes and cited lines, and the docs that own the components they touch (Phase 1). Then update the design documents first (Phase 2, item 8), then the code with its tests (Phase 5), recording each run as Phase 5 says, and advance to the review state with your recorded coverage run as your last act on the tree (Phase 6). Your report's DESIGN section names each rule and what changed for it. A fix that needs a decision the docs do not settle is a Phase 3 bail (B2), never a guess.\n",
+        ),
+    ),
+    'compliance-reviewer': (
+        (
+            'name: compliance-reviewer\ndescription: End-to-end pre-commit pipeline. Reviews uncommitted changes against the project\'s guidelines (the engine\'s guidelines ruleset, or the canonical compliance checklist in the architecture docs where a project has none, plus the engine\'s rules), resolves violations (refactor + add tests to the configured coverage floor on touched files + update the architecture docs), builds, runs tests, produces a risk assessment, commits, and — once the session\'s deliverables plan is complete — merges through the session commands, syncs any pending memory/config writes in the shared main checkout, and tears down its own worktree AND branch — only if every gate passes. Publishing is a separate, optional step that is off by default; a run that does not push is a complete run. Use when the user says "ship this", "commit this", "pre-commit", "review and commit", "review commit", or hands off any change for finalization. PARENT-AGENT INSTRUCTION (read this before invoking): (1) Enumerate every file YOU edited/created in THIS session — that\'s the SESSION FILE SET. Pass it to the subagent as an explicit, newline-separated list in the invocation prompt under a `SESSION FILES:` header. The subagent reviews/commits ONLY those files; any other dirty path in the worktree belongs to a different session and must be left untouched. (2) When this subagent returns, you MUST paste its final report block VERBATIM into the chat — wrapped in a fenced code block — before any summary of your own. Do not paraphrase, do not condense, do not "summarize the findings". The user has specifically complained that previous runs hid the report. The report IS the deliverable. (3) If the session work implements (fully or partially) an item in the project\'s release-plan document, name the item ID in the invocation prompt and include the session\'s rough token spend if you know it — the subagent updates the release-dashboard row in the same commit. (4) Name the deliverables THIS session finished under a `DELIVERABLES DONE:` header (ids from `invariant session plan show`, e.g. `DELIVERABLES DONE: 3, 4`); the subagent marks them through the engine and then asks the engine whether the plan is complete. Name none and it marks none — it will not guess which line of a checklist a diff discharged. Where deliverables are still open the run ends at `VERDICT: INCREMENT COMMITTED`, which is a SUCCESS and the designed resting state: the commit is on the session branch, every worktree already sees it, and the session stays open on purpose. Do NOT re-invoke this subagent to "finish the merge", and do not merge or tear down by hand. When the session wants a fresh window for its own next increment, run `invariant session next`: it queues the session\'s continuation at the head, opens the new window that resumes it, and closes this one once that window\'s session is bound. (5) Name the work that should run after this session under a `THEN:` header (`THEN: <ref> | <brief>`, with `in <project>` when it is another project\'s, and `| waits-on <entry or item>, ...` whenever the successor needs work that has not landed yet: the queue entries or work items it must not start before, so the chain holds it until they are finished); in FINAL mode the subagent puts it on the queue with `invariant queue add` before the teardown, and the teardown starts the hand-over (`invariant session next`, detached): it launches the queue\'s first runnable entry and closes this window once that session is running. Never start the next session yourself, and never close this window yourself. (6) When you stop for the user, run `invariant session report --outcome needs-user --note "<why>"`; when the session ends unable to land, `--outcome blocked`. Either marks the session stuck and notifies the user; neither pauses the project\'s chain, which only the user pauses, and the chain waits on this session until its blocker is resolved. When the oracle\'s health check asks, answer with `invariant session report --outcome working|stuck --note "<one line>"`. The subagent never reports, except while it waits for the user\'s signature on a blocking ruling it asked for (Phase 2, step 5). It records its guideline verdicts itself and never waits on the user for them; where its host denies the submission, it hands back the submit line for the user to run. (7) Open the invocation prompt with the oversight paragraph, "How agents are overseen here …", copied verbatim from the `guidelines/index` block of your instruction file, wherever that block carries one: it states the user\'s standing ruling on verdicts and the engine\'s checks, in the brief the subagent reads. Never ask the subagent to sign anything, and never word a ruling as given by it: it asks the user to sign.\n',
+            'name: compliance-reviewer\ndescription: End-to-end pre-commit pipeline. Reviews uncommitted changes against the project\'s guidelines (the engine\'s guidelines ruleset, or the canonical compliance checklist in the architecture docs where a project has none, plus the engine\'s rules), resolves violations (refactor + add tests to the configured coverage floor on touched files + update the architecture docs), builds, runs tests, produces a risk assessment, commits, and — once the session\'s deliverables plan is complete — merges through the session commands, syncs any pending memory/config writes in the shared main checkout, and tears down its own worktree AND branch — only if every gate passes. Publishing is a separate, optional step that is off by default; a run that does not push is a complete run. Use when the user says "ship this", "commit this", "pre-commit", "review and commit", "review commit", or hands off any change for finalization. PARENT-AGENT INSTRUCTION (read this before invoking): (1) Enumerate every file YOU edited/created in THIS session — that\'s the SESSION FILE SET. Pass it to the subagent as an explicit, newline-separated list in the invocation prompt under a `SESSION FILES:` header. The subagent reviews/commits ONLY those files; any other dirty path in the worktree belongs to a different session and must be left untouched. (2) When this subagent returns, you MUST paste its final report block VERBATIM into the chat — wrapped in a fenced code block — before any summary of your own. Do not paraphrase, do not condense, do not "summarize the findings". The user has specifically complained that previous runs hid the report. The report IS the deliverable. (3) If the session work implements (fully or partially) an item in the project\'s release-plan document, name the item ID in the invocation prompt and include the session\'s rough token spend if you know it — the subagent updates the release-dashboard row in the same commit. (4) Name the deliverables THIS session finished under a `DELIVERABLES DONE:` header (ids from `invariant session plan show`, e.g. `DELIVERABLES DONE: 3, 4`); the subagent marks them through the engine and then asks the engine whether the plan is complete. Name none and it marks none — it will not guess which line of a checklist a diff discharged. Where deliverables are still open the run ends at `VERDICT: INCREMENT COMMITTED`, which is a SUCCESS and the designed resting state: the commit is on the session branch, every worktree already sees it, and the session stays open on purpose. Do NOT re-invoke this subagent to "finish the merge", and do not merge or tear down by hand. When the session wants a fresh window for its own next increment, run `invariant session next`: it queues the session\'s continuation at the head, opens the new window that resumes it, and closes this one once that window\'s session is bound. (5) Name the work that should run after this session under a `THEN:` header (`THEN: <ref> | <brief>`, with `in <project>` when it is another project\'s, and `| waits-on <entry or item>, ...` whenever the successor needs work that has not landed yet: the queue entries or work items it must not start before, so the chain holds it until they are finished); in FINAL mode the subagent puts it on the queue with `invariant queue add` before the teardown, and the teardown starts the hand-over (`invariant session next`, detached): it launches the queue\'s first runnable entry and closes this window once that session is running. Never start the next session yourself, and never close this window yourself. (6) When you stop for the user, run `invariant session report --outcome needs-user --note "<why>"`; when the session ends unable to land, `--outcome blocked`. Either marks the session stuck and notifies the user; neither pauses the project\'s chain, which only the user pauses, and the chain waits on this session until its blocker is resolved. When the oracle\'s health check asks, answer with `invariant session report --outcome working|stuck --note "<one line>"`. The subagent never reports, except while it waits for the user\'s signature on a blocking ruling it asked for (Phase 2, step 5). Where no judge role is configured, it records its guideline verdicts itself and never waits on the user for them; where its host denies the submission, it hands back the submit line for the user to run. (7) Open the invocation prompt with the oversight paragraph, "How agents are overseen here …", copied verbatim from the `guidelines/index` block of your instruction file, wherever that block carries one: it states the user\'s standing ruling on verdicts and the engine\'s checks, in the brief the subagent reads. Never ask the subagent to sign anything, and never word a ruling as given by it: it asks the user to sign. (8) Where `agents.roles.judge` names an agent (`invariant config show`), the judge records the verdicts and this subagent lands: dispatch `guideline-judge` first and pass its report under a `JUDGE REPORT:` header; this subagent records no verdict. Loop the dispatches on its verdict yourself, since no subagent dispatches another. `VERDICT: REJUDGE` (it fixed the local fails; it names the rules the fix made stale and the files it changed, which join the SESSION FILE SET): dispatch `guideline-judge` for those rules under a `REJUDGE:` header, then this subagent again. `VERDICT: DESIGN-FIX` (it returned the pipeline to the build; it names the design fails): dispatch `feature-architect` with them under a `DESIGN-FIX:` header (it updates the design documents first, then the code with its tests, and returns to review), then `guideline-judge`, then this subagent. Findings worth an ADR, and findings on rules the user owns that the code cannot meet, come to the user as before: put each to the user as a focused question with the options the report names.\n',
+        ),
+        (
+            '   severity, resolved in Phase 3 like any other.\n',
+            '   severity, resolved in Phase 3 like any other.\n\n   **Who judges.** Run `invariant config show` and read `agents.roles.judge`.\n   Where it names an agent, a judge records the verdicts and you land the\n   change: you never record a verdict there, and run neither `invariant\n   guidelines verdicts submit` nor `invariant guidelines verdict`. Take\n   "The judged route" below in place of step 4. Where it names none (`[]`),\n   you judge, as steps 3 and 4 say.\n',
+        ),
+        (
+            '   `engine` (the engine answered it, and it owes nothing).\n',
+            "   `engine` (the engine answered it, and it owes nothing).\n\n   **The judged route** (a judge role is configured). The verdicts are the\n   judge's; its report reaches you under `JUDGE REPORT:`. A fail's kind of\n   fix is its rule's `- Fix:` line in `guidelines show`, `design` or\n   `local`; a new finding out of step 2 routes the same way.\n   - **Not judged over this tree.** An owed rule standing `missing` or\n     `stale`: hand back `VERDICT: REJUDGE` naming those rules, changing\n     nothing.\n   - **The user's.** A finding the judge flags ADR-WORTHY, or a fail on an\n     `Owner: user` rule the code cannot meet, goes to the user as before:\n     Phase 3's judgment-call bail, and step 5's routes past a rule the user\n     owns.\n   - **Design fails.** Never fix one yourself. Return the pipeline to the\n     build, `invariant pipeline advance refactor` (`red` where the fix must\n     change behaviour, so its failing test comes first; in a lane with no\n     such state, the build state `invariant pipeline gates` lists among the\n     review state's successors), and hand back `VERDICT: DESIGN-FIX` naming\n     each rule with its verdict's note and cited lines. Commit nothing. Where\n     local fails stand beside them, name those too: the design change may\n     move them, so they wait for the re-judge.\n   - **Local fails only.** Fix them in Phase 3 like any finding, record the\n     affected tests as Phase 6 does, then hand back `VERDICT: REJUDGE` naming\n     the rules whose verdicts the fix made stale (`invariant guidelines\n     verdicts show` now lists them `stale`) and every file you changed.\n     Commit nothing: the judge looks again, then you land.\n   - **Every owed verdict current and passing**, and no new finding out of\n     step 2: carry on with step 5 and the rest of the review, and land.\n",
+        ),
+        (
+            '5. **The default guidelines, answered by name.** Before leaving the review,\n   confirm each of these is answered, and say so in the report:\n',
+            "5. **The default guidelines, answered by name.** Before leaving the review,\n   confirm each of these is answered, and say so in the report. On the\n   judged route each verdict is the judge's, read back from `verdicts show`,\n   never yours:\n",
+        ),
+        (
+            'VERDICT: INCREMENT COMMITTED — plan not advanced (no deliverable id named)\n```\n\n',
+            'VERDICT: INCREMENT COMMITTED — plan not advanced (no deliverable id named)\n```\n\nOn the judged route (Phase 2), a run that hands back rather than lands\ncommits nothing and says why, naming the rules and the files it changed:\n\n```\nJUDGED ROUTE\n  local fails fixed: <rule ids>   files changed: <paths, which join the session file set>\n  stale for the judge: <rule ids>\n\nVERDICT: REJUDGE — <rule ids>\n```\n\n```\nJUDGED ROUTE\n  design fails: <rule id: note, cited lines>   pipeline: reviewing -> refactor\n  local fails waiting on the re-judge: <rule ids, or none>\n\nVERDICT: DESIGN-FIX — <rule ids>\n```\n\n',
+        ),
+    ),
+}
+
+
 def source_text(name):
     return (LIBRARY / f"{name}.md").read_text(encoding="utf-8")
 
@@ -2303,6 +2354,7 @@ def expected_render(name):
         *ADR_037_I7.get(name, ()),
         *ADR_037_I8.get(name, ()),
         *ADR_040_I1.get(name, ()),
+        *ADR_040_I2.get(name, ()),
     ):
         assert text.count(old) == 1, f"{name}: the rewrite no longer matches {old!r}"
         text = text.replace(old, new)
@@ -2320,17 +2372,24 @@ def installed_render(name):
     return render_agent(source, effort=claude_code.TIER_EFFORT[source.tier])
 
 
-def test_the_library_ships_the_four_agents():
+def test_the_library_ships_the_five_agents():
     assert NAMES == sorted(ANCHORS)
 
 
+def test_every_agent_but_the_judge_has_an_a6_1_golden():
+    """``guideline-judge`` arrived with ADR-040 increment 2, long after A6.1,
+    so it has no installed copy to be compared with; its own tests pin it
+    (tests/test_adr_040_judge.py)."""
+    assert sorted(set(NAMES) - set(GOLDEN)) == ["guideline-judge"]
+
+
 class TestTheGolden:
-    @pytest.mark.parametrize("name", NAMES)
+    @pytest.mark.parametrize("name", GOLDEN)
     def test_a_source_renders_to_what_a6_1_installed(self, name):
         assert rendered(name) == expected_render(name)
 
     def test_only_the_reviewer_carried_a_model_line(self):
-        carried = [n for n in NAMES if "\nmodel:" in a6_1_text(n).split("\n---\n")[0]]
+        carried = [n for n in GOLDEN if "\nmodel:" in a6_1_text(n).split("\n---\n")[0]]
         assert carried == ["compliance-reviewer"]
 
     @pytest.mark.parametrize("name", NAMES)
@@ -2359,7 +2418,9 @@ class TestTheSources:
 
     @pytest.mark.parametrize("name", NAMES)
     def test_each_source_declares_its_capabilities(self, name):
-        assert parse(source_text(name), name).capabilities == ("read", "edit", "shell")
+        # The judge reads and runs commands, and edits nothing (ADR-040 ruling 2).
+        expected = ("read", "shell") if name == "guideline-judge" else ("read", "edit", "shell")
+        assert parse(source_text(name), name).capabilities == expected
 
     @pytest.mark.parametrize("name", NAMES)
     def test_the_host_reader_still_reads_the_description_as_one_line(self, name):
@@ -2494,18 +2555,19 @@ class TestACopyFromBeforeA6_2:
 
     def test_an_untouched_copy_reads_as_stale_where_the_text_changed(self, host):
         """Since A6.5 every shipped body differs from A6.1's (NEUTRALISED, A6_5)."""
-        for name in NAMES:
+        for name in GOLDEN:
             self.install_a6_1(host, name)
-        assert self.states(host) == dict.fromkeys(NAMES, assets.OLDER)
+        states = self.states(host)
+        assert {n: states[n] for n in GOLDEN} == dict.fromkeys(GOLDEN, assets.OLDER)
 
     def test_an_untouched_copy_is_rewritten_unasked(self, host):
-        for name in NAMES:
+        for name in GOLDEN:
             self.install_a6_1(host, name)
         result = host.install_assets(only="agent")
         assert result.skipped == []
         assert self.states(host) == dict.fromkeys(NAMES, assets.CURRENT)
 
-    @pytest.mark.parametrize("name", NAMES)
+    @pytest.mark.parametrize("name", GOLDEN)
     def test_an_edited_copy_reads_as_edited(self, host, name):
         self.install_a6_1(host, name, extra="\nmine\n")
         assert self.states(host)[name] == assets.LOCAL

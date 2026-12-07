@@ -753,11 +753,32 @@ Setup
        names the lanes and gates, the configured lane first and marked
        `(methodology.pipeline)`, so a FAIL says which gate would have nothing
        to run: `commands.test  unset; required by docs-project
-       (methodology.pipeline): test.all_pass; ...`. `commands.build` is read
-       by no gate, so its row passes, set or not, saying "required by
-       nothing". The rows read the flat keys, the primary ecosystem's, which
-       a whole run uses (ADR-013). Lanes that do not load fail one
-       `commands` row naming why.
+       (methodology.pipeline): test.all_pass; ...`. The test and coverage
+       rows read the flat keys, the primary ecosystem's, which a whole run
+       uses (ADR-013). Lanes that do not load fail one `commands` row naming
+       why.
+       Built (ADR-041 D1, increment 1, DEC_ADR_041_I1): the
+       `commands.build` row is never required and always passes. It names
+       what arms build.passes and the lanes whose landing reads it, from the
+       same assembly (`command_needs` reads build.passes as a gate on
+       `commands.build`): `uv build (repo:.claude/invariant.yaml); arms
+       build.passes for python; read at the landing of tdd
+       (methodology.pipeline), bugfix, chore, spec-first`, each further
+       ecosystem armed by `commands.<eco>.build` named the same way; with
+       nothing armed, `unset; arms nothing: ...` or `npm run build
+       (adapter:node); arms nothing: ...`, saying that only a value set at
+       the repository, store or user level arms the gate and an adapter
+       default never does; with build.passes off, "read by no lane".
+       Built (ADR-041 D5, increment 2, DEC_ADR_041_I2): a `commands.lint`
+       row beside it, answered by the same row function
+       (`armed_command_row`, by command name and gate; `command_needs`
+       reads lint.clean as a gate on `commands.lint`): never required,
+       always passing, naming what arms lint.clean and the lanes whose
+       landing reads it: `uv run ruff check . (repo:.claude/invariant.yaml);
+       arms lint.clean for python; read at the landing of tdd
+       (methodology.pipeline), bugfix, chore, spec-first`; with nothing
+       armed, `unset; arms nothing: ...`; with lint.clean off, "read by no
+       lane".
        ADR-015 D5 adds the measured median, the budget and which side of it
        the project is on. It also adds a `commands` command group (`commands
        derive`, with `--accept`, `--update` and `--measure`, D3 to D5) and
@@ -2842,8 +2863,11 @@ Pipeline
    :id: COMP_CMD_PIPELINE
    :part_of: COMP_CLI_MAIN
 
-   The command group for starting, advancing and recording a pipeline: its test
-   and coverage runs and its gates; each command's contract is in this section.
+   The command group for starting, advancing and recording a pipeline: its test,
+   coverage, build and lint runs and its gates; each command's contract is in
+   this section. ``pipeline build``'s and ``pipeline lint``'s handlers are the
+   ``pipeline`` plug-in's (``COMP_CLI_PIPELINE``, ADR-041 D11); the rest of the
+   group is in ``cli/main.py`` until it moves (IDEA_072).
 
 
 ::
@@ -2912,6 +2936,50 @@ Pipeline
        List the gates for a state and their current verdicts, without advancing.
        A step's gate is read, never run: before the advance that runs it, it
        reads "no run ... over this tree".
+   invariant pipeline build [--ecosystem <eco>] [--json]
+       Built (ADR-041 D1, increment 1, DEC_ADR_041_I1). Runs each armed
+       build, one after another, in the session's tree, and records each in
+       evidence["build_runs"]: {ecosystem, command, passed, exit_code,
+       timed_out, hazards, note, tree}. A build is armed for a declared
+       ecosystem when its commands.build (commands.<eco>.build for a further
+       one) is set at the repository, store or user level; an adapter
+       default arms nothing. --ecosystem runs that one alone, refused (exit
+       2, nothing run) when the project does not declare it or it is not
+       armed. Each run is bounded by methodology.gates.build_timeout: past
+       it the process group is killed and the run recorded red with
+       timed_out true. One line per run:
+         "passed  python  uv build"
+         "FAILED  python  make  (exit 2)"   with "  note: <its last line>"
+         "TIMED OUT  python  make"           with the note naming the bound
+       and "  hazards: <ids>" where the output matched one. With nothing
+       armed it runs and records nothing and says why, naming each declared
+       ecosystem's command and where it comes from, exit 0. Exits 1 when a
+       build it recorded is red. build.passes reads the runs at the landing.
+       Its handler is the pipeline plug-in's (cli/commands/pipeline), the
+       rest of the group stays in cli/main.py (ADR-041 D11).
+   invariant pipeline lint [--ecosystem <eco>] [--json]
+       Built (ADR-041 D5, increment 2, DEC_ADR_041_I2). Runs each armed
+       lint, one after another, in the session's tree, and records each in
+       evidence["lint_runs"]: {ecosystem, command, exit_code, findings,
+       tree, note}. A lint is armed for a declared ecosystem when its
+       commands.lint (commands.<eco>.lint for a further one) is set at the
+       repository, store or user level; an adapter default arms nothing.
+       --ecosystem runs that one alone, refused (exit 2, nothing run) when
+       the project does not declare it or it is not armed. No timeout.
+       findings are what the ecosystem's adapter read from the output
+       (lint_findings), each {path, line, code, message} with a
+       project-relative path, or null where they could not be read. One
+       line per run, then what was read:
+         "passed  python  uv run ruff check ."
+         "FAILED  python  uv run ruff check .  (exit 1)"
+         "  findings: 63 read; lint.clean fails on those in files the change touches"
+         "  findings: not read by path and line; lint.clean reads the exit status"
+       and "  note: <its last line>" for a run that exited non-zero or
+       could not start. With nothing armed it runs and records nothing and
+       says why, exit 0. Exits 1 when a lint it recorded exited non-zero or
+       could not start, as the tool did; lint.clean, at the landing, fails
+       only on the findings in files the change touches. Its handler is the
+       pipeline plug-in's, beside build's (ADR-041 D11).
 
 ``pipeline gates`` is deliberately separate from ``advance``. Asking "what is owed
 here" must not have the side effect of moving.
@@ -3502,6 +3570,19 @@ person runs it; the engine judges the evidence it leaves, not what started it.
        commands.test_one that cannot be formed leaves removal null with a
        note.
 
+       Where the manifest declares targets (ADR-041 D3, D4,
+       DEC_ADR_041_I3), each target's build and then its integration leg
+       runs after the removal matrix, each alone, bounded by the target's
+       timeout. The record's builds field holds one entry per declared leg:
+       target, leg, ecosystem, outcome (pass, fail, owed, or unfilled for an
+       integration leg skipped after a red or owed build) and the failing
+       test identities of a red integration leg. A red leg files
+       build:<target> or integration:<target> like a red test, unless the
+       last sweep recorded no builds, when it is reported only ("red, no
+       previous matrix"). One line counts the legs by outcome, and every
+       owed leg is named on its own line ("owed  build:<target>") on every
+       sweep that records it; an owed leg files nothing. No leg is re-run.
+
        --dry-run runs and diffs, and writes no record, files nothing and
        commits nothing; it says what it would file.
 
@@ -3528,8 +3609,11 @@ the checked-out branch with no session, so a worktree cut before the latest
 sweep still sees it. It warns on no sweep, an unreadable branch, an unreadable
 date, or an age past ``cadence_days + grace_days``, and, where the plugins map
 names a plug-in and a removal selector is set, on a last sweep that recorded
-no removal matrix (DEC_ADR_033_I4); the manifest refuses it at ``block`` or
-``ask``.
+no removal matrix (DEC_ADR_033_I4), and, where the manifest declares
+``targets``, on a last sweep that recorded no ``builds`` and on each leg owed
+for longer than ``cadence_days + grace_days``, naming the target, the leg and
+the date it last passed or "never passed" (DEC_ADR_041_I3); the manifest
+refuses it at ``block`` or ``ask``.
 
 Guidelines
 ----------

@@ -39,6 +39,10 @@ rules:
   # and this profile's own rule is that heuristics advise.
   agents.design_agent_ran: warn
   agents.review_agent_ran: warn
+  # The judge (ADR-040 D6, ruling 3): N/A until agents.roles.judge names
+  # one. Unlike the two above it blocks: a project that arms the judge has
+  # said it always runs, so this is no heuristic about whether it was needed.
+  agents.judge_agent_ran: block
   # Said before a design or review agent is dispatched with no pipeline to
   # record it (IDEA_020). Warn everywhere: the dispatch is legitimate.
   agents.gated_dispatch_has_pipeline: warn
@@ -132,6 +136,19 @@ rules:
   # recorded run over the final tree that passed (ADR-033 D3, D16). Blocks in
   # standard and strict, warns in loose.
   plugins.removal_proven: block
+  # Each ecosystem whose commands.build the project's configuration sets
+  # (repository, store or user level; never an adapter default) has a passing
+  # build recorded over the tree in hand (ADR-041 D1). Injected at the landing
+  # of every lane that lands code; N/A where nothing is armed. Blocks in
+  # standard and strict, warns in loose.
+  build.passes: block
+  # Each ecosystem whose commands.lint the project's configuration sets
+  # (repository, store or user level; never an adapter default) has a lint run
+  # over the tree in hand with no finding in a file the change touches; where
+  # no finding could be read, the exit status decides (ADR-041 D5). Injected
+  # beside build.passes; N/A where nothing is armed. Blocks in standard and
+  # strict, warns in loose.
+  lint.clean: block
   # The baseline only shrinks against the base branch's committed copy, and
   # no stale entry is left in a touched file (ADR-012 D6, DN-5 to DN-7,
   # ruling 7). Injected at the landing only when a baseline is configured.

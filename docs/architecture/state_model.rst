@@ -1434,7 +1434,8 @@ Domain: pipeline
    refactor, reviewing and the landing. It names no ``build`` state: its
    build begins on the edge out of design, into ``red``
    (:need:`DEC_ADR_032_B169`). ``core/machines`` injects the docs-first
-   gates into it.
+   gates into it, and ``build.passes`` and ``lint.clean`` at its landing (:need:`DEC_ADR_041_I1`,
+   :need:`DEC_ADR_041_I2`).
 
 .. comp:: The ``bugfix`` pipeline machine
    :id: COMP_MACHINE_BUGFIX
@@ -1445,7 +1446,8 @@ Domain: pipeline
    the landing. ``fixing`` carries the ``build`` role, so the design
    documents written while reproducing are ahead of the code
    (:need:`DEC_ADR_032_B169`). ``core/machines`` injects the docs-first
-   gates into it.
+   gates into it, and ``build.passes`` and ``lint.clean`` at its landing (:need:`DEC_ADR_041_I1`,
+   :need:`DEC_ADR_041_I2`).
 
 .. comp:: The ``chore`` pipeline machine
    :id: COMP_MACHINE_CHORE
@@ -1453,7 +1455,9 @@ Domain: pipeline
 
    ``data/machines/chore.yaml``: mechanical work with no design content (a
    rename, a formatter pass, a dependency bump): doing, reviewing and the
-   landing. ``core/machines`` injects the docs-first gates into it.
+   landing. ``core/machines`` injects the docs-first gates into it, and
+   ``build.passes`` and ``lint.clean`` at its landing (:need:`DEC_ADR_041_I1`,
+   :need:`DEC_ADR_041_I2`).
 
 .. comp:: The ``docs`` pipeline machine
    :id: COMP_MACHINE_DOCS
@@ -1472,7 +1476,9 @@ Domain: pipeline
    landing, ``committed``, whose entry gates are ``test.all_pass`` (the
    ``sphinx`` adapter's strict link check and needs validation) and
    ``privacy.clean``. It owes no red test and no coverage, and the landing
-   runs no ``commands.build`` (ruling 6). ``reviewing`` is ungated and
+   runs no ``commands.build`` (ruling 6): it writes in its design state and
+   has no work state, so neither ``build.passes`` nor ``lint.clean`` is
+   injected (:need:`DEC_ADR_041_I1`, :need:`DEC_ADR_041_I2`). ``reviewing`` is ungated and
    ``reviewing -> drafting`` is a retreat. ``core/machines`` injects the
    docs-first and agent gates into it by role, as into every lane.
 
@@ -1484,7 +1490,9 @@ Domain: pipeline
    the deliverable: designing, specified, implementing, reviewing and the
    landing. ``implementing`` carries the ``build`` role, so the spec written
    in ``specified`` is ahead of the code (:need:`DEC_ADR_032_B169`).
-   ``core/machines`` injects the docs-first gates into it.
+   ``core/machines`` injects the docs-first gates into it, and
+   ``build.passes`` and ``lint.clean`` at its landing (:need:`DEC_ADR_041_I1`,
+   :need:`DEC_ADR_041_I2`).
 
 .. comp:: The ``none`` pipeline machine
    :id: COMP_MACHINE_NONE
@@ -2156,6 +2164,141 @@ other run, so the gate reads evidence and runs nothing:
        V -- "passed over the final tree" --> OK["clean"]
        V -- "red, or none recorded" --> FAIL["fail: invariant pipeline test --selector <filled>"]
 
+**Built (:need:`ADR-041 <DEC_ADR_041>` D1, increment 1;**
+:need:`DEC_ADR_041_I1`\ **).** A change in a lane that lands code owes a
+build of each ecosystem whose ``commands.build`` the project's configuration
+sets (manifest.rst, "The build gate"). The gate reads evidence and runs
+nothing:
+
+- **The record.** ``invariant pipeline build`` (``PipelineDomain.run_builds``)
+  runs each armed build through the run-and-read seam (``run_command``, a
+  fresh result bundle as ``{result_bundle}``, ``methodology.gates.
+  build_timeout`` as its timeout) and appends one entry per ecosystem to
+  ``evidence["build_runs"]``, in its own save under the record's lock as each
+  run ends. ``core/builds.build_record`` writes the shape and
+  ``core/builds.build_answer`` reads it, so the writer and the reader share it:
+
+  .. code:: json
+
+     {
+       "ecosystem": "python",
+       "command": "uv build",
+       "passed": false,
+       "exit_code": null,
+       "timed_out": true,
+       "hazards": [],
+       "note": "stopped after 600 s, past methodology.gates.build_timeout",
+       "tree": {"root": "...", "commit": "...", "before": "...",
+                "commit_after": "...", "after": "..."}
+     }
+
+  ``passed`` is the exit status, 0, within the bound. ``tree`` is the tree
+  signed before and after the run (ADR-026 D1's shape, as on ``test_runs``).
+  ``hazards`` are the adapter's output hazards the run's output matched.
+  ``exit_code`` is null for a run stopped at the bound or one that could not
+  be started, whose reason is the note. A red run's note is the last line it
+  printed. The key is additive under the round-trip contract: a record older
+  than it has none, and none is migrated.
+- **The gate, entering the landing.** ``build.passes`` is injected into the
+  landing state's entry of every lane that lands code
+  (``core/machines.lands_code``: the landing carries ``test.all_pass`` and
+  the lane has a work state, one with none of the ``design``, ``review``,
+  ``landing`` and ``abandon`` roles), so ``tdd``, ``bugfix``, ``chore`` and
+  ``spec-first`` carry it and ``docs``, ``docs-project`` and ``none`` do
+  not. No machine file names it. It is N/A, saying why, when no build is
+  armed, and when every touched file lies outside the project's code (the
+  paths the manifest's record keys hold, and the docs project). An
+  unestablished changed set fails, as for ``docs.updated``. Otherwise each
+  armed ecosystem is answered from its latest build over the tree in hand:
+  passed with no hazard is clean; red, timed out or carrying a hazard fails;
+  none, or one only before the last edit, fails as missing with the fix
+  ``invariant pipeline build``. It blocks in ``standard`` and ``strict`` and
+  warns in ``loose``. It is not schedulable yet (ADR-041 increment 3).
+
+.. mermaid::
+
+   graph LR
+       CMD["invariant pipeline build"] --> ARM["core/builds.arming: commands.build set at user, store or repo level"]
+       ARM -- "nothing armed" --> NONE["runs nothing, says why"]
+       ARM --> RUN["run_command per armed ecosystem, timeout build_timeout"]
+       RUN --> REC["evidence.build_runs: ecosystem, command, passed, exit_code, timed_out, hazards, note, tree"]
+       LAND["landing entry of a lane that lands code"] --> GATE["build.passes"]
+       GATE --> A{"armed?"}
+       A -- "no" --> NA1["N/A, naming why"]
+       A -- "yes" --> CODE{"a touched file is code?"}
+       CODE -- "no" --> NA2["N/A: docs, records, stores only"]
+       CODE -- "yes" --> ANS["core/builds.build_answer per ecosystem over the tree in hand"]
+       REC --> ANS
+       ANS -- "passed, no hazard" --> OK["clean"]
+       ANS -- "red, timed out, hazard" --> RED["fail"]
+       ANS -- "none over this tree" --> MISS["fail: invariant pipeline build"]
+
+**Built (:need:`ADR-041 <DEC_ADR_041>` D5, increment 2;**
+:need:`DEC_ADR_041_I2`\ **).** A change in a lane that lands code owes a lint
+run of each ecosystem whose ``commands.lint`` the project's configuration sets
+(manifest.rst, "The lint gate"). The gate reads evidence and runs nothing:
+
+- **The record.** ``invariant pipeline lint`` (``PipelineDomain.run_lints``)
+  runs each armed lint through the run-and-read seam (``run_command``, a fresh
+  result bundle as ``{result_bundle}``, no timeout), asks the ecosystem's
+  adapter for the findings it printed (``lint_findings``) and appends one
+  entry per ecosystem to ``evidence["lint_runs"]``, in its own save under the
+  record's lock (``_record_lint_run``) as each run ends.
+  ``core/lints.lint_record`` writes the shape and ``core/lints.lint_answer``
+  reads it:
+
+  .. code:: json
+
+     {
+       "ecosystem": "python",
+       "command": "uv run ruff check .",
+       "exit_code": 1,
+       "findings": [{"path": "src/app.py", "line": 3, "code": "F401",
+                     "message": "`os` imported but unused"}],
+       "tree": {"root": "...", "commit": "...", "before": "...",
+                "commit_after": "...", "after": "..."},
+       "note": "Found 1 error."
+     }
+
+  ``findings`` is null where they could not be read: an adapter with no
+  reader, output its reader cannot account for, or an empty list from a run
+  that exited non-zero or could not start. ``exit_code`` is null for a run
+  that could not be started, whose reason is the note; a run that exited
+  non-zero notes its last line. ``tree`` is the tree signed before and after
+  the run, as on ``build_runs``. The key is additive under the round-trip
+  contract.
+- **The gate, entering the landing.** ``lint.clean`` is injected beside
+  ``build.passes`` (``core/machines.LINT_GATES``, the lanes
+  ``lands_code`` names), and takes its N/A by the same code: nothing armed,
+  a change touching nothing, or only paths outside the code. Each armed
+  ecosystem is answered from its latest lint run over the tree in hand. With
+  findings read, each finding whose path is a file the change touches fails,
+  named by path, line and code, and the rest are reported in the verdict's
+  detail. With findings null, exit 0 is clean and anything else fails. None,
+  or one only before the last edit, fails as missing with the fix
+  ``invariant pipeline lint``. It blocks in ``standard`` and ``strict`` and
+  warns in ``loose``.
+
+.. mermaid::
+
+   graph LR
+       CMD["invariant pipeline lint"] --> ARM["core/builds.arming: commands.lint set at user, store or repo level"]
+       ARM -- "nothing armed" --> NONE["runs nothing, says why"]
+       ARM --> RUN["run_command per armed ecosystem"]
+       RUN --> READ["adapter.lint_findings: path, line, code, message; or None"]
+       READ --> REC["evidence.lint_runs: ecosystem, command, exit_code, findings, tree, note"]
+       LAND["landing entry of a lane that lands code"] --> GATE["lint.clean"]
+       GATE --> A{"armed, and a touched file is code?"}
+       A -- "no" --> NA["N/A, naming why"]
+       A -- "yes" --> ANS["core/lints.lint_answer per ecosystem over the tree in hand"]
+       REC --> ANS
+       ANS -- "findings read, none in a touched file" --> OK["clean, the rest reported"]
+       ANS -- "a finding in a touched file" --> RED["fail: path, line, code"]
+       ANS -- "findings null" --> EXIT{"exit 0?"}
+       EXIT -- "yes" --> OK
+       EXIT -- "no" --> RED2["fail: the exit status"]
+       ANS -- "none over this tree" --> MISS["fail: invariant pipeline lint"]
+
 **Built (ADR-016 D6, increment 3).** ``docs.area_documented`` is the
 incremental onboarding path's landing obligation. ``core/machines`` adds it to
 the ``landing`` state's entry set, beside ``docs.updated``
@@ -2363,8 +2506,9 @@ One session is many writers, so every read-modify-write of ``pipelines/<sid>.jso
 holds the store's lock across its load and its save (BUG_107). The writers:
 ``start``, ``acknowledge``, ``advance``, ``record_docs_read``, ``record_agent_run``,
 ``record_verdicts``, ``stamp_verdict_agent``, ``record_audit``, ``record_coverage``,
-``_record_test_run`` (``run_tests`` and ``run_coverage`` reach it) and ``run_coverage``'s
-own ``coverage_run`` write. A test lists them and scans the domain for a writer it
+``_record_test_run`` (``run_tests`` and ``run_coverage`` reach it), ``run_coverage``'s
+own ``coverage_run`` write, ``_record_build_run`` (``run_builds``, ADR-041
+increment 1) and ``_record_lint_run`` (``run_lints``, increment 2). A test lists them and scans the domain for a writer it
 does not list. Reads take no lock, because a write is atomic.
 
 - **Nothing slow runs under it.** A test run, a coverage run, a gate evaluation,
@@ -2518,7 +2662,7 @@ A malformed field reads as empty to a writer
 A writer that adds to an evidence field reads it first, and the field may hold the
 wrong shape. So ``agents_run``, ``docs_read`` (whose rows are paths, or
 ``{"path", "lease", "unit"}`` for a store doc, ADR-014 increment 4b),
-``test_runs``, ``verdicts``,
+``test_runs``, ``build_runs``, ``lint_runs``, ``verdicts``,
 ``guidelines_landings``, ``design_snapshots``, ``agents_run_how`` and ``acknowledged`` go through
 ``_evidence_list`` or ``_evidence_mapping``: anything but the right shape reads as
 empty and is replaced (ADR-012 A7 increment 4). The fact the caller came to record
@@ -2531,6 +2675,12 @@ is what counts. A raise would lose it with the save, and a hook would still exit
   since no gate waits for that record.
 - **``record_coverage`` and ``run_coverage``** replace their fields whole without
   reading them.
+- **``record_landed``** (ADR-040 increment 3, :need:`DEC_ADR_040_I3`) sets
+  ``landed``, ``{"commit", "at"}``, whole: the commit a ``session merge``
+  landed, read by the oracle's Recent reviews feed and by no gate. A pipeline
+  record outlives ``session teardown`` in every records mode, since
+  ``pipelines/`` is under the state root and teardown removes the worktree,
+  the branch and the registry entry only.
 - **Readers are another matter.** A rule that raises on a malformed field fails
   loudly through ``evaluate``. ``apply_acknowledgements`` has no such net, so it checks
   the shape itself: an ``acknowledged`` that is not a mapping acknowledges nothing,
@@ -2600,13 +2750,41 @@ They exist because installing an agent and using one are different events, and
 only the second changes any outcome. A project can carry four correctly
 installed agents and never dispatch one.
 
+A third rides the same entry where the project arms it:
+``agents.judge_agent_ran`` (ADR-040 D6, :need:`DEC_ADR_040_I2`), keyed by
+``agents.roles.judge``. Where a judge role is configured the judge records the
+guideline verdicts and the review agent lands, so the gate asks that a judge
+ran, never who recorded a verdict. It is injected on every machine with a
+``review``-role state, the states a verdict is accepted in (DN-2 widened to
+``review`` or ``judge``), and is N/A where no judge is configured, which is
+the engine's default, and where no guidelines ruleset is. Unlike the other
+two it blocks in ``standard`` and ``strict``: a project that arms the judge
+has said it always runs.
+
+The loop it closes (ADR-040 D7). The parent dispatches; no subagent dispatches
+another. A fail's kind of fix is the rule's ``fix``, ``design`` or ``local``,
+which ``invariant guidelines show`` prints.
+
+.. mermaid::
+
+   flowchart TD
+       B["feature-architect builds, advances to reviewing"] --> J["guideline-judge records the verdicts"]
+       J --> L["compliance-reviewer reads them"]
+       L -->|"all pass"| C["lands: committed"]
+       L -->|"local fails"| LF["fixes them, hands back REJUDGE"]
+       LF --> J
+       L -->|"design fails"| DF["advances reviewing to refactor (red where behaviour changes), hands back DESIGN-FIX"]
+       DF --> A["feature-architect: design documents first, then code and tests, back to reviewing"]
+       A --> J
+       L -->|"ADR-worthy, or an owner: user rule"| U["the user"]
+
 Six properties, each deliberate:
 
 - **The design gate applies only where a design state exists.** Both gates
   hang on landing, but a machine receives ``agents.design_agent_ran`` only if it
   declares a ``design``-role state; ``agents.review_agent_ran`` needs only the
   landing state it rides. ``chore`` declares no design state, so it carries the
-  review-agent gate alone — the same boundary the read gate has always had.
+  review-agent gate (and the judge gate) alone — the same boundary the read gate has always had.
   When the design gate lived on the design state that boundary held by
   construction; moving it to landing silently widened it to every machine, and
   a ``LICENSE``-only chore needed ``--force`` to land (BUG_064, ADR-003 D2
@@ -2614,7 +2792,8 @@ Six properties, each deliberate:
   "not applicable", so ``invariant pipeline gates`` does not list the gate on a
   machine that cannot owe it. Shipped result: ``tdd``, ``bugfix``, ``spec-first``,
   ``docs`` and ``docs-project`` carry both; ``chore`` carries the review-agent gate; ``none`` carries
-  neither.
+  neither. The judge gate rides every one of them with a ``review``-role state,
+  ``chore`` included.
 
 - **Two events, not one: the dispatch and the actor.** A dispatch is observed
   from the *parent's* tool call. An agent that starts its own session and
@@ -2658,7 +2837,8 @@ Six properties, each deliberate:
   design"; this is that sentence made true of the machine as well as of the
   prose.
 
-- **Advisory in every shipped profile, including ``strict``.** The engine can
+- **Advisory in every shipped profile, including ``strict``** (the design
+  and review gates; the judge gate is the exception above). The engine can
   prove an agent *ran*; it cannot prove one was *needed*. A one-line fix made
   inline is a legitimate exception, and a gate that legitimate work has to
   override routinely is what teaches people to reach for ``--force`` on the gates
@@ -2708,8 +2888,9 @@ starting the pipeline first is still cheap (IDEA_020).
   legitimate, and the engine cannot tell that the agent will not start the
   pipeline itself.
 - **One reading of the role mapping.** The rule asks ``gated_roles_of``, which
-  reads ``agents.roles.<role>`` through the helper the two gates read, and
-  ``GATED_ROLES`` names which role each gate reads. An agent in an ungated role
+  reads ``agents.roles.<role>`` through the helper the role gates read, and
+  ``GATED_ROLES`` names which role each gate reads: ``design``, ``review``
+  and ``judge``. An agent in an ungated role
   (the backlog curator) gets nothing. A role whose gate is ``off`` gets nothing
   either, because that gate asks for no evidence.
 - **One answer to "which agent is this dispatch".** ``AGENT_TOOLS`` and
@@ -3435,6 +3616,11 @@ last sweep.
        loop each filled removal run
            S->>P: commands.test_one with the filled selector: pass or fail
        end
+       loop each declared target (ADR-041 inc 3)
+           S->>P: its build, alone, bounded by its timeout: pass, fail or owed
+           S->>P: its integration, unless the build was red or owed (unfilled)
+           S->>A: the target ecosystem's adapter: read_run, failing_test_ids
+       end
        S->>W: open items carrying sweep_key (non-terminal states)
        S->>W: new bug per unclaimed key, with sweep_key and sweep_range
        S->>S: write the record, privacy-scan it, the message and the items
@@ -3496,6 +3682,18 @@ last sweep.
 |                                  | filed; an unfilled run is never  |
 |                                  | filed (DEC_ADR_033_I4)           |
 +----------------------------------+----------------------------------+
+| A target leg's red is filed once | Each declared target's build and |
+| per target and leg; an owed leg  | integration leg runs alone; a    |
+| is reported, never filed         | red one is ``build:<target>`` or |
+|                                  | ``integration:<target>``, diffed |
+|                                  | and deduplicated like a test's   |
+|                                  | red. A last sweep with no        |
+|                                  | ``builds`` leaves its reds       |
+|                                  | reported, not filed. An owed or  |
+|                                  | unfilled leg files nothing and   |
+|                                  | is neither still broken nor      |
+|                                  | recovered (DEC_ADR_041_I3)       |
++----------------------------------+----------------------------------+
 
 A floor drop is a HELD file below the floor now that was not below it, or did
 not exist, at the last sweep. Both sides are judged by one policy,
@@ -3526,6 +3724,17 @@ the ruleset's plugins map names a plug-in and a removal selector is set, a last
 sweep whose ``removal`` is ``null`` warns too, saying the matrix was not run;
 otherwise the matrix is exactly as fresh as the sweep that recorded it.
 
+The target matrix (ADR-041 D3, D4, :need:`DEC_ADR_041_I3`) is held the same
+way. Where the manifest declares ``targets``, a last sweep whose ``builds`` is
+``null`` warns. And an owed leg ages: for each leg the last record holds
+``owed``, ``core/sweep.owed_legs`` walks the committed records on the branch
+back by ``seq`` while the leg stays owed (any other outcome, a record with no
+``builds`` or one without that leg ends the run). A run older than
+``cadence_days + grace_days``, counted from its first record's ``ran_on`` to
+today, warns, naming the target, the leg and the date of its last ``pass``,
+or "never passed". The leg's next ``pass`` ends the run. Nothing is stored
+outside the records. Every reason is joined into one ``warn`` verdict.
+
 The record
 ~~~~~~~~~~
 
@@ -3545,6 +3754,16 @@ reports ``None`` for a green run and a red one alike. ``removal``
 not load, else one entry per run of the removal matrix, ``{key, mode, plugin,
 profile, selector, outcome}``, ``outcome`` ``pass``, ``fail`` (red, or nothing
 executed) or ``unfilled`` (no selector names it, so it was not run). A record
+written before it reads as ``null``. ``builds`` (ADR-041 D3,
+:need:`DEC_ADR_041_I3`) is additive in the same way: ``null`` where the
+manifest declares no target, else one entry per declared leg, in the targets'
+order, each build before its integration, ``{target, leg, ecosystem, outcome,
+failing}``. ``leg`` is ``build`` or ``integration``; ``outcome`` is ``pass``,
+``fail`` (red, timed out, not started, a hazard, or an integration leg that
+executed nothing), ``owed`` (the target's ``owed_exit``) or ``unfilled`` (an
+integration leg after a red or owed build, not run); ``failing`` is the
+adapter's failing test identities for an integration leg recorded ``fail``,
+else ``null``. Like ``command``, it never holds a resolved command. A record
 written before it reads as ``null``.
 
 No clock time, host, session, absolute path or full commit hash is in it, so

@@ -169,7 +169,7 @@ class TestTheRule:
     def test_a_fresh_install_is_current(self, project):
         result = current(project)
         assert result.verdict.ok and not result.verdict.skipped
-        assert "4 library agent(s) current" in result.verdict.message
+        assert "5 library agent(s) current" in result.verdict.message
 
     def test_an_absent_copy_is_named_and_install_is_the_fix(self, project):
         absent(project)
@@ -213,7 +213,7 @@ class TestTheRule:
         edit(project)
         absent(project, "bug-reproducer")
         verdict = current(project).verdict
-        assert "2 of 4 library agent(s) not current" in verdict.message
+        assert "2 of 5 library agent(s) not current" in verdict.message
         assert verdict.fixes[0] == "invariant agents install"
         assert "--overwrite-local" in verdict.fixes[1]
 

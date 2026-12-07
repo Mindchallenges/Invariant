@@ -101,6 +101,7 @@ Where it sits
            USAGE["usage (ADR-027 inc 2b, ruling 10): plan_usage, hold"]
            PUSH["push (ADR-027 inc 4, ruling 17): web push"]
            TALK["talk (ADR-029 inc 1): SessionTalk, last_message"]
+           REVIEWS["reviews (ADR-040 inc 3): Reviews, ReviewReader, verdict_view"]
        end
 
        subgraph core["core/"]
@@ -239,6 +240,10 @@ Where it sits
        WEB -- "the key and this device's subscription, subscribe, unsubscribe" --> PUSH
        WEB -- "each live window's last message, for the view (ADR-029 inc 1)" --> TALK
        CLI -. "injects SessionTalk (_oracle_talk: ClaudeCodeTalk) from" .-> HOST
+       CLI -. "composes ReviewReader (_oracle_review_reader) and injects it into" .-> WEB
+       WEB -- "Reviews.read, Reviews.verdicts (ADR-040 inc 3)" --> REVIEWS
+       REVIEWS -- "InertStore: each project's sessions/ and pipelines/" --> STORE
+       REVIEWS -- "the state root, oracle.reviews.days" --> MANIFEST
 
 **The dependency rule.** ``oracle/`` is a layer above ``domains/`` and below the
 CLI. Nothing in ``core/``, ``domains/`` or ``adapters/`` imports it, and a test scans
@@ -2413,6 +2418,7 @@ are served.
        DOC["assess document"] --> PV["panel.view"]
        JOBS["device's jobs"] --> PV
        CHAINS["ChainReader.read: ledger, queues, usage hold (ADR-027 inc 3)"] --> PV
+       REV["Reviews.read: the landings, newest first (ADR-040 inc 3)"] --> PV
        PV --> STATE["/api/state: view"]
        WORDS["panel.WORDS"] --> PAGE["GET /: the page, WORDS embedded"]
        STATE --> SCRIPT["ORACLE.screen: overview, detail, leftovers or chain"]
@@ -2442,6 +2448,22 @@ The freshness line says ``Live · updated N s ago`` and turns red, ``Stale · up
 intervals. A refresh redraws the screen the person is on and keeps the open
 detail, every open disclosure and the scroll position. An open sheet is not
 redrawn by a refresh.
+
+**Recent reviews** (ADR-040 increment 3, :need:`DEC_ADR_040_I3`). The CLI
+composes ``oracle/reviews.ReviewReader`` and hands it to ``WebApp`` as its
+``reviews``, the read-only port ``Reviews``. Every ``/api/state`` reads it
+with the document: each registered project's landings (sessions whose
+history reached ``merged``) inside its ``oracle.reviews.days``, read from
+its state root through an ``InertStore``, with no verdicts. ``panel.view``
+words them as ``view.reviews``: the cards, and the Reviews tile, which
+carries the cards' ids for the page to count the unopened ones. A read that
+raises becomes ``view.reviews.error`` and the rest of the view is as before.
+``GET /api/review?id=<landing>`` answers one landing's verdicts, worded by
+``panel.review_verdicts``, or 404 when the landing is not in the window; the
+page asks it when a card is opened. Which cards this device opened is the
+browser's own (its storage), so the Mac writes nothing for the feed. The
+words, screens and tokens are :doc:`oracle-panel.md
+</architecture/oracle-panel>`'s.
 
 Actions from the page
 ~~~~~~~~~~~~~~~~~~~~~

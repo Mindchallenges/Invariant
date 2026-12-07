@@ -59,7 +59,10 @@ the import graph (today ``oracle/tui.py`` for ``oracle``), and the home its
 code moves to, ``src/invariant/cli/commands/<id>/``, whose ``__init__.py``
 is the entry the composition root will import. ``configure`` is the first
 group whose code is there (ADR-017 ruling 14, :need:`DEC_ADR_017_I3`): the
-questionnaire engine, which ``init`` requires. Every other module, ``core/`` and
+questionnaire engine, which ``init`` requires. ``pipeline``'s ``build``
+and ``lint`` handlers are the second (ADR-041 D11, :need:`DEC_ADR_041_I1`,
+:need:`DEC_ADR_041_I2`): they import no host code, and the composition root
+injects what they run. Every other module, ``core/`` and
 ``domains/`` included, is shared and so host. The host names no plug-in SDK
 yet, so a plug-in may import no host code. The findings of the rules derived
 from the map that existed when it was adopted are baselined like the layer
@@ -89,6 +92,7 @@ group into its home is backlog work, paid down by the Boy-Scout rule.
            CONBOARD["onboarding: init's docs offers, the home's store placed, the plan (ADR-016 D4, D5; ADR-020 D1)"]
            CPROMPTS["prompts (ADR-016 D4)"]
            CCONFIG["configure: asks a questionnaire run (ADR-017 D2, D3)"]
+           CPIPEPLUG["commands/pipeline: pipeline build's and pipeline lint's handlers, the pipeline plug-in (ADR-041 D1, D5, D11)"]
            CMIGRATE["migrate: store migrate's sequence (ADR-014 D12, inc 7a, 7b)"]
            CSIGNEDV["signed_verdicts: guidelines verdicts propose (ADR-037 D17, D19)"]
            CSIGNEDE["signed_entries: CliEntryModels, an entry's model signed (ADR-037 D23, D28)"]
@@ -124,6 +128,7 @@ group into its home is backlog work, paid down by the Boy-Scout rule.
            OPHONE["phonerules: web/phone-rules.json, every allow-always given from a phone (ADR-029 inc 6)"]
            OTDRIFT["talkdrift: NotingTalk, the seam's decorator; TalkDrift, what the page could not read (ADR-029 inc 7)"]
            OSIGN["signing: SigningPage, the Signatures section's reads and posts, a further key's approval (ADR-037 D9, D12)"]
+           OREVIEWS["reviews: Reviews, the read-only port; ReviewReader, the landings and their verdicts (ADR-040 inc 3)"]
        end
 
        subgraph core["core/ — host-agnostic engine"]
@@ -162,6 +167,8 @@ group into its home is backlog work, paid down by the Boy-Scout rule.
            CSIGNSTORE["signingstore (ADR-037 D8): SigningHome, RulingLog"]
            CMODELLINE["modelline (ADR-037 D22): ModelLine, the model ladder and the minimum"]
            CPYDEPS["pydeps (ADR-007 D20): the probe, the requirement reader, DependencyCheck"]
+           CBUILDS["builds (ADR-041 D1): Arming, the build record, BuildAnswer"]
+           CLINTS["lints (ADR-041 D5): the lint record, LintAnswer"]
        end
 
        subgraph domains["domains/ — the ten state domains"]
@@ -213,7 +220,7 @@ group into its home is backlog work, paid down by the Boy-Scout rule.
        CLI --> WORKITEM
        CLI --> MEMDOMAIN
        CLI --> STATSDOMAIN
-       CLI --> SWEEPD
+       CLI -- "injects adapter_for, an ecosystem's adapter (ADR-041 inc 3)" --> SWEEPD
        CLI --> RULES
        CLI --> MANIFEST
        CLI --> PLAN
@@ -400,6 +407,12 @@ group into its home is backlog work, paid down by the Boy-Scout rule.
        OSIGN -- "requests, registrations, challenges, signatures; the spent nonces (ADR-037 D12)" --> CSIGNSTORE
        OSIGN -- "load_user_config: the signers and the revoked keys" --> CHOME
        CLI -- "oracle web hands the page its SigningPage, the signer writer (add_signer) and the audit (ADR-037 D9, D12)" --> OSIGN
+       CLI -- "oracle web composes the ReviewReader and hands it the page (ADR-040 inc 3)" --> OREVIEWS
+       OWEB -- "Reviews: the read for /api/state and GET /api/review (ADR-040 inc 3)" --> OREVIEWS
+       OREVIEWS -- "InertStore: sessions/ and pipelines/ under each project's state root, read only" --> STORE
+       OREVIEWS -- "Manifest.locate: the state root and oracle.reviews.days" --> MANIFEST
+       OSIGN -- "verdict_view: a verdict as its inset shows it (ADR-040 inc 3)" --> OREVIEWS
+       CLI -- "session merge: record_landed, the landed commit (ADR-040 inc 3)" --> PIPELINE
        GDOM -- "the ruled entry's signed key (ADR-037 D4)" --> CGUIDE
        RULES -- "guidelines.user_rules_ruled: read_record, verify_record, each signed ruling the change adds (ADR-037 inc 2)" --> CSIGNING
        CLI -- "guidelines verdicts propose: the parser entry and its delegate (ADR-037 D19)" --> CSIGNEDV
@@ -433,6 +446,17 @@ group into its home is backlog work, paid down by the Boy-Scout rule.
        PIPELINE --> STORE
        SESSION --> RULES
        PIPELINE -- "evaluate, grant_outcomes, the family gate records kept at the landing; design_snapshot at the advance that begins the build (ADR-032 inc 3, BUG_169)" --> RULES
+       PIPELINE -- "run_builds: arming, build_record (ADR-041 inc 1)" --> CBUILDS
+       RULES -- "build.passes: arming, build_answer (ADR-041 inc 1)" --> CBUILDS
+       CBUILDS -- "set_by_configuration, command_key, declared_ecosystems" --> MANIFEST
+       CLI -- "pipeline build, pipeline lint: run_builds, run_lints and the unarmed reason injected into the plug-in's handlers (ADR-041 D11)" --> CPIPEPLUG
+       CLI -- "doctor's commands.build and commands.lint rows: arming (ADR-041 inc 1, 2)" --> CBUILDS
+       PIPELINE -- "run_lints: lint_record (ADR-041 inc 2)" --> CLINTS
+       PIPELINE -- "run_lints: arming (ADR-041 inc 2)" --> CBUILDS
+       RULES -- "lint.clean: lint_answer (ADR-041 inc 2)" --> CLINTS
+       RULES -- "lint.clean: arming, unarmed_reason (ADR-041 inc 2)" --> CBUILDS
+       CLINTS -- "over_tree: a run over the tree in hand" --> CBUILDS
+       MANIFEST -. "a scheduled build.passes: arming, at call time (ADR-041 inc 3)" .-> CBUILDS
        WORKITEM --> ITEMS
        MEMDOMAIN --> MEMORY
        STATSDOMAIN --> STATS
@@ -453,7 +477,7 @@ group into its home is backlog work, paid down by the Boy-Scout rule.
        SWEEPD --> adapters
        CSWEEP --> GIT
        CSWEEP -- project_relative --> MANIFEST
-       RULES -- the last sweep and its age --> CSWEEP
+       RULES -- "the last sweep and its age; owed_legs (ADR-041 inc 3)" --> CSWEEP
        CCTEL -- implements SampleSource --> STATS
 
        FSM --> METH
@@ -1894,6 +1918,19 @@ age — pure apart from reading committed records through ``git`` (``CSWEEP --> 
 last sweep without importing a domain. ``RULES --> CSWEEP`` is that question:
 ``sweep.fresh`` reads the last record on the session's base branch and its age,
 and the advisory coverage verdict quotes that record's figure for each file.
+The target matrix (ADR-041 D3, D4, :need:`DEC_ADR_041_I3`) adds no arrow out
+of the sweep: ``SWEEPD`` reads the targets through the manifest it already
+holds, runs each leg through the same seam and reads an integration leg with
+its ecosystem's adapter, and ``RULES --> CSWEEP``
+gains ``owed_legs``, the owed runs read back through the records. The dashed
+``MANIFEST -.-> CBUILDS`` is the schedule's refusal asking which ecosystems'
+builds are armed, imported at call time, as ``MANIFEST → GIT`` is, because
+the module-level arrow runs the other way and a second reading of "armed"
+would drift from the gate's. A further ecosystem's adapter is not looked up
+by the sweep: the composition root injects an ecosystem-to-adapter callable,
+``adapter_for``, into ``SweepDomain`` beside the runner
+(``patterns.rst#enterprise.dependency-injection``), so the policy that runs
+legs depends on a callable it is handed, not on the adapter registry.
 ``CSWEEP --> MANIFEST`` is one name, ``project_relative``, so ``paths.sweeps`` has the
 one spelling every reader of it uses (``directory_of``), along with the cadence
 and grace (``cadence_of``) that the domain's ``status`` and the rule both read.
@@ -2181,7 +2218,8 @@ deliberate phase state, and its removal is what ends the phase.
 A fifth lever arms the same split a second way. A consuming project ruled
 that a change never runs the whole suite or whole-scheme coverage: a weekly
 sweep does, and files what it finds. ``methodology.gates.schedule`` puts
-``coverage.meets_floor`` and ``test.all_pass`` on that cadence (ADR-010). A
+``coverage.meets_floor``, ``test.all_pass`` and ``build.passes`` on that
+cadence (ADR-010; ADR-041 D2, whose ``targets`` matrix the sweep builds). A
 scheduled floor makes every touched file advisory except those under
 ``schedule.held_paths``, which stay held and must be measured by a full run, so
 ``_split_advisory`` is still the one place a file is classed and each advisory
@@ -2313,7 +2351,9 @@ Component responsibilities
 
    **Owns:** Finding the project and its config levels (``Manifest.locate``, the only
    entry point, ADR-014 D2), and the questions asked of it
-   (``is_project_root``, ``set_by_project``); parsing and validating the
+   (``is_project_root``, ``set_by_project``, and ``set_by_configuration``:
+   a value set at the user, a store's or the repository's level, which arms
+   a build, ADR-041 D1, :need:`DEC_ADR_041_I1`); parsing and validating the
    project manifest; merging profile defaults with per-rule overrides, and the
    user level's defaults below the project's own (ADR-014 D3, ruling 19),
    naming them (``user_level_values``); the ``docs.assess``,
@@ -2322,7 +2362,8 @@ Component responsibilities
    ``records`` block, its refusals, and reading a ``store`` record's path keys
    against the store root (``RECORD_PATH_KEYS``, ``store_record_paths``,
    ADR-014 D1); resolving adapter selection; a coverage floor outside 0 to 100
-   (ADR-017 D6); refusing a key it does not read, under ``agents``,
+   (ADR-017 D6); a ``methodology.gates.build_timeout`` that is not null or a
+   positive number of seconds (ADR-041 D2); refusing a key it does not read, under ``agents``,
    ``guidelines`` and ``host`` alike; the one canonical spelling of a declared
    path (``project_relative``) that every rule comparing a target against a
    declaration goes through, and the one matcher of a canonical glob against a
@@ -2331,6 +2372,11 @@ Component responsibilities
    the store's ``invariant.yaml``, or the pointer alone) and what that file
    sets for this repository (``ManifestLocation.level``), which the base
    readers read instead of ``MANIFEST_RELPATH`` (ADR-014 D9, increment 4c-2);
+   the ``targets`` block (ADR-041 D3, :need:`DEC_ADR_041_I3`): its refusals
+   at load (``_validate_targets``), the declared targets in order
+   (``Manifest.targets``, each a ``Target`` value object) and a leg's
+   template filled as a command is (``Manifest.target_command``), and the
+   refusal of a scheduled ``build.passes`` that no target's ``build`` holds;
    the ``steps`` section's refusals, asked of ``core/steps`` at load, a
    ``step.<name>`` id known once its step is declared, a step's level from
    its declaration below ``enforcement.rules`` (``rule_level``,
@@ -2361,7 +2407,12 @@ Component responsibilities
    ``host.forbidden_models`` and their refusals, each null for the host
    adapter's default (:need:`DEC_ADR_030_D2`); ``host.window_effort`` and
    ``host.tier_effort`` and their refusals of a wrong shape, each null for the
-   host adapter's default (:need:`DEC_ADR_039_D1`, :need:`DEC_ADR_039_I1`)
+   host adapter's default (:need:`DEC_ADR_039_D1`, :need:`DEC_ADR_039_I1`);
+   the agents defaults: ``guideline-judge`` in ``agents.library`` and
+   ``agents.roles.judge`` empty, so the judge is installed everywhere and
+   armed only where a level sets the role (:need:`DEC_ADR_040_I2`);
+   ``oracle.reviews.days`` (default 14, a whole number of at least 1), the
+   Recent reviews window (:need:`DEC_ADR_040_I3`)
 
    **Never does:** Read state; run commands; interpret a ``host.tier_map``
    value, or hold a list of model names or effort levels
@@ -2374,7 +2425,14 @@ Component responsibilities
    ``RenderRefused``), because ``guidelines.generated_current`` asks what
    ``guidelines render`` would write, and the one reading of
    ``guidelines.injection.oversight`` it and the verdict submission share
-   (``oversight_lines``, ``oversight_on_submit``, :need:`DEC_ADR_040_D2`);
+   (``oversight_lines``, ``oversight_on_submit``, :need:`DEC_ADR_040_D2`),
+   which carries the judged sentence only where a judge role is configured
+   (``judge_configured``, the one reading of ``agents.roles.judge`` it and
+   ``agents.judge_agent_ran`` share, :need:`DEC_ADR_040_I2`); the role gates
+   (``GATED_ROLES``: ``agents.design_agent_ran``,
+   ``agents.review_agent_ran`` and ``agents.judge_agent_ran``, the last N/A
+   where no judge is configured or no guidelines ruleset is,
+   :need:`DEC_ADR_040_D6`);
    what a pipeline pins of the ruleset at
    ``start`` (``ruleset_pin``), read as ``ruleset_valid`` reads it; every read
    ``guidelines.mechanical_clean`` needs (the changed files from the tree in
@@ -2475,6 +2533,20 @@ Component responsibilities
    ``core/findings.fitness_answer`` over the pipeline's ``test_runs``,
    ``removal_matrix`` (the matrix the sweep runs, the ruleset loaded from
    the checkout in hand), and the stale-matrix half of ``sweep.fresh``;
+   the target matrix's halves of ``sweep.fresh`` (:need:`DEC_ADR_041_I3`):
+   a last sweep with no ``builds`` where ``targets`` is declared, and each
+   leg ``core/sweep.owed_legs`` finds owed past ``cadence_days +
+   grace_days``, all joined into the one warning;
+   ``build.passes`` (:need:`DEC_ADR_041_I1`), N/A when no build is armed
+   (``core/builds.arming``) or when every touched path is outside the
+   project's code (under a path a record key of the manifest holds, or in
+   the docs project), else each armed ecosystem's latest build over the tree
+   in hand answered by ``core/builds.build_answer``, and, scheduled on a
+   sweep cadence, N/A naming the cadence and the last sweep unless the
+   change touches ``held_paths`` (:need:`DEC_ADR_041_I3`); ``lint.clean``
+   (:need:`DEC_ADR_041_I2`), N/A by the same code (``_code_change``), else
+   each armed ecosystem's latest lint run over the tree in hand answered by
+   ``core/lints.lint_answer`` against the files the change touches;
    whether a guideline is
    ``owner: user`` for ``invariant override`` (``user_owned_guideline``),
    :need:`DEC_ADR_032_I2`;
@@ -3183,7 +3255,9 @@ Component responsibilities
    managed instruction-file block (``render_index_block``) and the oversight
    paragraph it carries after its header (``OVERSIGHT``, whose verdicts line
    is ``OVERSIGHT_ON_SUBMIT``, the one place its words live,
-   :need:`DEC_ADR_040_D2`), its begin/end
+   :need:`DEC_ADR_040_D2`; the verdicts line's judged sentence
+   ``OVERSIGHT_JUDGED``, and ``oversight(judged)``, the paragraph with or
+   without it, :need:`DEC_ADR_040_I2`), its begin/end
    markers, finding the pairs and refusing a malformed one by line
    (``find_blocks``, ``BlockError``), the three-way state (``block_state``),
    and rewriting or appending one (``replace_block``, ``append_block``); the
@@ -3213,6 +3287,17 @@ Component responsibilities
    Since ADR-037 increment 5: ``TurnIndex.pin_refused`` and
    ``pin_problem``, and ``render_turn_index``'s pin line naming only the
    rules a verdict is refused on (:need:`DEC_ADR_037_D16`)
+
+   Since ADR-040 increment 2 (:need:`DEC_ADR_040_D7`,
+   :need:`DEC_ADR_040_I2`): a rule's kind of fix, ``fix: design | local``
+   (``FIX_KINDS``), optional in version 2 and 3 and refused naming both
+   values; ``Guideline.fix`` as declared and ``Guideline.fix_kind``, the
+   family default where none is (``DESIGN_FAMILIES``: ``layers``,
+   ``solid``, ``patterns``, ``docs`` and ``plugins`` are design, every other
+   family local), printed by the rule writer as ``- Fix:``; a ``design``
+   fix made ``local`` on an ``owner: user`` rule read as a loosening by
+   ``unruled_changes``; and the ``judge`` state role among
+   ``ROLE_PHASES``, seeing what ``review`` sees
 
    **Never does:** Import ``core/rules`` (the registered ids are a parameter);
    evaluate a check; write a file (``domains/guidelines`` does), or decide
@@ -3292,7 +3377,9 @@ Component responsibilities
    ``Standing`` (``standings``: current, missing, stale, or answered by the
    engine's N/A, a pass or fail on it set aside); for ``guidelines verdicts
    show`` (A4 increment 4), the recorded verdicts on rules no longer owed
-   (``unowed``)
+   (``unowed``); the state roles a verdict is accepted in
+   (``ACCEPTING_ROLES``: ``review`` and ``judge``, DN-2 widened by
+   :need:`DEC_ADR_040_D6`), asked of the state and never of who submitted
 
    Since ADR-037 increment 5: ``judged_alike`` (a rule's statement,
    applies_to with exclude, and check), ``pinned_judgement``, the one
@@ -3441,7 +3528,15 @@ Component responsibilities
    items; a record's age and whether it is overdue (ADR-010); the record's
    additive ``removal`` matrix and its ``removal:<key>`` finding keys, a
    matrix red unbaselined where the last sweep recorded no matrix
-   (:need:`DEC_ADR_033_I4`)
+   (:need:`DEC_ADR_033_I4`); the record's additive ``builds``, the target
+   matrix's legs and their outcomes (``LEGS``, ``BUILD_OUTCOMES``), a leg's
+   outcome from its exit, its ``owed_exit`` and whether its reading trusts
+   it (``leg_outcome``), its ``build:<target>`` and ``integration:<target>``
+   keys (``leg_key``, ``leg_reds``), the legs a sweep did not judge
+   (``leg_unjudged``: owed or unfilled, neither still broken nor recovered),
+   and each owed leg's run read back through the committed records
+   (``owed_legs``, an ``OwedLeg``: since when, and the date it last passed)
+   (:need:`DEC_ADR_041_I3`)
 
    **Never does:** Run anything; file or commit anything; decide which file the
    floor holds (that is ``core/rules``' ``sweep_below_floor``)
@@ -3506,16 +3601,27 @@ Component responsibilities
    that has it, ``session.before_merge`` on ``merged`` and
    ``session.before_teardown`` on ``torn_down`` (ADR-021 D2, increment 1),
    and ``session.after_merge`` holding ``torn_down`` (D5, increment 2),
-   none where no step is declared; the guidelines landing gates
+   none where no step is declared; the agent-role gates on the landing
+   entry (``AGENT_ROLE_GATES``: the design gate where a ``design``-role state
+   is, the review gate on every machine, and ``agents.judge_agent_ran``
+   where a ``review``-role state is, the states a verdict is accepted in,
+   :need:`DEC_ADR_040_I2`); the guidelines landing gates
    (``GUIDELINES_GATES``) on a project with a ruleset, the plug-in removal
    proof ``plugins.removal_proven`` among them (:need:`DEC_ADR_033_I4`);
+   ``build.passes`` on the landing entry of every lane that lands code
+   (``BUILD_GATES``, ``lands_code``: a landing carrying ``test.all_pass`` and
+   a work state with none of the ``design``, ``review``, ``landing`` and
+   ``abandon`` roles; :need:`DEC_ADR_041_I1`), and ``lint.clean`` beside it
+   in the same lanes (``LINT_GATES``, :need:`DEC_ADR_041_I2`);
    and every state of every lane a pipeline
    may start in (``lane_states``), each with the lanes that have an edge
    into it and the lanes that start in it, what a ``pipeline.enter`` point
    is checked against at load; and which command each such lane's gates
    read a run of (``command_needs``, :need:`ADR-015 <DEC_ADR_015>` D2,
-   increment 2): ``commands.test`` for a ``test.*`` gate and
-   ``commands.coverage`` for ``coverage.meets_floor``, by lane and gate, a
+   increment 2): ``commands.test`` for a ``test.*`` gate,
+   ``commands.coverage`` for ``coverage.meets_floor``, ``commands.build``
+   for ``build.passes`` (ADR-041 D1) and ``commands.lint`` for
+   ``lint.clean`` (ADR-041 D5), by lane and gate, a
    gate at level ``off`` or a floor of 0 requiring nothing. ``doctor``'s
    command rows read it, and judge the adapters' coverage themselves, since
    this module imports no adapter (``core/machines`` is not drawn, as for its
@@ -3523,6 +3629,41 @@ Component responsibilities
 
    **Never does:** import ``core/rules``: it names rule ids, and the registry
    resolves them.
+
+.. comp:: ``core/builds``
+   :id: COMP_CORE_BUILDS
+
+   **Owns:** the per-change build (:need:`ADR-041 <DEC_ADR_041>` D1,
+   :need:`DEC_ADR_041_I1`): which declared ecosystems a command is armed for
+   (``arming``, one ``Arming`` value per ecosystem: its key, template,
+   provenance and whether a configuration level set it, asked of
+   ``core/manifest``; asked by command name, so the lint arms by it too), the
+   reason nothing is armed, naming the command (``unarmed_reason``), whether a
+   recorded run is over the tree in hand (``over_tree``), the
+   ``build_runs`` record's one shape (``build_record``) and its one reading
+   (``build_answer``, a ``BuildAnswer``: the latest run of an ecosystem over
+   the tree in hand, ``pass``, ``fail`` or ``missing`` with a note), and the
+   fix line it names (``BUILD_FIX``).
+
+   **Never does:** run a command, read git or the pipeline record; the
+   domain runs and records, the rule reads the evidence and signs the tree.
+
+.. comp:: ``core/lints``
+   :id: COMP_CORE_LINTS
+
+   **Owns:** the per-change lint (:need:`ADR-041 <DEC_ADR_041>` D5,
+   :need:`DEC_ADR_041_I2`): the ``lint_runs`` record's one shape
+   (``lint_record``, the findings as plain ``{path, line, code, message}``
+   mappings, an empty list beside a non-zero or missing exit recorded as
+   null) and its one reading (``lint_answer``, a ``LintAnswer``: the latest
+   run of an ecosystem over the tree in hand, ``pass``, ``fail`` or
+   ``missing``, the findings that block because their file is touched and
+   the ones only reported, or the exit status where none were read), and
+   the fix line it names (``LINT_FIX``).
+
+   **Never does:** run a command, read a tool's output or import an
+   adapter; the adapter reads the findings, the domain runs and records,
+   the rule names the touched files and signs the tree.
 
 .. comp:: ``core/steps``
    :id: COMP_CORE_STEPS
@@ -3814,6 +3955,17 @@ advance it. They are the only place where "what a session is" is encoded.
    Every ``test_runs`` record is signed the same way (``tree``, ADR-032
    increment 5, :need:`DEC_ADR_032_I5`), so the ``fitness`` engine can tell a
    run over the tree in hand from one before the last edit.
+   ``run_builds`` (:need:`DEC_ADR_041_I1`) runs each armed build through
+   ``run_command``, bounded by ``methodology.gates.build_timeout``, signs
+   the tree on both sides of each and appends ``core/builds.build_record``'s
+   entry to ``evidence["build_runs"]`` (``_record_build_run``, under the
+   record's lock), the adapter's output hazards read as a test run's are.
+   ``run_lints`` (:need:`DEC_ADR_041_I2`) runs each armed lint the same way,
+   with no bound, asks the ecosystem's adapter for its findings
+   (``lint_findings``) and appends ``core/lints.lint_record``'s entry to
+   ``evidence["lint_runs"]`` (``_record_lint_run``); both refuse an
+   ``--ecosystem`` the project does not declare or has not armed through one
+   check (``_armed_for``).
    The forbidden-model list the CLI injects (``forbidden_models``), handed to
    every gate on the rule context, and ``unchecked_agents``, the agents that
    ran with no model known, which ``pipeline status`` names
@@ -3823,7 +3975,10 @@ advance it. They are the only place where "what a session is" is encoded.
    ``core/rules.design_snapshot`` outside the lock and appends it to
    ``evidence["design_snapshots"]`` with the history row;
    ``design_snapshot_taken`` is the one the last advance took, which the CLI
-   prints.
+   prints. ``record_landed`` (:need:`DEC_ADR_040_I3`): the commit a ``session
+   merge`` landed, and when, set on the current pipeline as
+   ``evidence["landed"]`` under the record's lock, which the oracle's Recent
+   reviews feed reads.
 
 .. comp:: ``domains/steps``
    :id: COMP_DOMAINS_STEPS
@@ -3856,7 +4011,16 @@ advance it. They are the only place where "what a session is" is encoded.
    (:need:`DEC_ADR_033_I4`): each run ``core/rules.removal_matrix`` names,
    alone, through the same seam and ``commands.test_one`` as ``pipeline
    test --selector``, recorded in the record's ``removal`` and filed like a
-   red.
+   red. Where the manifest declares ``targets``, it then runs each target's
+   build and integration leg alone through ``run_command`` with the
+   target's timeout (:need:`DEC_ADR_041_I3`): the leg's command filled by
+   ``Manifest.target_command``, its outcome by ``core/sweep.leg_outcome``,
+   an integration leg read by its ecosystem's adapter, a further
+   ecosystem's from the ``adapter_for`` callable the composition root
+   injects beside the runner; recorded in the
+   record's ``builds``, a red leg filed as ``build:<target>`` or
+   ``integration:<target>`` with its reason and failing tests, an owed one
+   named in ``sweep run``'s output and never filed.
 
 .. comp:: ``domains/workitem``
    :id: COMP_DOMAINS_WORKITEM
@@ -4435,7 +4599,10 @@ over Tailscale (IDEA_023) is shipping in increments; see
    device's state read and handed to the panel (:need:`DEC_ADR_009_D17`).
    Since increment 2, ``GET /api/session``: one row's live window read on
    demand, ``unchanged`` on the same cursor, at most 512 KiB
-   (:need:`DEC_ADR_029_D21`)
+   (:need:`DEC_ADR_029_D21`). Since ADR-040 increment 3, the landings read
+   through the injected ``Reviews`` on every state read, a failed read
+   handed to the panel as an error, and ``GET /api/review``: one landing's
+   verdicts (:need:`DEC_ADR_040_I3`)
 
    **Never does:** Bind the wildcard; answer an unpaired device with anything
    but "not paired"; decide what may run; offer push over plain HTTP; read a
@@ -4463,6 +4630,10 @@ over Tailscale (IDEA_023) is shipping in increments; see
 
    Since increment 8 (:need:`DEC_ADR_037_D30`): a ruling's request declined
    with an optional note, no passkey, audited as ``signing-declined``
+
+   Since ADR-040 increment 3 (:need:`DEC_ADR_040_I3`): a verdict's evidence
+   lines come from ``oracle/reviews.verdict_view``, the one wording the
+   Recent reviews feed shares
 
    **Never does:** write a ruling (the command does); write a signer other
    than by an approval that verified; revoke a key (``guidelines signer
@@ -4544,7 +4715,13 @@ over Tailscale (IDEA_023) is shipping in increments; see
    seconds in the background (:need:`DEC_ADR_029_D24`); since ADR-037
    increment 1 the Signatures section, and since BUG_175 its passkey
    registration's options held before the tap, so each credential call is
-   the tap's first deed (:need:`DEC_ADR_037_B175`)
+   the tap's first deed (:need:`DEC_ADR_037_B175`). Since ADR-040 increment
+   3 (:need:`DEC_ADR_040_I3`), the Recent reviews section and the Chain
+   screen's reviews: each landing's card, opened to read its verdicts drawn
+   in the verdict card's inset (``verdictInset``), the Reviews tile's unseen
+   count from the landings this browser opened, kept in its own storage;
+   the summary strip draws every tile alike from the view (a tile's
+   ``unseen`` card ids, the screen it ``opens``), testing no tile's id
 
    **Never does:** Load anything from another origin; turn a row's text, or a
    session's, into markup; ask, fetch or wait before a tap's credential call
@@ -4625,10 +4802,30 @@ over Tailscale (IDEA_023) is shipping in increments; see
    ending itself or still working on Now, the windows kept open on the chain
    line and the day's starts under What is going on
    (:need:`DEC_ADR_031_D13`). Since ADR-027 increment 7, a queue row's "Waits
-   on …" words (:need:`DEC_ADR_027_D70`).
+   on …" words (:need:`DEC_ADR_027_D70`). Since ADR-040 increment 3, the
+   Recent reviews words (``reviews_view``, ``review_verdicts``): one card per
+   landing, the Reviews tile with its cards' ids, the Leftovers tile with
+   the screen it opens, and a read that failed (:need:`DEC_ADR_040_I3`).
 
    **Never does:** read a project, run a step, read a transcript, or render
    HTML (``oracle/webpage`` does).
+
+.. comp:: ``oracle/reviews``
+   :id: COMP_ORACLE_REVIEWS
+
+   **Owns:** the Recent reviews feed's read (ADR-040 D8,
+   :need:`DEC_ADR_040_I3`): ``Reviews``, the read-only port the page reads
+   landings through (``read``, ``verdicts``); ``ReviewReader``, its
+   implementation over each registered project's state root through an
+   ``InertStore``: the sessions whose history reached ``merged`` inside the
+   project's ``oracle.reviews.days``, each with every pipeline's verdicts and
+   its landed commit; and ``verdict_view``, one verdict as an inset shows it,
+   which ``oracle/signing`` shares. ``Reviews`` is a port of the Repository
+   pattern (``patterns.rst#enterprise.repository``), implemented by
+   ``ReviewReader`` and injected by the CLI, the composition root
+
+   **Never does:** Write anything; import ``hosts/``; word what the panel
+   says; decide what a verdict means
 
 .. comp:: ``oracle/startsession``
    :id: COMP_ORACLE_STARTSESSION
@@ -5077,7 +5274,11 @@ Elements
    convention names, which fill the plugins block's kit ``tests`` part,
    ADR-033 D6, :need:`DEC_ADR_033_I1`; ``Reference`` and its external form,
    ``Reference.external``, a package the file imports from outside the
-   project, ADR-033 D20, :need:`DEC_ADR_033_I2`), and ``generic``,
+   project, ADR-033 D20, :need:`DEC_ADR_033_I2`; ``lint_findings``, the
+   findings a lint run printed, each a ``LintFinding`` value object ``{path,
+   line, code, message}``, ``None`` where the adapter cannot read them, and
+   ``placed_findings``, the one placing of a printed path against the
+   project, ADR-041 D5, :need:`DEC_ADR_041_I2`), and ``generic``,
    the always-present fallback that
    executes the manifest's literal commands and parses nothing.
 
@@ -5091,7 +5292,10 @@ Elements
    subpackage source areas, and the ``mask`` and ``imports`` guideline engines
    (``tokenize`` and ``ast``), an import outside both the project and the
    standard library reported as an external reference by its first segment
-   (:need:`DEC_ADR_033_I2`). Its detection is a packaging file, so it yields
+   (:need:`DEC_ADR_033_I2`); ruff's findings, in its full and concise
+   formats, read from a lint run's output (``lint_findings``:
+   ``adapters/python_lint`` reads every line ruff prints on the standard
+   output, :need:`DEC_ADR_041_I2`). Its detection is a packaging file, so it yields
    (``yields_to_held_content``) when another detected ecosystem holds every
    ``.py`` file the project has (:need:`DEC_ADR_015_B118`).
 
@@ -5158,7 +5362,10 @@ Elements
    directives and resolves ``package:`` URIs through the project's own
    ``pubspec.yaml`` names into their ``lib/``, and relative URIs from the
    file; any other ``package:`` name is an external reference to that
-   package (:need:`DEC_ADR_033_I2`).
+   package (:need:`DEC_ADR_033_I2`); and the findings ``dart analyze`` and
+   ``flutter analyze`` print, either format read by both adapters
+   (``lint_findings``: ``adapters/dart_lint`` reads every line the analyzer
+   prints on the standard output, :need:`DEC_ADR_041_I2`).
 
    **Never does:** mask (IDEA_047); read ``.dart_tool/package_config.json`` or
    the pub cache: a package the project does not hold is outside it.
@@ -5722,7 +5929,15 @@ agent is told to call it.
    below. It is the plugins map's composition root and presence registry
    (:need:`DEC_ADR_033_I7`): ``build_parser(without=...)`` builds the parser
    with the named top-level groups left out, which only the removal harness
-   asks for; ``main`` builds every group.
+   asks for; ``main`` builds every group. ``cmd_pipeline_build`` and
+   ``cmd_pipeline_lint`` import the ``pipeline`` plug-in's entry only when
+   they run and inject the domain's ``run_builds`` and ``run_lints`` into its
+   handlers (ADR-041 D11, :need:`DEC_ADR_041_I1`, :need:`DEC_ADR_041_I2`).
+   ``doctor``'s ``commands.build`` and ``commands.lint`` rows are one
+   function asked by command name (``armed_command_row``). ``oracle web``
+   composes the Recent reviews reader (``_oracle_review_reader``), and
+   ``session merge`` records the landed commit in the session's pipeline
+   (:need:`DEC_ADR_040_I3`).
 
    **Never does:** hold policy of its own; a command asks a domain or a rule.
 
@@ -5821,6 +6036,24 @@ agent is told to call it.
 
    **Never does:** decide a default or a level; ``core/questionnaire`` does.
    Emit, or register its parser: the composition root does.
+
+.. comp:: ``cli/commands/pipeline``
+   :id: COMP_CLI_PIPELINE
+
+   **Owns:** ``invariant pipeline build``'s handler (ADR-041 D1, D11,
+   :need:`DEC_ADR_041_I1`) and ``invariant pipeline lint``'s (ADR-041 D5,
+   :need:`DEC_ADR_041_I2`): each asks the runner it is handed for the runs,
+   says why nothing ran where nothing is armed, prints one line per
+   recorded run (a lint's with what its findings were read as) and answers
+   the exit status. It is the ``pipeline`` plug-in: ``__init__`` is its
+   entry, the only module ``cli/main.py`` imports, over ``build`` and
+   ``lint``, and only inside ``cmd_pipeline_build`` and
+   ``cmd_pipeline_lint``.
+
+   **Never does:** import host code (the host names no SDK surface);
+   register its parser, build a domain or emit: the composition root injects
+   the runner, the reason and the output function
+   (``patterns.rst#enterprise.dependency-injection``).
 
 .. comp:: ``cli/host_close``
    :id: COMP_CLI_HOST_CLOSE
@@ -5938,14 +6171,38 @@ The state machines under ``data/machines`` are the elements of :doc:`state_model
    :id: COMP_DATA_PROFILES
 
    **Owns:** the enforcement profiles, each rule's level by name, which
-   ``core/rules`` merges with a manifest's ``enforcement.rules``.
+   ``core/rules`` merges with a manifest's ``enforcement.rules``;
+   ``agents.judge_agent_ran`` blocks in ``standard`` and ``strict`` and
+   warns in ``loose`` (:need:`DEC_ADR_040_D6`), and so do ``build.passes``
+   and ``lint.clean`` (:need:`DEC_ADR_041_I1`, :need:`DEC_ADR_041_I2`).
 
 .. comp:: ``data/agents``
    :id: COMP_DATA_AGENTS
 
    **Owns:** the host-neutral agent sources (``feature-architect``,
-   ``compliance-reviewer``, ``backlog-curator``, ``bug-reproducer``) that
-   ``core/agents`` parses and a host renders.
+   ``compliance-reviewer``, ``guideline-judge``, ``backlog-curator``,
+   ``bug-reproducer``) that ``core/agents`` parses and a host renders.
+
+   ``guideline-judge`` (:need:`DEC_ADR_040_D6`, :need:`DEC_ADR_040_I2`),
+   tier ``deep``, capabilities read and shell, judges every judgement rule
+   the change owes, records the verdicts with ``invariant guidelines
+   verdicts submit``, and changes no file. Its report names each fail with
+   its kind of fix (``design`` or ``local``, as ``guidelines show`` prints
+   it) and flags ADR-worthy findings and ``owner: user`` rules. Where
+   ``agents.roles.judge`` names an agent (``invariant config show``, asked
+   at run time, since the role may be set at any level after the install)
+   and a ruleset is configured, ``compliance-reviewer`` records no verdict:
+   it lands, fixes local fails and hands back ``VERDICT: REJUDGE`` naming
+   the rules the fix made stale, or advances to the build state and hands
+   back ``VERDICT: DESIGN-FIX`` naming the design fails. The parent loops
+   the dispatches (:need:`DEC_ADR_040_D7`): judge, then lander; on
+   ``REJUDGE`` the judge again, then the lander; on ``DESIGN-FIX``
+   ``feature-architect``, which updates the design documents first and then
+   the code with its tests, then the judge, then the lander. ADR-worthy
+   findings and findings on ``owner: user`` rules go to the user. No
+   subagent dispatches another. Where no judge role is configured,
+   ``compliance-reviewer`` judges as before. The judge's and the lander's
+   parent instructions open their briefs with the oversight paragraph.
 
    No shipped agent or template names ``session handoff``
    (:need:`DEC_ADR_031_D11`, :need:`DEC_ADR_031_I3`): the
@@ -6021,15 +6278,17 @@ The state machines under ``data/machines`` are the elements of :doc:`state_model
 
    A judgement verdict is the reviewer's own record, not the user's
    signature (:need:`ADR-037 <DEC_ADR_037_D21>` ruling 15, IDEA_085,
-   amending :need:`DEC_ADR_037_D20`). ``compliance-reviewer`` writes every
+   amending :need:`DEC_ADR_037_D20`). The agent that judges
+   (``guideline-judge`` where a judge role is configured, else
+   ``compliance-reviewer``) writes every
    owed verdict into one file outside the tree and runs ``invariant
    guidelines verdicts submit`` itself; a refusal names the predicate it
    fixes, and an accepted submission lets the review proceed with no
    signing request. Where its host denies that command, it bails
    ``[NEEDS-USER]`` naming the submit line for the user; no template runs
    ``guidelines verdicts propose`` and the report has no ``SIGNED VERDICTS``
-   block (:need:`DEC_ADR_040_D5`). Its parent instruction opens the
-   invocation prompt with the oversight paragraph of the instruction
+   block (:need:`DEC_ADR_040_D5`). Its parent instruction, and the
+   judge's, opens the invocation prompt with the oversight paragraph of the instruction
    file's ``guidelines/index`` block (:need:`DEC_ADR_040_D2`), so the
    user's ruling is in the brief the subagent reads.
 

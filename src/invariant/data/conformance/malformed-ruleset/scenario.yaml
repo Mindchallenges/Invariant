@@ -86,6 +86,8 @@ expect:
       test.all_pass: pass
       coverage.meets_floor: pass
       privacy.clean: pass
+      build.passes: skip
+      lint.clean: skip
       docs.updated: pass
       docs.diagrams_current: pass
       docs.builds_strict: skip
@@ -96,6 +98,7 @@ expect:
       docs.mandate_kept: pass
       agents.design_agent_ran: pass
       agents.review_agent_ran: pass
+      agents.judge_agent_ran: skip
       agents.rendered_current: warn
       guidelines.ruleset_valid: block
       guidelines.generated_current: warn

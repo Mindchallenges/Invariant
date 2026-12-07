@@ -10,7 +10,8 @@ schedules, ``docs.area_documented`` beside the update gate on a project onboardi
 its docs incrementally, and the ``guidelines.*`` landing gates on the landing state of a project
 with a guidelines ruleset (``guidelines.baseline_only_shrinks`` only when it keeps a
 baseline too), and ``agents.rendered_current`` there when the caller holds a host
-adapter's agent install plan. ADR-001 D12 makes docs-first core policy, so a methodology
+adapter's agent install plan, and ``build.passes`` and ``lint.clean`` on the landing
+state of every lane that lands code (ADR-041 D1, D5). ADR-001 D12 makes docs-first core policy, so a methodology
 cannot opt out by omission — including a methodology this library has never
 seen, which is why the injection is by state role rather than by state name.
 """
@@ -190,9 +191,15 @@ DOCS_ONBOARDING_GATES: dict[str, dict[str, list[str]]] = {
 #: every machine, which was never decided. The review gate requires only the
 #: landing state it rides, so its reach is what it was. Either way a gate is on
 #: the machine or not, and ``pipeline gates`` shows which.
+#:
+#: The judge gate (ADR-040 D6) requires a ``review`` state, the state a judge
+#: records its verdicts in, and rides the same landing entry. It is N/A until a
+#: project configures ``agents.roles.judge``, and blocks in ``standard`` and
+#: ``strict`` once it does: arming the judge says the judge always runs.
 AGENT_ROLE_GATES: dict[str, dict[str, dict[str, list[str]]]] = {
     "design": {"landing": {"entry": ["agents.design_agent_ran"]}},
     "landing": {"landing": {"entry": ["agents.review_agent_ran"]}},
+    "review": {"landing": {"entry": ["agents.judge_agent_ran"]}},
 }
 
 
@@ -286,6 +293,50 @@ STORE_LOCK_GATES: dict[str, dict[str, list[str]]] = {
 }
 
 
+#: Attached to the landing state's ENTRY of every lane that lands code
+#: (ADR-041 D1, :need:`DEC_ADR_041_I1`): ``build.passes``, the build of each
+#: ecosystem the project's configuration arms, over the tree in hand. By role,
+#: as the docs-first gates are, so no machine file names it, and only where
+#: :func:`lands_code` says the lane lands code. The rule is N/A where nothing
+#: is armed, so a project that sets no build lands as before.
+BUILD_GATES: dict[str, dict[str, list[str]]] = {
+    LANDING_ROLE: {"entry": ["build.passes"]},
+}
+
+#: Attached beside :data:`BUILD_GATES`, in the same lanes (ADR-041 D5,
+#: :need:`DEC_ADR_041_I2`): ``lint.clean``, the lint of each ecosystem the
+#: project's configuration arms, its findings in the files the change touches.
+#: N/A where nothing is armed, as the build's gate is.
+LINT_GATES: dict[str, dict[str, list[str]]] = {
+    LANDING_ROLE: {"entry": ["lint.clean"]},
+}
+
+#: The roles a state of a lane's own WORK carries none of. A lane whose every
+#: state has one writes in its design state and only reads back and lands:
+#: ``docs`` and ``docs-project``.
+_NOT_WORK_ROLES = frozenset({DESIGN_ROLE, "review", LANDING_ROLE, ABANDON_ROLE})
+
+
+def lands_code(machine: Machine) -> bool:
+    """Whether ``machine`` is a lane that lands code (ADR-041 D1).
+
+    Its landing state's entry carries ``test.all_pass``, and it has a work
+    state, one with none of the ``design``, ``review``, ``landing`` and
+    ``abandon`` roles. ``tdd``, ``bugfix``, ``chore`` and ``spec-first`` do;
+    ``docs-project`` lands on ``test.all_pass`` too but has no work state, and
+    ``docs`` and ``none`` have neither. Read from the machine as written, so a
+    project's own lane is judged by the same shape.
+    """
+    lands_on_the_suite = any(
+        "test.all_pass" in machine.state(state_id).entry_gates
+        for state_id in machine.states_with_role(LANDING_ROLE)
+    )
+    works = any(
+        not _NOT_WORK_ROLES & set(state.roles) for state in machine.states.values()
+    )
+    return lands_on_the_suite and works
+
+
 def shipped_ids() -> list[str]:
     return sorted(p.stem for p in MACHINE_DIR.glob("*.yaml"))
 
@@ -331,19 +382,26 @@ def lane_states(manifest=None) -> dict[str, tuple[list[str], list[str]]]:
 
 
 #: The commands a gate reads a recorded run of, and the gates that read each
-#: (ADR-015 D2). Every ``test.*`` gate reads a ``commands.test`` run and the
-#: floor reads a ``commands.coverage`` run. No gate reads ``commands.build``,
-#: so it has no entry: doctor reports it and never requires it.
-GATED_COMMANDS: tuple[str, ...] = ("test", "coverage")
+#: (ADR-015 D2). Every ``test.*`` gate reads a ``commands.test`` run, the
+#: floor reads a ``commands.coverage`` run, ``build.passes`` reads a
+#: ``commands.build`` run (ADR-041 D1) and ``lint.clean`` a ``commands.lint``
+#: run (D5), which doctor names and never requires: an unarmed build or lint
+#: is its gate's N/A, not a missing command.
+GATED_COMMANDS: tuple[str, ...] = ("test", "coverage", "build", "lint")
+
+#: The gates that read a named command's run, beside every ``test.*`` gate.
+_GATE_COMMANDS: dict[str, str] = {
+    "coverage.meets_floor": "coverage",
+    "build.passes": "build",
+    "lint.clean": "lint",
+}
 
 
 def command_of_gate(gate: str) -> str | None:
     """The command whose recorded run ``gate`` reads, or ``None``."""
     if gate.startswith("test."):
         return "test"
-    if gate == "coverage.meets_floor":
-        return "coverage"
-    return None
+    return _GATE_COMMANDS.get(gate)
 
 
 def command_needs(manifest) -> dict[str, list[tuple[str, list[str]]]]:
@@ -439,6 +497,8 @@ def load_pipeline_machine(
             f"machine {machine_id!r} is of kind {machine.kind!r}, not 'pipeline'"
         )
     _require_a_landing_state(machine)
+    if lands_code(machine):
+        machine = machine.inject_gates(BUILD_GATES).inject_gates(LINT_GATES)
     machine = machine.inject_gates(DOCS_FIRST_GATES)
     if manifest is not None and manifest.get("docs.onboarding") == "incremental":
         machine = machine.inject_gates(DOCS_ONBOARDING_GATES)

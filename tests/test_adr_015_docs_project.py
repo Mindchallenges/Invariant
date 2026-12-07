@@ -169,14 +169,19 @@ def rows(manifest) -> dict[str, tuple[bool, str]]:
 
 
 class TestCommandRows:
-    def test_an_unset_build_passes_required_by_nothing(self, make_manifest):
+    def test_an_unset_build_passes_arming_nothing(self, make_manifest):
+        """ADR-041 D1 replaced "required by nothing": the row names what arms
+        build.passes and the lanes whose landing reads it."""
         ok, detail = rows(make_manifest({}))["commands.build"]
         assert ok
-        assert detail == "unset; required by nothing: no gate of any lane runs it"
+        assert detail.startswith("unset; arms nothing")
+        assert "read at the landing of tdd (methodology.pipeline)" in detail
+        assert LANE not in detail
 
     def test_a_set_build_is_reported_not_required(self, make_manifest):
         ok, detail = rows(make_manifest({"commands": {"build": "make"}}))["commands.build"]
-        assert ok and detail.startswith("make; required by nothing")
+        assert ok and detail.startswith("make (repo:")
+        assert "arms build.passes" in detail
 
     def test_a_set_test_names_each_lane_and_gate(self, make_manifest):
         ok, detail = rows(make_manifest({"commands": {"test": "uv run pytest"}}))["commands.test"]

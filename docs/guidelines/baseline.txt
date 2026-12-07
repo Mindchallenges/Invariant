@@ -44,7 +44,6 @@ plugins.oracle.entry  src/invariant/cli/commands/oracle  cd15ea8019b4  1
 plugins.oracle.kit-tests  src/invariant/cli/commands/oracle  39cbaab8d79e  1
 plugins.override.entry  src/invariant/cli/commands/override  c12104d86c4e  1
 plugins.override.kit-tests  src/invariant/cli/commands/override  87666bc580bb  1
-plugins.pipeline.entry  src/invariant/cli/commands/pipeline  a9f5a51f6caf  1
 plugins.pipeline.kit-tests  src/invariant/cli/commands/pipeline  528077f9b554  1
 plugins.privacy.entry  src/invariant/cli/commands/privacy  14fa8e5b17d1  1
 plugins.privacy.kit-tests  src/invariant/cli/commands/privacy  b1c49528dcfb  1

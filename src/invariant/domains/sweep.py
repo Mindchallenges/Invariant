@@ -17,15 +17,23 @@ Where the guidelines ruleset's plugins map names a plug-in, the sweep also
 runs the removal matrix (ADR-033 D16, D19; DEC_ADR_033_I4): each run
 ``core/rules.removal_matrix`` names, alone, after the suite, recorded in the
 record's ``removal`` and filed like a red.
+
+Where the manifest declares ``targets``, the sweep then runs the target matrix
+(ADR-041 D3, D4; DEC_ADR_041_I3): each target's build and then its integration
+leg, alone, bounded by the target's timeout, recorded in the record's
+``builds``. A red leg is filed as ``build:<target>`` or
+``integration:<target>``; an owed one is recorded and files nothing.
 """
 
 from __future__ import annotations
 
 import shlex
+import subprocess
 from collections.abc import Callable
 from dataclasses import asdict, dataclass, field, replace
 from datetime import date
 from pathlib import Path
+from typing import Any
 
 from ..adapters import get_adapter
 from ..core import git, needs
@@ -35,7 +43,14 @@ from ..core.manifest import project_relative
 from ..core.privacy import PrivacyScanner
 from ..core.rules import removal_matrix, sweep_below_floor
 from ..core.store import JsonStore
-from .pipeline import fresh_bundle, joined_selectors, measure_coverage, run_command
+from .pipeline import (
+    fresh_bundle,
+    joined_selectors,
+    last_line,
+    measure_coverage,
+    output_hazards,
+    run_command,
+)
 from .workitem import WorkItemDomain
 
 #: The store document whose lock keeps two sweeps from filing at once.
@@ -92,19 +107,24 @@ class SweepDomain:
         *,
         runner: Callable | None = None,
         adapter=None,
+        adapter_for: Callable[[str], Any] | None = None,
         today: date | None = None,
     ) -> None:
         self.manifest = manifest
         self.store = store
         self.runner = runner or run_command
+        #: An ecosystem's adapter, by name: injected by the composition root
+        #: beside the runner (``patterns.rst#enterprise.dependency-injection``,
+        #: ADR-041 D11), so the domain looks up no concrete adapter for a
+        #: target itself. A caller injecting none gets the registry's lookup.
+        self.adapter_for = adapter_for or _registry_lookup(manifest)
         # The sweep holds the PRIMARY ecosystem's suite: its flat commands and
         # its adapter (ADR-013 D6). A further ecosystem's whole suite is not
         # swept yet, and the ADR says so rather than this line implying it.
-        self.adapter = adapter or get_adapter(
-            manifest.primary_ecosystem, docs_srcdir=needs.srcdir_of(manifest)
-        )
+        self.adapter = adapter or self.adapter_for(manifest.primary_ecosystem)
         self.today = today or core.utc_today()
         self.root = Path(manifest.root)
+        self._adapters = {manifest.primary_ecosystem: self.adapter}
 
     @property
     def directory(self) -> str:
@@ -244,6 +264,7 @@ class SweepDomain:
             else None
         )
         matrix = self._run_matrix(notes)
+        builds, why = self._run_targets()
         found = core.diff(
             previous,
             passed=outcome.passed,
@@ -251,6 +272,8 @@ class SweepDomain:
             below_now=below_now,
             below_before=below_before,
             removal_reds=core.removal_reds(matrix),
+            leg_reds=core.leg_reds(builds),
+            unjudged=core.leg_unjudged(builds),
         )
         red_again = None
         if core.needs_reruns(found):
@@ -262,16 +285,8 @@ class SweepDomain:
                 else:
                     red_again[test_id] = answer
         settled = core.settle(found, red_again)
-        if any(k.startswith("removal:") for k in found.unbaselined):
-            notes.append(
-                "the last sweep recorded no removal matrix, so this matrix's red runs "
-                "are reported and not filed"
-            )
-        if any(k.startswith("floor:") for k in found.unbaselined):
-            notes.append(
-                "the last sweep measured no coverage, so files under the floor "
-                "now are reported and not filed as drops"
-            )
+        kinds = {key.partition(":")[0] for key in found.unbaselined}
+        notes += dict.fromkeys(note for kind, note in _UNBASELINED.items() if kind in kinds)
 
         open_items = [] if found.baseline else self._open_items()
         to_file, claimed = core.dedup(settled.to_file, open_items)
@@ -288,7 +303,9 @@ class SweepDomain:
         # forward would put forty hex digits back in the record and the items.
         last = core.short_hash(previous.head) if previous else None
         rng = f"{last or ''}..{head}"
-        context = _Context(self.today.isoformat(), key, outcome, rng, floor, below_now)
+        context = _Context(
+            self.today.isoformat(), key, outcome, rng, floor, below_now, why, builds or []
+        )
         filed, item_paths = self._file(to_file, context, settled, dry_run)
 
         recorded_failing = (
@@ -313,6 +330,7 @@ class SweepDomain:
             still_broken=[{"key": s["key"], "item": s["item"], "status": s["status"]} for s in still],
             recovered=list(found.recovered),
             removal=matrix,
+            builds=builds,
         )
         record_path = f"{self.directory}/{record.name}"
         report = SweepReport(
@@ -428,6 +446,70 @@ class SweepDomain:
         result = self.adapter.read_run(proc.stdout, proc.stderr, proc.returncode, bundle=bundle)
         return bool(result.passed and result.total != 0)
 
+    def _run_targets(self) -> tuple[list[dict] | None, dict[str, str]]:
+        """The target matrix (ADR-041 D3, D4): each declared target's build, then
+        its integration leg, each alone; ``None`` where no target is declared.
+
+        Returns the record's entries and, by leg key, why each leg that did
+        not pass read as it did, for the items it files. A red or owed build
+        leaves its integration leg ``unfilled``, not run. No leg is re-run.
+        """
+        targets = self.manifest.targets
+        if not targets:
+            return None, {}
+        entries: list[dict] = []
+        why: dict[str, str] = {}
+        for target in targets:
+            built = True
+            for leg in target.legs:
+                key = core.leg_key(leg, target.id)
+                if not built:
+                    outcome, failing = "unfilled", None
+                    why[key] = "not run: the target's build was red or owed"
+                else:
+                    outcome, failing, why[key] = self._leg(target, leg)
+                if leg == "build":
+                    built = outcome == "pass"
+                entries.append({
+                    "target": target.id, "leg": leg, "ecosystem": target.ecosystem,
+                    "outcome": outcome, "failing": failing,
+                })
+        return entries, why
+
+    def _leg(self, target, leg: str) -> tuple[str, list[str] | None, str]:
+        """One leg run alone through the shared seam, bounded by the target's
+        timeout: its outcome, an integration leg's failing tests where it
+        failed, and why it read as it did."""
+        adapter = self._adapter_of(target.ecosystem)
+        bundle = self._bundle(f"{target.id}-{leg}")
+        try:
+            command = self.manifest.target_command(target.id, leg, result_bundle=str(bundle))
+        except ManifestError as exc:
+            return "fail", None, f"its command could not be formed: {exc}"
+        try:
+            proc = self.runner(command, self.root, timeout=target.timeout)
+        except subprocess.TimeoutExpired:
+            bound = "its bound" if target.timeout is None else f"{target.timeout:g} s"
+            return "fail", None, f"stopped after {bound}, past the target's timeout"
+        except OSError as exc:
+            return "fail", None, f"it could not be started: {exc}"
+        code, stdout, stderr = proc.returncode, proc.stdout or "", proc.stderr or ""
+        trusted, reading, failing = _LEG_READINGS[leg](adapter, code, stdout, stderr, bundle)
+        outcome = core.leg_outcome(code, owed_exit=target.owed_exit, trusted=trusted)
+        return (
+            outcome,
+            failing if outcome == "fail" else None,
+            _leg_reason(outcome, code, reading, f"{stdout}\n{stderr}"),
+        )
+
+    def _adapter_of(self, ecosystem: str):
+        """The adapter that reads a target's legs: the sweep's own for the
+        primary, a further ecosystem's from the injected ``adapter_for``,
+        asked once per sweep."""
+        if ecosystem not in self._adapters:
+            self._adapters[ecosystem] = self.adapter_for(ecosystem)
+        return self._adapters[ecosystem]
+
     def _relative(self, measured: dict[str, float]) -> tuple[dict[str, float], int]:
         """Measured rows by project-relative path; rows outside the project dropped.
 
@@ -522,6 +604,12 @@ class SweepDomain:
             report.commit_error = output or "git commit failed"
 
 
+def _registry_lookup(manifest) -> Callable[[str], Any]:
+    """The adapter registry's lookup, told the docs project's source
+    directory: what a caller injecting no ``adapter_for`` gets."""
+    return lambda ecosystem: get_adapter(ecosystem, docs_srcdir=needs.srcdir_of(manifest))
+
+
 @dataclass(frozen=True)
 class _Context:
     """What every filed item's body names about the run that found it."""
@@ -532,10 +620,73 @@ class _Context:
     range: str
     floor: float
     below: dict
+    #: Why each target leg that did not pass read as it did, by leg key.
+    legs: dict = field(default_factory=dict)
+    #: The target matrix's entries, which name a red integration leg's tests.
+    builds: list = field(default_factory=list)
+
+
+#: Why a kind of finding is reported and not filed, when the last sweep has
+#: nothing to compare it with: by the key's prefix, in the order noted. Text,
+#: not behaviour, so no pattern: a lookup table.
+_UNBASELINED = {
+    "removal": "the last sweep recorded no removal matrix, so this matrix's red runs "
+    "are reported and not filed",
+    "build": "the last sweep recorded no target matrix, so this matrix's red legs "
+    "are reported and not filed",
+    "floor": "the last sweep measured no coverage, so files under the floor "
+    "now are reported and not filed as drops",
+}
+_UNBASELINED["integration"] = _UNBASELINED["build"]
+
+
+def _read_build(adapter, code: int, stdout: str, stderr: str, bundle: Path):
+    """A build leg's reading (ADR-041 D3): trusted without an output hazard of
+    its ecosystem, as the per-change build is read (D1); it names no tests."""
+    hazards = output_hazards(adapter, stdout, stderr)
+    return not hazards, _hazard_text(hazards), None
+
+
+def _read_integration(adapter, code: int, stdout: str, stderr: str, bundle: Path):
+    """An integration leg's reading (ADR-041 D3): its ecosystem's adapter reads
+    the run, trusted only when it passed with no hazard and executed tests
+    (``TestResult.trustworthy``), and names the failing tests of a red one."""
+    result = adapter.read_run(stdout, stderr, code, bundle=bundle)
+    reading = _hazard_text([h.id for h in result.hazards])
+    if not reading and result.total == 0:
+        reading = "it executed no tests"
+    failing = adapter.failing_test_ids(stdout, stderr, bundle) if code != 0 else None
+    return result.trustworthy, reading, failing
+
+
+#: How each leg is read once it ran to an exit: ``(trusted, reading, failing)``.
+#: One strategy per leg (``patterns.rst#gof.strategy``), chosen by the leg's
+#: name, so a leg is read without a branch on which leg it is.
+_LEG_READINGS = {"build": _read_build, "integration": _read_integration}
+
+
+def _hazard_text(hazards: list[str]) -> str:
+    return f"it carried the hazard(s) {', '.join(hazards)}" if hazards else ""
+
+
+def _leg_reason(outcome: str, code: int, reading: str, printed: str) -> str:
+    """Why a leg that ran to an exit read as it did."""
+    if outcome == "pass":
+        return "passed"
+    if outcome == "owed":
+        return f"exit {code}, the target's owed_exit: its runner could not start the leg"
+    if code == 0:
+        return reading or "exit 0, but not a pass the leg's reading trusts"
+    last = last_line(printed)
+    return f"exit {code}" + (f": {last}" if last else "")
 
 
 def _describe(key: str, ctx: _Context, settled: core.Settled) -> tuple[str, str]:
-    """A filed item's title and body: what was found, on which run, in which range."""
+    """A filed item's title and body: what was found, on which run, in which range.
+
+    Each kind of key has its own describer, chosen by the key's prefix
+    (:data:`_DESCRIBERS`), so a new kind of finding is a new entry there.
+    """
     outcome = ctx.outcome
     run = (
         f"The {ctx.ran_on} sweep ran `commands.{ctx.command}`: "
@@ -548,53 +699,118 @@ def _describe(key: str, ctx: _Context, settled: core.Settled) -> tuple[str, str]
     )
     if outcome.hazards:
         tail += "\n\nHazards on the run: " + ", ".join(h.id for h in outcome.hazards) + "."
-    test_id = core.test_id_of(key)
-    if key.startswith("removal:"):
-        which = key[len("removal:"):]
-        return (
-            f"Sweep: the removal run {which} fails",
-            f"{run} The removal test's run `{which}` failed (or executed nothing) "
-            "when run alone: the project does not build or pass its tests in that "
-            "shape of the plugins map (ADR-033 D16)." + tail,
-        )
-    if key.startswith("flaky:"):
-        return (
-            f"Sweep: {test_id} is flaky",
-            f"{run} `{test_id}` failed in the whole-suite run and passed when "
-            "re-run alone: red under load, green alone." + tail,
-        )
-    if test_id is not None:
-        return (
-            f"Sweep: {test_id} fails",
-            f"{run} `{test_id}` failed in the whole-suite run and again when "
-            "re-run alone." + tail,
-        )
-    if key.startswith("floor:"):
-        path = key[len("floor:"):]
-        pct = ctx.below.get(path, 0.0)
-        failing = (
-            f" The run that measured it had {outcome.failed} failing test(s), and "
-            "a test that aborts early lowers coverage it did not cause."
-            if outcome.failed
-            else ""
-        )
-        return (
-            f"Sweep: {path} is below the coverage floor ({pct:g}% < {ctx.floor:g}%)",
-            f"{run} `{path}` measured {pct:g}% against the {ctx.floor:g}% floor, "
-            "and was not below it at the last sweep." + failing + tail,
-        )
-    if settled.over_cap:
-        new = settled.reds
+    kind, _, named = key.partition(":")
+    describer = _DESCRIBERS.get(kind, _describe_suite)
+    return describer(named, _Telling(ctx, settled, run, tail))
+
+
+@dataclass(frozen=True)
+class _Telling:
+    """What every describer is told: the sweep's context, the settled reds, and
+    the run and tail lines every body opens and closes with.
+
+    The describer strategies' shared, immutable context, a value object
+    (``patterns.rst#domain.value-object``)."""
+
+    ctx: _Context
+    settled: core.Settled
+    run: str
+    tail: str
+
+
+def _describe_removal(which: str, t: _Telling) -> tuple[str, str]:
+    return (
+        f"Sweep: the removal run {which} fails",
+        f"{t.run} The removal test's run `{which}` failed (or executed nothing) "
+        "when run alone: the project does not build or pass its tests in that "
+        "shape of the plugins map (ADR-033 D16)." + t.tail,
+    )
+
+
+def _describe_flaky(test_id: str, t: _Telling) -> tuple[str, str]:
+    return (
+        f"Sweep: {test_id} is flaky",
+        f"{t.run} `{test_id}` failed in the whole-suite run and passed when "
+        "re-run alone: red under load, green alone." + t.tail,
+    )
+
+
+def _describe_test(test_id: str, t: _Telling) -> tuple[str, str]:
+    return (
+        f"Sweep: {test_id} fails",
+        f"{t.run} `{test_id}` failed in the whole-suite run and again when "
+        "re-run alone." + t.tail,
+    )
+
+
+def _describe_floor(path: str, t: _Telling) -> tuple[str, str]:
+    ctx, outcome = t.ctx, t.ctx.outcome
+    pct = ctx.below.get(path, 0.0)
+    failing = (
+        f" The run that measured it had {outcome.failed} failing test(s), and "
+        "a test that aborts early lowers coverage it did not cause."
+        if outcome.failed
+        else ""
+    )
+    return (
+        f"Sweep: {path} is below the coverage floor ({pct:g}% < {ctx.floor:g}%)",
+        f"{t.run} `{path}` measured {pct:g}% against the {ctx.floor:g}% floor, "
+        "and was not below it at the last sweep." + failing + t.tail,
+    )
+
+
+def _describe_suite(_named: str, t: _Telling) -> tuple[str, str]:
+    if t.settled.over_cap:
+        new = t.settled.reds
         return (
             f"Sweep: {new} tests went red in one run",
-            f"{run} {new} tests failed that were not red at the last sweep, more "
+            f"{t.run} {new} tests failed that were not red at the last sweep, more "
             f"than the {core.RERUN_CAP} the sweep re-runs one by one, so this one "
             "item stands for all of them: the run looks systemic (a broken build, "
             "a fixture, an environment leak) rather than many independent defects."
-            + tail,
+            + t.tail,
         )
     return (
         "Sweep: the suite is red and its failing tests cannot be named",
-        f"{run} The adapter could not name the failing tests, so the run is filed "
-        "once, as `suite:red`." + tail,
+        f"{t.run} The adapter could not name the failing tests, so the run is filed "
+        "once, as `suite:red`." + t.tail,
     )
+
+
+def _describe_leg_of(leg: str):
+    """The describer of one leg's keys (ADR-041 D3)."""
+
+    def describe(target: str, t: _Telling) -> tuple[str, str]:
+        """A red target leg's title and body: why it read red, and its failing tests."""
+        tests = next(
+            (
+                e.get("failing") for e in t.ctx.builds
+                if e.get("leg") == leg and e.get("target") == target
+            ),
+            None,
+        )
+        failing = (
+            " Failing tests: " + ", ".join(f"`{name}`" for name in tests) + "."
+            if tests else ""
+        )
+        return (
+            f"Sweep: target {target}'s {leg} leg fails",
+            f"{t.run} The target matrix's {leg} leg of `{target}` was red when run alone "
+            f"({t.ctx.legs.get(core.leg_key(leg, target)) or 'no reason recorded'}). The "
+            "target is declared under `targets` in the manifest (ADR-041 D3)."
+            + failing + t.tail,
+        )
+
+    return describe
+
+
+#: A finding key's describer, by the key's prefix; anything else is ``suite:red``.
+#: Each is a strategy (``patterns.rst#gof.strategy``) over one kind of finding,
+#: so a new kind of finding is a new entry here, not a new branch.
+_DESCRIBERS = {
+    "removal": _describe_removal,
+    "flaky": _describe_flaky,
+    "test": _describe_test,
+    "floor": _describe_floor,
+    **{leg: _describe_leg_of(leg) for leg in core.LEGS},
+}

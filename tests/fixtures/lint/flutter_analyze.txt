@@ -1,0 +1,7 @@
+Analyzing probe_app...                                          
+
+warning • The declaration '_unusedTop' isn't referenced. Try removing the declaration of '_unusedTop' • lib/main.dart:124:5 • unused_element
+warning • The value of the local variable 'y' isn't used. Try removing the variable or using it • lib/main.dart:126:7 • unused_local_variable
+   info • Don't invoke 'print' in production code. Try using a logging framework • lib/main.dart:127:3 • avoid_print
+  error • A value of type 'int' can't be returned from the function 'broken' because it has a return type of 'String' • lib/main.dart:129:31 • return_of_invalid_type
+

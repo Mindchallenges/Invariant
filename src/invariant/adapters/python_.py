@@ -13,7 +13,8 @@ from typing import Any, ClassVar
 
 import tomllib
 
-from .base import Adapter, Hazard, Reference, TestResult, masked
+from .base import Adapter, Hazard, LintFinding, Reference, TestResult, masked
+from .python_lint import ruff_findings
 
 
 class PythonAdapter(Adapter):
@@ -280,6 +281,15 @@ class PythonAdapter(Adapter):
                 detect=r"ERROR collecting|ImportError while importing test module",
             ),
         ]
+
+    def lint_findings(
+        self, stdout: str, stderr: str, root: Path
+    ) -> list[LintFinding] | None:
+        """Ruff's findings, in its full or concise format (ADR-041 D5,
+        ``adapters/python_lint``). Ruff prints them on the standard output;
+        the standard error holds the runner's own lines (``uv``'s environment
+        lines) and ruff's warnings, and is not read."""
+        return ruff_findings(stdout, root)
 
     def parse_test_output(self, stdout: str, stderr: str, code: int) -> TestResult:
         combined = f"{stdout}\n{stderr}"

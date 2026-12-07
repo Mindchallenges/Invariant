@@ -10,9 +10,10 @@ and committing anything is ``domains/sweep``'s.
 A finding is named by one KEY, and the key is what deduplicates it across
 sweeps and machines: ``test:<id>`` a test red again when run alone,
 ``flaky:<id>`` one green alone, ``floor:<path>`` a held file under the floor,
-``suite:red`` a red run whose failing tests cannot be named, and
+``suite:red`` a red run whose failing tests cannot be named,
 ``removal:<run key>`` a red run of the plugins map's removal matrix (ADR-033
-D16, DEC_ADR_033_I4).
+D16, DEC_ADR_033_I4), and ``build:<target>`` and ``integration:<target>`` a red
+leg of the manifest's target matrix (ADR-041 D3, DEC_ADR_041_I3).
 """
 
 from __future__ import annotations
@@ -74,6 +75,58 @@ def removal_reds(entries: Sequence[Mapping[str, Any]] | None) -> set[str]:
         for entry in entries or ()
         if isinstance(entry, Mapping) and entry.get("outcome") == "fail"
     }
+
+
+#: A target's legs, in the order the sweep runs them (ADR-041 D3).
+LEGS = ("build", "integration")
+
+#: A target leg's outcomes in a record (ADR-041 D3, D4): green; red (a timeout,
+#: a command that could not start, a hazard, or an integration leg that
+#: executed nothing); the target's declared ``owed_exit``; and an integration
+#: leg not run after its build was red or owed.
+BUILD_OUTCOMES = ("pass", "fail", "owed", "unfilled")
+
+#: The outcomes that judged nothing about the leg this sweep.
+_UNJUDGED = frozenset({"owed", "unfilled"})
+
+
+def leg_key(leg: str, target: str) -> str:
+    """The finding key of a target leg: ``build:<target>`` or ``integration:<target>``."""
+    return f"{leg}:{target}"
+
+
+def leg_outcome(exit_code: int | None, *, owed_exit: int | None, trusted: bool) -> str:
+    """One leg's outcome (ADR-041 D4).
+
+    No exit status (a timeout, a command that could not be formed or started)
+    is ``fail``. The target's ``owed_exit`` is ``owed``, and nothing else ever
+    is. Exit 0 is ``pass`` only where the leg's reading ``trusted`` it (no
+    hazard, and for an integration leg tests executed); anything else fails.
+    """
+    if exit_code is None:
+        return "fail"
+    if owed_exit is not None and exit_code == owed_exit:
+        return "owed"
+    return "pass" if exit_code == 0 and trusted else "fail"
+
+
+def _legs_with(entries: Sequence[Mapping[str, Any]] | None, outcomes: Collection[str]) -> set[str]:
+    return {
+        leg_key(str(entry.get("leg")), str(entry.get("target")))
+        for entry in entries or ()
+        if isinstance(entry, Mapping) and entry.get("outcome") in outcomes
+    }
+
+
+def leg_reds(entries: Sequence[Mapping[str, Any]] | None) -> set[str]:
+    """The finding keys of a recorded target matrix's red legs; none for no matrix."""
+    return _legs_with(entries, ("fail",))
+
+
+def leg_unjudged(entries: Sequence[Mapping[str, Any]] | None) -> set[str]:
+    """The keys of legs a sweep could not judge: owed, or unfilled after their
+    build. Neither still broken nor recovered."""
+    return _legs_with(entries, _UNJUDGED)
 
 
 def test_id_of(key: str) -> str | None:
@@ -197,6 +250,10 @@ class SweepRecord:
     #: selector, outcome}`` per run, ``None`` where it was not run. Additive:
     #: a record written before it has none and still reads at version 1.
     removal: list[dict] | None = None
+    #: The target matrix (ADR-041 D3, DEC_ADR_041_I3): one ``{target, leg,
+    #: ecosystem, outcome, failing}`` per declared leg, ``None`` where the
+    #: manifest declares no target. Additive, as ``removal`` is.
+    builds: list[dict] | None = None
 
     @property
     def name(self) -> str:
@@ -238,6 +295,7 @@ class SweepRecord:
             ("filed", lambda v: isinstance(v, list)),
             ("still_broken", lambda v: isinstance(v, list)),
             ("removal", _matrix),
+            ("builds", _legs),
         )
         for name, ok in checks:
             if not ok(raw.get(name)):
@@ -258,7 +316,7 @@ def _strings(value: Any) -> bool:
 
 #: Fields a record may lack, read as their default: added after version 1
 #: shipped, without a version bump, since an older reader ignores them.
-_ADDED = frozenset({"removal"})
+_ADDED = frozenset({"removal", "builds"})
 
 
 def _matrix(value: Any) -> bool:
@@ -269,6 +327,20 @@ def _matrix(value: Any) -> bool:
     return isinstance(value, list) and all(
         isinstance(entry, Mapping) and isinstance(entry.get("key"), str)
         and entry.get("outcome") in REMOVAL_OUTCOMES
+        for entry in value
+    )
+
+
+def _legs(value: Any) -> bool:
+    """``builds`` is ``None`` or a list of entries, each naming its target by a
+    string, one of the legs and one of the outcomes, its ``failing`` ``None`` or
+    a list of test identities."""
+    if value is None:
+        return True
+    return isinstance(value, list) and all(
+        isinstance(entry, Mapping) and isinstance(entry.get("target"), str)
+        and entry.get("leg") in LEGS and entry.get("outcome") in BUILD_OUTCOMES
+        and (entry.get("failing") is None or _strings(entry.get("failing")))
         for entry in value
     )
 
@@ -405,6 +477,8 @@ def diff(
     below_now: Mapping[str, float],
     below_before: Mapping[str, float] | None,
     removal_reds: Collection[str] = (),
+    leg_reds: Collection[str] = (),
+    unjudged: Collection[str] = (),
 ) -> Diff:
     """Classify this sweep's findings against ``previous``.
 
@@ -416,18 +490,27 @@ def diff(
     ``removal_reds`` are this sweep's red removal runs (``removal:<key>``,
     DEC_ADR_033_I4); against a last sweep that recorded no matrix they are
     reported and never new, as floor keys are against one with no coverage.
+    ``leg_reds`` are this sweep's red target legs (ADR-041 D3), read the same
+    way against a last sweep that recorded no ``builds``; ``unjudged`` are the
+    legs it recorded owed or unfilled, which are neither still broken nor
+    recovered.
     """
-    reds = red_keys(passed, failing) | set(removal_reds)
+    reds = red_keys(passed, failing) | set(removal_reds) | set(leg_reds)
     current = reds | _floor_keys(below_now)
     if previous is None:
         return Diff(True, sorted(current), [], [], [], [], {})
 
-    before = _recorded_reds(previous) | _matrix_reds(previous.removal) | _floor_keys(below_before)
+    before = (
+        _recorded_reds(previous) | _matrix_reds(previous.removal)
+        | _legs_red(previous.builds) | _floor_keys(below_before)
+    )
     unbaselined: set[str] = set()
     if below_before is None:
         unbaselined = _floor_keys(below_now)
     if previous.removal is None:
         unbaselined |= set(removal_reds)
+    if previous.builds is None:
+        unbaselined |= set(leg_reds)
     comparable = current - unbaselined
     new = comparable - before
     drops = {p: below_now[p] for p in below_now if floor_key(p) in new}
@@ -436,14 +519,16 @@ def diff(
         current=sorted(current),
         new=sorted(new),
         still_broken=sorted(comparable & before),
-        recovered=sorted(before - current),
+        recovered=sorted(before - current - set(unjudged)),
         unbaselined=sorted(unbaselined),
         floor_drops=drops,
     )
 
 
-#: :func:`removal_reds` under a name :func:`diff`'s parameter does not shadow.
+#: :func:`removal_reds` and :func:`leg_reds` under names :func:`diff`'s
+#: parameters do not shadow.
 _matrix_reds = removal_reds
+_legs_red = leg_reds
 
 
 def needs_reruns(found: Diff) -> bool:
@@ -533,3 +618,59 @@ def overdue(age: int | None, *, cadence_days: int | None, grace_days: int) -> bo
     if age is None:
         return True
     return age > cadence_days + grace_days
+
+
+@dataclass(frozen=True)
+class OwedLeg:
+    """A target leg owed on the last sweep, and for how long (ADR-041 D4).
+
+    A value object (``patterns.rst#domain.value-object``): the leg, the
+    ``ran_on`` of the first record of its unbroken owed run, that run's age in
+    whole days (``None`` for a date that cannot be read), and the ``ran_on``
+    of the last record in which it passed, ``None`` for never.
+    """
+
+    target: str
+    leg: str
+    since: str
+    days: int | None
+    last_pass: str | None
+
+
+def owed_legs(records: Sequence[SweepRecord], branch: str, today: date) -> list[OwedLeg]:
+    """Every leg the latest record on ``branch`` holds ``owed``, with its run.
+
+    Read back through the committed records by ``seq`` (D4): the run goes on
+    while the leg stays owed, and any other outcome, a record with no
+    ``builds`` or one without that leg ends it. Nothing is stored outside the
+    records, so a leg's next ``pass`` ends its run by being the latest.
+    """
+    mine = sorted((r for r in records if r.branch == branch), key=lambda r: r.seq, reverse=True)
+    if not mine:
+        return []
+    found: list[OwedLeg] = []
+    for leg, target in _owed_in(mine[0]):
+        outcomes = [(_outcome_of(record, target, leg), record.ran_on) for record in mine]
+        run = 0
+        while run < len(outcomes) and outcomes[run][0] == "owed":
+            run += 1
+        since = outcomes[run - 1][1]
+        last_pass = next((ran_on for outcome, ran_on in outcomes[run:] if outcome == "pass"), None)
+        found.append(OwedLeg(target, leg, since, age_days(since, today), last_pass))
+    return found
+
+
+def _owed_in(record: SweepRecord) -> list[tuple[str, str]]:
+    return [
+        (str(entry.get("leg")), str(entry.get("target")))
+        for entry in record.builds or ()
+        if isinstance(entry, Mapping) and entry.get("outcome") == "owed"
+    ]
+
+
+def _outcome_of(record: SweepRecord, target: str, leg: str) -> str | None:
+    """A leg's outcome in one record; ``None`` where the record holds none."""
+    for entry in record.builds or ():
+        if isinstance(entry, Mapping) and entry.get("target") == target and entry.get("leg") == leg:
+            return entry.get("outcome")
+    return None

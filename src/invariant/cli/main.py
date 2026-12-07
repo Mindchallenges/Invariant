@@ -388,9 +388,18 @@ class Context:
 
     @property
     def sweeps(self):
+        from ..adapters import get_adapter
+        from ..core.needs import srcdir_of
         from ..domains.sweep import SweepDomain
 
-        return SweepDomain(self.manifest, self.store)
+        # The composition root hands the sweep its adapters, as it hands
+        # every domain its seams (ADR-041 D11, DEC_ADR_041_I3): a target of a
+        # further ecosystem is read by the adapter this lookup returns.
+        srcdir = srcdir_of(self.manifest)
+        return SweepDomain(
+            self.manifest, self.store,
+            adapter_for=lambda ecosystem: get_adapter(ecosystem, docs_srcdir=srcdir),
+        )
 
     @property
     def memory(self):
@@ -3303,16 +3312,19 @@ def _refuse_a_higher_level(manifest: Manifest, setting_lines: list[str]) -> None
 
 def command_rows(manifest: Manifest) -> list[tuple[str, bool, str]]:
     """`doctor`'s command rows (ADR-015 D2, ruling 5): ``commands.build``,
-    ``commands.test`` and ``commands.coverage``, each judged by the lanes the
-    project's sessions can run (``core/machines.command_needs``).
+    ``commands.lint``, ``commands.test`` and ``commands.coverage``, each
+    judged by the lanes the project's sessions can run
+    (``core/machines.command_needs``).
 
     A command is required where a selectable lane carries a gate that reads
     its run, and the row names each such lane and gate, so a failure says
     which gate would have nothing to run. ``commands.coverage`` is required
-    only while some declared adapter's coverage applies (ADR-015 D1).
-    ``commands.build`` is read by no gate, so it is reported and never
-    required. These are the flat keys, the primary ecosystem's, which a
-    whole run uses (ADR-013).
+    only while some declared adapter's coverage applies (ADR-015 D1). The
+    test and coverage rows are the flat keys, the primary ecosystem's, which
+    a whole run uses (ADR-013). ``commands.build`` and ``commands.lint`` are
+    never required: each row names what arms its gate, ``build.passes`` or
+    ``lint.clean``, and the lanes whose landing reads it (ADR-041 D1, D5,
+    :func:`armed_command_row`).
     """
     from ..adapters import get_adapter
     from ..core.machines import command_needs
@@ -3330,15 +3342,16 @@ def command_rows(manifest: Manifest) -> list[tuple[str, bool, str]]:
             for lane, gates in found
         )
 
-    rows: list[tuple[str, bool, str]] = []
-    build = manifest.get("commands.build")
-    rows.append(
-        (
-            "commands.build",
-            True,
-            f"{build or 'unset'}; required by nothing: no gate of any lane runs it",
+    def landing_lanes(name: str) -> str:
+        return ", ".join(
+            f"{lane}{' (methodology.pipeline)' if lane == configured_lane else ''}"
+            for lane, _gates in needs[name]
         )
-    )
+
+    rows: list[tuple[str, bool, str]] = [
+        armed_command_row(manifest, "build", "build.passes", landing_lanes("build")),
+        armed_command_row(manifest, "lint", "lint.clean", landing_lanes("lint")),
+    ]
     inapplicable = [
         eco for eco in manifest.declared_ecosystems if not get_adapter(eco).coverage_applicable
     ]
@@ -3367,6 +3380,37 @@ def command_rows(manifest: Manifest) -> list[tuple[str, bool, str]]:
             )
             rows.append((key, False, detail))
     return rows
+
+
+def armed_command_row(
+    manifest: Manifest, name: str, gate: str, lanes: str
+) -> tuple[str, bool, str]:
+    """`doctor`'s row for a command its configuration arms (ADR-041 D1, D5):
+    ``commands.build`` for ``build.passes``, ``commands.lint`` for
+    ``lint.clean``. It names what arms ``gate`` and ``lanes``, the lanes whose
+    landing reads it, and passes, set or not: an unarmed command is its
+    gate's N/A."""
+    from ..core.builds import arming
+
+    rows = arming(manifest, name)
+    primary = rows[0]
+    shown = (
+        f"{primary.command} ({primary.source})" if primary.command else "unset"
+    )
+    armed = [row.ecosystem for row in rows if row.armed]
+    if armed:
+        what = f"arms {gate} for {', '.join(armed)}"
+    else:
+        what = (
+            f"arms nothing: {gate} runs a {name} only where commands.{name} "
+            f"(commands.<ecosystem>.{name} for a further ecosystem) is set at the "
+            f"repository, store or user level, never by an adapter default"
+        )
+    read = (
+        f"read at the landing of {lanes}" if lanes
+        else f"read by no lane: {gate} is off in every lane"
+    )
+    return (f"commands.{name}", True, f"{shown}; {what}; {read}")
 
 
 def command_shape_row(manifest: Manifest) -> tuple[str, str, bool]:
@@ -6695,7 +6739,9 @@ def _land_repo(
             f"merge that reported success — verify with 'git branch --contains'"
         )
 
-    ctx.sessions.record_repo_landed(session.id, git.resolve_commit(main, session.base))
+    landed = git.resolve_commit(main, session.base)
+    ctx.sessions.record_repo_landed(session.id, landed)
+    lines += _record_landed(ctx, session, landed)
     # Force travels through: the pre-flight above was forced past these same
     # gates, and the domain records the override rather than re-refusing a
     # merge that has already happened.
@@ -7339,6 +7385,44 @@ def _family_gate(rc, guideline_id: str) -> str:
     """The gate a grant naming ``guideline_id`` passes, as the ruleset in the
     tree in hand says; "its family gate" when no ruleset loads there."""
     return guideline_gate_of(rc, guideline_id) or "its family gate"
+
+
+def cmd_pipeline_build(args) -> int:
+    """``invariant pipeline build`` (ADR-041 D1): the ``pipeline`` plug-in's
+    handler, its entry imported only here, handed the domain's runner, the
+    reason nothing is armed and ``emit`` (ADR-041 D11)."""
+    from ..core.builds import arming, unarmed_reason
+    from .commands import pipeline as pipeline_plugin
+
+    ctx = Context(session_id=args.id)
+    session = ctx.require_session()
+    return pipeline_plugin.build_command(
+        args,
+        run=lambda ecosystem: ctx.pipelines.run_builds(
+            session.id, ecosystem=ecosystem, cwd=ctx.cwd
+        ),
+        unarmed=lambda: unarmed_reason(arming(ctx.manifest, "build")),
+        emit=emit,
+    )
+
+
+def cmd_pipeline_lint(args) -> int:
+    """``invariant pipeline lint`` (ADR-041 D5): the ``pipeline`` plug-in's
+    handler, its entry imported only here, handed the domain's runner, the
+    reason nothing is armed and ``emit`` (ADR-041 D11)."""
+    from ..core.builds import arming, unarmed_reason
+    from .commands import pipeline as pipeline_plugin
+
+    ctx = Context(session_id=args.id)
+    session = ctx.require_session()
+    return pipeline_plugin.lint_command(
+        args,
+        run=lambda ecosystem: ctx.pipelines.run_lints(
+            session.id, ecosystem=ecosystem, cwd=ctx.cwd
+        ),
+        unarmed=lambda: unarmed_reason(arming(ctx.manifest, "lint"), "lint"),
+        emit=emit,
+    )
 
 
 def cmd_pipeline_test(args) -> int:
@@ -8210,8 +8294,8 @@ def _sweep_lines(report) -> list[str]:
         lines.append(f"  still broken  {entry['key']}{held}{flag}")
     lines += [f"  recovered  {key}" for key in report.recovered]
     lines += [
-        f"  red, no previous matrix  {key}" if key.startswith("removal:")
-        else f"  below the floor, no previous figure  {key}"
+        f"  below the floor, no previous figure  {key}" if key.startswith("floor:")
+        else f"  red, no previous matrix  {key}"
         for key in report.unbaselined
     ]
     if rec.removal is not None:
@@ -8220,6 +8304,20 @@ def _sweep_lines(report) -> list[str]:
             f"  removal matrix: {len(outcomes)} run(s), {outcomes.count('pass')} passed, "
             f"{outcomes.count('fail')} red, {outcomes.count('unfilled')} unfilled"
         )
+    if rec.builds is not None:
+        # The target matrix (ADR-041 D3, D4): counted by outcome, and every owed
+        # leg named on every sweep that records it, since it files nothing.
+        outcomes = [entry["outcome"] for entry in rec.builds]
+        lines.append(
+            f"  target matrix: {len(outcomes)} leg(s), {outcomes.count('pass')} passed, "
+            f"{outcomes.count('fail')} red, {outcomes.count('owed')} owed, "
+            f"{outcomes.count('unfilled')} unfilled"
+        )
+        lines += [
+            f"  owed  {entry['leg']}:{entry['target']}"
+            for entry in rec.builds
+            if entry["outcome"] == "owed"
+        ]
     if report.over_cap:
         lines.append("  more new reds than the re-run cap: filed as one suite:red")
     if report.outside_project:
@@ -10465,6 +10563,29 @@ def _oracle_plan_usage(index):
     return lambda: read_usage(index.home)
 
 
+def _record_landed(ctx: Context, session, commit: str | None) -> list[str]:
+    """The landed commit, set on the session's pipeline for the oracle's Recent
+    reviews (DEC_ADR_040_I3). The merge has happened: a record that cannot be
+    written costs it nothing and is said."""
+    if not commit:
+        return []
+    try:
+        ctx.pipelines.record_landed(session.id, commit)
+    except InvariantError as exc:
+        return [f"the landed commit was not recorded for the Recent reviews: {exc}"]
+    return []
+
+
+def _oracle_review_reader(index):
+    """The Recent reviews feed's read (ADR-040 increment 3): each registered
+    project's landings and their verdicts, read from its state root, its
+    window from its own ``oracle.reviews.days``. The page reads it through
+    the ``Reviews`` port it is handed."""
+    from ..oracle.reviews import ReviewReader
+
+    return ReviewReader()
+
+
 def _oracle_chain_reader(index):
     """The chain as the phone reads it (ADR-027 increment 3): the ledger, each
     project's queue and the weekly-usage hold, through the same usage seam and
@@ -11549,6 +11670,7 @@ def cmd_oracle_web(args) -> int:
     # else the reason the page gives for offering none.
     book = push.PushBook(index.home) if push.unavailable() is None else None
     signing = _oracle_signing_page(AuditLog(index.home).record)
+    reviews = _oracle_review_reader(index)
 
     def listener(bound: list[str], served=None):
         insecure = None
@@ -11557,7 +11679,7 @@ def cmd_oracle_web(args) -> int:
         app = WebApp(devices, lambda: load(index.home, time.time(), scan), bound,
                      remote=remote, served=served, insecure=insecure, push=book,
                      push_why=None if book is not None else "extra", talk=talk,
-                     sender=sender, rules=rules, signing=signing)
+                     sender=sender, rules=rules, signing=signing, reviews=reviews)
         return _oracle_web_server()(app, bound, port, served=served)
 
     if args.wait:
@@ -12819,6 +12941,24 @@ def build_parser(without: Collection[str] = ()) -> argparse.ArgumentParser:
     # a few lines below has carried the idiom all along.
     q.add_argument("--selector", action="append")
     q.set_defaults(func=cmd_pipeline_test)
+
+    q = pipeline.add_parser(
+        "build", help="run each armed build and record it (ADR-041 D1)",
+        parents=[session_arg],
+    )
+    q.add_argument(
+        "--ecosystem", help="run this declared ecosystem's build alone; it must be armed"
+    )
+    q.set_defaults(func=cmd_pipeline_build)
+
+    q = pipeline.add_parser(
+        "lint", help="run each armed lint and record its findings (ADR-041 D5)",
+        parents=[session_arg],
+    )
+    q.add_argument(
+        "--ecosystem", help="run this declared ecosystem's lint alone; it must be armed"
+    )
+    q.set_defaults(func=cmd_pipeline_lint)
 
     # the queue (ADR-027 D2)
     queue = sub.add_parser(

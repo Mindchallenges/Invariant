@@ -23,6 +23,7 @@ import copy
 import fnmatch
 import os
 import posixpath
+import re
 import string
 import sys
 from collections.abc import Iterable, Iterator, Mapping, Sequence
@@ -124,6 +125,48 @@ def manifest_tracking(root: Path, relpath: str | Path = MANIFEST_RELPATH) -> str
 
 
 DATA_DIR = Path(__file__).resolve().parent.parent / "data"
+
+#: The keys a target of the ``targets`` block may carry (ADR-041 D3); any
+#: other is refused at load.
+TARGET_KEYS = ("build", "integration", "ecosystem", "device", "owed_exit", "timeout")
+#: A target's legs, in the order the sweep runs them.
+TARGET_LEGS = ("build", "integration")
+TARGET_ID = re.compile(r"[a-z][a-z0-9_-]*")
+#: The shell's "cannot execute" and "not found": a spawn failure, which is red
+#: (ADR-041 D4), so no target may declare either as its owed exit.
+SHELL_RED_EXITS = (126, 127)
+#: The placeholder the sweep fills for every leg, as it does for a command.
+RESULT_BUNDLE = "result_bundle"
+
+
+@dataclass(frozen=True)
+class Target:
+    """One target of the sweep's build matrix, as declared (ADR-041 D3).
+
+    A value object (``patterns.rst#domain.value-object``): its id, the
+    ecosystem whose adapter reads its integration leg (the primary unless it
+    names one), its two leg templates, either null, the device placeholder
+    it declares, the exit code its runner gives for "cannot start"
+    (``owed_exit``, D4) and its bound in seconds. Validated at load, so every
+    value here is one ``Manifest._validate_targets`` let through.
+    """
+
+    id: str
+    ecosystem: str
+    build: str | None = None
+    integration: str | None = None
+    device: str | None = None
+    owed_exit: int | None = None
+    timeout: float | None = None
+
+    def template(self, leg: str) -> str | None:
+        """The unresolved template of ``leg``, ``None`` for a null or unknown leg."""
+        return getattr(self, leg) if leg in TARGET_LEGS else None
+
+    @property
+    def legs(self) -> tuple[str, ...]:
+        """The legs this target declares, build first."""
+        return tuple(leg for leg in TARGET_LEGS if self.template(leg) is not None)
 
 
 class Level(str, Enum):
@@ -372,6 +415,9 @@ DEFAULTS: dict[str, Any] = {
             "coverage_baseline": None,
             "non_source": [],
             "coverage_advisory_paths": [],
+            # Seconds a `pipeline build` may run before it is stopped and
+            # recorded red (ADR-041 D2). Null: no bound.
+            "build_timeout": None,
             # A sweep cadence (ADR-010). `cadence_days` null means none, which
             # is exactly the behaviour before the key existed. With one, the
             # gates named in `gates` stop demanding whole-suite or whole-scheme
@@ -485,6 +531,7 @@ DEFAULTS: dict[str, Any] = {
         "library": [
             "feature-architect",
             "compliance-reviewer",
+            "guideline-judge",
             "backlog-curator",
             "bug-reproducer",
         ],
@@ -504,9 +551,14 @@ DEFAULTS: dict[str, Any] = {
         # gates read. A role left empty makes its gate "not applicable" rather
         # than passing: a project with no review agent should see the gate skip,
         # not see it go green.
+        # `judge` is empty: the judge is installed with the library and armed
+        # only where a level sets `agents.roles.judge: [guideline-judge]`
+        # (ADR-040 D6, DEC_ADR_040_I2), so a project that has not rolled out
+        # keeps its review agent judging and its landing unchanged.
         "roles": {
             "design": ["feature-architect"],
             "review": ["compliance-reviewer"],
+            "judge": [],
         },
     },
     # `tier_map` is tier -> this host's own choice for that tier, one line of
@@ -561,7 +613,10 @@ DEFAULTS: dict[str, Any] = {
         "reproduce_prompt": None,
         "health_after": 14400, "health_reply": 900,
         "end_window": "chained", "end_window_wait": 10,
-    }},
+    },
+        # The oracle page's Recent reviews feed (ADR-040 D8, increment 3):
+        # how many days back it shows this project's landings.
+        "reviews": {"days": 14}},
     # The project's coding guidelines (ADR-012 D3, D13). `ruleset` is the
     # path of the one YAML ruleset; null means no guidelines, and every
     # `guidelines.*` rule is N/A. The documented location is inside the docs
@@ -616,8 +671,9 @@ _HOST_KEYS = ("kind", "tier_map", "window_model", "forbidden_models", "window_ef
               "tier_effort")
 
 #: The `oracle` keys this build reads, and those of `oracle.chain`
-#: (ADR-027 D4, D5; increment 1).
-_ORACLE_KEYS = ("chain",)
+#: (ADR-027 D4, D5; increment 1) and `oracle.reviews` (ADR-040 increment 3).
+_ORACLE_KEYS = ("chain", "reviews")
+_REVIEWS_KEYS = ("days",)
 _CHAIN_KEYS = ("queue", "backlog", "hours", "daily_cap", "prompt", "bind_wait",
                "stall_after", "mirror", "mirror_states", "delivered_states",
                "reproduce_first",
@@ -1158,6 +1214,12 @@ class Manifest:
         """Did one of the project's own levels, its repo or its store, set it?"""
         return self.source_of(dotted).startswith(("repo:", "store:"))
 
+    def set_by_configuration(self, dotted: str) -> bool:
+        """Did a configuration level set it: the user's, a store's or the
+        repository's (:data:`CONFIG_LEVELS`)? A library default, an adapter's,
+        a profile's and the environment's are not (ADR-041 D1)."""
+        return self.source_of(dotted).startswith(CONFIG_LEVELS)
+
     def user_level_values(self) -> list[tuple[str, Any, str]]:
         """Every resolved value the user level supplied, with its label.
 
@@ -1359,6 +1421,8 @@ class Manifest:
                     f"got {value!r}"
                 )
         self._validate_coverage_floor(gates)
+        self._validate_build_timeout(gates)
+        self._validate_targets()
         self._validate_schedule(gates)
         self._validate_records()
         self._validate_items_commit()
@@ -1445,6 +1509,90 @@ class Manifest:
             raise ManifestError(
                 f"methodology.gates.coverage_min must be a number from 0 to 100, "
                 f"got {floor!r}"
+            )
+
+    @staticmethod
+    def _validate_build_timeout(gates: Mapping[str, Any]) -> None:
+        """A build's bound is a positive number of seconds or none (ADR-041
+        D2): a zero, a negative number, a boolean or a quoted number would
+        load as a bound that stops every build at once, or as none at all."""
+        timeout = gates.get("build_timeout")
+        if timeout is None:
+            return
+        if isinstance(timeout, bool) or not isinstance(timeout, (int, float)) or timeout <= 0:
+            raise ManifestError(
+                f"methodology.gates.build_timeout must be null or a positive number "
+                f"of seconds, got {timeout!r}"
+            )
+
+    def _validate_targets(self) -> None:
+        """Refuse a ``targets`` block that would load as something else (ADR-041
+        D3, :need:`DEC_ADR_041_I3`), so a typo is never a silent nothing
+        (BUG_050). ``device`` is loaded as a string or null; checking that the
+        templates use it is ADR-041 increment 6."""
+        raw = self.data.get("targets")
+        if raw is None:
+            return
+        if not isinstance(raw, Mapping):
+            raise ManifestError(
+                f"targets must be a mapping of target id to its legs, got {raw!r}"
+            )
+        declared = self.declared_ecosystems
+        for name, body in raw.items():
+            where = f"targets.{name}"
+            if not isinstance(name, str) or not TARGET_ID.fullmatch(name):
+                raise ManifestError(
+                    f"{where}: a target id is lower case letters, digits, '-' and '_', "
+                    f"starting with a letter ([a-z][a-z0-9_-]*)"
+                )
+            if not isinstance(body, Mapping):
+                raise ManifestError(
+                    f"{where} must be a mapping of {', '.join(TARGET_KEYS)}, got {body!r}"
+                )
+            _refuse_unknown(where, body, TARGET_KEYS)
+            for leg in TARGET_LEGS:
+                self._validate_leg(f"{where}.{leg}", body.get(leg))
+            if body.get("build") is None and body.get("integration") is None:
+                raise ManifestError(
+                    f"{where} sets neither build nor integration, so the sweep would run "
+                    f"nothing for it; set one, or remove the target"
+                )
+            ecosystem = body.get("ecosystem")
+            if ecosystem is not None and not isinstance(ecosystem, str):
+                raise ManifestError(
+                    f"{where}.ecosystem must be an ecosystem's name, got {ecosystem!r}"
+                )
+            if ecosystem is not None and ecosystem not in declared:
+                raise ManifestError(
+                    f"{where}.ecosystem is {ecosystem!r}, which project.ecosystems does "
+                    f"not declare ({', '.join(declared)}), so no adapter would read it"
+                )
+            device = body.get("device")
+            if device is not None and not isinstance(device, str):
+                raise ManifestError(
+                    f"{where}.device must be a placeholder string or null, got {device!r}"
+                )
+            _validate_owed_exit(f"{where}.owed_exit", body.get("owed_exit"))
+            timeout = body.get("timeout")
+            if timeout is not None and (
+                isinstance(timeout, bool) or not isinstance(timeout, (int, float)) or timeout <= 0
+            ):
+                raise ManifestError(
+                    f"{where}.timeout is {timeout!r}; it is null or a positive number of seconds"
+                )
+
+    def _validate_leg(self, where: str, template: Any) -> None:
+        """A leg is null or a non-empty command whose placeholders ``vars``,
+        ``discover`` or the sweep's ``result_bundle`` fill, as a step's is."""
+        if template is None:
+            return
+        if not isinstance(template, str) or not template.strip():
+            raise ManifestError(f"{where} must be a non-empty command or null, got {template!r}")
+        unfilled = [p for p in self._unfilled(template) if p != RESULT_BUNDLE]
+        if unfilled:
+            raise ManifestError(
+                f"{where} needs {', '.join('{' + p + '}' for p in unfilled)}, which "
+                f"neither vars nor discover supplies"
             )
 
     def _validate_records(self) -> None:
@@ -1705,6 +1853,8 @@ class Manifest:
                     f"{hint}\n  The schedulable gates are "
                     f"{', '.join(SCHEDULABLE_GATES)}."
                 )
+        if BUILD_GATE in scheduled:
+            self._validate_scheduled_build(key)
         floor_gate = "coverage.meets_floor"
         if floor_gate not in scheduled:
             level = self.rule_level(floor_gate)
@@ -1730,6 +1880,32 @@ class Manifest:
                 f"advisory, and methodology.gates.coverage_advisory_paths would "
                 f"load and do nothing. Remove it; {key}.held_paths is how a "
                 f"scheduled floor holds a path back."
+            )
+
+    def _validate_scheduled_build(self, key: str) -> None:
+        """Refuse a scheduled ``build.passes`` no target's build holds (ADR-041
+        D2, ADR-010 D3's refusal of a cadence that holds nothing): no declared
+        target carries a ``build``, or an ecosystem whose build is armed (D1)
+        has no target of its own carrying one. Armed is asked of
+        ``core/builds``, the gate's own reading, at call time."""
+        from .builds import armed
+
+        builders = {target.ecosystem for target in self.targets if target.build is not None}
+        if not builders:
+            raise ManifestError(
+                f"{BUILD_GATE} is scheduled ({key}.gates), but no declared target carries "
+                f"a build, so nothing would hold the build: the sweep builds the targets "
+                f"block's build legs (ADR-041 D2).\n  Declare a target with a build under "
+                f"targets, or remove {BUILD_GATE} from {key}.gates."
+            )
+        missing = [eco for eco in armed(self, "build") if eco not in builders]
+        if missing:
+            keys = ", ".join(self.command_key("build", eco) for eco in missing)
+            raise ManifestError(
+                f"{BUILD_GATE} is scheduled ({key}.gates), but no declared target carries "
+                f"a build for {', '.join(missing)}, whose build is armed ({keys}), so "
+                f"nothing would hold it on the sweep (ADR-041 D2).\n  Declare a target "
+                f"with that ecosystem and a build, or remove {BUILD_GATE} from {key}.gates."
             )
 
     def _validate_freshness_level(self) -> None:
@@ -2323,6 +2499,16 @@ class Manifest:
                 f"give [start, end], two different whole hours from 0 to 24 "
                 f"(local time; start later than end wraps past midnight)"
             )
+        reviews = section.get("reviews")
+        if not isinstance(reviews, Mapping):
+            raise ManifestError(f"oracle.reviews must be a mapping, got {reviews!r}")
+        _refuse_unknown("oracle.reviews", reviews, _REVIEWS_KEYS)
+        days = reviews.get("days")
+        if isinstance(days, bool) or not isinstance(days, int) or days < 1:
+            raise ManifestError(
+                f"oracle.reviews.days is {days!r}; give the days the Recent reviews "
+                f"feed reaches back, a whole number of at least 1"
+            )
 
     def scheduled_gates(self) -> frozenset[str]:
         """The gates a sweep cadence has moved off the per-change path.
@@ -2418,6 +2604,39 @@ class Manifest:
                 f"{MANIFEST_RELPATH} or select an adapter that supplies it"
             )
         return self._filled(f"command {name!r}", template, extra)
+
+    @property
+    def targets(self) -> tuple[Target, ...]:
+        """The declared targets of the sweep's build matrix, in written order
+        (ADR-041 D3); none where ``targets`` is absent or empty."""
+        raw = self.get("targets")
+        if not isinstance(raw, Mapping):
+            return ()
+        primary = self.primary_ecosystem
+        return tuple(
+            Target(
+                id=str(name),
+                ecosystem=str(body.get("ecosystem") or primary),
+                build=body.get("build"),
+                integration=body.get("integration"),
+                device=body.get("device"),
+                owed_exit=body.get("owed_exit"),
+                timeout=body.get("timeout"),
+            )
+            for name, body in raw.items()
+            if isinstance(body, Mapping)
+        )
+
+    def target_command(self, target: str, leg: str, **extra: str) -> str:
+        """A target leg's template, filled as :meth:`command_for` fills a
+        command (``vars``, ``discover``, then ``extra``, ADR-041 D3)."""
+        found = next((t for t in self.targets if t.id == target), None)
+        template = found.template(leg) if found is not None else None
+        if template is None:
+            raise ManifestError(
+                f"no target {target!r} with a {leg!r} leg is declared under targets"
+            )
+        return self._filled(f"target {target!r} {leg}", template, extra)
 
     def step_command(self, name: str) -> str:
         """A declared step's ``run``, filled from ``vars`` and ``discover`` the
@@ -2577,12 +2796,39 @@ class Manifest:
 
 # -- helpers -----------------------------------------------------------
 
+#: The provenance labels of the configuration levels: the user's defaults, a
+#: store's levels and the repository's own (ADR-014 D3). A value one of them
+#: sets is the project's configuration, which is what arms a build (ADR-041
+#: D1); ``default``, ``adapter:<eco>``, ``profile:`` and ``env:`` are not.
+CONFIG_LEVELS = ("user:", "store:", "repo:")
+
 #: The gates a sweep cadence may move off the per-change path (ADR-010 D1).
 #: Every other gate's evidence is per change by nature.
-SCHEDULABLE_GATES = ("coverage.meets_floor", "test.all_pass")
+SCHEDULABLE_GATES = ("coverage.meets_floor", "test.all_pass", "build.passes")
+
+#: The build gate, schedulable once a target's build holds it (ADR-041 D2).
+BUILD_GATE = "build.passes"
 
 #: The command names a `commands` block may hold, flat or per ecosystem.
 COMMAND_NAMES = tuple(DEFAULTS["commands"])
+
+
+def _validate_owed_exit(where: str, owed: Any) -> None:
+    """``owed_exit`` is null or an exit code from 1 to 255 that the shell does
+    not spend on a spawn failure (ADR-041 D4)."""
+    if owed is None:
+        return
+    if isinstance(owed, bool) or not isinstance(owed, int) or not 1 <= owed <= 255:
+        raise ManifestError(
+            f"{where} is {owed!r}; it is an exit code from 1 to 255 (0 already means "
+            f"pass; 75, EX_TEMPFAIL, is the usual one)"
+        )
+    if owed in SHELL_RED_EXITS:
+        raise ManifestError(
+            f"{where} is {owed}, the shell's own exit for a command that cannot run "
+            f"(126) or is not found (127), which is red (ADR-041 D4); choose another, "
+            f"75 (EX_TEMPFAIL) is the usual one"
+        )
 
 
 def _is_count(value: Any, *, minimum: int) -> bool:

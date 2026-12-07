@@ -15,7 +15,7 @@ import pytest
 import yaml
 
 from invariant.cli.main import main, report_verdicts, worth_reporting
-from invariant.core.manifest import Level
+from invariant.core.manifest import DEFAULTS, Level
 from invariant.core.rules import Evaluated, Verdict
 
 
@@ -75,7 +75,10 @@ class TestInit:
         assert (project / ".claude" / "invariant.yaml").is_file()
         assert (project / ".claude" / "hooks" / "invariant-pre-tool-use.sh").is_file()
         assert (project / ".claude" / "settings.json").is_file()
-        assert len(list((project / ".claude" / "agents").glob("*.md"))) == 4
+        # One template per agent the library ships: guideline-judge made it
+        # five (ADR-040 increment 2), so the count is the library's, not a number.
+        assert len(list((project / ".claude" / "agents").glob("*.md"))) == len(
+            DEFAULTS["agents"]["library"])
 
     def test_hooks_are_executable_shims(self, project):
         run("init", "--home", "repo", "--host-install", "--ecosystem", "python")
@@ -109,7 +112,7 @@ class TestInit:
         shim = project / ".claude" / "hooks" / "invariant-pre-tool-use.sh"
         proc = subprocess.run(
             ["bash", str(shim)],
-            capture_output=True, text=True,
+            capture_output=True, text=True, check=False,
             env={"PATH": "/usr/bin:/bin", "HOME": str(fake_home),
                  "CLAUDE_PROJECT_DIR": str(project)},
         )
@@ -122,7 +125,7 @@ class TestInit:
         empty_home.mkdir()
         proc = subprocess.run(
             ["bash", str(shim)],
-            capture_output=True, text=True,
+            capture_output=True, text=True, check=False,
             # HOME must be isolated too: on a machine where the tool IS
             # installed, the real user bin directory would satisfy the lookup
             # and this would test nothing.
@@ -949,8 +952,8 @@ class TestEditAttributionThroughTheHook(EditHookHarness):
 
         worktrees = self.setup(project, capsys)
         run("session", "list", "--json")
-        beta = [s for s in payload(capsys)["sessions"]
-                if s["name"].startswith("beta-")][0]
+        beta = next(s for s in payload(capsys)["sessions"]
+                    if s["name"].startswith("beta-"))
 
         ctx = Context(session_id=beta["id"], host_session_id="host-xyz")
         resolved = ctx.session_for_payload(
@@ -963,8 +966,8 @@ class TestEditAttributionThroughTheHook(EditHookHarness):
 
         worktrees = self.setup(project, capsys)
         run("session", "list", "--json")
-        alpha = [s for s in payload(capsys)["sessions"]
-                 if s["name"].startswith("alpha-")][0]
+        alpha = next(s for s in payload(capsys)["sessions"]
+                     if s["name"].startswith("alpha-"))
 
         ctx = Context(host_session_id="host-xyz")
         resolved = ctx.session_for_payload(
@@ -1183,7 +1186,8 @@ class TestMergeIsGatedBeforeItRuns:
 
     def base_head(self, project):
         return subprocess.run(
-            ["git", "rev-parse", "master"], cwd=project, capture_output=True, text=True
+            ["git", "rev-parse", "master"], cwd=project, capture_output=True, text=True,
+            check=False,
         ).stdout.strip()
 
     def test_an_illegal_transition_refuses_before_touching_git(self, project, capsys):
@@ -1372,7 +1376,8 @@ class TestTheMergeCommandEvaluatesItsGates:
 
     def base_head(self, project):
         return subprocess.run(
-            ["git", "rev-parse", "master"], cwd=project, capture_output=True, text=True
+            ["git", "rev-parse", "master"], cwd=project, capture_output=True, text=True,
+            check=False,
         ).stdout.strip()
 
     def test_a_refusing_gate_stops_the_merge(self, project, capsys):
@@ -1473,8 +1478,8 @@ class TestAskingIsNotOwning(EditHookHarness):
 
     def owner_of(self, project, name, capsys):
         run("session", "list", "--json")
-        row = [s for s in payload(capsys)["sessions"]
-               if s["name"].startswith(f"{name}-")][0]
+        row = next(s for s in payload(capsys)["sessions"]
+                   if s["name"].startswith(f"{name}-"))
         state = json.loads(
             (project / ".git" / "invariant" / "state" / "sessions" / f"{row['id']}.json")
             .read_text(encoding="utf-8")

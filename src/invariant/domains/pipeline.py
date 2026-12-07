@@ -28,7 +28,7 @@ from pathlib import Path
 from typing import Any
 
 from ..adapters import get_adapter
-from ..core import git, needs
+from ..core import builds, git, lints, needs
 from ..core import steps as steps_reader
 from ..core.errors import (
     GateFailure,
@@ -194,6 +194,35 @@ def run_command(
             command, timeout, output=stdout, stderr=stderr
         ) from None
     return subprocess.CompletedProcess(command, proc.returncode, stdout, stderr)
+
+
+def output_hazards(adapter, stdout: str, stderr: str) -> list[str]:
+    """The adapter's hazards the run's output matched, by id: the reading a
+    test run's result takes, for a run no reader parses (a build)."""
+    combined = f"{stdout}\n{stderr}"
+    return [hazard.id for hazard in adapter.hazards() if hazard.matches(combined)]
+
+
+#: How much of a red build's last line its record keeps.
+LAST_LINE_CHARS = 200
+
+
+def last_line(text: str) -> str:
+    """The last non-blank line of ``text``, at most :data:`LAST_LINE_CHARS`
+    characters: what a red build's note says."""
+    for line in reversed(text.splitlines()):
+        if line.strip():
+            return line.strip()[:LAST_LINE_CHARS]
+    return ""
+
+
+def _text(value: Any) -> str:
+    """What a timed-out run printed, as text whatever the stream gave back."""
+    if value is None:
+        return ""
+    if isinstance(value, bytes):
+        return value.decode("utf-8", errors="replace")
+    return str(value)
 
 
 def joined_selectors(adapter, selectors: Sequence[str]) -> str:
@@ -1192,6 +1221,23 @@ class PipelineDomain:
 
         return stamped if self._change(session_id, apply) else 0
 
+    def record_landed(self, session_id: str, commit: str) -> bool:
+        """Set the commit ``session merge`` landed on the current pipeline.
+
+        ADR-040 increment 3 (DEC_ADR_040_I3): ``evidence["landed"]`` is
+        ``{"commit", "at"}``, replaced whole, so a merge finished again names
+        the commit it finished with. The oracle's Recent reviews feed reads it,
+        and no gate does. Returns whether a pipeline took it; none takes
+        nothing, since a landing without a pipeline has no verdicts to show.
+        """
+        at = self.clock()
+
+        def apply(pipeline: Pipeline) -> bool:
+            pipeline.evidence["landed"] = {"commit": commit, "at": at}
+            return True
+
+        return bool(self._change(session_id, apply))
+
     def audit_unread(self, session_id: str, agent: Any, run: Any) -> bool:
         """Does this subagent run still owe the audit record its one read?
 
@@ -1606,6 +1652,143 @@ class PipelineDomain:
             ),
             tree=_signed_tree(root, before, after),
         )
+
+    def run_builds(
+        self,
+        session_id: str,
+        ecosystem: str | None = None,
+        cwd: Path | None = None,
+    ) -> list[dict]:
+        """Run each armed build and record what it did (ADR-041 D1).
+
+        A build is armed for a declared ecosystem whose ``commands.build``
+        (``commands.<eco>.build``) a configuration level sets
+        (``core/builds.arming``). ``ecosystem`` runs that one alone, refused
+        when the project does not declare it or it is not armed. Each runs
+        through the run-and-read seam in turn, bounded by
+        ``methodology.gates.build_timeout``, and is recorded as it ends, so a
+        later one failing to start loses nothing already run. With nothing
+        armed nothing runs and the list is empty.
+        """
+        self.require(session_id)
+        armed = self._armed_for("build", ecosystem)
+        root = Path(cwd or self.manifest.root)
+        timeout = self.manifest.get("methodology.gates.build_timeout")
+        return [self._run_build(session_id, eco, root, timeout) for eco in armed]
+
+    def _armed_for(self, name: str, ecosystem: str | None) -> list[str]:
+        """The ecosystems whose ``name`` command is armed, in order, or the one
+        ``ecosystem`` names: refused when the project does not declare it or
+        it is not armed (ADR-041 D1, D5), so nothing runs."""
+        rows = builds.arming(self.manifest, name)
+        armed = [row.ecosystem for row in rows if row.armed]
+        if ecosystem is None:
+            return armed
+        declared = [row.ecosystem for row in rows]
+        if ecosystem not in declared:
+            raise UsageError(
+                f"the project does not declare the ecosystem {ecosystem!r} "
+                f"(project.ecosystems: {', '.join(declared)}); nothing was run"
+            )
+        if ecosystem not in armed:
+            key = self.manifest.command_key(name, ecosystem)
+            raise UsageError(
+                f"{ecosystem}'s {name} is not armed: {key} is not set at the "
+                f"repository, store or user level, and an adapter default arms "
+                f"nothing; nothing was run"
+            )
+        return [ecosystem]
+
+    def _run_build(
+        self, session_id: str, ecosystem: str, root: Path, timeout: float | None
+    ) -> dict:
+        """One armed build, run over ``root`` and recorded, its tree signed on
+        both sides of it (ADR-026 D1's shape, as a test run's)."""
+        bundle = self._fresh_bundle(session_id, f"build-{ecosystem}")
+        command = self.manifest.command_for("build", ecosystem, result_bundle=str(bundle))
+        before = git.tree_signature(root)
+        exit_code: int | None = None
+        timed_out = False
+        stdout = stderr = ""
+        try:
+            proc = run_command(command, root, timeout=timeout)
+            exit_code, stdout, stderr = proc.returncode, proc.stdout or "", proc.stderr or ""
+            note = "" if exit_code == 0 else last_line(f"{stdout}\n{stderr}")
+        except subprocess.TimeoutExpired as exc:
+            timed_out = True
+            stdout, stderr = _text(exc.output), _text(exc.stderr)
+            note = (
+                f"stopped after {timeout:g} s, past methodology.gates.build_timeout; "
+                f"a timeout is red"
+            )
+        except OSError as exc:
+            note = f"the build could not be started: {exc}"
+        after = git.tree_signature(root)
+        record = builds.build_record(
+            ecosystem, command, exit_code=exit_code, timed_out=timed_out,
+            hazards=output_hazards(get_adapter(ecosystem), stdout, stderr),
+            note=note, tree=_signed_tree(root, before, after),
+        )
+        self._record_build_run(session_id, record)
+        return record
+
+    def _record_build_run(self, session_id: str, record: Mapping[str, Any]) -> None:
+        """Append one build to ``build_runs``, under the record's lock."""
+        with self._record_lock(session_id):
+            pipeline = self.require(session_id)
+            _evidence_list(pipeline, builds.BUILD_RUNS).append(dict(record))
+            self._save(session_id, pipeline)
+
+    def run_lints(
+        self,
+        session_id: str,
+        ecosystem: str | None = None,
+        cwd: Path | None = None,
+    ) -> list[dict]:
+        """Run each armed lint and record what it found (ADR-041 D5).
+
+        Armed as a build is, by ``commands.lint`` (``commands.<eco>.lint``)
+        set at a configuration level; ``ecosystem`` runs that one alone,
+        refused as :meth:`run_builds` refuses it. Each runs through the
+        run-and-read seam in turn, with no bound, and is recorded as it ends
+        with the findings its ecosystem's adapter read. With nothing armed
+        nothing runs and the list is empty.
+        """
+        self.require(session_id)
+        armed = self._armed_for("lint", ecosystem)
+        root = Path(cwd or self.manifest.root)
+        return [self._run_lint(session_id, eco, root) for eco in armed]
+
+    def _run_lint(self, session_id: str, ecosystem: str, root: Path) -> dict:
+        """One armed lint, run over ``root`` and recorded, its tree signed on
+        both sides of it and its output read by the ecosystem's adapter."""
+        bundle = self._fresh_bundle(session_id, f"lint-{ecosystem}")
+        command = self.manifest.command_for("lint", ecosystem, result_bundle=str(bundle))
+        before = git.tree_signature(root)
+        exit_code: int | None = None
+        found = None
+        try:
+            proc = run_command(command, root)
+            exit_code, stdout, stderr = proc.returncode, proc.stdout or "", proc.stderr or ""
+            found = get_adapter(ecosystem).lint_findings(stdout, stderr, root)
+            note = "" if exit_code == 0 else last_line(f"{stdout}\n{stderr}")
+        except OSError as exc:
+            note = f"the lint could not be started: {exc}"
+        after = git.tree_signature(root)
+        record = lints.lint_record(
+            ecosystem, command, exit_code=exit_code,
+            findings=None if found is None else [vars(finding) for finding in found],
+            note=note, tree=_signed_tree(root, before, after),
+        )
+        self._record_lint_run(session_id, record)
+        return record
+
+    def _record_lint_run(self, session_id: str, record: Mapping[str, Any]) -> None:
+        """Append one lint to ``lint_runs``, under the record's lock."""
+        with self._record_lock(session_id):
+            pipeline = self.require(session_id)
+            _evidence_list(pipeline, lints.LINT_RUNS).append(dict(record))
+            self._save(session_id, pipeline)
 
     def _read_red_phase_run(
         self, pipeline, phase, adapter, result, selectors, root

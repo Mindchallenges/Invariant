@@ -161,7 +161,10 @@ class TestTheSwitch:
         code, text = run(capsys, "guidelines", "render", "--insert", "guidelines/index")
         assert code == 0, text
         claude = (repo / "CLAUDE.md").read_text()
-        assert all(line in claude for line in guidelines.OVERSIGHT)
+        # No judge role here, so the verdicts line stops before the judged
+        # sentence (ADR-040 increment 2): the paragraph says only what is true.
+        assert all(line in claude for line in guidelines.oversight(judged=False))
+        assert guidelines.OVERSIGHT_JUDGED not in claude
 
     def test_off_renders_the_block_without_it(self, repo, capsys, monkeypatch):
         monkeypatch.chdir(repo)
@@ -192,12 +195,24 @@ class TestTheSubmitOutput:
         assert code == 0, out
         lines = out.strip().splitlines()
         assert lines[0].startswith("recorded 2 verdicts") and "token " in lines[0]
-        assert lines[-1] == guidelines.OVERSIGHT_ON_SUBMIT
+        assert lines[-1] == guidelines.oversight(judged=False)[1]
 
     def test_json_carries_it_as_oversight(self, tmp_path, capsys):
         code, out = self._submit(tmp_path, capsys, "--json")
         assert code == 0, out
+        assert json.loads(out)["oversight"] == guidelines.oversight(judged=False)[1]
+
+    def test_a_judged_project_ends_it_with_the_judged_sentence(self, tmp_path, capsys):
+        """ADR-040 increment 2: where a judge role is configured, the agent that
+        records verdicts does not land the change, and the line says so."""
+        path = Path.cwd() / ".claude" / "invariant.yaml"
+        body = yaml.safe_load(path.read_text())
+        body.setdefault("agents", {})["roles"] = {"judge": ["guideline-judge"]}
+        path.write_text(yaml.safe_dump(body))
+        code, out = self._submit(tmp_path, capsys, "--json")
+        assert code == 0, out
         assert json.loads(out)["oversight"] == guidelines.OVERSIGHT_ON_SUBMIT
+        assert json.loads(out)["oversight"].endswith(guidelines.OVERSIGHT_JUDGED)
 
     def test_off_leaves_it_out(self, tmp_path, capsys):
         root = Path.cwd()

@@ -1,6 +1,6 @@
 # The agents
 
-`invariant init` installs four agents into `.claude/agents/`. They are
+`invariant init` installs five agents into `.claude/agents/`. They are
 ordinary Claude Code subagents — markdown files with a frontmatter — written
 to drive the CLI, so that the discipline the gates enforce is also the
 discipline the agents practise. Claude Code picks them from their
@@ -10,6 +10,7 @@ descriptions; you rarely name one.
 |---|---|---|
 | `feature-architect` | `design` | "add…", "refactor…", "fix this bug", any coding task |
 | `compliance-reviewer` | `review` | "ship this", "commit this", "pre-commit", "review and commit" |
+| `guideline-judge` | `judge`, once you arm it | dispatched by the parent between the build and the landing |
 | `backlog-curator` | — | "we should…", "park this", "file a bug", "X is broken" |
 | `bug-reproducer` | — | "reproduce BUG_<id>", "is this bug still real", "prep this for dev" |
 
@@ -43,6 +44,29 @@ engine whether the session's plan is complete:
 
 It never pushes unless `session.push` is on, and it reviews only the files
 you name — see below.
+
+Where a judge role is configured (below), it records no guideline verdict:
+the judge has recorded them, and it lands. A fail whose rule says `Fix:
+local` it fixes, then hands back `VERDICT: REJUDGE` so the judge looks again
+at the rules the fix touched. A fail whose rule says `Fix: design` goes back
+to `feature-architect`: it moves the pipeline back to the build and hands
+back `VERDICT: DESIGN-FIX`.
+
+### guideline-judge — the verdicts, from an agent that does not land
+
+Judges every judgement rule the change owes against the diff and records the
+verdicts with `invariant guidelines verdicts submit`. It reads and runs
+commands, and changes no file. Its report lists each fail with its kind of
+fix (`design` or `local`, from the rule's `fix` or its family), and flags a
+finding worth an ADR or on a rule you own, which come to you. It is installed
+everywhere and armed only where you set `agents.roles.judge:
+[guideline-judge]`; then `agents.judge_agent_ran` holds the landing until a
+judge ran (ADR-040).
+
+The parent runs the loop: `feature-architect`, then `guideline-judge`, then
+`compliance-reviewer`; on `REJUDGE` the judge again, then the reviewer; on
+`DESIGN-FIX` the architect (design documents first, then code and tests),
+the judge, the reviewer. No agent dispatches another.
 
 ### backlog-curator — ideas and bugs
 
@@ -99,14 +123,17 @@ handed back to you. Optional proposals stay lines in the report.
 ## How the engine sees them
 
 Two pipeline states carry a role: the design state is owned by
-`agents.roles.design` and the review state by `agents.roles.review`. When
+`agents.roles.design` and the review state by `agents.roles.review`, with
+`agents.roles.judge` answering for its verdicts where you arm it. When
 Claude Code dispatches a subagent, the `PostToolUse` hook records which one
 against the current pipeline, and `agents.design_agent_ran` /
 `agents.review_agent_ran` check for it on the way into the landing state
 (`committed`). A methodology with no design state, such as `chore`, carries
 only the review-agent check. Both are
 advisory in every shipped profile — set them to `block` once the project has
-decided that coding always goes through the agents.
+decided that coding always goes through the agents. `agents.judge_agent_ran`
+is the third: not applicable until `agents.roles.judge` names an agent, then
+blocking in the `standard` and `strict` profiles.
 
 A dispatch made before any pipeline is running is recorded nowhere, and a
 pipeline started afterwards will not see it. So when you dispatch a design or
@@ -120,7 +147,9 @@ subagent runs `invariant guidelines verdict` or `verdicts submit`, the
 command prints a submission token. The `PostToolUse` hook reads that token
 and stamps the agent's name on those verdicts, once. A verdict you submit
 yourself from the main conversation carries no agent. No gate reads the
-agent, so who submitted a verdict never changes whether it counts.
+agent, so who submitted a verdict never changes whether it counts. A
+verdict is accepted in a state with the `review` role, or a `judge` role
+in a methodology of your own.
 
 ## Keeping them current, and making them yours
 

@@ -92,6 +92,15 @@ enforcement:
     # on main: a manifest naming a rule the installed build lacks does not load.
     guidelines.mechanical_clean: block
 
+agents:
+  roles:
+    # The guideline judge records the verdicts, and the review agent lands
+    # (ADR-040 D6, DEC_ADR_040_I2). The engine leaves the role empty so a
+    # project that has not rolled out is unchanged; this repository arms it,
+    # so agents.judge_agent_ran (block in the standard profile) holds every
+    # landing here until guideline-judge ran.
+    judge: [guideline-judge]
+
 session:
   exempt_paths:
     - ".claude/*"

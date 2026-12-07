@@ -1,0 +1,8 @@
+Analyzing probe_pkg...
+
+  error - lib/src/other.dart:2:26 - A value of type 'int' can't be returned from the function 'f' because it has a return type of 'String'. - return_of_invalid_type
+warning - lib/probe.dart:1:5 - The declaration '_unused' isn't referenced. Try removing the declaration of '_unused'. - unused_element
+warning - lib/probe.dart:4:7 - The value of the local variable 'x' isn't used. Try removing the variable or using it. - unused_local_variable
+warning - lib/src/other.dart:1:8 - Unused import: 'dart:async'. Try removing the import directive. - unused_import
+
+4 issues found.

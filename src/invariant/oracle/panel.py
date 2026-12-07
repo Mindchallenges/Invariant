@@ -398,6 +398,25 @@ WORDS: dict[str, str] = {
     "changed_process": "Claude restarted in it.",
     "changed_terminal": "It moved to another terminal.",
     "changed_turn": "A new turn began.",
+    # The Recent reviews feed (ADR-040 increment 3, DEC_ADR_040_I3).
+    "reviews_tile": "Reviews",
+    "recent_reviews": "Recent reviews",
+    "review_new": "New",
+    "review_commit": "Commit {commit}",
+    "review_no_commit": "Commit not recorded",
+    "review_verdict": "{n} verdict",
+    "review_verdicts": "{n} verdicts",
+    "review_fails": "{n} fail",
+    "review_no_verdicts": "No verdicts recorded",
+    "reviews_empty": "No landings in the last {days} days.",
+    "reviews_unreadable": "The reviews cannot be read: {error}",
+    "reviews_project_unreadable": "{project}: the reviews cannot be read: {error}",
+    "review_judged": "Judged by {agent} on {model}",
+    "review_judged_agent": "Judged by {agent}",
+    "review_not_stamped": "Not stamped",
+    "review_read": "Read: {what}",
+    "review_reading": "Reading…",
+    "review_failed": "Could not read the verdicts: {error}",
 }
 
 #: The most of a session's last text a card carries; the page shows three
@@ -1593,7 +1612,8 @@ def view(document: Mapping[str, Any], acting: bool = False,
          excerpts: Mapping[str, Mapping[str, Any]] | None = None,
          talking: bool = False, sending: bool = False,
          prompts: Mapping[str, Mapping[str, Any]] | None = None,
-         phone_rules: int | None = None) -> dict[str, Any]:
+         phone_rules: int | None = None,
+         reviews: Mapping[str, Any] | None = None) -> dict[str, Any]:
     """Everything the panel draws, from one ``assess`` document.
 
     With ``acting``, a row whose step runs (``run`` or ``terminal``) and that
@@ -1616,7 +1636,8 @@ def view(document: Mapping[str, Any], acting: bool = False,
     (``text``, its first line, or ``unreadable``): the card's note, and with
     ``sending`` its "Answer…" (increments 5 and 6). ``phone_rules`` is how
     many rules phones added: the overview's Phone rules row while there are
-    any (increment 6).
+    any (increment 6). ``reviews`` is the Recent reviews read (ADR-040
+    increment 3): its cards, and the Reviews tile while there is a read.
     """
     now = float(document.get("now") or 0.0)
     excerpts = excerpts or {}
@@ -1673,8 +1694,15 @@ def view(document: Mapping[str, Any], acting: bool = False,
     summary[LEFTOVERS] = len(hosts) + len(folders)
     tiles = [{"id": g.id, "label": g.tile, "count": summary[g.id], "href": f"#{g.id}"}
              for g in GROUPS if g.tile]
+    # A tile carries what the strip draws: the screen it opens in place of its
+    # anchor, or the card ids the page counts the unopened ones of.
     tiles.append({"id": LEFTOVERS, "label": WORDS["leftovers_tile"],
-                  "count": summary[LEFTOVERS], "href": f"#{LEFTOVERS}"})
+                  "count": summary[LEFTOVERS], "href": f"#{LEFTOVERS}", "opens": LEFTOVERS})
+    recent = reviews_view(reviews)
+    if recent is not None:
+        tiles.append({"id": REVIEWS, "label": WORDS["reviews_tile"],
+                      "count": len(recent["cards"]), "href": f"#{REVIEWS}",
+                      "unseen": [card["id"] for card in recent["cards"]]})
     screen, card = _leftovers(hosts, folders)
     attention = summary[NEEDS] + summary[PROBLEMS]
     return {
@@ -1693,7 +1721,83 @@ def view(document: Mapping[str, Any], acting: bool = False,
         "chain": _chain_view(chains, now, acting, jobs),
         "push": push_view(push),
         "phone_rules": phone_rules_row(phone_rules),
+        "reviews": recent,
     }
+
+
+# -- the Recent reviews feed (ADR-040 increment 3) ---------------------------------------
+
+#: The Reviews tile's id and the overview section it scrolls to.
+REVIEWS = "reviews"
+#: The characters of a commit a card shows.
+COMMIT_SHOWN = 12
+
+
+def _review_line(landing: Mapping[str, Any]) -> str:
+    commit = landing.get("commit")
+    parts = [WORDS["review_commit"].format(commit=str(commit)[:COMMIT_SHOWN]) if commit
+             else WORDS["review_no_commit"]]
+    counts = landing.get("counts") or {}
+    total = int(counts.get("total") or 0)
+    if not total:
+        parts.append(WORDS["review_no_verdicts"])
+    else:
+        parts.append(WORDS["review_verdict" if total == 1 else "review_verdicts"].format(n=total))
+        fails = int(counts.get("fail") or 0)
+        if fails:
+            parts.append(WORDS["review_fails"].format(n=fails))
+    return " · ".join(parts)
+
+
+def reviews_view(read: Mapping[str, Any] | None) -> dict[str, Any] | None:
+    """The Recent reviews section: one card per landing, newest first, the
+    projects that could not be read, and an empty window said; ``None``
+    without a reader. A read that failed (``{"error"}``) is said and draws no
+    card."""
+    if read is None:
+        return None
+    if read.get("error"):
+        return {"heading": WORDS["recent_reviews"], "cards": [], "notes": [], "empty": None,
+                "error": WORDS["reviews_unreadable"].format(error=read["error"])}
+    now = float(read.get("now") or 0.0)
+    cards = [{
+        "id": landing["id"],
+        "project": landing.get("project", ""),
+        "project_key": landing.get("project_key", ""),
+        "title": landing.get("name") or landing.get("session", ""),
+        "age": age_text(max(0.0, now - float(landing.get("at") or 0.0))),
+        "line": _review_line(landing),
+    } for landing in read.get("landings") or []]
+    notes = [WORDS["reviews_project_unreadable"].format(project=e.get("project", ""),
+                                                        error=e.get("error", ""))
+             for e in read.get("errors") or []]
+    return {"heading": WORDS["recent_reviews"], "cards": cards, "notes": notes,
+            "empty": None if cards else WORDS["reviews_empty"].format(days=read.get("days")),
+            "error": None}
+
+
+def _judged(verdict: Mapping[str, Any]) -> str:
+    agent, model = verdict.get("agent"), verdict.get("model")
+    if agent and model:
+        return WORDS["review_judged"].format(agent=agent, model=model)
+    if agent:
+        return WORDS["review_judged_agent"].format(agent=agent)
+    return WORDS["review_not_stamped"]
+
+
+def review_verdicts(verdicts: Iterable[Mapping[str, Any]]) -> list[dict[str, Any]]:
+    """One landing's verdicts as its card draws them, each from
+    ``oracle/reviews.verdict_view``: the head, the evidence lines, the note,
+    what was read and who judged it."""
+    return [{
+        "rule": v.get("rule"),
+        "status": v.get("status"),
+        "head": f"{v.get('rule')} · {v.get('status')}",
+        "evidence": list(v.get("evidence") or []),
+        "note": v.get("note"),
+        "read": WORDS["review_read"].format(what=", ".join(v["read"])) if v.get("read") else None,
+        "judged": _judged(v),
+    } for v in verdicts]
 
 
 # -- a permission prompt answered from the phone (ADR-029 increment 6) -------------------

@@ -33,10 +33,12 @@ import yaml
 
 from ..adapters import Adapter, get_adapter
 from ..adapters.base import Reference
+from . import builds as builds_reader
 from . import doclock, git, shell, signing, signingstore, storescan
 from . import findings as findings_reader
 from . import guidelines as guidelines_reader
 from . import home as home_reader
+from . import lints as lints_reader
 from . import plan as plan_reader
 from . import queue as queue_reader
 from . import rulings as rulings_reader
@@ -56,6 +58,7 @@ from .machines import (
 )
 from .manifest import (
     MANIFEST_RELPATH,
+    RECORD_PATH_KEYS,
     Level,
     Manifest,
     ManifestLocation,
@@ -79,6 +82,8 @@ AGENT_TOOLS = frozenset({"Task", "Agent"})
 GATED_ROLES = {
     "design": "agents.design_agent_ran",
     "review": "agents.review_agent_ran",
+    # ADR-040 D6: where a judge records the verdicts, the review agent lands.
+    "judge": "agents.judge_agent_ran",
 }
 
 #: The normalised hook-payload keys layers above ``hosts/`` are permitted to
@@ -1855,6 +1860,13 @@ def _role_members(manifest: Manifest, role: str) -> list[str]:
     return [str(a) for a in (manifest.get(f"agents.roles.{role}") or [])]
 
 
+def judge_configured(manifest: Manifest) -> bool:
+    """Whether ``agents.roles.judge`` names an agent (ADR-040 D6): the one
+    reading the judge gate and the oversight paragraph share. The engine's
+    default names none, so a project that has not rolled out is unchanged."""
+    return bool(_role_members(manifest, "judge"))
+
+
 def gated_roles_of(manifest: Manifest, agent: str) -> list[str]:
     """The gated roles ``agent`` is configured for, whose gate is not off.
 
@@ -1956,6 +1968,28 @@ def _agents_review_ran(ctx: RuleContext) -> Verdict:
         "review",
         "The review agent is what checks the change against the project's "
         "compliance checklist before it is committed.",
+    )
+
+
+@rule(
+    "agents.judge_agent_ran",
+    summary="A guideline judge was dispatched before the change landed.",
+    events=(),
+)
+def _agents_judge_ran(ctx: RuleContext) -> Verdict:
+    """ADR-040 D6, ruling 3: where a judge role is configured, the judge records
+    the verdicts and the review agent lands, so the landing asks that a judge
+    ran. Never who recorded a verdict (ADR-012 D1 item 2). With no ruleset no
+    verdict is owed, so there is nothing for a judge to do."""
+    if judge_configured(ctx.manifest) and not ctx.manifest.get("guidelines.ruleset"):
+        return Verdict.na(
+            "no guidelines ruleset is configured, so no verdict is owed and no judge is needed"
+        )
+    return _agent_role_gate(
+        ctx,
+        "judge",
+        "The judge is what records the guideline verdicts, so that the agent "
+        "that lands the change is not the one that judged it.",
     )
 
 
@@ -4464,16 +4498,19 @@ def plan_render(
 
 def oversight_lines(manifest: Manifest) -> tuple[str, ...]:
     """The oversight paragraph's lines where ``guidelines.injection.oversight``
-    is on, else none (ADR-040 D2)."""
+    is on, else none (ADR-040 D2). Its verdicts line says that the agent that
+    records verdicts does not land the change only where a judge role is
+    configured, the one place it is true (ADR-040 D6)."""
     if manifest.get("guidelines.injection.oversight") is False:
         return ()
-    return guidelines_reader.OVERSIGHT
+    return guidelines_reader.oversight(judged=judge_configured(manifest))
 
 
 def oversight_on_submit(manifest: Manifest) -> str | None:
     """What a verdict submission prints after its records (ADR-040 D2): the
     paragraph's verdicts line, or ``None`` with the switch off."""
-    return guidelines_reader.OVERSIGHT_ON_SUBMIT if oversight_lines(manifest) else None
+    lines = oversight_lines(manifest)
+    return lines[1] if lines else None
 
 
 def _docs_project_relpath(ctx: RuleContext, tree: Path) -> str | None:
@@ -7514,6 +7551,209 @@ def _signed_ruling_fault(
     return None
 
 
+# -- the build gate (ADR-041 D1; DEC_ADR_041_I1) -------------------------------------
+
+
+@rule(
+    "build.passes",
+    summary="Each ecosystem whose commands.build the project's configuration sets has a "
+    "passing build recorded over the tree in hand.",
+    events=(),
+)
+def _build_passes(ctx: RuleContext) -> Verdict:
+    """ADR-041 D1, DEC_ADR_041_I1.
+
+    Armed per declared ecosystem only where a configuration level sets its
+    build (``core/builds.arming``): with none armed it is N/A, naming each
+    ecosystem's command and its source. Owed by any change touching the
+    project's code, so N/A, by name, only when every touched path lies under
+    a path a record key of the manifest holds or in the docs project. Each
+    armed ecosystem is then answered from its latest build over the tree in
+    hand (``core/builds.build_answer``): a red, timed-out or hazarded one
+    fails, and none fails as missing with ``invariant pipeline build``.
+    Block in ``standard`` and ``strict``, warn in ``loose``.
+
+    Scheduled on a sweep cadence (ADR-041 D2, :need:`DEC_ADR_041_I3`), the
+    sweep's target matrix holds the build, so a change owes none and is N/A
+    naming the cadence and the last sweep, unless it touches
+    ``schedule.held_paths``: such a change is judged as above.
+    """
+    owed = _code_change(ctx, "build")
+    if isinstance(owed, Verdict):
+        return owed
+    if _scheduled(ctx, "build.passes"):
+        # `_code_change` has already refused a changed set it could not read.
+        held, _unanswerable = _held_paths_touched(ctx)
+        if not held:
+            return Verdict.na(
+                f"the build is on the sweep cadence ({_cadence_phrase(ctx)}), "
+                f"{_last_swept(ctx)}: the targets matrix builds on every sweep, and the "
+                f"change touches no path under {_HELD_PATHS_KEY}"
+            )
+    armed, tree, _touched = owed
+    runs = ctx.evidence(builds_reader.BUILD_RUNS) or []
+    runs = runs if isinstance(runs, list) else []
+    signature = git.tree_signature(tree)
+    answers = [(eco, builds_reader.build_answer(runs, eco, signature)) for eco in armed]
+    bad = [(eco, answer) for eco, answer in answers if answer.outcome != "pass"]
+    if not bad:
+        return Verdict.clean(
+            "every armed build passed over the tree in hand: "
+            + "; ".join(answer.note for _eco, answer in answers)
+        )
+    fixes = (
+        (builds_reader.BUILD_FIX,) if len(armed) == 1
+        else tuple(f"{builds_reader.BUILD_FIX} --ecosystem {eco}" for eco, _a in bad)
+    )
+    return Verdict.fail(
+        f"{len(bad)} of {len(armed)} armed build(s) are red or not recorded over the "
+        f"tree in hand: "
+        + "; ".join(
+            f"{eco} {'red' if answer.outcome == 'fail' else 'missing'} ({answer.note})"
+            for eco, answer in bad
+        ),
+        fixes=fixes,
+    )
+
+
+def _last_swept(ctx: RuleContext) -> str:
+    """The last sweep on the base branch, as a scheduled gate names it."""
+    last = _last_sweep(ctx)
+    if last.record is not None:
+        return f"last swept {last.record.ran_on} (sweep {last.record.seq})"
+    if not last.readable:
+        return "and no sweep can be read"
+    return f"no sweep recorded yet on {last.branch}"
+
+
+@rule(
+    "lint.clean",
+    summary="Each ecosystem whose commands.lint the project's configuration sets has a "
+    "lint run over the tree in hand with no finding in a file the change touches.",
+    events=(),
+)
+def _lint_clean(ctx: RuleContext) -> Verdict:
+    """ADR-041 D5, DEC_ADR_041_I2.
+
+    Armed as a build is (``core/builds.arming(manifest, "lint")``) and N/A by
+    the same code (:func:`_code_change`). Each armed ecosystem is answered
+    from its latest lint run over the tree in hand (``core/lints.
+    lint_answer``): a finding in a touched file fails, named by path, line
+    and code; every other finding is reported in the detail, never failed;
+    where no finding could be read the exit status decides; none fails as
+    missing with ``invariant pipeline lint``. Block in ``standard`` and
+    ``strict``, warn in ``loose``.
+    """
+    owed = _code_change(ctx, "lint")
+    if isinstance(owed, Verdict):
+        return owed
+    armed, tree, touched = owed
+    runs = ctx.evidence(lints_reader.LINT_RUNS) or []
+    runs = runs if isinstance(runs, list) else []
+    signature = git.tree_signature(tree)
+    answers = [
+        (eco, lints_reader.lint_answer(runs, eco, signature, set(touched))) for eco in armed
+    ]
+    reported = [finding for _eco, answer in answers for finding in answer.reported]
+    detail = _reported_detail(reported)
+    bad = [(eco, answer) for eco, answer in answers if answer.outcome != "pass"]
+    if not bad:
+        return Verdict.clean(
+            "every armed lint is clean in the files the change touches: "
+            + "; ".join(answer.note for _eco, answer in answers),
+            detail=detail,
+        )
+    fixes = (
+        (lints_reader.LINT_FIX,) if len(armed) == 1
+        else tuple(f"{lints_reader.LINT_FIX} --ecosystem {eco}" for eco, _a in bad)
+    )
+    return Verdict.fail(
+        f"{len(bad)} of {len(armed)} armed lint(s) are red or not recorded over the "
+        f"tree in hand: "
+        + "; ".join(
+            f"{eco} {'red' if answer.outcome == 'fail' else 'missing'} ({answer.note})"
+            for eco, answer in bad
+        ),
+        detail=detail,
+        fixes=fixes,
+    )
+
+
+#: How many reported findings the lint gate's detail names before counting.
+_REPORTED_SHOWN = 20
+
+
+def _reported_detail(reported: list[Mapping[str, Any]]) -> str:
+    """The findings outside the change, named and never failed (ADR-041 D5)."""
+    if not reported:
+        return ""
+    shown = ", ".join(lints_reader.finding_text(f) for f in reported[:_REPORTED_SHOWN])
+    more = len(reported) - _REPORTED_SHOWN
+    return (
+        f"reported, not failed ({len(reported)} in files the change does not touch): "
+        + shown + (f" and {more} more" if more > 0 else "")
+    )
+
+
+def _code_change(ctx: RuleContext, name: str) -> Verdict | tuple[list[str], Path, list[str]]:
+    """Whether a change owes the ``name`` command's run (ADR-041 D1, D5):
+    the N/A that ``build.passes`` and ``lint.clean`` share, else the armed
+    ecosystems, the change's tree and the paths it touches.
+
+    N/A, naming why, when no ecosystem's ``commands.<name>`` is armed
+    (``core/builds.arming``), when the change touches nothing, and when every
+    touched path lies outside the project's code (:func:`_outside_code`). An
+    unestablished changed set fails, as for ``docs.updated``.
+    """
+    rows = builds_reader.arming(ctx.manifest, name)
+    armed = [row.ecosystem for row in rows if row.armed]
+    if not armed:
+        return Verdict.na(builds_reader.unarmed_reason(rows, name))
+    changed = _changed_set(ctx)
+    if not changed.answerable:
+        return _unestablished_changed_set(changed)
+    tree = change_tree(ctx)
+    files, gone = _changed_in_tree(ctx, changed, tree)
+    touched = [*files, *gone]
+    if not touched:
+        return Verdict.na(f"the change touches nothing, so no {name} is owed")
+    outside = _outside_code(ctx, tree)
+    if all(outside(rel) for rel in touched):
+        shown = ", ".join(touched[:6]) + (" ..." if len(touched) > 6 else "")
+        return Verdict.na(
+            "every touched file lies outside the project's code (the docs project, "
+            f"the declared stores and the records), so no {name} is owed",
+            detail=shown,
+        )
+    return armed, tree, touched
+
+
+def _outside_code(ctx: RuleContext, tree: Path) -> Callable[[str], bool]:
+    """Whether a project-relative path lies outside the project's code
+    (ADR-041 D1): under a path a record key of the manifest holds (the docs,
+    the backlog, the guidelines records, memory, reports, sweeps, the queue)
+    or in the docs project's source directory. Everything else is code."""
+    declared: list[Any] = []
+    for keys in RECORD_PATH_KEYS.values():
+        for key in keys:
+            value = ctx.manifest.get(key)
+            if isinstance(value, Mapping):
+                declared.extend(value.values())
+            elif isinstance(value, list):
+                declared.extend(value)
+            else:
+                declared.append(value)
+    roots = [canonical for _written, canonical in _declared_in_project(ctx, declared)]
+    srcdir = _docs_project_relpath(ctx, tree)
+    if srcdir is not None:
+        roots.append(srcdir)
+
+    def outside(rel: str) -> bool:
+        return any(rel == root or rel.startswith(root.rstrip("/") + "/") for root in roots)
+
+    return outside
+
+
 # -- the plug-in removal proof (ADR-033 D3, D16, D19; DEC_ADR_033_I4) -----------------
 
 
@@ -7727,6 +7967,56 @@ def _stale_matrix(ctx: RuleContext, record: Any) -> str | None:
         f"the last sweep recorded no removal matrix, though the plugins map names "
         f"{len(block.plugins)} plug-in(s)"
     )
+
+
+#: What a stale target matrix adds (ADR-041 D3, D4).
+_TARGETS_ADVISORY = (
+    "The targets matrix runs in every sweep where the manifest declares targets "
+    "(ADR-041 D3); an owed leg files nothing, so only its age says it is not built."
+)
+
+#: The fix an aged owed leg names: its runner, never invariant, decides owed.
+_OWED_FIX = (
+    "make the target's runner able to start the leg (it exits its owed_exit when it "
+    "cannot), then sweep again"
+)
+
+
+def _stale_targets(ctx: RuleContext, record: Any) -> str | None:
+    """Why the last sweep does not hold the target matrix, or ``None`` (ADR-041
+    D3): the manifest declares targets and the record carries no ``builds``."""
+    targets = ctx.manifest.targets
+    if not targets or getattr(record, "builds", None) is not None:
+        return None
+    return (
+        f"the last sweep recorded no target matrix, though the manifest declares "
+        f"{len(targets)} target(s)"
+    )
+
+
+def _aged_legs(ctx: RuleContext, branch: str | None, cadence: int, grace: int) -> list[str]:
+    """Each declared matrix's leg owed for longer than the cadence plus grace
+    (ADR-041 D4), read back through the records committed on ``branch``
+    (``core/sweep.owed_legs``)."""
+    if not ctx.manifest.targets or not branch:
+        return []
+    # Read once more for every record: the last sweep was just read on this
+    # branch, so git can read it, and an unreadable read holds no owed leg.
+    records, _unreadable = sweep_reader.read_records(
+        Path(ctx.manifest.root), branch, sweep_reader.directory_of(ctx.manifest)
+    ) or ([], [])
+    limit = cadence + grace
+    reasons = []
+    for owed in sweep_reader.owed_legs(records, branch, _today(ctx)):
+        if owed.days is not None and owed.days <= limit:
+            continue
+        age = "an unreadable date" if owed.days is None else f"{owed.days} day(s)"
+        passed = f"last passed {owed.last_pass}" if owed.last_pass else "never passed"
+        reasons.append(
+            f"target {owed.target}'s {owed.leg} leg has been owed since {owed.since} "
+            f"({age}, past the {cadence}-day cadence plus {grace} day(s) grace); {passed}"
+        )
+    return reasons
 
 
 def user_owned_guideline(ctx: RuleContext, guideline_id: str) -> bool:
@@ -8528,11 +8818,19 @@ def _sweep_fresh(ctx: RuleContext) -> Verdict:
             fixes=fixes,
         )
     stale = _stale_matrix(ctx, record)
-    if stale is not None:
+    untargeted = _stale_targets(ctx, record)
+    aged = _aged_legs(ctx, last.branch, cadence, grace)
+    reasons = [r for r in (stale, untargeted, *aged) if r]
+    if reasons:
+        advisories = (
+            _MATRIX_ADVISORY if stale else "",
+            _TARGETS_ADVISORY if untargeted or aged else "",
+            detail,
+        )
         return Verdict.fail(
-            f"{stale} ({which})",
-            detail=" ".join(p for p in (_MATRIX_ADVISORY, detail) if p),
-            fixes=fixes,
+            "; ".join(reasons) + f" ({which})",
+            detail=" ".join(p for p in advisories if p),
+            fixes=fixes + (_OWED_FIX,) if aged else fixes,
         )
     return Verdict.clean(
         f"the last sweep on {last.branch} is {age} day(s) old ({which}), within {limit}",

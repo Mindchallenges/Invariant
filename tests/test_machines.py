@@ -189,7 +189,7 @@ class TestAgentRoleGates:
 
     def test_injection_targets_roles_not_names(self):
         """Keyed by the role a machine must declare; injected onto `landing`."""
-        assert set(AGENT_ROLE_GATES) == {"design", "landing"}
+        assert set(AGENT_ROLE_GATES) == {"design", "landing", "review"}
         for by_role in AGENT_ROLE_GATES.values():
             assert set(by_role) == {"landing"}
 
@@ -198,12 +198,19 @@ class TestAgentRoleGates:
     #: design gate, so the expected set is exhaustive rather than "chore lacks
     #: it": a new machine, or a renamed role, has to be added here by hand.
     AGENT_GATES_BY_MACHINE: ClassVar[dict[str, set[str]]] = {
-        "tdd": {"agents.design_agent_ran", "agents.review_agent_ran"},
-        "bugfix": {"agents.design_agent_ran", "agents.review_agent_ran"},
-        "spec-first": {"agents.design_agent_ran", "agents.review_agent_ran"},
-        "docs": {"agents.design_agent_ran", "agents.review_agent_ran"},
-        "docs-project": {"agents.design_agent_ran", "agents.review_agent_ran"},
-        "chore": {"agents.review_agent_ran"},
+        # The judge gate (ADR-040 D6) rides every machine with a review state.
+        "tdd": {"agents.design_agent_ran", "agents.review_agent_ran", "agents.judge_agent_ran"},
+        "bugfix": {
+            "agents.design_agent_ran", "agents.review_agent_ran", "agents.judge_agent_ran",
+        },
+        "spec-first": {
+            "agents.design_agent_ran", "agents.review_agent_ran", "agents.judge_agent_ran",
+        },
+        "docs": {"agents.design_agent_ran", "agents.review_agent_ran", "agents.judge_agent_ran"},
+        "docs-project": {
+            "agents.design_agent_ran", "agents.review_agent_ran", "agents.judge_agent_ran",
+        },
+        "chore": {"agents.review_agent_ran", "agents.judge_agent_ran"},
         "none": set(),
     }
 

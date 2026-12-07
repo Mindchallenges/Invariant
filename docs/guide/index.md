@@ -25,7 +25,7 @@ uninstall
 |---|---|
 | get it running in ten minutes | [Quickstart](quickstart.md) |
 | understand sessions, pipelines and plans | [Daily workflow](workflow.md) |
-| know what the four agents do and need | [The agents](agents.md) |
+| know what the agents do and need | [The agents](agents.md) |
 | see and act on sessions from your phone | [The oracle on your phone](oracle-web.md) |
 | give a ruling from the oracle page with a passkey | [Signed rulings](signed-rulings.md) |
 | tune what blocks and what advises | [Configuration](configuration.md) |

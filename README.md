@@ -44,7 +44,7 @@ uv tool install git+https://github.com/Mindchallenges/invariant
 
 ```bash
 cd your-project
-invariant init             # manifest, hook shims, host wiring, four agents,
+invariant init             # manifest, hook shims, host wiring, five agents,
                            # and a starter sphinx-needs docs project at docs/
                            # if the project has none
 git add -A && git commit -m "adopt invariant"

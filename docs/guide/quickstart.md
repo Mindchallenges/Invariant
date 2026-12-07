@@ -53,7 +53,7 @@ commands, `invariant hooks install` and `invariant agents install`.
 `--host-install` says yes from a script. In a store project they go in your
 repository's own `.claude/`, kept out of git through `.git/info/exclude`:
 the hook entries in `.claude/settings.local.json`, the seven shims in
-`.claude/hooks/` and the four library agents in `.claude/agents/`. Under
+`.claude/hooks/` and the five library agents in `.claude/agents/`. Under
 `--home repo` they are committed (`.claude/settings.json`).
 
 **The guidelines block goes into `CLAUDE.md`.** Wherever the project has a
@@ -176,7 +176,7 @@ is a separate step with a separate cost, off by default (`session.push: false`).
 
 ## 5. Let the agents do it
 
-In practice you rarely type the above. The four agents `init` installed are
+In practice you rarely type the above. The agents `init` installed are
 wired to these commands and Claude Code picks them by description:
 
 | You say | Agent | What it does |

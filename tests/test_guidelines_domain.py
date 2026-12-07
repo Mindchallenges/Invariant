@@ -309,10 +309,11 @@ OURS = "# Our project\n\nHand-written guidance.\n"
 
 def index_body(text=WITH_ALWAYS, max_lines=40):
     """The block a render writes: the oversight paragraph is on by default
-    (ADR-040 D2)."""
+    (ADR-040 D2), without the judged sentence where no judge role is
+    configured, as here (ADR-040 increment 2)."""
     return guidelines.render_index_block(
         guidelines.parse(text, registered=REGISTERED), source=RULESET_REL, max_lines=max_lines,
-        oversight=guidelines.OVERSIGHT,
+        oversight=guidelines.oversight(judged=False),
     )
 
 

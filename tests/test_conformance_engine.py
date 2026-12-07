@@ -376,10 +376,13 @@ def test_the_clean_landing_carries_every_landing_gate(shipped):
     It warns: a scenario tree installs no agents."""
     outcome = shipped("clean").outcome
     assert outcome.gates["committed"]["agents.rendered_current"] == "warn"
+    assert outcome.gates["committed"]["agents.judge_agent_ran"] == "skip"  # no judge armed
     assert sorted(outcome.gates["committed"]) == [
         "agents.design_agent_ran",
+        "agents.judge_agent_ran",
         "agents.rendered_current",
         "agents.review_agent_ran",
+        "build.passes",
         "coverage.meets_floor",
         "docs.builds_strict",
         "docs.decisions_recorded",
@@ -389,6 +392,7 @@ def test_the_clean_landing_carries_every_landing_gate(shipped):
         "docs.needs_traceable",
         "docs.updated",
         "items.decisions_linked",
+        "lint.clean",
         "privacy.clean",
         "test.all_pass",
     ]

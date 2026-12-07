@@ -372,7 +372,7 @@ class TestItIsNotDrift:
         moved(project)
         verdict = verdict_of(project)
         assert verdict.ok and not verdict.skipped
-        assert "4 library agent(s) current" in verdict.message
+        assert "5 library agent(s) current" in verdict.message
 
     def test_a_map_emptied_is_current_too(self, project):
         tier_map(project, deep=ONE)

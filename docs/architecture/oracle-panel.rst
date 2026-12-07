@@ -83,6 +83,7 @@ It imports nothing that runs anything: no ``actions``, no ``webactions``, no
            CHAINVIEW["chainview (ADR-027 inc 3: ChainReader, offers, derive; ADR-031 inc 4: kept, start counts)"]
            PUSH["push (ADR-027 inc 4: the key, this device's subscription)"]
            TALK["talk (ADR-029 inc 1: SessionTalk, last_message)"]
+           REVIEWS["reviews (ADR-040 inc 3: Reviews, ReviewReader, verdict_view)"]
        end
        CLI --> WEB
        WEB --> PANEL
@@ -103,6 +104,8 @@ It imports nothing that runs anything: no ``actions``, no ``webactions``, no
        WEB -- "the Notifications row's facts; subscribe, unsubscribe" --> PUSH
        WEB -- "each live window's last message (ADR-029 inc 1)" --> TALK
        CLI -. injects SessionTalk into .-> WEB
+       CLI -. injects the ReviewReader into .-> WEB
+       WEB -- "the landings and one landing's verdicts (ADR-040 inc 3)" --> REVIEWS
 
 ``webactions → panel`` is for the confirm's and the result's words: the
 confirm sheet's title, sentence and button come from the same table as the
@@ -129,6 +132,10 @@ window's last message through the ``SessionTalk`` the CLI injects and hands
 the texts to ``panel.view``. The panel names which window each row's text is
 read from (``excerpt_hosts``) and reads nothing itself, so there is no
 ``panel → talk`` arrow.
+ADR-040's increment 3 adds ``web → reviews``: the web server reads the
+landings through the ``Reviews`` port the CLI injects (``ReviewReader``)
+and hands the read to ``panel.view``, which words it and reads nothing
+itself, so there is no ``panel → reviews`` arrow either.
 
 Screens
 -------
@@ -168,6 +175,8 @@ Screens
        Detail --> Overview: back
        Leftovers --> Overview: back
        Chain --> Overview: back
+       Overview --> Overview: the Reviews tile (scroll to Recent reviews); a review card opens in place (ADR-040 inc 3)
+       Chain --> Chain: a review card opens in place (ADR-040 inc 3)
 
 The detail, leftovers and Chain screens are views inside the one page, not new
 routes: they are drawn from the state document the page already polls, so
@@ -197,6 +206,13 @@ Top to bottom, with 20 px between blocks and a 16 px side margin:
    (red), Working (blue), Leftovers (grey). Each tile is a count over a
    label. The first three are anchor links to their group, the last opens
    the Leftovers screen. A count of 0 still shows, so the strip never moves.
+   While the server reads reviews (ADR-040 increment 3), a fifth tile,
+   Reviews (grey, as Leftovers), counts the landings this browser has not
+   opened and is an anchor link to **Recent reviews**. The strip draws every
+   tile alike from what the view gives it, with no test on a tile's id: a
+   tile carrying card ids (``unseen``) counts those this browser has not
+   opened, any other shows its ``count``; a tile naming a screen (``opens``)
+   opens it in place of following its anchor.
 3. **Groups**, in order: Needs you, Problems, Working, Idle. Each has an
    uppercase heading in its accent colour. A group with no rows is not
    drawn. Idle has no tile and uses the compact card.
@@ -518,9 +534,11 @@ detail screen's spacing (18 px between blocks):
    queued entry has no up and the last no down; an entry another queued
    entry waits on has no "Remove…" (ADR-027 ruling 22). An empty queue is one row,
    "Nothing is queued."
-7. **Recent**: this device's chain actions in this project, "<deed>:
+7. **Recent reviews** (ADR-040 increment 3): this project's review cards,
+   as on the overview, and nothing when it has none.
+8. **Recent**: this device's chain actions in this project, "<deed>:
    <result>" with the local time, as a session's Recent.
-8. **Technical details**, closed: the chained start's id, state, session
+9. **Technical details**, closed: the chained start's id, state, session
    and window name, the pause's who, when and reason, the last five done or
    failed entries with a failure's reason, and a ledger or queue error.
 
@@ -553,7 +571,9 @@ Components
 +--------------------+-------------------------------------+-------------+
 | Summary tile       | grid of 4, gap 8; padding 10 × 8,   | 1           |
 |                    | radius 14, min height 44; count     |             |
-|                    | 24/28 bold, label 12 semibold       |             |
+|                    | 24/28 bold, label 12 semibold; a    |             |
+|                    | grid of 5 with the Reviews tile,    |             |
+|                    | padding 10 × 6, label unwrapped     |             |
 +--------------------+-------------------------------------+-------------+
 | Group heading      | 13 px semibold, uppercase, tracking | 1, 2, 6     |
 |                    | 0.6 px, accent colour               |             |
@@ -2497,6 +2517,75 @@ were.
 
 Owed on a phone: declining a waiting ruling with a note, and seeing the agent
 quote it.
+
+As built for ADR-040 increment 3: Recent reviews
+------------------------------------------------
+
+The Recent reviews feed (ADR-040 ruling 7, :need:`DEC_ADR_040_D8`,
+:need:`DEC_ADR_040_I3`), drawn from this page's tokens and components with
+no mockup round, reusing the verdict card's inset (ADR-037 D18). Read-only:
+it offers no action, and nothing a person does here is sent to the Mac.
+
++----------------------------------+-------------------------------------------------------+
+| Question                         | As built                                              |
++==================================+=======================================================+
+| Where it lives                   | The overview, after Projects and before Signatures: a |
+|                                  | section label "Recent reviews" (anchor ``reviews``)   |
+|                                  | and one card per landing, newest first. Each          |
+|                                  | project's Chain screen: the same cards for that       |
+|                                  | project, after its Queue                              |
++----------------------------------+-------------------------------------------------------+
+| A card, closed                   | A card that is a disclosure (``<details>``): the      |
+|                                  | project as the kicker with the landing's age on the   |
+|                                  | right, as a full card's meta row; the session's name  |
+|                                  | as the title; a "New" chip (working tone) while this  |
+|                                  | browser has not opened it; a note line, "Commit       |
+|                                  | <12 characters> · <n> verdicts · <k> fail", or        |
+|                                  | "Commit not recorded" for a landing made before the   |
+|                                  | commit was recorded, and "No verdicts recorded" for   |
+|                                  | a landing with none                                   |
++----------------------------------+-------------------------------------------------------+
+| A card, opened                   | Reads ``GET /api/review?id=<landing>`` ("Reading…"    |
+|                                  | until it answers) and draws one inset per verdict:    |
+|                                  | "<rule> · <status>" as its head, the evidence lines   |
+|                                  | (citations as ``path first-last``, tests, the N/A     |
+|                                  | condition) in monospace, the note, "Read: …" when the |
+|                                  | verdict says what was read, and "Judged by <agent>    |
+|                                  | on <model>" from the host's stamp ("Judged by         |
+|                                  | <agent>", or "Not stamped"). The verdict card's own   |
+|                                  | inset (``verdictInset``), with no Reject…: every word |
+|                                  | set with ``textContent``. An opened card stays open   |
+|                                  | across a refresh, as a disclosure does                |
++----------------------------------+-------------------------------------------------------+
+| The unseen count                 | The Reviews tile: the cards whose landing this        |
+|                                  | browser has not opened, counted from the card ids the |
+|                                  | view gives the tile (``unseen``). Opening a card      |
+|                                  | marks it, in the browser's own storage (at most 500   |
+|                                  | landings), and the count and its chip clear at once.  |
+|                                  | No acknowledgement, nothing written on the Mac,       |
+|                                  | nothing held; a browser without storage counts for    |
+|                                  | the page's life only                                  |
++----------------------------------+-------------------------------------------------------+
+| The window                       | Each project's ``oracle.reviews.days`` (14 by         |
+|                                  | default). An empty section says "No landings in the   |
+|                                  | last {days} days." with the longest window read       |
++----------------------------------+-------------------------------------------------------+
+| A failed read                    | The reader raising: the section says "The reviews     |
+|                                  | cannot be read: …" and the rest of the page draws.    |
+|                                  | One project unreadable: a line naming it and why,     |
+|                                  | above the other projects' cards. A verdict read that  |
+|                                  | fails: a problem inset (``role=alert``) in the card,  |
+|                                  | "Could not read the verdicts: …", and the next        |
+|                                  | opening reads again                                   |
++----------------------------------+-------------------------------------------------------+
+
+The labels join ``panel.WORDS``: "Reviews", "Recent reviews", "New",
+"Commit {commit}", "Commit not recorded", "{n} verdicts", "{n} fail", "No
+verdicts recorded", "No landings in the last {days} days.", "The reviews
+cannot be read: {error}", "Read: {what}", "Reading…", "Could not read the
+verdicts: {error}", "Judged by {agent} on {model}", "Judged by {agent}",
+"Not stamped". Which landings this browser opened is kept under the storage
+key ``invariant-oracle-reviews-seen``.
 
 As built for ADR-027 increment 5: the backlog on the queue
 ----------------------------------------------------------

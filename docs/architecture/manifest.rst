@@ -50,7 +50,8 @@ Full schema
      build: null
      test: null
      test_one: null               # {selector} is substituted
-     lint: null
+     lint: null                     # set at a configuration level, it arms
+                                    # lint.clean (ADR-041 D5). See "The lint gate"
      coverage: null                 # runs the suite; {result_bundle} substituted
      coverage_report: null          # optional: reads the measurement, separately
                                     # — a shell reports only the LAST command's
@@ -120,12 +121,17 @@ Full schema
                                   # For a phase that lands new, flag-off code on
                                   # scoped suites; ending the phase is deleting the
                                   # list. Empty by default.
+       build_timeout: null        # seconds a `pipeline build` may run; past it the
+                                  # build is stopped, its process group killed, and
+                                  # recorded red with timed_out (ADR-041 D2). Null:
+                                  # no bound. See "The build gate"
        schedule:                  # a sweep cadence (ADR-010). See "A sweep cadence"
          cadence_days: null       # null: none, today's behaviour exactly. A positive
                                   # whole number: the gates below are held by a
                                   # scheduled full run instead of by each change
          grace_days: 3            # how late a sweep may be before sweep.fresh warns
-         gates: []                # coverage.meets_floor and/or test.all_pass
+         gates: []                # coverage.meets_floor, test.all_pass and/or
+                                  # build.passes (ADR-041 D2)
          held_paths: []           # globs whose touch still owes a FULL run before
                                   # merge. Empty by default
 
@@ -196,7 +202,7 @@ Full schema
      scope: [docs, memory, reports, commit_messages]
 
    agents:
-     library: [feature-architect, compliance-reviewer, backlog-curator, bug-reproducer]
+     library: [feature-architect, compliance-reviewer, guideline-judge, backlog-curator, bug-reproducer]
                                   # what an install covers (ADR-012, the A6
                                   # ruling 11); a name the library does not ship
                                   # is refused by the install
@@ -214,6 +220,11 @@ Full schema
      roles:                       # which agent answers for which pipeline role
        design: [feature-architect]
        review: [compliance-reviewer]
+       judge: []                  # unarmed; [guideline-judge] arms the judge
+                                  # (ADR-040 D6): it records the verdicts, the
+                                  # review agent lands, agents.judge_agent_ran
+                                  # holds the landing; see "The judge role"
+                                  # below
 
    host:
      kind: claude_code
@@ -286,6 +297,12 @@ Full schema
                                   # each a rule step.<name>. Absent by default,
                                   # and absent changes nothing. See "A project's
                                   # own steps" below
+
+   targets: {}                    # the sweep's build matrix, by target id
+                                  # (ADR-041 D3): each {build, integration,
+                                  # ecosystem, device, owed_exit, timeout}.
+                                  # Absent by default, and absent changes
+                                  # nothing. See "The targets block" below
 
 ``guidelines.injection.on_edit`` (A5 increment 3) says whether an edit
 carries, after it lands, the statements of the judgement rules that apply to
@@ -1066,6 +1083,23 @@ Any other key under ``chain``, a cap that is not a whole number of at least
 1, or a weekly maximum that is not a percentage above 0 and at most 100, is
 refused naming the file.
 
+The Recent reviews window (ADR-040)
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+**Built (ADR-040 increment 3, :need:`DEC_ADR_040_I3`).**
+
+.. code:: yaml
+
+   oracle:
+     reviews:
+       days: 14     # the landings the oracle page's Recent reviews shows, in days
+
+``days`` is how far back the oracle page's Recent reviews feed reaches for
+this project's landings: a whole number of at least 1, refused at load
+otherwise, naming the key. It resolves through the levels as ``oracle.chain``
+does (the user's ``defaults:``, the store, the repository), so each project's
+window is its own; any other key under ``oracle.reviews`` is refused.
+
 Agents: the library, the project's own, and overlays
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
@@ -1114,6 +1148,21 @@ finding in the merged text. The installed file's marker records the source's
 digest, the overlay's and the body's own, so an install says which of the
 library, the overlay or the renderer moved (cli.md, "A managed file the
 operator has edited").
+
+**The judge role.** ``agents.roles.judge`` (ADR-040 D6, :need:`DEC_ADR_040_I2`) is empty by
+default, and the shipped ``guideline-judge`` is in ``agents.library``, so an
+install writes the judge everywhere and arms it nowhere. Setting
+``agents.roles.judge: [guideline-judge]`` at any level arms it: in the
+project's manifest, its store block, or the user's ``defaults:`` for every
+project. Then ``guideline-judge`` records the guideline verdicts,
+``compliance-reviewer`` records none and lands, ``agents.judge_agent_ran``
+holds the landing (``block`` in ``standard`` and ``strict``), and the
+oversight paragraph's verdicts line says that the agent that records
+verdicts does not land the change, once ``guidelines render`` has run. Left
+empty, nothing changes: the gate is N/A and the review agent judges.
+``init`` does not set it, since ``init`` installs no agents unless asked.
+A project rolls out with ``invariant agents install``, the role set, then
+``invariant guidelines render``.
 
 Drift between these keys and what is installed is a rule,
 ``agents.rendered_current`` (ADR-012 D8, the A6 ruling 10, A6 increment 4),
@@ -1308,6 +1357,12 @@ whole-run evidence per change:
 |                          | not an under-reading. A green one passes, |
 |                          | saying the whole suite is on the cadence. |
 +--------------------------+-------------------------------------------+
+| ``build.passes``         | N/A, naming the cadence and the last      |
+|                          | sweep: the ``targets`` matrix builds on   |
+|                          | every sweep (ADR-041 D2, "The targets     |
+|                          | block"). A change touching ``held_paths`` |
+|                          | still owes its build, judged as before.   |
++--------------------------+-------------------------------------------+
 
 ``held_paths`` is the exception a project keeps for itself. A touched file under
 one of its globs is held exactly as before, and its evidence must be a FULL
@@ -1347,6 +1402,158 @@ runs (five) exceeds ``full_run_budget_seconds``, and return to per-change below
 adapter's ``related_selectors``, and a change to an adapter's ``global_inputs``
 owes a full run. Full runs gain ``duration_seconds`` on their records.
 Increment 4 of ADR-015 builds it.
+
+The build gate
+~~~~~~~~~~~~~~
+
+**Built (:need:`ADR-041 <DEC_ADR_041>` D1, D2's timeout, increment 1,
+:need:`DEC_ADR_041_I1`).** ``commands.build`` (``commands.<eco>.build`` for a
+further ecosystem) is the one fast build a change owes. A declared ecosystem's
+build is **armed** only when its key is set at a configuration level, the
+user's, a store's or the repository's, which is the value's provenance as
+``config show --provenance`` prints it (``Manifest.set_by_configuration``,
+``core/builds.arming``). An adapter's default (the node adapter's ``npm run
+build``, swift_xcode's ``xcodebuild ... build``, sphinx's HTML build) arms
+nothing, so a project relying on one lands exactly as before.
+
+.. code:: yaml
+
+   commands:
+     build: uv build              # the repository level sets it: python is armed
+     node:
+       build: npm run build       # set here too: node is armed, recorded apart
+   methodology:
+     gates:
+       build_timeout: 600         # seconds; null (the default) is no bound
+
+- **Recorded.** ``invariant pipeline build`` runs each armed build, one after
+  another, and records each in the pipeline's ``build_runs`` (``state_model.rst``,
+  the pipeline domain). ``--ecosystem`` runs one.
+- **Held.** ``build.passes`` rides the landing entry of every lane that lands
+  code (``tdd``, ``bugfix``, ``chore``, ``spec-first`` and a project lane of
+  the same shape, never ``docs`` or ``docs-project``). For each armed
+  ecosystem it reads the latest build over the tree in hand: passed with no
+  hazard is clean; red, timed out or carrying a hazard fails; none, or one
+  from before the last edit, fails as missing with the fix ``invariant
+  pipeline build``. It is N/A, by name, when nothing is armed, and when every
+  file the change touches lies outside the project's code: under a path a
+  record key holds (``RECORD_PATH_KEYS``: the docs, the backlog, the
+  guidelines records, memory, reports, sweeps, the queue) or in the docs
+  project. A manifest, a test, a dependency file or a platform folder is code.
+- **The timeout.** ``methodology.gates.build_timeout`` is a positive number of
+  seconds or null; anything else is refused at load. A build past it is
+  stopped, its process group killed (``run_command``'s timeout), and recorded
+  red with ``timed_out: true``. It is never owed.
+- **Level.** ``block`` in ``standard`` and ``strict``, ``warn`` in ``loose``.
+  Lowering it is a loosening (``enforcement.rulings``).
+- **On the cadence.** ``build.passes`` may be scheduled
+  (``methodology.gates.schedule.gates``, ADR-041 D2, :need:`DEC_ADR_041_I3`).
+  Then a change owes no build unless it touches ``held_paths``, the verdict
+  naming the cadence and the last sweep, and the sweep's ``targets`` matrix
+  holds the builds ("The targets block", below). The schedule is refused when
+  no target carries a ``build``, or when an armed ecosystem has no target of
+  its own carrying one.
+
+invariant sets no ``commands.build``, so the gate is N/A in this repository.
+
+The lint gate
+~~~~~~~~~~~~~
+
+**Built (:need:`ADR-041 <DEC_ADR_041>` D5, increment 2,
+:need:`DEC_ADR_041_I2`).** ``commands.lint`` (``commands.<eco>.lint`` for a
+further ecosystem) is armed exactly as a build is: only where a configuration
+level, the user's, a store's or the repository's, sets it, never by an
+adapter default (``core/builds.arming(manifest, "lint")``).
+
+.. code:: yaml
+
+   commands:
+     lint: uv run ruff check .        # the repository level sets it: python is armed
+     node:
+       lint: npm run lint             # node is armed too, recorded apart
+
+- **Recorded.** ``invariant pipeline lint`` runs each armed lint, one after
+  another, and records each in the pipeline's ``lint_runs`` with the findings
+  its adapter read (``state_model.rst``, the pipeline domain). ``--ecosystem``
+  runs one. A lint has no timeout.
+- **Findings.** The ecosystem's adapter reads what the tool printed into
+  findings by path, line and code (``lint_findings``): ``python`` reads
+  ruff's full and concise formats, ``dart`` and ``flutter`` read ``dart
+  analyze``'s and ``flutter analyze``'s lines. A path is made
+  project-relative, and one outside the project is dropped. Output a reader
+  cannot account for, an adapter with no reader, and an empty list from a
+  run that exited non-zero all leave the findings unread.
+- **Held.** ``lint.clean`` rides the landing entry beside ``build.passes``,
+  in the same lanes, with the same N/A: nothing armed, a change touching
+  nothing, or one touching only the docs, the records and the stores. For
+  each armed ecosystem it reads the latest lint run over the tree in hand.
+  With findings read, it fails on each finding in a file the change touches,
+  naming path, line and code, and reports the rest without failing them.
+  With findings unread, the exit status decides. None, or one from before
+  the last edit, fails as missing with the fix ``invariant pipeline lint``.
+- **Level.** ``block`` in ``standard`` and ``strict``, ``warn`` in ``loose``.
+  Lowering it is a loosening (``enforcement.rulings``).
+
+invariant sets ``commands.lint`` at its repository level (``uv run ruff
+check .``), so python is armed here and every landing of a lane that lands
+code owes a ruff run over the tree in hand. Ruff's findings in files the
+change does not touch are reported only; a file the change touches must be
+clean of them.
+
+The targets block
+~~~~~~~~~~~~~~~~~
+
+**Built (:need:`ADR-041 <DEC_ADR_041>` D3, D4, increment 3,
+:need:`DEC_ADR_041_I3`).** ``targets`` is the sweep's build matrix. It is a
+top-level key, never under ``commands``, so a mapping under ``commands`` is
+still only an ecosystem's block (ADR-013). ``commands.build`` stays the one
+fast build a change owes; a target that is also the fast one is written
+twice.
+
+.. code:: yaml
+
+   targets:
+     macos:
+       build: flutter build macos
+       integration: flutter test integration_test -d {macos_device}
+       device: "{macos_device}"
+     windows:
+       build: tool/vm_windows.sh build      # the project's own runner
+       integration: tool/vm_windows.sh integration
+       owed_exit: 75                        # the runner's "cannot start"
+       timeout: 5400                        # seconds; null is no bound
+
+- **Keys.** A target id matches ``[a-z][a-z0-9_-]*``. ``build`` and
+  ``integration`` are command templates, filled as a command is (``vars``,
+  ``discover``, ``{result_bundle}``; ``Manifest.target_command``); either may
+  be null, not both. ``ecosystem`` names a declared ecosystem, the primary by
+  default, and picks the adapter that reads the integration leg.
+  ``owed_exit`` is an exit code from 1 to 255, never 126 or 127, and
+  ``timeout`` a positive number of seconds or null. ``device`` is loaded as a
+  string or null; what checks it is ADR-041 increment 6.
+- **Refused at load**, each naming the key: a ``targets`` or target body that
+  is not a mapping, an unknown key, a bad id, both legs null, a leg that is
+  neither a non-empty string nor null, an ecosystem the project does not
+  declare, an ``owed_exit`` of 0, 126, 127, outside 1 to 255 or not a whole
+  number, a timeout that is not a positive number, and a placeholder neither
+  ``vars``, ``discover`` nor ``result_bundle`` fills. So a typo cannot load as
+  a silent nothing (BUG_050's shape). ``targets: {}`` declares no matrix.
+- **Run on every sweep.** After the suite and the removal matrix, ``sweep
+  run`` runs each target's ``build`` and then its ``integration``, each alone,
+  through the shared seam, bounded by the target's ``timeout``. Exit 0 is
+  ``pass``; the target's ``owed_exit`` is ``owed``; any other exit, a
+  timeout, or a command that cannot be formed or started is ``fail``. A build
+  passes only without an output hazard; an integration leg only when its
+  ecosystem's adapter reads it passed, with no hazard and not zero tests. A
+  red or owed build leaves its integration leg ``unfilled``; a target with no
+  build runs its integration leg directly. Legs get no flaky re-runs, and the
+  cadence does not choose which legs run (``state_model.rst``, the sweep
+  domain).
+- **Owed.** A runner exits with ``owed_exit`` when it cannot start what the
+  leg needs, such as an expired VM image. invariant never decides "owed"
+  otherwise. An owed leg files nothing and is named in ``sweep run``'s
+  output on every sweep that records it; ``sweep.fresh`` warns once it has
+  been owed longer than ``cadence_days + grace_days``.
 
 Several ecosystems
 ~~~~~~~~~~~~~~~~~~
@@ -2594,12 +2801,20 @@ The three glob lists under ``methodology.gates`` — ``coverage_exclude``,
 every one of them is a relaxation, and a bare string given for one was iterated
 character by character downstream, so ``"web/**"`` contributed a lone ``*`` that
 matches every path in the project.
+``methodology.gates.build_timeout`` must be null or a positive number of
+seconds (ADR-041 D2): ``0``, a negative number, a boolean or a string is
+refused, naming the key and the value, so a typo cannot load as a bound that
+stops every build at once or as none at all.
 A sweep cadence is checked too, because each way it can be wrong is a
 setting that loads and quietly keeps demanding the full run it was meant to
 retire (ADR-010 D3). ``schedule`` must be a mapping, ``cadence_days`` null or a
 positive whole number, ``grace_days`` a whole number of 0 or more, ``gates`` a list
-naming only ``coverage.meets_floor`` or ``test.all_pass`` (a near miss is named),
-and ``held_paths`` a list of globs. With a cadence, ``gates`` may not be empty; an
+naming only ``coverage.meets_floor``, ``test.all_pass`` or ``build.passes`` (a near
+miss is named), and ``held_paths`` a list of globs. A scheduled ``build.passes``
+is refused when no declared target carries a ``build``, or when an ecosystem
+whose build is armed has no target of its own carrying one: nothing would then
+hold the build (ADR-041 D2). ``targets`` is refused as "The targets block"
+describes. With a cadence, ``gates`` may not be empty; an
 unscheduled ``coverage.meets_floor`` may not be at ``block`` or ``ask``, since its
 only satisfying evidence would still be a whole-scheme run; and a scheduled
 floor refuses a ``coverage_scope`` other than ``touched`` and a non-empty
@@ -3360,8 +3575,10 @@ documentation repository runs ``methodology.pipeline: docs-project``, a shipped
 lane: ``drafting``, ``reviewing`` and ``committed``, landing on ``test.all_pass``
 (the test above) and ``privacy.clean``, with no red test, no coverage and no
 build step (rulings 5 and 6; ``state_model.rst``). ``doctor``'s command rows
-follow the lanes the project's sessions can run, ``commands.build`` is
-required by none of them, and an unset ``commands.coverage`` passes where
+follow the lanes the project's sessions can run, ``commands.build`` and
+``commands.lint`` are never required (a set one arms ``build.passes`` or
+``lint.clean``, which ``docs-project`` does not carry, ADR-041 D1, D5), and an
+unset ``commands.coverage`` passes where
 every declared adapter declares coverage not applicable (``cli.rst``,
 ``doctor``).
 

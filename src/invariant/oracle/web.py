@@ -166,6 +166,7 @@ from .webpage import MAX_BACKOFF
 
 if TYPE_CHECKING:
     from .phonerules import PhoneRuleDesk
+    from .reviews import Reviews
     from .signing import SigningPage
     from .tls import Served
 
@@ -208,6 +209,10 @@ TALK_CANCEL_PATH = "/api/talk/cancel"
 TALK_CONFIRM_PATH = "/api/talk/confirm"
 RULES_PATH = "/api/rules"
 RULES_REMOVE_PATH = "/api/rules/remove"
+
+#: Where the page reads one landing's verdicts when its review card is opened
+#: (ADR-040 increment 3).
+REVIEW_PATH = "/api/review"
 
 #: Where a device keeps or drops its push subscription (ADR-027 increment 4).
 SUBSCRIBE_PATH = "/api/push/subscribe"
@@ -428,7 +433,8 @@ def view(loaded: Loaded, acting: bool = False,
          excerpts: Mapping[str, Mapping[str, Any]] | None = None,
          talking: bool = False, sending: bool = False,
          prompts: Mapping[str, Mapping[str, Any]] | None = None,
-         phone_rules: int | None = None) -> dict[str, Any]:
+         phone_rules: int | None = None,
+         reviews: Mapping[str, Any] | None = None) -> dict[str, Any]:
     """What the page draws: ``oracle/panel``'s view of the document.
 
     The groups, the strip's counts, the leftovers and each session's detail,
@@ -443,11 +449,14 @@ def view(loaded: Loaded, acting: bool = False,
     ``sending`` a Needs you card waiting for input offers "Reply…". ``prompts``
     is each waiting question's or permission prompt's read (:func:`prompts`),
     for its card's note and "Answer…". ``phone_rules`` is how many rules
-    phones added, for the overview's Phone rules row.
+    phones added, for the overview's Phone rules row. ``reviews`` is the
+    Recent reviews read (ADR-040 increment 3), or ``{"error"}`` for a read
+    that failed.
     """
     return panel.view(loaded.document, acting=acting, jobs=jobs, starting=starting,
                       chains=chains, push=push, excerpts=excerpts, talking=talking,
-                      sending=sending, prompts=prompts, phone_rules=phone_rules)
+                      sending=sending, prompts=prompts, phone_rules=phone_rules,
+                      reviews=reviews)
 
 
 def excerpts(document: Mapping[str, Any], talk: SessionTalk) -> dict[str, dict[str, Any]]:
@@ -820,6 +829,7 @@ class WebApp:
         sender: Talker | None = None,
         rules: PhoneRuleDesk | None = None,
         signing: SigningPage | None = None,
+        reviews: Reviews | None = None,
     ) -> None:
         self.devices = devices
         self.load = load
@@ -845,6 +855,10 @@ class WebApp:
         #: Signed rulings (ADR-037 increment 1): with one, the page shows the
         #: open requests and registers and signs over HTTPS.
         self.signing = signing
+        #: The Recent reviews feed's read-only port (ADR-040 increment 3):
+        #: with one, the view carries the landings and ``/api/review`` answers
+        #: one landing's verdicts.
+        self.reviews = reviews
         self.scheme = "https" if served is not None else "http"
         # One read at a time: a phone and a laptop open at once share it.
         self._reading = threading.Lock()
@@ -902,6 +916,8 @@ class WebApp:
             return self._talk_confirm(target.query, device)
         if self.rules is not None and target.path == RULES_PATH:
             return _json(HTTPStatus.OK, self.rules.listing(device))
+        if self.reviews is not None and target.path == REVIEW_PATH:
+            return self._review(target.query)
         if target.path == webpage.MANIFEST_PATH:
             return _asset("application/manifest+json",
                           webpage.manifest(panel.WORDS).encode("utf-8"))
@@ -966,7 +982,8 @@ class WebApp:
                          chains=chains, push=self._push_device(device), excerpts=texts,
                          talking=self.talk is not None, sending=self.sender is not None,
                          prompts=asking,
-                         phone_rules=self.rules.count() if self.rules is not None else None),
+                         phone_rules=self.rules.count() if self.rules is not None else None,
+                         reviews=self._read_reviews(loaded.document)),
             "freshness": freshness_fields(loaded, self.clock()),
             "jobs": jobs,
         }
@@ -975,6 +992,31 @@ class WebApp:
         if self.sender is not None:
             body["boot"] = self.sender.boot
         return _json(HTTPStatus.OK, body)
+
+    def _read_reviews(self, document: Mapping[str, Any]) -> dict[str, Any] | None:
+        """The landings for the view; a read that raises is said there, and
+        the rest of the page draws as before."""
+        if self.reviews is None:
+            return None
+        try:
+            return self.reviews.read(document)
+        except Exception as exc:  # noqa: BLE001 - shown in the section; the next read runs
+            return {"error": f"{type(exc).__name__}: {exc}"}
+
+    def _review(self, query: str) -> Response:
+        """``GET /api/review?id=<landing>``: one landing's verdicts, worded."""
+        landing = (parse_qs(query).get("id") or [""])[0]
+        if not landing:
+            return _json(HTTPStatus.BAD_REQUEST, {"error": "name a landing: ?id=<landing>"})
+        try:
+            with self._reading:
+                document = self.load().document
+            found = self.reviews.verdicts(document, landing)  # type: ignore[union-attr]
+        except Exception as exc:  # noqa: BLE001 - the card says it; the next opening reads again
+            return _json(HTTPStatus.SERVICE_UNAVAILABLE, {"error": f"{type(exc).__name__}: {exc}"})
+        if found is None:
+            return _json(HTTPStatus.NOT_FOUND, {"error": "that landing is not in the window"})
+        return _json(HTTPStatus.OK, {"id": landing, "verdicts": panel.review_verdicts(found)})
 
     def _rp_id(self) -> str | None:
         """The passkeys' RP id: the certificate's name, only over HTTPS."""

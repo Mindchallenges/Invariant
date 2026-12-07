@@ -329,11 +329,12 @@ a string: an XML namespace (`xmlns="…"`, `xmlns:xlink="…"`), the URIs of an
 
 ```yaml
 agents:
-  library: [feature-architect, compliance-reviewer, backlog-curator, bug-reproducer]
+  library: [feature-architect, compliance-reviewer, guideline-judge, backlog-curator, bug-reproducer]
   local: [api-reviewer]        # yours; checked for loadability, never for drift
   roles:
     design: [feature-architect]
     review: [compliance-reviewer, api-reviewer]
+    judge: [guideline-judge]   # empty by default; set, the judge records the verdicts
 ```
 
 ## A complete example

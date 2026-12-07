@@ -20,7 +20,9 @@ ADR-040 — Agents' judgements are overseen after the fact
      One thing stays owed the user: where the paragraph reaches a project
      under ``records.agents: local`` (:need:`DEC_ADR_040_D3`, "Open").
      Increment 1 is built in the session that writes this record
-     (:need:`DEC_ADR_040_I1`); increments 2 to 5 are queued.
+     (:need:`DEC_ADR_040_I1`), increment 2 in session d47dbccd
+     (:need:`DEC_ADR_040_I2`), increment 3 in session d40b244a
+     (:need:`DEC_ADR_040_I3`); increments 4 and 5 are queued.
    - **Date:** 2026-12-06
    - **Backlog:** none; queue entry Q277 (a free label), the user's ask.
    - **Amends:** :ref:`ADR-037 <adr-037>` D7 (who signs: the signer
@@ -566,8 +568,10 @@ Increments
    * - 2
      - ``guideline-judge``, ``agents.roles.judge``,
        ``agents.judge_agent_ran``, the fix kind and its routing (D6, D7).
+       **Built** (:need:`DEC_ADR_040_I2`).
    * - 3
-     - The Recent reviews feed, read-only (D8).
+     - The Recent reviews feed, read-only (D8). **Built**
+       (:need:`DEC_ADR_040_I3`).
    * - 4
      - Overturn… and its follow-up (D9).
    * - 5
@@ -620,3 +624,165 @@ Increments
    - ``cli/signed_verdicts``: ``propose`` reads ``--to``.
    - ``data/agents``: ``compliance-reviewer`` and ``feature-architect`` as
      D5 says; ``.claude/agents`` and ``CLAUDE.md`` rendered again.
+
+.. dec:: ADR-040 increment 2 as built: the judge, its role and gate, the fix kind and its routing
+   :id: DEC_ADR_040_I2
+   :status: accepted
+   :part_of: DEC_ADR_040
+   :affects: COMP_DATA_AGENTS, COMP_DATA_PROFILES, COMP_CORE_RULES, COMP_CORE_MANIFEST, COMP_CORE_MACHINES, COMP_CORE_VERDICTS, COMP_CORE_GUIDELINES
+
+   Every item is a *design reading* within D2, D6 and D7.
+
+   - **Where the judge is armed.** The engine's ``agents.roles.judge`` is
+     ``[]``: unconfigured, so ``agents.judge_agent_ran`` is N/A and
+     ``compliance-reviewer`` judges as before, and a project that has not
+     rolled out keeps working as it did. ``agents.library`` gains
+     ``guideline-judge``, so ``agents install`` writes the template
+     everywhere; installing it arms nothing (``agents.rendered_current``
+     names it absent, at warn, until the install). A project arms the judge
+     with ``agents.roles.judge: [guideline-judge]``, the value D6 names, at
+     any level (its manifest, its store block, or the user's ``defaults:``
+     for every project). This repository arms it with this increment. The
+     rollout D11 names is therefore three steps: ``invariant agents
+     install``, the role set, ``invariant guidelines render``. ``init`` does
+     not arm it: ``init`` installs no agents unless asked, and an armed
+     judge at ``block`` would hold every landing of a new project on a
+     template it never installed.
+   - ``core/rules``: ``GATED_ROLES["judge"]`` is ``agents.judge_agent_ran``,
+     so ``agents.gated_dispatch_has_pipeline`` warns for the judge too. The
+     gate is N/A where no agent is configured for the role, and where no
+     guidelines ruleset is configured, since no verdict is then owed and
+     the reviewer marks the checklist by hand. ``judge_configured`` is the
+     one reading of "a judge role is configured", which the gate and
+     ``oversight_lines`` share.
+   - ``core/machines``: ``AGENT_ROLE_GATES["review"]`` puts
+     ``agents.judge_agent_ran`` on the landing entry of every machine with a
+     ``review``-role state, the only states a verdict is accepted in.
+   - ``data/profiles``: ``agents.judge_agent_ran`` is ``warn`` in ``loose``
+     and ``block`` in ``standard`` and ``strict`` (ruling 3). It is not the
+     heuristic the design and review gates are: where a judge is armed, the
+     project has said the judge always runs.
+   - ``core/verdicts``: ``ACCEPTING_ROLES`` is ``review`` and ``judge`` (DN-2
+     widened); ``_role_problems`` accepts a state carrying either and names
+     both. No check reads who submitted (ADR-012 D1 item 2). ``core/guidelines``'
+     ``ROLE_PHASES`` gives a ``judge``-role state the review phases, so a
+     project machine with such a state selects the rules a judge owes.
+   - ``core/guidelines``: the ``fix`` key (``FIX_KINDS``: ``design``,
+     ``local``), optional on a rule in version 2 and 3, refused naming both
+     values; ``Guideline.fix`` holds what the ruleset declared and
+     ``Guideline.fix_kind`` the answer, the family default
+     (``DESIGN_FAMILIES``: ``layers``, ``solid``, ``patterns``, ``docs``,
+     ``plugins``; the family is the id's text before its first dot) where
+     none is declared. The rule writer prints ``- Fix: design`` or ``- Fix:
+     local`` for every rule, so ``guidelines show`` and the checklist page
+     carry it. Changing an ``owner: user`` rule's fix from ``design`` to
+     ``local`` is a loosening ``guidelines.user_rules_ruled`` holds until
+     the user rules it.
+   - ``core/guidelines.OVERSIGHT``: the verdicts line (``OVERSIGHT[1]``, the
+     verdicts part under the constant's one-line-per-part rule) ends with
+     ``OVERSIGHT_JUDGED``, "The agent that records verdicts does not land
+     the change." It is said only where it is true: ``oversight(judged)``
+     leaves it out where no judge role is configured, so ruling 8's "always
+     true" holds in a project that has not rolled out, and the block and
+     ``verdicts submit``'s line carry it once the role is set (the block
+     then reads ``stale`` until ``guidelines render``).
+   - ``data/agents``: ``guideline-judge`` (tier ``deep``, read and shell)
+     judges every owed judgement rule, submits, changes no file, and reports
+     each fail with its fix kind, flagging ADR-worthy findings and ``owner:
+     user`` rules. ``compliance-reviewer`` asks ``invariant config show``
+     at run time whether ``agents.roles.judge`` names an agent: a template
+     is rendered once per project while the role may be set at any level
+     afterwards, so a render-time condition would go stale where nothing
+     sees it. Where one is named and a ruleset is configured it records no
+     verdict, fixes local fails and hands back ``VERDICT: REJUDGE``, or
+     returns design fails to the build state and hands back ``VERDICT:
+     DESIGN-FIX``; elsewhere it judges as before. The three templates and
+     their parent instructions carry D7's loop: judge, lander, and on a
+     design fail architect, judge, lander; the parent dispatches, no
+     subagent dispatches another.
+   - **Plug-ins.** None added or touched: every module is host code
+     (D11), and the change owes the ``empty`` removal run.
+
+.. dec:: ADR-040 increment 3 as built: the Recent reviews feed, read-only
+   :id: DEC_ADR_040_I3
+   :status: accepted
+   :part_of: DEC_ADR_040
+   :affects: COMP_ORACLE_REVIEWS, COMP_ORACLE_PANEL, COMP_ORACLE_WEBPAGE, COMP_ORACLE_WEB, COMP_ORACLE_SIGNING, COMP_DOMAINS_PIPELINE, COMP_CORE_MANIFEST, COMP_CLI_MAIN
+
+   Every item is a *design reading* within D8 and ruling 7.
+
+   - **The record survives teardown, in every records mode** (D8's open
+     check). ``records.*`` places a project's committed records (``repo``,
+     ``store``, ``local``; an in-repo project's data store, ADR-035 D4) and
+     never its runtime state: ``pipelines/<id>.json`` lives under
+     ``Manifest.state_root``, the repository's git common directory unless
+     ``paths.state`` or ``INVARIANT_STATE_ROOT`` says otherwise, whatever the
+     records say. ``session teardown`` removes the worktree, the branch and
+     the registry entry, and nothing under ``pipelines/``.
+     ``tests/test_adr_040_pipeline_survives_teardown.py`` proves it in each
+     mode: every record in the repository, the wiring ``local``, the queue in
+     a data store, and a store home. The one placement that loses a record is
+     not a records mode: a relative ``paths.state`` read from a linked
+     worktree resolves inside that worktree, "a state root per checkout"
+     (:doc:`state model </architecture/state_model>`), where a session's
+     state was never shared to begin with. The feed reads each registered
+     project's state root from the root the index holds, its main checkout.
+   - **The landed commit.** An in-repo session recorded no commit: ADR-014
+     D6 writes ``landing.repo`` for a store project only. ``session merge``
+     now writes it into the session's pipeline once the merge is verified:
+     ``PipelineDomain.record_landed`` sets ``evidence["landed"]`` to
+     ``{commit, at}`` on the current pipeline, under the record's lock, the
+     base's commit after the merge. A record that cannot be written costs the
+     merge nothing: it is said in the merge's output. The feed reads the commit
+     there, else a store project's ``landing.repo``, else says it was not
+     recorded (a landing made before this increment).
+   - **The port.** ``oracle/reviews`` holds ``Reviews``, the read-only port
+     the page reads through (``read`` for every state read, ``verdicts`` for
+     one landing's), and ``ReviewReader``, its implementation over each
+     registered project's state root through an ``InertStore``, which the CLI
+     composes and hands the page (``_oracle_review_reader``). A landing is a
+     session whose history reached ``merged``; its verdicts are every
+     pipeline's of the record, the completed ones first, in the order
+     recorded. Its time is ``landed.at``, else the pipeline's ``finished``,
+     else the session's heartbeat. Only a session file written inside the
+     window is opened, each parsed once per change (its path and modification
+     time), and a project's state root and window are found again once a
+     minute. ``verdict_view`` is one verdict as an inset shows it (rule,
+     status, evidence lines, note, what was read, judged-by), shared with the
+     verdict card of ADR-037 D18 so the two cannot word a verdict apart.
+     ``Reviews`` is a port of the Repository pattern
+     (``patterns.rst#enterprise.repository``), implemented by
+     ``ReviewReader`` and injected by the composition root
+     (``patterns.rst#enterprise.dependency-injection``).
+   - **The window.** ``oracle.reviews.days``, a manifest key, default 14, a
+     whole number of at least 1, refused otherwise. It resolves through the
+     levels as ``oracle.chain`` does (the user's ``defaults:``, the store,
+     the repository), so each project's window is its own.
+   - **The cards.** ``oracle/panel.reviews_view`` words the read: one card
+     per landing, newest first, the project as the kicker with the landing's
+     age, the session's name as the title, and a line with the commit (12
+     characters) and the verdicts' count and fails. Opened, the card reads
+     ``GET /api/review?id=<landing>`` and draws one inset per verdict, the
+     verdict card's inset (``verdictInset``): "<rule> · <status>", the
+     evidence lines in monospace, the note, "Read: …", and "Judged by <agent>
+     on <model>" from the host's stamp. The overview's Recent reviews section
+     follows Projects; each project's Chain screen shows its own cards after
+     its Queue.
+   - **The unseen count.** A fifth summary tile, "Reviews", while the server
+     reads reviews (four tiles, as before, when it does not). Its count is
+     the cards this browser has not opened: the page keeps the opened
+     landings in its own storage, so nothing is written on the Mac, nothing
+     is acknowledged and nothing is held. The panel gives the tile its cards'
+     ids (``unseen``), and the strip counts the unseen ones for any tile that
+     carries them; the Leftovers tile names the screen it opens (``opens``).
+     The strip tests no tile's id, so a tile added later draws with no new
+     branch (``solid.open-closed``). An unseen card carries a "New"
+     chip. The strip keeps its geometry with five tiles: the tile's side
+     padding narrows to 6 px and a label does not wrap.
+   - **Failed reads.** A reader that raises gives the view ``reviews.error``,
+     said in the section, and the rest of the page draws as before; a
+     project whose state cannot be read is named with the reason. A verdict
+     read that fails is a problem inset in the card, and the next opening
+     reads again. The page keeps refreshing as it does.
+   - **Plug-ins.** None added: every module is host code (D11), and the
+     change owes the ``empty`` removal run.

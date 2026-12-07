@@ -77,6 +77,14 @@ rejection, one "Sign {n} kept…" over the kept set's challenge, and "Send
 back" when nothing is kept. Since increment 8 a ruling's card also carries
 "Decline…" (ADR-037 D30): an optional note, then "Decline", no passkey.
 
+**It shows the Recent reviews** (ADR-040 increment 3, D8). After Projects,
+and on each project's Chain screen for its own, one card per landing: the
+project, its age, the session, the commit and the verdicts' count. A card is
+a disclosure; opened, it reads ``/api/review`` and draws each verdict in the
+verdict card's own inset (``verdictInset``) with who judged it. The Reviews
+tile counts the cards this browser has not opened, which it keeps in its own
+storage: nothing is posted, acknowledged or held.
+
 **It shows a live window's last message** (ADR-029 increment 1, ADR-009
 D17). A card carries Claude's last text in an inset block under "Claude",
 three lines at most on a full card and one on a compact card or a leftover
@@ -217,6 +225,17 @@ h1, h2, p { margin: 0; }
 .tile-problems { background: var(--tile-problem); color: var(--accent-problem); }
 .tile-working { background: var(--tile-working); color: var(--accent-working); }
 .tile-leftovers { background: var(--tile-idle); color: var(--accent-idle); }
+.strip.five { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+.strip.five .tile { padding: 10px 6px; }
+.strip.five .tile .label { white-space: nowrap; }
+.tile-reviews { background: var(--tile-idle); color: var(--accent-idle); }
+.section.reviews { display: flex; flex-direction: column; gap: 10px; scroll-margin-top: 16px; }
+details.review-card summary.review-summary { display: flex; flex-direction: column;
+                                             align-items: stretch; gap: 8px; min-height: 44px;
+                                             font-size: inherit; font-weight: inherit;
+                                             color: inherit; }
+.review-body { display: flex; flex-direction: column; gap: 10px; }
+.review-body:empty { display: none; }
 .group { display: flex; flex-direction: column; gap: 10px; scroll-margin-top: 16px; }
 .heading, .section-label { font-size: 13px; font-weight: 600; letter-spacing: 0.6px;
                            text-transform: uppercase; color: var(--text-secondary); }
@@ -435,6 +454,9 @@ const DEFAULT_INTERVAL = __INTERVAL__;
 const TALK_INTERVAL = __TALK_INTERVAL__;
 const DROP_AFTER = __DROP_AFTER__;
 const WORDS = __WORDS__;
+// Where the page keeps the review cards it opened, and how many (ADR-040 inc 3).
+const SEEN_KEY = "invariant-oracle-reviews-seen";
+const SEEN_KEPT = 500;
 
 const ORACLE = (function () {
   function retryDelay(interval, failures) {
@@ -661,11 +683,19 @@ const ORACLE = (function () {
       h("div", {cls: "section-head"}, [h("span", {cls: "section-label", text: WORDS.projects})]),
       h("div", {cls: "list"}, rows)]);
   }
-  function overview(view, ui, h, on) {
-    const nodes = [h("nav", {cls: "strip"}, view.tiles.map((tile) => h("a", {
+  // A summary tile, drawn from what it carries and never from its id: the
+  // card ids it counts the unopened ones of (``unseen``), else its count; the
+  // screen it opens (``opens``) in place of following its anchor.
+  function tileNode(h, ui, on, tile) {
+    const count = tile.unseen ? tile.unseen.filter((id) => !seenHere(ui, id)).length : tile.count;
+    return h("a", {
       cls: "tile tile-" + tile.id, attrs: {href: tile.href},
-      on: tile.id === "leftovers" ? {click: (event) => on.leftovers(event)} : null,
-    }, [h("span", {cls: "count", text: tile.count}), h("span", {cls: "label", text: tile.label})])))];
+      on: tile.opens ? {click: (event) => on.screen(tile.opens, event)} : null,
+    }, [h("span", {cls: "count", text: count}), h("span", {cls: "label", text: tile.label})]);
+  }
+  function overview(view, ui, h, on) {
+    const strip = view.tiles.length > 4 ? "strip five" : "strip";
+    const nodes = [h("nav", {cls: strip}, view.tiles.map((tile) => tileNode(h, ui, on, tile)))];
     for (const group of view.groups) {
       nodes.push(h("section", {cls: "group group-" + group.id, attrs: {id: group.id}}, [
         h("h2", {cls: "heading", text: group.heading}),
@@ -685,6 +715,7 @@ const ORACLE = (function () {
     if ((view.start || view.chain) && view.projects && view.projects.length) {
       nodes.push(projects(h, on, view));
     }
+    if (view.reviews) nodes.push(reviewsSection(h, ui, on, view.reviews, view.reviews.cards));
     if (view.signing) nodes.push(signingSection(h, on, view.signing, ui.signing || {}));
     if (view.push) nodes.push(pushSection(h, on, view.push, ui.push || {}));
     if (view.phone_rules) nodes.push(phoneRulesSection(h, on, view.phone_rules));
@@ -834,6 +865,60 @@ const ORACLE = (function () {
   // on a rejected one, neither taking a passkey; one Sign for the kept set,
   // whose challenge is in the view, so its first deed is still the credential
   // call (BUG_175); Send back when nothing is kept.
+  // One verdict's inset (ADR-037 D18), shared by the verdict card and a
+  // review card (ADR-040 increment 3): its head with any controls, the
+  // evidence lines in monospace, the note, then the lines it is given.
+  function verdictInset(h, title, controls, v, lines, cls) {
+    const body = [h("div", {cls: "inset-head"},
+                    [h("span", {cls: "row-title", text: title}), ...controls])];
+    if ((v.evidence || []).length) {
+      body.push(h("div", {cls: "mono scroll"}, v.evidence.map((line) => h("div", {text: line}))));
+    }
+    if (v.note) body.push(h("p", {cls: "note", text: v.note}));
+    for (const line of lines) if (line) body.push(line);
+    return h("div", {cls: cls || "inset"}, body);
+  }
+  // The Recent reviews feed (ADR-040 increment 3): one card per landing, a
+  // disclosure that reads its verdicts when opened. ``ui.seen`` is the
+  // landings this browser opened, ``ui.reviews`` each opened card's read.
+  function seenHere(ui, id) { return !!(ui.seen && ui.seen.has(id)); }
+  function reviewCard(h, ui, on, card) {
+    const open = !!ui.open["review:" + card.id];
+    const head = [h("div", {cls: "meta"}, [h("span", {cls: "project", text: card.project}),
+                                           h("span", {cls: "age", text: card.age})]),
+                  h("span", {cls: "card-title review-title", text: card.title})];
+    if (!seenHere(ui, card.id)) {
+      head.push(h("div", {cls: "chips"}, [h("span", {cls: "chip tone-working review-new",
+                                                     text: WORDS.review_new})]));
+    }
+    head.push(h("span", {cls: "note review-line", text: card.line}));
+    const body = [];
+    const read = (ui.reviews || {})[card.id];
+    if (open && (!read || read.busy)) {
+      body.push(h("p", {cls: "quiet", text: WORDS.review_reading}));
+    } else if (open && read.error) {
+      body.push(h("div", {cls: "inset failed", attrs: {role: "alert"}},
+                  [h("p", {text: fill(WORDS.review_failed, {error: read.error})})]));
+    } else if (open) {
+      for (const v of read.verdicts) {
+        body.push(verdictInset(h, v.head, [], v, [
+          v.read ? h("p", {cls: "note", text: v.read}) : null,
+          h("p", {cls: "note review-judged", text: v.judged})]));
+      }
+    }
+    return h("details", {cls: "card review-card", open: open,
+                         on: {toggle: (event, node) => on.review(card.id, node.open)}},
+             [h("summary", {cls: "review-summary"}, head), h("div", {cls: "review-body"}, body)]);
+  }
+  function reviewsSection(h, ui, on, reviews, cards) {
+    const nodes = [h("div", {cls: "section-head"},
+                     [h("span", {cls: "section-label", text: reviews.heading})])];
+    const said = [reviews.error, ...(reviews.notes || []),
+                  cards.length ? null : reviews.empty];
+    for (const text of said) if (text) nodes.push(h("p", {cls: "quiet reviews-said", text: text}));
+    for (const card of cards) nodes.push(reviewCard(h, ui, on, card));
+    return h("div", {cls: "section reviews", attrs: {id: "reviews"}}, nodes);
+  }
   function verdictCard(h, on, signing, local, r) {
     const parts = [
       h("div", {cls: "meta"}, [h("span", {cls: "project", text: r.project})]),
@@ -845,7 +930,7 @@ const ORACLE = (function () {
     for (const v of r.verdicts || []) {
       const key = r.id + " " + v.rule;
       const rejected = v.rejected !== null && v.rejected !== undefined;
-      const head = [h("span", {cls: "row-title", text: v.rule + " · " + v.status})];
+      const head = [];
       if (open) {
         head.push(rejected
           ? h("button", {cls: "pill row-pill", on: {click: () => on.keepVerdict(r.id, v.rule)}},
@@ -853,12 +938,7 @@ const ORACLE = (function () {
           : h("button", {cls: "pill row-pill", on: {click: () => on.rejectOpen(key)}},
               [h("span", {text: WORDS.signing_reject})]));
       }
-      const body = [h("div", {cls: "inset-head"}, head)];
-      if ((v.evidence || []).length) {
-        body.push(h("div", {cls: "mono scroll"}, v.evidence.map((line) =>
-          h("div", {text: line}))));
-      }
-      if (v.note) body.push(h("p", {cls: "note", text: v.note}));
+      const body = [];
       if ((v.read || []).length) {
         body.push(h("p", {cls: "note", text: fill(WORDS.signing_read, {what: v.read.join(", ")})}));
       }
@@ -874,7 +954,8 @@ const ORACLE = (function () {
           h("button", {cls: "pill row-pill", on: {click: () => on.rejectVerdict(r.id, v.rule)}},
             [h("span", {text: WORDS.signing_reject_send})])]));
       }
-      parts.push(h("div", {cls: rejected ? "inset deletes" : "inset"}, body));
+      parts.push(verdictInset(h, v.rule + " · " + v.status, head, v, body,
+                              rejected ? "inset deletes" : "inset"));
     }
     const answer = (local.said || {})[r.id];
     if (answer) {
@@ -1082,6 +1163,11 @@ const ORACLE = (function () {
       rows.push(h("div", {cls: "list-row"}, [h("span", {cls: "quiet", text: c.empty})]));
     }
     if (rows.length) nodes.push(listSection(h, WORDS.chain_queue, rows));
+    const reviews = view.reviews;
+    const mine = reviews ? reviews.cards.filter((card) => card.project_key === ui.key) : [];
+    if (mine.length) {
+      nodes.push(reviewsSection(h, ui, on, {heading: reviews.heading, notes: []}, mine));
+    }
     if (c.recent.length) {
       nodes.push(h("span", {cls: "section-label", text: WORDS.recent}));
       nodes.push(h("div", {cls: "card"}, c.recent.map((event) => h("div", {cls: "recent-row"}, [
@@ -1548,7 +1634,8 @@ if (typeof document !== "undefined") {
                                       && window.PublicKeyCredential && navigator.credentials),
                         busy: false, error: "", hint: "", said: {}, name: "", typing: false,
                         options: null, fetching: false, rejecting: {}, stale: {},
-                        declining: {}, declined: {}}};
+                        declining: {}, declined: {}},
+              seen: loadSeen(), reviews: {}};
   let current = null;
   // Every session's text dropped after a while in the background (ADR-009 D17).
   let dropped = false;
@@ -1579,6 +1666,52 @@ if (typeof document !== "undefined") {
     // After the children: a select takes a value only once its options are there.
     if (p.value !== undefined && p.value !== null) node.value = String(p.value);
     return node;
+  }
+
+  // The landings this browser opened (ADR-040 increment 3): its own storage,
+  // never the Mac's; without storage, the page's life. The newest 500 are kept.
+  function loadSeen() {
+    try {
+      const stored = JSON.parse(globalThis.localStorage.getItem(SEEN_KEY) || "[]");
+      return new Set(Array.isArray(stored) ? stored.map(String) : []);
+    } catch (e) {
+      return new Set();
+    }
+  }
+  function markSeen(id) {
+    if (ui.seen.has(id)) return;
+    const kept = [...ui.seen, id].slice(-SEEN_KEPT);
+    ui.seen = new Set(kept);
+    try { globalThis.localStorage.setItem(SEEN_KEY, JSON.stringify(kept)); } catch (e) {}
+  }
+  // A review card opened: marked seen, its verdicts read unless held. A
+  // redraw that opens it again changes nothing, so it draws nothing.
+  function openReview(id, open) {
+    const key = "review:" + id;
+    if (!!ui.open[key] === open) return;
+    ui.open[key] = open;
+    if (!open) return;
+    markSeen(id);
+    const read = ui.reviews[id];
+    if (!read || read.error) readReview(id);
+    else draw();
+  }
+  async function readReview(id) {
+    ui.reviews[id] = {busy: true};
+    draw();
+    let read;
+    try {
+      const response = await fetch("/api/review?id=" + encodeURIComponent(id),
+                                   {cache: "no-store", credentials: "same-origin"});
+      let body = {};
+      try { body = await response.json(); } catch (e) {}
+      read = response.ok ? {verdicts: body.verdicts || []}
+                         : {error: body.error || ("HTTP " + response.status)};
+    } catch (err) {
+      read = {error: String((err && err.message) || err)};
+    }
+    ui.reviews[id] = read;
+    draw();
   }
 
   function draw() {
@@ -2627,16 +2760,20 @@ if (typeof document !== "undefined") {
     return out;
   }
 
+  // A screen opened from a link: the link's own navigation is stopped.
+  function openScreen(screen, event) {
+    if (event && event.preventDefault) event.preventDefault();
+    go(screen, null, true);
+  }
+
   const on = {
     open: (key) => go("detail", key, true),
     back: () => {
       if (history.state && history.state.screen) history.back();
       else go("overview", null, false);
     },
-    leftovers: (event) => {
-      if (event && event.preventDefault) event.preventDefault();
-      go("leftovers", null, true);
-    },
+    screen: openScreen,
+    leftovers: (event) => openScreen("leftovers", event),
     chain: (key) => go("chain", key, true),
     conversation: (key) => go("conversation", key, true),
     reply: (key) => { compose.focus = true; go("conversation", key, true); },
@@ -2665,6 +2802,7 @@ if (typeof document !== "undefined") {
     undo: (id) => undoSend(id),
     toBottom: toBottom,
     toggle: (id, open) => { ui.open[id] = open; },
+    review: (id, open) => openReview(id, open),
     more: (id) => { ui.more[id] = true; draw(); },
     confirm: (row) => openConfirm(row),
     act: (row, nonce) => confirmAct(row, nonce),

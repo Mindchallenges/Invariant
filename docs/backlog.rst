@@ -13273,6 +13273,98 @@ is a decision need, linked by id.
 
    Seen in a managed project's session whose tree changed the ruleset after the pipeline pinned it. The guidelines hook prints 'the ruleset in the tree is not the one this pipeline pinned, and the pinned rules cannot be read (no base recorded ...): a verdict is refused until they agree', yet verdicts submit was accepted with no --force. Reading of the code (unverified by a test): core/rules.py _turn_guidelines declares changed = None and never assigns it, so _pin_refusals always gets an empty base. The message misleads agents into stopping.
 
+.. bug:: override --to on an engine pipeline gate files no signing request and records a grant the advance never spends
+   :id: BUG_186
+   :status: filed
+   :severity: medium
+   :priority: high
+   :area: signed-rulings
+   :affects: COMP_CORE_RULES,COMP_CLI_SIGNED_VERDICTS,COMP_DATA_AGENTS
+
+   **Symptom:** In a managed project (2026-12-07) the compliance-reviewer met a BLOCK from plugins.removal_proven, an engine gate on the reviewing -> committed advance, and asked for the user's signature with invariant override plugins.removal_proven --to <signer> --reason '...'. No signing request was filed and the oracle page showed nothing to sign; instead an unspent grant was recorded on the session (pending_overrides, calls 1), granted by the agent with no by and no signature. The grant then did nothing: pipeline advance committed still printed the BLOCK, because a grant on an engine rule is good for calls at a hook, and this gate fires at no hook. The only route past it was pipeline advance committed --force --reason, which the coordinator ran on the user's written ruling.
+
+   **Expected:** (1) --to on a rule the signing route does not cover is refused, saying why, not silently ignored. (2) override refuses, or warns, for a rule that fires at no hook event, naming the real route (_override_routes already knows it). (3) A user-only exception to a blocking engine gate has a signed route, so the user can sign it on the oracle page as they asked (user, 2026-12-07: 'If you need my approval, file a proper case and send an approval and I sign it').
+
+   **Repro:** In a session whose advance is blocked by an engine pipeline gate that fires at no hook (e.g. plugins.removal_proven), run invariant override <rule> --to <signer> --reason x: it is granted at once, no request file appears under the signing requests, and pipeline advance <state> still blocks.
+
+   **Suspected cause:** cmd_override (src/invariant/cli/main.py, about line 4946) takes the signed branch only when get_rule(rule) is None and the guideline is owner: user; otherwise it ignores --to and calls grant_override. Grants on engine rules are spent only at hooks. Same root as BUG_182, part (a).
+
+   **Affected:** :need:`COMP_CORE_RULES`, :need:`COMP_CLI_SIGNED_VERDICTS`, :need:`COMP_DATA_AGENTS` (the reviewer template's signing route). Related: BUG_182.
+
+   **Fix sketch / next step:** bug-reproducer: red tests that override --to on an engine rule is refused or files a request, and that a grant on a hookless gate is refused with the advance --force route named. Then design with BUG_182: a signed form of advance --force (or of a gate grant) for gates that guard a user-only exception.
+
+.. bug:: session next --keep-open launches a continuation whose resume is refused while the launching window stays live
+   :id: BUG_187
+   :status: filed
+   :severity: medium
+   :priority: high
+   :area: hand-over
+   :affects: COMP_CLI_SESSION_NEXT
+
+   **Symptom:** In a managed project (2026-12-07) a session window ran invariant session next --wait --keep-open to hand its own continuation to a fresh window. The new window's first step, invariant session resume <name>, was refused: 'bound to a LIVE host session ... Wait for that host to end, or pass force'. The launching window stayed open because of --keep-open, and session next waited for the new window to bind, so neither could move: the queue entry failed ('no invariant session was bound to the hand-over's window, twice') and a second one was queued. The user had to close the old window by hand before resume worked.
+
+   **Expected:** A continuation launched by session next for its own session binds without force: the hand-over that launched it is the deliberate transfer the live-binding guard exists to require, so resume of a session whose pending hand-over names this window (or whose launching host is the one waiting in session next) succeeds and the old host is released.
+
+   **Repro:** In a working session, run invariant session next --wait --keep-open. In the window it opens, run invariant session resume <session>: refused while the first window lives.
+
+   **Affected:** session hand-over (session next, session resume binding guard). Related: Q203-style failed entries in a managed project's queue.
+
+   **Fix sketch / next step:** bug-reproducer: a red test that resume from the window session next launched is refused while the launcher lives. Then either record the pending hand-over on the session so resume accepts its target, or have session next release the binding once it has launched, before waiting.
+
+   .. invariant-history:
+      - field: affects
+        was: null
+        now: COMP_CLI_SESSION_NEXT
+        reason: link to the session hand-over component so docs.needs_traceable passes
+        date: '2026-12-08'
+
+.. bug:: Boundary import rules call a file that cannot import 'unanswerable' and block on it
+   :id: BUG_188
+   :status: filed
+   :affects: COMP_CORE_FINDINGS
+
+   Symptom. In a Flutter project (ecosystems: [flutter]) a change that edits a plug-in's ARB word files (``packages/plugins/<id>/lib/l10n/*.arb``) fails guidelines.mechanical_clean with blocker findings 'unanswerable (no configured adapter can answer this file's references)' on plugins.<id>.imports-declared and on a layer rule (layers.interface-adapters-depends-inward). The same happens for pubspec.yaml, l10n.yaml, test fixtures (.json) and audio assets (.ogg) under a plug-in's paths (a baseline --record dry-run lists 74 such findings), and the baseline refuses to record them ('a record of part of the tree is no record'). The only routes left are a signed exception or a map exclude per file type.
+
+   Expected. A file that positively cannot carry imports (a data, word, config or binary file) has no references to check, so a boundary rule should pass it, as the coverage gate learned for binary files (BUG_036): a fact about the file, not a relaxation. Only a file of a language that can import, and that no adapter reads, is unanswerable.
+
+   Mechanism. core/findings.py _boundary(): references(rel) returns None for any suffix the configured adapters do not parse, and None is turned into an 'unanswerable' blocker. Plug-in rules apply to plugin.paths (``packages/plugins/<id>/**``), which take in every file of the package, not only sources.
+
+   Workaround used in the consuming project (2026-12-08): each plug-in's map entry excludes its ``lib/l10n/*.arb``, and a signed exception sets the plug-ins' ARB files aside from the layer rule, as one had for the SDK's ARB files on 2026-12-04.
+
+   .. invariant-history:
+      - field: affects
+        was: null
+        now: COMP_CORE_FINDINGS
+        reason: link to the findings evaluator component so docs.needs_traceable passes
+        date: '2026-12-08'
+
+.. bug:: A finished chained or launched Claude never exits: the ADR-038 hand-over does not end it, so Terminal windows pile up
+   :id: BUG_189
+   :status: filed
+   :severity: critical
+   :priority: high
+   :area: cli/session_next
+   :affects: COMP_CLI_SESSION_NEXT,COMP_CLI_HOST_CLOSE,COMP_HOSTS_TERMINAL_TABS
+
+   **Symptom:** Launched and chained Claude sessions never exit after they finish. On 2026-12-09 eleven Terminal windows were open. None was an empty "Process completed" tab: each still held a live claude process, so the tab self-close (ADR-031 D16, hosts/terminal_tabs, IDEA_068) never acts, because it only acts once Claude has exited. One example is a chained session in another managed project. It finished and handed over, and its successor was launched and is running. Its own claude process is still alive, so the ADR-038 hand-over (the successor binds, then this window ends) did not end it. Five more windows, from 2026-11-30, run a resumed claude with remote control in a shell, with no live invariant session behind them. The user called this the highest-priority bug: "it is spamming the system".
+
+   **Expected:** Once a finished session's successor has bound, the finished session's Claude process ends, and its window with it. A launched Claude whose invariant session has landed, been abandoned or been torn down does not stay alive. Windows do not pile up.
+
+   **Repro:** Chain two sessions in a managed project so the first finishes and its successor is launched and binds (ADR-038). Inspect the process list and the Terminal windows: the first session's claude is still running and its window is open. Repeat across several chained sessions and the windows accumulate.
+
+   **Suspected cause:** unknown, needs investigation. The ADR-038 hand-over relies on the launching window ending after the successor binds, and the tab self-close relies on Claude having already exited. Nothing in between forces Claude to exit, so a Claude that stays alive keeps its window open indefinitely.
+
+   **User rulings 2026-12-09 (requirements, not design):**
+
+   1. Launched and chained Claude sessions run in the background, in a detached tmux session instead of a Terminal window. The user sees them through Claude Code Remote Control (already passed as --remote-control). An open-in-Terminal action, in the CLI and on the oracle page, attaches a Terminal window when the user wants to take over at the Mac. Plus a forced end: once the successor has bound, the finished session's Claude is terminated (SIGTERM, then a hard kill after a bound), and a sweep reaps launched Claude processes whose invariant session has landed, been abandoned or torn down.
+   2. tmux is the multiplexer. It is not installed on this Mac yet, so init and doctor must require or install it. How is still to be asked of the user, with options.
+   3. The existing ruling stands: a landed session the user typed into is never ended automatically. With background launch it stays reachable via remote control and attach.
+   4. The stale windows open today are the user's to close. Nothing touches them.
+
+   **Affected:** COMP_CLI_SESSION_NEXT (the hand-over), COMP_CLI_HOST_CLOSE (the landing closer), COMP_HOSTS_TERMINAL_TABS (the tab self-close that never acts on a live process). Host-neutral constraint: Claude Code, tmux and Terminal specifics stay in hosts/; the oracle never imports hosts/; only the CLI joins them. Related: BUG_098 and BUG_100 (earlier window-close defects), BUG_164, BUG_166, BUG_167, BUG_168 (landing never ends its window), IDEA_064 and ADR-031 (finished sessions end their own window), IDEA_068 (tab self-close when Claude exits), ADR-038 (the successor hand-over). This is not a duplicate of any of them: all fixed, and each assumes Claude exits.
+
+   **Fix sketch / next step:** Bugfix lane. bug-reproducer proves the red first: a finished session whose successor has bound still has a live Claude process. Then feature-architect amends ADR-031 and ADR-038 or writes a new ADR docs-first, then TDD.
+
 .. idea:: The links pattern's TLD-like suffix rule drops a punycode IDN top-level domain
    :id: IDEA_001
    :status: done
@@ -18389,7 +18481,7 @@ is a decision need, linked by id.
 
 .. idea:: Dart and Flutter adapters carry the build, test, hazard and style gates for a five-platform app
    :id: IDEA_091
-   :status: proposed
+   :status: accepted
    :priority: high
    :effort: L
    :tier: 2
@@ -18432,8 +18524,47 @@ is a decision need, linked by id.
 
    **Related:** ADR-019, ADR-010, ADR-012, ADR-013, ADR-032, ADR-033, IDEA_036, IDEA_038, BUG_018; folds IDEA_046 and IDEA_047.
 
+   .. invariant-history:
+      - from: proposed
+        to: accepted
+        reason: null
+        forced: false
+        ruling: user, 2026-12-08
+        evidence: d30459f1852577555d6e14e47bc3322fe9b862d8
+
 .. idea:: Host allow rules for unattended invariant steps, a last resort after ADR-040's live auto-mode check
    :id: IDEA_092
    :status: proposed
 
    Left over from the init-host-permissions brief (Q277). ADR-040 ruling 1: no allow rule is designed unless a live auto-mode run still refuses once increment 1 is built; the user then decides, informed. Carries the brief's remainder: narrow one-subcommand allow rules installed through the host adapter by init and configure, doctor drift check, uninstall removing only what init wrote.
+
+.. idea:: Sessions land on a delivery branch that carries a multi-session item to a pull or merge request
+   :id: IDEA_093
+   :status: proposed
+   :priority: medium
+   :effort: L
+   :tier: 3
+
+   Today a session lands only on the base branch recorded at session start (the main checkout's branch, overridable per session), and merge and teardown deliver straight there. That fits a solo flow but not the normal team workflow, where work is reviewed in a pull request (GitHub) or merge request (GitLab) from a feature or development branch, and the shared base branch is never written directly. The want: invariant can land session work on a delivery branch that it creates and keeps, so the branch can be handed to a pull or merge request, and one delivery branch can collect every increment of a multi-session piece of work (the queue's serves linkage already ties the increments of one item together). Host-neutral: nothing here is specific to one forge.
+
+   **Acceptance:**
+
+   * A session can be started so that its merge and teardown land on a named delivery branch instead of the project's base branch, and the base branch is not touched.
+   * If the delivery branch does not exist yet, invariant creates it from the base branch; if it exists, the session lands on top of it.
+   * Every increment of one multi-session item can land on the same delivery branch, so the finished branch carries the whole item and is ready for a single pull or merge request.
+   * The delivery branch is left for the user to publish and open for review, consistent with publishing being off by default; nothing is pushed unless publishing is enabled.
+   * Projects that do not opt in keep today's behaviour: sessions land on the base branch.
+   * The chained successor session started after a teardown lands on the same delivery branch as its predecessor without the user repeating the choice.
+
+   **Risks / open questions:**
+
+   * Where the delivery branch is chosen and recorded: per session, per queue entry, per item, or in the manifest as a project default.
+   * How the delivery branch is named and who owns its lifecycle (created, kept in step with the base branch, retired once its pull or merge request is merged).
+   * How backlog writes behave, given ADR-036 commits them on the base branch in the main checkout: do they follow the delivery branch or stay on the base.
+   * Behaviour when the base branch moves while a delivery branch is open (rebase, merge, or report only).
+   * Whether invariant ever opens the pull or merge request itself, or only delivers the branch.
+   * How the review, docs and pipeline gates read the base for a session whose base is a delivery branch.
+
+   **Related:** ADR-036 (backlog writes in the main checkout), ADR-038 (a finished session launches its successor), IDEA_057 (queue chaining). No existing item covers delivery branches; no duplicate found.
+
+   **Why now / why this tier:** The user set priority medium on 2026-12-08. Tier 3: it changes where sessions land across session, merge, teardown and queue. Effort L: cross-layer, with open design questions.

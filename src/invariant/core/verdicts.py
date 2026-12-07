@@ -67,8 +67,10 @@ STATUSES = ("pass", "fail", "na")
 #: The phases that owe a verdict (DN-2): a rule seen only while designing is
 #: applied by the design agent and answered by nobody.
 OWED_PHASES = frozenset({"review", "landing", "always"})
-#: The role a state must carry for a verdict to be accepted there (DN-2).
-ACCEPTING_ROLE = "review"
+#: The roles a state may carry for a verdict to be accepted there (DN-2,
+#: widened by ADR-040 D6): the review role, or the judge role a project's own
+#: machine may give a state. Asked of the state, never of who submitted.
+ACCEPTING_ROLES = ("review", "judge")
 #: Where the CLI's submissions come from. The acting agent, where the host
 #: can name one, is stamped on afterwards (A4.8), and the surface stays this.
 SURFACE_CLI = "cli"
@@ -582,18 +584,19 @@ def _pin_problem(rule: Guideline, facts: Facts) -> Problem:
 
 
 def _role_problems(facts: Facts) -> list[Problem]:
-    """P1's review-role predicate (DN-2), asked at submission only."""
+    """P1's role predicate (DN-2, widened by ADR-040 D6), asked at submission only."""
     if facts.roles_problem is not None:
         return [Problem(
             "P1", f"the state's roles cannot be read: {facts.roles_problem}",
             "invariant pipeline status",
         )]
-    if ACCEPTING_ROLE not in facts.roles:
+    if not set(ACCEPTING_ROLES) & set(facts.roles):
+        neither = " nor ".join(f"the {role}" for role in ACCEPTING_ROLES)
         return [Problem(
             "P1",
-            f"state {facts.state!r} carries no {ACCEPTING_ROLE} role; verdicts are "
-            f"accepted only in a review-role state (DN-2)",
-            f"advance the pipeline to its {ACCEPTING_ROLE} state, then submit",
+            f"state {facts.state!r} carries neither {neither} role; verdicts are "
+            f"accepted only in a {' or '.join(ACCEPTING_ROLES)} state (DN-2)",
+            "advance the pipeline to its review state, then submit",
         )]
     return []
 

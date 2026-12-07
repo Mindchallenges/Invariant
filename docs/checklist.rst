@@ -1,4 +1,4 @@
-.. invariant-managed: bf4cd9d794c1
+.. invariant-managed: de67192dec75
 
 Coding guidelines
 =================
@@ -17,6 +17,7 @@ No module under core, domains, adapters or hosts imports anything from the oracl
 - Phases: design, review, landing
 - Applies to: ``src/invariant/core/*.py``, ``src/invariant/domains/*.py``, ``src/invariant/adapters/*.py``, ``src/invariant/hosts/*.py``
 - Check: boundary (imports): may not reference ``src/invariant/oracle/*``
+- Fix: design
 - Rationale: To fix a finding, move the call up into the CLI, which may import the oracle, and hand what the lower layer needs down to it as a value or a callable. docs/architecture/overview.rst draws every arrow into oracle/ from the CLI, and ADR-007 D6 is why there is no hosts-to-oracle arrow.
 - Links: ``docs/architecture/overview.rst``, ``DEC_ADR_007_D6``
 
@@ -29,6 +30,7 @@ No module under oracle imports anything from hosts. Host facts and effects reach
 - Phases: design, review, landing
 - Applies to: ``src/invariant/oracle/*.py``
 - Check: boundary (imports): may not reference ``src/invariant/hosts/*``
+- Fix: design
 - Rationale: To fix a finding, define the shape the oracle reads (as HostProbe and HostSeams are), implement it in hosts, and have the CLI inject it. docs/architecture/overview.rst records that no oracle-to-hosts arrow exists, and ADR-007 D11 is the probe the CLI injects.
 - Links: ``docs/architecture/overview.rst``, ``DEC_ADR_007_D11``
 
@@ -43,6 +45,7 @@ Fix: define the shape Entities needs as an interface in Entities, implement it o
 - Phases: design, review, landing
 - Applies to: ``src/invariant/core/**``
 - Check: boundary (imports): may not reference ``src/invariant/domains/**``, ``src/invariant/adapters/**``, ``src/invariant/hosts/**``, ``src/invariant/oracle/**``, ``src/invariant/cli/**``
+- Fix: design
 - Derived from the layer map (layer Entities): change the map, not this rule
 - Owner: user (only the user excepts, loosens or rewords it; an agent proposes)
 - Rationale: An inner layer never depends on an outer one, so the policy it holds is built and tested without the details around it. Derived from the layer map, innermost layer first: change the map, not this rule.
@@ -58,6 +61,7 @@ Fix: define the shape Use Cases needs as an interface in Use Cases, implement it
 - Phases: design, review, landing
 - Applies to: ``src/invariant/domains/**``
 - Check: boundary (imports): may not reference ``src/invariant/adapters/**``, ``src/invariant/hosts/**``, ``src/invariant/oracle/**``, ``src/invariant/cli/**``
+- Fix: design
 - Derived from the layer map (layer Use Cases): change the map, not this rule
 - Owner: user (only the user excepts, loosens or rewords it; an agent proposes)
 - Rationale: An inner layer never depends on an outer one, so the policy it holds is built and tested without the details around it. Derived from the layer map, innermost layer first: change the map, not this rule.
@@ -73,6 +77,7 @@ Fix: define the shape Interface Adapters needs as an interface in Interface Adap
 - Phases: design, review, landing
 - Applies to: ``src/invariant/adapters/**``, ``src/invariant/hosts/**``
 - Check: boundary (imports): may not reference ``src/invariant/oracle/**``, ``src/invariant/cli/**``
+- Fix: design
 - Derived from the layer map (layer Interface Adapters): change the map, not this rule
 - Owner: user (only the user excepts, loosens or rewords it; an agent proposes)
 - Rationale: An inner layer never depends on an outer one, so the policy it holds is built and tested without the details around it. Derived from the layer map, innermost layer first: change the map, not this rule.
@@ -89,6 +94,7 @@ When a decision is genuinely the user's, and neither the request, the code, the 
 - Phases: always
 - Applies to: ``CLAUDE.md``, ``.claude/agents/*.md``, ``src/invariant/data/agents/*.md``, ``src/invariant/data/skills/**``
 - Check: judgement: a cited verdict, evidence citation, scope diff; N/A when: asking-unchanged
+- Fix: local
 - Rationale: To fix a finding, make the agent's instructions name the interview round (an INTERVIEW block, or a multiple-choice question where the host offers one) at the point where it would otherwise guess or bail. The user asked for this on 2026-11-08; the backlog-curator's INTERVIEW relay and feature-architect's STOP reports are the existing shapes.
 - Links: ``.claude/agents/backlog-curator.md``, ``.claude/agents/feature-architect.md``
 
@@ -104,6 +110,7 @@ An item holds the problem, the evidence and the status; a ruling or design in it
 - Phases: review
 - Applies to: ``docs/backlog.rst``
 - Check: judgement: a cited verdict, evidence citation, scope diff
+- Fix: design
 - Rationale: To fix a finding, write the ruling or the design as a decision need (invariant docs decision new) and leave only its id in the item. items.decisions_linked checks mechanically that every id an item names is a need the build holds; the prose around the ids is this rule's.
 
 docs.decisions-are-declared: Every decision a session made is declared
@@ -115,6 +122,7 @@ A decision a session makes is declared with `invariant session decisions add`, a
 - Phases: review
 - Applies to: ``**``
 - Check: judgement: a cited verdict, evidence citation, scope diff
+- Fix: design
 - Rationale: To fix a finding, declare each undeclared decision (invariant session decisions add) and write it as a need. docs.decisions_recorded holds the declared ones at the landing; a decision nobody declared is visible only to this review.
 
 docs.design-before-code: The design documents are updated before the code
@@ -128,6 +136,7 @@ Fix: update the design documents to describe what the change builds, in the same
 - Phases: design, review
 - Applies to: ``**/*.py``
 - Check: judgement: a cited verdict, evidence citation, scope diff
+- Fix: design
 - Owner: user (only the user excepts, loosens or rewords it; an agent proposes)
 - Rationale: The design documents are where the next change starts; a design written after the code records what was built, not what was decided.
 
@@ -145,6 +154,7 @@ Fix: split the unit along its owners and name each part's owner in the docs; a u
 - Phases: design, review, landing
 - Applies to: ``**/*.py``
 - Check: judgement: a cited verdict, evidence citation, scope diff; N/A when: no_executable_change
+- Fix: design
 - Owner: user (only the user excepts, loosens or rewords it; an agent proposes)
 - Rationale: It keeps a change isolated to the one owner who asked for it, so a change for one caller cannot break another. The component responsibilities in the architecture overview are where each unit's owner is named.
 
@@ -159,6 +169,7 @@ Fix: where a change adds a branch on a type or kind tag, introduce or reuse the 
 - Phases: design, review, landing
 - Applies to: ``**/*.py``
 - Check: judgement: a cited verdict, evidence citation, scope diff; N/A when: no_executable_change
+- Fix: design
 - Owner: user (only the user excepts, loosens or rewords it; an agent proposes)
 - Rationale: It leaves working code untouched when a new case arrives, so what was tested stays as it was tested. The seams a component offers are named in its responsibilities in the architecture overview.
 
@@ -173,6 +184,7 @@ Fix: where an implementation narrows input, weakens output or is type-checked by
 - Phases: design, review, landing
 - Applies to: ``**/*.py``
 - Check: judgement: a cited verdict, evidence citation, scope diff; N/A when: no_executable_change
+- Fix: design
 - Owner: user (only the user excepts, loosens or rewords it; an agent proposes)
 - Rationale: It keeps every seam substitutable, so a caller written against the contract works with any implementation. A contract lives with the component that owns it in the architecture overview.
 
@@ -187,6 +199,7 @@ Fix: split the interface by client role; let each caller depend on its own role.
 - Phases: design, review, landing
 - Applies to: ``**/*.py``
 - Check: judgement: a cited verdict, evidence citation, scope diff; N/A when: no_executable_change
+- Fix: design
 - Owner: user (only the user excepts, loosens or rewords it; an agent proposes)
 - Rationale: It keeps coupling narrow, so a change to one caller's needs does not ripple into callers that never used it. Each client role is named with its component in the architecture overview.
 
@@ -201,6 +214,7 @@ Fix: define the abstraction where the policy lives, implement it outward, and in
 - Phases: design, review, landing
 - Applies to: ``**/*.py``
 - Check: judgement: a cited verdict, evidence citation, scope diff; N/A when: no_executable_change
+- Fix: design
 - Owner: user (only the user excepts, loosens or rewords it; an agent proposes)
 - Rationale: It keeps policy testable without its details, which arrive through an injected abstraction rather than a constructor call or a lookup. The architecture overview names which component owns each abstraction.
 
@@ -218,6 +232,7 @@ Fix: name the pattern by its id in the catalogue (patterns.rst) in the design, o
 - Phases: design, review
 - Applies to: ``**/*.py``
 - Check: judgement: a cited verdict, evidence citation, scope diff
+- Fix: design
 - Owner: user (only the user excepts, loosens or rewords it; an agent proposes)
 - Rationale: A named pattern tells the next reader what the abstraction is for and which forces it balances; a stated refusal tells them it was weighed.
 
@@ -235,6 +250,7 @@ Fix: move the feature's files under its own plug-in paths, register it at the co
 - Phases: design, review, landing
 - Applies to: ``**/*.py``
 - Check: judgement: a cited verdict, evidence citation, scope diff; N/A when: no_executable_change
+- Fix: design
 - Owner: user (only the user excepts, loosens or rewords it; an agent proposes)
 - Rationale: A feature that is a plug-in is added, sold by tier and removed as a unit, and its removal is proven by a build without it. The plugins map names each plug-in and what it needs; as the map is filled, the parts of this rule an import graph, a registry or a test can see become mechanical rules derived from it.
 
@@ -249,6 +265,7 @@ Fix: reach the plug-in through a slot the host declares, or move the code into a
 - Phases: design, review, landing
 - Applies to: ``**/*.py``; except ``src/invariant/cli/main.py``
 - Check: boundary (imports): may not reference ``src/invariant/cli/commands/init/**``, ``src/invariant/cli/commands/configure/**``, ``src/invariant/cli/commands/doctor/**``, ``src/invariant/cli/commands/uninstall/**``, ``src/invariant/cli/commands/assets/**``, ``src/invariant/cli/commands/agents/**``, ``src/invariant/cli/commands/docs/**``, ``src/invariant/cli/commands/store/**``, ``src/invariant/cli/commands/config/**``, ``src/invariant/cli/commands/session/**``, ``src/invariant/cli/commands/pipeline/**``, ``src/invariant/cli/commands/queue/**``, ``src/invariant/cli/commands/item/**``, ``src/invariant/cli/commands/memory/**``, ``src/invariant/cli/commands/stats/**``, ``src/invariant/cli/commands/sweep/**``, ``src/invariant/cli/commands/guidelines/**``, ``src/invariant/cli/commands/step/**``, ``src/invariant/cli/commands/rules/**``, ``src/invariant/cli/commands/check/**``, ``src/invariant/cli/commands/privacy/**``, ``src/invariant/cli/commands/state/**``, ``src/invariant/cli/commands/oracle/**``, ``src/invariant/oracle/tui.py``, ``src/invariant/cli/commands/hooks/**``, ``src/invariant/cli/commands/hook/**``, ``src/invariant/cli/commands/override/**``, ``src/invariant/cli/commands/standdown/**``, ``src/invariant/cli/commands/context/**``
+- Fix: design
 - Derived from the plugins map (the host: every source file no plug-in holds): change the map, not this rule
 - Owner: user (only the user excepts, loosens or rewords it; an agent proposes)
 - Rationale: A plug-in is added and removed as a unit only when nothing reaches past its entry point or around what it declares. Derived from the plugins map: change the map, not this rule.
@@ -264,6 +281,7 @@ Fix: import the plug-in's entry point, and let it register what the host needs t
 - Phases: design, review, landing
 - Applies to: ``src/invariant/cli/main.py``
 - Check: boundary (imports): may not reference ``src/invariant/cli/commands/init/**``, ``src/invariant/cli/commands/configure/**``, ``src/invariant/cli/commands/doctor/**``, ``src/invariant/cli/commands/uninstall/**``, ``src/invariant/cli/commands/assets/**``, ``src/invariant/cli/commands/agents/**``, ``src/invariant/cli/commands/docs/**``, ``src/invariant/cli/commands/store/**``, ``src/invariant/cli/commands/config/**``, ``src/invariant/cli/commands/session/**``, ``src/invariant/cli/commands/pipeline/**``, ``src/invariant/cli/commands/queue/**``, ``src/invariant/cli/commands/item/**``, ``src/invariant/cli/commands/memory/**``, ``src/invariant/cli/commands/stats/**``, ``src/invariant/cli/commands/sweep/**``, ``src/invariant/cli/commands/guidelines/**``, ``src/invariant/cli/commands/step/**``, ``src/invariant/cli/commands/rules/**``, ``src/invariant/cli/commands/check/**``, ``src/invariant/cli/commands/privacy/**``, ``src/invariant/cli/commands/state/**``, ``src/invariant/cli/commands/oracle/**``, ``src/invariant/oracle/tui.py``, ``src/invariant/cli/commands/hooks/**``, ``src/invariant/cli/commands/hook/**``, ``src/invariant/cli/commands/override/**``, ``src/invariant/cli/commands/standdown/**``, ``src/invariant/cli/commands/context/**``, except ``src/invariant/cli/commands/init/__init__.py``, ``src/invariant/cli/commands/configure/__init__.py``, ``src/invariant/cli/commands/doctor/__init__.py``, ``src/invariant/cli/commands/uninstall/__init__.py``, ``src/invariant/cli/commands/assets/__init__.py``, ``src/invariant/cli/commands/agents/__init__.py``, ``src/invariant/cli/commands/docs/__init__.py``, ``src/invariant/cli/commands/store/__init__.py``, ``src/invariant/cli/commands/config/__init__.py``, ``src/invariant/cli/commands/session/__init__.py``, ``src/invariant/cli/commands/pipeline/__init__.py``, ``src/invariant/cli/commands/queue/__init__.py``, ``src/invariant/cli/commands/item/__init__.py``, ``src/invariant/cli/commands/memory/__init__.py``, ``src/invariant/cli/commands/stats/__init__.py``, ``src/invariant/cli/commands/sweep/__init__.py``, ``src/invariant/cli/commands/guidelines/__init__.py``, ``src/invariant/cli/commands/step/__init__.py``, ``src/invariant/cli/commands/rules/__init__.py``, ``src/invariant/cli/commands/check/__init__.py``, ``src/invariant/cli/commands/privacy/__init__.py``, ``src/invariant/cli/commands/state/__init__.py``, ``src/invariant/cli/commands/oracle/__init__.py``, ``src/invariant/cli/commands/hooks/__init__.py``, ``src/invariant/cli/commands/hook/__init__.py``, ``src/invariant/cli/commands/override/__init__.py``, ``src/invariant/cli/commands/standdown/__init__.py``, ``src/invariant/cli/commands/context/__init__.py``
+- Fix: design
 - Derived from the plugins map (the composition root): change the map, not this rule
 - Owner: user (only the user excepts, loosens or rewords it; an agent proposes)
 - Rationale: A plug-in is added and removed as a unit only when nothing reaches past its entry point or around what it declares. Derived from the plugins map: change the map, not this rule.
@@ -279,6 +297,7 @@ Fix: declare the requirement or the capability in its map entry, have what it ne
 - Phases: design, review, landing
 - Applies to: ``src/invariant/cli/commands/init/**``
 - Check: boundary (imports): may reference only ``src/invariant/cli/commands/init/**``, ``src/invariant/cli/commands/configure/__init__.py``
+- Fix: design
 - Derived from the plugins map (plug-in invariant init): change the map, not this rule
 - Owner: user (only the user excepts, loosens or rewords it; an agent proposes)
 - Rationale: A plug-in is added and removed as a unit only when nothing reaches past its entry point or around what it declares. Derived from the plugins map: change the map, not this rule.
@@ -294,6 +313,7 @@ Fix: declare the requirement or the capability in its map entry, have what it ne
 - Phases: design, review, landing
 - Applies to: ``src/invariant/cli/commands/configure/**``
 - Check: boundary (imports): may reference only ``src/invariant/cli/commands/configure/**``
+- Fix: design
 - Derived from the plugins map (plug-in invariant configure): change the map, not this rule
 - Owner: user (only the user excepts, loosens or rewords it; an agent proposes)
 - Rationale: A plug-in is added and removed as a unit only when nothing reaches past its entry point or around what it declares. Derived from the plugins map: change the map, not this rule.
@@ -309,6 +329,7 @@ Fix: declare the requirement or the capability in its map entry, have what it ne
 - Phases: design, review, landing
 - Applies to: ``src/invariant/cli/commands/doctor/**``
 - Check: boundary (imports): may reference only ``src/invariant/cli/commands/doctor/**``
+- Fix: design
 - Derived from the plugins map (plug-in invariant doctor): change the map, not this rule
 - Owner: user (only the user excepts, loosens or rewords it; an agent proposes)
 - Rationale: A plug-in is added and removed as a unit only when nothing reaches past its entry point or around what it declares. Derived from the plugins map: change the map, not this rule.
@@ -324,6 +345,7 @@ Fix: declare the requirement or the capability in its map entry, have what it ne
 - Phases: design, review, landing
 - Applies to: ``src/invariant/cli/commands/uninstall/**``
 - Check: boundary (imports): may reference only ``src/invariant/cli/commands/uninstall/**``
+- Fix: design
 - Derived from the plugins map (plug-in invariant uninstall): change the map, not this rule
 - Owner: user (only the user excepts, loosens or rewords it; an agent proposes)
 - Rationale: A plug-in is added and removed as a unit only when nothing reaches past its entry point or around what it declares. Derived from the plugins map: change the map, not this rule.
@@ -339,6 +361,7 @@ Fix: declare the requirement or the capability in its map entry, have what it ne
 - Phases: design, review, landing
 - Applies to: ``src/invariant/cli/commands/assets/**``
 - Check: boundary (imports): may reference only ``src/invariant/cli/commands/assets/**``
+- Fix: design
 - Derived from the plugins map (plug-in invariant assets): change the map, not this rule
 - Owner: user (only the user excepts, loosens or rewords it; an agent proposes)
 - Rationale: A plug-in is added and removed as a unit only when nothing reaches past its entry point or around what it declares. Derived from the plugins map: change the map, not this rule.
@@ -354,6 +377,7 @@ Fix: declare the requirement or the capability in its map entry, have what it ne
 - Phases: design, review, landing
 - Applies to: ``src/invariant/cli/commands/agents/**``
 - Check: boundary (imports): may reference only ``src/invariant/cli/commands/agents/**``
+- Fix: design
 - Derived from the plugins map (plug-in invariant agents): change the map, not this rule
 - Owner: user (only the user excepts, loosens or rewords it; an agent proposes)
 - Rationale: A plug-in is added and removed as a unit only when nothing reaches past its entry point or around what it declares. Derived from the plugins map: change the map, not this rule.
@@ -369,6 +393,7 @@ Fix: declare the requirement or the capability in its map entry, have what it ne
 - Phases: design, review, landing
 - Applies to: ``src/invariant/cli/commands/docs/**``
 - Check: boundary (imports): may reference only ``src/invariant/cli/commands/docs/**``
+- Fix: design
 - Derived from the plugins map (plug-in invariant docs): change the map, not this rule
 - Owner: user (only the user excepts, loosens or rewords it; an agent proposes)
 - Rationale: A plug-in is added and removed as a unit only when nothing reaches past its entry point or around what it declares. Derived from the plugins map: change the map, not this rule.
@@ -384,6 +409,7 @@ Fix: declare the requirement or the capability in its map entry, have what it ne
 - Phases: design, review, landing
 - Applies to: ``src/invariant/cli/commands/store/**``
 - Check: boundary (imports): may reference only ``src/invariant/cli/commands/store/**``
+- Fix: design
 - Derived from the plugins map (plug-in invariant store): change the map, not this rule
 - Owner: user (only the user excepts, loosens or rewords it; an agent proposes)
 - Rationale: A plug-in is added and removed as a unit only when nothing reaches past its entry point or around what it declares. Derived from the plugins map: change the map, not this rule.
@@ -399,6 +425,7 @@ Fix: declare the requirement or the capability in its map entry, have what it ne
 - Phases: design, review, landing
 - Applies to: ``src/invariant/cli/commands/config/**``
 - Check: boundary (imports): may reference only ``src/invariant/cli/commands/config/**``
+- Fix: design
 - Derived from the plugins map (plug-in invariant config): change the map, not this rule
 - Owner: user (only the user excepts, loosens or rewords it; an agent proposes)
 - Rationale: A plug-in is added and removed as a unit only when nothing reaches past its entry point or around what it declares. Derived from the plugins map: change the map, not this rule.
@@ -414,6 +441,7 @@ Fix: declare the requirement or the capability in its map entry, have what it ne
 - Phases: design, review, landing
 - Applies to: ``src/invariant/cli/commands/session/**``
 - Check: boundary (imports): may reference only ``src/invariant/cli/commands/session/**``
+- Fix: design
 - Derived from the plugins map (plug-in invariant session): change the map, not this rule
 - Owner: user (only the user excepts, loosens or rewords it; an agent proposes)
 - Rationale: A plug-in is added and removed as a unit only when nothing reaches past its entry point or around what it declares. Derived from the plugins map: change the map, not this rule.
@@ -429,6 +457,7 @@ Fix: declare the requirement or the capability in its map entry, have what it ne
 - Phases: design, review, landing
 - Applies to: ``src/invariant/cli/commands/pipeline/**``
 - Check: boundary (imports): may reference only ``src/invariant/cli/commands/pipeline/**``
+- Fix: design
 - Derived from the plugins map (plug-in invariant pipeline): change the map, not this rule
 - Owner: user (only the user excepts, loosens or rewords it; an agent proposes)
 - Rationale: A plug-in is added and removed as a unit only when nothing reaches past its entry point or around what it declares. Derived from the plugins map: change the map, not this rule.
@@ -444,6 +473,7 @@ Fix: declare the requirement or the capability in its map entry, have what it ne
 - Phases: design, review, landing
 - Applies to: ``src/invariant/cli/commands/queue/**``
 - Check: boundary (imports): may reference only ``src/invariant/cli/commands/queue/**``
+- Fix: design
 - Derived from the plugins map (plug-in invariant queue): change the map, not this rule
 - Owner: user (only the user excepts, loosens or rewords it; an agent proposes)
 - Rationale: A plug-in is added and removed as a unit only when nothing reaches past its entry point or around what it declares. Derived from the plugins map: change the map, not this rule.
@@ -459,6 +489,7 @@ Fix: declare the requirement or the capability in its map entry, have what it ne
 - Phases: design, review, landing
 - Applies to: ``src/invariant/cli/commands/item/**``
 - Check: boundary (imports): may reference only ``src/invariant/cli/commands/item/**``
+- Fix: design
 - Derived from the plugins map (plug-in invariant item): change the map, not this rule
 - Owner: user (only the user excepts, loosens or rewords it; an agent proposes)
 - Rationale: A plug-in is added and removed as a unit only when nothing reaches past its entry point or around what it declares. Derived from the plugins map: change the map, not this rule.
@@ -474,6 +505,7 @@ Fix: declare the requirement or the capability in its map entry, have what it ne
 - Phases: design, review, landing
 - Applies to: ``src/invariant/cli/commands/memory/**``
 - Check: boundary (imports): may reference only ``src/invariant/cli/commands/memory/**``
+- Fix: design
 - Derived from the plugins map (plug-in invariant memory): change the map, not this rule
 - Owner: user (only the user excepts, loosens or rewords it; an agent proposes)
 - Rationale: A plug-in is added and removed as a unit only when nothing reaches past its entry point or around what it declares. Derived from the plugins map: change the map, not this rule.
@@ -489,6 +521,7 @@ Fix: declare the requirement or the capability in its map entry, have what it ne
 - Phases: design, review, landing
 - Applies to: ``src/invariant/cli/commands/stats/**``
 - Check: boundary (imports): may reference only ``src/invariant/cli/commands/stats/**``
+- Fix: design
 - Derived from the plugins map (plug-in invariant stats): change the map, not this rule
 - Owner: user (only the user excepts, loosens or rewords it; an agent proposes)
 - Rationale: A plug-in is added and removed as a unit only when nothing reaches past its entry point or around what it declares. Derived from the plugins map: change the map, not this rule.
@@ -504,6 +537,7 @@ Fix: declare the requirement or the capability in its map entry, have what it ne
 - Phases: design, review, landing
 - Applies to: ``src/invariant/cli/commands/sweep/**``
 - Check: boundary (imports): may reference only ``src/invariant/cli/commands/sweep/**``
+- Fix: design
 - Derived from the plugins map (plug-in invariant sweep): change the map, not this rule
 - Owner: user (only the user excepts, loosens or rewords it; an agent proposes)
 - Rationale: A plug-in is added and removed as a unit only when nothing reaches past its entry point or around what it declares. Derived from the plugins map: change the map, not this rule.
@@ -519,6 +553,7 @@ Fix: declare the requirement or the capability in its map entry, have what it ne
 - Phases: design, review, landing
 - Applies to: ``src/invariant/cli/commands/guidelines/**``
 - Check: boundary (imports): may reference only ``src/invariant/cli/commands/guidelines/**``
+- Fix: design
 - Derived from the plugins map (plug-in invariant guidelines): change the map, not this rule
 - Owner: user (only the user excepts, loosens or rewords it; an agent proposes)
 - Rationale: A plug-in is added and removed as a unit only when nothing reaches past its entry point or around what it declares. Derived from the plugins map: change the map, not this rule.
@@ -534,6 +569,7 @@ Fix: declare the requirement or the capability in its map entry, have what it ne
 - Phases: design, review, landing
 - Applies to: ``src/invariant/cli/commands/step/**``
 - Check: boundary (imports): may reference only ``src/invariant/cli/commands/step/**``
+- Fix: design
 - Derived from the plugins map (plug-in invariant step): change the map, not this rule
 - Owner: user (only the user excepts, loosens or rewords it; an agent proposes)
 - Rationale: A plug-in is added and removed as a unit only when nothing reaches past its entry point or around what it declares. Derived from the plugins map: change the map, not this rule.
@@ -549,6 +585,7 @@ Fix: declare the requirement or the capability in its map entry, have what it ne
 - Phases: design, review, landing
 - Applies to: ``src/invariant/cli/commands/rules/**``
 - Check: boundary (imports): may reference only ``src/invariant/cli/commands/rules/**``
+- Fix: design
 - Derived from the plugins map (plug-in invariant rules): change the map, not this rule
 - Owner: user (only the user excepts, loosens or rewords it; an agent proposes)
 - Rationale: A plug-in is added and removed as a unit only when nothing reaches past its entry point or around what it declares. Derived from the plugins map: change the map, not this rule.
@@ -564,6 +601,7 @@ Fix: declare the requirement or the capability in its map entry, have what it ne
 - Phases: design, review, landing
 - Applies to: ``src/invariant/cli/commands/check/**``
 - Check: boundary (imports): may reference only ``src/invariant/cli/commands/check/**``
+- Fix: design
 - Derived from the plugins map (plug-in invariant check): change the map, not this rule
 - Owner: user (only the user excepts, loosens or rewords it; an agent proposes)
 - Rationale: A plug-in is added and removed as a unit only when nothing reaches past its entry point or around what it declares. Derived from the plugins map: change the map, not this rule.
@@ -579,6 +617,7 @@ Fix: declare the requirement or the capability in its map entry, have what it ne
 - Phases: design, review, landing
 - Applies to: ``src/invariant/cli/commands/privacy/**``
 - Check: boundary (imports): may reference only ``src/invariant/cli/commands/privacy/**``
+- Fix: design
 - Derived from the plugins map (plug-in invariant privacy): change the map, not this rule
 - Owner: user (only the user excepts, loosens or rewords it; an agent proposes)
 - Rationale: A plug-in is added and removed as a unit only when nothing reaches past its entry point or around what it declares. Derived from the plugins map: change the map, not this rule.
@@ -594,6 +633,7 @@ Fix: declare the requirement or the capability in its map entry, have what it ne
 - Phases: design, review, landing
 - Applies to: ``src/invariant/cli/commands/state/**``
 - Check: boundary (imports): may reference only ``src/invariant/cli/commands/state/**``
+- Fix: design
 - Derived from the plugins map (plug-in invariant state): change the map, not this rule
 - Owner: user (only the user excepts, loosens or rewords it; an agent proposes)
 - Rationale: A plug-in is added and removed as a unit only when nothing reaches past its entry point or around what it declares. Derived from the plugins map: change the map, not this rule.
@@ -609,6 +649,7 @@ Fix: declare the requirement or the capability in its map entry, have what it ne
 - Phases: design, review, landing
 - Applies to: ``src/invariant/cli/commands/oracle/**``, ``src/invariant/oracle/tui.py``
 - Check: boundary (imports): may reference only ``src/invariant/cli/commands/oracle/**``, ``src/invariant/oracle/tui.py``
+- Fix: design
 - Derived from the plugins map (plug-in invariant oracle): change the map, not this rule
 - Owner: user (only the user excepts, loosens or rewords it; an agent proposes)
 - Rationale: A plug-in is added and removed as a unit only when nothing reaches past its entry point or around what it declares. Derived from the plugins map: change the map, not this rule.
@@ -624,6 +665,7 @@ Fix: declare the requirement or the capability in its map entry, have what it ne
 - Phases: design, review, landing
 - Applies to: ``src/invariant/cli/commands/hooks/**``
 - Check: boundary (imports): may reference only ``src/invariant/cli/commands/hooks/**``
+- Fix: design
 - Derived from the plugins map (plug-in invariant hooks): change the map, not this rule
 - Owner: user (only the user excepts, loosens or rewords it; an agent proposes)
 - Rationale: A plug-in is added and removed as a unit only when nothing reaches past its entry point or around what it declares. Derived from the plugins map: change the map, not this rule.
@@ -639,6 +681,7 @@ Fix: declare the requirement or the capability in its map entry, have what it ne
 - Phases: design, review, landing
 - Applies to: ``src/invariant/cli/commands/hook/**``
 - Check: boundary (imports): may reference only ``src/invariant/cli/commands/hook/**``
+- Fix: design
 - Derived from the plugins map (plug-in invariant hook): change the map, not this rule
 - Owner: user (only the user excepts, loosens or rewords it; an agent proposes)
 - Rationale: A plug-in is added and removed as a unit only when nothing reaches past its entry point or around what it declares. Derived from the plugins map: change the map, not this rule.
@@ -654,6 +697,7 @@ Fix: declare the requirement or the capability in its map entry, have what it ne
 - Phases: design, review, landing
 - Applies to: ``src/invariant/cli/commands/override/**``
 - Check: boundary (imports): may reference only ``src/invariant/cli/commands/override/**``
+- Fix: design
 - Derived from the plugins map (plug-in invariant override): change the map, not this rule
 - Owner: user (only the user excepts, loosens or rewords it; an agent proposes)
 - Rationale: A plug-in is added and removed as a unit only when nothing reaches past its entry point or around what it declares. Derived from the plugins map: change the map, not this rule.
@@ -669,6 +713,7 @@ Fix: declare the requirement or the capability in its map entry, have what it ne
 - Phases: design, review, landing
 - Applies to: ``src/invariant/cli/commands/standdown/**``
 - Check: boundary (imports): may reference only ``src/invariant/cli/commands/standdown/**``
+- Fix: design
 - Derived from the plugins map (plug-in invariant standdown): change the map, not this rule
 - Owner: user (only the user excepts, loosens or rewords it; an agent proposes)
 - Rationale: A plug-in is added and removed as a unit only when nothing reaches past its entry point or around what it declares. Derived from the plugins map: change the map, not this rule.
@@ -684,6 +729,7 @@ Fix: declare the requirement or the capability in its map entry, have what it ne
 - Phases: design, review, landing
 - Applies to: ``src/invariant/cli/commands/context/**``
 - Check: boundary (imports): may reference only ``src/invariant/cli/commands/context/**``
+- Fix: design
 - Derived from the plugins map (plug-in invariant context): change the map, not this rule
 - Owner: user (only the user excepts, loosens or rewords it; an agent proposes)
 - Rationale: A plug-in is added and removed as a unit only when nothing reaches past its entry point or around what it declares. Derived from the plugins map: change the map, not this rule.
@@ -699,6 +745,7 @@ Fix: set plugins.removal_test.selector to the project's removal test, a template
 - Phases: design, review, landing
 - Applies to: ``src/invariant/cli/commands/init/**``, ``docs/guidelines/ruleset.yaml``
 - Check: declared: a removal test selector, here ``tests/test_plugin_removal.py::test_{mode}_{plugin}``
+- Fix: design
 - Derived from the plugins map (plug-in invariant init): change the map, not this rule
 - Owner: user (only the user excepts, loosens or rewords it; an agent proposes)
 - Rationale: A plug-in is proven removable only by a run of the project's removal test for it, and a run needs a selector to be filled from. Derived from the plugins map: change the map, not this rule.
@@ -714,6 +761,7 @@ Fix: set plugins.removal_test.selector to the project's removal test, a template
 - Phases: design, review, landing
 - Applies to: ``src/invariant/cli/commands/configure/**``, ``docs/guidelines/ruleset.yaml``
 - Check: declared: a removal test selector, here ``tests/test_plugin_removal.py::test_{mode}_{plugin}``
+- Fix: design
 - Derived from the plugins map (plug-in invariant configure): change the map, not this rule
 - Owner: user (only the user excepts, loosens or rewords it; an agent proposes)
 - Rationale: A plug-in is proven removable only by a run of the project's removal test for it, and a run needs a selector to be filled from. Derived from the plugins map: change the map, not this rule.
@@ -729,6 +777,7 @@ Fix: set plugins.removal_test.selector to the project's removal test, a template
 - Phases: design, review, landing
 - Applies to: ``src/invariant/cli/commands/doctor/**``, ``docs/guidelines/ruleset.yaml``
 - Check: declared: a removal test selector, here ``tests/test_plugin_removal.py::test_{mode}_{plugin}``
+- Fix: design
 - Derived from the plugins map (plug-in invariant doctor): change the map, not this rule
 - Owner: user (only the user excepts, loosens or rewords it; an agent proposes)
 - Rationale: A plug-in is proven removable only by a run of the project's removal test for it, and a run needs a selector to be filled from. Derived from the plugins map: change the map, not this rule.
@@ -744,6 +793,7 @@ Fix: set plugins.removal_test.selector to the project's removal test, a template
 - Phases: design, review, landing
 - Applies to: ``src/invariant/cli/commands/uninstall/**``, ``docs/guidelines/ruleset.yaml``
 - Check: declared: a removal test selector, here ``tests/test_plugin_removal.py::test_{mode}_{plugin}``
+- Fix: design
 - Derived from the plugins map (plug-in invariant uninstall): change the map, not this rule
 - Owner: user (only the user excepts, loosens or rewords it; an agent proposes)
 - Rationale: A plug-in is proven removable only by a run of the project's removal test for it, and a run needs a selector to be filled from. Derived from the plugins map: change the map, not this rule.
@@ -759,6 +809,7 @@ Fix: set plugins.removal_test.selector to the project's removal test, a template
 - Phases: design, review, landing
 - Applies to: ``src/invariant/cli/commands/assets/**``, ``docs/guidelines/ruleset.yaml``
 - Check: declared: a removal test selector, here ``tests/test_plugin_removal.py::test_{mode}_{plugin}``
+- Fix: design
 - Derived from the plugins map (plug-in invariant assets): change the map, not this rule
 - Owner: user (only the user excepts, loosens or rewords it; an agent proposes)
 - Rationale: A plug-in is proven removable only by a run of the project's removal test for it, and a run needs a selector to be filled from. Derived from the plugins map: change the map, not this rule.
@@ -774,6 +825,7 @@ Fix: set plugins.removal_test.selector to the project's removal test, a template
 - Phases: design, review, landing
 - Applies to: ``src/invariant/cli/commands/agents/**``, ``docs/guidelines/ruleset.yaml``
 - Check: declared: a removal test selector, here ``tests/test_plugin_removal.py::test_{mode}_{plugin}``
+- Fix: design
 - Derived from the plugins map (plug-in invariant agents): change the map, not this rule
 - Owner: user (only the user excepts, loosens or rewords it; an agent proposes)
 - Rationale: A plug-in is proven removable only by a run of the project's removal test for it, and a run needs a selector to be filled from. Derived from the plugins map: change the map, not this rule.
@@ -789,6 +841,7 @@ Fix: set plugins.removal_test.selector to the project's removal test, a template
 - Phases: design, review, landing
 - Applies to: ``src/invariant/cli/commands/docs/**``, ``docs/guidelines/ruleset.yaml``
 - Check: declared: a removal test selector, here ``tests/test_plugin_removal.py::test_{mode}_{plugin}``
+- Fix: design
 - Derived from the plugins map (plug-in invariant docs): change the map, not this rule
 - Owner: user (only the user excepts, loosens or rewords it; an agent proposes)
 - Rationale: A plug-in is proven removable only by a run of the project's removal test for it, and a run needs a selector to be filled from. Derived from the plugins map: change the map, not this rule.
@@ -804,6 +857,7 @@ Fix: set plugins.removal_test.selector to the project's removal test, a template
 - Phases: design, review, landing
 - Applies to: ``src/invariant/cli/commands/store/**``, ``docs/guidelines/ruleset.yaml``
 - Check: declared: a removal test selector, here ``tests/test_plugin_removal.py::test_{mode}_{plugin}``
+- Fix: design
 - Derived from the plugins map (plug-in invariant store): change the map, not this rule
 - Owner: user (only the user excepts, loosens or rewords it; an agent proposes)
 - Rationale: A plug-in is proven removable only by a run of the project's removal test for it, and a run needs a selector to be filled from. Derived from the plugins map: change the map, not this rule.
@@ -819,6 +873,7 @@ Fix: set plugins.removal_test.selector to the project's removal test, a template
 - Phases: design, review, landing
 - Applies to: ``src/invariant/cli/commands/config/**``, ``docs/guidelines/ruleset.yaml``
 - Check: declared: a removal test selector, here ``tests/test_plugin_removal.py::test_{mode}_{plugin}``
+- Fix: design
 - Derived from the plugins map (plug-in invariant config): change the map, not this rule
 - Owner: user (only the user excepts, loosens or rewords it; an agent proposes)
 - Rationale: A plug-in is proven removable only by a run of the project's removal test for it, and a run needs a selector to be filled from. Derived from the plugins map: change the map, not this rule.
@@ -834,6 +889,7 @@ Fix: set plugins.removal_test.selector to the project's removal test, a template
 - Phases: design, review, landing
 - Applies to: ``src/invariant/cli/commands/session/**``, ``docs/guidelines/ruleset.yaml``
 - Check: declared: a removal test selector, here ``tests/test_plugin_removal.py::test_{mode}_{plugin}``
+- Fix: design
 - Derived from the plugins map (plug-in invariant session): change the map, not this rule
 - Owner: user (only the user excepts, loosens or rewords it; an agent proposes)
 - Rationale: A plug-in is proven removable only by a run of the project's removal test for it, and a run needs a selector to be filled from. Derived from the plugins map: change the map, not this rule.
@@ -849,6 +905,7 @@ Fix: set plugins.removal_test.selector to the project's removal test, a template
 - Phases: design, review, landing
 - Applies to: ``src/invariant/cli/commands/pipeline/**``, ``docs/guidelines/ruleset.yaml``
 - Check: declared: a removal test selector, here ``tests/test_plugin_removal.py::test_{mode}_{plugin}``
+- Fix: design
 - Derived from the plugins map (plug-in invariant pipeline): change the map, not this rule
 - Owner: user (only the user excepts, loosens or rewords it; an agent proposes)
 - Rationale: A plug-in is proven removable only by a run of the project's removal test for it, and a run needs a selector to be filled from. Derived from the plugins map: change the map, not this rule.
@@ -864,6 +921,7 @@ Fix: set plugins.removal_test.selector to the project's removal test, a template
 - Phases: design, review, landing
 - Applies to: ``src/invariant/cli/commands/queue/**``, ``docs/guidelines/ruleset.yaml``
 - Check: declared: a removal test selector, here ``tests/test_plugin_removal.py::test_{mode}_{plugin}``
+- Fix: design
 - Derived from the plugins map (plug-in invariant queue): change the map, not this rule
 - Owner: user (only the user excepts, loosens or rewords it; an agent proposes)
 - Rationale: A plug-in is proven removable only by a run of the project's removal test for it, and a run needs a selector to be filled from. Derived from the plugins map: change the map, not this rule.
@@ -879,6 +937,7 @@ Fix: set plugins.removal_test.selector to the project's removal test, a template
 - Phases: design, review, landing
 - Applies to: ``src/invariant/cli/commands/item/**``, ``docs/guidelines/ruleset.yaml``
 - Check: declared: a removal test selector, here ``tests/test_plugin_removal.py::test_{mode}_{plugin}``
+- Fix: design
 - Derived from the plugins map (plug-in invariant item): change the map, not this rule
 - Owner: user (only the user excepts, loosens or rewords it; an agent proposes)
 - Rationale: A plug-in is proven removable only by a run of the project's removal test for it, and a run needs a selector to be filled from. Derived from the plugins map: change the map, not this rule.
@@ -894,6 +953,7 @@ Fix: set plugins.removal_test.selector to the project's removal test, a template
 - Phases: design, review, landing
 - Applies to: ``src/invariant/cli/commands/memory/**``, ``docs/guidelines/ruleset.yaml``
 - Check: declared: a removal test selector, here ``tests/test_plugin_removal.py::test_{mode}_{plugin}``
+- Fix: design
 - Derived from the plugins map (plug-in invariant memory): change the map, not this rule
 - Owner: user (only the user excepts, loosens or rewords it; an agent proposes)
 - Rationale: A plug-in is proven removable only by a run of the project's removal test for it, and a run needs a selector to be filled from. Derived from the plugins map: change the map, not this rule.
@@ -909,6 +969,7 @@ Fix: set plugins.removal_test.selector to the project's removal test, a template
 - Phases: design, review, landing
 - Applies to: ``src/invariant/cli/commands/stats/**``, ``docs/guidelines/ruleset.yaml``
 - Check: declared: a removal test selector, here ``tests/test_plugin_removal.py::test_{mode}_{plugin}``
+- Fix: design
 - Derived from the plugins map (plug-in invariant stats): change the map, not this rule
 - Owner: user (only the user excepts, loosens or rewords it; an agent proposes)
 - Rationale: A plug-in is proven removable only by a run of the project's removal test for it, and a run needs a selector to be filled from. Derived from the plugins map: change the map, not this rule.
@@ -924,6 +985,7 @@ Fix: set plugins.removal_test.selector to the project's removal test, a template
 - Phases: design, review, landing
 - Applies to: ``src/invariant/cli/commands/sweep/**``, ``docs/guidelines/ruleset.yaml``
 - Check: declared: a removal test selector, here ``tests/test_plugin_removal.py::test_{mode}_{plugin}``
+- Fix: design
 - Derived from the plugins map (plug-in invariant sweep): change the map, not this rule
 - Owner: user (only the user excepts, loosens or rewords it; an agent proposes)
 - Rationale: A plug-in is proven removable only by a run of the project's removal test for it, and a run needs a selector to be filled from. Derived from the plugins map: change the map, not this rule.
@@ -939,6 +1001,7 @@ Fix: set plugins.removal_test.selector to the project's removal test, a template
 - Phases: design, review, landing
 - Applies to: ``src/invariant/cli/commands/guidelines/**``, ``docs/guidelines/ruleset.yaml``
 - Check: declared: a removal test selector, here ``tests/test_plugin_removal.py::test_{mode}_{plugin}``
+- Fix: design
 - Derived from the plugins map (plug-in invariant guidelines): change the map, not this rule
 - Owner: user (only the user excepts, loosens or rewords it; an agent proposes)
 - Rationale: A plug-in is proven removable only by a run of the project's removal test for it, and a run needs a selector to be filled from. Derived from the plugins map: change the map, not this rule.
@@ -954,6 +1017,7 @@ Fix: set plugins.removal_test.selector to the project's removal test, a template
 - Phases: design, review, landing
 - Applies to: ``src/invariant/cli/commands/step/**``, ``docs/guidelines/ruleset.yaml``
 - Check: declared: a removal test selector, here ``tests/test_plugin_removal.py::test_{mode}_{plugin}``
+- Fix: design
 - Derived from the plugins map (plug-in invariant step): change the map, not this rule
 - Owner: user (only the user excepts, loosens or rewords it; an agent proposes)
 - Rationale: A plug-in is proven removable only by a run of the project's removal test for it, and a run needs a selector to be filled from. Derived from the plugins map: change the map, not this rule.
@@ -969,6 +1033,7 @@ Fix: set plugins.removal_test.selector to the project's removal test, a template
 - Phases: design, review, landing
 - Applies to: ``src/invariant/cli/commands/rules/**``, ``docs/guidelines/ruleset.yaml``
 - Check: declared: a removal test selector, here ``tests/test_plugin_removal.py::test_{mode}_{plugin}``
+- Fix: design
 - Derived from the plugins map (plug-in invariant rules): change the map, not this rule
 - Owner: user (only the user excepts, loosens or rewords it; an agent proposes)
 - Rationale: A plug-in is proven removable only by a run of the project's removal test for it, and a run needs a selector to be filled from. Derived from the plugins map: change the map, not this rule.
@@ -984,6 +1049,7 @@ Fix: set plugins.removal_test.selector to the project's removal test, a template
 - Phases: design, review, landing
 - Applies to: ``src/invariant/cli/commands/check/**``, ``docs/guidelines/ruleset.yaml``
 - Check: declared: a removal test selector, here ``tests/test_plugin_removal.py::test_{mode}_{plugin}``
+- Fix: design
 - Derived from the plugins map (plug-in invariant check): change the map, not this rule
 - Owner: user (only the user excepts, loosens or rewords it; an agent proposes)
 - Rationale: A plug-in is proven removable only by a run of the project's removal test for it, and a run needs a selector to be filled from. Derived from the plugins map: change the map, not this rule.
@@ -999,6 +1065,7 @@ Fix: set plugins.removal_test.selector to the project's removal test, a template
 - Phases: design, review, landing
 - Applies to: ``src/invariant/cli/commands/privacy/**``, ``docs/guidelines/ruleset.yaml``
 - Check: declared: a removal test selector, here ``tests/test_plugin_removal.py::test_{mode}_{plugin}``
+- Fix: design
 - Derived from the plugins map (plug-in invariant privacy): change the map, not this rule
 - Owner: user (only the user excepts, loosens or rewords it; an agent proposes)
 - Rationale: A plug-in is proven removable only by a run of the project's removal test for it, and a run needs a selector to be filled from. Derived from the plugins map: change the map, not this rule.
@@ -1014,6 +1081,7 @@ Fix: set plugins.removal_test.selector to the project's removal test, a template
 - Phases: design, review, landing
 - Applies to: ``src/invariant/cli/commands/state/**``, ``docs/guidelines/ruleset.yaml``
 - Check: declared: a removal test selector, here ``tests/test_plugin_removal.py::test_{mode}_{plugin}``
+- Fix: design
 - Derived from the plugins map (plug-in invariant state): change the map, not this rule
 - Owner: user (only the user excepts, loosens or rewords it; an agent proposes)
 - Rationale: A plug-in is proven removable only by a run of the project's removal test for it, and a run needs a selector to be filled from. Derived from the plugins map: change the map, not this rule.
@@ -1029,6 +1097,7 @@ Fix: set plugins.removal_test.selector to the project's removal test, a template
 - Phases: design, review, landing
 - Applies to: ``src/invariant/cli/commands/oracle/**``, ``src/invariant/oracle/tui.py``, ``docs/guidelines/ruleset.yaml``
 - Check: declared: a removal test selector, here ``tests/test_plugin_removal.py::test_{mode}_{plugin}``
+- Fix: design
 - Derived from the plugins map (plug-in invariant oracle): change the map, not this rule
 - Owner: user (only the user excepts, loosens or rewords it; an agent proposes)
 - Rationale: A plug-in is proven removable only by a run of the project's removal test for it, and a run needs a selector to be filled from. Derived from the plugins map: change the map, not this rule.
@@ -1044,6 +1113,7 @@ Fix: set plugins.removal_test.selector to the project's removal test, a template
 - Phases: design, review, landing
 - Applies to: ``src/invariant/cli/commands/hooks/**``, ``docs/guidelines/ruleset.yaml``
 - Check: declared: a removal test selector, here ``tests/test_plugin_removal.py::test_{mode}_{plugin}``
+- Fix: design
 - Derived from the plugins map (plug-in invariant hooks): change the map, not this rule
 - Owner: user (only the user excepts, loosens or rewords it; an agent proposes)
 - Rationale: A plug-in is proven removable only by a run of the project's removal test for it, and a run needs a selector to be filled from. Derived from the plugins map: change the map, not this rule.
@@ -1059,6 +1129,7 @@ Fix: set plugins.removal_test.selector to the project's removal test, a template
 - Phases: design, review, landing
 - Applies to: ``src/invariant/cli/commands/hook/**``, ``docs/guidelines/ruleset.yaml``
 - Check: declared: a removal test selector, here ``tests/test_plugin_removal.py::test_{mode}_{plugin}``
+- Fix: design
 - Derived from the plugins map (plug-in invariant hook): change the map, not this rule
 - Owner: user (only the user excepts, loosens or rewords it; an agent proposes)
 - Rationale: A plug-in is proven removable only by a run of the project's removal test for it, and a run needs a selector to be filled from. Derived from the plugins map: change the map, not this rule.
@@ -1074,6 +1145,7 @@ Fix: set plugins.removal_test.selector to the project's removal test, a template
 - Phases: design, review, landing
 - Applies to: ``src/invariant/cli/commands/override/**``, ``docs/guidelines/ruleset.yaml``
 - Check: declared: a removal test selector, here ``tests/test_plugin_removal.py::test_{mode}_{plugin}``
+- Fix: design
 - Derived from the plugins map (plug-in invariant override): change the map, not this rule
 - Owner: user (only the user excepts, loosens or rewords it; an agent proposes)
 - Rationale: A plug-in is proven removable only by a run of the project's removal test for it, and a run needs a selector to be filled from. Derived from the plugins map: change the map, not this rule.
@@ -1089,6 +1161,7 @@ Fix: set plugins.removal_test.selector to the project's removal test, a template
 - Phases: design, review, landing
 - Applies to: ``src/invariant/cli/commands/standdown/**``, ``docs/guidelines/ruleset.yaml``
 - Check: declared: a removal test selector, here ``tests/test_plugin_removal.py::test_{mode}_{plugin}``
+- Fix: design
 - Derived from the plugins map (plug-in invariant standdown): change the map, not this rule
 - Owner: user (only the user excepts, loosens or rewords it; an agent proposes)
 - Rationale: A plug-in is proven removable only by a run of the project's removal test for it, and a run needs a selector to be filled from. Derived from the plugins map: change the map, not this rule.
@@ -1104,6 +1177,7 @@ Fix: set plugins.removal_test.selector to the project's removal test, a template
 - Phases: design, review, landing
 - Applies to: ``src/invariant/cli/commands/context/**``, ``docs/guidelines/ruleset.yaml``
 - Check: declared: a removal test selector, here ``tests/test_plugin_removal.py::test_{mode}_{plugin}``
+- Fix: design
 - Derived from the plugins map (plug-in invariant context): change the map, not this rule
 - Owner: user (only the user excepts, loosens or rewords it; an agent proposes)
 - Rationale: A plug-in is proven removable only by a run of the project's removal test for it, and a run needs a selector to be filled from. Derived from the plugins map: change the map, not this rule.
@@ -1119,6 +1193,7 @@ Fix: set the entry's entry globs to the file the host loads it through, and keep
 - Phases: design, review, landing
 - Applies to: ``src/invariant/cli/commands/init/**``, ``docs/guidelines/ruleset.yaml``
 - Check: exists: a file under ``src/invariant/cli/commands/init`` matches ``src/invariant/cli/commands/init/__init__.py``
+- Fix: design
 - Derived from the plugins map (plug-in invariant init): change the map, not this rule
 - Owner: user (only the user excepts, loosens or rewords it; an agent proposes)
 - Rationale: A plug-in is added and removed as a unit only when it brings what its kit names, is loaded through its entry point, is listed where the map says, and keeps its keys in its own namespace. Derived from the plugins map: change the map, not this rule.
@@ -1134,6 +1209,7 @@ Fix: add the plug-in's tests under its root, or have the user rule that it skips
 - Phases: design, review, landing
 - Applies to: ``src/invariant/cli/commands/init/**``, ``docs/guidelines/ruleset.yaml``
 - Check: exists: a file under ``src/invariant/cli/commands/init`` matches ``src/invariant/cli/commands/init/test_*.py``, ``src/invariant/cli/commands/init/*/test_*.py``, ``src/invariant/cli/commands/init/*_test.py``, ``src/invariant/cli/commands/init/conftest.py``, ``src/invariant/cli/commands/init/*/conftest.py``, ``src/invariant/cli/commands/init/tests``, ``src/invariant/cli/commands/init/*/tests``, ``src/invariant/cli/commands/init/test``, ``src/invariant/cli/commands/init/*/test``
+- Fix: design
 - Derived from the plugins map (plug-in invariant init): change the map, not this rule
 - Owner: user (only the user excepts, loosens or rewords it; an agent proposes)
 - Rationale: A plug-in is added and removed as a unit only when it brings what its kit names, is loaded through its entry point, is listed where the map says, and keeps its keys in its own namespace. Derived from the plugins map: change the map, not this rule.
@@ -1149,6 +1225,7 @@ Fix: set the entry's entry globs to the file the host loads it through, and keep
 - Phases: design, review, landing
 - Applies to: ``src/invariant/cli/commands/configure/**``, ``docs/guidelines/ruleset.yaml``
 - Check: exists: a file under ``src/invariant/cli/commands/configure`` matches ``src/invariant/cli/commands/configure/__init__.py``
+- Fix: design
 - Derived from the plugins map (plug-in invariant configure): change the map, not this rule
 - Owner: user (only the user excepts, loosens or rewords it; an agent proposes)
 - Rationale: A plug-in is added and removed as a unit only when it brings what its kit names, is loaded through its entry point, is listed where the map says, and keeps its keys in its own namespace. Derived from the plugins map: change the map, not this rule.
@@ -1164,6 +1241,7 @@ Fix: add the plug-in's tests under its root, or have the user rule that it skips
 - Phases: design, review, landing
 - Applies to: ``src/invariant/cli/commands/configure/**``, ``docs/guidelines/ruleset.yaml``
 - Check: exists: a file under ``src/invariant/cli/commands/configure`` matches ``src/invariant/cli/commands/configure/test_*.py``, ``src/invariant/cli/commands/configure/*/test_*.py``, ``src/invariant/cli/commands/configure/*_test.py``, ``src/invariant/cli/commands/configure/conftest.py``, ``src/invariant/cli/commands/configure/*/conftest.py``, ``src/invariant/cli/commands/configure/tests``, ``src/invariant/cli/commands/configure/*/tests``, ``src/invariant/cli/commands/configure/test``, ``src/invariant/cli/commands/configure/*/test``
+- Fix: design
 - Derived from the plugins map (plug-in invariant configure): change the map, not this rule
 - Owner: user (only the user excepts, loosens or rewords it; an agent proposes)
 - Rationale: A plug-in is added and removed as a unit only when it brings what its kit names, is loaded through its entry point, is listed where the map says, and keeps its keys in its own namespace. Derived from the plugins map: change the map, not this rule.
@@ -1179,6 +1257,7 @@ Fix: set the entry's entry globs to the file the host loads it through, and keep
 - Phases: design, review, landing
 - Applies to: ``src/invariant/cli/commands/doctor/**``, ``docs/guidelines/ruleset.yaml``
 - Check: exists: a file under ``src/invariant/cli/commands/doctor`` matches ``src/invariant/cli/commands/doctor/__init__.py``
+- Fix: design
 - Derived from the plugins map (plug-in invariant doctor): change the map, not this rule
 - Owner: user (only the user excepts, loosens or rewords it; an agent proposes)
 - Rationale: A plug-in is added and removed as a unit only when it brings what its kit names, is loaded through its entry point, is listed where the map says, and keeps its keys in its own namespace. Derived from the plugins map: change the map, not this rule.
@@ -1194,6 +1273,7 @@ Fix: add the plug-in's tests under its root, or have the user rule that it skips
 - Phases: design, review, landing
 - Applies to: ``src/invariant/cli/commands/doctor/**``, ``docs/guidelines/ruleset.yaml``
 - Check: exists: a file under ``src/invariant/cli/commands/doctor`` matches ``src/invariant/cli/commands/doctor/test_*.py``, ``src/invariant/cli/commands/doctor/*/test_*.py``, ``src/invariant/cli/commands/doctor/*_test.py``, ``src/invariant/cli/commands/doctor/conftest.py``, ``src/invariant/cli/commands/doctor/*/conftest.py``, ``src/invariant/cli/commands/doctor/tests``, ``src/invariant/cli/commands/doctor/*/tests``, ``src/invariant/cli/commands/doctor/test``, ``src/invariant/cli/commands/doctor/*/test``
+- Fix: design
 - Derived from the plugins map (plug-in invariant doctor): change the map, not this rule
 - Owner: user (only the user excepts, loosens or rewords it; an agent proposes)
 - Rationale: A plug-in is added and removed as a unit only when it brings what its kit names, is loaded through its entry point, is listed where the map says, and keeps its keys in its own namespace. Derived from the plugins map: change the map, not this rule.
@@ -1209,6 +1289,7 @@ Fix: set the entry's entry globs to the file the host loads it through, and keep
 - Phases: design, review, landing
 - Applies to: ``src/invariant/cli/commands/uninstall/**``, ``docs/guidelines/ruleset.yaml``
 - Check: exists: a file under ``src/invariant/cli/commands/uninstall`` matches ``src/invariant/cli/commands/uninstall/__init__.py``
+- Fix: design
 - Derived from the plugins map (plug-in invariant uninstall): change the map, not this rule
 - Owner: user (only the user excepts, loosens or rewords it; an agent proposes)
 - Rationale: A plug-in is added and removed as a unit only when it brings what its kit names, is loaded through its entry point, is listed where the map says, and keeps its keys in its own namespace. Derived from the plugins map: change the map, not this rule.
@@ -1224,6 +1305,7 @@ Fix: add the plug-in's tests under its root, or have the user rule that it skips
 - Phases: design, review, landing
 - Applies to: ``src/invariant/cli/commands/uninstall/**``, ``docs/guidelines/ruleset.yaml``
 - Check: exists: a file under ``src/invariant/cli/commands/uninstall`` matches ``src/invariant/cli/commands/uninstall/test_*.py``, ``src/invariant/cli/commands/uninstall/*/test_*.py``, ``src/invariant/cli/commands/uninstall/*_test.py``, ``src/invariant/cli/commands/uninstall/conftest.py``, ``src/invariant/cli/commands/uninstall/*/conftest.py``, ``src/invariant/cli/commands/uninstall/tests``, ``src/invariant/cli/commands/uninstall/*/tests``, ``src/invariant/cli/commands/uninstall/test``, ``src/invariant/cli/commands/uninstall/*/test``
+- Fix: design
 - Derived from the plugins map (plug-in invariant uninstall): change the map, not this rule
 - Owner: user (only the user excepts, loosens or rewords it; an agent proposes)
 - Rationale: A plug-in is added and removed as a unit only when it brings what its kit names, is loaded through its entry point, is listed where the map says, and keeps its keys in its own namespace. Derived from the plugins map: change the map, not this rule.
@@ -1239,6 +1321,7 @@ Fix: set the entry's entry globs to the file the host loads it through, and keep
 - Phases: design, review, landing
 - Applies to: ``src/invariant/cli/commands/assets/**``, ``docs/guidelines/ruleset.yaml``
 - Check: exists: a file under ``src/invariant/cli/commands/assets`` matches ``src/invariant/cli/commands/assets/__init__.py``
+- Fix: design
 - Derived from the plugins map (plug-in invariant assets): change the map, not this rule
 - Owner: user (only the user excepts, loosens or rewords it; an agent proposes)
 - Rationale: A plug-in is added and removed as a unit only when it brings what its kit names, is loaded through its entry point, is listed where the map says, and keeps its keys in its own namespace. Derived from the plugins map: change the map, not this rule.
@@ -1254,6 +1337,7 @@ Fix: add the plug-in's tests under its root, or have the user rule that it skips
 - Phases: design, review, landing
 - Applies to: ``src/invariant/cli/commands/assets/**``, ``docs/guidelines/ruleset.yaml``
 - Check: exists: a file under ``src/invariant/cli/commands/assets`` matches ``src/invariant/cli/commands/assets/test_*.py``, ``src/invariant/cli/commands/assets/*/test_*.py``, ``src/invariant/cli/commands/assets/*_test.py``, ``src/invariant/cli/commands/assets/conftest.py``, ``src/invariant/cli/commands/assets/*/conftest.py``, ``src/invariant/cli/commands/assets/tests``, ``src/invariant/cli/commands/assets/*/tests``, ``src/invariant/cli/commands/assets/test``, ``src/invariant/cli/commands/assets/*/test``
+- Fix: design
 - Derived from the plugins map (plug-in invariant assets): change the map, not this rule
 - Owner: user (only the user excepts, loosens or rewords it; an agent proposes)
 - Rationale: A plug-in is added and removed as a unit only when it brings what its kit names, is loaded through its entry point, is listed where the map says, and keeps its keys in its own namespace. Derived from the plugins map: change the map, not this rule.
@@ -1269,6 +1353,7 @@ Fix: set the entry's entry globs to the file the host loads it through, and keep
 - Phases: design, review, landing
 - Applies to: ``src/invariant/cli/commands/agents/**``, ``docs/guidelines/ruleset.yaml``
 - Check: exists: a file under ``src/invariant/cli/commands/agents`` matches ``src/invariant/cli/commands/agents/__init__.py``
+- Fix: design
 - Derived from the plugins map (plug-in invariant agents): change the map, not this rule
 - Owner: user (only the user excepts, loosens or rewords it; an agent proposes)
 - Rationale: A plug-in is added and removed as a unit only when it brings what its kit names, is loaded through its entry point, is listed where the map says, and keeps its keys in its own namespace. Derived from the plugins map: change the map, not this rule.
@@ -1284,6 +1369,7 @@ Fix: add the plug-in's tests under its root, or have the user rule that it skips
 - Phases: design, review, landing
 - Applies to: ``src/invariant/cli/commands/agents/**``, ``docs/guidelines/ruleset.yaml``
 - Check: exists: a file under ``src/invariant/cli/commands/agents`` matches ``src/invariant/cli/commands/agents/test_*.py``, ``src/invariant/cli/commands/agents/*/test_*.py``, ``src/invariant/cli/commands/agents/*_test.py``, ``src/invariant/cli/commands/agents/conftest.py``, ``src/invariant/cli/commands/agents/*/conftest.py``, ``src/invariant/cli/commands/agents/tests``, ``src/invariant/cli/commands/agents/*/tests``, ``src/invariant/cli/commands/agents/test``, ``src/invariant/cli/commands/agents/*/test``
+- Fix: design
 - Derived from the plugins map (plug-in invariant agents): change the map, not this rule
 - Owner: user (only the user excepts, loosens or rewords it; an agent proposes)
 - Rationale: A plug-in is added and removed as a unit only when it brings what its kit names, is loaded through its entry point, is listed where the map says, and keeps its keys in its own namespace. Derived from the plugins map: change the map, not this rule.
@@ -1299,6 +1385,7 @@ Fix: set the entry's entry globs to the file the host loads it through, and keep
 - Phases: design, review, landing
 - Applies to: ``src/invariant/cli/commands/docs/**``, ``docs/guidelines/ruleset.yaml``
 - Check: exists: a file under ``src/invariant/cli/commands/docs`` matches ``src/invariant/cli/commands/docs/__init__.py``
+- Fix: design
 - Derived from the plugins map (plug-in invariant docs): change the map, not this rule
 - Owner: user (only the user excepts, loosens or rewords it; an agent proposes)
 - Rationale: A plug-in is added and removed as a unit only when it brings what its kit names, is loaded through its entry point, is listed where the map says, and keeps its keys in its own namespace. Derived from the plugins map: change the map, not this rule.
@@ -1314,6 +1401,7 @@ Fix: add the plug-in's tests under its root, or have the user rule that it skips
 - Phases: design, review, landing
 - Applies to: ``src/invariant/cli/commands/docs/**``, ``docs/guidelines/ruleset.yaml``
 - Check: exists: a file under ``src/invariant/cli/commands/docs`` matches ``src/invariant/cli/commands/docs/test_*.py``, ``src/invariant/cli/commands/docs/*/test_*.py``, ``src/invariant/cli/commands/docs/*_test.py``, ``src/invariant/cli/commands/docs/conftest.py``, ``src/invariant/cli/commands/docs/*/conftest.py``, ``src/invariant/cli/commands/docs/tests``, ``src/invariant/cli/commands/docs/*/tests``, ``src/invariant/cli/commands/docs/test``, ``src/invariant/cli/commands/docs/*/test``
+- Fix: design
 - Derived from the plugins map (plug-in invariant docs): change the map, not this rule
 - Owner: user (only the user excepts, loosens or rewords it; an agent proposes)
 - Rationale: A plug-in is added and removed as a unit only when it brings what its kit names, is loaded through its entry point, is listed where the map says, and keeps its keys in its own namespace. Derived from the plugins map: change the map, not this rule.
@@ -1329,6 +1417,7 @@ Fix: set the entry's entry globs to the file the host loads it through, and keep
 - Phases: design, review, landing
 - Applies to: ``src/invariant/cli/commands/store/**``, ``docs/guidelines/ruleset.yaml``
 - Check: exists: a file under ``src/invariant/cli/commands/store`` matches ``src/invariant/cli/commands/store/__init__.py``
+- Fix: design
 - Derived from the plugins map (plug-in invariant store): change the map, not this rule
 - Owner: user (only the user excepts, loosens or rewords it; an agent proposes)
 - Rationale: A plug-in is added and removed as a unit only when it brings what its kit names, is loaded through its entry point, is listed where the map says, and keeps its keys in its own namespace. Derived from the plugins map: change the map, not this rule.
@@ -1344,6 +1433,7 @@ Fix: add the plug-in's tests under its root, or have the user rule that it skips
 - Phases: design, review, landing
 - Applies to: ``src/invariant/cli/commands/store/**``, ``docs/guidelines/ruleset.yaml``
 - Check: exists: a file under ``src/invariant/cli/commands/store`` matches ``src/invariant/cli/commands/store/test_*.py``, ``src/invariant/cli/commands/store/*/test_*.py``, ``src/invariant/cli/commands/store/*_test.py``, ``src/invariant/cli/commands/store/conftest.py``, ``src/invariant/cli/commands/store/*/conftest.py``, ``src/invariant/cli/commands/store/tests``, ``src/invariant/cli/commands/store/*/tests``, ``src/invariant/cli/commands/store/test``, ``src/invariant/cli/commands/store/*/test``
+- Fix: design
 - Derived from the plugins map (plug-in invariant store): change the map, not this rule
 - Owner: user (only the user excepts, loosens or rewords it; an agent proposes)
 - Rationale: A plug-in is added and removed as a unit only when it brings what its kit names, is loaded through its entry point, is listed where the map says, and keeps its keys in its own namespace. Derived from the plugins map: change the map, not this rule.
@@ -1359,6 +1449,7 @@ Fix: set the entry's entry globs to the file the host loads it through, and keep
 - Phases: design, review, landing
 - Applies to: ``src/invariant/cli/commands/config/**``, ``docs/guidelines/ruleset.yaml``
 - Check: exists: a file under ``src/invariant/cli/commands/config`` matches ``src/invariant/cli/commands/config/__init__.py``
+- Fix: design
 - Derived from the plugins map (plug-in invariant config): change the map, not this rule
 - Owner: user (only the user excepts, loosens or rewords it; an agent proposes)
 - Rationale: A plug-in is added and removed as a unit only when it brings what its kit names, is loaded through its entry point, is listed where the map says, and keeps its keys in its own namespace. Derived from the plugins map: change the map, not this rule.
@@ -1374,6 +1465,7 @@ Fix: add the plug-in's tests under its root, or have the user rule that it skips
 - Phases: design, review, landing
 - Applies to: ``src/invariant/cli/commands/config/**``, ``docs/guidelines/ruleset.yaml``
 - Check: exists: a file under ``src/invariant/cli/commands/config`` matches ``src/invariant/cli/commands/config/test_*.py``, ``src/invariant/cli/commands/config/*/test_*.py``, ``src/invariant/cli/commands/config/*_test.py``, ``src/invariant/cli/commands/config/conftest.py``, ``src/invariant/cli/commands/config/*/conftest.py``, ``src/invariant/cli/commands/config/tests``, ``src/invariant/cli/commands/config/*/tests``, ``src/invariant/cli/commands/config/test``, ``src/invariant/cli/commands/config/*/test``
+- Fix: design
 - Derived from the plugins map (plug-in invariant config): change the map, not this rule
 - Owner: user (only the user excepts, loosens or rewords it; an agent proposes)
 - Rationale: A plug-in is added and removed as a unit only when it brings what its kit names, is loaded through its entry point, is listed where the map says, and keeps its keys in its own namespace. Derived from the plugins map: change the map, not this rule.
@@ -1389,6 +1481,7 @@ Fix: set the entry's entry globs to the file the host loads it through, and keep
 - Phases: design, review, landing
 - Applies to: ``src/invariant/cli/commands/session/**``, ``docs/guidelines/ruleset.yaml``
 - Check: exists: a file under ``src/invariant/cli/commands/session`` matches ``src/invariant/cli/commands/session/__init__.py``
+- Fix: design
 - Derived from the plugins map (plug-in invariant session): change the map, not this rule
 - Owner: user (only the user excepts, loosens or rewords it; an agent proposes)
 - Rationale: A plug-in is added and removed as a unit only when it brings what its kit names, is loaded through its entry point, is listed where the map says, and keeps its keys in its own namespace. Derived from the plugins map: change the map, not this rule.
@@ -1404,6 +1497,7 @@ Fix: add the plug-in's tests under its root, or have the user rule that it skips
 - Phases: design, review, landing
 - Applies to: ``src/invariant/cli/commands/session/**``, ``docs/guidelines/ruleset.yaml``
 - Check: exists: a file under ``src/invariant/cli/commands/session`` matches ``src/invariant/cli/commands/session/test_*.py``, ``src/invariant/cli/commands/session/*/test_*.py``, ``src/invariant/cli/commands/session/*_test.py``, ``src/invariant/cli/commands/session/conftest.py``, ``src/invariant/cli/commands/session/*/conftest.py``, ``src/invariant/cli/commands/session/tests``, ``src/invariant/cli/commands/session/*/tests``, ``src/invariant/cli/commands/session/test``, ``src/invariant/cli/commands/session/*/test``
+- Fix: design
 - Derived from the plugins map (plug-in invariant session): change the map, not this rule
 - Owner: user (only the user excepts, loosens or rewords it; an agent proposes)
 - Rationale: A plug-in is added and removed as a unit only when it brings what its kit names, is loaded through its entry point, is listed where the map says, and keeps its keys in its own namespace. Derived from the plugins map: change the map, not this rule.
@@ -1419,6 +1513,7 @@ Fix: set the entry's entry globs to the file the host loads it through, and keep
 - Phases: design, review, landing
 - Applies to: ``src/invariant/cli/commands/pipeline/**``, ``docs/guidelines/ruleset.yaml``
 - Check: exists: a file under ``src/invariant/cli/commands/pipeline`` matches ``src/invariant/cli/commands/pipeline/__init__.py``
+- Fix: design
 - Derived from the plugins map (plug-in invariant pipeline): change the map, not this rule
 - Owner: user (only the user excepts, loosens or rewords it; an agent proposes)
 - Rationale: A plug-in is added and removed as a unit only when it brings what its kit names, is loaded through its entry point, is listed where the map says, and keeps its keys in its own namespace. Derived from the plugins map: change the map, not this rule.
@@ -1434,6 +1529,7 @@ Fix: add the plug-in's tests under its root, or have the user rule that it skips
 - Phases: design, review, landing
 - Applies to: ``src/invariant/cli/commands/pipeline/**``, ``docs/guidelines/ruleset.yaml``
 - Check: exists: a file under ``src/invariant/cli/commands/pipeline`` matches ``src/invariant/cli/commands/pipeline/test_*.py``, ``src/invariant/cli/commands/pipeline/*/test_*.py``, ``src/invariant/cli/commands/pipeline/*_test.py``, ``src/invariant/cli/commands/pipeline/conftest.py``, ``src/invariant/cli/commands/pipeline/*/conftest.py``, ``src/invariant/cli/commands/pipeline/tests``, ``src/invariant/cli/commands/pipeline/*/tests``, ``src/invariant/cli/commands/pipeline/test``, ``src/invariant/cli/commands/pipeline/*/test``
+- Fix: design
 - Derived from the plugins map (plug-in invariant pipeline): change the map, not this rule
 - Owner: user (only the user excepts, loosens or rewords it; an agent proposes)
 - Rationale: A plug-in is added and removed as a unit only when it brings what its kit names, is loaded through its entry point, is listed where the map says, and keeps its keys in its own namespace. Derived from the plugins map: change the map, not this rule.
@@ -1449,6 +1545,7 @@ Fix: set the entry's entry globs to the file the host loads it through, and keep
 - Phases: design, review, landing
 - Applies to: ``src/invariant/cli/commands/queue/**``, ``docs/guidelines/ruleset.yaml``
 - Check: exists: a file under ``src/invariant/cli/commands/queue`` matches ``src/invariant/cli/commands/queue/__init__.py``
+- Fix: design
 - Derived from the plugins map (plug-in invariant queue): change the map, not this rule
 - Owner: user (only the user excepts, loosens or rewords it; an agent proposes)
 - Rationale: A plug-in is added and removed as a unit only when it brings what its kit names, is loaded through its entry point, is listed where the map says, and keeps its keys in its own namespace. Derived from the plugins map: change the map, not this rule.
@@ -1464,6 +1561,7 @@ Fix: add the plug-in's tests under its root, or have the user rule that it skips
 - Phases: design, review, landing
 - Applies to: ``src/invariant/cli/commands/queue/**``, ``docs/guidelines/ruleset.yaml``
 - Check: exists: a file under ``src/invariant/cli/commands/queue`` matches ``src/invariant/cli/commands/queue/test_*.py``, ``src/invariant/cli/commands/queue/*/test_*.py``, ``src/invariant/cli/commands/queue/*_test.py``, ``src/invariant/cli/commands/queue/conftest.py``, ``src/invariant/cli/commands/queue/*/conftest.py``, ``src/invariant/cli/commands/queue/tests``, ``src/invariant/cli/commands/queue/*/tests``, ``src/invariant/cli/commands/queue/test``, ``src/invariant/cli/commands/queue/*/test``
+- Fix: design
 - Derived from the plugins map (plug-in invariant queue): change the map, not this rule
 - Owner: user (only the user excepts, loosens or rewords it; an agent proposes)
 - Rationale: A plug-in is added and removed as a unit only when it brings what its kit names, is loaded through its entry point, is listed where the map says, and keeps its keys in its own namespace. Derived from the plugins map: change the map, not this rule.
@@ -1479,6 +1577,7 @@ Fix: set the entry's entry globs to the file the host loads it through, and keep
 - Phases: design, review, landing
 - Applies to: ``src/invariant/cli/commands/item/**``, ``docs/guidelines/ruleset.yaml``
 - Check: exists: a file under ``src/invariant/cli/commands/item`` matches ``src/invariant/cli/commands/item/__init__.py``
+- Fix: design
 - Derived from the plugins map (plug-in invariant item): change the map, not this rule
 - Owner: user (only the user excepts, loosens or rewords it; an agent proposes)
 - Rationale: A plug-in is added and removed as a unit only when it brings what its kit names, is loaded through its entry point, is listed where the map says, and keeps its keys in its own namespace. Derived from the plugins map: change the map, not this rule.
@@ -1494,6 +1593,7 @@ Fix: add the plug-in's tests under its root, or have the user rule that it skips
 - Phases: design, review, landing
 - Applies to: ``src/invariant/cli/commands/item/**``, ``docs/guidelines/ruleset.yaml``
 - Check: exists: a file under ``src/invariant/cli/commands/item`` matches ``src/invariant/cli/commands/item/test_*.py``, ``src/invariant/cli/commands/item/*/test_*.py``, ``src/invariant/cli/commands/item/*_test.py``, ``src/invariant/cli/commands/item/conftest.py``, ``src/invariant/cli/commands/item/*/conftest.py``, ``src/invariant/cli/commands/item/tests``, ``src/invariant/cli/commands/item/*/tests``, ``src/invariant/cli/commands/item/test``, ``src/invariant/cli/commands/item/*/test``
+- Fix: design
 - Derived from the plugins map (plug-in invariant item): change the map, not this rule
 - Owner: user (only the user excepts, loosens or rewords it; an agent proposes)
 - Rationale: A plug-in is added and removed as a unit only when it brings what its kit names, is loaded through its entry point, is listed where the map says, and keeps its keys in its own namespace. Derived from the plugins map: change the map, not this rule.
@@ -1509,6 +1609,7 @@ Fix: set the entry's entry globs to the file the host loads it through, and keep
 - Phases: design, review, landing
 - Applies to: ``src/invariant/cli/commands/memory/**``, ``docs/guidelines/ruleset.yaml``
 - Check: exists: a file under ``src/invariant/cli/commands/memory`` matches ``src/invariant/cli/commands/memory/__init__.py``
+- Fix: design
 - Derived from the plugins map (plug-in invariant memory): change the map, not this rule
 - Owner: user (only the user excepts, loosens or rewords it; an agent proposes)
 - Rationale: A plug-in is added and removed as a unit only when it brings what its kit names, is loaded through its entry point, is listed where the map says, and keeps its keys in its own namespace. Derived from the plugins map: change the map, not this rule.
@@ -1524,6 +1625,7 @@ Fix: add the plug-in's tests under its root, or have the user rule that it skips
 - Phases: design, review, landing
 - Applies to: ``src/invariant/cli/commands/memory/**``, ``docs/guidelines/ruleset.yaml``
 - Check: exists: a file under ``src/invariant/cli/commands/memory`` matches ``src/invariant/cli/commands/memory/test_*.py``, ``src/invariant/cli/commands/memory/*/test_*.py``, ``src/invariant/cli/commands/memory/*_test.py``, ``src/invariant/cli/commands/memory/conftest.py``, ``src/invariant/cli/commands/memory/*/conftest.py``, ``src/invariant/cli/commands/memory/tests``, ``src/invariant/cli/commands/memory/*/tests``, ``src/invariant/cli/commands/memory/test``, ``src/invariant/cli/commands/memory/*/test``
+- Fix: design
 - Derived from the plugins map (plug-in invariant memory): change the map, not this rule
 - Owner: user (only the user excepts, loosens or rewords it; an agent proposes)
 - Rationale: A plug-in is added and removed as a unit only when it brings what its kit names, is loaded through its entry point, is listed where the map says, and keeps its keys in its own namespace. Derived from the plugins map: change the map, not this rule.
@@ -1539,6 +1641,7 @@ Fix: set the entry's entry globs to the file the host loads it through, and keep
 - Phases: design, review, landing
 - Applies to: ``src/invariant/cli/commands/stats/**``, ``docs/guidelines/ruleset.yaml``
 - Check: exists: a file under ``src/invariant/cli/commands/stats`` matches ``src/invariant/cli/commands/stats/__init__.py``
+- Fix: design
 - Derived from the plugins map (plug-in invariant stats): change the map, not this rule
 - Owner: user (only the user excepts, loosens or rewords it; an agent proposes)
 - Rationale: A plug-in is added and removed as a unit only when it brings what its kit names, is loaded through its entry point, is listed where the map says, and keeps its keys in its own namespace. Derived from the plugins map: change the map, not this rule.
@@ -1554,6 +1657,7 @@ Fix: add the plug-in's tests under its root, or have the user rule that it skips
 - Phases: design, review, landing
 - Applies to: ``src/invariant/cli/commands/stats/**``, ``docs/guidelines/ruleset.yaml``
 - Check: exists: a file under ``src/invariant/cli/commands/stats`` matches ``src/invariant/cli/commands/stats/test_*.py``, ``src/invariant/cli/commands/stats/*/test_*.py``, ``src/invariant/cli/commands/stats/*_test.py``, ``src/invariant/cli/commands/stats/conftest.py``, ``src/invariant/cli/commands/stats/*/conftest.py``, ``src/invariant/cli/commands/stats/tests``, ``src/invariant/cli/commands/stats/*/tests``, ``src/invariant/cli/commands/stats/test``, ``src/invariant/cli/commands/stats/*/test``
+- Fix: design
 - Derived from the plugins map (plug-in invariant stats): change the map, not this rule
 - Owner: user (only the user excepts, loosens or rewords it; an agent proposes)
 - Rationale: A plug-in is added and removed as a unit only when it brings what its kit names, is loaded through its entry point, is listed where the map says, and keeps its keys in its own namespace. Derived from the plugins map: change the map, not this rule.
@@ -1569,6 +1673,7 @@ Fix: set the entry's entry globs to the file the host loads it through, and keep
 - Phases: design, review, landing
 - Applies to: ``src/invariant/cli/commands/sweep/**``, ``docs/guidelines/ruleset.yaml``
 - Check: exists: a file under ``src/invariant/cli/commands/sweep`` matches ``src/invariant/cli/commands/sweep/__init__.py``
+- Fix: design
 - Derived from the plugins map (plug-in invariant sweep): change the map, not this rule
 - Owner: user (only the user excepts, loosens or rewords it; an agent proposes)
 - Rationale: A plug-in is added and removed as a unit only when it brings what its kit names, is loaded through its entry point, is listed where the map says, and keeps its keys in its own namespace. Derived from the plugins map: change the map, not this rule.
@@ -1584,6 +1689,7 @@ Fix: add the plug-in's tests under its root, or have the user rule that it skips
 - Phases: design, review, landing
 - Applies to: ``src/invariant/cli/commands/sweep/**``, ``docs/guidelines/ruleset.yaml``
 - Check: exists: a file under ``src/invariant/cli/commands/sweep`` matches ``src/invariant/cli/commands/sweep/test_*.py``, ``src/invariant/cli/commands/sweep/*/test_*.py``, ``src/invariant/cli/commands/sweep/*_test.py``, ``src/invariant/cli/commands/sweep/conftest.py``, ``src/invariant/cli/commands/sweep/*/conftest.py``, ``src/invariant/cli/commands/sweep/tests``, ``src/invariant/cli/commands/sweep/*/tests``, ``src/invariant/cli/commands/sweep/test``, ``src/invariant/cli/commands/sweep/*/test``
+- Fix: design
 - Derived from the plugins map (plug-in invariant sweep): change the map, not this rule
 - Owner: user (only the user excepts, loosens or rewords it; an agent proposes)
 - Rationale: A plug-in is added and removed as a unit only when it brings what its kit names, is loaded through its entry point, is listed where the map says, and keeps its keys in its own namespace. Derived from the plugins map: change the map, not this rule.
@@ -1599,6 +1705,7 @@ Fix: set the entry's entry globs to the file the host loads it through, and keep
 - Phases: design, review, landing
 - Applies to: ``src/invariant/cli/commands/guidelines/**``, ``docs/guidelines/ruleset.yaml``
 - Check: exists: a file under ``src/invariant/cli/commands/guidelines`` matches ``src/invariant/cli/commands/guidelines/__init__.py``
+- Fix: design
 - Derived from the plugins map (plug-in invariant guidelines): change the map, not this rule
 - Owner: user (only the user excepts, loosens or rewords it; an agent proposes)
 - Rationale: A plug-in is added and removed as a unit only when it brings what its kit names, is loaded through its entry point, is listed where the map says, and keeps its keys in its own namespace. Derived from the plugins map: change the map, not this rule.
@@ -1614,6 +1721,7 @@ Fix: add the plug-in's tests under its root, or have the user rule that it skips
 - Phases: design, review, landing
 - Applies to: ``src/invariant/cli/commands/guidelines/**``, ``docs/guidelines/ruleset.yaml``
 - Check: exists: a file under ``src/invariant/cli/commands/guidelines`` matches ``src/invariant/cli/commands/guidelines/test_*.py``, ``src/invariant/cli/commands/guidelines/*/test_*.py``, ``src/invariant/cli/commands/guidelines/*_test.py``, ``src/invariant/cli/commands/guidelines/conftest.py``, ``src/invariant/cli/commands/guidelines/*/conftest.py``, ``src/invariant/cli/commands/guidelines/tests``, ``src/invariant/cli/commands/guidelines/*/tests``, ``src/invariant/cli/commands/guidelines/test``, ``src/invariant/cli/commands/guidelines/*/test``
+- Fix: design
 - Derived from the plugins map (plug-in invariant guidelines): change the map, not this rule
 - Owner: user (only the user excepts, loosens or rewords it; an agent proposes)
 - Rationale: A plug-in is added and removed as a unit only when it brings what its kit names, is loaded through its entry point, is listed where the map says, and keeps its keys in its own namespace. Derived from the plugins map: change the map, not this rule.
@@ -1629,6 +1737,7 @@ Fix: set the entry's entry globs to the file the host loads it through, and keep
 - Phases: design, review, landing
 - Applies to: ``src/invariant/cli/commands/step/**``, ``docs/guidelines/ruleset.yaml``
 - Check: exists: a file under ``src/invariant/cli/commands/step`` matches ``src/invariant/cli/commands/step/__init__.py``
+- Fix: design
 - Derived from the plugins map (plug-in invariant step): change the map, not this rule
 - Owner: user (only the user excepts, loosens or rewords it; an agent proposes)
 - Rationale: A plug-in is added and removed as a unit only when it brings what its kit names, is loaded through its entry point, is listed where the map says, and keeps its keys in its own namespace. Derived from the plugins map: change the map, not this rule.
@@ -1644,6 +1753,7 @@ Fix: add the plug-in's tests under its root, or have the user rule that it skips
 - Phases: design, review, landing
 - Applies to: ``src/invariant/cli/commands/step/**``, ``docs/guidelines/ruleset.yaml``
 - Check: exists: a file under ``src/invariant/cli/commands/step`` matches ``src/invariant/cli/commands/step/test_*.py``, ``src/invariant/cli/commands/step/*/test_*.py``, ``src/invariant/cli/commands/step/*_test.py``, ``src/invariant/cli/commands/step/conftest.py``, ``src/invariant/cli/commands/step/*/conftest.py``, ``src/invariant/cli/commands/step/tests``, ``src/invariant/cli/commands/step/*/tests``, ``src/invariant/cli/commands/step/test``, ``src/invariant/cli/commands/step/*/test``
+- Fix: design
 - Derived from the plugins map (plug-in invariant step): change the map, not this rule
 - Owner: user (only the user excepts, loosens or rewords it; an agent proposes)
 - Rationale: A plug-in is added and removed as a unit only when it brings what its kit names, is loaded through its entry point, is listed where the map says, and keeps its keys in its own namespace. Derived from the plugins map: change the map, not this rule.
@@ -1659,6 +1769,7 @@ Fix: set the entry's entry globs to the file the host loads it through, and keep
 - Phases: design, review, landing
 - Applies to: ``src/invariant/cli/commands/rules/**``, ``docs/guidelines/ruleset.yaml``
 - Check: exists: a file under ``src/invariant/cli/commands/rules`` matches ``src/invariant/cli/commands/rules/__init__.py``
+- Fix: design
 - Derived from the plugins map (plug-in invariant rules): change the map, not this rule
 - Owner: user (only the user excepts, loosens or rewords it; an agent proposes)
 - Rationale: A plug-in is added and removed as a unit only when it brings what its kit names, is loaded through its entry point, is listed where the map says, and keeps its keys in its own namespace. Derived from the plugins map: change the map, not this rule.
@@ -1674,6 +1785,7 @@ Fix: add the plug-in's tests under its root, or have the user rule that it skips
 - Phases: design, review, landing
 - Applies to: ``src/invariant/cli/commands/rules/**``, ``docs/guidelines/ruleset.yaml``
 - Check: exists: a file under ``src/invariant/cli/commands/rules`` matches ``src/invariant/cli/commands/rules/test_*.py``, ``src/invariant/cli/commands/rules/*/test_*.py``, ``src/invariant/cli/commands/rules/*_test.py``, ``src/invariant/cli/commands/rules/conftest.py``, ``src/invariant/cli/commands/rules/*/conftest.py``, ``src/invariant/cli/commands/rules/tests``, ``src/invariant/cli/commands/rules/*/tests``, ``src/invariant/cli/commands/rules/test``, ``src/invariant/cli/commands/rules/*/test``
+- Fix: design
 - Derived from the plugins map (plug-in invariant rules): change the map, not this rule
 - Owner: user (only the user excepts, loosens or rewords it; an agent proposes)
 - Rationale: A plug-in is added and removed as a unit only when it brings what its kit names, is loaded through its entry point, is listed where the map says, and keeps its keys in its own namespace. Derived from the plugins map: change the map, not this rule.
@@ -1689,6 +1801,7 @@ Fix: set the entry's entry globs to the file the host loads it through, and keep
 - Phases: design, review, landing
 - Applies to: ``src/invariant/cli/commands/check/**``, ``docs/guidelines/ruleset.yaml``
 - Check: exists: a file under ``src/invariant/cli/commands/check`` matches ``src/invariant/cli/commands/check/__init__.py``
+- Fix: design
 - Derived from the plugins map (plug-in invariant check): change the map, not this rule
 - Owner: user (only the user excepts, loosens or rewords it; an agent proposes)
 - Rationale: A plug-in is added and removed as a unit only when it brings what its kit names, is loaded through its entry point, is listed where the map says, and keeps its keys in its own namespace. Derived from the plugins map: change the map, not this rule.
@@ -1704,6 +1817,7 @@ Fix: add the plug-in's tests under its root, or have the user rule that it skips
 - Phases: design, review, landing
 - Applies to: ``src/invariant/cli/commands/check/**``, ``docs/guidelines/ruleset.yaml``
 - Check: exists: a file under ``src/invariant/cli/commands/check`` matches ``src/invariant/cli/commands/check/test_*.py``, ``src/invariant/cli/commands/check/*/test_*.py``, ``src/invariant/cli/commands/check/*_test.py``, ``src/invariant/cli/commands/check/conftest.py``, ``src/invariant/cli/commands/check/*/conftest.py``, ``src/invariant/cli/commands/check/tests``, ``src/invariant/cli/commands/check/*/tests``, ``src/invariant/cli/commands/check/test``, ``src/invariant/cli/commands/check/*/test``
+- Fix: design
 - Derived from the plugins map (plug-in invariant check): change the map, not this rule
 - Owner: user (only the user excepts, loosens or rewords it; an agent proposes)
 - Rationale: A plug-in is added and removed as a unit only when it brings what its kit names, is loaded through its entry point, is listed where the map says, and keeps its keys in its own namespace. Derived from the plugins map: change the map, not this rule.
@@ -1719,6 +1833,7 @@ Fix: set the entry's entry globs to the file the host loads it through, and keep
 - Phases: design, review, landing
 - Applies to: ``src/invariant/cli/commands/privacy/**``, ``docs/guidelines/ruleset.yaml``
 - Check: exists: a file under ``src/invariant/cli/commands/privacy`` matches ``src/invariant/cli/commands/privacy/__init__.py``
+- Fix: design
 - Derived from the plugins map (plug-in invariant privacy): change the map, not this rule
 - Owner: user (only the user excepts, loosens or rewords it; an agent proposes)
 - Rationale: A plug-in is added and removed as a unit only when it brings what its kit names, is loaded through its entry point, is listed where the map says, and keeps its keys in its own namespace. Derived from the plugins map: change the map, not this rule.
@@ -1734,6 +1849,7 @@ Fix: add the plug-in's tests under its root, or have the user rule that it skips
 - Phases: design, review, landing
 - Applies to: ``src/invariant/cli/commands/privacy/**``, ``docs/guidelines/ruleset.yaml``
 - Check: exists: a file under ``src/invariant/cli/commands/privacy`` matches ``src/invariant/cli/commands/privacy/test_*.py``, ``src/invariant/cli/commands/privacy/*/test_*.py``, ``src/invariant/cli/commands/privacy/*_test.py``, ``src/invariant/cli/commands/privacy/conftest.py``, ``src/invariant/cli/commands/privacy/*/conftest.py``, ``src/invariant/cli/commands/privacy/tests``, ``src/invariant/cli/commands/privacy/*/tests``, ``src/invariant/cli/commands/privacy/test``, ``src/invariant/cli/commands/privacy/*/test``
+- Fix: design
 - Derived from the plugins map (plug-in invariant privacy): change the map, not this rule
 - Owner: user (only the user excepts, loosens or rewords it; an agent proposes)
 - Rationale: A plug-in is added and removed as a unit only when it brings what its kit names, is loaded through its entry point, is listed where the map says, and keeps its keys in its own namespace. Derived from the plugins map: change the map, not this rule.
@@ -1749,6 +1865,7 @@ Fix: set the entry's entry globs to the file the host loads it through, and keep
 - Phases: design, review, landing
 - Applies to: ``src/invariant/cli/commands/state/**``, ``docs/guidelines/ruleset.yaml``
 - Check: exists: a file under ``src/invariant/cli/commands/state`` matches ``src/invariant/cli/commands/state/__init__.py``
+- Fix: design
 - Derived from the plugins map (plug-in invariant state): change the map, not this rule
 - Owner: user (only the user excepts, loosens or rewords it; an agent proposes)
 - Rationale: A plug-in is added and removed as a unit only when it brings what its kit names, is loaded through its entry point, is listed where the map says, and keeps its keys in its own namespace. Derived from the plugins map: change the map, not this rule.
@@ -1764,6 +1881,7 @@ Fix: add the plug-in's tests under its root, or have the user rule that it skips
 - Phases: design, review, landing
 - Applies to: ``src/invariant/cli/commands/state/**``, ``docs/guidelines/ruleset.yaml``
 - Check: exists: a file under ``src/invariant/cli/commands/state`` matches ``src/invariant/cli/commands/state/test_*.py``, ``src/invariant/cli/commands/state/*/test_*.py``, ``src/invariant/cli/commands/state/*_test.py``, ``src/invariant/cli/commands/state/conftest.py``, ``src/invariant/cli/commands/state/*/conftest.py``, ``src/invariant/cli/commands/state/tests``, ``src/invariant/cli/commands/state/*/tests``, ``src/invariant/cli/commands/state/test``, ``src/invariant/cli/commands/state/*/test``
+- Fix: design
 - Derived from the plugins map (plug-in invariant state): change the map, not this rule
 - Owner: user (only the user excepts, loosens or rewords it; an agent proposes)
 - Rationale: A plug-in is added and removed as a unit only when it brings what its kit names, is loaded through its entry point, is listed where the map says, and keeps its keys in its own namespace. Derived from the plugins map: change the map, not this rule.
@@ -1779,6 +1897,7 @@ Fix: set the entry's entry globs to the file the host loads it through, and keep
 - Phases: design, review, landing
 - Applies to: ``src/invariant/cli/commands/oracle/**``, ``src/invariant/oracle/tui.py``, ``docs/guidelines/ruleset.yaml``
 - Check: exists: a file under ``src/invariant/cli/commands/oracle`` matches ``src/invariant/cli/commands/oracle/__init__.py``
+- Fix: design
 - Derived from the plugins map (plug-in invariant oracle): change the map, not this rule
 - Owner: user (only the user excepts, loosens or rewords it; an agent proposes)
 - Rationale: A plug-in is added and removed as a unit only when it brings what its kit names, is loaded through its entry point, is listed where the map says, and keeps its keys in its own namespace. Derived from the plugins map: change the map, not this rule.
@@ -1794,6 +1913,7 @@ Fix: add the plug-in's tests under its root, or have the user rule that it skips
 - Phases: design, review, landing
 - Applies to: ``src/invariant/cli/commands/oracle/**``, ``src/invariant/oracle/tui.py``, ``docs/guidelines/ruleset.yaml``
 - Check: exists: a file under ``src/invariant/cli/commands/oracle`` matches ``src/invariant/cli/commands/oracle/test_*.py``, ``src/invariant/cli/commands/oracle/*/test_*.py``, ``src/invariant/cli/commands/oracle/*_test.py``, ``src/invariant/cli/commands/oracle/conftest.py``, ``src/invariant/cli/commands/oracle/*/conftest.py``, ``src/invariant/cli/commands/oracle/tests``, ``src/invariant/cli/commands/oracle/*/tests``, ``src/invariant/cli/commands/oracle/test``, ``src/invariant/cli/commands/oracle/*/test``
+- Fix: design
 - Derived from the plugins map (plug-in invariant oracle): change the map, not this rule
 - Owner: user (only the user excepts, loosens or rewords it; an agent proposes)
 - Rationale: A plug-in is added and removed as a unit only when it brings what its kit names, is loaded through its entry point, is listed where the map says, and keeps its keys in its own namespace. Derived from the plugins map: change the map, not this rule.
@@ -1809,6 +1929,7 @@ Fix: set the entry's entry globs to the file the host loads it through, and keep
 - Phases: design, review, landing
 - Applies to: ``src/invariant/cli/commands/hooks/**``, ``docs/guidelines/ruleset.yaml``
 - Check: exists: a file under ``src/invariant/cli/commands/hooks`` matches ``src/invariant/cli/commands/hooks/__init__.py``
+- Fix: design
 - Derived from the plugins map (plug-in invariant hooks): change the map, not this rule
 - Owner: user (only the user excepts, loosens or rewords it; an agent proposes)
 - Rationale: A plug-in is added and removed as a unit only when it brings what its kit names, is loaded through its entry point, is listed where the map says, and keeps its keys in its own namespace. Derived from the plugins map: change the map, not this rule.
@@ -1824,6 +1945,7 @@ Fix: add the plug-in's tests under its root, or have the user rule that it skips
 - Phases: design, review, landing
 - Applies to: ``src/invariant/cli/commands/hooks/**``, ``docs/guidelines/ruleset.yaml``
 - Check: exists: a file under ``src/invariant/cli/commands/hooks`` matches ``src/invariant/cli/commands/hooks/test_*.py``, ``src/invariant/cli/commands/hooks/*/test_*.py``, ``src/invariant/cli/commands/hooks/*_test.py``, ``src/invariant/cli/commands/hooks/conftest.py``, ``src/invariant/cli/commands/hooks/*/conftest.py``, ``src/invariant/cli/commands/hooks/tests``, ``src/invariant/cli/commands/hooks/*/tests``, ``src/invariant/cli/commands/hooks/test``, ``src/invariant/cli/commands/hooks/*/test``
+- Fix: design
 - Derived from the plugins map (plug-in invariant hooks): change the map, not this rule
 - Owner: user (only the user excepts, loosens or rewords it; an agent proposes)
 - Rationale: A plug-in is added and removed as a unit only when it brings what its kit names, is loaded through its entry point, is listed where the map says, and keeps its keys in its own namespace. Derived from the plugins map: change the map, not this rule.
@@ -1839,6 +1961,7 @@ Fix: set the entry's entry globs to the file the host loads it through, and keep
 - Phases: design, review, landing
 - Applies to: ``src/invariant/cli/commands/hook/**``, ``docs/guidelines/ruleset.yaml``
 - Check: exists: a file under ``src/invariant/cli/commands/hook`` matches ``src/invariant/cli/commands/hook/__init__.py``
+- Fix: design
 - Derived from the plugins map (plug-in invariant hook): change the map, not this rule
 - Owner: user (only the user excepts, loosens or rewords it; an agent proposes)
 - Rationale: A plug-in is added and removed as a unit only when it brings what its kit names, is loaded through its entry point, is listed where the map says, and keeps its keys in its own namespace. Derived from the plugins map: change the map, not this rule.
@@ -1854,6 +1977,7 @@ Fix: add the plug-in's tests under its root, or have the user rule that it skips
 - Phases: design, review, landing
 - Applies to: ``src/invariant/cli/commands/hook/**``, ``docs/guidelines/ruleset.yaml``
 - Check: exists: a file under ``src/invariant/cli/commands/hook`` matches ``src/invariant/cli/commands/hook/test_*.py``, ``src/invariant/cli/commands/hook/*/test_*.py``, ``src/invariant/cli/commands/hook/*_test.py``, ``src/invariant/cli/commands/hook/conftest.py``, ``src/invariant/cli/commands/hook/*/conftest.py``, ``src/invariant/cli/commands/hook/tests``, ``src/invariant/cli/commands/hook/*/tests``, ``src/invariant/cli/commands/hook/test``, ``src/invariant/cli/commands/hook/*/test``
+- Fix: design
 - Derived from the plugins map (plug-in invariant hook): change the map, not this rule
 - Owner: user (only the user excepts, loosens or rewords it; an agent proposes)
 - Rationale: A plug-in is added and removed as a unit only when it brings what its kit names, is loaded through its entry point, is listed where the map says, and keeps its keys in its own namespace. Derived from the plugins map: change the map, not this rule.
@@ -1869,6 +1993,7 @@ Fix: set the entry's entry globs to the file the host loads it through, and keep
 - Phases: design, review, landing
 - Applies to: ``src/invariant/cli/commands/override/**``, ``docs/guidelines/ruleset.yaml``
 - Check: exists: a file under ``src/invariant/cli/commands/override`` matches ``src/invariant/cli/commands/override/__init__.py``
+- Fix: design
 - Derived from the plugins map (plug-in invariant override): change the map, not this rule
 - Owner: user (only the user excepts, loosens or rewords it; an agent proposes)
 - Rationale: A plug-in is added and removed as a unit only when it brings what its kit names, is loaded through its entry point, is listed where the map says, and keeps its keys in its own namespace. Derived from the plugins map: change the map, not this rule.
@@ -1884,6 +2009,7 @@ Fix: add the plug-in's tests under its root, or have the user rule that it skips
 - Phases: design, review, landing
 - Applies to: ``src/invariant/cli/commands/override/**``, ``docs/guidelines/ruleset.yaml``
 - Check: exists: a file under ``src/invariant/cli/commands/override`` matches ``src/invariant/cli/commands/override/test_*.py``, ``src/invariant/cli/commands/override/*/test_*.py``, ``src/invariant/cli/commands/override/*_test.py``, ``src/invariant/cli/commands/override/conftest.py``, ``src/invariant/cli/commands/override/*/conftest.py``, ``src/invariant/cli/commands/override/tests``, ``src/invariant/cli/commands/override/*/tests``, ``src/invariant/cli/commands/override/test``, ``src/invariant/cli/commands/override/*/test``
+- Fix: design
 - Derived from the plugins map (plug-in invariant override): change the map, not this rule
 - Owner: user (only the user excepts, loosens or rewords it; an agent proposes)
 - Rationale: A plug-in is added and removed as a unit only when it brings what its kit names, is loaded through its entry point, is listed where the map says, and keeps its keys in its own namespace. Derived from the plugins map: change the map, not this rule.
@@ -1899,6 +2025,7 @@ Fix: set the entry's entry globs to the file the host loads it through, and keep
 - Phases: design, review, landing
 - Applies to: ``src/invariant/cli/commands/standdown/**``, ``docs/guidelines/ruleset.yaml``
 - Check: exists: a file under ``src/invariant/cli/commands/standdown`` matches ``src/invariant/cli/commands/standdown/__init__.py``
+- Fix: design
 - Derived from the plugins map (plug-in invariant standdown): change the map, not this rule
 - Owner: user (only the user excepts, loosens or rewords it; an agent proposes)
 - Rationale: A plug-in is added and removed as a unit only when it brings what its kit names, is loaded through its entry point, is listed where the map says, and keeps its keys in its own namespace. Derived from the plugins map: change the map, not this rule.
@@ -1914,6 +2041,7 @@ Fix: add the plug-in's tests under its root, or have the user rule that it skips
 - Phases: design, review, landing
 - Applies to: ``src/invariant/cli/commands/standdown/**``, ``docs/guidelines/ruleset.yaml``
 - Check: exists: a file under ``src/invariant/cli/commands/standdown`` matches ``src/invariant/cli/commands/standdown/test_*.py``, ``src/invariant/cli/commands/standdown/*/test_*.py``, ``src/invariant/cli/commands/standdown/*_test.py``, ``src/invariant/cli/commands/standdown/conftest.py``, ``src/invariant/cli/commands/standdown/*/conftest.py``, ``src/invariant/cli/commands/standdown/tests``, ``src/invariant/cli/commands/standdown/*/tests``, ``src/invariant/cli/commands/standdown/test``, ``src/invariant/cli/commands/standdown/*/test``
+- Fix: design
 - Derived from the plugins map (plug-in invariant standdown): change the map, not this rule
 - Owner: user (only the user excepts, loosens or rewords it; an agent proposes)
 - Rationale: A plug-in is added and removed as a unit only when it brings what its kit names, is loaded through its entry point, is listed where the map says, and keeps its keys in its own namespace. Derived from the plugins map: change the map, not this rule.
@@ -1929,6 +2057,7 @@ Fix: set the entry's entry globs to the file the host loads it through, and keep
 - Phases: design, review, landing
 - Applies to: ``src/invariant/cli/commands/context/**``, ``docs/guidelines/ruleset.yaml``
 - Check: exists: a file under ``src/invariant/cli/commands/context`` matches ``src/invariant/cli/commands/context/__init__.py``
+- Fix: design
 - Derived from the plugins map (plug-in invariant context): change the map, not this rule
 - Owner: user (only the user excepts, loosens or rewords it; an agent proposes)
 - Rationale: A plug-in is added and removed as a unit only when it brings what its kit names, is loaded through its entry point, is listed where the map says, and keeps its keys in its own namespace. Derived from the plugins map: change the map, not this rule.
@@ -1944,6 +2073,7 @@ Fix: add the plug-in's tests under its root, or have the user rule that it skips
 - Phases: design, review, landing
 - Applies to: ``src/invariant/cli/commands/context/**``, ``docs/guidelines/ruleset.yaml``
 - Check: exists: a file under ``src/invariant/cli/commands/context`` matches ``src/invariant/cli/commands/context/test_*.py``, ``src/invariant/cli/commands/context/*/test_*.py``, ``src/invariant/cli/commands/context/*_test.py``, ``src/invariant/cli/commands/context/conftest.py``, ``src/invariant/cli/commands/context/*/conftest.py``, ``src/invariant/cli/commands/context/tests``, ``src/invariant/cli/commands/context/*/tests``, ``src/invariant/cli/commands/context/test``, ``src/invariant/cli/commands/context/*/test``
+- Fix: design
 - Derived from the plugins map (plug-in invariant context): change the map, not this rule
 - Owner: user (only the user excepts, loosens or rewords it; an agent proposes)
 - Rationale: A plug-in is added and removed as a unit only when it brings what its kit names, is loaded through its entry point, is listed where the map says, and keeps its keys in its own namespace. Derived from the plugins map: change the map, not this rule.
@@ -1959,6 +2089,7 @@ Fix: add an entry for each plug-in it misses and remove each entry naming no suc
 - Phases: design, review, landing
 - Applies to: ``src/invariant/cli/main.py``, ``src/invariant/cli/commands/init/**``, ``src/invariant/cli/commands/configure/**``, ``src/invariant/cli/commands/doctor/**``, ``src/invariant/cli/commands/uninstall/**``, ``src/invariant/cli/commands/assets/**``, ``src/invariant/cli/commands/agents/**``, ``src/invariant/cli/commands/docs/**``, ``src/invariant/cli/commands/store/**``, ``src/invariant/cli/commands/config/**``, ``src/invariant/cli/commands/session/**``, ``src/invariant/cli/commands/pipeline/**``, ``src/invariant/cli/commands/queue/**``, ``src/invariant/cli/commands/item/**``, ``src/invariant/cli/commands/memory/**``, ``src/invariant/cli/commands/stats/**``, ``src/invariant/cli/commands/sweep/**``, ``src/invariant/cli/commands/guidelines/**``, ``src/invariant/cli/commands/step/**``, ``src/invariant/cli/commands/rules/**``, ``src/invariant/cli/commands/check/**``, ``src/invariant/cli/commands/privacy/**``, ``src/invariant/cli/commands/state/**``, ``src/invariant/cli/commands/oracle/**``, ``src/invariant/oracle/tui.py``, ``src/invariant/cli/commands/hooks/**``, ``src/invariant/cli/commands/hook/**``, ``src/invariant/cli/commands/override/**``, ``src/invariant/cli/commands/standdown/**``, ``src/invariant/cli/commands/context/**``, ``docs/guidelines/ruleset.yaml``
 - Check: listed: the ids ``src/invariant/cli/main.py`` names through ``(?<![\w.])sub\.add_parser\(\s*"(?P<id>[a-z0-9]+(?:-[a-z0-9]+)*)"`` are exactly ``init``, ``configure``, ``doctor``, ``uninstall``, ``assets``, ``agents``, ``docs``, ``store``, ``config``, ``session``, ``pipeline``, ``queue``, ``item``, ``memory``, ``stats``, ``sweep``, ``guidelines``, ``step``, ``rules``, ``check``, ``privacy``, ``state``, ``oracle``, ``hooks``, ``hook``, ``override``, ``standdown``, ``context``
+- Fix: design
 - Derived from the plugins map (the presence registry): change the map, not this rule
 - Owner: user (only the user excepts, loosens or rewords it; an agent proposes)
 - Rationale: A plug-in is added and removed as a unit only when it brings what its kit names, is loaded through its entry point, is listed where the map says, and keeps its keys in its own namespace. Derived from the plugins map: change the map, not this rule.

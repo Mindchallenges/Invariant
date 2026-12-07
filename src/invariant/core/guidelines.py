@@ -184,6 +184,13 @@ MECHANICAL_CONDITIONS = ("no_added_match", "no_executable_change")
 #: and people, or the user alone.
 OWNERS = ("project", "user")
 
+#: The kind of fix a rule's fail needs (ADR-040 D7, ruling 4): ``design`` goes
+#: back to the design role, documents first; ``local`` is fixed by the lander.
+FIX_KINDS = ("design", "local")
+#: The families whose fails are design fixes where a rule declares no ``fix``;
+#: every other family's are local. A rule's family is its id up to the first dot.
+DESIGN_FAMILIES = frozenset({"layers", "solid", "patterns", "docs", "plugins"})
+
 #: The layer map's evidence (ADR-032 D3): the import graph, a project's own
 #: fitness test (with the block's ``test``), or a cited judgement where no
 #: adapter reads the graph.
@@ -301,7 +308,7 @@ _RULE_REQUIRED = (
     "id", "section", "title", "statement", "severity", "phases", "applies_to", "check",
 )
 _RULE_OPTIONAL = frozenset({"exceptions", "rationale", "links", "amended"})
-_RULE_OPTIONAL_V2 = _RULE_OPTIONAL | {"owner", "ruled", "origin"}
+_RULE_OPTIONAL_V2 = _RULE_OPTIONAL | {"owner", "ruled", "origin", "fix"}
 _EXCEPTION_REQUIRED = ("path", "reason")
 _EXCEPTION_OPTIONAL = frozenset({"fingerprint"})
 _EXCEPTION_OPTIONAL_V2 = _EXCEPTION_OPTIONAL | {"ruled"}
@@ -580,6 +587,16 @@ class Guideline:
     #: What a rule derived from the plugins map was derived for (ADR-033,
     #: DEC_ADR_033_I2); ``None`` on every other rule.
     plugin_rule: PluginRule | None = None
+    #: The kind of fix the ruleset declared for a fail (ADR-040 D7); ``None``
+    #: where it declared none, and :attr:`fix_kind` answers from the family.
+    fix: str | None = None
+
+    @property
+    def fix_kind(self) -> str:
+        """``design`` or ``local``: the declared ``fix``, else the family's."""
+        if self.fix is not None:
+            return self.fix
+        return "design" if self.id.split(".", 1)[0] in DESIGN_FAMILIES else "local"
 
 
 @dataclass(frozen=True)
@@ -2790,6 +2807,10 @@ def _rule_loosened(old: Guideline, new: Guideline) -> list[str]:
         changes.append("narrowed (" + "; ".join(narrowed) + ")")
     if (old.title, old.statement, old.rationale) != (new.title, new.statement, new.rationale):
         changes.append("reworded")
+    if old.fix_kind == "design" and new.fix_kind == "local":
+        # Its fails would be fixed by the lander, past the design role and
+        # docs-first (ADR-040 ruling 4), so only the user makes it so.
+        changes.append("its fix made local")
     return changes
 
 
@@ -3237,7 +3258,15 @@ class _Reader:
             owner=owner,
             ruled=self.ruling(where, raw["ruled"]) if "ruled" in raw else None,
             origin=self.origin(where, raw["origin"]) if "origin" in raw else None,
+            fix=self.fix(where, raw["fix"]) if "fix" in raw else None,
         )
+
+    def fix(self, where: str, raw: Any) -> str | None:
+        """A rule's declared kind of fix (ADR-040 D7), one of :data:`FIX_KINDS`."""
+        if raw not in FIX_KINDS:
+            self.problem(f"{where}: fix {raw!r} is not one of {', '.join(FIX_KINDS)}")
+            return None
+        return str(raw)
 
     def severity(self, where: str, raw: Any, otherwise: str) -> str:
         """A rule's or the map's severity: ``off`` is version 2's (ruling 13).
@@ -5702,6 +5731,7 @@ class _Writer:
             f"- Phases: {', '.join(rule.phases)}",
             f"- Applies to: {applies}",
             f"- Check: {_check_summary(rule.check, self.code)}",
+            f"- Fix: {rule.fix_kind}",
         ]
         if rule.layer is not None and rule.layer_map is not None:
             lines.append(
@@ -5831,22 +5861,38 @@ _SHOW = "invariant guidelines show"
 #: one place its words live; the block, the command output and the agents'
 #: briefs read it, none copies it. One line per part: what it is, the
 #: verdicts, the rulings. It says only what the engine does today, and grows
-#: with each increment that makes another sentence true. Proposed wording,
-#: owed the user's confirmation (ADR-040 ruling 8).
-OVERSIGHT: tuple[str, ...] = (
-    "How agents are overseen here (the user's standing ruling; invariant enforces it).",
-    (
-        "Guideline verdicts are judgements an agent records itself with invariant guidelines "
-        "verdicts submit. The user ruled that they need no signature. The engine checks every "
-        "one before recording it: each cited line exists in a touched file, each cited test "
-        "ran in this pipeline, and N/A is allowed only on a condition the rule declares."
-    ),
-    (
-        "A ruling only the user can give (an exception, a loosened or retired rule, an "
-        "approval) is never given by an agent. The agent asks the user to sign it (--to "
-        "<signer>), and nothing is written until the user's passkey signature verifies."
-    ),
+#: with each increment that makes another sentence true; the wording is the
+#: user's, confirmed as drafted (ADR-040 ruling 12). :func:`oversight` builds
+#: it from the parts below, and :data:`OVERSIGHT` is it in full.
+_OVERSIGHT_HEADER = (
+    "How agents are overseen here (the user's standing ruling; invariant enforces it)."
 )
+_OVERSIGHT_VERDICTS = (
+    "Guideline verdicts are judgements an agent records itself with invariant guidelines "
+    "verdicts submit. The user ruled that they need no signature. The engine checks every "
+    "one before recording it: each cited line exists in a touched file, each cited test "
+    "ran in this pipeline, and N/A is allowed only on a condition the rule declares."
+)
+_OVERSIGHT_RULINGS = (
+    "A ruling only the user can give (an exception, a loosened or retired rule, an "
+    "approval) is never given by an agent. The agent asks the user to sign it (--to "
+    "<signer>), and nothing is written until the user's passkey signature verifies."
+)
+#: The verdicts part's sentence from ADR-040 increment 2 (D2, D6). True only
+#: where a judge role records the verdicts, so only there is it said.
+OVERSIGHT_JUDGED = "The agent that records verdicts does not land the change."
+
+
+def oversight(*, judged: bool) -> tuple[str, ...]:
+    """The paragraph, one line per part, as true for a project: with the
+    verdicts line's judged sentence where a judge role is configured, and
+    without it where the agent that records verdicts still lands (ruling 8:
+    the paragraph is always true)."""
+    verdicts = f"{_OVERSIGHT_VERDICTS} {OVERSIGHT_JUDGED}" if judged else _OVERSIGHT_VERDICTS
+    return (_OVERSIGHT_HEADER, verdicts, _OVERSIGHT_RULINGS)
+
+
+OVERSIGHT: tuple[str, ...] = oversight(judged=True)
 #: What a verdict submission prints after its records (ADR-040 D2): the
 #: paragraph's verdicts line, the part that speaks for what it just did.
 OVERSIGHT_ON_SUBMIT = OVERSIGHT[1]
@@ -6015,6 +6061,9 @@ def append_block(text: str, name: str, body: str) -> str:
 ROLE_PHASES: dict[str, tuple[str, ...]] = {
     "design": ("design", "always"),
     "review": ("review", "landing", "always"),
+    # A state a judge records verdicts in owes what a review state owes
+    # (ADR-040 D6, DN-2 widened).
+    "judge": ("review", "landing", "always"),
     "landing": (),
     "abandon": (),
 }

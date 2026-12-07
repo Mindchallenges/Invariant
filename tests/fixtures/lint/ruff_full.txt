@@ -1,0 +1,371 @@
+EXE001 Shebang is present but file is not executable
+ --> design/archviz/scripts/build_gallery.py:1:1
+  |
+1 | #!/usr/bin/env python3
+  | ^^^^^^^^^^^^^^^^^^^^^^
+2 | """Build gallery.html: every component preview on one standalone page (works from file://).
+3 | Usage: python3 scripts/build_gallery.py   (run from the design-system root, after build_tokens_css.py)"""
+  |
+
+I001 [*] Import block is un-sorted or un-formatted
+ --> design/archviz/scripts/build_gallery.py:4:1
+  |
+2 | """Build gallery.html: every component preview on one standalone page (works from file://).
+3 | Usage: python3 scripts/build_gallery.py   (run from the design-system root, after build_tokens_css.py)"""
+4 | import os, re, html
+  | ^^^^^^^^^^^^^^^^^^^
+5 | ORDER = ["ElementNode", "Interface", "Relation", "Container", "UmlClass", "Sequence", "StateFlow", "Status", "Legend", "DiagramFrame"]
+6 | sections, cover = [], ""
+  |
+help: Organize imports
+  |
+3 | Usage: python3 scripts/build_gallery.py   (run from the design-system root, after build_tokens_css.py)"""
+  - import os, re, html
+4 + import html
+5 + import os
+6 + import re
+7 +
+8 | ORDER = ["ElementNode", "Interface", "Relation", "Container", "UmlClass", "Sequence", "StateFlow", "Status", "Legend", "DiagramFrame"]
+  |
+
+SIM115 Use a context manager for opening files
+  --> design/archviz/scripts/build_gallery.py:11:11
+   |
+ 9 |     if not os.path.exists(p):
+10 |         continue
+11 |     src = open(p, encoding="utf-8").read()
+   |           ^^^^
+12 |     marker = re.search(r'@dsCard([^>]*)-->', src).group(1)
+13 |     sub = re.search(r'subtitle="([^"]*)"', marker)
+   |
+
+FURB167 [*] Use of regular expression alias `re.S`
+  --> design/archviz/scripts/build_gallery.py:16:78
+   |
+14 |     group = re.search(r'group="([^"]*)"', marker)
+15 |     body = src.split("<body>", 1)[1].rsplit("</body>", 1)[0]
+16 |     head_style = re.findall(r"<style>(.*?)</style>", src.split("<body>")[0], re.S)
+   |                                                                              ^^^^
+17 |     rid = f"root-{name}"
+18 |     body = body.replace('id="root"', f'id="{rid}"').replace('getElementById("root")', f'getElementById("{rid}")')
+   |
+help: Replace with `re.DOTALL`
+   |
+15 |     body = src.split("<body>", 1)[1].rsplit("</body>", 1)[0]
+   -     head_style = re.findall(r"<style>(.*?)</style>", src.split("<body>")[0], re.S)
+16 +     head_style = re.findall(r"<style>(.*?)</style>", src.split("<body>")[0], re.DOTALL)
+17 |     rid = f"root-{name}"
+   |
+
+SIM115 Use a context manager for opening files
+  --> design/archviz/scripts/build_gallery.py:69:1
+   |
+67 | </html>
+68 | """
+69 | open("gallery.html", "w", encoding="utf-8").write(page)
+   | ^^^^
+70 | print("wrote gallery.html")
+   |
+
+UP035 [*] Import from `collections.abc` instead: `Iterable`, `Mapping`, `Sequence`
+  --> src/invariant/core/stats.py:39:1
+   |
+37 | from dataclasses import dataclass, field
+38 | from datetime import datetime, timezone
+39 | from typing import Iterable, Mapping, Protocol, Sequence, runtime_checkable
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+40 |
+41 | #: The date the price table below was known to be correct. Rendered next to
+   |
+help: Import from `collections.abc`
+   |
+38 | from datetime import datetime, timezone
+   - from typing import Iterable, Mapping, Protocol, Sequence, runtime_checkable
+39 + from typing import Protocol, runtime_checkable
+40 + from collections.abc import Iterable, Mapping, Sequence
+41 |
+   |
+
+FURB136 [*] Replace `number if number > 0 else 0` with `max(0, number)`
+   --> src/invariant/core/stats.py:164:12
+    |
+162 |     except (TypeError, ValueError):
+163 |         return 0
+164 |     return number if number > 0 else 0
+    |            ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+help: Replace with `max(0, number)`
+    |
+163 |         return 0
+    -     return number if number > 0 else 0
+164 +     return max(0, number)
+165 |
+    |
+
+UP037 [*] Remove quotes from type annotation
+   --> src/invariant/core/stats.py:184:30
+    |
+182 |     cache_write_1h: int = 0
+183 |
+184 |     def __add__(self, other: "Usage") -> "Usage":
+    |                              ^^^^^^^
+185 |         return Usage(
+186 |             self.input + other.input,
+    |
+help: Remove quotes
+    |
+183 |
+    -     def __add__(self, other: "Usage") -> "Usage":
+184 +     def __add__(self, other: Usage) -> "Usage":
+185 |         return Usage(
+    |
+
+UP037 [*] Remove quotes from type annotation
+   --> src/invariant/core/stats.py:184:42
+    |
+182 |     cache_write_1h: int = 0
+183 |
+184 |     def __add__(self, other: "Usage") -> "Usage":
+    |                                          ^^^^^^^
+185 |         return Usage(
+186 |             self.input + other.input,
+    |
+help: Remove quotes
+    |
+183 |
+    -     def __add__(self, other: "Usage") -> "Usage":
+184 +     def __add__(self, other: "Usage") -> Usage:
+185 |         return Usage(
+    |
+
+UP037 [*] Remove quotes from type annotation
+   --> src/invariant/core/stats.py:193:30
+    |
+191 |         )
+192 |
+193 |     def __sub__(self, other: "Usage") -> "Usage":
+    |                              ^^^^^^^
+194 |         """Componentwise, and deliberately unclamped.
+    |
+help: Remove quotes
+    |
+192 |
+    -     def __sub__(self, other: "Usage") -> "Usage":
+193 +     def __sub__(self, other: Usage) -> "Usage":
+194 |         """Componentwise, and deliberately unclamped.
+    |
+
+UP037 [*] Remove quotes from type annotation
+   --> src/invariant/core/stats.py:193:42
+    |
+191 |         )
+192 |
+193 |     def __sub__(self, other: "Usage") -> "Usage":
+    |                                          ^^^^^^^
+194 |         """Componentwise, and deliberately unclamped.
+    |
+help: Remove quotes
+    |
+192 |
+    -     def __sub__(self, other: "Usage") -> "Usage":
+193 +     def __sub__(self, other: "Usage") -> Usage:
+194 |         """Componentwise, and deliberately unclamped.
+    |
+
+UP037 [*] Remove quotes from type annotation
+   --> src/invariant/core/stats.py:248:49
+    |
+247 |     @classmethod
+248 |     def from_dict(cls, data: Mapping | None) -> "Usage":
+    |                                                 ^^^^^^^
+249 |         data = data or {}
+250 |         return cls(
+    |
+help: Remove quotes
+    |
+247 |     @classmethod
+    -     def from_dict(cls, data: Mapping | None) -> "Usage":
+248 +     def from_dict(cls, data: Mapping | None) -> Usage:
+249 |         data = data or {}
+    |
+
+UP037 [*] Remove quotes from type annotation
+   --> src/invariant/core/stats.py:398:49
+    |
+397 |     @classmethod
+398 |     def from_dict(cls, data: Mapping | None) -> "AgentLaunches":
+    |                                                 ^^^^^^^^^^^^^^^
+399 |         data = data or {}
+400 |         models = data.get("models")
+    |
+help: Remove quotes
+    |
+397 |     @classmethod
+    -     def from_dict(cls, data: Mapping | None) -> "AgentLaunches":
+398 +     def from_dict(cls, data: Mapping | None) -> AgentLaunches:
+399 |         data = data or {}
+    |
+
+UP037 [*] Remove quotes from type annotation
+   --> src/invariant/core/stats.py:472:42
+    |
+471 |     @classmethod
+472 |     def from_dict(cls, data: Mapping) -> "SessionStats":
+    |                                          ^^^^^^^^^^^^^^
+473 |         return cls(
+474 |             host_session_id=str(data.get("host_session_id") or ""),
+    |
+help: Remove quotes
+    |
+471 |     @classmethod
+    -     def from_dict(cls, data: Mapping) -> "SessionStats":
+472 +     def from_dict(cls, data: Mapping) -> SessionStats:
+473 |         return cls(
+    |
+
+RUF007 Prefer `itertools.pairwise()` over `zip()` when iterating over successive pairs
+   --> src/invariant/core/stats.py:538:35
+    |
+536 |         stats.active_seconds = sum(
+537 |             min(later - earlier, IDLE_GAP_SECONDS)
+538 |             for earlier, later in zip(times, times[1:])
+    |                                   ^^^
+539 |         )
+540 |         stats.date = _bare_date(times[0])
+    |
+help: Replace `zip()` with `itertools.pairwise()`
+
+RUF046 Value being cast to `int` is already an integer
+   --> src/invariant/core/stats.py:690:13
+    |
+688 |     if seconds is None:
+689 |         return "unknown"
+690 |     total = int(round(max(0.0, seconds)))
+    |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+691 |     if total < 60:
+692 |         return f"{total}s"
+    |
+help: Remove unnecessary `int` call
+
+F821 Undefined name `project`
+  --> src/invariant/data/scaffold/sphinx/conf.py:19:13
+   |
+17 | from pathlib import Path
+18 |
+19 | project = {{project}}
+   |             ^^^^^^^
+20 |
+21 | extensions = [
+   |
+
+F821 Undefined name `types`
+  --> src/invariant/data/scaffold/sphinx/conf.py:37:17
+   |
+35 | # (requirement, decision, element, ui, rule, idea, bug). Add a type here and
+36 | # map it there; the docs.needs_traceable gate names a directive it cannot map.
+37 | needs_types = {{types}}
+   |                 ^^^^^
+38 |
+39 | _TEXT = {"schema": {"type": "string"}, "nullable": True}
+   |
+
+F821 Undefined name `item_files`
+  --> src/invariant/data/scaffold/sphinx/conf.py:58:17
+   |
+56 | # The pages `invariant item` writes work items into (items.path, and
+57 | # items.closed_path when set), relative to this file.
+58 | _ITEM_FILES = {{item_files}}
+   |                 ^^^^^^^^^^
+59 |
+60 | # The options a need directive owns, which are never declared as fields.
+   |
+
+FURB167 [*] Use of regular expression alias `re.M`
+  --> src/invariant/data/scaffold/sphinx/conf.py:78:93
+   |
+76 |         page = Path(__file__).parent / name
+77 |         if page.is_file():
+78 |             names |= set(re.findall(r"^[ \t]+:([\w-]+):", page.read_text(encoding="utf-8"), re.M))
+   |                                                                                             ^^^^
+79 |     known = set(needs_fields) | set(needs_links) | _DIRECTIVE_OPTIONS | {"links"}
+80 |     return {name: dict(_TEXT) for name in sorted(names - known)}
+   |
+help: Replace with `re.MULTILINE`
+   |
+77 |         if page.is_file():
+   -             names |= set(re.findall(r"^[ \t]+:([\w-]+):", page.read_text(encoding="utf-8"), re.M))
+78 +             names |= set(re.findall(r"^[ \t]+:([\w-]+):", page.read_text(encoding="utf-8"), re.MULTILINE))
+79 |     known = set(needs_fields) | set(needs_links) | _DIRECTIVE_OPTIONS | {"links"}
+   |
+
+I001 [*] Import block is un-sorted or un-formatted
+  --> tests/test_stats_domain.py:8:1
+   |
+ 6 |   """
+ 7 |
+ 8 | / from __future__ import annotations
+ 9 | |
+10 | | import pytest
+11 | |
+12 | | from invariant.core.errors import UsageError
+13 | | from invariant.core.privacy import PATTERNS, PrivacyScanner
+14 | | from invariant.core.stats import (
+15 | |     COST_FLOOR_LABEL,
+16 | |     DECLINED_NO_PIPELINE,
+17 | |     DECLINED_PRE_INSTRUMENTATION,
+18 | |     DECLINED_UNJOINED,
+19 | |     NO_BREAKDOWN,
+20 | |     NO_BREAKDOWN_NO_PIPELINE,
+21 | |     NO_BREAKDOWN_UNJOINED,
+22 | |     NO_BREAKDOWN_UNKNOWN,
+23 | |     RATES_AS_OF,
+24 | |     SPEND_NOTE_BACKWARDS,
+25 | |     Sample,
+26 | |     SourceRef,
+27 | |     Usage,
+28 | | )
+29 | | from invariant.domains.pipeline import PipelineDomain
+30 | | from invariant.domains.session import SessionDomain
+31 | | from invariant.domains.stats import StatsDomain
+32 | |
+33 | | from test_domains import git_project
+   | |____________________________________^
+34 |
+35 |   #: Obviously synthetic, and UUID-shaped on purpose: D7 says a host identifier
+   |
+help: Organize imports
+   |
+10 | import pytest
+11 + from test_domains import git_project
+12 |
+--------------------------------------------------------------------------------
+32 | from invariant.domains.stats import StatsDomain
+   -
+   - from test_domains import git_project
+33 |
+   |
+
+RUF012 Mutable default value for class attribute
+   --> tests/test_stats_domain.py:186:24
+    |
+185 |         class Watermarks:
+186 |             readings = [Usage(input=100), Usage(input=250), Usage(input=400)]
+    |                        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+187 |
+188 |             def watermark(self, host_session_id):
+    |
+help: Consider initializing in `__init__` or annotating with `typing.ClassVar`
+
+RUF012 Mutable default value for class attribute
+   --> tests/test_stats_domain.py:681:24
+    |
+679 |     def test_a_breakdown_renders_one_row_per_state(self, m):
+680 |         class Watermarks:
+681 |             readings = [Usage(input=100), Usage(input=250), Usage(input=400)]
+    |                        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+682 |
+683 |             def watermark(self, host_session_id):
+    |
+help: Consider initializing in `__init__` or annotating with `typing.ClassVar`
+
+Found 23 errors.
+[*] 13 fixable with the `--fix` option (2 hidden fixes can be enabled with the `--unsafe-fixes` option).
