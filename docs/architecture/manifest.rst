@@ -249,6 +249,10 @@ Full schema
                                   # or a tier left out, = the adapter's entry
                                   # (deep: high, standard: medium, light:
                                   # medium for claude_code). ADR-039 D1, D4
+     launch: tmux                 # where a window invariant opens runs: tmux, a
+                                  # detached session named invariant-<name>, or
+                                  # terminal, a Terminal window that closes
+                                  # itself. ADR-042 D3
 
    guidelines:                    # the project's coding guidelines (ADR-012 D3, D13)
      ruleset: null                # path of the one YAML ruleset; null = no
@@ -933,6 +937,8 @@ What the oracle may start (ADR-027)
        daily_cap: null    # null: no cap (ADR-038); else chained starts a local day
        prompt: null       # a start's first prompt without a brief; null: the shipped one
        bind_wait: 600     # seconds a hand-over waits for its successor to bind (ADR-038)
+       kill_after: 10     # seconds the hand-over's end and close-host wait after SIGTERM before SIGKILL (ADR-042)
+       failover: 1        # further runnable entries a hand-over tries after one fails (ADR-042)
        stall_after: 2     # hours without activity before a live session reads stalled (2b)
        mirror: true       # every open backlog item on the queue (increment 5)
        mirror_states: null  # null: each item machine's mirror role; or type -> states
@@ -974,7 +980,10 @@ unbalanced brace or a line break is refused at load. A literal brace is
 doubled. Every shipped default, ``DEFAULT_REPRODUCE_PROMPT`` too, opens with
 "First run invariant session start <task>, invariant session isolate
 --execute and invariant session plan add": a chained window binds only to the
-session it starts itself (BUG_158, :need:`DEC_ADR_027_D62`). A project's own
+session it starts itself (BUG_158, :need:`DEC_ADR_027_D62`). Since ADR-042
+increment 2 (BUG_192, :need:`DEC_ADR_042_D8`) each also says that when the
+task's session already exists, the window runs ``invariant session resume
+<its name>`` instead, which binds it. A project's own
 template is taken as written, so it must carry that step too.
 
 **Built (ADR-038 increment 1,** :need:`DEC_ADR_038_D2`,
@@ -984,6 +993,23 @@ successor's invariant session to bind before it closes that window and
 launches once more. A continuation's prompt is the shipped
 ``DEFAULT_CONTINUE_PROMPT``, naming ``{session}``, which opens with
 ``invariant session resume``; it is no setting.
+
+**Built (ADR-042 increment 1,** :need:`DEC_ADR_042_D2`,
+:need:`DEC_ADR_042_I1`\ **).** ``kill_after`` is the seconds, a whole number
+of at least 1 (default 10), the hand-over's end waits for the finished
+window's ``claude`` to exit after its SIGTERM before it sends SIGKILL to that
+one process. It acts only once the successor is bound and every guard of
+the end holds; a window the person typed into is asked, never killed. Since
+ADR-042 ruling 9 the page's confirmed Close, ``oracle close-host``, waits the
+same seconds before its SIGKILL, read from the project the command runs in.
+A boolean, zero, a fraction or text is refused at load.
+
+**Built (ADR-042 increment 3,** :need:`DEC_ADR_042_D10`,
+:need:`DEC_ADR_042_I3`\ **).** ``failover`` is how many further runnable
+entries, a whole number of at least 0 (default 1), a finished session's
+hand-over tries after an entry fails, before it leaves the chain idle and
+says how to start it; 0 stops at the first failure. A boolean, a negative
+number, a fraction or text is refused at load.
 
 **Built (increment 2b,** :need:`DEC_ADR_027_D26`\ **).** ``stall_after`` is
 the hours, a number above 0, that a live session may go with no transcript
@@ -1239,6 +1265,18 @@ Claude Code knows ``low``, ``medium``, ``high``, ``xhigh`` and ``max``,
 lowest first, and a launch, an agent render and ``doctor``'s ``effort
 levels`` row refuse any other, naming them. Core holds no level name, so
 the manifest judges only the shape.
+
+**The launch host** (:need:`DEC_ADR_042_D3`, built by
+:need:`DEC_ADR_042_I4`). ``host.launch`` is where every window invariant
+opens runs: ``tmux``, the default, a detached tmux session named
+``invariant-<name>`` that ends with its Claude and is reached through Remote
+Control or ``tmux attach``; or ``terminal``, a new Terminal window whose tab
+closes itself (ADR-031 D16). It is read at the root the window opens in,
+over the user level, like ``host.window_model``, so one ``defaults:`` entry
+covers every project. Which launch hosts exist is the CLI's answer: a launch
+with any other value is refused, naming them, before anything is written;
+one with ``tmux`` and no ``tmux`` on ``PATH`` is refused naming ``brew
+install tmux``.
 
 **Accepted, not yet built (ADR-039 increments 2 to 4).** ``effort.kinds``,
 the level a kind of work raises a window and its deep-tier agents to, never
@@ -2864,8 +2902,8 @@ agent is refused with the fix to remove it, and any other name with the fix to
 add it to ``library`` or remove its tier.
 
 ``host`` must be a mapping whose keys this build reads (``kind``, ``tier_map``,
-``window_model``, ``forbidden_models``, ``window_effort`` and
-``tier_effort``). Any
+``window_model``, ``forbidden_models``, ``window_effort``, ``tier_effort``
+and ``launch``). Any
 other key is refused by name, because it would load and do nothing, so a
 downstream manifest with a stray host key now fails at load (the A7 ruling 14).
 ``tier_map`` is a mapping whose keys are tiers and whose values are each one line
@@ -2873,8 +2911,10 @@ of text: empty, not a string, or holding a line break, a trailing one included,
 is refused. ``window_model`` is null or one such line, and ``forbidden_models``
 null or a list of them (ADR-030 D2). ``window_effort`` is null or one such
 line, and ``tier_effort`` null or a mapping shaped as ``tier_map`` is: tiers
-to one line each (ADR-039 D1). What a value says is never checked. ``kind`` is not judged at load:
-the commands that need an adapter refuse a kind with none, by name.
+to one line each (ADR-039 D1). ``launch`` is one such line, never null
+(ADR-042 D3). What a value says is never checked. ``kind`` and ``launch``
+are not judged at load: the commands that need an adapter or a launcher
+refuse a name with none, by name.
 
 **Built (:need:`ADR-021 <DEC_ADR_021>` D1, D2, increment 1).** ``steps`` is
 null or a mapping, and each entry is refused, naming it, for: a name not
@@ -3352,7 +3392,8 @@ An adapter is a Python class exposing ecosystem knowledge:
        def expected_failures_are_strict(self, root: Path, selectors) -> bool | None: ...
        def test_scope_of(self, extra_tokens) -> str | None: ...
        def owns_selector(self, selector: str) -> bool: ...
-       def failing_test_ids(self, stdout: str, stderr: str, bundle) -> list[str] | None: ...
+       def failing_test_ids(self, stdout: str, stderr: str, bundle, *, root) -> list[str] | None: ...
+       def selector_for(self, test_id: str, template: str | None) -> str | None: ...   # ADR-041 D9
        def hazards(self) -> list[Hazard]: ...
        coverage_applicable: bool                                   # ADR-015 D1
        coverage_reason: str
@@ -3385,11 +3426,22 @@ the run with the primary.
 
 ``failing_test_ids`` is asked by ``sweep run``: which tests failed, each named as
 a selector ``commands.test_one`` takes back, so a new red can be re-run alone
-and filed under that identity. Python reads pytest's short summary (``FAILED``
-and ``ERROR`` lines); Swift reads the result bundle's failed test cases, else
-the console's failed case lines, as ``<bundle>/<Class>/<method>``; node and
-generic answer ``None``, and the sweep files one ``suite:red`` for a red run
-instead of guessing at identities (ADR-010 D5).
+and filed under that identity. ``root`` is the project root the run ran in,
+for a reader that must place a printed path. Python reads pytest's short
+summary (``FAILED`` and ``ERROR`` lines); Swift reads the result bundle's failed
+test cases, else the console's failed case lines, as
+``<bundle>/<Class>/<method>``; Dart and Flutter read the reporter's ``Failing
+tests:`` list (below); node and generic answer ``None``, and the sweep files one
+``suite:red`` for a red run instead of guessing at identities (ADR-010 D5).
+
+``selector_for`` is asked by ``sweep run`` before it re-runs a new red alone:
+the ``{selector}`` value that runs this one identity through the project's
+``commands.test_one`` template, handed in unresolved (``None`` where none is
+set). The base answer is the identity quoted as one shell word, which is what
+a pytest node id or an ``-only-testing:`` selector needs. ``None`` is "this
+identity cannot be re-run alone through this template", and the sweep then
+keeps the red and notes that it could not be re-run alone (ADR-041 D9,
+:need:`DEC_ADR_041_I5`).
 
 ``expected_failures_are_strict`` is asked only by the red-phase recorder, about
 a run that exited clean with expected failures counted (``TestResult. expected_failures``). ``True`` lets it record the run as red; only the Python
@@ -3484,7 +3536,28 @@ is refused. Test counts come from the reporter's closing line per run
 enums and abstract signatures, the shapes the reporter writes no record for.
 A package-relative ``SF:`` path suffix-matches a same-named file in another
 workspace package, so a workspace reads coverage through rows that name
-project paths.
+project paths. Both adapters offer the ``mask`` and ``imports`` guideline
+engines for ``.dart`` (ADR-041 D8, :need:`DEC_ADR_041_I4`): a ``pattern`` rule
+``in: code``, ``comments`` or ``strings`` reads a ``.dart`` file through one
+reader of its comments and strings, and a ``.dart`` edit that changed only
+comments or layout is set aside by ``coverage.meets_floor`` and by a cochange
+``executable`` trigger. A file that reader cannot finish (an unclosed comment
+or string, or interpolation nested past its bound) gets no mask and no
+reduction. The docs assessment's source areas are the ``lib/src/``
+subdirectories of the root package and of each member of a pub workspace.
+A red run's failing tests are read from the reporter's closing ``Failing
+tests:`` list, each ``<path>: <full name>`` named ``<project-relative
+path>::<full name>``: ``flutter test`` prints the path absolute, and one outside
+the project, or one naming no file there, leaves the whole run unnamed
+(``suite:red``). Each is re-run alone through ``<path> --name '^<name>$'``, the
+name escaped by Dart's regular-expression rules and the whole quoted for the
+shell, never ``--plain-name``, which matches a substring; a ``test_one`` that
+does not lead with ``dart test`` or ``flutter test`` (a script taking package
+folders) gets no selector, and the red is kept. ``test_scope_of`` reads a
+positional path, ``--name``/``-n``, ``--plain-name``/``-N``, ``--tags``/``-t`` and
+``--exclude-tags``/``-x`` as narrowing, ``--reporter``/``-r``, ``--coverage``,
+``--coverage-path``, ``--concurrency``/``-j`` and ``--no-pub`` as leaving the run
+full, and anything else as doubt (ADR-041 D9, :need:`DEC_ADR_041_I5`).
 
 **Sphinx (:need:`ADR-015 <DEC_ADR_015>` D1, built in :need:`ADR-018 <DEC_ADR_018>` increment 2).**
 ``sphinx``, also selected as ``docs``, is for a project whose own content is a

@@ -6,7 +6,10 @@ launches it, waits until the new window's invariant session is bound, and only
 then ends its own window, asking first when the person typed in it. A launch
 that raises, or a successor not bound in ``oracle.chain.bind_wait``, has its
 window ended and is launched once more; a second failure marks the entry
-failed, notifies the user and keeps this window. Nothing runnable, or a limit
+failed, notifies the user and keeps this window. A successor window that is
+busy when the wait runs out is never ended (ADR-042 D9): it is told to bind,
+waited for once more, and, still unbound, left running with its entry failed
+as needing attention. Nothing runnable, or a limit
 that withholds it, keeps the window open and says why. Nothing is ever queued
 as a triage or a retry, and nothing pauses the chain.
 
@@ -32,7 +35,7 @@ from __future__ import annotations
 import re
 import sys
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field, replace
 from datetime import datetime, timezone
 from typing import Any, Protocol
@@ -62,6 +65,12 @@ POLL_SECONDS = 5
 #: path or a launcher's message (those are the ``detail``).
 LAUNCH_REASON = "the hand-over's launch failed twice"
 UNBOUND_REASON = "no invariant session was bound to the hand-over's window, twice"
+#: A busy successor window never bound, told and left running (ADR-042 D9).
+ATTENTION_REASON = ("unbound, needs attention: the hand-over's window was busy, was told to "
+                    "bind and was left running")
+
+#: The waits that typed text would answer, so a nudge is not typed into them.
+PROMPT_WAITS = ("permission", "question")
 
 #: The words every line typed into the finished window opens with.
 SAYS = "invariant session next:"
@@ -175,6 +184,15 @@ class HandOverHands(Protocol):
 
     def alive(self, pid: int) -> bool: ...
 
+    def busy(self, opened: dict[str, Any]) -> str | None:
+        """Why the successor's window is busy, or ``None`` when it sat idle
+        (ADR-042 D9): a busy window is never ended."""
+        ...
+
+    def nudge(self, order: HandOverOrder, candidate: Any, opened: dict[str, Any]) -> None:
+        """Tell an unbound busy successor's window to bind (ADR-042 D9)."""
+        ...
+
     def close(self, opened: dict[str, Any]) -> None:
         """End an unbound successor's window."""
         ...
@@ -238,34 +256,65 @@ class HandOver:
 
     def __init__(self, order: HandOverOrder, hands: HandOverHands, bind_wait: int,
                  poll: float = POLL_SECONDS, clock: Callable[[], float] = time.monotonic,
-                 sleep: Callable[[float], None] = time.sleep) -> None:
+                 sleep: Callable[[float], None] = time.sleep, failover: int = 0) -> None:
         self.order = order
         self.hands = hands
         self.bind_wait = bind_wait
         self.poll = poll
         self.clock = clock
         self.sleep = sleep
+        #: The further runnable entries tried after one fails (ADR-042 D10).
+        self.failover = max(0, int(failover))
 
     def run(self) -> Result:
-        verdict = self.hands.choose(self.order)
-        if getattr(verdict, "verdict", None) != "start" or verdict.candidate is None:
-            why = (verdict.reasons or ["nothing is runnable"])[-1]
-            return self._kept(f"nothing was started: {why}", verdict)
-        candidate = verdict.candidate
-        try:
-            claim = self.hands.claim(self.order, candidate)
-        except InvariantError as exc:
-            return self._kept(f"nothing was started: {exc}", verdict, candidate)
-        candidate = replace(candidate, entry=claim.get("entry") or candidate.entry)
-        opened, session, reason, detail = self._launch_and_bind(candidate, claim)
-        if session is None:
-            self.hands.fail(self.order, claim, candidate, reason, detail)
-            line = (f"{candidate.entry} {candidate.ref} did not start: {reason}"
-                    + (f" ({detail})" if detail else "") + ". It is marked failed; this "
-                    "window stays open")
-            self.hands.tell(self.order, f"{SAYS} {line}")
-            self._record(UNBOUND)
-            return Result(UNBOUND, [line], verdict, candidate)
+        failed: Result | None = None
+        for _entry in range(1 + self.failover):
+            verdict = self.hands.choose(self.order)
+            if getattr(verdict, "verdict", None) != "start" or verdict.candidate is None:
+                why = (verdict.reasons or ["nothing is runnable"])[-1]
+                return (self._idle(failed, f"nothing else is runnable: {why}") if failed
+                        else self._kept(f"nothing was started: {why}", verdict))
+            candidate = verdict.candidate
+            try:
+                claim = self.hands.claim(self.order, candidate)
+            except InvariantError as exc:
+                return (self._idle(failed, f"nothing else was started: {exc}") if failed
+                        else self._kept(f"nothing was started: {exc}", verdict, candidate))
+            candidate = replace(candidate, entry=claim.get("entry") or candidate.entry)
+            opened, session, reason, detail = self._launch_and_bind(candidate, claim)
+            if session is not None:
+                result = self._bound(verdict, candidate, claim, opened, session)
+                result.lines[:0] = failed.lines if failed else []
+                return result
+            failed = self._failed(verdict, candidate, claim, opened, reason, detail)
+            if reason == ATTENTION_REASON or getattr(candidate, "resumes", None):
+                # A busy window left running, or this session's own
+                # continuation: nothing else starts in its place (ADR-042 D10).
+                self._record(UNBOUND)
+                return failed
+        return self._idle(failed, "no further entry is tried after a failure")
+
+    def _failed(self, verdict, candidate, claim, opened, reason: str,
+                detail: str | None) -> Result:
+        """An entry that never bound: marked failed, said in this window (ruling 4)."""
+        self.hands.fail(self.order, claim, candidate, reason, detail)
+        line = _unbound_line(candidate, opened, reason, detail)
+        self.hands.tell(self.order, f"{SAYS} {line}")
+        return Result(UNBOUND, [line], verdict, candidate)
+
+    def _idle(self, failed: Result, why: str) -> Result:
+        """Failed over as far as allowed: the chain follows nothing now, so
+        say how to start it, keep this window (ADR-042 D10)."""
+        line = (f"the chain follows nothing now ({why}): start it from the oracle page's "
+                f"Chain screen, or run invariant oracle chain start {self.order.root}. "
+                f"This window stays open")
+        self.hands.tell(self.order, f"{SAYS} {line}")
+        self._record(UNBOUND)
+        failed.lines.append(line)
+        return failed
+
+    def _bound(self, verdict, candidate, claim, opened, session) -> Result:
+        """The successor is bound: settle it, then end this window or ask (D6)."""
         self.hands.settle(self.order, claim, candidate, session, opened)
         runs = (f"{opened.get('name')} (pid {opened.get('pid')}) runs {candidate.entry} "
                 f"{candidate.ref}, bound to session {session}")
@@ -300,9 +349,21 @@ class HandOver:
             session = self._await_bind(candidate, opened)
             if session is not None:
                 return opened, session, None, None
+            busy = self.hands.busy(opened)
+            if busy is not None:
+                return self._tell_and_wait(candidate, opened, busy)
             reason, detail = UNBOUND_REASON, None
             self.hands.close(opened)
         return opened, None, reason, detail
+
+    def _tell_and_wait(self, candidate, opened, busy: str):
+        """A busy window not bound in the wait (ADR-042 D9): told to bind and
+        waited for once more; still unbound, it is left running."""
+        self.hands.nudge(self.order, candidate, opened)
+        session = self._await_bind(candidate, opened)
+        if session is not None:
+            return opened, session, None, None
+        return opened, None, ATTENTION_REASON, busy
 
     def _await_bind(self, candidate, opened) -> str | None:
         """Poll until the successor's session is bound, its process is gone,
@@ -330,6 +391,46 @@ class HandOver:
             self.hands.record(self.order, outcome)
 
 
+def _unbound_line(candidate, opened, reason: str, detail: str | None) -> str:
+    """What the finished window is told when no successor bound (ruling 4; ADR-042 D9)."""
+    if reason == ATTENTION_REASON:
+        name = (opened or {}).get("name")
+        return (f"{candidate.entry} {candidate.ref} runs in {name}, but no invariant session "
+                f"is bound to it ({detail}); it was told to bind and left running, and its "
+                f"entry is marked failed: unbound, needs attention. This window stays open")
+    return (f"{candidate.entry} {candidate.ref} did not start: {reason}"
+            + (f" ({detail})" if detail else "") + ". It is marked failed; this "
+            "window stays open")
+
+
+def _is_count(value: Any) -> bool:
+    return isinstance(value, int) and not isinstance(value, bool) and value > 0
+
+
+#: What makes a window busy, read off its attention record (ADR-042 D9), in
+#: order: the first sign that holds names it. A further sign is an entry here.
+_BUSY_SIGNS: tuple[tuple[Callable[[Mapping[str, Any]], bool], Callable[[Mapping], str]], ...] = (
+    (lambda r: isinstance(r.get("waiting"), Mapping) and bool(r["waiting"].get("kind")),
+     lambda r: f"it is waiting on the person ({r['waiting']['kind']})"),
+    (lambda r: r.get("turn") == "running", lambda r: "a turn is running"),
+    (lambda r: bool(r.get("background")),
+     lambda r: "background work it started is running"),
+    (lambda r: _is_count(r.get("prompts")) or bool(r.get("turn")),
+     lambda r: "it has prompted and run"),
+)
+
+
+def busy_window(record: Mapping[str, Any] | None) -> str | None:
+    """Why a window is busy, judged from its host's attention record, or
+    ``None`` when nothing on it says it ever did anything (ADR-042 D9)."""
+    if not isinstance(record, Mapping):
+        return None
+    for holds, says in _BUSY_SIGNS:
+        if holds(record):
+            return says(record)
+    return None
+
+
 # -- the real hands ---------------------------------------------------------------
 
 
@@ -350,7 +451,9 @@ class HandOverParts:
     ``end_window`` the finished window's end (``cli/host_close``);
     ``facts`` a pid's ``(start, tty)``; ``type`` types a line into a tab
     under its typist lock; ``notify`` posts one notice; ``record`` writes the
-    landing outcome.
+    landing outcome; ``activity`` a host session's attention record as a
+    document, ``None`` when there is none (ADR-042 D9); ``failover`` the
+    further runnable entries the hand-over tries after one fails (D10).
     """
 
     key: str
@@ -373,6 +476,9 @@ class HandOverParts:
     notify: Callable[[str], None]
     record: Callable[[str], None]
     continue_prompt: str = ""
+    activity: Callable[[str], dict | None] = lambda host_id: None
+    #: The further runnable entries tried after one fails (ADR-042 D10).
+    failover: int = 0
     clock: Callable[[], float] = time.time
     said: list[str] = field(default_factory=list)
 
@@ -451,6 +557,46 @@ class CliHandOverHands:
     def alive(self, pid: int) -> bool:
         return self.parts.alive(pid)
 
+    def busy(self, opened) -> str | None:
+        pid = opened.get("pid")
+        if not isinstance(pid, int) or not self.parts.alive(pid):
+            return None
+        host = self.parts.host_of(pid)
+        if not host:
+            return None
+        try:
+            record = self.parts.activity(host)
+        except Exception:  # noqa: BLE001 - a record that cannot be read is a doubt
+            return "its attention record cannot be read"
+        return busy_window(record)
+
+    def nudge(self, order, candidate, opened) -> None:
+        pid, name = opened.get("pid"), opened.get("name")
+        waiting = self._waiting(pid)
+        if waiting in PROMPT_WAITS:
+            self._notice(f"{candidate.entry} {candidate.ref}: {name} is not bound to an "
+                         f"invariant session and waits on a {waiting}, so nothing was typed "
+                         f"into it; it was left running")
+            return
+        line = (f"{SAYS} this window's invariant session is not bound to it, so its "
+                f"hand-over cannot see it running. If this task's session already exists "
+                f"(invariant session status names it), run invariant session resume <its "
+                f"name> as a command of its own; else run invariant session start "
+                f"{candidate.ref}-{candidate.entry}. Then carry on.")
+        self._notice(f"{candidate.entry} {candidate.ref}: told {name} (pid {pid}) to bind "
+                     f"its invariant session; it is left running")
+        if isinstance(pid, int):
+            self._type_into(pid, line)
+
+    def _waiting(self, pid) -> str | None:
+        host = self.parts.host_of(pid) if isinstance(pid, int) else None
+        try:
+            record = self.parts.activity(host) if host else None
+        except Exception:  # noqa: BLE001 - unreadable: no wait is known
+            return None
+        waiting = record.get("waiting") if isinstance(record, Mapping) else None
+        return waiting.get("kind") if isinstance(waiting, Mapping) else None
+
     def close(self, opened) -> None:
         pid = opened.get("pid")
         if not isinstance(pid, int):
@@ -499,7 +645,11 @@ class CliHandOverHands:
         self._notice(line)
         if order.pid is None:
             return
-        _start, tty = self.parts.facts(order.pid)
+        self._type_into(order.pid, line)
+
+    def _type_into(self, pid: int, line: str) -> None:
+        """Type one line into ``pid``'s tab; what went wrong is said."""
+        _start, tty = self.parts.facts(pid)
         if not tty:
             self.parts.said.append("this window's tab cannot be found; nothing was typed")
             return

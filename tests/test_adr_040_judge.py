@@ -228,9 +228,11 @@ class TestTheFixKind:
 
 
 class TestTheJudgedSentence:
-    def test_it_ends_the_verdicts_line(self):
+    def test_it_closes_the_verdicts_part_before_the_overturn_sentence(self):
+        # Increment 4 appends the overturn sentence after it (DEC_ADR_040_I4).
         assert guidelines.OVERSIGHT_JUDGED == JUDGED
-        assert guidelines.OVERSIGHT[1].endswith(" " + JUDGED)
+        assert guidelines.OVERSIGHT[1].endswith(
+            " " + JUDGED + " " + guidelines.OVERSIGHT_OVERTURN)
         assert guidelines.OVERSIGHT_ON_SUBMIT is guidelines.OVERSIGHT[1]
 
     def test_the_paragraph_without_a_judge_leaves_it_out(self):
@@ -239,7 +241,7 @@ class TestTheJudgedSentence:
         assert JUDGED not in " ".join(unjudged)
         assert unjudged[0] == guidelines.OVERSIGHT[0]
         assert unjudged[2] == guidelines.OVERSIGHT[2]
-        assert guidelines.OVERSIGHT[1].startswith(unjudged[1])
+        assert guidelines.OVERSIGHT[1].replace(" " + JUDGED, "") == unjudged[1]
         assert guidelines.oversight(judged=True) == guidelines.OVERSIGHT
 
     def test_a_project_says_it_only_where_a_judge_is_configured(self, tmp_path):

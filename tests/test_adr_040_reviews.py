@@ -112,7 +112,7 @@ class TestAVerdictAsItsInsetShowsIt:
         assert reviews.verdict_view(_VERDICTS[0]) == {
             "rule": "solid.open-closed", "status": "pass", "note": "a new strategy",
             "evidence": ["src/a.py 3-9", "test tests/test_a.py::t"], "read": [],
-            "agent": "guideline-judge", "model": "model-x"}
+            "agent": "guideline-judge", "model": "model-x", "by": None}
 
     def test_an_na_condition_and_what_was_read(self):
         assert reviews.verdict_view(_VERDICTS[2])["evidence"] == ["n/a no_executable_change"]
@@ -122,7 +122,7 @@ class TestAVerdictAsItsInsetShowsIt:
     def test_a_malformed_record_reads_as_empty(self):
         assert reviews.verdict_view({"rule": "r", "citations": "x", "tests": None}) == {
             "rule": "r", "status": None, "note": None, "evidence": [], "read": [],
-            "agent": None, "model": None}
+            "agent": None, "model": None, "by": None}
 
 
 class TestALanding:

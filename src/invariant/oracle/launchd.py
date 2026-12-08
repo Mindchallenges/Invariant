@@ -68,13 +68,15 @@ LAUNCHCTL = "/bin/launchctl"
 SYSTEM_PATH = ("/usr/bin", "/bin", "/usr/sbin", "/sbin")
 
 #: The programs the watcher needs on its PATH: a scan runs git, a notification
-#: osascript, and the chain step opens ``claude`` (ADR-027, BUG_155).
-NEEDED_PROGRAMS = ("git", "osascript", "claude")
+#: osascript, and the chain step opens ``claude`` (ADR-027, BUG_155), in a
+#: tmux session where ``host.launch`` says so (ADR-042 increment 4).
+NEEDED_PROGRAMS = ("git", "osascript", "claude", "tmux")
 
 #: The programs the web page needs: an action runs ``invariant``, a scan runs
 #: git, a terminal step osascript, discovery asks ``tailscale``, and a resume
-#: or a new session started from the page opens ``claude`` (IDEA_030).
-WEB_PROGRAMS = ("invariant", "claude", "git", "osascript", "tailscale")
+#: or a new session started from the page opens ``claude`` (IDEA_030), in
+#: tmux by default, which the talk path also types into (ADR-042 increment 4).
+WEB_PROGRAMS = ("invariant", "claude", "git", "osascript", "tailscale", "tmux")
 
 #: What each agent needs on its PATH, by label: what ``oracle status`` checks.
 AGENT_PROGRAMS = {LABEL: NEEDED_PROGRAMS, WEB_LABEL: WEB_PROGRAMS}

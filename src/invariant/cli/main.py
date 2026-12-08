@@ -18,7 +18,7 @@ import shlex
 import subprocess
 import sys
 import time
-from collections.abc import Collection, Mapping, Sequence
+from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
@@ -5456,14 +5456,93 @@ def _resume_target(ctx, args):
     )
 
 
-def _real_handoff_launcher():
-    from ..hosts.claude_code_launch import TerminalLauncher
+@dataclass(frozen=True)
+class LaunchHost:
+    """One value of ``host.launch`` (DEC_ADR_042_D3): where a window runs.
 
-    return TerminalLauncher()
+    ``launcher`` makes the ``Launcher`` that opens it; ``tabs`` makes the
+    terminal-app port its plan ends with, ``None`` for none; ``self_closing``
+    marks a window whose host ends it with the launch file, with nothing
+    armed; ``where`` says where a plan's window runs, for the lines a start
+    prints. The family one launch host makes
+    (``patterns.rst#gof.abstract-factory``); a launch host is an entry of
+    :data:`LAUNCH_HOSTS`, not a branch.
+    """
+
+    launcher: Callable[[], Any]
+    tabs: Callable[[], Any]
+    self_closing: bool
+    where: Callable[[Any], str]
+
+    def plan_options(self) -> dict:
+        """What ``plan_launch`` is given for this host's window."""
+        return {"tabs": self.tabs(), "self_closing": self.self_closing}
+
+
+def _tmux_launch_host() -> LaunchHost:
+    from ..hosts import tmux
+
+    return LaunchHost(launcher=tmux.TmuxLauncher, tabs=lambda: None, self_closing=True,
+                      where=tmux.where)
+
+
+def _terminal_launch_host() -> LaunchHost:
+    from ..hosts.claude_code_launch import TerminalLauncher
+    from ..hosts.terminal_tabs import TerminalAppTabs
+
+    return LaunchHost(launcher=TerminalLauncher, tabs=TerminalAppTabs, self_closing=False,
+                      where=lambda plan: "a new Terminal window")
+
+
+#: The launch hosts this build knows, by the name ``host.launch`` gives them
+#: (DEC_ADR_042_D3, DEC_ADR_042_I4): a detached tmux session, the default, and
+#: a Terminal window whose tab closes itself (ADR-031 D16).
+LAUNCH_HOSTS: dict[str, Callable[[], LaunchHost]] = {
+    "tmux": _tmux_launch_host,
+    "terminal": _terminal_launch_host,
+}
+
+
+def _launch_host(root) -> LaunchHost:
+    """The launch host ``host.launch`` names at ``root``, over the user level.
+
+    A root whose configuration does not load takes the default, as
+    ``_window_model`` does, so a window still opens; a name this build does
+    not know is refused, naming the ones it does, before anything is written.
+    """
+    try:
+        manifest = Manifest.locate(Path(root), required=False)
+    except (InvariantError, OSError):
+        manifest = None
+    name = manifest.get("host.launch") if manifest is not None else None
+    name = name or DEFAULTS["host"]["launch"]
+    host = LAUNCH_HOSTS.get(name)
+    if host is None:
+        raise InvariantError(
+            f"host.launch is {name!r}, and this build opens a window with "
+            f"{' or '.join(LAUNCH_HOSTS)}; set host.launch to one of them. "
+            f"Nothing was launched"
+        )
+    return host()
+
+
+class ConfiguredLauncher:
+    """The real launcher behind ``_handoff_launcher`` (DEC_ADR_042_I4), a
+    stand-in (``patterns.rst#gof.proxy``): each plan is launched by the
+    launcher of the launch host its root's ``host.launch`` names, the root
+    ``_open_claude_window`` planned it for."""
+
+    def launch(self, plan) -> None:
+        _launch_host(plan.cwd).launcher().launch(plan)
+
+
+def _real_handoff_launcher():
+    return ConfiguredLauncher()
 
 
 def _handoff_launcher():
-    """The launcher `session handoff` uses. The one seam a test replaces."""
+    """The launcher every window invariant opens goes through. The one seam a
+    test replaces."""
     return _real_handoff_launcher()
 
 
@@ -5598,7 +5677,9 @@ def _open_claude_window(name: str, prompt: str | None, cwd, token: str | None = 
                         effort: str | None = None):
     """The one way invariant opens a new Claude window: ``(plan, successor pid)``.
 
-    A new macOS Terminal window in ``cwd`` running ``claude --name <name>
+    A new window where ``host.launch`` says at ``cwd`` (a detached tmux
+    session by default, or a macOS Terminal window, DEC_ADR_042_D3), in
+    ``cwd``, running ``claude --name <name>
     --remote-control <name> [prompt]``, with the prompt carried in the launch
     file as one argument, the host markers and any inherited claim token
     unset, and ``token`` set when the caller recorded a note to claim. It
@@ -5622,24 +5703,17 @@ def _open_claude_window(name: str, prompt: str | None, cwd, token: str | None = 
                                      stage=False, model=model, forbidden=forbidden,
                                      effort=effort, resume=resume)
         raise InvariantError(
-            "opening a Terminal window needs macOS. Run it by hand:\n"
+            "opening a Claude window needs macOS. Run it by hand:\n"
             f"    {preview.by_hand}"
         )
+    host = _launch_host(cwd)
     claude = launch.resolve_claude()
     if claude is None:
         raise InvariantError(f"no claude on PATH to start; {launch.CLAUDE_BINARY} was not found")
     plan = launch.plan_launch(claude, name, prompt, cwd, token, model=model,
-                              forbidden=forbidden, effort=effort, tabs=_terminal_tabs(),
-                              resume=resume)
+                              forbidden=forbidden, effort=effort, resume=resume,
+                              **host.plan_options())
     return plan, _launch_successor(launch, plan, after)
-
-
-def _terminal_tabs():
-    """The terminal-app port a launched window's tab closes itself through
-    (ADR-031 D16): Terminal.app's, the app ``_open_claude_window`` opens."""
-    from ..hosts.terminal_tabs import TerminalAppTabs
-
-    return TerminalAppTabs()
 
 
 def _close_launching_host(launch, keep_open: bool) -> tuple[dict, str]:
@@ -5822,7 +5896,8 @@ def cmd_session_handoff(args) -> int:
     effort = _window_effort(main_checkout)
     plan = launch.plan_launch(
         claude or launch.CLAUDE_BINARY, name, note, main_checkout, stage=False,
-        model=model, forbidden=forbidden, effort=effort, tabs=_terminal_tabs(),
+        model=model, forbidden=forbidden, effort=effort,
+        **_launch_host(main_checkout).plan_options(),
     )
     result = {
         "session": session.id,
@@ -6041,7 +6116,7 @@ def run_hand_over(order):
     from .session_next import HandOver
 
     hands, bind_wait = _hand_over_hands(order)
-    result = HandOver(order, hands, bind_wait).run()
+    result = HandOver(order, hands, bind_wait, failover=hands.parts.failover).run()
     result.lines += hands.parts.said
     return result
 
@@ -6086,7 +6161,9 @@ def _hand_over_probe():
 
 def _hand_over_hands(order):
     """The real hands of a hand-over and its bind wait (ADR-038 D1): the
-    composition root's join of the project's records, the ledger and the host."""
+    composition root's join of the project's records, the ledger and the host.
+    Its end is forced after ``oracle.chain.kill_after`` (ADR-042 D2); a
+    successor's activity is its host's attention record (ADR-042 D9)."""
     from ..core.manifest import DEFAULT_CONTINUE_PROMPT
     from ..domains.session import record_landing_outcome
     from ..oracle import chain
@@ -6108,6 +6185,7 @@ def _hand_over_hands(order):
         )
     store = JsonStore(manifest.state_root)
     sessions = SessionDomain(manifest, store)
+    settings = chain.ChainSettings.from_manifest(manifest)
     step = _oracle_chain_step(index, _oracle_notifier())
     seams = _oracle_host_seams()
     attention = host_close.window_seams(manifest.state_root).attention
@@ -6145,13 +6223,14 @@ def _hand_over_hands(order):
         inputs=lambda: chain.read_inputs(order.root), start=step.hands.start,
         host_of=_hand_over_probe(), alive=pid_exists, end_process=end_process,
         end_window=lambda o: host_close.end_landed_window(
-            o.pid, o.host, o.prompts, host_close.WindowSeams(host=seams, attention=attention)),
+            o.pid, o.host, o.prompts, host_close.WindowSeams(host=seams, attention=attention),
+            force_after=settings.kill_after),
         facts=facts, type=type_line, notify=notify,
         record=lambda outcome: record_landing_outcome(store, order.session_id, outcome),
-        continue_prompt=DEFAULT_CONTINUE_PROMPT,
+        continue_prompt=DEFAULT_CONTINUE_PROMPT, activity=attention,
+        failover=settings.failover,
     )
-    bind_wait = chain.ChainSettings.from_manifest(manifest).bind_wait
-    return CliHandOverHands(parts), bind_wait
+    return CliHandOverHands(parts), settings.bind_wait
 
 
 def cmd_session_brief(args) -> int:
@@ -9463,12 +9542,64 @@ def _submission_file(name: str):
         ) from exc
 
 
-def cmd_guidelines_verdicts_propose(args) -> int:
-    """Verdicts filed for the owner's signature (ADR-037 D17); the body is
-    ``cli/signed_verdicts``'s."""
-    from .signed_verdicts import propose
+class BacklogFollowUp:
+    """``domains/overturn.FollowUp`` over the project's work-item and queue
+    domains (ADR-040 D9, increment 4): a Facade the composition root injects.
 
-    return propose(args)
+    Each domain is built when first asked, through the CLI's own builders, so
+    an overturn before the merge never touches the backlog or the queue, and
+    the item and the entry are written and committed as ``item new`` and
+    ``queue add`` write them.
+    """
+
+    def __init__(self, items: Callable[[], Any], queue: Callable[[], Any]) -> None:
+        self._items = items
+        self._queue = queue
+        self.notes: list[str] = []
+
+    def filed(self, title: str) -> str | None:
+        return next((item.id for item in self._items().list(open_only=True)
+                     if item.title == title), None)
+
+    def file(self, title: str, body: str) -> str:
+        return self._items().new("idea", title, body=body).id
+
+    def queue(self, item: str, brief: str) -> str:
+        from ..core.queue import USER
+
+        domain = self._queue()
+        entry = domain.add(item, brief=brief, added_by=USER, at=1)
+        self.notes += list(domain.notes)
+        return entry.id
+
+
+def cmd_guidelines_verdicts_overturn(args) -> int:
+    """The user's overturn of the latest verdict on a rule in a session
+    (ADR-040 D9): before its merge the user's fail, after its landing a
+    follow-up queued at the head. The project is the working directory's,
+    as a Chain screen action's is; the body is ``domains/overturn``'s."""
+    from ..core.privacy import PrivacyScanner
+    from ..domains.overturn import RECORDED, OverturnDomain
+
+    ctx = Context()
+    manifest, store = ctx.manifest, ctx.store
+    scanner = PrivacyScanner.from_manifest(manifest)
+    follow_up = BacklogFollowUp(lambda: _items_of(manifest, store),
+                                lambda: _queue_of(manifest, store))
+    domain = OverturnDomain(
+        ctx.sessions, ctx.pipelines, follow_up,
+        scan=lambda text: [f"{f.pattern} ({f.redacted})" for f in scanner.scan_text(text)])
+    done = domain.overturn(args.session, args.rule, args.note)
+    for note in follow_up.notes:
+        print(note, file=sys.stderr)
+    if done.route == RECORDED:
+        text = (f"recorded the user's fail on {done.rule} in session {done.session} "
+                f"(state {done.state}); guidelines.blocking_verdicts holds its landing until "
+                f"the rule is judged again")
+    else:
+        text = (f'filed {done.item} "{done.title}" and queued it as {done.entry} at the head '
+                f"of the queue")
+    return emit(args, done.to_dict(), text)
 
 
 def cmd_guidelines_verdicts_show(args) -> int:
@@ -10053,7 +10184,8 @@ def _oracle_terminal(step) -> str:
 
     name, note = terminal_request(step)
     plan, pid = _open_claude_window(name, note, step.cwd)
-    return f"opened a Terminal window: claude (pid {pid}) is running {plan.name} in {plan.cwd}"
+    where = _launch_host(step.cwd).where(plan)
+    return f"opened {where}: claude (pid {pid}) is running {plan.name} in {plan.cwd}"
 
 
 def _oracle_actions():
@@ -10084,7 +10216,7 @@ def _oracle_host_seams():
     """What ``oracle close-host`` reads and does to a real Claude process.
 
     Claude Code's per-process records and ``ps`` through its probe, ``kill
-    0``, SIGTERM, the parent chain that says whether Terminal owns the window,
+    0``, SIGTERM, SIGKILL for the forced end (ADR-042 D2), the parent chain that says whether Terminal owns the window,
     and the AppleScript that closes its tab. A seam, like ``_handoff_closer``:
     the suite replaces it everywhere, so no test signals a process or runs
     ``osascript`` (IDEA_027 increment 6).
@@ -10097,9 +10229,14 @@ def cmd_oracle_close_host(args) -> int:
 
     The panel's "Close…" runs this (ADR-009 D15). Every fact the confirm
     showed is checked again here, and a live session listing the host in any
-    registered project refuses it. One SIGTERM, a wait, never a SIGKILL; the
-    tab is closed only once Claude has gone and only its shell is left.
+    registered project refuses it. One SIGTERM, a wait of
+    ``oracle.chain.kill_after`` seconds, then SIGKILL to that one pid if
+    Claude is still running (ADR-042 D2, ruling 9); the bound is the project
+    the command runs in, which the page runs it in, or the default outside
+    one. The tab is closed only once Claude has gone and only its shell is
+    left.
     """
+    from ..oracle.chain import ChainSettings
     from ..oracle.closehost import (
         CloseRequest,
         attention_refusal,
@@ -10123,8 +10260,10 @@ def cmd_oracle_close_host(args) -> int:
     def vouched() -> str | None:
         return attention_refusal(fresh(), args.host_id, args.pid, args.start)
 
+    force_after = ChainSettings.from_manifest(
+        Manifest.locate(Path.cwd(), required=False)).kill_after
     request = CloseRequest(args.host_id, args.pid, args.start, args.tty)
-    lines = close_host(request, _oracle_host_seams(), bound, vouched)
+    lines = close_host(request, _oracle_host_seams(), bound, vouched, force_after=force_after)
     payload = {"host_id": args.host_id, "pid": args.pid, "tty": args.tty, "lines": lines}
     return emit(args, payload, "\n".join(lines))
 
@@ -10224,10 +10363,11 @@ def _start_launch(result: dict) -> tuple[dict, list[str]]:
     root. Raises when the window did not open, with the line to run by hand.
     """
     name = result["name"]
-    plan, pid = _open_claude_window(name, result["prompt"], result["project"]["root"],
+    root = result["project"]["root"]
+    plan, pid = _open_claude_window(name, result["prompt"], root,
                                     model=result.get("model"), effort=result.get("effort"))
     lines = [
-        f"  opened a new Terminal window in {plan.cwd}:",
+        f"  opened {_launch_host(root).where(plan)} in {plan.cwd}:",
         f"    {shlex.join(plan.argv)}",
         f"  claude is running as {name} (pid {pid}); Remote Control lists it by that name",
     ]
@@ -10440,13 +10580,16 @@ def _real_chain_hands(index):
 
 def _real_chain_typer():
     from ..hosts.claude_code_launch import TerminalTyper
+    from ..hosts.tmux import TmuxTyper
 
-    return TerminalTyper().type
+    return TmuxTyper(fallback=TerminalTyper()).type
 
 
 def _chain_typer():
-    """What types a line into a Terminal tab for the chain step: the waiting
-    window's line and the health check (ADR-038 D8, D9).
+    """What types a line into a window for the chain step: the waiting
+    window's line and the health check (ADR-038 D8, D9), and the hand-over's
+    lines and nudge. A pane of one of invariant's tmux sessions is typed
+    into with tmux, any other tty through Terminal (DEC_ADR_042_I4).
 
     A seam, like ``_oracle_host_seams``: the suite replaces it where a test
     types, so no test types into a terminal.
@@ -11566,9 +11709,12 @@ def _oracle_web_wait():
 
 
 def _real_oracle_talk():
+    from ..hosts.claude_code_launch import TerminalReader, TerminalTyper
     from ..hosts.claude_code_talk import ClaudeCodeTalk
+    from ..hosts.tmux import TmuxReader, TmuxTyper
 
-    return ClaudeCodeTalk()
+    return ClaudeCodeTalk(typer=TmuxTyper(fallback=TerminalTyper()),
+                          reader=TmuxReader(fallback=TerminalReader()))
 
 
 def _oracle_talk():
@@ -11617,6 +11763,17 @@ def _web_port(port: int) -> int:
     return port
 
 
+def _oracle_remote(index, scan, reviews):
+    """The page's confirm-first actions: the row steps, the start, the chain's
+    actions and, through the same ``Reviews`` port the page reads, the
+    overturn (ADR-040 increment 4)."""
+    from ..oracle.webactions import AuditLog, RemoteActions
+
+    return RemoteActions(_oracle_actions(), scan, AuditLog(index.home),
+                         starter=_oracle_starter(index), chains=_oracle_chain_reader(index),
+                         reviews=reviews)
+
+
 def cmd_oracle_web(args) -> int:
     """Serve the dashboard on this Mac's Tailscale address, in the foreground.
 
@@ -11634,7 +11791,7 @@ def cmd_oracle_web(args) -> int:
     from ..oracle.talkdrift import NotingTalk, TalkDrift
     from ..oracle.tls import Certificates
     from ..oracle.web import LOOPBACK, WebApp, choose_bind
-    from ..oracle.webactions import AuditLog, RemoteActions
+    from ..oracle.webactions import AuditLog
 
     port = _web_port(args.port)
     if args.wait and args.allow_loopback:
@@ -11655,8 +11812,8 @@ def cmd_oracle_web(args) -> int:
         with reading:
             return _oracle_scan_document(index, cache, gates)
 
-    remote = RemoteActions(_oracle_actions(), scan, AuditLog(index.home),
-                           starter=_oracle_starter(index), chains=_oracle_chain_reader(index))
+    reviews = _oracle_review_reader(index)
+    remote = _oracle_remote(index, scan, reviews)
     certificates = Certificates(index.home, _oracle_web_certificates())
     # What the page's reads could not read, noted for doctor (ADR-029 D57).
     drift = TalkDrift()
@@ -11670,7 +11827,6 @@ def cmd_oracle_web(args) -> int:
     # else the reason the page gives for offering none.
     book = push.PushBook(index.home) if push.unavailable() is None else None
     signing = _oracle_signing_page(AuditLog(index.home).record)
-    reviews = _oracle_review_reader(index)
 
     def listener(bound: list[str], served=None):
         insecure = None
@@ -13479,16 +13635,17 @@ def build_parser(without: Collection[str] = ()) -> argparse.ArgumentParser:
     q.add_argument("file", help="a JSON file holding a list of verdict objects")
     q.set_defaults(func=cmd_guidelines_verdicts_submit)
     q = verdicts.add_parser(
-        "propose",
-        help="file a JSON list of verdicts as one signing request, wait for the owner's "
-        "signature on the oracle page, and record the verdicts kept (ADR-037 D17)",
-        parents=[session_arg],
+        "overturn",
+        help="the user's overturn of the latest verdict on a rule in a session: before its "
+        "merge the user's fail, after its landing a follow-up queued at the head "
+        "(ADR-040 D9)",
     )
-    q.add_argument("file", help="a JSON file holding a list of verdict objects")
-    q.add_argument("--to", dest="signer", metavar="SIGNER",
-                   help="on the signing route, the registered signer asked to sign "
-                   "(default: the only one); refused at a terminal (ADR-040 D4)")
-    q.set_defaults(func=cmd_guidelines_verdicts_propose)
+    q.add_argument("session", help="the session's id, as the review card names it")
+    q.add_argument("rule", help="the judgement guideline whose latest verdict is overturned")
+    q.add_argument("--note", required=True,
+                   help="why, for the session: one line of 1 to 280 characters, "
+                   "privacy-scanned")
+    q.set_defaults(func=cmd_guidelines_verdicts_overturn)
     q = verdicts.add_parser(
         "show",
         help="show how each judgement guideline the change owes a verdict stands, "

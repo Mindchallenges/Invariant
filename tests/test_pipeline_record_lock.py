@@ -133,6 +133,7 @@ WRITERS = {
     "run_coverage": lambda p, m: p.run_coverage(SID, cwd=m.root),
     "_record_build_run": lambda p, m: p._record_build_run(SID, {"ecosystem": "python"}),
     "_record_lint_run": lambda p, m: p._record_lint_run(SID, {"ecosystem": "python"}),
+    "record_landed": lambda p, m: p.record_landed(SID, "a" * 40),
 }
 
 

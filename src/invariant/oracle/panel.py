@@ -78,7 +78,7 @@ import math
 import os
 import re
 import shlex
-from collections.abc import Iterable, Mapping
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from typing import Any
@@ -252,19 +252,6 @@ WORDS: dict[str, str] = {
                             "terminal on the Mac:",
     "signing_approved": "Approved: {name}'s new key signs from now on.",
     "signing_approve_failed": "Not approved: {error}",
-    # A review's verdicts, signed for the ones kept (ADR-037 increment 5, D18).
-    "signing_verdicts": "Verdicts to sign",
-    "signing_reject": "Reject…",
-    "signing_reject_note": "Why, for the agent",
-    "signing_reject_send": "Reject",
-    "signing_rejected": "Rejected: {note}",
-    "signing_keep": "Keep",
-    "signing_sign_kept": "Sign {n} kept…",
-    "signing_return": "Send back",
-    "signing_returned": "Sent back. The agent reads each note.",
-    "signing_note_needed": "Write why, so the agent can act on it.",
-    "signing_reject_failed": "Not rejected: {error}",
-    "signing_read": "Read: {what}",
     # A ruling's request declined, with no passkey (ADR-037 increment 8, D30).
     "signing_decline": "Decline…",
     "signing_decline_note": "Why, for the agent (optional)",
@@ -417,6 +404,12 @@ WORDS: dict[str, str] = {
     "review_read": "Read: {what}",
     "review_reading": "Reading…",
     "review_failed": "Could not read the verdicts: {error}",
+    # Overturn… on a review verdict (ADR-040 increment 4, DEC_ADR_040_I4).
+    "review_overturn": "Overturn…",
+    "review_overturn_note": "Why, for the session",
+    "review_overturn_empty": "Write why, so the session can act on it.",
+    "review_overturn_send": "Overturn…",
+    "review_overturned_by": "Overturned by the user",
 }
 
 #: The most of a session's last text a card carries; the page shows three
@@ -719,6 +712,13 @@ _CHAIN_STEPS = {
 }
 _CHAIN_STEPS[cv.START_ITEM] = _CHAIN_STEPS[cv.START]
 
+#: Overturn… on a review verdict (ADR-040 D9, increment 4): its confirm and deed.
+_OVERTURN_STEP = StepWords(
+    "Overturn…", "Overturn {rule}?",
+    "Files a follow-up for {rule} in {project} with your note and the verdict's citations, "
+    "and queues it at the head, to run on its own. Nothing else changes.", "Overturn")
+_STEPS["overturn"] = _OVERTURN_STEP
+
 #: ``invariant <words>``: the command's leading words, and its table entry.
 _COMMANDS = (
     (("pipeline", "test"), "tests"),
@@ -731,6 +731,7 @@ _COMMANDS = (
     (("session", "adopt"), "adopt"),
     (("doctor",), "doctor"),
     (("oracle", "close-host"), "close"),
+    (("guidelines", "verdicts", "overturn"), "overturn"),
 )
 
 _PLACE = {
@@ -1785,10 +1786,15 @@ def _judged(verdict: Mapping[str, Any]) -> str:
     return WORDS["review_not_stamped"]
 
 
-def review_verdicts(verdicts: Iterable[Mapping[str, Any]]) -> list[dict[str, Any]]:
+def review_verdicts(verdicts: Iterable[Mapping[str, Any]],
+                    offers: Sequence[str | None] | None = None) -> list[dict[str, Any]]:
     """One landing's verdicts as its card draws them, each from
     ``oracle/reviews.verdict_view``: the head, the evidence lines, the note,
-    what was read and who judged it."""
+    what was read and who judged it ("Overturned by the user" for the user's
+    overturn); and, where the page may act, each verdict's overturn key from
+    ``oracle/reviewactions.offers`` (ADR-040 increment 4), else ``None``."""
+    found = list(verdicts)
+    keys = list(offers) if offers is not None else [None] * len(found)
     return [{
         "rule": v.get("rule"),
         "status": v.get("status"),
@@ -1796,8 +1802,9 @@ def review_verdicts(verdicts: Iterable[Mapping[str, Any]]) -> list[dict[str, Any
         "evidence": list(v.get("evidence") or []),
         "note": v.get("note"),
         "read": WORDS["review_read"].format(what=", ".join(v["read"])) if v.get("read") else None,
-        "judged": _judged(v),
-    } for v in verdicts]
+        "judged": WORDS["review_overturned_by"] if v.get("by") == "user" else _judged(v),
+        "overturn": key,
+    } for v, key in zip(found, keys, strict=True)]
 
 
 # -- a permission prompt answered from the phone (ADR-029 increment 6) -------------------
@@ -2081,6 +2088,9 @@ _CHAIN = {
     "stuck_note": "It reported {outcome}: {note}. The chain waits on it; nothing is paused.",
     "stuck_note_bare": "It reported {outcome}. The chain waits on it; nothing is paused.",
     "waiting_title": "A window waits for work",
+    # ADR-042 D11 (BUG_191): an idle chain is started from the page
+    "idle_title": "Nothing is running",
+    "idle_line": "No session runs in {project}; the queued work starts when you start it.",
     "waiting_line": ("{name} runs invariant session next when the oracle tells it the queue "
                      "has work"),
     # what is going on: the day's starts (ADR-031 D12, D13)
@@ -2182,6 +2192,14 @@ CHAIN_USAGE_ROW = f"{cv.MACHINE}|{cv.SUBJECT}:card:usage"
 def _fill_words(template: str, facts: Mapping[str, Any]) -> str:
     """``template`` filled from ``facts``, an unknown name left as it is."""
     return re.sub(r"\{(\w+)\}", lambda m: str(facts.get(m.group(1), m.group(0))), template)
+
+
+def _idle_start(state: Mapping[str, Any], acting: bool) -> dict[str, str] | None:
+    """The Start button of a chain that follows nothing (ADR-042 D11): for its
+    first runnable entry, when the read offers it; else ``None``."""
+    queued = [e for e in state.get("entries") or [] if e.get("state") == "queued"]
+    head = cv.first_runnable(queued)
+    return _chain_button(state, cv.START, head, acting) if head is not None else None
 
 
 def _offered(state: Mapping[str, Any]) -> dict[tuple[str, str | None], str]:
@@ -2428,6 +2446,12 @@ def _chain_screen(state: Mapping[str, Any], usage: Mapping[str, Any], now: float
         now_card = {"title": _CHAIN["waiting_title"],
                     "line": _CHAIN["waiting_line"].format(name=waiting.get("name")),
                     "actions": []}
+    start = _idle_start(state, acting) if not current else None
+    if start is not None:
+        now_card = now_card or {"title": _CHAIN["idle_title"],
+                                "line": _CHAIN["idle_line"].format(project=state["name"]),
+                                "actions": []}
+        now_card["actions"].append(start)
     proposed = []
     seen: set[str] = set()
     for proposal in state.get("proposals") or []:
@@ -2524,6 +2548,28 @@ def chain_confirm_words(action: str, project: str, facts: Mapping[str, Any],
         "env": [],
         "launch": None,
         "destructive": words.destructive,
+        "deletes_heading": WORDS["this_deletes"],
+        "deletes": [],
+        "checked": [],
+    }
+
+
+def overturn_confirm_words(project: str, facts: Mapping[str, Any], argv: Iterable[str],
+                           cwd: str | None, now: float | None = None) -> dict[str, Any]:
+    """What the confirm sheet says for Overturn… (ADR-040 D9), shaped as
+    :func:`chain_confirm_words`: ``facts`` are ``oracle/reviewactions.derive``'s,
+    the rule, the session and the note."""
+    values = {**facts, "project": project}
+    return {
+        "title": _fill_words(_OVERTURN_STEP.title, values),
+        "sentence": _fill_words(_OVERTURN_STEP.sentence, values),
+        "button": _OVERTURN_STEP.run,
+        "command": copy_line(argv, None),
+        "place": _PLACE["main"].format(project=project),
+        "cwd": cwd,
+        "env": [],
+        "launch": None,
+        "destructive": _OVERTURN_STEP.destructive,
         "deletes_heading": WORDS["this_deletes"],
         "deletes": [],
         "checked": [],

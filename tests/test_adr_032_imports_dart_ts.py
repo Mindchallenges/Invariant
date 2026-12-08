@@ -65,8 +65,10 @@ class TestTheSeam:
         assert "imports" in adapter.guideline_engines
 
     def test_node_and_dart_offer_imports_without_python(self):
+        """Dart offers its mask beside imports since ADR-041 increment 4
+        (DEC_ADR_041_I4)."""
         assert _offered_engines([NODE]) == frozenset({"imports"})
-        assert _offered_engines([DART]) == frozenset({"imports"})
+        assert _offered_engines([DART]) == frozenset({"imports", "mask"})
 
     def test_each_answers_only_for_its_own_language(self, tmp_path):
         put(tmp_path, "a.py", "import b\n")

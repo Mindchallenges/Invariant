@@ -896,12 +896,13 @@ class TestTheCommand:
         assert run("session", "handoff", "--note", "next: ship it") == 1
         assert domain(project).get(session["id"]).handoffs[-1]["name"] == "ship-it"
 
-    def test_the_real_launcher_is_the_terminal_one(self):
+    def test_the_real_launcher_is_the_one_host_launch_names(self):
         from invariant.cli import main as cli
 
         # The autouse fixture replaced the attribute; the module's own
-        # function is still reachable on the class of the original.
-        assert isinstance(cli._real_handoff_launcher(), launch.TerminalLauncher)
+        # function is still reachable on the class of the original. It
+        # launches with the launch host of the plan's root (DEC_ADR_042_I4).
+        assert isinstance(cli._real_handoff_launcher(), cli.ConfiguredLauncher)
 
 
 # -- ending the old session (IDEA_009) ----------------------------------

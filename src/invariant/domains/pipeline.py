@@ -1133,7 +1133,6 @@ class PipelineDomain:
         session_id: str,
         records: Sequence[Mapping[str, Any]],
         *,
-        signatures: Sequence[Mapping[str, Any]] = (),
         pin_judgements: Sequence[Mapping[str, Any]] = (),
     ) -> int:
         """Append accepted judgement verdicts to ``evidence["verdicts"]`` (ADR-012 D5).
@@ -1148,10 +1147,9 @@ class PipelineDomain:
         moved since is refused, with nothing written: the review-role check
         (DN-2) was made against a state the pipeline is no longer in.
 
-        In the same write, ``signatures`` (the signed records of a verdict
-        request, ADR-037 D17) join ``evidence["signatures"]`` and
-        ``pin_judgements`` (each verdict judged against a moved pin, ruling
-        11) join ``evidence["pin_judgements"]``, each append-only.
+        In the same write, ``pin_judgements`` (each verdict judged against a
+        moved pin, ADR-037 ruling 11) join ``evidence["pin_judgements"]``,
+        append-only.
         """
         from ..core.rules import VerdictRefused
 
@@ -1166,8 +1164,6 @@ class PipelineDomain:
                     f"were checked in {', '.join(moved)}; fix: submit them again"
                 )
             _evidence_list(pipeline, "verdicts").extend(dict(r) for r in records)
-            if signatures:
-                _evidence_list(pipeline, "signatures").extend(dict(r) for r in signatures)
             if pin_judgements:
                 _evidence_list(pipeline, "pin_judgements").extend(
                     dict(r) for r in pin_judgements)

@@ -568,6 +568,7 @@ def plan_launch(
     effort: str | None = None,
     tabs: TerminalTabs | None = None,
     resume: str | None = None,
+    self_closing: bool = False,
 ) -> LaunchPlan:
     """The command, the launch file, the typed line and the script, for one handoff.
 
@@ -617,7 +618,10 @@ def plan_launch(
     (ADR-031 D16): its ``arm_lines`` end the launch file, and, when it has
     any, the typed line sets ``TAB_ENV`` so the closers leave the tab to it.
     ``None`` (or a port with no lines) writes neither: the window behaves as
-    before.
+    before. ``self_closing`` marks the typed line with ``TAB_ENV`` with
+    nothing armed, for a window whose host ends it with the launch file: a
+    tmux session ends with its command (DEC_ADR_042_D3), so its closers
+    leave it to do so too.
 
     ``resume`` is a host session id: the window resumes that conversation
     (``claude --resume <id>``, first on the line) instead of starting a new
@@ -641,7 +645,7 @@ def plan_launch(
     require_remote_control(argv, name)
     env = ((HANDOFF_ENV, token),) if token else ()
     arm = tuple(tabs.arm_lines()) if tabs is not None else ()
-    marks = ((TAB_ENV, SELF_CLOSING),) if arm else ()
+    marks = ((TAB_ENV, SELF_CLOSING),) if arm or self_closing else ()
     unset = "".join(f"-u {marker} " for marker in LAUNCH_UNSET)
     assign = "".join(f"{key}={shlex.quote(value)} " for key, value in env)
     by_hand = f"cd {shlex.quote(str(cwd))} && env {unset}{assign}" + shlex.join(argv)

@@ -34,6 +34,9 @@ ADR-007 — A machine-wide, read-only oracle
    - **Amended 2026-12-04 for BUG_174** by :need:`DEC_ADR_007_B174`: the
      directory a git call is given always decides its repository; the
      caller's repository-locating ``GIT_*`` variables are dropped.
+   - **Amended 2026-12-09 for BUG_189** by :need:`DEC_ADR_042_D1`: the
+     background ledger also holds the agent that carried a final teardown,
+     so its hand-back closes that entry and is not the person's prompt.
    - **Date:** 2026-10-22
    - **Supersedes:** nothing. This record adds the first state this library keeps
      outside any project.
@@ -644,6 +647,10 @@ Decisions recorded
    - **Unchanged.** The task-notification path, the ledger's lapse and bound,
      and the notice absorbed into a running turn, which fires no hook in
      either form (BUG_094's "What the ledger misses"; IDEA_037).
+
+   *Amended by* :need:`DEC_ADR_042_D1` (BUG_189, 2026-12-09): the agent
+   that carried a final teardown is held by the ledger from that call's
+   ``PostToolUse``, so its hand-back is judged a held sender's.
 
 .. dec:: Background work the host learned ended outside a turn of its own closes its ledger entry: a stopped task, and a completion absorbed into a running turn
    :id: DEC_ADR_007_B166

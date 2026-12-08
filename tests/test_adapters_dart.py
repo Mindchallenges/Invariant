@@ -11,6 +11,7 @@ import pytest
 from test_domains import git_project
 
 from invariant.adapters import available, defaults_for, detect, get_adapter
+from invariant.adapters.dart import _MAX_INTERPOLATION_DEPTH, _dart_regions
 from invariant.core.errors import UsageError
 from invariant.domains.pipeline import PipelineDomain, _refuse_chained_coverage
 from invariant.domains.session import SessionDomain
@@ -484,3 +485,401 @@ fi
         )
         with pytest.raises(UsageError, match="no per-file measurements"):
             pipelines.run_coverage(session.id, cwd=root)
+
+
+# -- the region reader (ADR-041 D8, DEC_ADR_041_I4) ------------------------------
+
+
+def read(text):
+    """The reader's regions as ``(kind, text)`` pairs, and whether it finished."""
+    regions, finished = _dart_regions(text)
+    assert "".join(text[start:end] for _, start, end in regions) == text
+    assert all(start < end for _, start, end in regions)
+    return [(kind, text[start:end]) for kind, start, end in regions], finished
+
+
+def nested(depth):
+    """A string inside ``depth`` nested ``${}`` interpolations."""
+    text = "'x'"
+    for _ in range(depth):
+        text = "'${" + text + "}'"
+    return text
+
+
+class TestRegions:
+    """One left-to-right pass: whichever opens first, a comment or a string, wins."""
+
+    def test_comments_nest_and_doc_comments_are_comments(self):
+        text = "a /* x /* y */ z */ b // tail\n/// doc\n/** d */c"
+        assert read(text) == (
+            [
+                ("code", "a "),
+                ("comments", "/* x /* y */ z */"),
+                ("code", " b "),
+                ("comments", "// tail"),
+                ("code", "\n"),
+                ("comments", "/// doc"),
+                ("code", "\n"),
+                ("comments", "/** d */"),
+                ("code", "c"),
+            ],
+            True,
+        )
+
+    def test_a_comment_inside_a_string_is_the_string(self):
+        assert read("u = 'http://a'; // c") == (
+            [("code", "u = "), ("strings", "'http://a'"), ("code", "; "), ("comments", "// c")],
+            True,
+        )
+
+    def test_a_quote_inside_a_comment_is_the_comment(self):
+        assert read("// it's\nx")[0] == [("comments", "// it's"), ("code", "\nx")]
+
+    @pytest.mark.parametrize(
+        "literal",
+        [
+            "'a'", '"a"', "'''a\n'' b'''", '"""a\n"" b"""',
+            r"r'a\'", r'r"a\"', "r'''a ${b} \\'''", 'r"""a\n${b}"""',
+            r"'it\'s'", r"'\${not}'", "'a $b c'",
+        ],
+    )
+    def test_each_string_form_is_read_whole(self, literal):
+        assert read(f"x = {literal};") == (
+            [("code", "x = "), ("strings", literal), ("code", ";")],
+            True,
+        )
+
+    def test_a_raw_string_neither_escapes_nor_interpolates(self):
+        assert read(r"r'\${a}' + b") == ([("strings", r"r'\${a}'"), ("code", " + b")], True)
+
+    def test_an_r_ending_an_identifier_is_not_a_raw_prefix(self):
+        """`ar'\\''` read raw would close at the second quote and leave one open."""
+        assert read(r"ar'\''") == ([("code", "ar"), ("strings", r"'\''")], True)
+
+    def test_a_simple_interpolation_is_part_of_its_string(self):
+        assert read("'a $b c'") == ([("strings", "'a $b c'")], True)
+
+    def test_the_nested_interpolation_the_analyzer_accepts(self):
+        """IDEA_047's trap, run through the analyzer in ADR-041's record."""
+        assert read("""'a ${"b ${'c'}"} d'""") == (
+            [
+                ("strings", "'a "),
+                ("code", "${"),
+                ("strings", '"b '),
+                ("code", "${"),
+                ("strings", "'c'"),
+                ("code", "}"),
+                ("strings", '"'),
+                ("code", "}"),
+                ("strings", " d'"),
+            ],
+            True,
+        )
+
+    @pytest.mark.parametrize(
+        ("text", "code"),
+        [
+            ("'${ {1: 2}[1] }'", "${ {1: 2}[1] }"),
+            ("'${() { return 1; }()}'", "${() { return 1; }()}"),
+        ],
+    )
+    def test_braces_inside_an_interpolation_pair_before_it_closes(self, text, code):
+        assert read(text) == ([("strings", "'"), ("code", code), ("strings", "'")], True)
+
+    def test_a_comment_inside_an_interpolation_is_read_as_one(self):
+        assert read("'${a /* } */ }'") == (
+            [
+                ("strings", "'"),
+                ("code", "${a "),
+                ("comments", "/* } */"),
+                ("code", " }"),
+                ("strings", "'"),
+            ],
+            True,
+        )
+
+    @pytest.mark.parametrize(
+        "text",
+        [
+            "/* never closed",
+            "/* a /* b */ still open",
+            "'never closed",
+            "'a\nb'",
+            "'''never closed\n",
+            "r'''never closed",
+            "'${ {a }'",
+            "'${a'",
+            "'${ a ",
+            "'tail \\",
+        ],
+    )
+    def test_what_it_cannot_finish_is_unfinished_and_still_covered(self, text):
+        assert read(text)[1] is False
+
+    def test_nesting_is_read_to_its_bound_and_no_further(self):
+        assert read(nested(_MAX_INTERPOLATION_DEPTH))[1] is True
+        assert read(nested(_MAX_INTERPOLATION_DEPTH + 1))[1] is False
+
+    def test_empty_text_is_finished(self):
+        assert read("") == ([], True)
+
+
+DART_SOURCE = (
+    "// Colour(0x1) in a comment\n"
+    "final a = 'Colour(0x2) // not a comment';\n"
+    "final b = Colour(0x3); /* block\n   still */\n"
+    "final c = 'x ${Colour(0x4)} y';\n"
+)
+
+
+def same_shape(a, b):
+    return [len(line) for line in a.split("\n")] == [len(line) for line in b.split("\n")]
+
+
+class TestMask:
+    LIB = Path("lib/src/view.dart")
+
+    @pytest.mark.parametrize("adapter", [DART, FLUTTER])
+    def test_both_offer_mask_and_imports(self, adapter):
+        """``markers`` joins with its engine in increment 6 (DEC_ADR_041_I4)."""
+        assert adapter.guideline_engines == frozenset({"mask", "imports"})
+
+    def mask(self, keep, text=DART_SOURCE, path=LIB):
+        return DART.lexical_mask(path, text, keep)
+
+    def test_code_keeps_code_and_interpolations_in_place(self):
+        out = self.mask("code")
+        assert same_shape(out, DART_SOURCE)
+        lines = out.split("\n")
+        assert lines[0].strip() == ""
+        literal = "'Colour(0x2) // not a comment'"
+        assert lines[1].rstrip() == "final a = " + " " * len(literal) + ";"
+        assert lines[2].rstrip() == "final b = Colour(0x3);"
+        assert lines[4].split() == ["final", "c", "=", "${Colour(0x4)}", ";"]
+
+    def test_comments_keeps_only_comments(self):
+        out = self.mask("comments")
+        assert same_shape(out, DART_SOURCE)
+        assert out.split("\n")[0] == "// Colour(0x1) in a comment"
+        assert "not a comment" not in out and "0x3" not in out and "0x4" not in out
+        assert out.split("\n")[2].strip() == "/* block"
+
+    def test_strings_keeps_literals_but_not_their_interpolated_code(self):
+        out = self.mask("strings")
+        assert "'Colour(0x2) // not a comment'" in out
+        assert "0x1" not in out and "0x3" not in out and "0x4" not in out
+        assert out.split("\n")[4].split() == ["'x", "y'"]
+
+    def test_flutter_masks_as_dart_does(self):
+        assert FLUTTER.lexical_mask(self.LIB, DART_SOURCE, "code") == self.mask("code")
+
+    def test_a_file_that_is_not_dart_answers_none(self):
+        assert self.mask("code", path=Path("lib/a.py")) is None
+        assert self.mask("code", path=Path("pubspec.yaml")) is None
+
+    @pytest.mark.parametrize("text", ["x /* open", "final s = 'open\n", nested(17)])
+    def test_text_it_cannot_finish_answers_none(self, text):
+        assert self.mask("code", text) is None
+
+    def test_an_unknown_region_is_a_programming_error(self):
+        with pytest.raises(ValueError, match="any"):
+            self.mask("any", "x\n")
+
+
+class TestExecutableText:
+    LIB = Path("lib/src/a.dart")
+
+    def reduce(self, text, path=LIB):
+        return DART.executable_text(path, text)
+
+    BEFORE = "int f(int a) {\n  // why\n  return a + g('x  y');\n}\n"
+
+    @pytest.mark.parametrize(
+        "after",
+        [
+            "int f(int a) {\n  // because\n  return a + g('x  y');\n}\n",
+            "/// Doc.\nint f(int a) {\n\n      return a + g('x  y'); /* note */\n}\n",
+            "int f(int a)\n{\n  return a +\n    g('x  y');\n}\n",
+        ],
+    )
+    def test_comments_blank_lines_and_layout_are_not_code(self, after):
+        assert self.reduce(self.BEFORE) == self.reduce(after)
+
+    @pytest.mark.parametrize(
+        "after",
+        [
+            "int f(int a) {\n  return a + g('x y');\n}\n",
+            "int f(int a) {\n  return a + g('x  z');\n}\n",
+            "int f(int a) {\n  return a - g('x  y');\n}\n",
+            "int f(int a) {\n  return a + g('x  y', 1);\n}\n",
+        ],
+    )
+    def test_a_code_or_literal_change_is_a_change(self, after):
+        assert self.reduce(self.BEFORE) != self.reduce(after)
+
+    def test_strings_with_only_comments_between_them_are_kept_apart(self):
+        assert self.reduce("'a' /* c */ 'b';\n") == self.reduce("'a'\n  'b';") == "'a' 'b' ;"
+
+    def test_an_interpolated_expression_change_is_a_change(self):
+        assert self.reduce("s = 'a ${b} c';\n") != self.reduce("s = 'a ${d} c';\n")
+        assert self.reduce("s = 'a ${b} c';\n") == self.reduce("s = 'a ${b} c'; // ok\n")
+
+    def test_a_file_that_is_not_dart_answers_none(self):
+        assert self.reduce("x = 'http://a' + b\n", Path("app/mod.py")) is None
+
+    @pytest.mark.parametrize("text", ["x /* open", "final s = 'open\n", nested(17)])
+    def test_text_it_cannot_finish_answers_none(self, text):
+        assert self.reduce(text) is None
+
+
+class TestTheDeclarationReaderReadsTheRegions:
+    """``carries_executable_code`` asks the same reader, and claims no more."""
+
+    def write(self, tmp_path, text):
+        path = tmp_path / "a.dart"
+        path.write_text(text, encoding="utf-8")
+        return path
+
+    @pytest.mark.parametrize(
+        "text",
+        [
+            "export 'http://example/a.dart'; // a comment\n",
+            "export r'a\\b.dart';\nexport '$x.dart';\n",
+            "/// Doc with a 'quote\nabstract class P {\n  void f(String s);\n}\n",
+        ],
+    )
+    def test_inert(self, tmp_path, text):
+        assert DART.carries_executable_code(self.write(tmp_path, text)) is False
+
+    @pytest.mark.parametrize(
+        "text",
+        [
+            "final s = 'a ${\"b ${'c'}\"} d';\n",
+            "export 'a${b}.dart';\n",
+            "abstract class P {\n  @A('${x}')\n  void f();\n}\n",
+            nested(17) + ";\n",
+        ],
+    )
+    def test_an_interpolation_never_reads_as_inert(self, tmp_path, text):
+        assert DART.carries_executable_code(self.write(tmp_path, text)) is None
+
+
+# -- workspace source areas (ADR-041 D8) -----------------------------------------
+
+
+def package(root, rel=".", *, name="p", workspace=None, files=()):
+    """A package folder: its ``pubspec.yaml`` and the files named under it."""
+    folder = root / rel
+    folder.mkdir(parents=True, exist_ok=True)
+    body = f"name: {name}\n"
+    if workspace is not None:
+        body += "workspace:\n" + "".join(f"  - {entry}\n" for entry in workspace)
+    (folder / "pubspec.yaml").write_text(body, encoding="utf-8")
+    for file in files:
+        path = folder / file
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text("void f() {}\n", encoding="utf-8")
+    return folder
+
+
+def areas(adapter, root):
+    answer = adapter.source_areas(root, None)
+    return None if answer is None else [p.relative_to(root).as_posix() for p in answer]
+
+
+class TestSourceAreas:
+    def test_the_subdirectories_of_lib_src_never_test_or_tool(self, tmp_path):
+        package(
+            tmp_path,
+            files=[
+                "lib/src/ui/view.dart", "lib/src/data/store.dart", "lib/src/top.dart",
+                "lib/src/.cache/x.dart", "lib/src/assets/readme.txt", "lib/p.dart",
+                "test/src/ui/view_test.dart", "tool/gen/main.dart", "bin/p.dart",
+            ],
+        )
+        assert areas(DART, tmp_path) == ["lib/src/data", "lib/src/ui"]
+
+    @pytest.mark.parametrize(
+        "files", [["lib/p.dart", "test/p_test.dart"], ["lib/src/a.dart", "lib/p.dart"]]
+    )
+    def test_a_package_with_no_lib_src_area_lists_lib(self, tmp_path, files):
+        package(tmp_path, files=files)
+        assert areas(DART, tmp_path) == ["lib"]
+
+    def test_a_package_with_no_dart_library_lists_nothing(self, tmp_path):
+        package(tmp_path, files=["bin/main.dart", "test/a_test.dart"])
+        assert areas(DART, tmp_path) == []
+
+    def test_each_workspace_member_never_test_or_tool(self, tmp_path):
+        package(
+            tmp_path,
+            name="_",
+            workspace=["packages/core", "packages/app", "tool/gen", "test/fixture"],
+        )
+        package(tmp_path, "packages/core", files=["lib/src/model/a.dart", "test/a_test.dart"])
+        package(tmp_path, "packages/app", files=["lib/app.dart"])
+        package(tmp_path, "tool/gen", files=["lib/src/emit/e.dart"])
+        package(tmp_path, "test/fixture", files=["lib/src/fake/f.dart"])
+        found = areas(DART, tmp_path)
+        assert found == ["packages/app/lib", "packages/core/lib/src/model"]
+        assert not any(
+            part in {"test", "tool"} for area in found for part in area.split("/")
+        )
+
+    def test_flutter_reads_the_workspace_as_dart_does(self, tmp_path):
+        package(tmp_path, name="_", workspace=["packages/core"])
+        package(tmp_path, "packages/core", files=["lib/src/model/a.dart"])
+        assert areas(FLUTTER, tmp_path) == areas(DART, tmp_path) == [
+            "packages/core/lib/src/model"
+        ]
+
+    def test_a_glob_entry_names_each_package_it_matches(self, tmp_path):
+        package(tmp_path, name="_", workspace=["packages/*"])
+        package(tmp_path, "packages/a", files=["lib/src/x/a.dart"])
+        package(tmp_path, "packages/b", files=["lib/b.dart"])
+        (tmp_path / "packages" / "notes").mkdir()
+        assert areas(DART, tmp_path) == ["packages/a/lib/src/x", "packages/b/lib"]
+
+    def test_a_nested_workspace_is_read_through(self, tmp_path):
+        package(tmp_path, name="_", workspace=["apps"], files=["lib/src/root/r.dart"])
+        package(tmp_path, "apps", name="apps", workspace=["mobile"])
+        package(tmp_path, "apps/mobile", files=["lib/src/screens/s.dart"])
+        assert areas(DART, tmp_path) == ["apps/mobile/lib/src/screens", "lib/src/root"]
+
+    def test_a_member_listed_twice_is_one_area(self, tmp_path):
+        package(tmp_path, name="_", workspace=["pkg", "./pkg"])
+        package(tmp_path, "pkg", files=["lib/src/a/a.dart"])
+        assert areas(DART, tmp_path) == ["pkg/lib/src/a"]
+
+    @pytest.mark.parametrize(
+        "pubspec",
+        [
+            None,
+            "name: [unclosed\n",
+            "- a list\n",
+            "",
+            "name: p\nworkspace: packages\n",
+            "name: p\nworkspace:\n  - {path: a}\n",
+            "name: p\nworkspace:\n  - missing\n",
+            "name: p\nworkspace:\n  - ../outside\n",
+            "name: p\nworkspace:\n  - /abs/path\n",
+        ],
+    )
+    def test_a_pubspec_it_cannot_read_answers_none(self, tmp_path, pubspec):
+        (tmp_path / "lib" / "src" / "a").mkdir(parents=True)
+        (tmp_path / "lib" / "src" / "a" / "a.dart").write_text("", encoding="utf-8")
+        if pubspec is not None:
+            (tmp_path / "pubspec.yaml").write_text(pubspec, encoding="utf-8")
+        assert DART.source_areas(tmp_path, None) is None
+
+    def test_a_member_whose_pubspec_cannot_be_read_answers_none(self, tmp_path):
+        package(tmp_path, name="_", workspace=["pkg"])
+        (tmp_path / "pkg").mkdir()
+        (tmp_path / "pkg" / "pubspec.yaml").write_bytes(b"\xff\xfe")
+        assert DART.source_areas(tmp_path, None) is None
+
+    def test_an_empty_workspace_is_the_root_package_alone(self, tmp_path):
+        (tmp_path / "pubspec.yaml").write_text("name: p\nworkspace:\n", encoding="utf-8")
+        (tmp_path / "lib").mkdir()
+        (tmp_path / "lib" / "p.dart").write_text("", encoding="utf-8")
+        assert areas(DART, tmp_path) == ["lib"]

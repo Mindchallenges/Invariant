@@ -7325,7 +7325,9 @@ def _guidelines_blocking_verdicts(ctx: RuleContext) -> Verdict:
     a current ``fail`` each fail it, unless a live grant passes the rule. A
     path the user excepted is set aside by DN-3's one reading, so a rule only
     excepted files meet is not owed. Block in ``standard`` and ``strict``,
-    warn in ``loose``.
+    warn in ``loose``. A rule the user overturned fails it at any severity
+    (ADR-040 D9, increment 4), until a later verdict supersedes the user's
+    fail.
     """
     return blocking_verdict(read_standings(ctx))
 
@@ -7338,7 +7340,7 @@ def blocking_verdict(read: StandingsRead) -> Verdict:
         return Verdict.na("no guidelines ruleset configured")
     if read.status == "no-pipeline":
         return Verdict.na("no pipeline is running, so no verdict is owed")
-    found = [s for s in read.standings if s.severity == "blocker"]
+    found = [s for s in read.standings if s.severity == "blocker" or s.holds_any_severity]
     blocking = [s for s in found if s.blocks]
     passed = [s for s in found if s.overridden and s.failing]
     held = {s.rule for s in found}
@@ -7349,15 +7351,16 @@ def blocking_verdict(read: StandingsRead) -> Verdict:
     }
     detail = "; ".join(_passed_detail(s) for s in passed)
     if blocking:
-        fixes: list[str] = []
-        for s in blocking:
-            fixes.append(
+        fixes: list[str] = [
+            s.fix or (
                 f"fix what the fail on {s.rule} cites, then: invariant guidelines verdict "
                 f"{s.rule} --status pass"
                 if s.standing == verdicts_reader.CURRENT
                 else f"invariant guidelines verdict {s.rule} --status pass  # with the "
                 f"evidence the rule declares"
             )
+            for s in blocking
+        ]
         fixes += [
             f"or propose to the user, who runs it at a terminal: invariant guidelines "
             f"except {s.rule} <path> --by <who> --reason <why>"
@@ -7365,8 +7368,8 @@ def blocking_verdict(read: StandingsRead) -> Verdict:
         ]
         return Verdict(
             ok=False,
-            message=f"{len(blocking)} judgement guideline(s) at blocker lack a verdict "
-            f"that holds, or fail: " + "; ".join(s.describe() for s in blocking),
+            message=f"{len(blocking)} judgement guideline(s) hold the landing, lacking a "
+            f"verdict that holds or failing: " + "; ".join(s.describe() for s in blocking),
             detail=detail,
             fixes=tuple(fixes),
             **kept,
@@ -8045,7 +8048,9 @@ def _verdict_fixes(blocking: Iterable[verdicts_reader.Standing]) -> tuple[str, .
     rules: list[str] = []
     for s in blocking:
         rules.append(s.rule)
-        if s.standing == verdicts_reader.CURRENT:
+        if s.fix:
+            fixes.append(s.fix)
+        elif s.standing == verdicts_reader.CURRENT:
             fixes.append(
                 f"fix what the fail on {s.rule} cites, then answer it again: "
                 f"invariant guidelines verdict {s.rule} --status pass"

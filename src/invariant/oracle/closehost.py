@@ -14,8 +14,8 @@ the page's word for any of it. At the moment it runs it checks again:
 
 Any mismatch is a plain refusal, and nothing is signalled. Then it asks
 Claude to end with ONE SIGTERM and waits up to :data:`GRACE_SECONDS` for the
-process to go. It never escalates to SIGKILL: a Claude that does not exit is
-reported, and its window is left as it is. Only once Claude has gone, and
+process to go, or the bound its caller passed, then SIGKILL (below). A
+Claude that does not exit is reported, and its window is left as it is. Only once Claude has gone, and
 only for a host that ran in macOS's Terminal.app, the tab it ran in is
 closed, when nothing but its shell is left there (the window, when that tab
 was its only one). Claude's own children share its tty and may outlive it by
@@ -26,11 +26,20 @@ Anything else leaves the window open and says why. That ending,
 ran it (BUG_100), behind a check of its own, and how a final landing ends its
 window (ADR-031 D15).
 
+The hand-over's end and the page's confirmed Close are forced (ADR-042 D2,
+ruling 9): their callers pass ``force_after``, and a Claude still running
+that many seconds after the SIGTERM gets SIGKILL, to that one pid, through
+:attr:`HostSeams.kill`. Every other caller passes none and keeps the one
+SIGTERM above. The bound is the caller's: nothing here reads a setting.
+
 A window invariant launched closes its own tab once its Claude has ended
 (ADR-031 D16): its ``claude`` carries ``INVARIANT_TAB=self_closing``, which
 :attr:`HostSeams.self_closing` reads before the signal. Such a window gets no
 tab close here, and the last line says it closes itself; every other window
 keeps the tab close above, the fallback for windows invariant did not launch.
+The mark is read for any window on a tty, not only one Terminal owns: a
+window in a tmux session ends with its launch file and carries the same mark
+(ADR-042 increment 4), so no app is asked to close it.
 
 The last line is one of a fixed set of sentences, and :func:`outcome_word`
 names which by its code, so the actions audit log can record what happened
@@ -61,6 +70,9 @@ GRACE_SECONDS = 10.0
 #: How often the exit is looked for while waiting.
 POLL_SECONDS = 0.25
 
+#: Seconds to wait for Claude to go after SIGKILL, in the forced end (ADR-042 D2).
+KILL_WAIT_SECONDS = 5.0
+
 #: Seconds a tab still ``busy`` after Claude has exited is asked again for:
 #: long enough for Claude's own children (``caffeinate``, a language server)
 #: to leave the tty after it, short beside :data:`GRACE_SECONDS` (BUG_098).
@@ -89,7 +101,7 @@ OUTCOMES: dict[str, str] = {
         "was left open. Allow it in System Settings > Privacy & Security > Automation "
         "(Terminal, under the app that runs the oracle), then close this tab by hand."
     ),
-    "self_closing": ("Claude ended; its Terminal window closes itself, as a window "
+    "self_closing": ("Claude ended; its window closes itself, as a window "
                      "invariant launched does."),
 }
 
@@ -111,6 +123,11 @@ NOTHING_DONE = "nothing was done: "
 DID_NOT_EXIT = (
     "Claude did not exit within {seconds} s of being asked to; nothing else was done. Its "
     "window is still open, and it was not forced."
+)
+
+DID_NOT_DIE = (
+    "Claude did not exit within {seconds} s of being killed; nothing else was done. Its "
+    "window is still open."
 )
 
 
@@ -146,13 +163,25 @@ class HostSeams:
     #: environment carries ``INVARIANT_TAB=self_closing``, ADR-031 D16). A
     #: seam set that cannot tell says no, and the tab close stands.
     self_closing: Callable[[int], bool] = lambda pid: False
+    #: Send SIGKILL to the pid, the forced end's last step (ADR-042 D2). A
+    #: seam set without one cannot force, and keeps the one SIGTERM.
+    kill: Callable[[int], None] | None = None
 
 
 def send_sigterm(pid: int) -> None:
     """SIGTERM to one process. Never 0, a negative pid or a bool, which name a group."""
+    _signal_one(pid, signal.SIGTERM)
+
+
+def send_sigkill(pid: int) -> None:
+    """SIGKILL to one process, the forced end's (ADR-042 D2). Never a group."""
+    _signal_one(pid, signal.SIGKILL)
+
+
+def _signal_one(pid: int, sig: signal.Signals) -> None:
     if not isinstance(pid, int) or isinstance(pid, bool) or pid <= 0:
         raise ValueError(f"not a single process: {pid!r}")
-    os.kill(pid, signal.SIGTERM)
+    os.kill(pid, sig)
 
 
 def binding_refusal(document: Mapping[str, Any], host_id: str) -> str | None:
@@ -244,8 +273,8 @@ def _check(request: CloseRequest, seams: HostSeams, bound: Callable[[], str | No
         raise _refuse(why)
 
 
-def _wait_for_exit(pid: int, seams: HostSeams) -> bool:
-    deadline = seams.monotonic() + GRACE_SECONDS
+def _wait_for_exit(pid: int, seams: HostSeams, seconds: float = GRACE_SECONDS) -> bool:
+    deadline = seams.monotonic() + seconds
     while True:
         if not seams.alive(pid):
             return True
@@ -303,15 +332,19 @@ def outcome_word(line: str | None) -> str | None:
 
 def close_host(request: CloseRequest, seams: HostSeams,
                bound: Callable[[], str | None],
-               vouched: Callable[[], str | None] | None = None) -> list[str]:
+               vouched: Callable[[], str | None] | None = None,
+               force_after: float | None = None) -> list[str]:
     """End the confirmed Claude, then close its Terminal tab. The lines to print.
 
     ``bound`` answers whether a live session anywhere lists the host
     (:func:`binding_refusal` over a fresh read). ``vouched`` answers, for a
     pid no per-process record names, whether a fresh scan still verifies it
     as this host (:func:`attention_refusal`); without it such a pid is
-    refused. A failed check raises before anything is signalled; a Claude
-    that does not exit raises after the one SIGTERM, and nothing else is done.
+    refused. A failed check raises before anything is signalled. With
+    ``force_after`` (the page's confirmed Close, ADR-042 ruling 9) a Claude
+    still running that many seconds after the SIGTERM gets SIGKILL, as
+    :func:`end_then_close_tab` does; without it a Claude that does not exit
+    raises after the one SIGTERM, and nothing else is done.
     """
     _check(request, seams, bound, vouched)
     pid = request.pid
@@ -319,24 +352,29 @@ def close_host(request: CloseRequest, seams: HostSeams,
         f"checked just now: process {pid} is Claude, window {request.host_id[:8]}, "
         f"started {request.start}" + (f", on {request.tty}" if request.tty else "")
     ]
-    return lines + end_then_close_tab(pid, request.tty, seams)
+    return lines + end_then_close_tab(pid, request.tty, seams, force_after=force_after)
 
 
-def end_then_close_tab(pid: int, tty: str | None, seams: HostSeams) -> list[str]:
+def end_then_close_tab(pid: int, tty: str | None, seams: HostSeams,
+                       force_after: float | None = None) -> list[str]:
     """Ask a checked Claude to end, wait for it, then close its tab. The lines to print.
 
     The one way invariant ends a Claude window, shared by ``oracle close-host``
     and the handoff's closer (BUG_100); the caller has already checked that
     ``pid`` is the Claude it means. Whether Terminal.app owns the window is
     read from the parent chain BEFORE the signal, while the chain exists.
-    One SIGTERM and the bounded wait, never a SIGKILL: a Claude still running
-    after it raises, and its window is not touched. Only then, only with a
-    tty and only under Terminal.app, the tab is asked to close, again while
-    it settles (BUG_098), unless the window closes itself (ADR-031 D16), which
-    is also read before the signal; a read that fails is the tab close.
+    One SIGTERM and the bounded wait: a Claude still running after it raises,
+    and its window is not touched, unless the caller passed ``force_after``
+    and the seams can kill (the hand-over's end, ADR-042 D2), when it waits
+    that long instead and then sends SIGKILL to the pid (:func:`_force`).
+    Only once Claude has gone, only with a tty and only under Terminal.app,
+    the tab is asked to close, again while it settles (BUG_098), unless the
+    window closes itself (ADR-031 D16), which is also read before the
+    signal, for any window on a tty (a tmux session's too, ADR-042
+    increment 4); a read that fails is the tab close.
     """
     app = seams.in_terminal(pid) if tty else None
-    closes_itself = _closes_itself(pid, seams) if tty and app is True else False
+    closes_itself = _closes_itself(pid, seams) if tty else False
     lines: list[str] = []
     began = seams.monotonic()
     try:
@@ -346,12 +384,38 @@ def end_then_close_tab(pid: int, tty: str | None, seams: HostSeams) -> list[str]
     except PermissionError as exc:
         raise _refuse(f"this user may not signal process {pid}") from exc
     else:
-        if not _wait_for_exit(pid, seams):
-            raise InvariantError(DID_NOT_EXIT.format(seconds=int(GRACE_SECONDS)))
-        lines.append(f"asked Claude (process {pid}) to end; it exited after "
-                     f"{seams.monotonic() - began:.1f} s")
+        lines.append(_await_end(pid, seams, began, force_after))
     lines.append(OUTCOMES["self_closing"] if closes_itself else _tab_outcome(tty, app, seams))
     return lines
+
+
+def _await_end(pid: int, seams: HostSeams, began: float, force_after: float | None) -> str:
+    """Wait for a signalled Claude to exit, forcing it when asked and able: the line."""
+    kill = seams.kill if force_after is not None else None
+    grace = force_after if kill is not None else GRACE_SECONDS
+    if _wait_for_exit(pid, seams, grace):
+        return (f"asked Claude (process {pid}) to end; it exited after "
+                f"{seams.monotonic() - began:.1f} s")
+    if kill is None:
+        raise InvariantError(DID_NOT_EXIT.format(seconds=int(grace)))
+    return _force(pid, seams, kill, grace, began)
+
+
+def _force(pid: int, seams: HostSeams, kill: Callable[[int], None], grace: float,
+           began: float) -> str:
+    """SIGKILL to the one pid still running after ``grace`` (ADR-042 D2), then
+    the bounded wait for it to go: the line, or a raise when it does not."""
+    try:
+        kill(pid)
+    except ProcessLookupError:
+        return f"asked Claude (process {pid}) to end; it exited as it was about to be killed"
+    except PermissionError as exc:
+        raise _refuse(f"this user may not signal process {pid}") from exc
+    if not _wait_for_exit(pid, seams, KILL_WAIT_SECONDS):
+        raise InvariantError(DID_NOT_DIE.format(seconds=int(KILL_WAIT_SECONDS)))
+    return (f"asked Claude (process {pid}) to end; it was still running {grace:g} s after "
+            f"it was asked to end, so it was killed (SIGKILL), and exited after "
+            f"{seams.monotonic() - began:.1f} s")
 
 
 def _closes_itself(pid: int, seams: HostSeams) -> bool:

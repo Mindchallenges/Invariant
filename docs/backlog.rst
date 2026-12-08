@@ -13228,7 +13228,7 @@ is a decision need, linked by id.
 
 .. bug:: The session-id parser walk test fails on main: guidelines verdicts propose carries the shared --id but resolves no session
    :id: BUG_183
-   :status: filed
+   :status: fixed
    :severity: low
    :priority: medium
    :area: cli,tests
@@ -13245,6 +13245,21 @@ is a decision need, linked by id.
    **Why it matters.** Pre-existing red on main; it fails test.all_pass for every session that runs the file.
 
    **Next step.** Decide which side is wrong against IDEA_042 intent, then fix that side. Reproduce first.
+
+   .. invariant-history:
+      - from: filed
+        to: reproduced
+        reason: ADR-040 inc 5 removes guidelines verdicts propose; the parser walk passes
+        forced: false
+        ruling: user, ADR-040 ruling 10 (DEC_ADR_040_D10), accepted
+        evidence: 3afba180c63f1a88bc6edee47cf74d5ece71d08e
+        intermediate: true
+      - from: reproduced
+        to: fixed
+        reason: ADR-040 inc 5 removes guidelines verdicts propose; the parser walk passes
+        forced: false
+        ruling: user, ADR-040 ruling 10 (DEC_ADR_040_D10), accepted
+        evidence: 3afba180c63f1a88bc6edee47cf74d5ece71d08e
 
 .. bug:: The ruleset pin test hard-codes a digest that changes with every ruleset render, and fails on main
    :id: BUG_184
@@ -13340,7 +13355,7 @@ is a decision need, linked by id.
 
 .. bug:: A finished chained or launched Claude never exits: the ADR-038 hand-over does not end it, so Terminal windows pile up
    :id: BUG_189
-   :status: filed
+   :status: fixed
    :severity: critical
    :priority: high
    :area: cli/session_next
@@ -13364,6 +13379,112 @@ is a decision need, linked by id.
    **Affected:** COMP_CLI_SESSION_NEXT (the hand-over), COMP_CLI_HOST_CLOSE (the landing closer), COMP_HOSTS_TERMINAL_TABS (the tab self-close that never acts on a live process). Host-neutral constraint: Claude Code, tmux and Terminal specifics stay in hosts/; the oracle never imports hosts/; only the CLI joins them. Related: BUG_098 and BUG_100 (earlier window-close defects), BUG_164, BUG_166, BUG_167, BUG_168 (landing never ends its window), IDEA_064 and ADR-031 (finished sessions end their own window), IDEA_068 (tab self-close when Claude exits), ADR-038 (the successor hand-over). This is not a duplicate of any of them: all fixed, and each assumes Claude exits.
 
    **Fix sketch / next step:** Bugfix lane. bug-reproducer proves the red first: a finished session whose successor has bound still has a live Claude process. Then feature-architect amends ADR-031 and ADR-038 or writes a new ADR docs-first, then TDD.
+
+   **Repro proof:** ``tests/test_bug_189_repro.py::test_BUG_189_a_bound_successor_ends_the_finished_claude_nobody_typed_in`` under a strict xfail. It drives the real hook command into the window's attention record: the chained launch's prompt, the landing stamp read from that record (prompts 1, background ledger empty), then the hand-back of the agent that ran the teardown in the hook's form (BUG_167's enqueued form). It then runs the real ``HandOver`` with recorded hands for the choice, launch and bind, and the real ``host_close.end_landed_window`` as its end step, over fake process seams. It asserts that once the successor is bound and nobody typed in the window, the hand-over ends the finished Claude (outcome ``ended``, the finished pid signalled). Today the outcome is ``asked`` and nothing is signalled: the end step says "the person typed in the window after the landing; it is theirs". The same harness without the hand-back goes green (``ended``), so it can tell the two apart. Evidence from the managed projects' landing records since ADR-038: every ``asked`` outcome (7) is a landing whose teardown ran in an agent the background ledger did not hold at the landing. In each, the attention record's prompt count rose above the stamp after the landing (in the latest, 33 s after the teardown). Landings whose carrier the ledger held ended (40). Why the ledger did not hold those carriers is not established here. This proof covers the hand-over path only. It does not cover the five resumed windows with no invariant session behind them.
+
+   .. invariant-history:
+      - from: filed
+        to: reproduced
+        reason: 'red: tests/test_bug_189_repro.py, a bound successor and no person''s prompt after the landing, yet the hand-over answers asked and does not end the finished claude: the teardown agent''s hand-back reads as the person typing'
+        forced: false
+        evidence: 4787878eeafeaa83c0e916414128c45eaaa7d8d1
+      - from: reproduced
+        to: fixed
+        reason: null
+        forced: false
+        evidence: 18978a64fe6e0a9e15b3fa6182725b8d55e25d6d
+
+.. bug:: The hand-over ends a busy successor window whose session never bound: the bind hook reads the wrong "session X (" line, and a retry window never resumes
+   :id: BUG_192
+   :status: fixed
+   :severity: critical
+   :priority: high
+   :area: hosts/claude_code
+   :affects: COMP_CLI_SESSION_NEXT,COMP_CLI_HOST_CLOSE,COMP_HOSTS_CLAUDE_CODE
+
+   **Symptom:** A chained hand-over launched a successor window that never bound its invariant session, and the hand-over then ended that window while it was busy. Evidence 2026-12-09, from a chained session in another managed project: the successor window ran a diff of the queue file and then the session start command. The session registered, but the PostToolUse bind hook (hosts/claude_code, _bind_claimed_session_id, which runs _STARTED_ID.search over the whole tool output) matched the text "session handoff (" inside the diff, a queue ref reading "... retire session handoff (queue-and-end)", before the real "session <id> (" line. Adopting that bogus id raised and the error was swallowed, so the session stayed with no host. About ten minutes later the hand-over's bind wait (recorded 1220 s across two tries) ran out and it SIGTERMed the window while the window was waiting on a question to the user. The retry window found the unbound session with session status and carried on without session resume, so it never bound either; it too was ended while waiting on a question to the user. The queue entry was marked failed "no invariant session was bound to the hand-over's window, twice". The user saw a working session killed twice.
+
+   **Expected:** The session start line is read as the real session-start result, not any "session X (" text in the output, so the successor binds. And, independent of that, the hand-over never ends a busy window.
+
+   **User rulings 2026-12-09:** recorded as ADR-042 rulings 5 and 6; the decisions that answer them are DEC_ADR_042_D7, DEC_ADR_042_D8 and DEC_ADR_042_D9.
+
+   **Repro:** In a chained hand-over, have the successor window print output containing a line of the form "session <word> (" before the real session start line (for instance a diff of a queue file whose entry text mentions "session handoff (queue-and-end)"), then run the session start command in the same tool call. The session registers and stays hostless. Let the bind wait run out while the window waits on a question to the user: it is ended. The retry window, which finds the unbound session with session status and does not resume it, repeats the same.
+
+   **Suspected cause:** Two defects. (1) The bind hook picks the first "session X (" match anywhere in the output instead of the session start result line, and a failure while adopting the id is swallowed, leaving no trace. (2) The hand-over's timeout path ends the successor window without checking whether it is busy. A retry that finds an unbound existing session does not resume it (session resume) either.
+
+   **Affected:** hosts/claude_code (the bind hook, COMP_HOSTS_CLAUDE_CODE), COMP_CLI_SESSION_NEXT (the hand-over and its bind wait), COMP_CLI_HOST_CLOSE (ending the window). Related: BUG_189 (same hand-over, ADR-038, and the same session fixes both), ADR-038 (the successor hand-over), BUG_158 and BUG_163 (chained start bind, fixed), BUG_167 (hook-form hand-back reader, fixed).
+
+   **Fix sketch / next step:** Bugfix lane, together with BUG_189 in session ff390ad0. bug-reproducer proves the red first: output with a leading decoy "session X (" line leaves the session unbound, and a timed-out bind wait on a busy window ends it. The design goes in the ADR docs-first, not in this entry.
+
+   **Repro proof:** ``tests/test_bug_192_repro.py``, two tests, each under a strict xfail, proven red against the committed code at a4dc9d6. (1) ``test_BUG_192_the_session_start_binds_past_a_decoy_session_line`` sends the real hook command (``invariant hook post-tool-use``) the PostToolUse payload of one shell call, a diff of the queue file whose entry text holds "session handoff (" followed by the real "session <id> (<name>) registered" line. It asserts the registered session ends up bound to the payload's host session, which is the binding the hand-over's bind wait looks for (``by_host_session``). Today the host session is bound to no session. The same payload without the decoy binds, so the harness can tell the two apart. (2) ``test_BUG_192_the_hand_over_never_ends_a_busy_successor_window`` drives two successor windows through the real hooks: the chained prompt, a tool run, then a question to the user. Their attention records show prompts 1 and waiting on a question. Neither window runs session start. The test then runs the real ``HandOver`` over the composition root's real hands (``_hand_over_hands``). Only the choice, the ledger step, the launch and the process seams are fakes. It asserts that neither busy window is signalled. Today both are SIGTERMed when the bind wait (600 s) runs out, and the entry is marked failed "no invariant session was bound to the hand-over's window, twice". The activity signal already exists in the attention record (``prompts``, ``waiting``, ``turn``), and the composition root already holds a reader for it, but the unbound-window close (``CliHandOverHands.close`` to ``end_process``) never consults it. Not asserted: the corrective line the second ruling asks for, and whether a retry window resumes the unbound session. Both are left to the design.
+
+   .. invariant-history:
+      - from: filed
+        to: reproduced
+        reason: 'red: tests/test_bug_192_repro.py, a session start after a queue diff naming ''session handoff ('' leaves the window bound to no session, and the hand-over SIGTERMs two busy successor windows when the bind wait runs out'
+        forced: false
+        evidence: 54600d6f3e3e0d10f41b64aebf36242c77932753
+      - from: reproduced
+        to: fixed
+        reason: null
+        forced: false
+        evidence: 18978a64fe6e0a9e15b3fa6182725b8d55e25d6d
+
+.. bug:: A failed hand-over leaves a project's chain with nothing to drive it, and the oracle page offers no way to start an idle chain
+   :id: BUG_191
+   :status: fixed
+   :severity: high
+   :priority: high
+   :area: oracle/chain
+   :affects: COMP_CLI_SESSION_NEXT
+
+   **Symptom:** When a finished session's ADR-038 hand-over fails, the project's chain is left with nothing to drive it, and the oracle page offers no way to start it again. Evidence 2026-12-09, from another managed project: a finished session's hand-over launched the queue's next entry. That successor never bound (BUG_192), and the hand-over marked the entry failed after two tries, then ended, without trying any other runnable entry. Since ADR-038 the oracle no longer starts sessions itself (it keeps the queue, the health checks and crash resume), so with no live session left to run the next-session step, the chain sat idle. The chain status read "running; following nothing", with no current session, not paused, nothing held, while runnable entries stayed queued. The entry that waited on the failed one could not run. The user noticed no chain was running and found no option on the oracle page to run it. Only the CLI restarted it: oracle chain start with the project and an optional entry. A retry entry was queued at the head with queue add --retry-of and then started; it bound in 5 s.
+
+   **Expected:** A failed hand-over does not leave runnable queued entries with no driver: the chain either carries on to another runnable entry or surfaces plainly that it is idle and needs a start. The oracle page offers a way to start or run a project's idle chain, without the CLI.
+
+   **User rulings 2026-12-09:** recorded as ADR-042 ruling 7; the decisions that answer it are DEC_ADR_042_D10 and DEC_ADR_042_D11.
+
+   **Repro:** In a project with several runnable queue entries, let a finished session's hand-over launch the next entry and have that successor fail to bind twice (BUG_192 produces this). The hand-over marks the entry failed and ends. Run oracle chain status for the project: the chain shows running, following nothing, with entries still queued. Open the oracle page for the project: no control starts the chain.
+
+   **Suspected cause:** Two gaps. (1) The hand-over gives up after one failed entry instead of trying another runnable one, and nothing else takes over because ADR-038 moved starting out of the oracle. (2) The oracle page has no start action for a chain that follows nothing, although the CLI start exists. Exact ownership is unknown; needs investigation.
+
+   **Affected:** COMP_CLI_SESSION_NEXT (the hand-over), the oracle chain (ADR-027 chain start; ADR-038: session launches its successor, oracle only queue, health checks and crash resume), and the oracle page (IDEA_027, oracle mobile control panel). Related: BUG_189 and BUG_192 (same hand-over).
+
+   **Fix sketch / next step:** Bugfix lane, together with BUG_189 and BUG_192 in session ff390ad0. bug-reproducer proves the red first: a hand-over whose successor fails to bind leaves runnable entries with no driver, and the oracle page has no start for an idle chain. The design goes in the ADR docs-first, not in this entry.
+
+   **Repro proof:** ``tests/test_bug_191_repro.py``, two tests, each under a strict xfail, proven red against the committed code at e9a996d. (1) ``test_BUG_191_a_failed_hand_over_leaves_the_runnable_entry_with_a_driver`` queues three entries, lands a chained session on the first through the real ``session teardown`` and runs the real ``HandOver`` over the composition root's real hands (``_hand_over_hands``), the real chain step and ledger and the real queue. Only the window launch, the host's per-process records (so no successor binds), the process seams, the typer and the usage limits are fakes. Two oracle ticks (``ChainStep.step``) then see the finished window still open. It asserts the runnable third entry is launched, or that a line typed into a window or sent as a notice names it or the chain's start. Today the second entry is launched twice, marked failed, the hand-over ends ``unbound``, the ledger follows nothing, the finished window is kept with why ``unbound``, and no line names the third entry: nothing launches it and nothing tells anyone to. A control that lets the ticks see that kept window as a waiting window (why ``withheld``) passes, so the harness sees the surface. (2) ``test_BUG_191_the_oracle_page_offers_a_start_for_an_idle_chain`` reads the chain as the page does (``chainview.ChainReader``, the source of the page's chain buttons) for the state the failed hand-over left: nothing followed, not paused, the finished window kept, one runnable auto entry queued. It asserts some offered action derives (``chainview.derive``) to ``invariant oracle chain start`` for the project. Today only remove and pause are offered. A control with the entry in propose mode is offered a start and passes. Observed alongside: the Start row of the chain action table in ``docs/architecture/oracle.rst`` still says Start is offered only for propose-mode entries and backlog proposals, and ``tests/test_adr_027_inc3.py::TestTheRead::test_the_queue_offers_up_down_and_remove_by_position`` asserts that an idle chain's auto entry is not offered a start. Not asserted: whether the hand-over or the oracle drives the chain on, or what the start action is called.
+
+   .. invariant-history:
+      - from: filed
+        to: reproduced
+        reason: 'red: tests/test_bug_191_repro.py, a hand-over whose successor fails to bind twice leaves a runnable entry with nothing to start it or tell of it, and the oracle page''s chain view offers no start for an idle chain with a runnable auto entry'
+        forced: false
+        evidence: 7e7feb58bb9e740d20134763c0ccd106b286ae81
+      - from: reproduced
+        to: fixed
+        reason: null
+        forced: false
+        evidence: 18978a64fe6e0a9e15b3fa6182725b8d55e25d6d
+
+.. bug:: item transition --evidence writes a full 40-hex hash that a device_ids project's privacy.clean then blocks on
+   :id: BUG_190
+   :status: filed
+   :severity: high
+   :priority: high
+   :area: item,privacy
+   :affects: COMP_DOMAINS_WORKITEM,COMP_CMD_ITEMS,COMP_CORE_PRIVACY
+
+   **Symptom.** ``invariant item transition <ID> <status> --evidence <commit>`` writes the full 40-hex commit hash into the work item record. A project whose ``privacy.patterns`` enables the opt-in ``device_ids`` pattern (Heap does) then has ``privacy.clean`` block every later session that touches the backlog file, on a line that session did not write. Found 2026-12-09 in Heap session e0bddb3d, which repaired the one instance by hand to the short hash.
+
+   **Expected.** The engine writes the short hash the way commit subjects cite it, or ``privacy.clean`` recognises a hash in an evidence field as a commit and not a device id. A project that enables ``device_ids`` can record transition evidence without a hand edit, and a session is never blocked by a line it did not write.
+
+   **Repro.** In a project whose manifest enables ``device_ids``, transition a reproduced bug with ``--evidence <commit>``, then run a later session that touches the backlog file. The scan reports a ``[device_ids]`` finding on the evidence value (full 40-hex) and refuses.
+
+   **Suspected cause.** The ``device_ids`` pattern in ``src/invariant/core/privacy.py`` has a ``[0-9A-Fa-f]{40}`` arm that matches every full commit hash; that is by design and the reason the pattern is opt-in. ADR-022 DEC_ADR_022_D1 makes ``--evidence`` resolve to a full hash through ``core/git.resolve_commit`` and record it on each history row, and the work-item domain persists it as written. Same family as the fixed BUG_090 (the sweep wrote 40-hex shas; fixed 680d00a by writing 12-hex), but a different writer: BUG_090's fix did not cover the evidence field.
+
+   **Affected.** ``domains/workitem`` and the ``item transition`` command (COMP_DOMAINS_WORKITEM, COMP_CMD_ITEMS, ADR-022 D1), and ``core/privacy`` (COMP_CORE_PRIVACY) if the fix is on the scan side.
+
+   **Fix sketch / next step.** Prove first with a red test: in a fixture project with ``device_ids`` enabled, a ``--evidence`` transition leaves a record the scan accepts. Preferred direction, matching BUG_090: persist the evidence as a 12-hex short hash after validating it against the full resolution (the refusal of a name that is no commit stays), and have every reader that compares or resolves evidence match by prefix so older full-hash rows still read. Which side owns the fix (writer shortens, or scan exempts an evidence field) is a design choice for ``feature-architect``; audit every other persisted full hash while there (history rows, the dated ``Fixed`` note). Related: BUG_090 (sibling, fixed), ADR-022.
 
 .. idea:: The links pattern's TLD-like suffix rule drops a punycode IDN top-level domain
    :id: IDEA_001
@@ -18568,3 +18689,34 @@ is a decision need, linked by id.
    **Related:** ADR-036 (backlog writes in the main checkout), ADR-038 (a finished session launches its successor), IDEA_057 (queue chaining). No existing item covers delivery branches; no duplicate found.
 
    **Why now / why this tier:** The user set priority medium on 2026-12-08. Tier 3: it changes where sessions land across session, merge, teardown and queue. Effort L: cross-layer, with open design questions.
+
+.. idea:: Revisit the init and configure onboarding as an interactive arrow-key terminal flow
+   :id: IDEA_094
+   :status: proposed
+   :priority: high
+   :effort: L
+   :tier: 1
+   :area: cli/main, cli/configure
+
+   **Asked by the user, 2026-12-09:** "Add a design task with high priority to the backlog to revisit the onboarding on invariant init and invariant configure and improve its UX and make it an interactive onboarding that user can choose options and mark them using arrow keys in the terminal."
+
+   **What:** a design task first, not a build. Revisit the onboarding that ``invariant init`` and ``invariant configure`` give today and improve its UX. The wanted result is an interactive terminal onboarding in which the user moves between options with the arrow keys, chooses one, and marks several where a question allows more than one. The work starts with an ADR through the design interview; no code is written before it is accepted.
+
+   **Behaviours wanted:**
+
+   * In a terminal, init and configure present each choice as a list the user moves through with the arrow keys and selects or marks.
+   * A question that takes several answers lets the user mark and unmark entries before confirming.
+   * The same onboarding serves both commands, so a choice made at init can be changed later in configure in the same way.
+   * Without a terminal (or with the existing non-interactive flags) init and configure behave as they do today.
+
+   **Related:**
+
+   * IDEA_044 (init onboarding questionnaire that shows every default, ADR-017): the existing design and the increments built from it. This item revisits that onboarding's UX and adds the arrow-key interaction; whether it amends or supersedes ADR-017 is for the design interview.
+   * IDEA_043 (init docs assessment and offers): its offers are steps the onboarding hosts.
+   * IDEA_075 (move init into its plug-in together with cli/configure.py): the same code moves; the two should be sequenced.
+   * BUG_189: adds a tmux check to init and doctor that asks before installing tmux with Homebrew; the new onboarding would host that prompt.
+   * IDEA_054 (init records the loose profile's ruling): another init step.
+
+   **Open questions for the design interview:** which questions are asked by default and which sit behind an advanced step; how the choice list behaves in terminals that cannot do arrow-key input; how this relates to the oracle's existing text UI (host-neutral rendering).
+
+   **Why now / why this tier:** Tier 1, high: the user asked for it as high priority. Effort L: a revisit of two commands plus a new terminal interaction layer, designed through an ADR first.

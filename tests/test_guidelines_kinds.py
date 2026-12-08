@@ -690,11 +690,13 @@ class TestAPatternScopeNeedsAMask:
         )
 
     @pytest.mark.parametrize(
-        "ecosystems", [["python"], ["swift_xcode"], ["node", "python"]]
+        "ecosystems",
+        [["python"], ["swift_xcode"], ["node", "python"], ["dart"], ["flutter"]],
     )
     def test_a_configured_adapter_offering_a_mask_passes(
         self, make_manifest, tmp_path, ecosystems
     ):
+        """Dart and Flutter offer theirs since ADR-041 increment 4."""
         write(tmp_path, "docs/guidelines/ruleset.yaml", pattern_ruleset("code"))
         result = ruleset_valid_under(make_manifest, tmp_path, ecosystems)
         assert result.verdict.ok, result.verdict.detail

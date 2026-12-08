@@ -369,10 +369,12 @@ class TestTheClosersFallback:
         assert ending.order == ["read", "signal", "close_tab"]
         assert closehost.outcome_word(lines[-1]) == "closed_tab"
 
-    def test_only_a_window_terminal_owns_on_a_tty_is_asked(self):
-        ending = Ending(closes_itself=True, app=False)
+    def test_only_a_window_on_a_tty_is_asked(self):
+        # Since ADR-042 increment 4 the mark is read whatever owns the window:
+        # a tmux session's closes itself outside Terminal (DEC_ADR_042_I4).
+        ending = Ending(closes_itself=False, app=False)
         lines = end_then_close_tab(4242, TTY, ending.seams())
-        assert ending.order == ["signal"]
+        assert ending.order == ["read", "signal"]
         assert closehost.outcome_word(lines[-1]) == "not_terminal"
         ending = Ending(closes_itself=True)
         end_then_close_tab(4242, None, ending.seams())

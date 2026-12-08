@@ -11,7 +11,9 @@ This module is the one place that says what it shows and what may be done:
   ``RemoteActions``; a server without one shows no chain and offers nothing.
 * **What is offered** (``offered`` on each project, and the machine's): the
   queue's up, down and remove, the proposals' start, pause or resume, and the
-  greenlight only while the hold is ``unknown`` (D25). ``oracle/panel`` words
+  greenlight only while the hold is ``unknown`` (D25). A chain that follows
+  nothing and is not paused offers start on its first runnable entry too
+  (ADR-042 D11, BUG_191): since ADR-038 nothing else starts an idle chain. ``oracle/panel`` words
   what is offered and draws a button for nothing else. The stall's Continue,
   Retry and Close and a landed window's Close and Leave open were withdrawn
   by ADR-038 increment 2 (D7).
@@ -439,6 +441,9 @@ def _offers(key: str, queued: list[dict[str, Any]], paused, current,
     if not current:
         startable = {p["entry"] for p in proposals if p["entry"]}
         startable |= {e["id"] for e in queued if e["mode"] == ENTRY_PROPOSE}
+        head = None if paused else first_runnable(queued)
+        if head is not None:
+            startable.add(head)
         for entry in queued:
             if entry["id"] in startable:
                 offered.append(_offer(key, START, entry["id"]))
@@ -446,6 +451,13 @@ def _offers(key: str, queued: list[dict[str, Any]], paused, current,
             if proposal["source"] == "backlog":
                 offered.append(_offer(key, START_ITEM, proposal["ref"]))
     return offered
+
+
+def first_runnable(queued: list[dict[str, Any]]) -> str | None:
+    """The first queued entry an idle chain would start: no proposal, and
+    waiting on nothing unfinished (ADR-042 D11); ``None`` when there is none."""
+    return next((e["id"] for e in queued
+                 if e["mode"] != ENTRY_PROPOSE and not e.get("waits_on")), None)
 
 
 # -- the step -------------------------------------------------------------------------

@@ -84,6 +84,7 @@ It imports nothing that runs anything: no ``actions``, no ``webactions``, no
            PUSH["push (ADR-027 inc 4: the key, this device's subscription)"]
            TALK["talk (ADR-029 inc 1: SessionTalk, last_message)"]
            REVIEWS["reviews (ADR-040 inc 3: Reviews, ReviewReader, verdict_view)"]
+           REVACT["reviewactions (ADR-040 inc 4: Overturn…'s key, offers and step)"]
        end
        CLI --> WEB
        WEB --> PANEL
@@ -106,6 +107,11 @@ It imports nothing that runs anything: no ``actions``, no ``webactions``, no
        CLI -. injects SessionTalk into .-> WEB
        CLI -. injects the ReviewReader into .-> WEB
        WEB -- "the landings and one landing's verdicts (ADR-040 inc 3)" --> REVIEWS
+       WEB -- "an opened card's overturn keys (ADR-040 inc 4)" --> REVACT
+       WEBACT -- "an overturn's step, derived from a fresh read (ADR-040 inc 4)" --> REVACT
+       REVACT -- "the landing read again" --> REVIEWS
+       REVACT -- "Derived" --> CHAINVIEW
+       CLI -. injects the ReviewReader into .-> WEBACT
 
 ``webactions → panel`` is for the confirm's and the result's words: the
 confirm sheet's title, sentence and button come from the same table as the
@@ -136,6 +142,12 @@ ADR-040's increment 3 adds ``web → reviews``: the web server reads the
 landings through the ``Reviews`` port the CLI injects (``ReviewReader``)
 and hands the read to ``panel.view``, which words it and reads nothing
 itself, so there is no ``panel → reviews`` arrow either.
+ADR-040's increment 4 adds ``reviewactions``, Overturn…'s key, offers and
+step, with ``web → reviewactions`` (the keys an opened card offers),
+``webactions → reviewactions`` (the step derived for a confirm and again
+for the action, from the landing read through the ``Reviews`` port the CLI
+now also hands ``RemoteActions``), ``reviewactions → reviews`` and
+``reviewactions → chainview`` (its ``Derived``, the shape a chain step has).
 
 Screens
 -------
@@ -177,6 +189,8 @@ Screens
        Chain --> Overview: back
        Overview --> Overview: the Reviews tile (scroll to Recent reviews); a review card opens in place (ADR-040 inc 3)
        Chain --> Chain: a review card opens in place (ADR-040 inc 3)
+       Overview --> Confirm: a review verdict's Overturn…, with its note (ADR-040 inc 4)
+       Chain --> Confirm: a review verdict's Overturn…, with its note (ADR-040 inc 4)
 
 The detail, leftovers and Chain screens are views inside the one page, not new
 routes: they are drawn from the state document the page already polls, so
@@ -521,6 +535,13 @@ detail screen's spacing (18 px between blocks):
    window; the chain waits until it finishes"), and, once its notice was
    sent, "Close…" (primary) and "Leave open…" (secondary). A window that
    ended itself, and a window the user keeps, are not shown (ADR-031 D13).
+   While the chain follows nothing, is not paused and has a runnable queued
+   entry (ADR-042 increment 3, :need:`DEC_ADR_042_D11`), Now carries a
+   "Start…" button (primary) for that first runnable entry: on its
+   own card, "Nothing is running" over "No session runs in <project>; the
+   queued work starts when you start it", or after the landed or waiting
+   window's line. The confirm is the Start confirm, and the step it runs is
+   ``invariant oracle chain start <project> --entry Q<n>``.
 5. **Proposed**: a list of 64 px rows, the proposal's ref (or a backlog
    item's title) over where it came from, each with a "Start…" pill.
 6. **Queue**: a list row per queued entry, in order: "Q5 · <ref>" (16 px),
@@ -2043,7 +2064,8 @@ build decided what this page left open:
 +----------------------------------+-------------------------------------------------------------------------------+
 | What runs                        | ``invariant oracle close-host <host> --pid N --start TOKEN [--tty ttysNNN]``, |
 |                                  | a ``run`` step in the project root. It checks every fact again, sends one     |
-|                                  | SIGTERM, waits up to 10 s, never sends SIGKILL, and closes the tab only once  |
+|                                  | SIGTERM, waits ``oracle.chain.kill_after`` (10 s), then sends SIGKILL to the  |
+|                                  | one pid still running (ADR-042 D2, ruling 9), and closes the tab only once    |
 |                                  | Claude has gone, asking a tab still busy with Claude's lingering children     |
 |                                  | again for up to 5 s (BUG_098; oracle.md, "Close host")                        |
 +----------------------------------+-------------------------------------------------------------------------------+
@@ -2421,60 +2443,16 @@ same tokens and components, with no mockup round.
 Owed on a phone, as for increment 1: approving a second device's passkey with
 the first device's Face ID.
 
-ADR-037 increment 5: a verdict request's card
----------------------------------------------
+ADR-037 increment 5: a verdict request's card (retired)
+-------------------------------------------------------
 
-A review agent's judgement verdicts, one request per landing, signed for the
-verdicts the owner keeps (rulings 12 and 13, :need:`DEC_ADR_037_D18`), drawn
-from the same tokens and components with no mockup round. Since ruling 15
-(:need:`DEC_ADR_037_D21`) the card appears only for the exception, a review
-agent whose own ``verdicts submit`` its host refused for permission; the
-card itself is unchanged.
-
-+----------------------------------+-------------------------------------------------------+
-| Question                         | Design                                                |
-+==================================+=======================================================+
-| Where it lives                   | The Signatures section, one card per open verdict     |
-|                                  | request, among the ruling cards in filing order       |
-+----------------------------------+-------------------------------------------------------+
-| The card                         | The project as the kicker, "Verdicts to sign" as the  |
-|                                  | title, the signer as a note; then one inset per       |
-|                                  | verdict: "<rule> · <status>" as its head, its         |
-|                                  | evidence lines (citations as ``path first-last``,     |
-|                                  | tests, the N/A condition) in monospace, its note, and |
-|                                  | "Read: …" for what the agent read. Every word is set  |
-|                                  | with ``textContent``                                  |
-+----------------------------------+-------------------------------------------------------+
-| Reject…                          | A pill in each kept verdict's head. It opens an       |
-|                                  | inline field under the verdict ("Why, for the agent") |
-|                                  | with a "Reject" pill; an empty note says "Write why,  |
-|                                  | so the agent can act on it." and posts nothing. No    |
-|                                  | passkey: a rejection writes nothing. While the field  |
-|                                  | has focus a refresh does not redraw the overview, as  |
-|                                  | the name field; a touch off it ends the hold          |
-+----------------------------------+-------------------------------------------------------+
-| A rejected verdict               | Its inset takes the problem inset's colours and reads |
-|                                  | "Rejected: {note}", with a "Keep" pill that withdraws |
-|                                  | the rejection                                         |
-+----------------------------------+-------------------------------------------------------+
-| Sign                             | One primary button under the verdicts: "Sign {n}      |
-|                                  | kept…", whose first deed is                           |
-|                                  | ``navigator.credentials.get`` with the kept set's     |
-|                                  | challenge already in the view (BUG_175's rule). A     |
-|                                  | rejection, or keeping one again, changes the          |
-|                                  | challenge; the next refresh brings the new one        |
-+----------------------------------+-------------------------------------------------------+
-| Nothing kept                     | The button is "Send back", a plain button, no         |
-|                                  | passkey; after it "Sent back. The agent reads each    |
-|                                  | note." and the card goes                              |
-+----------------------------------+-------------------------------------------------------+
-| A failure                        | A problem inset (``role=alert``) in the card: "Not    |
-|                                  | signed: …" or "Not rejected: …", the browser's error  |
-|                                  | or the Mac's refusal                                  |
-+----------------------------------+-------------------------------------------------------+
-
-Owed on a phone, as for increment 1: rejecting one verdict and signing the
-rest with Face ID.
+The "Verdicts to sign" card (rulings 12 and 13, :need:`DEC_ADR_037_D18`)
+listed a review agent's verdicts in one request, each with Reject… and a
+note, Keep, one "Sign {n} kept…" and Send back. ADR-040 increment 5 retired
+it with its command and routes (:need:`DEC_ADR_040_D10`,
+:need:`DEC_ADR_040_I5`), with its twelve words: the Signatures section shows
+only rulings' cards. Its inset (``verdictInset``) lives on as the Recent
+reviews feed's, where the user sees every recorded verdict after the fact.
 
 ADR-037 increment 8: Decline… on a ruling's card
 ------------------------------------------------
@@ -2490,8 +2468,7 @@ were.
 | Where it lives                   | Every ruling's card in the Signatures section: a      |
 |                                  | guideline ruling, ``queue add --model``, ``queue      |
 |                                  | model`` and a ``session next`` continuation. A        |
-|                                  | verdict card keeps Reject… and Send back; a pending   |
-|                                  | registration's row gets nothing                       |
+|                                  | pending registration's row gets nothing               |
 +----------------------------------+-------------------------------------------------------+
 | Decline…                         | A secondary button ("btn") beside the primary         |
 |                                  | "Sign…", in the same button row, while the request is |
@@ -2525,6 +2502,8 @@ The Recent reviews feed (ADR-040 ruling 7, :need:`DEC_ADR_040_D8`,
 :need:`DEC_ADR_040_I3`), drawn from this page's tokens and components with
 no mockup round, reusing the verdict card's inset (ADR-037 D18). Read-only:
 it offers no action, and nothing a person does here is sent to the Mac.
+Increment 4 adds its one action, Overturn… ("As built for ADR-040
+increment 4" below).
 
 +----------------------------------+-------------------------------------------------------+
 | Question                         | As built                                              |
@@ -2586,6 +2565,69 @@ cannot be read: {error}", "Read: {what}", "Reading…", "Could not read the
 verdicts: {error}", "Judged by {agent} on {model}", "Judged by {agent}",
 "Not stamped". Which landings this browser opened is kept under the storage
 key ``invariant-oracle-reviews-seen``.
+
+As built for ADR-040 increment 4: Overturn…
+--------------------------------------------
+
+A recorded verdict overturned from the feed (ADR-040 ruling 6,
+:need:`DEC_ADR_040_D9`, :need:`DEC_ADR_040_I4`), drawn from this page's
+tokens and components with no mockup round: Reject…'s inline field and the
+confirm sheet a Chain screen action opens. The feed itself stays as
+increment 3 built it; this is its one action, and it runs a CLI step on the
+Mac, as the queue's actions do. The oracle writes nothing itself.
+
++----------------------------------+-------------------------------------------------------+
+| Question                         | As built                                              |
++==================================+=======================================================+
+| Where it lives                   | An opened review card, in the head of each verdict    |
+|                                  | the read offers it on: the latest verdict of its rule |
+|                                  | in that landing, with status pass or na, where the    |
+|                                  | page may act. A fail, an earlier verdict of a rule    |
+|                                  | and the user's own overturn carry nothing             |
++----------------------------------+-------------------------------------------------------+
+| Overturn…                        | A pill in the verdict's head. It opens a field under  |
+|                                  | the verdict, "Why, for the session" (1 to 280         |
+|                                  | characters, one line), with an "Overturn…" pill; an   |
+|                                  | empty note says "Write why, so the session can act on |
+|                                  | it." and asks nothing. While the field has focus a    |
+|                                  | refresh does not redraw the page, as Reject…'s field; |
+|                                  | a touch off it ends the hold                          |
++----------------------------------+-------------------------------------------------------+
+| The confirm                      | Screen 3's sheet over the screen it came from:        |
+|                                  | "Overturn <rule>?", the sentence "Files a follow-up   |
+|                                  | for <rule> in <project> with your note and the        |
+|                                  | verdict's citations, and queues it at the head, to    |
+|                                  | run on its own. Nothing else changes.",               |
+|                                  | the Command block (``invariant guidelines verdicts    |
+|                                  | overturn <session> <rule> --note …``) in the          |
+|                                  | project's main checkout, and "Overturn". No passkey:  |
+|                                  | it only tightens                                      |
++----------------------------------+-------------------------------------------------------+
+| What the server binds            | The key, ``<project>|review:overturn:<session>:       |
+|                                  | <rule>``, travels with the note to                    |
+|                                  | ``/api/confirm``; the server reads the landing again  |
+|                                  | and derives the step itself, and the nonce binds the  |
+|                                  | step with the note. ``/api/act`` carries the key and  |
+|                                  | the nonce only; a step derived differently at the     |
+|                                  | press (the verdict superseded, the landing out of the |
+|                                  | window) is not run. One overturn per landing at a     |
+|                                  | time                                                  |
++----------------------------------+-------------------------------------------------------+
+| The result                       | Screen 5's sheet, as every action's, its deed         |
+|                                  | "Overturn"; a refusal (overturned already, a fail     |
+|                                  | already) is the command's own line under "Why".       |
+|                                  | Audited in the actions log, as every action is        |
++----------------------------------+-------------------------------------------------------+
+| An overturn record               | The user's fail recorded before a merge shows in that |
+|                                  | landing's card with "Overturned by the user" in place |
+|                                  | of its judged-by line                                 |
++----------------------------------+-------------------------------------------------------+
+
+The labels join ``panel.WORDS``: "Overturn…", "Why, for the session",
+"Write why, so the session can act on it.", "Overturned by the user".
+
+Owed on a phone: overturning a verdict from the home-screen app and seeing
+the follow-up at the head of the project's queue.
 
 As built for ADR-027 increment 5: the backlog on the queue
 ----------------------------------------------------------

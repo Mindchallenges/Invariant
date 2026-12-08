@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import os
 import re
+import shlex
 from collections.abc import Iterable, Iterator, Sequence
 from dataclasses import dataclass, field, replace
 from pathlib import Path
@@ -168,22 +169,34 @@ def placed_findings(
     relative to it, and placing them at the root would pass a finding in a
     touched file.
     """
-    bases = _root_spellings(root)
     placed: list[LintFinding] = []
     for raw, line, code, message in rows:
-        given = Path(raw)
-        spelled = os.path.normpath(given if given.is_absolute() else Path(bases[0], raw))
-        relative = next(
-            (Path(os.path.relpath(spelled, base)) for base in bases
-             if spelled == base or spelled.startswith(base.rstrip(os.sep) + os.sep)),
-            None,
-        )
+        relative = placed_path(raw, root)
         if relative is None:
             continue
         if not (root / relative).is_file():
             return None
-        placed.append(LintFinding(relative.as_posix(), line, code, message))
+        placed.append(LintFinding(relative, line, code, message))
     return placed
+
+
+def placed_path(raw: str, root: Path) -> str | None:
+    """A path a tool printed, spelled project-relative in POSIX form: the one
+    placing of a printed path (ADR-041 D5, D9; :need:`DEC_ADR_041_I5`).
+
+    An absolute path inside ``root``, through its given or its resolved
+    spelling, is made relative to it; a relative path is read against
+    ``root``. ``None`` where the path lies outside the project, an absolute one
+    under neither spelling or a relative one that climbs out. Whether the path
+    names a file is each caller's to ask, with what follows from it.
+    """
+    bases = _root_spellings(root)
+    given = Path(raw)
+    spelled = os.path.normpath(given if given.is_absolute() else Path(bases[0], raw))
+    for base in bases:
+        if spelled == base or spelled.startswith(base.rstrip(os.sep) + os.sep):
+            return Path(os.path.relpath(spelled, base)).as_posix()
+    return None
 
 
 def _root_spellings(root: Path) -> list[str]:
@@ -441,13 +454,17 @@ class Adapter:
         """
         return "full" if not list(extra_tokens) else None
 
-    def failing_test_ids(self, stdout: str, stderr: str, bundle=None) -> list[str] | None:
+    def failing_test_ids(
+        self, stdout: str, stderr: str, bundle=None, *, root: Path | None = None
+    ) -> list[str] | None:
         """Which tests a run failed, each named so ``commands.test_one`` can re-run it.
 
         Asked by the sweep (ADR-010 D5), which re-runs each new red alone and
-        files it under this identity, so an identity must be a selector the
-        ecosystem's scoped command accepts, not a display name. ``bundle`` is
-        the run's result bundle, where the ecosystem writes one.
+        files it under this identity: an identity :meth:`selector_for` turns
+        into the ``{selector}`` that runs that test alone. ``bundle`` is the
+        run's result bundle, where the ecosystem writes one. ``root`` is the
+        project root the run ran in, for a reader that must place a path the
+        tool printed (:func:`placed_path`); ``None`` where it is not known.
 
         ``None`` is "cannot read identities here", and the sweep then files one
         ``suite:red`` key for the run instead of a key per test. An empty list
@@ -455,6 +472,23 @@ class Adapter:
         same ``suite:red``. The base answer knows no runner: ``None``.
         """
         return None
+
+    def selector_for(self, test_id: str, template: str | None) -> str | None:
+        """The ``{selector}`` value that re-runs one failing test alone.
+
+        Asked by the sweep before it re-runs a new red (ADR-041 D9), about an
+        identity :meth:`failing_test_ids` read. ``template`` is the project's
+        unresolved ``commands.test_one`` template for this ecosystem, ``None``
+        where none is set: whether a selector fits it is a fact about the tool
+        it invokes, which a project may have replaced with a script.
+
+        ``None`` is "this identity cannot be re-run alone through this
+        template", and the sweep then keeps the red and says so. The base
+        answer is the identity quoted as one shell word, which is what a
+        pytest node id or an ``-only-testing:`` selector needs, so every
+        adapter that names identities as selectors keeps it.
+        """
+        return shlex.quote(test_id)
 
     #: The file suffixes this ecosystem's source files carry: the one list
     #: :meth:`source_files` filters on and :meth:`source_globs` spells. Empty

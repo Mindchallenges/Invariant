@@ -87,10 +87,7 @@ in ADR-008. In short:
   /api/signing/sign`` keeps a request's signature once it verifies; since
   increment 3 ``POST /api/signing/approve`` approves a further key of a
   registered name by one of that name's keys (ADR-037 D12), audited with the
-  device. Since increment 5 ``POST /api/signing/reject`` and ``POST
-  /api/signing/return`` reject one of a review's verdicts with a note, or
-  send every verdict back, with no passkey (ADR-037 D18); since increment 8
-  ``POST /api/signing/decline`` declines a ruling's request with an optional
+  device. Since increment 8 ``POST /api/signing/decline`` declines a ruling's request with an optional
   note, no passkey, audited (D30). The POSTs come from
   the page's own origin only, and all of them need HTTPS, whose name is the
   passkey's RP id.
@@ -137,7 +134,7 @@ from typing import TYPE_CHECKING, Any
 from urllib.parse import parse_qs, urlsplit
 
 from ..core.errors import InvariantError, StateError
-from . import panel, webpage
+from . import panel, reviewactions, webpage
 from .dashboard import Loaded, freshness
 from .devices import COOKIE_NAME, Device, DeviceStore, PairingError
 from .push import PushBook, PushError, check_subscription
@@ -223,12 +220,10 @@ UNSUBSCRIBE_PATH = "/api/push/unsubscribe"
 SIGNING_REGISTER_PATH = "/api/signing/register"
 SIGNING_SIGN_PATH = "/api/signing/sign"
 SIGNING_APPROVE_PATH = "/api/signing/approve"
-SIGNING_REJECT_PATH = "/api/signing/reject"
-SIGNING_RETURN_PATH = "/api/signing/return"
 #: Where a ruling's request is declined (ADR-037 D30).
 SIGNING_DECLINE_PATH = "/api/signing/decline"
 SIGNING_PATHS = (SIGNING_REGISTER_PATH, SIGNING_SIGN_PATH, SIGNING_APPROVE_PATH,
-                 SIGNING_REJECT_PATH, SIGNING_RETURN_PATH, SIGNING_DECLINE_PATH)
+                 SIGNING_DECLINE_PATH)
 SIGNING_BODY_CAP = 16 << 10
 
 #: Seconds a connection may sit between two reads before it is closed, so a
@@ -932,7 +927,7 @@ class WebApp:
             row = (query.get("row") or [""])[0]
             if not row:
                 return _json(HTTPStatus.BAD_REQUEST, {"error": "name a row: ?row=<key>"})
-            answer = self.remote.confirm(device, row)
+            answer = self.remote.confirm(device, row, (query.get("note") or [""])[0])
             return _json(answer.status, answer.body)
         if starting and target.path == "/api/start/confirm":
             project = (query.get("project") or [""])[0]
@@ -1016,7 +1011,17 @@ class WebApp:
             return _json(HTTPStatus.SERVICE_UNAVAILABLE, {"error": f"{type(exc).__name__}: {exc}"})
         if found is None:
             return _json(HTTPStatus.NOT_FOUND, {"error": "that landing is not in the window"})
-        return _json(HTTPStatus.OK, {"id": landing, "verdicts": panel.review_verdicts(found)})
+        return _json(HTTPStatus.OK, {"id": landing,
+                                     "verdicts": panel.review_verdicts(found, self._offers(
+                                         landing, found))})
+
+    def _offers(self, landing: str, found: list[dict[str, Any]]) -> list[str | None] | None:
+        """Each verdict's overturn key where the page may act on the reviews
+        (ADR-040 increment 4); ``None`` where it may not."""
+        if self.remote is None or self.remote.reviews is None:
+            return None
+        project, _, session = landing.rpartition("|")
+        return reviewactions.offers(project, session, found)
 
     def _rp_id(self) -> str | None:
         """The passkeys' RP id: the certificate's name, only over HTTPS."""
@@ -1025,9 +1030,8 @@ class WebApp:
     def _signing(self, request: Request, headers: Mapping[str, str], path: str,
                  device: Device) -> Response:
         """``/api/signing/register``, ``/api/signing/sign`` and
-        ``/api/signing/approve`` (ADR-037 D9, D15); ``/api/signing/reject``
-        and ``/api/signing/return``, a verdict request's (D18);
-        ``/api/signing/decline``, a ruling's (D30)."""
+        ``/api/signing/approve`` (ADR-037 D9, D15); ``/api/signing/decline``,
+        a ruling's (D30)."""
         rp_id = self._rp_id()
         if rp_id is None:
             return _json(HTTPStatus.CONFLICT, {
@@ -1051,10 +1055,6 @@ class WebApp:
             status, body = page.register(sent, rp_id)
         elif path == SIGNING_APPROVE_PATH:
             status, body = page.approve(sent, rp_id, device)
-        elif path == SIGNING_REJECT_PATH:
-            status, body = page.reject(sent)
-        elif path == SIGNING_RETURN_PATH:
-            status, body = page.send_back(sent)
         elif path == SIGNING_DECLINE_PATH:
             status, body = page.decline(sent, device)
         else:

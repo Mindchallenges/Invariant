@@ -943,7 +943,7 @@ changes none of them itself.
 
      - The Dart region reader (D8): ``lexical_mask``, ``executable_text``,
        the reducer moved onto it, ``mask`` offered, and pub-workspace
-       ``source_areas``.
+       ``source_areas``. **Built** (:need:`DEC_ADR_041_I4`).
      - Comments (nested), raw and triple strings, ``${}`` nesting read and
        unfinished, a pattern rule with ``in: comments`` against the same
        text in a string, a comment-only edit set aside, and workspace areas
@@ -953,7 +953,7 @@ changes none of them itself.
 
      - Failing tests and scope (D9): ``failing_test_ids``,
        ``selector_for`` (the base and Dart's), the sweep using it, and
-       ``test_scope_of``.
+       ``test_scope_of``. **Built** (:need:`DEC_ADR_041_I5`).
      - Names with quotes, regex characters and apostrophes re-run exactly
        one test (a real ``dart test`` in a fixture package, skipped when no
        Dart is on the path). ``flutter``'s absolute paths are made
@@ -1288,3 +1288,225 @@ left open:
    - **Not in this increment:** the ``device`` check at load,
      ``Hazard.command`` and ``command_hazards`` (increment 6), and
      ``selector_for`` (increment 5).
+
+As built: increment 4 (2026-12-09)
+----------------------------------
+
+D8, as the architecture docs describe it (``overview.rst``, the adapters'
+``source_areas``, the table of which adapters mask and read imports, and
+``adapters/dart``; ``manifest.rst``, the Dart and Flutter adapter). Where the
+build settles what the text left open:
+
+.. dec:: ADR-041 increment 4 as built: one Dart region reader behind the mask, the executable text and the declaration reader, mask offered for .dart, and source areas read from a pub workspace
+   :id: DEC_ADR_041_I4
+   :status: accepted
+   :part_of: DEC_ADR_041
+   :affects: COMP_ADAPTERS_DART
+
+   Every item below is a *design reading*; none changes a ruling.
+
+   - **One reader, in the adapter.** ``_dart_regions(text)`` lives in
+     ``adapters/dart`` beside its three consumers, as ``_swift_regions``
+     lives in ``adapters/swift_xcode``, so no module and no arrow is added.
+     It answers ``(regions, finished)``: ``(kind, start, end)`` offsets that
+     cover the text, the kinds ``code``, ``comments`` and ``strings``,
+     adjacent code joined, as are adjacent strings, and empty regions
+     dropped. Each comment stays its own region, so a line comment's text is
+     read from its start. A text it
+     cannot finish is still covered: the rest is read as the kind open where
+     it stopped, as Swift's reader does.
+   - **Where an interpolation sits.** ``$name`` is part of its string. D8's
+     "``${ … }`` is a code region" is read with its delimiters: ``${``, the
+     expression and the ``}`` that balances it are code, and inside it
+     comments, strings and braces are read as they are at the top level. So
+     ``'a ${"b ${'c'}"} d'`` is nine regions, in order (a space a string
+     keeps is shown as ``␣``):
+
+     .. code:: text
+
+        strings  'a␣
+        code     ${
+        strings  "b␣
+        code     ${
+        strings  'c'
+        code     }
+        strings  "
+        code     }
+        strings  ␣d'
+
+     A rule ``in: code`` reads an interpolated expression; one ``in:
+     strings`` reads the literal text around it.
+   - **Strings.** A backslash takes the next character, so ``\'`` never
+     closes a string and ``\$`` never interpolates. A raw string (``r``
+     before any of the four quotes) has neither escapes nor interpolation;
+     the ``r`` is a prefix only where it does not end an identifier. A
+     newline is allowed only in a triple-quoted string.
+   - **The bound.** ``_MAX_INTERPOLATION_DEPTH`` is 16: a string inside 16
+     nested interpolations is read, one more answers "not finished". Each
+     level is two frames of the reader's recursion, so the bound also keeps
+     it far from the interpreter's recursion limit. The reader reads each
+     character once, so its work is linear in the text below the bound.
+   - **The executable text.** Comments go, each leaving a separator, the
+     whitespace of the code between strings is collapsed, every string is
+     kept verbatim, and the pieces are joined by single spaces. A comment
+     edit, a re-indent or a reflowed line compares equal; a changed literal,
+     even only its spacing, does not. That is narrower than Swift's reduction,
+     which collapses whitespace inside literals too: reducing too little is
+     the safe direction (ADR-012 DN-10). A cochange ``executable`` trigger
+     and the ``no_executable_change`` N/A condition read the same answer, so
+     a comment-only ``.dart`` edit is set aside by each as by
+     ``coverage.meets_floor``.
+   - **The declaration reader.** ``_dart_code`` reads the regions: each
+     comment becomes a space, each piece of a string ``''``, and code,
+     interpolation delimiters included, is kept. It used to answer "cannot
+     tell" for any ``${``, because it could not read one; now it can, and
+     the braces an interpolation leaves in the reduced text keep any file
+     holding one from being claimed inert, so no file's answer moves from
+     "cannot tell" to "inert". ``// coverage:ignore-file`` is still read from
+     line comments only.
+   - **Offered: mask and imports; markers in increment 6.**
+     ``guideline_engines`` is ``{mask, imports}``. D8 lists ``markers`` too,
+     but the ``markers`` engine and the adapter's ``markers`` answer are
+     increment 6 (D7). ``guidelines.ruleset_valid`` knows only the ``regex``
+     pattern engine, and offering ``markers`` before any adapter can answer
+     it would claim a reading nobody can ask for and the adapter cannot give.
+     It joins the set with its answer. Each answer is for ``.dart`` only
+     (BUG_103).
+   - **Workspace source areas.** The packages are the root package and each
+     member its ``pubspec.yaml``'s ``workspace:`` list names, a path relative
+     to the listing package. A member that is itself a workspace has its
+     members read the same way, as pub nests them. An entry holding a glob
+     character is expanded to the folders it matches that hold a
+     ``pubspec.yaml``. A member under a ``test``, ``integration_test``,
+     ``test_driver``, ``tool`` or dot folder is not read. Each package
+     answers each subdirectory of its ``lib/src/`` holding a ``.dart``
+     file, and where it has none (no ``lib/src``, or one holding only files)
+     its ``lib``, when that holds a ``.dart`` file. "A root with no
+     ``lib/src`` lists ``lib``" is read as covering a ``lib/src`` with no
+     subdirectory, so a package is never left without an area for want of
+     one. The answer is ``None`` for any ``pubspec.yaml`` read that does not
+     yield a mapping (missing, unreadable, not YAML), for a ``workspace``
+     that is not a list of strings, for a plain entry naming no folder with a
+     ``pubspec.yaml``, and for an entry that is absolute or climbs out of the
+     project. ``tracked`` is not read: the layout answers. ``FlutterAdapter``
+     inherits all of it.
+   - **The tests.** ``tests/test_adapters_dart.py`` holds the reader and its
+     consumers: nested comments, raw and triple strings, interpolation read
+     and unfinished (the nested case above among them), the bound, and the
+     workspace areas never naming ``test``. ``tests/test_adr_041_dart_regions.py``
+     holds the deliverable through the engine: a ``pattern`` rule ``in:
+     comments`` and ``in: strings`` against the same text in a comment and a
+     string, a comment-only ``.dart`` edit set aside by
+     ``coverage.meets_floor`` and by a cochange ``executable`` trigger, and a
+     code edit held by both. ``tests/test_guidelines_kinds.py`` shows
+     ``guidelines.ruleset_valid`` accepting a masked ``pattern`` rule in a
+     project whose only ecosystem is ``dart`` or ``flutter``.
+   - **Not in this increment:** the ``markers`` engine and Dart's markers
+     (increment 6), the proof's sample style rule (increment 7).
+
+As built: increment 5 (2026-12-09)
+----------------------------------
+
+D9, as the architecture docs describe it (``manifest.rst``, the adapter
+interface, ``selector_for`` and the Dart and Flutter adapter;
+``overview.rst``, ``adapters/base``, ``adapters/dart`` and ``domains/sweep``;
+``state_model.rst`` and ``cli.rst``, the sweep's re-run of a new red). Where
+the build settles what the text left open:
+
+.. dec:: ADR-041 increment 5 as built: Dart's failing tests named by project-relative path and full name, re-run through an anchored selector the adapter builds from the test_one template, and a dart test run's scope read
+   :id: DEC_ADR_041_I5
+   :status: accepted
+   :part_of: DEC_ADR_041
+   :affects: COMP_ADAPTERS_BASE, COMP_ADAPTERS_DART, COMP_ADAPTERS_PYTHON, COMP_ADAPTERS_SWIFT_XCODE, COMP_DOMAINS_SWEEP
+
+   Every item below is a *design reading*; none changes a ruling.
+
+   - **The template reaches ``selector_for`` as an argument.** D9 writes
+     ``selector_for(test_id)``. Dart's answer depends on the project's
+     ``commands.test_one`` template, and an adapter imports nothing from the
+     engine (D11), so the caller hands it in, as ``lint_findings`` is handed
+     the root: ``selector_for(test_id, template) -> str | None``, where
+     ``template`` is the unresolved template of the adapter's own ecosystem
+     (``Manifest.command_template("test_one", <ecosystem>)``), or ``None``
+     where none is set. The base ignores it and answers
+     ``shlex.quote(test_id)``, what the sweep did before, so no other
+     adapter changes. The question has one caller role, the sweep's re-run
+     of a new red, and keeps the three-valued contract: a selector, or
+     ``None`` for "this identity cannot be re-run alone through this
+     template" (``patterns.rst#gof.strategy``, as D11 names it).
+   - **What "leads with" reads.** The template's first two shell words are
+     ``dart test`` or ``flutter test``. Both adapters accept both runners:
+     the selector's shape is the tool's, and a Flutter project may run
+     ``dart test``, as I2 read the analyzers. A template led by anything
+     else (a script, a wrapper such as ``fvm``, an environment assignment)
+     or one that cannot be read as shell words answers ``None``, and the
+     sweep notes "could not be re-run alone; kept as red", as it always has
+     for a red with no re-run.
+   - **The selector.** ``<path> --name <pattern>``, each shell-quoted,
+     the pattern ``^`` + the full name + ``$``, where each character of
+     Dart's regular-expression syntax (``\ ^ $ . * + ? ( ) [ ] { } |``)
+     takes a backslash and nothing else does: an escape on a letter or a
+     digit changes its meaning (``\d``). The identity is cut at its first
+     ``.dart::``, so a name holding ``::`` keeps it; an identity of any other
+     shape answers ``None``.
+   - **The root reaches the reader.** ``failing_test_ids`` gains a
+     keyword-only ``root``, the project root the run ran in, as
+     ``lint_findings`` has one. The sweep passes it for the suite and for an
+     integration leg. ``python`` and ``swift_xcode`` accept it and read
+     nothing from it. Dart with no root places nothing: a list it reads then
+     answers ``None``.
+   - **One placing of a printed path.** ``placed_path(raw, root)`` in
+     ``adapters/base`` is now the one function that places a path a tool
+     printed: an absolute path inside the root, as given or as resolved, is
+     made relative; one outside it, and a relative one that climbs out,
+     answer ``None``; a relative one is read against the root.
+     ``placed_findings`` (I2) now calls it and keeps its own rules (a
+     finding outside is dropped, one naming no file makes the reading
+     ``None``). For a failing test, a path outside the project makes the
+     whole run ``None`` (D9), and so does a path naming no file under the
+     root, for I2's reason: a run started in a package folder prints paths
+     relative to that folder, and an identity spelled against the wrong
+     folder re-runs nothing.
+   - **The list.** Each ``Failing tests:`` line opens a list, read line by
+     line while the lines are indented. Each must be ``<path>.dart: <full
+     name>``, the path up to the first ``.dart:`` followed by a space, or the
+     whole reading is ``None``. Every list in the output is read, in order,
+     a repeated identity once. With no list, the answer is ``[]`` only
+     where the reporter's closing lines were read and none counts a failure
+     (a green run names no failing test); otherwise ``None``, which a red
+     run files as ``suite:red``. Terminal colour codes are dropped first.
+   - **The scope.** After the template, ``test_scope_of`` reads each token:
+
+     - narrowing, so ``"scoped"``: a bare word that is not the value of the
+       option before it, and ``--name``, ``--plain-name``, ``--tags``,
+       ``--exclude-tags`` and their short forms ``-n``, ``-N``, ``-t``,
+       ``-x``, with the value after them, after ``=`` or attached;
+     - non-narrowing: ``--reporter``/``-r``, ``--coverage-path`` and
+       ``--concurrency``/``-j`` with their values, ``--no-pub``, and
+       ``--coverage``. ``dart test``'s ``--coverage`` takes a folder and
+       ``flutter test``'s is a flag, so a bare word straight after it is
+       read as neither a value nor a path: it is doubt;
+     - anything else, ``--`` included, is doubt, and a bare word straight
+       after an unknown option may be its value, so it is doubt too.
+
+     Any narrowing token answers ``"scoped"``, doubt with none answers
+     ``None``, and only known non-narrowing tokens answer ``"full"``, as the
+     python reader decides.
+   - **Who else quotes.** The sweep's re-run was the one caller quoting a
+     test identity. The removal matrix fills ``commands.test_one`` with the
+     ruleset's own selectors, which are written for the template and passed
+     as written, and ``plugins.removal_proven``'s fix line quotes a selector
+     as an argument to ``invariant pipeline test``, not as a test identity.
+     Both are unchanged.
+   - **The tests.** ``tests/test_adr_041_failing_tests.py`` holds the
+     deliverable: a real ``dart test`` in a fixture package made in the
+     test's temporary folder (skipped where no ``dart`` is on the path or
+     ``package:test`` is not in the pub cache) whose failing names hold
+     double quotes, a pipe, brackets, parentheses, braces, every regex
+     character and an apostrophe, each re-run alone through its selector and
+     executing exactly one test, and ``plain ok`` beside ``plain ok 2``;
+     ``flutter test``'s absolute paths made relative, one outside the
+     project answering ``None``; a script ``test_one`` answering ``None``,
+     and the sweep keeping that red; and full, scoped and ``None`` scopes.
+   - **Not in this increment:** the hazards and markers (increment 6), the
+     proof (increment 7).

@@ -445,7 +445,9 @@ host session id), ``prompts`` (the person's prompt count from the host's
 attention record, ``null`` when it cannot be read), ``background`` (the ids
 of that record's open background entries, ``null`` likewise), ``carrier``
 (``{"kind": "main"}`` or ``{"kind": "task", "id"}``, the work that ran the
-teardown, ``null`` until the host's hook writes it), ``exit`` (``scheduled``,
+teardown, ``null`` until the host's hook writes it; the same hook has the
+attention ledger hold a ``task`` carrier until it hands back,
+:need:`DEC_ADR_042_D1`), ``exit`` (``scheduled``,
 ``kept_open``, ``no_closer``, ``off`` or ``not_chained``), ``wait`` (seconds),
 and ``outcome`` and ``outcome_at`` (``users``, ``ongoing``, ``unread``,
 ``ended`` or ``failed``, and since ADR-038 increment 1 ``withheld``,
@@ -1649,27 +1651,35 @@ one invalid entry enters nothing (DN-11). One entry:
   with ``state`` and ``surface``. ``invariant pipeline status --json`` prints them.
   None needs a migration: a record without them loads unchanged.
 - **``signed``** (ADR-037 increment 5, :need:`DEC_ADR_037_D17`) is the id of
-  the signed record whose verdict request the owner signed on the oracle page
-  (``invariant guidelines verdicts propose``), ``sr-`` and the request's
-  twelve hex digits; absent on a verdict recorded with ``guidelines verdict``
-  or ``verdicts submit``. The engine's key, as ``token`` is: a submission
-  naming it is refused as an unknown key, and the gate's re-check drops it.
-  No gate reads it (ruling 14). Since ruling 15 (:need:`DEC_ADR_037_D21`) a
-  review agent records with ``verdicts submit``, so a verdict carries
-  ``signed`` only where the agent's own submission was refused for
-  permission and the owner signed its request.
+  the signed record whose verdict request the owner signed on the oracle page,
+  ``sr-`` and the request's twelve hex digits. Nothing has written it since
+  ADR-040 increment 5 retired that request (:need:`DEC_ADR_040_I5`), but a
+  record written before keeps it, the evidence being append-only. It stays
+  the engine's key, as ``token`` is: a submission naming it is refused as an
+  unknown key, and the gate's re-check drops it. No gate reads it.
+- **``overturned``** (ADR-040 increment 4, :need:`DEC_ADR_040_I4`) marks the
+  user's fail recorded by ``invariant guidelines verdicts overturn`` before
+  the session's merge, and holds the status it overturned (``pass`` or
+  ``na``). The record copies the overturned verdict's citations, blobs,
+  tests and ruleset, with ``status: fail`` and the user's note, in the state
+  the pipeline was in. The engine's key, as ``signed`` is: a submission
+  naming it is refused as an unknown key. It is the one key besides
+  ``status`` a standing reads: a rule whose latest record carries it stands
+  ``overturned``, a failure at any severity read without the re-check, until
+  a later verdict on the rule is appended. The standing carries that as
+  data, ``holds_any_severity`` and its own ``fix`` line, so
+  ``guidelines.blocking_verdicts`` holds the landing on it at ``warn`` as at
+  ``blocker`` without testing the standing's kind.
 
 Two lists beside ``evidence["verdicts"]``, each append-only and written in the
 same save as the verdicts they speak of (ADR-037 increment 5):
 
-- **``evidence["signatures"]``** holds each signed record a verdict request
+- **``evidence["signatures"]``** held each signed record a verdict request
   wrote, whole: ``{id, digest, who, when, nonce, key_id, authenticator_data,
-  client_data_json, signature, plan, kept, rejected}``. ``kept`` is the rule
-  ids the owner kept, which the passkey signed through the kept digest;
-  ``rejected`` is ``[{rule, note}]``. It verifies on its own with the
-  signer's public key (``core/signing.verify_record``). It sits here, not in
-  the tree: a file in the tree would be a changed file the verdicts would owe
-  verdicts on.
+  client_data_json, signature, plan, kept, rejected}``. Nothing has appended
+  to it since ADR-040 increment 5 retired the verdict request
+  (:need:`DEC_ADR_040_I5`); a pipeline recorded before keeps it as written,
+  and nothing reads it.
 - **``evidence["pin_judgements"]``** holds ``{rule, pin, tree, state}`` for
   each verdict recorded against the pin while the tree's ruleset digest was
   another (ADR-037 ruling 11, :need:`DEC_ADR_037_D16`): the log of each rule
@@ -3610,6 +3620,7 @@ last sweep.
        S->>A: failing_test_ids
        S->>S: core/sweep diff: new, still broken, recovered, floor drops
        loop each new red, at most 20
+           S->>A: selector_for(id, test_one template), none: kept red (ADR-041 inc 5)
            S->>P: commands.test_one alone: red again, or green (flaky)
        end
        S->>S: core/rules removal_matrix: the plugins map's runs (ADR-033 inc 4)
@@ -3649,7 +3660,9 @@ last sweep.
 | A flake is not a new red         | Each new red is re-run alone;    |
 |                                  | green alone is ``flaky:<id>``; a |
 |                                  | re-run that executed nothing is  |
-|                                  | not proof of green               |
+|                                  | not proof of green, and a red    |
+|                                  | the adapter builds no selector   |
+|                                  | for is kept red                  |
 +----------------------------------+----------------------------------+
 | A systemic red is one item       | More than 20 new reds files one  |
 |                                  | ``suite:red`` and no per-test    |
@@ -4076,8 +4089,12 @@ them, never the answers, with the write that clears ``waiting``.
 background and has not heard finish (BUG_094): a launch opens an entry
 under the id Claude Code gave the task, its task-notification or, for an
 agent, its hand-back closes it (BUG_164), and ``SessionEnd`` clears the lot.
-A hand-back from a sender the ledger does not hold closes nothing and counts
-as the person's prompt. Work the host learns ended outside a turn of its
+The agent that carried a final teardown is such work too, whether or not
+the host answered its launch as background: the ``PostToolUse`` of its
+teardown call opens its entry, so its hand-back after the landing closes
+that entry and is not the person's prompt (BUG_189,
+:need:`DEC_ADR_042_D1`). A hand-back from any other sender the ledger does
+not hold closes nothing and counts as the person's prompt. Work the host learns ended outside a turn of its
 own closes its entry too and changes nothing else (BUG_166,
 :need:`DEC_ADR_007_B166`): a task the main turn stopped, and a notice
 absorbed into a running turn, read from the transcript. It holds at most
@@ -4111,9 +4128,10 @@ is known about that host.
 | constantly**                     | tool call. It reads, and writes  |
 |                                  | only when something was waiting, |
 |                                  | when the call launched work into |
-|                                  | the background, or when it       |
-|                                  | closes an entry the ledger holds |
-|                                  | (BUG_166).                       |
+|                                  | the background or was an agent's |
+|                                  | final teardown (BUG_189), or     |
+|                                  | when it closes an entry the      |
+|                                  | ledger holds (BUG_166).          |
 |                                  | ``SessionStart`` writes nothing, |
 |                                  | so the rule that a hook must not |
 |                                  | write on every start still       |

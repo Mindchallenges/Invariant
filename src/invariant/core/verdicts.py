@@ -25,6 +25,16 @@ submits through the CLI. This module holds the record, reads a submission into
   it true over the change (``core/findings.na_answer``, A4.2);
 - **P6**, the note is capped and privacy-scanned.
 
+The user's overturn (ADR-040 D9, increment 4): :func:`overturnable` names the
+latest verdict on a rule and why it may not be overturned, and
+:func:`overturn_record` is the user's fail made from it, carrying the
+engine-only key ``overturned``. A rule whose latest record carries that key
+stands ``overturned``: a failure at any severity, read without the re-check,
+since it is the user's word and not an agent's judgement, until a later
+verdict on the rule supersedes it. :func:`overturn_note` checks the note,
+and :func:`followup_title`, :func:`followup_body` and :func:`followup_brief`
+word the follow-up an overturn after the landing files.
+
 Pure (DN-1). The file bytes, the added lines, the test runs, the pin and the
 privacy scan arrive as values or callables in :class:`Facts`; this module
 does no file read, no ``git`` call and no clock read. ``core/rules`` makes
@@ -198,9 +208,6 @@ class VerdictRecord:
     agent: str | None = None
     token: str | None = None
     model: str | None = None
-    #: The signed record whose verdict request the owner signed on the oracle
-    #: page (ADR-037 D17); the engine's key, as ``token`` is.
-    signed: str | None = None
 
     def record(self) -> dict[str, Any]:
         recorded: dict[str, Any] = {
@@ -220,8 +227,6 @@ class VerdictRecord:
             recorded["token"] = self.token
         if self.model is not None:
             recorded["model"] = self.model
-        if self.signed is not None:
-            recorded["signed"] = self.signed
         return recorded
 
 
@@ -941,8 +946,18 @@ MISSING = "missing"
 STALE = "stale"
 ENGINE = "engine"
 
+#: ``overturned``: the user overturned its latest verdict (ADR-040 D9), a
+#: failure at any severity until a later verdict supersedes it.
+OVERTURNED = "overturned"
+
+#: The engine-only key of the user's fail: the status it overturned.
+OVERTURNED_KEY = "overturned"
+
 #: The keys of a record the engine writes and a submission may not carry.
-_RECORD_ONLY_KEYS = frozenset({"state", "surface", "agent", "token", "model", "signed"})
+#: ``signed`` is the retired verdict request's (ADR-037 D17, retired by
+#: ADR-040 I5): nothing writes it now, but a record written before keeps it.
+_RECORD_ONLY_KEYS = frozenset(
+    {"state", "surface", "agent", "token", "model", "signed", OVERTURNED_KEY})
 
 
 @dataclass(frozen=True)
@@ -966,13 +981,19 @@ class Standing:
     #: in this evaluation (ADR-012 ruling 4, DN-9, A4.5); ``None`` when no
     #: grant passed anything here.
     override: str | None = None
+    #: It holds the landing whatever the rule's severity: the user's overturn
+    #: (ADR-040 D9). The gates read the flag, never the standing's kind.
+    holds_any_severity: bool = False
+    #: The standing's own fix line, which a gate gives in place of its
+    #: default; empty where the default fits.
+    fix: str = ""
 
     @property
     def failing(self) -> bool:
         """What the rule's answer alone would do to the gate: no verdict that
         holds, or a current fail at blocker severity. A grant does not change
         it; it is what a grant that passes the rule decided."""
-        if self.standing in (MISSING, STALE):
+        if self.standing in (MISSING, STALE, OVERTURNED):
             return True
         return self.standing == CURRENT and self.status == "fail" and self.severity == "blocker"
 
@@ -1010,6 +1031,8 @@ class Standing:
         if self.standing == STALE:
             why = "; ".join(p.describe() for p in self.problems)
             return f"{self.rule}: the latest verdict no longer holds ({why})"
+        if self.standing == OVERTURNED:
+            return f"{self.rule}: overturned by the user ({self.reason})"
         if self.standing == ENGINE:
             told = f"{self.rule}: na, answered by the engine ({self.reason})"
             if self.set_aside is not None:
@@ -1129,9 +1152,23 @@ def standing_of(
     return found
 
 
+def _overturned_fix(rule: str, note: str) -> str:
+    """The fix for a rule the user overturned (ADR-040 D9): the rework its note
+    names, routed by the rule's fix kind, then a verdict judged again."""
+    return (f"rework what the user's overturn names ({note}), routed by {rule}'s fix "
+            f"kind, then judge it again: invariant guidelines verdict {rule} --status pass")
+
+
 def _standing_of(rule: Guideline, records: Sequence[Any], facts: Facts) -> Standing:
     mine = [r for r in records if isinstance(r, Mapping) and r.get("rule") == rule.id]
     latest = mine[-1] if mine else None
+    if latest is not None and latest.get(OVERTURNED_KEY) is not None:
+        # The user's word, not an agent's judgement: no re-check, and no
+        # engine N/A sets it aside (ADR-040 D9, it only tightens).
+        note = str(latest.get("note") or "")
+        return Standing(rule=rule.id, severity=rule.severity, standing=OVERTURNED,
+                        status="fail", reason=note, holds_any_severity=True,
+                        fix=_overturned_fix(rule.id, note))
     answer = _engine_answer(rule, facts)
     if answer is not None:
         status = latest.get("status") if latest is not None else None
@@ -1257,3 +1294,119 @@ def unowed(ruleset: Ruleset, records: Sequence[Any], facts: Facts) -> tuple[Unow
             recorded=len(mine), reason=reason,
         ))
     return tuple(found)
+
+
+# -- the user's overturn (ADR-040 D9, increment 4) ------------------------------------------------
+
+#: The note's bound, the ruling's own (ruling 6), not ``note_max_chars``.
+OVERTURN_NOTE_MAX = 280
+#: The statuses an overturn turns into the user's fail: it only tightens.
+OVERTURNABLE = ("pass", "na")
+
+
+def overturnable(
+    records: Sequence[Any], rule: str
+) -> tuple[Mapping[str, Any] | None, str | None]:
+    """The latest record on ``rule`` in ``records``, the one the change stood
+    on, or ``None`` and why it may not be overturned: none recorded, a fail
+    already, or the user's overturn already."""
+    mine = [r for r in records if isinstance(r, Mapping) and r.get("rule") == rule]
+    if not mine:
+        return None, f"no verdict on {rule} is recorded in this session"
+    latest = mine[-1]
+    if latest.get(OVERTURNED_KEY) is not None:
+        return None, f"the user overturned {rule} already; the session reworks it"
+    if latest.get("status") not in OVERTURNABLE:
+        return None, (f"the latest verdict on {rule} is a {latest.get('status')} already; "
+                      f"an overturn only tightens")
+    return latest, None
+
+
+def overturn_record(latest: Mapping[str, Any], note: str, state: str) -> dict[str, Any]:
+    """The user's fail on ``latest``'s rule, recorded in ``state``: its
+    citations with their blobs, its tests and ruleset, the user's note, and
+    ``overturned``, the status it overturned."""
+    return {
+        "rule": latest.get("rule"),
+        "status": "fail",
+        "citations": [dict(c) for c in _sequence(latest.get("citations")) if isinstance(c, Mapping)],
+        "tests": list(_sequence(latest.get("tests"))),
+        "na_condition": None,
+        "note": note,
+        "ruleset": latest.get("ruleset"),
+        "state": state,
+        "surface": SURFACE_CLI,
+        OVERTURNED_KEY: latest.get("status"),
+    }
+
+
+def overturn_note(
+    note: Any, scan: Callable[[str], Iterable[str]]
+) -> tuple[str | None, str | None]:
+    """The note with its ends trimmed, or ``None`` and why it is refused: one
+    line of 1 to :data:`OVERTURN_NOTE_MAX` characters, with no privacy
+    finding (``scan`` describes each)."""
+    text = note.strip() if isinstance(note, str) else ""
+    if not text:
+        return None, "the note is empty; write why, so the session can act on it"
+    if "\n" in text or "\r" in text:
+        return None, "the note is more than one line; write it on one"
+    if len(text) > OVERTURN_NOTE_MAX:
+        return None, f"the note is {len(text)} characters; at most {OVERTURN_NOTE_MAX}"
+    found = list(scan(text))
+    if found:
+        return None, f"the note carries {found[0]}; write it without"
+    return text, None
+
+
+def evidence_lines(verdict: Mapping[str, Any]) -> list[str]:
+    """A verdict's evidence as lines: each citation as ``path first-last``,
+    each test, and the N/A condition."""
+    lines = []
+    for citation in _sequence(verdict.get("citations")):
+        if isinstance(citation, Mapping):
+            span = list(_sequence(citation.get("lines"))) or ["", ""]
+            lines.append(f"{citation.get('path')} {span[0]}-{span[-1]}")
+    lines += [f"test {t}" for t in _sequence(verdict.get("tests"))]
+    if verdict.get("na_condition"):
+        lines.append(f"n/a {verdict['na_condition']}")
+    return lines
+
+
+def followup_title(rule: str, commit: str | None, session: str) -> str:
+    """The follow-up item's title: the rule, on the landed commit's first 12
+    characters, else on the session for a landing that recorded none."""
+    where = commit[:12] if commit else f"session {session}"
+    return f"Overturned verdict: {rule} on {where}"
+
+
+def followup_body(rule: str, note: str, verdict: Mapping[str, Any], session: str,
+                  name: str) -> str:
+    """The follow-up item's body: the note, the overturned verdict's status
+    and evidence, and the session it landed in. Who judged it is not read
+    here (no check reads the acting agent, D1 item 2); the feed shows it."""
+    cited = evidence_lines(verdict) or ["nothing cited"]
+    return "\n".join([
+        (f"The user overturned the {verdict.get('status')} recorded on {rule} in session "
+         f"{name} ({session}) after its landing."),
+        "",
+        f"The user's note: {note}",
+        "",
+        "The overturned verdict's evidence:",
+        "",
+        *(f"- {line}" for line in cited),
+    ])
+
+
+def followup_brief(rule: str, title: str, item: str, note: str) -> str:
+    """The queue entry's brief, one line: what was overturned, the note, and
+    the route by the rule's fix kind (ADR-040 D7)."""
+    return (f"{title}: the user overturned this verdict after the landing. The user's note: "
+            f"{note} Read invariant item show {item}, then fix the landed change so {rule} "
+            f"holds, routed by the rule's fix kind (invariant guidelines show names it): "
+            f"design to feature-architect, docs first; local to the lander; then the judge "
+            f"judges the rule again and the lander lands it.")
+
+
+def _sequence(value: Any) -> Sequence[Any]:
+    return value if isinstance(value, (list, tuple)) else ()

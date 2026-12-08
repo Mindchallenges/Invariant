@@ -575,6 +575,12 @@ class FakeHands:
     def alive(self, pid):
         return self.is_alive
 
+    def busy(self, opened):
+        return None  # an idle window: closed and launched again (ADR-042 D9)
+
+    def nudge(self, order, candidate, opened):
+        self.calls.append(("nudge", opened["pid"]))
+
     def close(self, opened):
         self.calls.append(("close", opened["pid"]))
 
@@ -1303,20 +1309,20 @@ class TestTheCompositionRoot:
         calls = []
 
         class Hands:
-            parts = type("P", (), {"said": ["told"]})()
+            parts = type("P", (), {"said": ["told"], "failover": 2})()
 
         monkeypatch.setattr(cli_main, "_hand_over_hands", lambda order: (Hands(), 30))
 
         class Command:
-            def __init__(self, order, hands, bind_wait):
-                calls.append(bind_wait)
+            def __init__(self, order, hands, bind_wait, failover=0):
+                calls.append((bind_wait, failover))
 
             def run(self):
                 return session_next.Result(outcome=ENDED, lines=["ran"])
 
         monkeypatch.setattr(session_next, "HandOver", Command)
         result = cli_main.run_hand_over(_order())
-        assert calls == [30] and result.lines == ["ran", "told"]
+        assert calls == [(30, 2)] and result.lines == ["ran", "told"]
 
     def test_the_probe_reads_the_hosts_records(self, monkeypatch):
         from invariant.hosts import claude_code_launch as launch

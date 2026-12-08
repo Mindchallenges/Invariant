@@ -53,7 +53,6 @@ from invariant.core import queue as queue_record
 from invariant.core.manifest import Manifest
 from invariant.core.signing import (
     REQUEST_HOURS,
-    VERDICTS,
     Assertion,
     Confirmation,
     Decline,
@@ -81,10 +80,8 @@ def desk(tmp_path) -> SigningHome:
     return SigningHome(tmp_path / "signing")
 
 
-def _filed(desk: SigningHome, auth: Authenticator, *, kind: str | None = None,
-           now: int = NOW):
-    extra = {} if kind is None else {"kind": kind}
-    return desk.file(_plan(), who="owner", keys=[auth.key_id], rp_id=RP_ID, now=now, **extra)
+def _filed(desk: SigningHome, auth: Authenticator, *, now: int = NOW):
+    return desk.file(_plan(), who="owner", keys=[auth.key_id], rp_id=RP_ID, now=now)
 
 
 # -- the signing home (core/signingstore, D29) ----------------------------------------------
@@ -139,14 +136,13 @@ class TestTheSigningHome:
 
     @pytest.mark.parametrize("setup, why", [
         ("unknown", "no signing request"),
-        ("verdicts", "verdict"),
         ("spent", "spent"),
         ("expired", "expired"),
         ("twice", "declined already"),
     ])
     def test_a_decline_is_refused(self, desk, setup, why):
         auth = Authenticator()
-        request = _filed(desk, auth, kind=VERDICTS if setup == "verdicts" else None)
+        request = _filed(desk, auth)
         at = NOW
         if setup == "spent":
             desk.spend(request, "sr-" + request.id)
@@ -344,11 +340,9 @@ class TestThePage:
         assert _page(desk, auth).decline({"request": "abcdefabcdef"})[0] == 404
         assert _page(desk, auth).decline({})[0] == 404
 
-    def test_a_verdict_signed_expired_or_declined_request_is_409(self, desk):
+    def test_a_signed_expired_or_declined_request_is_409(self, desk):
         auth = Authenticator()
         page = _page(desk, auth)
-        verdicts = _filed(desk, auth, kind=VERDICTS)
-        assert page.decline({"request": verdicts.id})[0] == 409
         signed = _filed(desk, auth)
         desk.put_signature(signed.id, Assertion.from_dict(auth.get(signed.challenge())),
                            at=NOW)
@@ -649,13 +643,6 @@ class TestTheDeclineButton:
 
     def test_a_signed_card_offers_no_decline(self):
         result = _drive({"/api/state": [200, _signing_state([_request(signed=True)])]}, r"""
-  say({decline: !!button("Decline…")});""")
-        assert result == {"decline": False}
-
-    def test_a_verdict_card_offers_no_decline(self):
-        from test_adr_037_signed_verdicts import _verdict_request
-
-        result = _drive({"/api/state": [200, _signing_state([_verdict_request()])]}, r"""
   say({decline: !!button("Decline…")});""")
         assert result == {"decline": False}
 

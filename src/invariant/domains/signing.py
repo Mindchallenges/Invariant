@@ -9,16 +9,14 @@ request on the page (ADR-037 D29). :class:`SignerEnrolment` turns a registration
 into a signer, once the user confirmed it at a terminal; :class:`SignerApproval`
 does the same on the page, once a key already registered under the
 registration's own name signed its approval (rulings 5 and 6, D12).
-:class:`VerdictSigning` is the verdict request's flow (rulings 12 to 14,
-D17): one request for a review's verdicts, waited for, verified over the
-verdicts the owner kept, and committed only over the plan it signed.
-:func:`revocable` is which key a revocation names, or why it is refused (D13).
+:func:`pick_signer` is D7's choice of the signer asked, which every signed
+route shares, and :func:`revocable` is which key a revocation names, or why
+it is refused (D13).
 
 They work over ports this module owns (:class:`SigningDesk`,
-:class:`SignedLog`, :class:`PendingRegistrations`, :class:`NonceLedger`,
-:class:`VerdictDesk`), with
-the clock, the sleep, the notice and the signer writer injected by their
-callers. Nothing here asks at a terminal, knows a file, or writes the ruling
+:class:`SignedLog`, :class:`PendingRegistrations`, :class:`NonceLedger`),
+with the clock, the sleep, the notice and the signer writer injected by
+their callers. Nothing here asks at a terminal, knows a file, or writes the ruling
 itself.
 """
 
@@ -31,7 +29,6 @@ from typing import Any, Protocol
 
 from ..core.signing import (
     POLL_SECONDS,
-    VERDICTS,
     Assertion,
     Confirmation,
     Decline,
@@ -40,7 +37,6 @@ from ..core.signing import (
     Signer,
     SigningRefused,
     SigningRequest,
-    VerdictDecision,
     verify_assertion,
 )
 
@@ -214,135 +210,6 @@ class RulingSigning:
         self.desk.spend(request, record.id)
         log.append(record)
         return record
-
-
-class VerdictDesk(Protocol):
-    """Where verdict requests and the owner's decisions are kept (a Repository
-    port, ADR-037 D19): the four operations :class:`VerdictSigning` needs."""
-
-    def find(self, digest: str, who: str) -> SigningRequest | None: ...
-
-    def file(self, confirmation: Confirmation, *, who: str, keys: Sequence[str], rp_id: str,
-             now: int, kind: str = ...) -> SigningRequest: ...
-
-    def decision(self, request_id: str) -> VerdictDecision | None: ...
-
-    def spend(self, request: SigningRequest, record_id: str) -> None: ...
-
-
-@dataclass(frozen=True)
-class Decided:
-    """The owner signed the verdicts kept; the signature verified, the nonce
-    is not spent yet (:meth:`VerdictSigning.commit` spends it)."""
-
-    request: SigningRequest
-    record: SignedRecord
-    kept: tuple[str, ...]
-    rejected: Mapping[str, str]
-
-
-@dataclass(frozen=True)
-class Returned:
-    """The owner rejected every verdict and sent the request back unsigned."""
-
-    request: SigningRequest
-    rejected: Mapping[str, str]
-
-
-class PlanChanged(SigningRefused):
-    """The plan is no longer the one signed; nothing is recorded (exit 2)."""
-
-    exit_code = 2
-
-
-#: What marks a request the owner sent back, where a record id would be.
-RETURNED = "returned"
-
-
-class VerdictSigning:
-    """Rulings 12 to 14: a review's verdicts signed for the ones the owner
-    kept (ADR-037 D17), over :class:`VerdictDesk`."""
-
-    def __init__(
-        self,
-        desk: VerdictDesk,
-        signers: Sequence[Signer],
-        announce: Callable[[SigningRequest], None],
-        *,
-        clock: Callable[[], float] = time.time,
-        sleep: Callable[[float], None] = time.sleep,
-        wait_seconds: float = 600.0,
-        poll_seconds: float = POLL_SECONDS,
-        waiting: Callable[[SigningRequest], None] | None = None,
-    ) -> None:
-        self.desk = desk
-        self.signers = list(signers)
-        self.announce = announce
-        self.clock = clock
-        self.sleep = sleep
-        self.wait_seconds = wait_seconds
-        self.poll_seconds = poll_seconds
-        self.waiting = waiting
-
-    def confirm(self, confirmation: Confirmation, *,
-                by: str | None) -> Decided | Returned | Waiting:
-        """The request for ``confirmation`` found or filed, announced when
-        new, and waited for until the owner decides or the wait ends."""
-        who, keys = pick_signer(self.signers, by)
-        now = int(self.clock())
-        request = self.desk.find(confirmation.digest(), who)
-        note = ""
-        if request is None or (request.expires < now and self.desk.decision(request.id) is None):
-            request = self.desk.file(confirmation, who=who, keys=[k.key_id for k in keys],
-                                     rp_id=keys[0].rp_id, now=now, kind=VERDICTS)
-            try:
-                self.announce(request)
-            except Exception as exc:  # noqa: BLE001 - the page still shows it; the wait goes on
-                note = f"the request could not be announced: {exc}"
-        if self.waiting is not None and self.desk.decision(request.id) is None:
-            self.waiting(request)
-        deadline = self.clock() + self.wait_seconds
-        while True:
-            decision = self.desk.decision(request.id)
-            if decision is not None:
-                return self._accept(request, keys, decision)
-            if self.clock() >= deadline:
-                return Waiting(request, note)
-            self.sleep(self.poll_seconds)
-
-    def _accept(self, request: SigningRequest, keys: list[Signer],
-                decision: VerdictDecision) -> Decided | Returned:
-        if decision.assertion is None:
-            self.desk.spend(request, RETURNED)
-            return Returned(request, dict(decision.rejected))
-        assertion = decision.assertion
-        key = next((k for k in keys if k.key_id == assertion.key_id
-                    and k.key_id in request.keys), None)
-        if key is None:
-            raise SigningRefused(
-                f"request {request.id} was signed with a key that is not one of "
-                f"{request.who}'s keys")
-        if decision.at > request.expires:
-            raise SigningRefused(f"request {request.id} was signed after the request expired")
-        unknown = [rule for rule in decision.kept if rule not in request.rules]
-        if unknown or not decision.kept:
-            raise SigningRefused(
-                f"request {request.id}'s signature keeps no verdict it holds")
-        verify_assertion(assertion, key.public_key, rp_id=key.rp_id,
-                         challenge=request.challenge(decision.kept))
-        record = request.record(assertion, kept=decision.kept, rejected=decision.rejected)
-        return Decided(request, record, tuple(decision.kept), dict(decision.rejected))
-
-    def commit(self, decided: Decided, current: Confirmation) -> SignedRecord:
-        """Spend the nonce once the plan in hand is the one signed; the record
-        to keep. :class:`PlanChanged` (nothing spent) for another plan, and
-        :class:`SigningRefused` for a nonce spent already."""
-        if current.digest() != decided.request.digest:
-            raise PlanChanged(
-                f"the plan changed since it was signed (request {decided.request.id}): a "
-                f"cited file, the pipeline or the proposal moved, so nothing was recorded")
-        self.desk.spend(decided.request, decided.record.id)
-        return decided.record
 
 
 @dataclass(frozen=True)

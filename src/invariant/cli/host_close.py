@@ -25,9 +25,11 @@ detached mode of its own: :meth:`LandingCloser.schedule` starts the hand-over
 launches the successor and, once it is bound, asks :func:`end_landed_window`
 to end this window the way a handoff's closer does: the window's attention
 record read against the landing's prompt stamp, the same ``claude`` (pid,
-start, tty), then the end. The background ledger, the carrier and the turn
-decide nothing, and nothing here launches a successor. Every doubt keeps the
-window open.
+start, tty), then the end, forced once every guard holds (ADR-042 D2): the
+SIGTERM, then SIGKILL after ``force_after`` seconds, the bound the
+composition root reads from ``oracle.chain.kill_after``. The background
+ledger, the carrier and the turn decide nothing, and nothing here launches a
+successor. Every doubt keeps the window open.
 
 The tab of a window invariant launched closes itself (D16): the seams carry
 ``terminal_tabs.self_closing``, which ``end_then_close_tab`` reads before the
@@ -52,7 +54,7 @@ from ..hosts import claude_code_launch as launch
 from ..hosts import terminal_tabs
 from ..hosts.claude_code import HOST_KIND as CLAUDE_CODE
 from ..oracle.attention import AttentionStore
-from ..oracle.closehost import HostSeams, end_then_close_tab, send_sigterm
+from ..oracle.closehost import HostSeams, end_then_close_tab, send_sigkill, send_sigterm
 from ..oracle.scan import pid_exists
 
 #: The module the detached hand-over runs (ADR-038 D1).
@@ -63,10 +65,11 @@ def claude_code_seams() -> HostSeams:
     """Claude Code's facts and effects for ending a window: the real ones.
 
     Its per-process records and ``ps`` through ``ClaudeCodeProbe``, ``kill
-    0``, SIGTERM, the parent chain that says whether Terminal owns the window,
-    whether the window closes itself (``INVARIANT_TAB``, ADR-031 D16), and
-    Terminal.app's port's close by tty. The suite never calls this outside a
-    child process whose ``ps``, ``osascript`` and signals it fakes.
+    0``, SIGTERM, SIGKILL for the forced end (ADR-042 D2), the parent chain
+    that says whether Terminal owns the window, whether the window closes
+    itself (``INVARIANT_TAB``, ADR-031 D16), and Terminal.app's port's close
+    by tty. The suite never signals through these outside a child process
+    whose ``ps``, ``osascript`` and signals it fakes.
     """
     probe = launch.ClaudeCodeProbe()
     return HostSeams(
@@ -77,6 +80,7 @@ def claude_code_seams() -> HostSeams:
         in_terminal=launch.runs_in_terminal_app,
         close_tab=terminal_tabs.TerminalAppTabs().close,
         self_closing=terminal_tabs.self_closing,
+        kill=send_sigkill,
     )
 
 
@@ -232,7 +236,8 @@ def _same(before: Any, after: Any) -> bool:
 
 
 def end_landed_window(pid: int, host_id: str | None, prompts: int | None,
-                      seams: WindowSeams) -> tuple[str, list[str]]:
+                      seams: WindowSeams,
+                      force_after: float | None = None) -> tuple[str, list[str]]:
     """End a landed window once its successor runs: ``(outcome, lines)`` (ADR-038 D6).
 
     The guard of ADR-031 D15, asked once the hand-over's successor is bound:
@@ -240,8 +245,9 @@ def end_landed_window(pid: int, host_id: str | None, prompts: int | None,
     ``unread``; the window's attention record, read once, missing or
     unreadable, is ``unread``, and a prompt above the stamp is ``users``.
     Otherwise the count is read again, the process must still be the same
-    ``claude`` (pid, start, tty), and :func:`end_then_close_tab` ends it:
-    ``ended``, or ``failed`` when anything moved or the end raised.
+    ``claude`` (pid, start, tty), and :func:`end_then_close_tab` ends it,
+    forced after ``force_after`` seconds when given (ADR-042 D2): ``ended``,
+    or ``failed`` when anything moved or the end raised.
     """
     before = seams.host.facts(pid)
     if before is None or not before.is_host:
@@ -251,7 +257,7 @@ def end_landed_window(pid: int, host_id: str | None, prompts: int | None,
     settled = _look(seams, host_id, prompts)
     if settled is not None:
         return settled
-    return _end(pid, seams, host_id, prompts, before)
+    return _end(pid, seams, host_id, prompts, before, force_after)
 
 
 def _look(seams: WindowSeams, host_id: str, prompts: int) -> tuple[str, list[str]] | None:
@@ -270,9 +276,9 @@ def _look(seams: WindowSeams, host_id: str, prompts: int) -> tuple[str, list[str
 
 
 def _end(pid: int, seams: WindowSeams, host_id: str, prompts: int,
-         before: Any) -> tuple[str, list[str]]:
+         before: Any, force_after: float | None) -> tuple[str, list[str]]:
     """The last checks, then the end: the count again, the process still there
-    and the same, the signal."""
+    and the same, the signal, forced after ``force_after`` when given."""
     settled = _look(seams, host_id, prompts)
     if settled is not None:
         return settled
@@ -282,7 +288,7 @@ def _end(pid: int, seams: WindowSeams, host_id: str, prompts: int,
     if not _same(before, after):
         return FAILED, [f"process {pid} is not the same Claude any more; nothing was ended"]
     try:
-        return ENDED, end_then_close_tab(pid, after.tty, seams.host)
+        return ENDED, end_then_close_tab(pid, after.tty, seams.host, force_after=force_after)
     except Exception as exc:  # noqa: BLE001 - whatever the end raised, it failed
         return FAILED, [str(exc)]
 

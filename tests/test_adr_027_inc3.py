@@ -308,8 +308,10 @@ class TestTheRead:
         assert ("move_up", "Q2") not in offers and ("move_down", "Q4") not in offers
         assert {("move_down", "Q2"), ("move_up", "Q3"), ("move_down", "Q3"), ("move_up", "Q4"),
                 ("remove", "Q2"), ("remove", "Q3"), ("remove", "Q4")} <= set(offers)
-        # A queued entry of its own propose mode can always be started by hand.
-        assert ("start", "Q3") in offers and ("start", "Q2") not in offers
+        # A queued entry of its own propose mode can always be started by hand,
+        # and an idle chain at its first runnable entry (ADR-042 D11, BUG_191).
+        assert ("start", "Q3") in offers and ("start", "Q2") in offers
+        assert ("start", "Q4") not in offers
 
     def test_a_paused_chain_offers_resume_not_pause(self, home):
         chainstep.pause(home, KEY, "lunch", NOW - 600)
@@ -474,7 +476,8 @@ class TestTheDerivation:
         ("K|chain:move_down:Q2", "last"),
         ("K|chain:remove:Q7", "not queued"),
         ("K|chain:resume", "not paused"),
-        ("K|chain:start:Q1", "not offered"),
+        # Q1 is the idle chain's first runnable entry, offered (ADR-042 D11); Q2 is not.
+        ("K|chain:start:Q2", "not offered"),
         ("K|chain:start_item:IDEA_1", "not offered"),
         ("K|chain:continue", "not a chain action"),
         ("oracle|chain:greenlight", "unknown"),
@@ -641,7 +644,11 @@ class TestTheChainScreen:
             "0 chained started today; the others cannot be counted."]
         assert screen["control"] == {"text": "Pause chain…", "row": "K|chain:pause",
                                      "primary": False}
-        assert screen["now"] is None
+        # Nothing runs: the idle chain is started from here (ADR-042 D11, BUG_191).
+        assert screen["now"] == {
+            "title": "Nothing is running",
+            "line": "No session runs in Heap; the queued work starts when you start it.",
+            "actions": [{"text": "Start…", "row": "K|chain:start:Q2"}]}
         rows = screen["queue"]
         assert [r["title"] for r in rows] == ["Q2 · IDEA_3", "Q3 · b", "Q4 · triage Q1"]
         assert rows[0]["line"] == "Added by you"

@@ -826,5 +826,8 @@ class TestTheCliSeams:
         _domain(project).begin("Q1", "work")
         assert hands.requeue(key, "Q1").state == "queued"
 
-    def test_the_real_typer_is_the_terminal_typer(self):
-        assert cli_main._real_chain_typer().__self__.__class__ is launch.TerminalTyper
+    def test_the_real_typer_is_tmuxs_then_the_terminal_typer(self):
+        # A pane of an invariant tmux session first, any other tty through
+        # Terminal (DEC_ADR_042_I4).
+        typer = cli_main._real_chain_typer().__self__
+        assert typer.fallback.__class__ is launch.TerminalTyper

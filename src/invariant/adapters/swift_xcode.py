@@ -418,7 +418,9 @@ class SwiftXcodeAdapter(Adapter):
             "device": device,
         }
 
-    def failing_test_ids(self, stdout: str, stderr: str, bundle=None) -> list[str] | None:
+    def failing_test_ids(
+        self, stdout: str, stderr: str, bundle=None, *, root: Path | None = None
+    ) -> list[str] | None:
         """Failed test cases as ``-only-testing:`` selectors, bundle first.
 
         ``<bundle>/<Class>/<method>`` is the form ``-only-testing:`` takes. The
@@ -428,6 +430,7 @@ class SwiftXcodeAdapter(Adapter):
         identity is ``<Class>/<method>``. A console with no failed case line
         answers ``None``: a swift-testing run prints neither form (BUG_038),
         and "named no test" there is a reading this adapter cannot make.
+        An identity names no file, so ``root`` is not read.
         """
         tree = _xcresulttool("tests", bundle)
         if isinstance(tree, dict) and isinstance(tree.get("testNodes"), list):

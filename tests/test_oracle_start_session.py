@@ -359,10 +359,16 @@ class TestTheCommand:
     def test_the_window_closes_itself_through_the_terminal_app_port(
         self, project, capsys, _no_real_terminal_launch, macos_with_claude, successor
     ):
-        """ADR-031 D16: the CLI injects Terminal.app's port into the plan it launches."""
+        """ADR-031 D16: the CLI injects Terminal.app's port into the plan it
+        launches, where host.launch is terminal (DEC_ADR_042_I4)."""
+        import yaml
+
         from invariant.hosts import terminal_tabs
 
-        assert isinstance(cli_main._terminal_tabs(), terminal_tabs.TerminalAppTabs)
+        manifest = project / ".claude" / "invariant.yaml"
+        body = yaml.safe_load(manifest.read_text(encoding="utf-8"))
+        body.setdefault("host", {})["launch"] = "terminal"
+        manifest.write_text(yaml.safe_dump(body), encoding="utf-8")
         assert main(["oracle", "start-session", "demo", "--json"]) == 0
         (plan,) = _no_real_terminal_launch.plans
         assert "INVARIANT_TAB=self_closing" in shlex.split(plan.shell_line)

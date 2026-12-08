@@ -17,7 +17,8 @@ landed pipelines' evidence. This module is that read and nothing else:
   opened, each parsed once per change, and a project's state root and window
   are found again once a minute.
 * **One verdict** (:func:`verdict_view`): as an inset shows it, the one
-  wording ``oracle/signing``'s verdict card shares.
+  wording of a verdict on the page (the verdict card that shared it was
+  retired by ADR-040 increment 5).
 
 A pipeline record outlives ``session teardown`` in every records mode: it is
 runtime state under the state root, which no ``records.*`` location moves, and
@@ -35,6 +36,7 @@ from pathlib import Path
 from typing import Any, Protocol
 
 from ..core.errors import InvariantError
+from ..core.verdicts import OVERTURNED_KEY, evidence_lines
 
 #: Seconds in a day, the window's unit.
 DAY = 86_400.0
@@ -94,30 +96,21 @@ def _text(value: Any) -> str | None:
     return value if isinstance(value, str) and value else None
 
 
-def _cited(citation: Any) -> str | None:
-    """A citation as one evidence line: ``path first-last``."""
-    if not isinstance(citation, Mapping):
-        return None
-    lines = _listed(citation.get("lines")) or ["", ""]
-    return f"{citation.get('path')} {lines[0]}-{lines[-1]}"
-
-
 def verdict_view(verdict: Mapping[str, Any]) -> dict[str, Any]:
     """One verdict as its inset shows it: the rule, its status, the evidence
-    lines (citations, tests, the N/A condition), the note, what was read, and
-    the host's stamp of the agent and model that judged it."""
-    evidence = [line for line in map(_cited, _listed(verdict.get("citations"))) if line]
-    evidence += [f"test {t}" for t in _listed(verdict.get("tests"))]
-    if verdict.get("na_condition"):
-        evidence.append(f"n/a {verdict['na_condition']}")
+    lines (``core/verdicts.evidence_lines``: citations, tests, the N/A
+    condition), the note, what was read, the host's stamp of the agent and
+    model that judged it, and ``by``: ``user`` for the user's overturn
+    (ADR-040 increment 4), else ``None``."""
     return {
         "rule": verdict.get("rule"),
         "status": verdict.get("status"),
-        "evidence": evidence,
+        "evidence": evidence_lines(verdict),
         "note": verdict.get("note"),
         "read": [str(item) for item in _listed(verdict.get("read"))],
         "agent": _text(verdict.get("agent")),
         "model": _text(verdict.get("model")),
+        "by": "user" if verdict.get(OVERTURNED_KEY) is not None else None,
     }
 
 

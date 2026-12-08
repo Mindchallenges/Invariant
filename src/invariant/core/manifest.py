@@ -568,9 +568,12 @@ DEFAULTS: dict[str, Any] = {
     # defaults, so no model name lives in core (DEC_ADR_030_D2).
     # `window_effort` (a window's level) and `tier_effort` (tier -> level) are
     # null too, for the adapter's, so no effort level lives in core either
-    # (DEC_ADR_039_D1).
+    # (DEC_ADR_039_D1). `launch` names where a window invariant opens runs, a
+    # launch host the CLI knows (tmux, the default, or terminal), judged by
+    # the CLI as `kind` is (DEC_ADR_042_D3).
     "host": {"kind": "claude_code", "tier_map": {}, "window_model": None,
-             "forbidden_models": None, "window_effort": None, "tier_effort": None},
+             "forbidden_models": None, "window_effort": None, "tier_effort": None,
+             "launch": "tmux"},
     # What the oracle may start in this project, and when (ADR-027 D4, D5).
     # `chain.queue` and `chain.backlog` each take auto, propose or off: work
     # from the queue, and work the oracle picks from the backlog when the
@@ -582,6 +585,12 @@ DEFAULTS: dict[str, Any] = {
     # a start's first prompt when its entry has no brief. The triage prompt was
     # withdrawn by ADR-038 ruling 5. `chain.bind_wait` is the seconds a
     # finished session's hand-over waits for its successor to bind (ADR-038 D2).
+    # `chain.kill_after` is the seconds the hand-over's end waits for the
+    # finished window's claude after its SIGTERM before it sends SIGKILL
+    # (ADR-042 D2), and `oracle close-host` waits for the window it closes
+    # (ruling 9). `chain.failover` is how many further runnable entries a
+    # hand-over tries after one fails, before it leaves the chain idle
+    # (ADR-042 D10).
     # The watcher's chain step and `session next` act on them.
     # `chain.stall_after` is the hours a live session may go without activity
     # before it reads `stalled` (ADR-027 ruling 11, increment 2b).
@@ -607,7 +616,8 @@ DEFAULTS: dict[str, Any] = {
     # each item machine's `delivered` role).
     "oracle": {"chain": {
         "queue": "auto", "backlog": "auto", "hours": None, "daily_cap": None,
-        "prompt": None, "bind_wait": 600, "stall_after": 2,
+        "prompt": None, "bind_wait": 600, "kill_after": 10, "failover": 1,
+        "stall_after": 2,
         "mirror": True, "mirror_states": None, "delivered_states": None,
         "reproduce_first": True,
         "reproduce_prompt": None,
@@ -668,14 +678,14 @@ _AGENTS_KEYS = ("library", "local", "roles", "overlays", "tiers")
 
 #: The `host` keys this build reads.
 _HOST_KEYS = ("kind", "tier_map", "window_model", "forbidden_models", "window_effort",
-              "tier_effort")
+              "tier_effort", "launch")
 
 #: The `oracle` keys this build reads, and those of `oracle.chain`
 #: (ADR-027 D4, D5; increment 1) and `oracle.reviews` (ADR-040 increment 3).
 _ORACLE_KEYS = ("chain", "reviews")
 _REVIEWS_KEYS = ("days",)
 _CHAIN_KEYS = ("queue", "backlog", "hours", "daily_cap", "prompt", "bind_wait",
-               "stall_after", "mirror", "mirror_states", "delivered_states",
+               "kill_after", "failover", "stall_after", "mirror", "mirror_states", "delivered_states",
                "reproduce_first",
                "reproduce_prompt", "health_after", "health_reply", "end_window",
                "end_window_wait")
@@ -716,10 +726,14 @@ REPRODUCE_PROMPT_FIELDS = ("ref", "title", "entry", "attempt")
 #: Each default opens with the session start (BUG_158, DEC_ADR_027_D62): the
 #: chain step binds a window only to a session row, and only the window's own
 #: ``invariant session start`` creates one. The task name carries the entry, so
-#: a retry or a second attempt is never refused for a parked session.
+#: a retry or a second attempt is never refused for a parked session. Each
+#: also says that a session already started for the task is resumed, the one
+#: command that binds a window to a session it did not start (ADR-042 D8).
 DEFAULT_CHAIN_PROMPT = (
     "First run invariant session start {ref}-{entry}, invariant session isolate "
-    "--execute and invariant session plan add for the work. Then take up {ref} from "
+    "--execute and invariant session plan add for the work; if this task's session "
+    "already exists, run invariant session resume <its name> instead, which binds this "
+    "window to it. Then take up {ref} from "
     "this project's queue ({entry}: {title}). Run it through the project's pipeline; "
     "before its merge, say what of this brief landed: invariant session brief met, or "
     "invariant session brief left '<what did not>' --carried-by <the entry or item you "
@@ -739,7 +753,9 @@ DEFAULT_CONTINUE_PROMPT = (
 #: names live here, in a template, never in engine code (D19).
 DEFAULT_REPRODUCE_PROMPT = (
     "First run invariant session start reproduce-{ref}-{entry}, invariant session "
-    "isolate --execute and invariant session plan add for the reproduction. Then "
+    "isolate --execute and invariant session plan add for the reproduction; if this "
+    "task's session already exists, run invariant session resume <its name> instead, "
+    "which binds this window to it. Then "
     "reproduce {ref} ({entry}) before anyone fixes it, attempt {attempt}: run the "
     "bug-reproducer agent on {ref} (on attempt 2, with the harness the item's last repro "
     "attempt suggests), land its proof through the project's pipeline and record its "
@@ -2376,9 +2392,11 @@ class Manifest:
         null for the host adapter's default (DEC_ADR_030_D2). `window_effort`
         is one line and `tier_effort` a mapping shaped as `tier_map` is, each
         null for the adapter's; which levels exist is the host's answer, so
-        only the shape is judged here (DEC_ADR_039_D1).
-        `kind` is not judged here: which kinds have an adapter is the host
-        layer's answer, asked by the commands that need one.
+        only the shape is judged here (DEC_ADR_039_D1). `launch` is one line,
+        never null (DEC_ADR_042_D3).
+        `kind` and `launch` are not judged here: which kinds have an adapter,
+        and which launch hosts a launcher, is the outer layers' answer, asked
+        by the commands that need one.
         """
         section = self.data.get("host")
         if not isinstance(section, Mapping):
@@ -2411,6 +2429,11 @@ class Manifest:
                     f"host.{key} must be one line of text, or null for the host's "
                     f"default, got {window!r}"
                 )
+        if not _is_one_line(section.get("launch")):
+            raise ManifestError(
+                f"host.launch must be one line of text naming where a window runs, "
+                f"got {section.get('launch')!r}"
+            )
         forbidden = section.get("forbidden_models")
         if forbidden is not None and (
             not isinstance(forbidden, list) or not all(_is_one_line(f) for f in forbidden)
@@ -2453,6 +2476,19 @@ class Manifest:
             raise ManifestError(
                 f"oracle.chain.bind_wait is {bind!r}; give the seconds, a whole number of "
                 f"at least 1, a hand-over waits for its successor to bind (ADR-038 D2)"
+            )
+        kill = chain.get("kill_after")
+        if isinstance(kill, bool) or not isinstance(kill, int) or kill < 1:
+            raise ManifestError(
+                f"oracle.chain.kill_after is {kill!r}; give the seconds, a whole number of "
+                f"at least 1, the hand-over's end waits after its SIGTERM before it kills the "
+                f"finished window's claude (ADR-042 D2)"
+            )
+        failover = chain.get("failover")
+        if isinstance(failover, bool) or not isinstance(failover, int) or failover < 0:
+            raise ManifestError(
+                f"oracle.chain.failover is {failover!r}; give a whole number of at least 0, "
+                f"the further runnable entries a hand-over tries after one fails (ADR-042 D10)"
             )
         stall = chain.get("stall_after")
         if isinstance(stall, bool) or not isinstance(stall, (int, float)) or stall <= 0:

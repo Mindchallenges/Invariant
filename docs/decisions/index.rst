@@ -49,3 +49,4 @@ renumbered, and a superseded one stays, linked through ``supersedes``.
    ADR-039-effort-is-chosen-per-role-and-per-kind-of-work-configured-be
    ADR-040-agents-judgements-are-overseen-after-the-fact
    ADR-041-builds-and-lints-are-gated-in-every-ecosystem-targets-run-on
+   ADR-042-launched-sessions-run-detached-in-tmux-and-a-finished-sessio

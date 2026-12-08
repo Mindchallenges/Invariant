@@ -20,7 +20,7 @@ import time
 from pathlib import Path
 
 import pytest
-from test_adr_037_signed_verdicts import (  # noqa: F401 - `review` is a fixture
+from test_adr_037_pin_judgement import (  # noqa: F401 - `review` is a fixture
     BOTH,
     _config,
     _evidence,
@@ -54,8 +54,7 @@ class TestTheEngineNeedsNoSignature:
     ):
         _config([_signer(Authenticator())])
         path = tmp_path / "verdicts.json"
-        entries = [{k: v for k, v in entry.items() if k != "read"} for entry in BOTH]
-        path.write_text(json.dumps(entries), encoding="utf-8")
+        path.write_text(json.dumps(BOTH), encoding="utf-8")
         capsys.readouterr()
         assert main(["guidelines", "verdicts", "submit", str(path), "--json"]) == 0
         body = json.loads(capsys.readouterr().out)

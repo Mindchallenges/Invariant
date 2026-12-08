@@ -80,6 +80,7 @@ group into its home is backlog work, paid down by the Boy-Scout rule.
            CCTEL[claude_code_telemetry]
            CCLAUNCH[claude_code_launch]
            CCTABS["terminal_tabs: TerminalTabs, Terminal.app's arm and close by tty (ADR-031 D16)"]
+           CCTMUX["tmux: TmuxLauncher, TmuxTyper, TmuxReader, invariant-named sessions (ADR-042 D3, inc 4)"]
            CCWIRE["claude_code_wiring: wiring_plan, receipt (ADR-014 D11)"]
            CCASSETS["assets: the managed-asset format and its one classifier"]
            CCUSAGE["claude_code_usage: the status line's plan_usage, its install (ADR-027 ruling 10)"]
@@ -94,7 +95,6 @@ group into its home is backlog work, paid down by the Boy-Scout rule.
            CCONFIG["configure: asks a questionnaire run (ADR-017 D2, D3)"]
            CPIPEPLUG["commands/pipeline: pipeline build's and pipeline lint's handlers, the pipeline plug-in (ADR-041 D1, D5, D11)"]
            CMIGRATE["migrate: store migrate's sequence (ADR-014 D12, inc 7a, 7b)"]
-           CSIGNEDV["signed_verdicts: guidelines verdicts propose (ADR-037 D17, D19)"]
            CSIGNEDE["signed_entries: CliEntryModels, an entry's model signed (ADR-037 D23, D28)"]
        end
 
@@ -129,6 +129,7 @@ group into its home is backlog work, paid down by the Boy-Scout rule.
            OTDRIFT["talkdrift: NotingTalk, the seam's decorator; TalkDrift, what the page could not read (ADR-029 inc 7)"]
            OSIGN["signing: SigningPage, the Signatures section's reads and posts, a further key's approval (ADR-037 D9, D12)"]
            OREVIEWS["reviews: Reviews, the read-only port; ReviewReader, the landings and their verdicts (ADR-040 inc 3)"]
+           OREVACT["reviewactions: Overturn… on a feed verdict, its key, offers and step (ADR-040 inc 4)"]
        end
 
        subgraph core["core/ — host-agnostic engine"]
@@ -183,7 +184,8 @@ group into its home is backlog work, paid down by the Boy-Scout rule.
            STEPSD["steps (ADR-021 D3, D4): run, record, debts"]
            QUEUED["queue (ADR-027 D2, D10): what may go on it"]
            RECCOMMIT["recordcommit: RecordCommitter, NoCommit (ADR-035 D3; ADR-036 D2)"]
-           SIGNDOM["signing (ADR-037 D1, D2, D12, D13, D17): RulingSigning, VerdictSigning, SignerEnrolment, SignerApproval, revocable"]
+           SIGNDOM["signing (ADR-037 D1, D2, D12, D13): RulingSigning, SignerEnrolment, SignerApproval, revocable"]
+           OVERDOM["overturn (ADR-040 D9, inc 4): OverturnDomain, the FollowUp port"]
        end
 
        subgraph adapters["adapters/ — ecosystem knowledge"]
@@ -298,6 +300,8 @@ group into its home is backlog work, paid down by the Boy-Scout rule.
        CLI -. injects the record reader, ps, SIGTERM and the Terminal tab closer from .-> CCLAUNCH
        CLI -. injects TerminalTabs into plan_launch, and the self-closing reader and tab close from .-> CCTABS
        CCTABS -- run_tab_script, parent_process, process_environment --> CCLAUNCH
+       CLI -. "injects TmuxLauncher by host.launch (LAUNCH_HOSTS), and TmuxTyper and TmuxReader in front of Terminal's (ADR-042 inc 4)" .-> CCTMUX
+       CCTMUX -- "LaunchPlan, LAUNCH_UNSET, NAMED_KEYS, MOVE_KEYS, is_tty_name" --> CCLAUNCH
        CCLAUNCH --> CCTEL
        OATTN --> STORE
        OINDEX --> STORE
@@ -402,7 +406,7 @@ group into its home is backlog work, paid down by the Boy-Scout rule.
        CSIGNSTORE -- "Confirmation, SignedRecord: what a request and a record hold" --> CSIGNING
        CSIGNSTORE -- "JsonStore: owner-only files under locks/signing.lock" --> STORE
        CSIGNSTORE -- "invariant_home: <home>/signing/" --> CHOME
-       OWEB -- "/api/signing/register, /api/signing/sign, /api/signing/approve, /api/signing/reject, /api/signing/return; the Signatures view (ADR-037 D9, D15, D18)" --> OSIGN
+       OWEB -- "/api/signing/register, /api/signing/sign, /api/signing/approve, /api/signing/decline; the Signatures view (ADR-037 D9, D15, D30)" --> OSIGN
        OSIGN -- "read_registration, verify_assertion, challenge" --> CSIGNING
        OSIGN -- "requests, registrations, challenges, signatures; the spent nonces (ADR-037 D12)" --> CSIGNSTORE
        OSIGN -- "load_user_config: the signers and the revoked keys" --> CHOME
@@ -411,16 +415,19 @@ group into its home is backlog work, paid down by the Boy-Scout rule.
        OWEB -- "Reviews: the read for /api/state and GET /api/review (ADR-040 inc 3)" --> OREVIEWS
        OREVIEWS -- "InertStore: sessions/ and pipelines/ under each project's state root, read only" --> STORE
        OREVIEWS -- "Manifest.locate: the state root and oracle.reviews.days" --> MANIFEST
-       OSIGN -- "verdict_view: a verdict as its inset shows it (ADR-040 inc 3)" --> OREVIEWS
+       OWACT -- "an overturn's step: parse_key, derive, from a fresh read (ADR-040 inc 4)" --> OREVACT
+       OREVACT -- "Reviews.verdicts, landing_id: the landing read again (ADR-040 inc 4)" --> OREVIEWS
+       OREVACT -- "Derived, the step's shape" --> OCHAINVIEW
+       OWEB -- "offers: the overturn keys of an opened card (ADR-040 inc 4)" --> OREVACT
+       CLI -. "injects the ReviewReader into RemoteActions (ADR-040 inc 4)" .-> OWACT
+       CLI -- "guidelines verdicts overturn (ADR-040 inc 4)" --> OVERDOM
+       CLI -. "injects BacklogFollowUp, a Facade over WORKITEM and QUEUED, and the privacy scan (ADR-040 inc 4)" .-> OVERDOM
+       OVERDOM -- "get: the session's state, history and landing" --> SESSION
+       OVERDOM -- "current, history, machine_for, record_verdicts: the user's fail" --> PIPELINE
+       OVERDOM -- "overturnable, overturn_record, follow-up title, body and brief" --> CVERD
        CLI -- "session merge: record_landed, the landed commit (ADR-040 inc 3)" --> PIPELINE
        GDOM -- "the ruled entry's signed key (ADR-037 D4)" --> CGUIDE
        RULES -- "guidelines.user_rules_ruled: read_record, verify_record, each signed ruling the change adds (ADR-037 inc 2)" --> CSIGNING
-       CLI -- "guidelines verdicts propose: the parser entry and its delegate (ADR-037 D19)" --> CSIGNEDV
-       CSIGNEDV -- "VerdictSigning: a verdict request found or filed, waited for, committed (ADR-037 D17)" --> SIGNDOM
-       CSIGNEDV -- "propose_verdicts, record_signed (ADR-037 D17)" --> GDOM
-       CSIGNEDV -- "Confirmation: the verdict request's plan (ADR-037 D17)" --> CSIGNING
-       CSIGNEDV -- "signing_home (ADR-037 D8)" --> CSIGNSTORE
-       CSIGNEDV -- "signers_of, wait_minutes" --> CHOME
        CLI -- "queue add --model, queue model: _queue_of injects CliEntryModels (ADR-037 D23, D24, D28)" --> CSIGNEDE
        CLI -- "MODEL_LADDER, SIGNED_MINIMUM_MODEL: host_model_line, the host's defaults (ADR-037 D22)" --> CC
        CSIGNEDE -. "implements EntryModels, the port the queue domain owns (ADR-037 D28)" .-> QUEUED
@@ -1291,6 +1298,10 @@ session row kind its binding check reads from a fresh ``scan_all`` and
 ``assess``. Every host fact and effect it needs, Claude Code's per-process
 records and ``ps``, the signal, which app owns the window and the AppleScript
 that closes the tab, arrives as ``HostSeams`` (``CLI -. injects the record reader, ps, SIGTERM and the Terminal tab closer from .-> CCLAUNCH``), the probe's shape once more, so still no ``oracle → hosts`` arrow.
+Since ADR-042 (:need:`DEC_ADR_042_D2`, ruling 9) the seams carry SIGKILL too,
+and the subcommand passes ``close_host`` the forced end's bound,
+``oracle.chain.kill_after`` read from the project it runs in; the oracle reads
+no setting for it, and no arrow changes.
 
 ``OWEB`` is the oracle's web page (IDEA_023, ADR-008), the first network
 listener in the library. ``CLI --> OWEB`` serves it in the foreground. The
@@ -2403,7 +2414,8 @@ Component responsibilities
    the ``oracle.chain`` keys and their refusals (:need:`DEC_ADR_027_D12`;
    ``daily_cap`` (null since ADR-038, no cap), ``prompt`` with the shipped
    default prompts, :need:`DEC_ADR_027_D19`, ``bind_wait`` and
-   ``DEFAULT_CONTINUE_PROMPT``, :need:`DEC_ADR_038_I1`); ``host.window_model`` and
+   ``DEFAULT_CONTINUE_PROMPT``, :need:`DEC_ADR_038_I1`, ``kill_after``,
+   :need:`DEC_ADR_042_D2`, ``failover``, :need:`DEC_ADR_042_D10`); ``host.window_model`` and
    ``host.forbidden_models`` and their refusals, each null for the host
    adapter's default (:need:`DEC_ADR_030_D2`); ``host.window_effort`` and
    ``host.tier_effort`` and their refusals of a wrong shape, each null for the
@@ -2525,7 +2537,9 @@ Component responsibilities
    ``Fitness``, read the same way and only when ``plugins.sdk-semver``'s
    compat run is red; and
    ``guidelines.blocking_verdicts``, ``read_standings``' blocker standings
-   judged at block (``blocking_verdict``); ``plugins.removal_proven``
+   judged at block (``blocking_verdict``), and since ADR-040 increment 4 a
+   rule whose standing ``holds_any_severity`` (the user's overturn), its
+   fix the standing's own ``fix`` (:need:`DEC_ADR_040_I4`); ``plugins.removal_proven``
    (:need:`DEC_ADR_033_I4`), the removal runs a change owes
    (``core/guidelines.removal_owed`` over the changed set, the edited build
    profiles read against the base branch's ruleset where
@@ -3257,7 +3271,8 @@ Component responsibilities
    is ``OVERSIGHT_ON_SUBMIT``, the one place its words live,
    :need:`DEC_ADR_040_D2`; the verdicts line's judged sentence
    ``OVERSIGHT_JUDGED``, and ``oversight(judged)``, the paragraph with or
-   without it, :need:`DEC_ADR_040_I2`), its begin/end
+   without it, :need:`DEC_ADR_040_I2`; the sentence that ends the verdicts
+   line in every project, ``OVERSIGHT_OVERTURN``, :need:`DEC_ADR_040_I4`), its begin/end
    markers, finding the pairs and refusing a malformed one by line
    (``find_blocks``, ``BlockError``), the three-way state (``block_state``),
    and rewriting or appending one (``replace_block``, ``append_block``); the
@@ -3388,6 +3403,18 @@ Component responsibilities
    refused on, for the turn hook) both ask (:need:`DEC_ADR_037_D16`); and
    ``signed`` on a ``VerdictRecord``, an engine-only key ``resubmitted``
    drops (:need:`DEC_ADR_037_D17`)
+
+   Since ADR-040 increment 4 (:need:`DEC_ADR_040_I4`): the user's overturn.
+   ``overturned``, the engine-only key of the user's fail (the status it
+   overturned); ``overturnable``, the latest record on a rule and why it
+   may not be overturned; ``overturn_record``, the user's fail built from
+   it; the ``overturned`` standing (``OVERTURNED``), a failure at any
+   severity read without the re-check and set aside by no engine N/A,
+   which ``_standing_of`` builds carrying its behaviour as data:
+   ``holds_any_severity`` and its own ``fix`` line, so the gates that read
+   a ``Standing`` never test its kind; and
+   the follow-up's title, body and brief (``followup_title``,
+   ``followup_body``, ``followup_brief``)
 
    **Never does:** Read a file, call ``git``, read the clock or scan for
    privacy itself: the bytes, the added lines, the test runs, the pin, the scan
@@ -3734,10 +3761,10 @@ Component responsibilities
    value: its approval plan, digest and challenge, its expiry, the signer
    it becomes (:need:`DEC_ADR_037_D12`); ``SigningRefused``, naming why
 
-   Since increment 5 (:need:`DEC_ADR_037_D17`): ``kept_digest``, a
-   request's ``kind`` (``ruling`` or ``verdicts``) and its
-   ``challenge(kept)`` over the verdicts the owner kept, and a signed
-   record's ``kept`` and ``rejected``, which ``verify_record`` reads
+   Increment 5's verdict request (:need:`DEC_ADR_037_D17`: ``kept_digest``,
+   a request's ``kind`` and ``challenge(kept)``, a record's ``kept`` and
+   ``rejected``) was retired by ADR-040 increment 5 (:need:`DEC_ADR_040_I5`): every request
+   is a ruling's, its challenge over the plan's digest
 
    Since increment 8 (:need:`DEC_ADR_037_D29`, :need:`DEC_ADR_037_D31`):
    ``Decline``, a ruling's request declined on the page as a value (when,
@@ -3763,10 +3790,9 @@ Component responsibilities
    record by its id, and how many lines did not read
    (:need:`DEC_ADR_037_I2`)
 
-   Since increment 5 (:need:`DEC_ADR_037_D18`): a verdict request's
-   rejections and its sending back (``reject``, ``rejections``,
-   ``send_back``), the kept set beside its signature, and ``decision``,
-   what the owner decided on it
+   Increment 5's verdict request (:need:`DEC_ADR_037_D18`: ``reject``,
+   ``rejections``, ``send_back``, the kept set beside a signature,
+   ``decision``) was retired by ADR-040 increment 5 (:need:`DEC_ADR_040_I5`)
 
    Since increment 8 (:need:`DEC_ADR_037_D29`): a ruling's request declined
    on the page (``decline``, ``declined``; ``signing/declines/<id>.json``),
@@ -4001,8 +4027,10 @@ advance it. They are the only place where "what a session is" is encoded.
    the whole suite on a cadence (ADR-010). Not an FSM, like
    ``stats``. Refuses outside the main checkout, on a detached HEAD or with a
    tracked change; runs the suite once through ``pipeline``'s seam; re-runs each
-   new red alone (red again is a new red, green alone is flaky, beyond 20 one
-   ``suite:red``); files each new finding through ``workitem`` with ``sweep_key`` and
+   new red alone, through the selector the adapter's ``selector_for`` builds
+   from ``commands.test_one``'s template, a red with none kept and noted (red
+   again is a new red, green alone is flaky, beyond 20 one
+   ``suite:red``; :need:`DEC_ADR_041_I5`); files each new finding through ``workitem`` with ``sweep_key`` and
    ``sweep_range``, never a key an open item holds; writes one record under
    ``paths.sweeps``, scans it, and commits it with the items it filed, under a
    lock, never pushing. The first sweep on a branch is a baseline and files
@@ -4070,9 +4098,11 @@ advance it. They are the only place where "what a session is" is encoded.
    take it too
 
    Since ADR-037 increment 5: ``record_verdicts`` appends, in its one write,
-   the signed records to ``evidence["signatures"]`` and the verdicts judged
-   against the pin while the tree moved to ``evidence["pin_judgements"]``
-   (:need:`DEC_ADR_037_D16`, :need:`DEC_ADR_037_D17`)
+   the verdicts judged against the pin while the tree moved to
+   ``evidence["pin_judgements"]`` (:need:`DEC_ADR_037_D16`); the signed
+   records it also appended for a verdict request (:need:`DEC_ADR_037_D17`)
+   went with that request in ADR-040 increment 5 (:need:`DEC_ADR_040_I5`), and a pipeline
+   recorded before keeps its ``evidence["signatures"]`` as written
 
    **Never does:** Commit anything itself, or know git: the implementations
    are injected by the CLI
@@ -4093,13 +4123,11 @@ advance it. They are the only place where "what a session is" is encoded.
    (:need:`DEC_ADR_037_D12`); ``revocable``, which key a revocation names
    and why it is refused (:need:`DEC_ADR_037_D13`)
 
-   Since increment 5 (:need:`DEC_ADR_037_D17`, :need:`DEC_ADR_037_D19`):
-   ``VerdictSigning``, a verdict request found or filed, announced, waited
-   for and verified over the kept set's challenge, answering ``Decided``,
-   ``Returned`` or ``Waiting`` over its ``VerdictDesk`` port, and
-   ``commit``, which refuses a plan changed since the signature
-   (``PlanChanged``) and spends the nonce; ``pick_signer``, D7's choice,
-   shared with ``RulingSigning``
+   ``pick_signer``, D7's choice of the signer asked, which
+   ``RulingSigning`` and ``cli/signed_entries`` share. Increment 5's
+   ``VerdictSigning`` (:need:`DEC_ADR_037_D17`, :need:`DEC_ADR_037_D19`),
+   its ``VerdictDesk`` port, ``Decided``, ``Returned`` and ``PlanChanged``
+   were retired by ADR-040 increment 5 (:need:`DEC_ADR_040_I5`)
 
    Since increment 8 (:need:`DEC_ADR_037_D29`): ``RulingSigning`` reads a
    decline through ``SigningDesk.declined`` and answers ``Declined`` (the
@@ -4299,6 +4327,29 @@ advance it. They are the only place where "what a session is" is encoded.
    fourth key; the CLI plans once without it (what is shown and signed) and
    again with it once the signature has verified.
 
+.. comp:: ``domains/overturn``
+   :id: COMP_DOMAINS_OVERTURN
+
+   **Owns:** the user's overturn of a recorded verdict (ADR-040 D9, ruling
+   6, :need:`DEC_ADR_040_I4`): ``OverturnDomain.overturn(session, rule,
+   note)`` checks the note (one line, 1 to 280 characters, privacy-clean
+   through the scan the CLI injects), reads the session and its pipeline
+   record, and decides by the session's state. Before the merge it appends
+   the user's fail (``core/verdicts.overturn_record``) to the running
+   pipeline through ``PipelineDomain.record_verdicts``; after the landing it
+   files the follow-up item and queues it auto at the head through the
+   ``FollowUp`` port it owns (``filed``, ``file``, ``queue``), which the
+   CLI's ``BacklogFollowUp`` implements over ``domains/workitem`` and
+   ``domains/queue``, a Facade (``patterns.rst#gof.facade``) injected by
+   the composition root (``patterns.rst#enterprise.dependency-injection``).
+   It answers ``Overturned`` (``patterns.rst#domain.value-object``): the
+   route, the rule, the status overturned, and the record or the item and
+   entry. Every refusal is ``OverturnRefused``, exit 1, with nothing written
+
+   **Never does:** know git, a backlog backend or the queue file (the port
+   does); ask for a passkey (an overturn only tightens); import
+   ``oracle/``, ``cli/`` or ``hosts/``
+
 .. comp:: ``domains/memorystore``
    :id: COMP_DOMAINS_MEMORYSTORE
 
@@ -4407,11 +4458,9 @@ over Tailscale (IDEA_023) is shipping in increments; see
    entry a session serves and the problems of the carriers it names, read with
    the backlog's open items.
 
-   Since ADR-037 increment 5 (:need:`DEC_ADR_037_D17`):
-   ``propose_verdicts``, a proposal checked whole before it is filed and
-   again at the write, and ``record_signed``, the verdicts the owner kept
-   recorded with ``signed``, the signed record and the pin judgements,
-   through ``PipelineDomain.record_verdicts``.
+   ADR-037 increment 5's ``propose_verdicts`` and ``record_signed``
+   (:need:`DEC_ADR_037_D17`) were retired by ADR-040 increment 5
+   (:need:`DEC_ADR_040_I5`): a verdict is recorded only by ``submit_verdicts``.
 
    **Never does:** Create the home itself; read anything in it
 
@@ -4549,7 +4598,9 @@ over Tailscale (IDEA_023) is shipping in increments; see
    programs are found, a well-known fallback, and the programs found nowhere,
    ADR-028), ``LaunchdInstaller`` (install, reinstall, uninstall, status, the
    interpreter and programs checks ``doctor`` runs), ``RecordingLaunchctl`` for
-   tests
+   tests. Since ADR-042 increment 4 (:need:`DEC_ADR_042_I4`) ``tmux`` is one
+   of both agents' programs: the watcher's crash resume and the page's start
+   launch into tmux.
 
    **Never does:** Run ``launchctl`` except through its injected runner; import
    the watcher
@@ -4602,7 +4653,9 @@ over Tailscale (IDEA_023) is shipping in increments; see
    (:need:`DEC_ADR_029_D21`). Since ADR-040 increment 3, the landings read
    through the injected ``Reviews`` on every state read, a failed read
    handed to the panel as an error, and ``GET /api/review``: one landing's
-   verdicts (:need:`DEC_ADR_040_I3`)
+   verdicts (:need:`DEC_ADR_040_I3`); since increment 4, each verdict's
+   overturn key where the page may act, and ``/api/confirm``'s ``note``
+   handed on with an overturn's key (:need:`DEC_ADR_040_I4`)
 
    **Never does:** Bind the wildcard; answer an unpaired device with anything
    but "not paired"; decide what may run; offer push over plain HTTP; read a
@@ -4623,17 +4676,12 @@ over Tailscale (IDEA_023) is shipping in increments; see
    approval posted back, asked of ``domains/signing.SignerApproval``, which
    writes the signer through the writer the CLI injects, audited
 
-   Since increment 5 (:need:`DEC_ADR_037_D18`): a verdict request's card,
-   every verdict with its evidence, note and what was read, a rejection
-   with a note or its withdrawal, a sending back with nothing kept, and the
-   signature over the kept set's challenge
+   Increment 5's verdict request card (:need:`DEC_ADR_037_D18`: its
+   rejections, its sending back, the kept set's signature) was retired by
+   ADR-040 increment 5 (:need:`DEC_ADR_040_I5`)
 
    Since increment 8 (:need:`DEC_ADR_037_D30`): a ruling's request declined
    with an optional note, no passkey, audited as ``signing-declined``
-
-   Since ADR-040 increment 3 (:need:`DEC_ADR_040_I3`): a verdict's evidence
-   lines come from ``oracle/reviews.verdict_view``, the one wording the
-   Recent reviews feed shares
 
    **Never does:** write a ruling (the command does); write a signer other
    than by an approval that verified; revoke a key (``guidelines signer
@@ -4698,7 +4746,14 @@ over Tailscale (IDEA_023) is shipping in increments; see
    path: named by its chain key, derived by ``chainview`` from a fresh read
    through the injected ``ChainReader``, one per project at a time. A start's
    nonce binds the model and the effort level its confirm showed
-   (:need:`DEC_ADR_030_D6`, :need:`DEC_ADR_039_I1`)
+   (:need:`DEC_ADR_030_D6`, :need:`DEC_ADR_039_I1`). Since ADR-040 increment
+   4 (:need:`DEC_ADR_040_I4`), an overturn on the same path: named by its
+   key with the note the confirm carries, derived by ``reviewactions`` from
+   the landing read again through the ``Reviews`` port the CLI injects, the
+   note bound into the nonce with the step, one per landing at a time.
+   A keyed action, a chain action's or an overturn's, is found in one table
+   of key parsers and their confirm and act (``_keyed``), and every confirmed
+   step runs through one reserve, audit and spawn (``_launch``)
 
    **Never does:** Run an ``argv``, ``cwd`` or environment a client sent; add a
    refusal of its own; answer a prompt
@@ -4718,10 +4773,15 @@ over Tailscale (IDEA_023) is shipping in increments; see
    the tap's first deed (:need:`DEC_ADR_037_B175`). Since ADR-040 increment
    3 (:need:`DEC_ADR_040_I3`), the Recent reviews section and the Chain
    screen's reviews: each landing's card, opened to read its verdicts drawn
-   in the verdict card's inset (``verdictInset``), the Reviews tile's unseen
+   in the verdict inset (``verdictInset``, the retired verdict card's,
+   :need:`DEC_ADR_040_I5`), the Reviews tile's unseen
    count from the landings this browser opened, kept in its own storage;
    the summary strip draws every tile alike from the view (a tile's
-   ``unseen`` card ids, the screen it ``opens``), testing no tile's id
+   ``unseen`` card ids, the screen it ``opens``), testing no tile's id.
+   Since increment 4 (:need:`DEC_ADR_040_I4`), an opened card's
+   "Overturn…" on each offered verdict, its note field (held from a redraw
+   while it has focus, as the signing fields are) and the confirm sheet it
+   opens with the note
 
    **Never does:** Load anything from another origin; turn a row's text, or a
    session's, into markup; ask, fetch or wait before a tap's credential call
@@ -4767,9 +4827,23 @@ over Tailscale (IDEA_023) is shipping in increments; see
    ``HostSeams``, the record reader, ``ps``, ``kill 0``, the signal and the tab
    closer, all injected. Since ADR-031 increment 6 (:need:`DEC_ADR_031_D16`),
    ``HostSeams.self_closing``, read before the signal: a window invariant
-   launched closes itself, so its tab is not closed and the last line says so
+   launched closes itself, so its tab is not closed and the last line says so.
+   Since ADR-042 increment 1 (:need:`DEC_ADR_042_D2`, :need:`DEC_ADR_042_I1`),
+   the forced end ``end_then_close_tab`` takes when its caller passes
+   ``force_after``: the one SIGTERM, that many seconds, then SIGKILL to the
+   one pid through ``HostSeams.kill`` (``send_sigkill``) and
+   ``KILL_WAIT_SECONDS``; a seam set with no ``kill`` keeps the grace.
+   ``close_host`` takes the same ``force_after`` and hands it on after its
+   checks: ``oracle close-host``, the page's confirmed Close, passes
+   ``oracle.chain.kill_after`` from the project it runs in (ADR-042 ruling 9).
+   Since ADR-042 increment 4 (:need:`DEC_ADR_042_I4`) the self-closing mark
+   is read for any window with a tty, not only one Terminal owns, so a
+   window in a tmux session, which ends with its launch file, gets no tab
+   close and its last line says the window closes itself.
 
-   **Never does:** Import ``hosts/``; send SIGKILL, or any signal to a group;
+   **Never does:** Import ``hosts/``; read a setting (the bound is its
+   caller's); send SIGKILL unless its caller passed ``force_after`` (the
+   hand-over's end and ``oracle close-host`` do), or any signal to a group;
    close a tab before Claude has exited
 
 .. comp:: ``oracle/build``
@@ -4806,6 +4880,13 @@ over Tailscale (IDEA_023) is shipping in increments; see
    Recent reviews words (``reviews_view``, ``review_verdicts``): one card per
    landing, the Reviews tile with its cards' ids, the Leftovers tile with
    the screen it opens, and a read that failed (:need:`DEC_ADR_040_I3`).
+   Since increment 4, an overturn's confirm words (``overturn_confirm_words``)
+   and its result's deed (the ``overturn`` row of the step table, which
+   ``step_words`` reads as it reads every command's), a verdict's overturn key and an overturn record's
+   "Overturned by the user" (:need:`DEC_ADR_040_I4`).
+   Since ADR-042 increment 3 (:need:`DEC_ADR_042_D11`), the Chain screen's
+   Now card carries the idle chain's Start button: a "Nothing is running"
+   card of its own, or beside a landed or waiting window's line.
 
    **Never does:** read a project, run a step, read a transcript, or render
    HTML (``oracle/webpage`` does).
@@ -4824,8 +4905,28 @@ over Tailscale (IDEA_023) is shipping in increments; see
    pattern (``patterns.rst#enterprise.repository``), implemented by
    ``ReviewReader`` and injected by the CLI, the composition root
 
+   Since ADR-040 increment 4 (:need:`DEC_ADR_040_I4`): ``verdict_view``
+   carries ``by``, ``user`` for the user's overturn (a record carrying
+   ``overturned``), else ``None``
+
    **Never does:** Write anything; import ``hosts/``; word what the panel
    says; decide what a verdict means
+
+.. comp:: ``oracle/reviewactions``
+   :id: COMP_ORACLE_REVIEWACTIONS
+
+   **Owns:** the Recent reviews feed's one action, Overturn… (ADR-040 D9,
+   :need:`DEC_ADR_040_I4`): its key, ``<project>|review:overturn:<session>:<rule>``
+   (``action_key``, ``parse_key``, ``job_row``: one overturn per landing at
+   a time); which verdicts of a landing offer it (``offers``: the latest of
+   each rule whose status is ``pass`` or ``na``); and the step
+   (``derive``): from a fresh read of the landing through the ``Reviews``
+   port, ``invariant guidelines verdicts overturn <session> <rule> --note
+   <text>`` in the project's root, as a ``chainview.Derived``, or why not.
+   Pure but for the port's read
+
+   **Never does:** Run or write anything; import ``hosts/``; word what the
+   panel says; check the note beyond its length (the command does)
 
 .. comp:: ``oracle/startsession``
    :id: COMP_ORACLE_STARTSESSION
@@ -4888,6 +4989,12 @@ over Tailscale (IDEA_023) is shipping in increments; see
    a daily or machine cap that is set, or a set ``hours`` window that is
    closed; ``decide`` skips a cap that is null. ``on_failure`` and the
    triage prompt are gone (ruling 5).
+
+   Since ADR-042 increment 1 (:need:`DEC_ADR_042_D2`): ``ChainSettings``
+   carries ``kill_after``, the seconds the hand-over's end waits after its
+   SIGTERM before it forces the finished window's ``claude``, and
+   ``failover``, the further entries a failed hand-over tries
+   (:need:`DEC_ADR_042_D10`).
 
    **Never does:** start anything, write the queue or the backlog, or import
    ``hosts/``; ``oracle/chainstep`` acts on its verdict.
@@ -4992,7 +5099,10 @@ over Tailscale (IDEA_023) is shipping in increments; see
    increment 7 (:need:`DEC_ADR_027_D70`), each entry's unmet ``waits_on``,
    judged by ``core/queue.waiting`` over the ``standings`` reader (read only
    when some entry waits), and no Remove offered on an entry another waits
-   on.
+   on. Since ADR-042 increment 3 (BUG_191, :need:`DEC_ADR_042_D11`), a
+   chain that follows nothing and is not paused offers ``start`` on its first
+   runnable queued entry (no proposal, waiting on nothing), the step
+   ``oracle chain start <project> --entry``.
 
    **Never does:** write anything; run or launch anything; import ``hosts/``;
    offer an action D29's or D25's verbs would refuse.
@@ -5035,9 +5145,14 @@ root holding a file ``source_files`` accepts; with no scope, the top-level
 directories holding such a file among ``tracked``, the tracked files the
 caller hands in. Python overrides it with the subpackages of each top
 package (the measured roots that are packages, else the packages under
-``src/`` and the root), falling back to the base. A directory whose name
-starts with a dot is never an area, and ``None`` means "cannot tell", which
-the assessment reports as a gap.
+``src/`` and the root), falling back to the base. Dart and Flutter override it
+with the layout pub gives a package (ADR-041 D8, :need:`DEC_ADR_041_I4`): the
+subdirectories of ``lib/src/`` of the root package and of each member its
+``pubspec.yaml``'s ``workspace:`` list names, or a package's ``lib`` where its
+``lib/src`` holds none, so a ``test`` or ``tool`` folder is never an area. A
+directory whose name starts with a dot is never an area, and ``None`` means
+"cannot tell", which the assessment reports as a gap; a ``pubspec.yaml`` that
+cannot be read answers it.
 
 "How to read a coverage number" is the layer's quietest duty and the one whose
 failures travel furthest, because everything downstream of it behaves correctly
@@ -5057,6 +5172,14 @@ the project's own test or coverage template in a shell call, is that the whole
 suite? It is asked by ``sweep.no_full_run``, and only ``"full"`` fires the rule, so
 an adapter claims it only on positive evidence and answers ``None`` for anything
 it cannot read (ADR-010 D5).
+
+``selector_for`` is its sibling for one failing test: given an identity
+``failing_test_ids`` read and the project's ``commands.test_one`` template, what
+fills ``{selector}`` so the template runs that test and no other? The base
+quotes the identity as one shell word. An adapter whose runner selects a test
+by a pattern builds the pattern exactly, and answers ``None`` for a template it
+cannot see the runner of, since a selector shaped for one tool and handed to a
+script selects nothing (ADR-041 D9).
 
 ``join_selectors`` carries the layer's
 usual asymmetry. Whether several test selectors are a space-separated list of
@@ -5179,23 +5302,23 @@ Which adapters mask and read imports, and how:
 | ``sphinx``      |                       | ``conf.py`` only for its    |                          |
 |                 |                       | own settings.               |                          |
 +-----------------+-----------------------+-----------------------------+--------------------------+
-| ``dart``,       | ``imports``           | ``None``. A Dart mask is    | Through                  |
-| ``flutter``     |                       | IDEA_047's other half. The  | ``adapters/dart_imports``|
-|                 |                       | adapter's other Dart reader | for ``.dart``: the       |
-|                 |                       | is the declaration reader   | ``import``, ``export``   |
-|                 |                       | behind                      | and ``part`` directives  |
-|                 |                       | ``carries_executable_code`` | before the first         |
-|                 |                       | (ADR-019 D6).               | declaration, every URI   |
-|                 |                       |                             | of a conditional import  |
-|                 |                       |                             | included. ``package:``   |
-|                 |                       |                             | names a project package  |
-|                 |                       |                             | by its ``pubspec.yaml``  |
-|                 |                       |                             | name and resolves into   |
-|                 |                       |                             | its ``lib/``; relative   |
-|                 |                       |                             | URIs from the file.      |
-|                 |                       |                             | ``dart:`` and other      |
-|                 |                       |                             | packages are outside the |
-|                 |                       |                             | project; a project       |
+| ``dart``,       | ``mask``, ``imports`` | One region reader           | Through                  |
+| ``flutter``     |                       | (``_dart_regions``) for     | ``adapters/dart_imports``|
+|                 |                       | ``.dart``, consumed by the  | for ``.dart``: the       |
+|                 |                       | mask, ``executable_text``   | ``import``, ``export``   |
+|                 |                       | and the declaration reader  | and ``part`` directives  |
+|                 |                       | behind                      | before the first         |
+|                 |                       | ``carries_executable_code`` | declaration, every URI   |
+|                 |                       | (ADR-019 D6). Comments      | of a conditional import  |
+|                 |                       | nest; strings are single,   | included. ``package:``   |
+|                 |                       | double or triple, raw or    | names a project package  |
+|                 |                       | not. ``$name`` is part of   | by its ``pubspec.yaml``  |
+|                 |                       | its string, and ``${ }`` is | name and resolves into   |
+|                 |                       | code, read recursively to a | its ``lib/``; relative   |
+|                 |                       | bounded depth. A file it    | URIs from the file.      |
+|                 |                       | cannot finish answers       | ``dart:`` and other      |
+|                 |                       | ``None``                    | packages are outside the |
+|                 |                       | (:need:`DEC_ADR_041_I4`).   | project; a project       |
 |                 |                       |                             | target that is no file   |
 |                 |                       |                             | makes the file           |
 |                 |                       |                             | unanswerable             |
@@ -5278,7 +5401,12 @@ Elements
    findings a lint run printed, each a ``LintFinding`` value object ``{path,
    line, code, message}``, ``None`` where the adapter cannot read them, and
    ``placed_findings``, the one placing of a printed path against the
-   project, ADR-041 D5, :need:`DEC_ADR_041_I2`), and ``generic``,
+   project, ADR-041 D5, :need:`DEC_ADR_041_I2`, through ``placed_path``, the
+   one placing of a printed path, which Dart's failing tests share;
+   ``selector_for``, the ``{selector}`` that re-runs one failing-test identity
+   through a ``commands.test_one`` template, the identity quoted as one shell
+   word unless an adapter knows its runner better, ADR-041 D9,
+   :need:`DEC_ADR_041_I5`), and ``generic``,
    the always-present fallback that
    executes the manifest's literal commands and parses nothing.
 
@@ -5365,10 +5493,25 @@ Elements
    package (:need:`DEC_ADR_033_I2`); and the findings ``dart analyze`` and
    ``flutter analyze`` print, either format read by both adapters
    (``lint_findings``: ``adapters/dart_lint`` reads every line the analyzer
-   prints on the standard output, :need:`DEC_ADR_041_I2`).
+   prints on the standard output, :need:`DEC_ADR_041_I2`); the one reader of
+   Dart's comments and strings (``_dart_regions``: nested comments, raw and
+   triple strings, ``${ }`` interpolation read as code to a bounded depth),
+   which the ``mask`` engine, ``executable_text`` and the declaration reader
+   behind ``carries_executable_code`` all consume, so they cannot disagree;
+   and its source areas, the ``lib/src/`` subdirectories of the root package
+   and of each pub-workspace member (ADR-041 D8, :need:`DEC_ADR_041_I4`); a
+   red run's failing tests, read from the reporter's ``Failing tests:`` list
+   as ``<project-relative path>::<full name>``, each re-run alone through an
+   anchored, escaped ``--name`` selector built only for a ``test_one`` led by
+   ``dart test`` or ``flutter test``, and a ``dart test`` run's scope read from
+   its narrowing and non-narrowing arguments (ADR-041 D9,
+   :need:`DEC_ADR_041_I5`).
 
-   **Never does:** mask (IDEA_047); read ``.dart_tool/package_config.json`` or
-   the pub cache: a package the project does not hold is outside it.
+   **Never does:** answer a mask, an executable text or a reduction for a file
+   that is not ``.dart`` or that its reader cannot finish (``None``, which
+   relaxes nothing); read ``.dart_tool/package_config.json`` or the pub cache:
+   a package the project does not hold is outside it; select a test by
+   ``--plain-name``, which matches a substring.
 
 
 ``hosts/``
@@ -5690,6 +5833,28 @@ the fallback for windows invariant did not launch: ``end_then_close_tab``
 reads the process's ``INVARIANT_TAB`` before the signal, and a window that
 closes itself is left to do so.
 
+**Since ADR-042 increment 4 a window runs in tmux by default**
+(:need:`DEC_ADR_042_D3`, :need:`DEC_ADR_042_I4`). ``hosts/tmux`` is a fourth
+module for the launch, a second ``Launcher`` beside ``TerminalLauncher``
+(``patterns.rst#gof.strategy``): ``TmuxLauncher`` runs the plan's own typed
+line as the command of ``tmux new-session -d -s invariant-<name>``, so the
+launch file, the token, the markers and the successor watch are the
+Terminal launch's, and the session ends with the launch file, which ends
+with Claude. The manifest's ``host.launch`` (``tmux`` or ``terminal``,
+default ``tmux``) picks the launch host at the root the window opens in,
+through the composition root's ``LAUNCH_HOSTS``; ``terminal`` keeps the
+Terminal window and its self-closing tab. A tmux window is marked
+``INVARIANT_TAB=self_closing`` with nothing armed (``plan_launch``'s
+``self_closing``), and ``closehost`` reads the mark whatever owns the
+window, so no closer asks Terminal about it. The tab-bound seams stay keyed
+by the tty, which the process facts give a ``claude`` in a pane as in a
+tab: ``TmuxTyper`` and ``TmuxReader`` (``patterns.rst#gof.chain-of-responsibility``)
+find the tty among the panes of the sessions named ``invariant-`` and
+address that pane (``send-keys``, ``capture-pane``), and hand any other tty
+to Terminal's typer and reader behind them. Typing into a tmux pane needs no
+Apple Events permission. ``tmux`` runs through one injected runner, so the
+suite asserts its argv and never starts it.
+
 The telemetry reader is also the library's only dependency on another program's **undocumented**
 format, and that shapes the code: every field access tolerates absence, an
 unparseable record is skipped rather than fatal, and the file is a cache keyed
@@ -5774,7 +5939,18 @@ Elements
    from ``PostToolUse`` of a shell call that ran ``session teardown``, the
    work that carried it, ``task`` with the call's ``agent_id`` (the key its
    background ledger entry was opened under) or ``main``, written through
-   ``domains/session`` (``_record_landing_carrier``).
+   ``domains/session`` (``_record_landing_carrier``). From the same call, a
+   ``task`` carrier's ``background-started`` (``agent``), so the attention
+   ledger holds it and its hand-back after the landing is not the person's
+   prompt (BUG_189, :need:`DEC_ADR_042_D1`); the call's form is one helper
+   both read (``_teardown_carrier``), and ``PostToolUse``'s launch evidence
+   is the ``_LAUNCH_READERS`` sequence (the host's asynchronous launch, then
+   the carrier). The window's bind from ``PostToolUse`` of ``session start``
+   or ``session resume``: the id read from the JSON document, else only the
+   last line that is the command's own result (``session <id> (<name>)
+   registered|resumed``, anchored, ``_bind_claimed_session_id``); a bind the
+   domain refuses is told to the window as the hook's context, with the
+   command that binds it (BUG_192, :need:`DEC_ADR_042_D7`).
    Reading a prompt for the attention record: a task-notification
    (``background-done``), an agent's hand-back naming its sender
    (``handed-back``, :need:`DEC_ADR_007_B164`), else the person's prompt;
@@ -5877,10 +6053,43 @@ Elements
    ``TerminalTabs`` writes its ``arm_lines`` at the end of the launch file and
    sets ``INVARIANT_TAB=self_closing`` on the typed line (a ``HOST_MARKERS``
    name, so no other window inherits it); the launch file pauses only for a
-   failed start (``LAUNCH_PAUSE_SECONDS``).
+   failed start (``LAUNCH_PAUSE_SECONDS``). Since ADR-042 increment 4
+   (:need:`DEC_ADR_042_I4`), ``plan_launch``'s ``self_closing`` marks the
+   typed line ``INVARIANT_TAB=self_closing`` with no arm lines, for a window
+   whose host ends it with the launch file (a tmux session); the
+   ``Launcher`` port has a second implementation, ``hosts/tmux``'s.
 
    **Never does:** decide whether a session may hand off; ``domains/session``
    does.
+
+.. comp:: ``hosts/tmux``
+   :id: COMP_HOSTS_TMUX
+
+   **Owns:** the tmux launch host (ADR-042 increment 4,
+   :need:`DEC_ADR_042_D3`, :need:`DEC_ADR_042_I4`): ``TmuxLauncher``, the
+   ``Launcher`` that runs a plan's typed line as the command of ``tmux
+   new-session -d -s invariant-<name> -x COLUMNS -y ROWS -c <cwd>``, run
+   without ``LAUNCH_UNSET``, and its refusals (no ``tmux`` on ``PATH``, naming
+   ``brew install tmux``, :need:`DEC_ADR_042_D6`; a session tmux would not
+   start); ``session_name``, the ``invariant-`` prefix that marks a session
+   as invariant's own (ruling 4) and the characters tmux takes in a name;
+   ``TmuxPanes``, a tty found among the panes of those sessions (``tmux
+   list-panes -a``), a ``Pane`` or none: one read query the two links
+   share, with no catalogue pattern because none fits (it stores nothing,
+   implements no inner port and has no second implementation); ``TmuxTyper``
+   and ``TmuxReader``, the typer and reader of such a pane (``send-keys``,
+   its text's trailing ``;`` escaped by ``literal``, ``capture-pane``), each
+   a link of a chain (``patterns.rst#gof.chain-of-responsibility``) that
+   hands any other tty to the one behind it; ``Tmux``, the one runner every
+   ``tmux`` call goes through (``patterns.rst#gof.facade``: finding
+   ``tmux`` on ``PATH``, the environment less ``LAUNCH_UNSET`` and the
+   timeout behind one call, ``tmux <args>``), injected, its answer a ``Ran``
+   (``patterns.rst#domain.value-object``, as is ``Pane``); ``where``, the
+   words a start prints for where its window runs.
+
+   **Never does:** import the oracle or the CLI; touch a tmux session not
+   named ``invariant-``; end a session (the reaper's, increment 6); decide
+   which launch host a project uses (the CLI reads ``host.launch``).
 
 .. comp:: ``hosts/terminal_tabs``
    :id: COMP_HOSTS_TERMINAL_TABS
@@ -5938,6 +6147,19 @@ agent is told to call it.
    composes the Recent reviews reader (``_oracle_review_reader``), and
    ``session merge`` records the landed commit in the session's pipeline
    (:need:`DEC_ADR_040_I3`).
+   The launch hosts (:need:`DEC_ADR_042_D3`, :need:`DEC_ADR_042_I4`):
+   ``LAUNCH_HOSTS``, one ``LaunchHost`` entry per value of ``host.launch``
+   (``tmux``, ``terminal``), each the family a launch host makes
+   (``patterns.rst#gof.abstract-factory``: the launcher, the plan's
+   terminal-app port, whether the window closes itself with nothing armed,
+   the words for where it runs); ``_launch_host``, the entry for a root, an
+   unknown name refused naming them; ``ConfiguredLauncher``
+   (``patterns.rst#gof.proxy``), the real launcher behind
+   ``_handoff_launcher``, which stands in for the launcher until a plan
+   names its root and then launches it with that root's;
+   and the tmux typer and reader composed in front of Terminal's for the
+   chain's lines (``_real_chain_typer``) and the page's talk path
+   (``_real_oracle_talk``).
 
    **Never does:** hold policy of its own; a command asks a domain or a rule.
 
@@ -6080,31 +6302,31 @@ agent is told to call it.
    hand-over asks once its successor is bound: the prompt count against the
    stamp, the same ``claude`` (pid, start, tty), then ``end_then_close_tab``.
 
+   Since ADR-042 increment 1 (:need:`DEC_ADR_042_D2`, :need:`DEC_ADR_042_I1`)
+   that end is forced: ``end_landed_window`` takes ``force_after``
+   (``oracle.chain.kill_after``, which the composition root passes) and
+   hands it to ``end_then_close_tab``; ``claude_code_seams`` carries
+   ``send_sigkill`` as the seams' ``kill``. A window the person typed into
+   is still ``users``, never forced (ADR-042 ruling 3).
+
    **Never does:** decide which window may close; the close guards do. End
    a window on a doubt: an unreadable stamp or record, a changed process.
    Wait on the background ledger, the carrier or the turn; launch a
    successor (``cli/session_next`` does).
 
-.. comp:: ``cli/signed_verdicts``
+.. comp:: ``cli/signed_verdicts`` (retired)
    :id: COMP_CLI_SIGNED_VERDICTS
 
-   **Owns:** ``invariant guidelines verdicts propose`` (ADR-037 increment 5,
-   :need:`DEC_ADR_037_D17`, :need:`DEC_ADR_037_D19`): it reads the file,
-   asks ``domains/guidelines.propose_verdicts`` to check it, builds the
-   planned confirmation, runs ``domains/signing.VerdictSigning`` over the
-   signing home with the seams ``cli/main`` offers (the clock, the sleep,
-   the announcement), checks the plan again, commits the signature and asks
-   ``record_signed`` to record the kept verdicts; prints what was recorded
-   and each verdict the owner returned, with its note. ``cli/main`` holds
-   only its parser entry and a one-line delegate.
-
-   Since ruling 15 (:need:`DEC_ADR_037_D21`) it is the exception's route:
-   a review agent records its verdicts with ``verdicts submit`` and
-   proposes only where its host refused that submission for permission.
-
-   **Never does:** record a verdict the owner did not sign; verify a
-   signature itself (``domains/signing`` and ``core/signing`` do); import
-   the oracle (the announcement is ``cli/main``'s).
+   **Retired** by ADR-040 increment 5 (:need:`DEC_ADR_040_D10`,
+   :need:`DEC_ADR_040_I5`): the module, ``invariant guidelines verdicts
+   propose`` and its parser entry are gone, with no shim. It owned that
+   command (ADR-037 increment 5, :need:`DEC_ADR_037_D17`,
+   :need:`DEC_ADR_037_D19`): a review's verdicts filed as one signing
+   request and recorded once the owner signed the ones kept. A judgement
+   verdict is now recorded only with ``verdicts submit`` and overseen after
+   the fact (ADR-040 ruling 1, :need:`DEC_ADR_040_D1`). The component is
+   kept so the decisions and work items that name it still resolve; no
+   module answers to it, and nothing new may.
 
 .. comp:: ``cli/signed_entries``
    :id: COMP_CLI_SIGNED_ENTRIES
@@ -6157,9 +6379,23 @@ agent is told to call it.
    queued on the default model, and the claim tells the domain's ``told``
    line through the notifier; the hand-over goes ahead.
 
+   Since ADR-042 increment 2 (BUG_192, :need:`DEC_ADR_042_D9`,
+   :need:`DEC_ADR_042_I2`): at the end of the bind wait, ``busy_window``
+   judges the successor's attention record (``HandOverHands.busy``, through
+   ``HandOverParts.activity`` and ``host_of``); a busy window is told to
+   bind (``HandOverHands.nudge``, typed through the ``type`` hand), waited
+   for once more, and, still unbound, left running with its entry failed
+   ``ATTENTION_REASON``; only an idle window is closed and launched again.
+   Since increment 3 (BUG_191, :need:`DEC_ADR_042_D10`,
+   :need:`DEC_ADR_042_I3`): an entry that failed is followed by the next
+   runnable one, chosen again, up to ``failover`` further entries
+   (``oracle.chain.failover``); spent, or nothing runnable, the notice and
+   the finished window's line say the chain is idle and how to start it.
+
    **Never does:** decide what runs next (``oracle/chain.successor`` does);
    write the queue but through ``domains/queue``; end a window before its
-   successor is bound, or on a doubt; queue a triage or a retry; pause the
+   successor is bound, or on a doubt; end a busy successor window that has
+   not bound (ADR-042 ruling 5); queue a triage or a retry; pause the
    chain.
 
 Shipped data

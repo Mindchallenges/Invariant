@@ -9,12 +9,24 @@ past the default commands is shared: :class:`FlutterAdapter` differs from
 
 from __future__ import annotations
 
+import posixpath
 import re
-from collections.abc import Sequence
+import shlex
+from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Any, ClassVar
 
-from .base import Adapter, Hazard, LintFinding, Reference, TestResult
+import yaml
+
+from .base import (
+    Adapter,
+    Hazard,
+    LintFinding,
+    Reference,
+    TestResult,
+    masked,
+    placed_path,
+)
 from .dart_imports import dart_references
 from .dart_lint import analyzer_findings
 
@@ -25,6 +37,10 @@ _DOCS = {"format": "markdown", "diagrams": "mermaid"}
 #: `test/` is what `dart test` and `flutter test` run, `integration_test/` and
 #: `test_driver/` are Flutter's device-test homes.
 _TEST_DIRS = frozenset({"test", "integration_test", "test_driver"})
+
+#: Folders whose packages are never source areas: the test homes, and
+#: `tool/`, where pub's conventions put a package's own tooling (ADR-041 D8).
+_NOT_AREAS = _TEST_DIRS | {"tool"}
 
 
 class DartAdapter(Adapter):
@@ -62,8 +78,47 @@ class DartAdapter(Adapter):
     #: `methodology.gates.coverage_exclude`, where the exemption is named.
     source_suffixes: ClassVar[frozenset[str]] = frozenset({".dart"})
 
-    #: The import graph (ADR-032 D3, DEC_ADR_032_I5). No mask yet (IDEA_047).
-    guideline_engines: ClassVar[frozenset[str]] = frozenset({"imports"})
+    #: The lexical mask (ADR-041 D8, DEC_ADR_041_I4) and the import graph
+    #: (ADR-032 D3, DEC_ADR_032_I5), each for ``.dart`` only. ``markers``
+    #: joins with its engine and its answer (ADR-041 D7, increment 6).
+    guideline_engines: ClassVar[frozenset[str]] = frozenset({"mask", "imports"})
+
+    def lexical_mask(self, relative: Path, text: str, keep: str) -> str | None:
+        """Dart's comments and strings, read by :func:`_dart_regions`.
+
+        ``None`` for a file that is not ``.dart`` and for text the reader
+        cannot finish, so a string running to the end never masks the rest
+        of the file as one string.
+        """
+        if Path(relative).suffix != ".dart":
+            return None
+        regions, finished = _dart_regions(text)
+        return masked(text, regions, keep) if finished else None
+
+    def executable_text(self, relative: Path, source: str) -> str | None:
+        """For ``.dart`` only: comments and layout dropped, strings kept
+        (:func:`_dart_executable_text`)."""
+        if Path(relative).suffix != ".dart":
+            return None
+        return _dart_executable_text(source)
+
+    def source_areas(
+        self, root: Path, tracked: Sequence[Path] | None = None
+    ) -> list[Path] | None:
+        """The areas pub's layout gives each package (ADR-041 D8).
+
+        The packages are the root package and every member of its pub
+        workspace (:func:`_workspace_packages`). Each answers the
+        subdirectories of its ``lib/src/`` holding a ``.dart`` file, or, with
+        none, its ``lib`` when that holds one. A package's ``test``, ``tool``
+        and ``bin`` are never areas. ``None`` when a ``pubspec.yaml`` cannot
+        be read or the workspace does not resolve. ``tracked`` is not read:
+        the layout answers.
+        """
+        packages = _workspace_packages(Path(root))
+        if packages is None:
+            return None
+        return sorted({area for package in packages for area in _package_areas(package)})
 
     def references(self, path: Path, relative: Path, root: Path) -> list[Reference] | None:
         """The project files a ``.dart`` file's directives name.
@@ -105,6 +160,99 @@ class DartAdapter(Adapter):
     def join_selectors(self, selectors: Sequence[str]) -> str | None:
         """`dart test` and `flutter test` take test paths positionally."""
         return " ".join(selectors)
+
+    def failing_test_ids(
+        self, stdout: str, stderr: str, bundle=None, *, root: Path | None = None
+    ) -> list[str] | None:
+        """The reporter's closing ``Failing tests:`` list (ADR-041 D9).
+
+        Each entry, ``<path>: <full name>``, is the identity
+        ``<project-relative path>::<full name>``; the full name is a group's
+        name joined to its test's by a space, as ``--name`` matches it.
+        ``flutter test`` prints the path absolute, and it is made relative to
+        ``root``. One outside the project, one naming no file there (a run
+        started in a package folder prints paths relative to that folder), an
+        entry of another shape, a list naming nothing, or no ``root`` to place
+        against: the whole run is ``None``. Every list in the output is read,
+        each identity once. With no list, ``[]`` only where the closing lines
+        read count no failure; otherwise ``None``.
+        """
+        text = _ANSI.sub("", f"{stdout}\n{stderr}").replace("\r", "\n")
+        lists = [_listed(text, header.end()) for header in _FAILING_HEADER.finditer(text)]
+        if not lists:
+            closing = list(_SUMMARY.finditer(text))
+            clean = bool(closing) and not any(int(m.group("failed") or 0) for m in closing)
+            return [] if clean else None
+        if root is None or any(not entries for entries in lists):
+            return None
+        found: dict[str, None] = {}
+        for raw, name in (entry for entries in lists for entry in entries):
+            relative = placed_path(raw, root)
+            if relative is None or not (Path(root) / relative).is_file():
+                return None
+            found.setdefault(f"{relative}::{name}", None)
+        return list(found)
+
+    def selector_for(self, test_id: str, template: str | None) -> str | None:
+        """``<path> --name '^<name>$'``, for a ``test_one`` led by
+        ``dart test`` or ``flutter test`` (ADR-041 D9).
+
+        The name is escaped by Dart's regular-expression rules and anchored,
+        so it matches that test's full name and no other; ``--plain-name``
+        matches a substring and would also run ``<name> 2``. Path and pattern
+        are each quoted for the shell. ``None`` for a template led by anything
+        else, such as a script taking package folders, which a test-file
+        selector would not select, and for an identity not of the form
+        :meth:`failing_test_ids` names.
+        """
+        if not _led_by_a_dart_runner(template):
+            return None
+        match = _IDENTITY.fullmatch(test_id)
+        if match is None:
+            return None
+        pattern = "^" + _REGEX_SYNTAX.sub(r"\\\g<0>", match.group("name")) + "$"
+        return f"{shlex.quote(match.group('path'))} --name {shlex.quote(pattern)}"
+
+    def test_scope_of(self, extra_tokens: Sequence[str]) -> str | None:
+        """``dart test`` and ``flutter test``'s narrowing arguments, and
+        nothing guessed (ADR-041 D9).
+
+        A positional path and ``--name``, ``--plain-name``, ``--tags`` and
+        ``--exclude-tags`` (``-n``, ``-N``, ``-t``, ``-x``) select a subset:
+        ``"scoped"``. Only ``--reporter``, ``--coverage-path`` and
+        ``--concurrency`` (``-r``, ``-j``) with their values, ``--no-pub`` and
+        ``--coverage`` leave the run ``"full"``. ``dart test``'s
+        ``--coverage`` takes a folder where ``flutter test``'s is a flag, so a
+        bare word straight after it is neither: doubt. Any other option is
+        doubt, and so is a bare word straight after it, which may be its value.
+        """
+        tokens = list(extra_tokens)
+        doubt = unread_next = False
+        index = 0
+        while index < len(tokens):
+            token = tokens[index]
+            index += 1
+            if not token.startswith("-"):
+                if not unread_next:
+                    return "scoped"
+                doubt, unread_next = True, False
+                continue
+            unread_next = False
+            name, attached = _option_name(token)
+            if name in _DART_TEST_NARROWING:
+                return "scoped"
+            if name in _DART_TEST_KEEPS_WITH_VALUE:
+                if not attached:
+                    doubt = doubt or index >= len(tokens)
+                    index += 1
+                continue
+            if name == "--coverage":
+                unread_next = not attached
+                continue
+            if token in _DART_TEST_KEEPS_FLAG:
+                continue
+            doubt, unread_next = True, not attached
+        return None if doubt else "full"
 
     def carries_executable_code(
         self, path: Path, relative: Path | None = None
@@ -273,12 +421,174 @@ _FLUTTER_SDK = re.compile(
 )
 
 
+# -- failing tests, their selectors and a run's scope (ADR-041 D9) ------------
+
+#: The line opening the reporter's closing list of failing tests.
+_FAILING_HEADER = re.compile(r"^Failing tests:[ \t]*$", re.MULTILINE)
+
+#: One entry of that list: indented, a ``.dart`` path, ``: ``, the full name.
+_FAILING_ENTRY = re.compile(r"[ \t]+(?P<path>\S.*?\.dart): (?P<name>.*)")
+
+#: An identity :meth:`DartAdapter.failing_test_ids` names, cut at its first
+#: ``.dart::``, so a name holding ``::`` keeps it.
+_IDENTITY = re.compile(r"(?P<path>.+?\.dart)::(?P<name>.*)", re.DOTALL)
+
+#: Each character of Dart's regular-expression syntax. Nothing else is
+#: escaped: an escape on a letter or a digit changes what it means (``\d``).
+_REGEX_SYNTAX = re.compile(r"[\\^$.*+?()\[\]{}|]")
+
+#: The runners whose ``--name`` a selector is built for.
+_DART_RUNNERS = (["dart", "test"], ["flutter", "test"])
+
+_DART_TEST_NARROWING = frozenset(
+    {"--name", "-n", "--plain-name", "-N", "--tags", "-t", "--exclude-tags", "-x"}
+)
+_DART_TEST_KEEPS_WITH_VALUE = frozenset(
+    {"--reporter", "-r", "--coverage-path", "--concurrency", "-j"}
+)
+_DART_TEST_KEEPS_FLAG = frozenset({"--no-pub"})
+
+
+def _listed(text: str, start: int) -> list[tuple[str, str]] | None:
+    """The ``(path, name)`` entries of one list opening at ``start``, read
+    while lines are indented; ``None`` for an indented line of another shape."""
+    entries: list[tuple[str, str]] = []
+    for line in text[start:].lstrip("\n").split("\n"):
+        if not line[:1].isspace() or not line.strip():
+            break
+        match = _FAILING_ENTRY.fullmatch(line)
+        if match is None:
+            return None
+        entries.append((match.group("path"), match.group("name")))
+    return entries
+
+
+def _led_by_a_dart_runner(template: str | None) -> bool:
+    """Does the ``test_one`` template's command line open with a runner
+    whose ``--name`` the selector is built for?"""
+    try:
+        words = shlex.split(template or "")
+    except ValueError:
+        return False
+    return words[:2] in _DART_RUNNERS
+
+
+def _option_name(token: str) -> tuple[str, bool]:
+    """An option's name and whether its value is attached to it, after ``=``
+    or, for a one-letter option, straight after the letter (``-j4``)."""
+    if "=" in token:
+        return token.split("=", 1)[0], True
+    if len(token) > 2 and token[1] != "-":
+        return token[:2], True
+    return token, False
+
+
 def _uses_flutter(root: Path) -> bool:
     try:
         text = (root / "pubspec.yaml").read_text(encoding="utf-8")
     except (OSError, UnicodeDecodeError):
         return False
     return _FLUTTER_SDK.search(text) is not None
+
+
+# -- source areas (ADR-041 D8, DEC_ADR_041_I4) ---------------------------------
+
+
+def _workspace_packages(root: Path) -> list[Path] | None:
+    """The root package and every member of its pub workspace, nested ones
+    read through, each once. ``None`` when any ``pubspec.yaml`` read cannot
+    be, or an entry of a ``workspace:`` list does not resolve."""
+    packages: list[Path] = []
+    seen: set[str] = set()
+    pending = ["."]
+    while pending:
+        folder = pending.pop()
+        if folder in seen:
+            continue
+        seen.add(folder)
+        members = _workspace_members(root, folder)
+        if members is None:
+            return None
+        packages.append(root / folder)
+        pending.extend(members)
+    return packages
+
+
+def _workspace_members(root: Path, folder: str) -> list[str] | None:
+    """The project-relative folders a package's ``workspace:`` list names,
+    those under a test, tool or dot folder left out. ``[]`` for a package
+    that lists none."""
+    pubspec = _read_pubspec(root / folder / "pubspec.yaml")
+    if pubspec is None:
+        return None
+    entries = pubspec.get("workspace")
+    if entries is None:
+        return []
+    if not isinstance(entries, list) or not all(isinstance(e, str) for e in entries):
+        return None
+    members: list[str] = []
+    for entry in entries:
+        named = _members_named(root, folder, entry)
+        if named is None:
+            return None
+        members.extend(
+            member
+            for member in named
+            if not any(part in _NOT_AREAS or part.startswith(".") for part in member.split("/"))
+        )
+    return members
+
+
+def _members_named(root: Path, folder: str, entry: str) -> list[str] | None:
+    """The package folders one ``workspace:`` entry names, project-relative.
+
+    A path relative to the listing package; one holding a glob character
+    names each folder it matches that holds a ``pubspec.yaml``. ``None`` for
+    an entry that is absolute, climbs out of the project, or names no
+    package.
+    """
+    if not entry.strip() or posixpath.isabs(entry):
+        return None
+    relative = posixpath.normpath(posixpath.join(folder, entry))
+    if relative == ".." or relative.startswith("../"):
+        return None
+    if any(char in entry for char in "*?["):
+        return sorted(
+            path.relative_to(root).as_posix()
+            for path in root.glob(relative)
+            if (path / "pubspec.yaml").is_file()
+        )
+    if not (root / relative / "pubspec.yaml").is_file():
+        return None
+    return [relative]
+
+
+def _read_pubspec(path: Path) -> Mapping[str, Any] | None:
+    """A ``pubspec.yaml`` as a mapping, or ``None`` when it is not one."""
+    try:
+        data = yaml.safe_load(path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError, yaml.YAMLError):
+        return None
+    return data if isinstance(data, Mapping) else None
+
+
+def _package_areas(package: Path) -> list[Path]:
+    """Each subdirectory of the package's ``lib/src/`` holding Dart, else its
+    ``lib`` when that holds Dart, else nothing."""
+    src = package / "lib" / "src"
+    areas = [
+        child
+        for child in (sorted(src.iterdir()) if src.is_dir() else ())
+        if child.is_dir() and not child.name.startswith(".") and _holds_dart(child)
+    ]
+    if areas:
+        return areas
+    lib = package / "lib"
+    return [lib] if lib.is_dir() and _holds_dart(lib) else []
+
+
+def _holds_dart(folder: Path) -> bool:
+    return any(path.is_file() for path in folder.rglob("*.dart"))
 
 
 #: Terminal colour codes, which a reporter writing to a terminal emits.
@@ -324,56 +634,161 @@ def _count(value: str) -> int | None:
     return int(value) if value.isdigit() else None
 
 
-# -- "does this file have anything to measure" -------------------------
+# -- the region reader (ADR-041 D8, DEC_ADR_041_I4) ---------------------------
 #
-# Only asked to explain an ABSENT row, so a mistake toward "inert" passes
-# unmeasured code. The reader therefore claims inert only for shapes it has
-# fully understood, and any doubt (an unfinished comment or string, a string
-# with `${`, a brace it cannot pair, a member it does not recognise) is
-# "cannot tell".
+# One reader of Dart's comments and strings, as `_swift_regions` is Swift's.
+# The lexical mask, the executable text and the declaration reader below all
+# consume it, so they cannot disagree about where a comment or a string is.
 
-#: `// coverage:ignore-file`, as `package:coverage` honours it.
-_IGNORE_FILE = re.compile(r"^//\s*coverage:ignore-file\b")
+#: How deep ``${}`` interpolations may nest (ADR-041 D8, ruled design
+#: reading): a string inside this many is read, one more is "not finished",
+#: so a pathological file costs bounded work and bounded recursion.
+_MAX_INTERPOLATION_DEPTH = 16
+
+#: Where plain code stops: a comment, a quote, or a brace, which matters only
+#: inside an interpolation.
+_CODE_STOP = re.compile(r"/[/*]|['\"{}]")
 
 
-def _dart_code(text: str) -> tuple[str, bool] | None:
-    """The text with comments removed and every string reduced to `''`.
+def _string_stop(quote: str, raw: bool) -> re.Pattern[str]:
+    """What ends a run of string text: its closing quote, an escape or an
+    interpolation where the string is not raw, a newline where it is one-line."""
+    parts = [re.escape(quote)]
+    if not raw:
+        parts += [r"\\", r"\$\{"]
+    if len(quote) == 1:
+        parts.append("\n")
+    return re.compile("|".join(parts))
 
-    Returns the reduced text and whether a line comment says
-    `coverage:ignore-file`, or ``None`` where the reader cannot finish: an
-    unclosed comment or string, a newline inside a single-line string, or an
-    interpolation `${`, which can hold quotes of its own.
+
+_STRING_STOP = {
+    (quote * size, raw): _string_stop(quote * size, raw)
+    for quote in "'\""
+    for size in (1, 3)
+    for raw in (False, True)
+}
+
+Region = tuple[str, int, int]
+
+
+def _dart_regions(text: str) -> tuple[list[Region], bool]:
+    """``text`` cut into code, comment and string regions, and whether it ended.
+
+    The regions are ``(kind, start, end)`` offsets that cover the text, the
+    kinds those of :data:`~invariant.adapters.base.LEXICAL_REGIONS`. Adjacent
+    code, and adjacent strings, are one region; each comment is its own.
+
+    A ``//`` inside a string and a quote inside a comment each break the naive
+    reading of the other, so both are read in one left-to-right pass:
+    whichever opens first wins. Block comments nest, as Dart's do. A string is
+    single-, double- or triple-quoted, raw (an ``r`` before the quote that
+    does not end an identifier) or not. In a string that is not raw a
+    backslash takes the next character, ``$name`` is part of the string, and
+    ``${ ... }`` is code, its delimiters included, read as the top level is
+    (comments, strings and braces) up to the ``}`` that balances it.
+
+    The second value is ``False`` for an unclosed comment or string, a newline
+    in a one-line string, an interpolation whose braces never balance, and
+    interpolation nested deeper than :data:`_MAX_INTERPOLATION_DEPTH`. The
+    text is still covered: what follows is read as the kind open where the
+    reader stopped.
     """
-    out: list[str] = []
-    ignored = False
-    i, n = 0, len(text)
-    while i < n:
-        two = text[i : i + 2]
-        if two == "//":
-            end = text.find("\n", i)
-            end = n if end == -1 else end
-            ignored = ignored or _IGNORE_FILE.match(text[i:end]) is not None
-            out.append(" ")
-            i = end
-        elif two == "/*":
-            i = _block_comment_end(text, i)
-            if i < 0:
-                return None
-            out.append(" ")
-        elif text[i] in "'\"" or (
-            text[i] == "r"
-            and i + 1 < n
-            and text[i + 1] in "'\""
-            and (i == 0 or not (text[i - 1].isalnum() or text[i - 1] in "_$"))
-        ):
-            i = _string_end(text, i)
-            if i < 0:
-                return None
-            out.append("''")
+    regions: list[Region] = []
+    finished = _read_code(text, 0, 0, regions) >= 0
+    return regions, finished
+
+
+def _emit(regions: list[Region], kind: str, start: int, end: int) -> None:
+    """Append a region, joining it to a code or string region it continues."""
+    if start >= end:
+        return
+    if regions and kind != "comments" and regions[-1][0] == kind and regions[-1][2] == start:
+        regions[-1] = (kind, regions[-1][1], end)
+    else:
+        regions.append((kind, start, end))
+
+
+def _read_code(text: str, i: int, depth: int, regions: list[Region]) -> int:
+    """Code from ``i``, its comments and strings emitted as their own regions.
+
+    At ``depth`` 0 it reads to the end and answers ``len(text)``. Inside an
+    interpolation it reads to the ``}`` that closes it and answers that
+    brace's offset, unemitted. ``-1``: something it opened never closed.
+    """
+    start, braces, n = i, 0, len(text)
+    while True:
+        match = _CODE_STOP.search(text, i)
+        if match is None:
+            _emit(regions, "code", start, n)
+            return n if depth == 0 else -1
+        at, token = match.start(), match.group()
+        if token in "{}":
+            i = at + 1
+            if depth and token == "{":
+                braces += 1
+            elif depth and braces == 0:
+                _emit(regions, "code", start, at)
+                return at
+            elif depth:
+                braces -= 1
+            continue
+        opening = at - 1 if token in "'\"" and _raw_prefix(text, at, start) else at
+        _emit(regions, "code", start, opening)
+        if token == "//":
+            newline = text.find("\n", at)
+            end = n if newline < 0 else newline
+            _emit(regions, "comments", at, end)
+        elif token == "/*":
+            end = _block_comment_end(text, at)
+            _emit(regions, "comments", at, n if end < 0 else end)
         else:
-            out.append(text[i])
-            i += 1
-    return "".join(out), ignored
+            end = _read_string(text, opening, depth, regions)
+        if end < 0:
+            return -1
+        start = i = end
+
+
+def _raw_prefix(text: str, quote: int, code_from: int) -> bool:
+    """Is the character before the quote at ``quote`` a raw string's ``r``?
+
+    Only where it is code and does not end an identifier: ``bar'x'`` is not a
+    raw string.
+    """
+    r = quote - 1
+    if r < code_from or text[r] != "r":
+        return False
+    return r == 0 or not (text[r - 1].isalnum() or text[r - 1] in "_$")
+
+
+def _read_string(text: str, i: int, depth: int, regions: list[Region]) -> int:
+    """A string literal opening at ``i`` (its ``r`` or its quote), its
+    interpolations read as code. Past its closing quote, or ``-1``."""
+    start, n = i, len(text)
+    raw = text[i] == "r"
+    quote_at = i + raw
+    char = text[quote_at]
+    quote = char * 3 if text.startswith(char * 3, quote_at) else char
+    stop = _STRING_STOP[(quote, raw)]
+    i = quote_at + len(quote)
+    while (match := stop.search(text, i)) is not None:
+        at, token = match.start(), match.group()
+        if token == quote:
+            _emit(regions, "strings", start, at + len(quote))
+            return at + len(quote)
+        if token == "\\":
+            i = at + 2
+            continue
+        if token == "\n" or depth >= _MAX_INTERPOLATION_DEPTH:
+            break
+        _emit(regions, "strings", start, at)
+        _emit(regions, "code", at, at + 2)
+        close = _read_code(text, at + 2, depth + 1, regions)
+        if close < 0:
+            return -1
+        _emit(regions, "code", close, close + 1)
+        start = i = close + 1
+    _emit(regions, "strings", start, n)
+    return -1
 
 
 def _block_comment_end(text: str, i: int) -> int:
@@ -394,25 +809,73 @@ def _block_comment_end(text: str, i: int) -> int:
     return -1
 
 
-def _string_end(text: str, i: int) -> int:
-    """Past a string literal starting at ``i``. ``-1``: unread."""
-    raw = text[i] == "r"
-    i += raw
-    quote = text[i] * 3 if text[i : i + 3] == text[i] * 3 else text[i]
-    i += len(quote)
-    while i < len(text):
-        if text.startswith(quote, i):
-            return i + len(quote)
-        char = text[i]
-        if char == "\n" and len(quote) == 1:
-            return -1
-        if not raw and char == "\\":
-            i += 2
-            continue
-        if not raw and text.startswith("${", i):
-            return -1
-        i += 1
-    return -1
+def _dart_executable_text(source: str) -> str | None:
+    """``source`` with comments and layout removed and every string kept.
+
+    Each comment becomes a separator, the whitespace of the code between
+    strings is collapsed, and each string is kept verbatim, its spacing
+    included: a literal is something a coverage run can see change, and
+    reducing too little is the safe direction (ADR-012 DN-10). The pieces are
+    joined by single spaces. ``None`` for text the reader cannot finish, whose
+    reduction would be missing text and compare equal too easily.
+    """
+    regions, finished = _dart_regions(source)
+    if not finished:
+        return None
+    pieces: list[str] = []
+    code: list[str] = []
+
+    def flush() -> None:
+        run = " ".join("".join(code).split())
+        if run:
+            pieces.append(run)
+        code.clear()
+
+    for kind, start, end in regions:
+        if kind == "strings":
+            flush()
+            pieces.append(source[start:end])
+        else:
+            code.append(source[start:end] if kind == "code" else " ")
+    flush()
+    return " ".join(pieces)
+
+
+# -- "does this file have anything to measure" -------------------------
+#
+# Only asked to explain an ABSENT row, so a mistake toward "inert" passes
+# unmeasured code. The reader therefore claims inert only for shapes it has
+# fully understood, and any doubt (an unfinished comment or string, a brace
+# it cannot pair, a member it does not recognise) is "cannot tell". An
+# interpolation leaves its `${` and `}` in the reduced text, a brace no inert
+# shape holds, so a file holding one is never claimed inert.
+
+#: `// coverage:ignore-file`, as `package:coverage` honours it.
+_IGNORE_FILE = re.compile(r"^//\s*coverage:ignore-file\b")
+
+
+def _dart_code(text: str) -> tuple[str, bool] | None:
+    """The text with comments removed and every string reduced to `''`.
+
+    Read through :func:`_dart_regions`. Returns the reduced text and whether a
+    line comment says `coverage:ignore-file`, or ``None`` where the reader
+    cannot finish.
+    """
+    regions, finished = _dart_regions(text)
+    if not finished:
+        return None
+    out: list[str] = []
+    ignored = False
+    for kind, start, end in regions:
+        chunk = text[start:end]
+        if kind == "code":
+            out.append(chunk)
+        elif kind == "strings":
+            out.append("''")
+        else:
+            ignored = ignored or _IGNORE_FILE.match(chunk) is not None
+            out.append(" ")
+    return "".join(out), ignored
 
 
 def _declarations_are_inert(code: str) -> bool:

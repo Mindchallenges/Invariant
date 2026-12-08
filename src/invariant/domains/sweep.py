@@ -27,7 +27,6 @@ leg, alone, bounded by the target's timeout, recorded in the record's
 
 from __future__ import annotations
 
-import shlex
 import subprocess
 from collections.abc import Callable
 from dataclasses import asdict, dataclass, field, replace
@@ -253,7 +252,7 @@ class SweepDomain:
 
         key = "coverage" if "coverage.meets_floor" in self.manifest.scheduled_gates() else "test"
         outcome, stdout, stderr, measured, bundle = self._run_suite(key)
-        failing = self.adapter.failing_test_ids(stdout, stderr, bundle)
+        failing = self.adapter.failing_test_ids(stdout, stderr, bundle, root=self.root)
         files, outside = self._relative(measured)
         floor = float(self.manifest.get("methodology.gates.coverage_min", 0) or 0)
 
@@ -385,14 +384,20 @@ class SweepDomain:
     def _red_alone(self, test_id: str) -> bool | None:
         """Whether a new red is red again when run alone; ``None`` if it cannot be run.
 
-        A re-run that executed nothing is not proof of green: the selector may
-        simply have matched nothing, so it is read as red.
+        The selector is the adapter's to build from the ``test_one`` template
+        (``selector_for``, ADR-041 D9): ``None`` there, or a template that
+        cannot be filled, is a red that cannot be run alone. A re-run that
+        executed nothing is not proof of green: the selector may simply have
+        matched nothing, so it is read as red.
         """
+        selector = self.adapter.selector_for(test_id, self.manifest.command_template("test_one"))
+        if selector is None:
+            return None
         bundle = self._bundle("rerun")
         try:
-            selector = joined_selectors(self.adapter, [shlex.quote(test_id)])
             command = self.manifest.command_for(
-                "test_one", result_bundle=str(bundle), selector=selector
+                "test_one", result_bundle=str(bundle),
+                selector=joined_selectors(self.adapter, [selector]),
             )
         except (ManifestError, UsageError):
             return None
@@ -494,7 +499,9 @@ class SweepDomain:
         except OSError as exc:
             return "fail", None, f"it could not be started: {exc}"
         code, stdout, stderr = proc.returncode, proc.stdout or "", proc.stderr or ""
-        trusted, reading, failing = _LEG_READINGS[leg](adapter, code, stdout, stderr, bundle)
+        trusted, reading, failing = _LEG_READINGS[leg](
+            adapter, code, stdout, stderr, bundle, self.root
+        )
         outcome = core.leg_outcome(code, owed_exit=target.owed_exit, trusted=trusted)
         return (
             outcome,
@@ -640,22 +647,27 @@ _UNBASELINED = {
 _UNBASELINED["integration"] = _UNBASELINED["build"]
 
 
-def _read_build(adapter, code: int, stdout: str, stderr: str, bundle: Path):
+def _read_build(adapter, code: int, stdout: str, stderr: str, bundle: Path, root: Path):
     """A build leg's reading (ADR-041 D3): trusted without an output hazard of
     its ecosystem, as the per-change build is read (D1); it names no tests."""
     hazards = output_hazards(adapter, stdout, stderr)
     return not hazards, _hazard_text(hazards), None
 
 
-def _read_integration(adapter, code: int, stdout: str, stderr: str, bundle: Path):
+def _read_integration(
+    adapter, code: int, stdout: str, stderr: str, bundle: Path, root: Path
+):
     """An integration leg's reading (ADR-041 D3): its ecosystem's adapter reads
     the run, trusted only when it passed with no hazard and executed tests
-    (``TestResult.trustworthy``), and names the failing tests of a red one."""
+    (``TestResult.trustworthy``), and names the failing tests of a red one,
+    placed against the project ``root`` (D9)."""
     result = adapter.read_run(stdout, stderr, code, bundle=bundle)
     reading = _hazard_text([h.id for h in result.hazards])
     if not reading and result.total == 0:
         reading = "it executed no tests"
-    failing = adapter.failing_test_ids(stdout, stderr, bundle) if code != 0 else None
+    failing = (
+        adapter.failing_test_ids(stdout, stderr, bundle, root=root) if code != 0 else None
+    )
     return result.trustworthy, reading, failing
 
 

@@ -7,11 +7,11 @@ passkey (``navigator.credentials.get``); it also creates that passkey
 (``navigator.credentials.create``) and files a pending registration, which the
 user adds at a terminal with ``invariant guidelines signer add``, or, for a
 further key of a name already registered, approves here with one of that
-name's keys (ADR-037 rulings 5 and 6, D12). Since increment 5 a review's
-verdicts arrive as one request: each verdict may be rejected with a note, and
-one signature covers the verdicts kept (rulings 12 and 13, D18). Since
-increment 8 a ruling's request may be declined with an optional note and no
-passkey, audited (rulings 25 to 27, D30).
+name's keys (ADR-037 rulings 5 and 6, D12). Since increment 8 a ruling's
+request may be declined with an optional note and no passkey, audited
+(rulings 25 to 27, D30). Increment 5's verdict request, its rejections and
+its kept set's signature were retired by ADR-040 increment 5 (D10): every
+request is a ruling's.
 
 :class:`SigningPage` is the Facade the web routes call: the Signatures view,
 the creation options, and the attestation, the assertion and the approval
@@ -35,12 +35,10 @@ from ..core.errors import StateError
 from ..core.signing import (
     CHALLENGE_SECONDS,
     REQUEST_HOURS,
-    VERDICTS,
     Assertion,
     Registration,
     Signer,
     SigningRefused,
-    SigningRequest,
     b64url,
     read_registration,
     unb64url,
@@ -54,12 +52,10 @@ from ..domains.signing import (
     approvers,
 )
 from .panel import WORDS
-from .reviews import verdict_view
 
 #: The longest signer name a registration takes.
 MAX_NAME = 64
-#: The longest note a rejected verdict or a declined ruling carries back
-#: (ADR-037 D18, D30).
+#: The longest note a declined ruling carries back (ADR-037 D30).
 MAX_NOTE = 280
 
 Answer = tuple[int, dict[str, Any]]
@@ -111,12 +107,9 @@ class SigningPage:
         registered_keys = {s.key_id for s in signers}
         requests = []
         for request in self.desk.open_requests(self._now()):
-            if request.kind == VERDICTS and self.desk.decision(request.id) is not None \
-                    and self.desk.signature(request.id) is None:
-                continue  # sent back: nothing is left to sign
             plan = request.plan
             shown = {
-                "id": request.id, "kind": request.kind, "project": plan.get("project", ""),
+                "id": request.id, "project": plan.get("project", ""),
                 "command": plan.get("command", ""), "shown": list(plan.get("shown", [])),
                 "question": plan.get("question", ""), "who": request.who,
                 "rp_id": request.rp_id,
@@ -124,11 +117,8 @@ class SigningPage:
                 "keys": [k for k in request.keys if k in registered_keys],
                 "expires": request.expires,
                 "signed": self.desk.signature(request.id) is not None,
+                "challenge": b64url(request.challenge()),
             }
-            if request.kind == VERDICTS:
-                shown.update(self._verdicts(request))
-            else:
-                shown["challenge"] = b64url(request.challenge())
             requests.append(shown)
         pending = [self._pending(p, signers, rp_id) for p in self.desk.registrations()]
         # Each signer's name and date only, never its key (DEC_ADR_037_S1).
@@ -181,14 +171,6 @@ class SigningPage:
             return _error(HTTPStatus.CONFLICT, "the request is signed already")
         if self.desk.declined(request.id) is not None:
             return _error(HTTPStatus.CONFLICT, "the request was declined")
-        kept = None
-        if request.kind == VERDICTS:
-            if self.desk.decision(request.id) is not None:
-                return _error(HTTPStatus.CONFLICT, "the request is decided already")
-            kept = self._kept(request)
-            if not kept:
-                return _error(HTTPStatus.CONFLICT,
-                              "every verdict is rejected, so nothing is signed; send it back")
         try:
             assertion = Assertion.from_dict(sent.get("assertion"))
             key = next((s for s in self.signers()
@@ -196,8 +178,8 @@ class SigningPage:
             if key is None:
                 raise SigningRefused(f"that passkey is not one of {request.who}'s")
             verify_assertion(assertion, key.public_key, rp_id=key.rp_id,
-                             challenge=request.challenge(kept))
-            self.desk.put_signature(request.id, assertion, at=self._now(), kept=kept)
+                             challenge=request.challenge())
+            self.desk.put_signature(request.id, assertion, at=self._now())
         except SigningRefused as exc:
             return _error(HTTPStatus.BAD_REQUEST, str(exc))
         return HTTPStatus.OK, {"signed": True, "request": request.id}
@@ -228,78 +210,6 @@ class SigningPage:
                      "project": request.plan.get("project", ""), "note": note})
         self._record(line)
         return HTTPStatus.OK, {"declined": True, "request": request.id, "note": note}
-
-    # -- a review's verdicts (ADR-037 D17, D18) -------------------------------------------
-
-    def _kept(self, request: SigningRequest) -> list[str]:
-        rejected = self.desk.rejections(request.id)
-        return [rule for rule in request.rules if rule not in rejected]
-
-    def _verdicts(self, request: SigningRequest) -> dict[str, Any]:
-        """A verdict request as the card shows it: every verdict with its
-        evidence, note, what was read and the owner's rejection, the kept
-        rule ids and the challenge over them."""
-        rejected = self.desk.rejections(request.id)
-        payload = request.plan.get("payload") or {}
-        listed = []
-        for verdict in payload.get("verdicts") or ():
-            seen = verdict_view(verdict)
-            listed.append({
-                "rule": seen["rule"], "status": seen["status"],
-                "evidence": seen["evidence"], "note": seen["note"], "read": seen["read"],
-                "rejected": rejected.get(str(verdict.get("rule"))),
-            })
-        kept = self._kept(request)
-        return {"verdicts": listed, "kept": kept,
-                "challenge": b64url(request.challenge(kept))}
-
-    def _verdict_request(self, sent: Mapping[str, Any]) -> SigningRequest | Answer:
-        """The undecided verdict request a POST names, or the answer refusing it."""
-        request = self.desk.request(str(sent.get("request", "")))
-        if request is None:
-            return _error(HTTPStatus.NOT_FOUND, "there is no such signing request")
-        if request.kind != VERDICTS:
-            return _error(HTTPStatus.CONFLICT,
-                          "that request is a ruling's; only a verdict is rejected")
-        if request.expires < self._now():
-            return _error(HTTPStatus.CONFLICT,
-                          f"the request expired ({REQUEST_HOURS} h); the agent files it again")
-        if request.spent is not None or self.desk.decision(request.id) is not None:
-            return _error(HTTPStatus.CONFLICT, "the request is decided already")
-        return request
-
-    def reject(self, sent: Mapping[str, Any]) -> Answer:
-        """One verdict rejected with the owner's note, or kept again with
-        ``note: null``. No passkey: a rejection writes nothing (D18)."""
-        request = self._verdict_request(sent)
-        if isinstance(request, tuple):
-            return request
-        rule = sent.get("rule")
-        if not isinstance(rule, str) or rule not in request.rules:
-            return _error(HTTPStatus.BAD_REQUEST, "the request holds no verdict on that rule")
-        note = sent.get("note")
-        if note is not None:
-            note = note.strip() if isinstance(note, str) else ""
-            if not note or len(note) > MAX_NOTE:
-                return _error(HTTPStatus.BAD_REQUEST,
-                              f"write why in 1 to {MAX_NOTE} characters, so the agent can "
-                              f"act on it")
-        try:
-            self.desk.reject(request.id, rule, note)
-        except SigningRefused as exc:
-            return _error(HTTPStatus.CONFLICT, str(exc))
-        return HTTPStatus.OK, {"request": request.id, "rule": rule, "rejected": note}
-
-    def send_back(self, sent: Mapping[str, Any]) -> Answer:
-        """Every verdict rejected: the request goes back to the agent unsigned."""
-        request = self._verdict_request(sent)
-        if isinstance(request, tuple):
-            return request
-        try:
-            self.desk.send_back(request.id, at=self._now())
-        except SigningRefused as exc:
-            return _error(HTTPStatus.CONFLICT, str(exc))
-        return HTTPStatus.OK, {"returned": True, "request": request.id}
 
     # -- a further key, approved on the page (ADR-037 D12, D15) ---------------------------
 

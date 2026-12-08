@@ -2029,12 +2029,13 @@ class TestTheClaimPatternIsNarrow:
     ):
         assert self.post(host, command, response).adopted == []
 
-    @pytest.mark.parametrize("verb", ["start", "resume"])
-    def test_the_two_claiming_verbs_do_bind(self, host, verb):
+    @pytest.mark.parametrize("verb, said", [("start", "registered"), ("resume", "resumed")])
+    def test_the_two_claiming_verbs_do_bind(self, host, verb, said):
+        # Each verb's own result line, as the CLI prints it (ADR-042 D7).
         sessions = self.post(
             host,
             f"invariant session {verb} add-widget",
-            f"session ab12cd34 (add-widget-ab12cd34) {verb}ed",
+            f"session ab12cd34 (add-widget-ab12cd34) {said}",
         )
         assert sessions.adopted == [("ab12cd34", "host-1111")]
 

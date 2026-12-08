@@ -54,6 +54,14 @@ derives the ``invariant`` argv itself (``chainview.derive``), and a step that
 changed since the confirm is not run. One chain action runs per project at a
 time. A server without a reader offers none of them.
 
+**Overturn…** (ADR-040 D9, increment 4) takes the same path once more: the
+confirm names a review verdict by its key (``oracle/reviewactions``) and
+carries the person's note, the server reads the landing again through the
+``Reviews`` port the CLI injected and derives ``invariant guidelines verdicts
+overturn`` itself, and the nonce binds the step with the note, so the action
+carries the key and the nonce only. One overturn runs per landing at a time,
+and a server without the port offers none.
+
 **Before a restart, the actions drain** (BUG_089). When invariant changes
 under the serving process, :meth:`RemoteActions.close` is called: from then
 on no action or start is reserved, and the service restarts only once
@@ -80,7 +88,7 @@ from pathlib import Path
 from typing import Any
 
 from ..core.errors import InvariantError, StateError
-from . import chainview, panel
+from . import chainview, panel, reviewactions
 from .actions import (
     Actions,
     Outcome,
@@ -95,6 +103,7 @@ from .closehost import outcome_word
 from .devices import Device
 from .home import append_private
 from .recommend import INFO, RUN, TERMINAL
+from .reviews import Reviews
 from .scan import row_key
 from .startsession import START, Starter, find_started
 
@@ -409,6 +418,7 @@ class RemoteActions:
         ttl: float = CONFIRM_TTL,
         starter: Starter | None = None,
         chains: chainview.ChainReader | None = None,
+        reviews: Reviews | None = None,
     ) -> None:
         self.actions = actions
         #: The CLI's start path; ``None`` and the page offers no start.
@@ -416,6 +426,9 @@ class RemoteActions:
         #: The chain's reader (ADR-027 increment 3); ``None`` and the page shows no
         #: chain and offers none of its actions.
         self.chains = chains
+        #: The Recent reviews feed's port (ADR-040 increment 4); ``None`` and
+        #: the page offers no overturn.
+        self.reviews = reviews
         #: A fresh read of the machine: the ``assess`` document, scanned now.
         self.fresh = fresh
         self.audit = audit
@@ -454,18 +467,21 @@ class RemoteActions:
         """The chain as ``document``'s projects stand, for the page; ``None`` without a reader."""
         return self.chains.read(document) if self.chains is not None else None
 
-    def confirm(self, device: Device, key: str) -> Answer:
+    def confirm(self, device: Device, key: str, note: str = "") -> Answer:
         """What the confirm view shows for row ``key``, and its nonce if it may run.
 
         ``lines`` are the TUI's confirm, word for word; ``words`` are the same
         step in the panel's words, for the bottom sheet (ADR-009 D6). A chain
-        action's key is confirmed by :meth:`_chain_confirm`.
+        action's key is confirmed by :meth:`_chain_confirm`, an overturn's,
+        with its ``note``, by :meth:`_overturn_confirm`: whichever of
+        :meth:`_keyed` claims the key.
         """
         body: dict[str, Any] = {"row": key, "nonce": None, "refused": None, "lines": [],
                                 "kind": None, "subject": "", "expires_in": None,
                                 "words": None}
-        if chainview.parse_key(key) is not None:
-            return self._chain_confirm(device, key, body)
+        keyed = self._keyed(key)
+        if keyed is not None:
+            return keyed[0](device, key, note, body)
         row, failed = self._read(key)
         if failed:
             return Answer(HTTPStatus.SERVICE_UNAVAILABLE, {**body, "refused": failed})
@@ -501,8 +517,9 @@ class RemoteActions:
         command, why = self.confirms.spend(nonce, device.id, key)
         if why:
             return _refused(HTTPStatus.FORBIDDEN, why)
-        if chainview.parse_key(key) is not None:
-            return self._chain_act(device, key, command)
+        keyed = self._keyed(key)
+        if keyed is not None:
+            return keyed[1](device, key, command)
         row, failed = self._read(key)
         if failed:
             return _refused(HTTPStatus.SERVICE_UNAVAILABLE, f"{failed}; nothing ran")
@@ -522,8 +539,15 @@ class RemoteActions:
                             "the recommended step changed since it was confirmed; nothing "
                             "ran. Open it again to see what would run")
         name = terminal_request(step)[0] if step.kind == TERMINAL else None
-        job = self._reserve(device, key, step.subject, step.kind, step.argv, step.cwd,
-                            remote_control=name)
+        return self._launch(device, key, step, remote_control=name)
+
+    def _launch(self, device: Device, row: str, step: Step,
+                remote_control: str | None = None) -> Answer:
+        """Run a confirmed ``step`` as a job keyed by ``row``: reserved, audited
+        before it runs (an action that cannot be recorded does not run), then
+        spawned. A row step's, a chain action's and an overturn's one path."""
+        job = self._reserve(device, row, step.subject, step.kind, step.argv, step.cwd,
+                            remote_control=remote_control)
         if isinstance(job, str):
             return _refused(HTTPStatus.CONFLICT, job)
         try:
@@ -561,7 +585,22 @@ class RemoteActions:
         return Step(label=derived.action, kind=RUN, argv=derived.argv, cwd=derived.cwd,
                     subject=derived.name)
 
-    def _chain_confirm(self, device: Device, key: str, body: dict[str, Any]) -> Answer:
+    def _keyed(self, key: str) -> tuple[Callable[..., Answer], Callable[..., Answer]] | None:
+        """The confirm and the act of the keyed action ``key`` names, a chain
+        action or an overturn; ``None`` for a scan row's key. A further kind
+        of keyed action is one more entry here, not a branch in
+        :meth:`confirm` and :meth:`act`."""
+        kinds = (
+            (chainview.parse_key, self._chain_confirm, self._chain_act),
+            (reviewactions.parse_key, self._overturn_confirm, self._overturn_act),
+        )
+        for parse, confirm, act in kinds:
+            if parse(key) is not None:
+                return confirm, act
+        return None
+
+    def _chain_confirm(self, device: Device, key: str, _note: str,
+                       body: dict[str, Any]) -> Answer:
         derived, why, status = self._chain_step(key)
         if derived is None:
             return Answer(status if status != HTTPStatus.CONFLICT else HTTPStatus.OK,
@@ -590,20 +629,53 @@ class RemoteActions:
             return _refused(HTTPStatus.CONFLICT,
                             "the chain changed since it was confirmed; nothing ran. Open it "
                             "again to see what would run")
-        job = self._reserve(device, chainview.job_row(key), step.subject, step.kind,
-                            step.argv, step.cwd)
-        if isinstance(job, str):
-            return _refused(HTTPStatus.CONFLICT, job)
-        try:
-            self.audit.record(self._entry("start", job, device))
-        except StateError as exc:
-            with self._lock:
-                del self._jobs[job.id]
-            return _refused(HTTPStatus.SERVICE_UNAVAILABLE,
-                            f"the action could not be recorded in the audit log ({exc}); "
-                            f"nothing ran")
-        self.spawn(lambda: self._run(job, step, device))
-        return Answer(HTTPStatus.ACCEPTED, {"job": self.job(device, job.id)})
+        return self._launch(device, chainview.job_row(key), step)
+
+    # -- Overturn… on a review verdict (ADR-040 increment 4) ----------------------
+
+    def _overturn_step(self, key: str, note: str) -> tuple[Any, str | None, int]:
+        """The step overturn ``key`` runs with ``note`` now, from the landing
+        read again; else why not, as :meth:`_chain_step` answers."""
+        if self.reviews is None:
+            return None, "the reviews' actions are not offered here", HTTPStatus.NOT_FOUND
+        document, failed = self._document()
+        if failed:
+            return None, failed, HTTPStatus.SERVICE_UNAVAILABLE
+        derived = reviewactions.derive(self.reviews, document, key, note)
+        if isinstance(derived, str):
+            return None, derived, HTTPStatus.CONFLICT
+        return derived, None, HTTPStatus.OK
+
+    def _overturn_confirm(self, device: Device, key: str, note: str,
+                          body: dict[str, Any]) -> Answer:
+        derived, why, status = self._overturn_step(key, note)
+        if derived is None:
+            return Answer(status if status != HTTPStatus.CONFLICT else HTTPStatus.OK,
+                          {**body, "refused": why})
+        step = self._as_step(derived)
+        body.update(kind=step.kind, subject=step.subject)
+        words = panel.overturn_confirm_words(derived.name, derived.facts, derived.argv,
+                                             derived.cwd, now=self.clock())
+        confirm = self.confirms.bind(
+            device.id, key, (reviewactions.OVERTURN, derived.facts["note"], command_of(step)))
+        return Answer(HTTPStatus.OK, {**body, "lines": confirm_lines(step, None),
+                                      "nonce": confirm.nonce,
+                                      "expires_in": self.confirms.ttl, "words": words})
+
+    def _overturn_act(self, device: Device, key: str, command: tuple[Any, ...]) -> Answer:
+        if not command or command[0] != reviewactions.OVERTURN:
+            return _refused(HTTPStatus.FORBIDDEN,
+                            "this confirm is not an overturn; nothing ran")
+        _, note, agreed = command
+        derived, why, status = self._overturn_step(key, note)
+        if derived is None:
+            return _refused(status, f"{why}; nothing ran")
+        step = self._as_step(derived)
+        if command_of(step) != agreed:
+            return _refused(HTTPStatus.CONFLICT,
+                            "the verdict changed since it was confirmed; nothing ran. Open it "
+                            "again to see what would run")
+        return self._launch(device, reviewactions.job_row(key), step)
 
     def _reserve(self, device: Device, key: str, subject: str, kind: str,
                  argv: tuple[str, ...], cwd: str | None, remote_control: str | None = None,

@@ -70,20 +70,20 @@ asks a name and calls ``navigator.credentials.create``, and each pending
 registration's line to run at a terminal. Since increment 3 a registration a
 key of its own name may approve carries "Approve…", which signs the
 approval's challenge with ``navigator.credentials.get`` (ADR-037 D12, D15).
-The passkey's own sheet is the confirm. Since increment 5 a review's verdicts
-arrive as one request (ADR-037 D18): its card lists every verdict with
-"Reject…", which takes a note and no passkey, "Keep" to withdraw a
-rejection, one "Sign {n} kept…" over the kept set's challenge, and "Send
-back" when nothing is kept. Since increment 8 a ruling's card also carries
-"Decline…" (ADR-037 D30): an optional note, then "Decline", no passkey.
+The passkey's own sheet is the confirm. Since increment 8 a ruling's card
+also carries "Decline…" (ADR-037 D30): an optional note, then "Decline", no
+passkey. Increment 5's verdict card was retired by ADR-040 increment 5 (D10):
+every request is a ruling's.
 
 **It shows the Recent reviews** (ADR-040 increment 3, D8). After Projects,
 and on each project's Chain screen for its own, one card per landing: the
 project, its age, the session, the commit and the verdicts' count. A card is
-a disclosure; opened, it reads ``/api/review`` and draws each verdict in the
-verdict card's own inset (``verdictInset``) with who judged it. The Reviews
+a disclosure; opened, it reads ``/api/review`` and draws each verdict in its
+inset (``verdictInset``) with who judged it. The Reviews
 tile counts the cards this browser has not opened, which it keeps in its own
-storage: nothing is posted, acknowledged or held.
+storage: nothing is posted, acknowledged or held. Since increment 4 (D9) an
+offered verdict carries "Overturn…": a note field, then the confirm sheet
+``/api/confirm`` answers for the key and the note, and the action as any.
 
 **It shows a live window's last message** (ADR-029 increment 1, ADR-009
 D17). A card carries Claude's last text in an inset block under "Claude",
@@ -769,10 +769,6 @@ const ORACLE = (function () {
                      [h("span", {cls: "section-label", text: WORDS.signatures})])];
     const said = local.said || {};
     for (const r of signing.requests || []) {
-      if (r.kind === "verdicts") {
-        nodes.push(verdictCard(h, on, signing, local, r));
-        continue;
-      }
       const parts = [
         h("div", {cls: "meta"}, [h("span", {cls: "project", text: r.project})]),
         h("div", {cls: "card-title", text: r.command}),
@@ -860,15 +856,11 @@ const ORACLE = (function () {
     if (signing.available && local.error) nodes.push(signingFailure(h, local.error));
     return h("div", {cls: "section signing"}, nodes);
   }
-  // A review's verdicts (ADR-037 increment 5, D18): every verdict with its
-  // evidence, note and what was read; Reject… with a note on a kept one, Keep
-  // on a rejected one, neither taking a passkey; one Sign for the kept set,
-  // whose challenge is in the view, so its first deed is still the credential
-  // call (BUG_175); Send back when nothing is kept.
-  // One verdict's inset (ADR-037 D18), shared by the verdict card and a
-  // review card (ADR-040 increment 3): its head with any controls, the
-  // evidence lines in monospace, the note, then the lines it is given.
-  function verdictInset(h, title, controls, v, lines, cls) {
+  // One verdict's inset (ADR-037 D18): a review card's since ADR-040
+  // increment 3, and its only one since increment 5 retired the verdict
+  // card. Its head with any controls, the evidence lines in monospace, the
+  // note, then the lines it is given.
+  function verdictInset(h, title, controls, v, lines) {
     const body = [h("div", {cls: "inset-head"},
                     [h("span", {cls: "row-title", text: title}), ...controls])];
     if ((v.evidence || []).length) {
@@ -876,7 +868,7 @@ const ORACLE = (function () {
     }
     if (v.note) body.push(h("p", {cls: "note", text: v.note}));
     for (const line of lines) if (line) body.push(line);
-    return h("div", {cls: cls || "inset"}, body);
+    return h("div", {cls: "inset"}, body);
   }
   // The Recent reviews feed (ADR-040 increment 3): one card per landing, a
   // disclosure that reads its verdicts when opened. ``ui.seen`` is the
@@ -901,14 +893,43 @@ const ORACLE = (function () {
                   [h("p", {text: fill(WORDS.review_failed, {error: read.error})})]));
     } else if (open) {
       for (const v of read.verdicts) {
-        body.push(verdictInset(h, v.head, [], v, [
+        body.push(verdictInset(h, v.head, overturnPill(h, on, v), v, [
           v.read ? h("p", {cls: "note", text: v.read}) : null,
-          h("p", {cls: "note review-judged", text: v.judged})]));
+          h("p", {cls: "note review-judged", text: v.judged}),
+          ...overturnField(h, ui, on, v)]));
       }
     }
     return h("details", {cls: "card review-card", open: open,
                          on: {toggle: (event, node) => on.review(card.id, node.open)}},
              [h("summary", {cls: "review-summary"}, head), h("div", {cls: "review-body"}, body)]);
+  }
+  // Overturn… on a review verdict (ADR-040 increment 4): the pill where the
+  // view offers it (``v.overturn``, the action's key), then a note field and
+  // the pill that opens the confirm sheet with the note. The Mac derives and
+  // runs the step; the page sends the key and the note only.
+  function overturnPill(h, on, v) {
+    if (!v.overturn) return [];
+    return [h("button", {cls: "pill row-pill overturn-open",
+                         on: {click: () => on.overturnOpen(v.overturn)}},
+              [h("span", {text: WORDS.review_overturn})])];
+  }
+  function overturnField(h, ui, on, v) {
+    const notes = ui.overturn.notes;
+    if (!v.overturn || notes[v.overturn] === undefined) return [];
+    const field = h("input", {cls: "overturn-note-input", value: notes[v.overturn], attrs: {
+      type: "text", maxlength: "280", "aria-label": WORDS.review_overturn_note},
+      on: {input: (event, node) => on.overturnNote(v.overturn, node.value),
+           focus: () => on.overturnTyping(true), blur: () => on.overturnTyping(false)}});
+    const nodes = [h("div", {cls: "list-row signing-name"}, [
+      h("label", {cls: "field"}, [h("span", {cls: "label", text: WORDS.review_overturn_note}),
+                                  field]),
+      h("button", {cls: "pill row-pill overturn-send",
+                   on: {click: () => on.overturnSend(v.overturn)}},
+        [h("span", {text: WORDS.review_overturn_send})])])];
+    if (ui.overturn.empty[v.overturn]) {
+      nodes.push(h("p", {cls: "note overturn-empty", text: WORDS.review_overturn_empty}));
+    }
+    return nodes;
   }
   function reviewsSection(h, ui, on, reviews, cards) {
     const nodes = [h("div", {cls: "section-head"},
@@ -918,62 +939,6 @@ const ORACLE = (function () {
     for (const text of said) if (text) nodes.push(h("p", {cls: "quiet reviews-said", text: text}));
     for (const card of cards) nodes.push(reviewCard(h, ui, on, card));
     return h("div", {cls: "section reviews", attrs: {id: "reviews"}}, nodes);
-  }
-  function verdictCard(h, on, signing, local, r) {
-    const parts = [
-      h("div", {cls: "meta"}, [h("span", {cls: "project", text: r.project})]),
-      h("div", {cls: "card-title", text: WORDS.signing_verdicts}),
-      h("div", {cls: "note", text: fill(WORDS.signing_by, {who: r.who})}),
-    ];
-    const open = signing.available && !r.signed && !local.busy;
-    const rejecting = local.rejecting || {};
-    for (const v of r.verdicts || []) {
-      const key = r.id + " " + v.rule;
-      const rejected = v.rejected !== null && v.rejected !== undefined;
-      const head = [];
-      if (open) {
-        head.push(rejected
-          ? h("button", {cls: "pill row-pill", on: {click: () => on.keepVerdict(r.id, v.rule)}},
-              [h("span", {text: WORDS.signing_keep})])
-          : h("button", {cls: "pill row-pill", on: {click: () => on.rejectOpen(key)}},
-              [h("span", {text: WORDS.signing_reject})]));
-      }
-      const body = [];
-      if ((v.read || []).length) {
-        body.push(h("p", {cls: "note", text: fill(WORDS.signing_read, {what: v.read.join(", ")})}));
-      }
-      if (rejected) body.push(h("p", {text: fill(WORDS.signing_rejected, {note: v.rejected})}));
-      if (open && !rejected && rejecting[key] !== undefined) {
-        const field = h("input", {cls: "signing-note-input", value: rejecting[key], attrs: {
-          type: "text", maxlength: "280", "aria-label": WORDS.signing_reject_note},
-          on: {input: (event, node) => on.rejectNote(key, node.value),
-               focus: () => on.signingTyping(true), blur: () => on.signingTyping(false)}});
-        body.push(h("div", {cls: "list-row signing-name"}, [
-          h("label", {cls: "field"}, [h("span", {cls: "label", text: WORDS.signing_reject_note}),
-                                      field]),
-          h("button", {cls: "pill row-pill", on: {click: () => on.rejectVerdict(r.id, v.rule)}},
-            [h("span", {text: WORDS.signing_reject_send})])]));
-      }
-      parts.push(verdictInset(h, v.rule + " · " + v.status, head, v, body,
-                              rejected ? "inset deletes" : "inset"));
-    }
-    const answer = (local.said || {})[r.id];
-    if (answer) {
-      parts.push(answer.failed ? signingFailure(h, answer.text)
-                               : h("div", {cls: "note", text: answer.text}));
-    }
-    const kept = (r.kept || []).length;
-    if (open && !(local.stale || {})[r.id]) {
-      if (kept && local.supported) {
-        parts.push(h("div", {cls: "buttons"}, [h("button", {
-          cls: "btn primary", text: fill(WORDS.signing_sign_kept, {n: kept}),
-          on: {click: () => on.signRequest(r.id)}})]));
-      } else if (!kept) {
-        parts.push(h("div", {cls: "buttons"}, [h("button", {
-          cls: "btn", text: WORDS.signing_return, on: {click: () => on.sendBack(r.id)}})]));
-      }
-    }
-    return h("div", {cls: "card sign-card"}, parts);
   }
   // This device's web push (ADR-027 increment 4): what the Mac offers, what
   // this browser can do (``local``, which only the browser knows), and the one
@@ -1633,9 +1598,9 @@ if (typeof document !== "undefined") {
               signing: {supported: !!(typeof window !== "undefined" && window.isSecureContext
                                       && window.PublicKeyCredential && navigator.credentials),
                         busy: false, error: "", hint: "", said: {}, name: "", typing: false,
-                        options: null, fetching: false, rejecting: {}, stale: {},
-                        declining: {}, declined: {}},
-              seen: loadSeen(), reviews: {}};
+                        options: null, fetching: false, declining: {}, declined: {}},
+              seen: loadSeen(), reviews: {},
+              overturn: {notes: {}, empty: {}, typing: false}};
   let current = null;
   // Every session's text dropped after a while in the background (ADR-009 D17).
   let dropped = false;
@@ -1725,6 +1690,9 @@ if (typeof document !== "undefined") {
     // (BUG_175). Leaving the field draws nothing at once, so the tap that
     // left it still finds its Register… pill.
     if (ui.signing.typing && ui.screen === "overview") return;
+    // The person is writing an overturn's note (ADR-040 increment 4), on the
+    // overview or a Chain screen: the next refresh draws it, as above.
+    if (ui.overturn.typing) return;
     if (dropped) {
       byId("screen").replaceChildren(h("p", {cls: "quiet", text: WORDS.reading_again}));
       return;
@@ -2256,12 +2224,15 @@ if (typeof document !== "undefined") {
     }
   }
 
-  async function openConfirm(row) {
+  // ``note`` travels with an overturn's key only (ADR-040 increment 4); the
+  // nonce the Mac answers binds it, and the action sends the key and nonce.
+  async function openConfirm(row, note) {
     closeSheet();
     showSheet(ORACLE.messageSheet(h, on, WORDS.loading, false));
     let data;
     try {
-      const response = await fetch("/api/confirm?row=" + encodeURIComponent(row),
+      const response = await fetch("/api/confirm?row=" + encodeURIComponent(row)
+                                   + (note ? "&note=" + encodeURIComponent(note) : ""),
                                    {cache: "no-store", credentials: "same-origin"});
       data = await response.json();
     } catch (err) {
@@ -2271,7 +2242,7 @@ if (typeof document !== "undefined") {
     const built = ORACLE.confirmSheet(h, on, data);
     showSheet(built);
     if (!built.run) return;
-    expireIn(built, data.expires_in, () => openConfirm(row));
+    expireIn(built, data.expires_in, () => openConfirm(row, note));
   }
 
   // Count the nonce down on a sheet; at zero the deed is off and "Look again" asks anew.
@@ -2559,52 +2530,6 @@ if (typeof document !== "undefined") {
     loop.wake();
   }
 
-  // A review's verdicts (ADR-037 D18): a rejection, keeping one again and a
-  // sending back post with no passkey. Each changes the kept set, so the
-  // view's challenge is stale until the next refresh brings the new one, and
-  // Sign waits for it.
-  async function verdictPost(id, url, body, done) {
-    const local = ui.signing;
-    local.busy = true;
-    delete local.said[id];
-    draw();
-    try {
-      await signingPost(url, body);
-      local.stale[id] = true;
-      done();
-    } catch (err) {
-      local.said[id] = {failed: true, text: ORACLE.fill(WORDS.signing_reject_failed,
-                                                        {error: credentialError(err)})};
-    }
-    local.busy = false;
-    local.typing = false;
-    draw();
-    loop.wake();
-  }
-
-  function rejectVerdict(id, rule) {
-    const local = ui.signing;
-    const key = id + " " + rule;
-    const note = (local.rejecting[key] || "").trim();
-    if (!note) {
-      local.said[id] = {failed: false, text: WORDS.signing_note_needed};
-      draw();
-      return;
-    }
-    verdictPost(id, "/api/signing/reject", {request: id, rule: rule, note: note},
-                () => { delete local.rejecting[key]; });
-  }
-
-  function keepVerdict(id, rule) {
-    verdictPost(id, "/api/signing/reject", {request: id, rule: rule, note: null}, () => {});
-  }
-
-  function sendBack(id) {
-    verdictPost(id, "/api/signing/return", {request: id}, () => {
-      ui.signing.said[id] = {failed: false, text: WORDS.signing_returned};
-    });
-  }
-
   // A ruling declined (ADR-037 D30): the note, if any, and no passkey. The
   // card stays until the next refresh, which no longer lists the request.
   async function declineRequest(id) {
@@ -2824,14 +2749,6 @@ if (typeof document !== "undefined") {
     pushOn: pushOn,
     pushOff: pushOff,
     signRequest: signRequest,
-    rejectOpen: (key) => {
-      if (ui.signing.rejecting[key] === undefined) ui.signing.rejecting[key] = "";
-      draw();
-    },
-    rejectNote: (key, value) => { ui.signing.rejecting[key] = value; },
-    rejectVerdict: rejectVerdict,
-    keepVerdict: keepVerdict,
-    sendBack: sendBack,
     declineOpen: (id) => {
       if (ui.signing.declining[id] === undefined) ui.signing.declining[id] = "";
       draw();
@@ -2848,6 +2765,27 @@ if (typeof document !== "undefined") {
       ui.signing.typing = typing;
       if (typing) prepareRegistration();
     },
+    overturnOpen: (key) => {
+      if (ui.overturn.notes[key] === undefined) ui.overturn.notes[key] = "";
+      draw();
+    },
+    overturnNote: (key, value) => {
+      ui.overturn.notes[key] = value;
+      delete ui.overturn.empty[key];
+    },
+    // Leaving the field draws nothing at once, so the tap that left it still
+    // finds its pill (BUG_175's rule); the next refresh draws.
+    overturnTyping: (typing) => { ui.overturn.typing = typing; },
+    overturnSend: (key) => {
+      ui.overturn.typing = false;
+      const note = (ui.overturn.notes[key] || "").trim();
+      if (!note) {
+        ui.overturn.empty[key] = true;
+        draw();
+        return;
+      }
+      openConfirm(key, note);
+    },
   };
 
   function render(data) {
@@ -2856,7 +2794,6 @@ if (typeof document !== "undefined") {
     noteBoot(data.boot);
     pushPrepare(data);
     signingPrepare(data);
-    ui.signing.stale = {};
     draw();
     const banner = byId("banner");
     banner.textContent = data.freshness.banner || "";
@@ -2943,6 +2880,10 @@ if (typeof document !== "undefined") {
           && (event.target.classList.contains("signing-name-input")
               || event.target.classList.contains("signing-note-input")))) {
         ui.signing.typing = false;
+      }
+      if (ui.overturn.typing && !(event.target && event.target.classList
+          && event.target.classList.contains("overturn-note-input"))) {
+        ui.overturn.typing = false;
       }
     }, true);
   }

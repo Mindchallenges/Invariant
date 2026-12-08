@@ -1971,7 +1971,7 @@ class ClaudeCodeHost:
         if event == "post-tool-use":
             response = self._post_tool_use(payload, ctx)
             self.attention = _signal_or_none(
-                lambda: _background_launch(payload)
+                lambda: _launch_signal(payload)
             ) or AttentionSignal(ATTENTION_ANSWERED, received=_answer_receipt(payload))
             return response
         if event == "user-prompt-submit":
@@ -2054,8 +2054,11 @@ class ClaudeCodeHost:
             return {"systemMessage": "\n".join(notices)}
         return {}
 
-    def _bind_claimed_session(self, payload: dict, ctx) -> None:
+    def _bind_claimed_session(self, payload: dict, ctx) -> str | None:
         """Record which host session a `session start` or `resume` claimed.
+
+        Returns what the window must be told, or ``None``: a refused bind is
+        said, with the command that binds it (BUG_192, ADR-042 D7).
 
         Both commands run through a shell, so the CLI never sees the host
         identifier; PostToolUse has it and brackets the exact call, so it reads
@@ -2083,23 +2086,26 @@ class ClaudeCodeHost:
         claim with the same token a no-op.
         """
         if not ctx.host_session_id:
-            return
+            return None
         tool_input = payload.get("tool_input") or {}
         command = str(tool_input.get("command", ""))
         if not _SESSION_CLAIM.search(command):
-            return
+            return None
 
         session_id = _bind_claimed_session_id(_response_text(payload))
         if not session_id:
-            return
+            return None
 
+        told = None
         try:
             ctx.sessions.adopt_host_session(session_id, ctx.host_session_id)
-        except InvariantError:
-            # Already bound, or this host already owns one. Both are the 1:1
-            # rule working; neither is a reason to fail a completed command,
-            # and PostToolUse must never turn a refusal into a denial.
-            pass
+        except InvariantError as exc:
+            # Already bound, or this host already owns one: the 1:1 rule
+            # working, never a reason to fail a completed command, and
+            # PostToolUse must never turn a refusal into a denial. But it is
+            # said to the window (BUG_192, ADR-042 D7): an unbound window is
+            # one its hand-over cannot see running.
+            told = _NOT_BOUND.format(session=session_id, why=exc)
 
         token = os.environ.get(HANDOFF_ENV)
         if token:
@@ -2109,37 +2115,26 @@ class ClaudeCodeHost:
                 # An unreadable record is not a reason to fail a command that
                 # already ran; the note then simply goes on being offered.
                 pass
+        return told
 
     def _record_landing_carrier(self, payload: dict, ctx) -> None:
         """Name the work that ran a final `session teardown` (ADR-031 D5).
 
         This hook brackets the teardown's shell call, within its budget and so
-        before the landing closer's first look. A subagent's call carries its
-        ``agent_id``, the key its background ledger entry was opened under
-        (``_background_launch`` reads the launch's ``agentId``), so the carrier
-        is that task; a call without one is the window's own turn. An
-        ``agent_id`` that is not a plain task id names nothing, and the
-        carrier stays unknown. The domain writes it only on a final landing of
-        this host whose carrier is still unknown.
+        before the landing closer's first look. The call's form is
+        :func:`_teardown_carrier`'s, which the attention signal reads too
+        (ADR-042 D1). The domain writes it only on a final landing of this
+        host whose carrier is still unknown.
 
         A failure is swallowed: the carrier is a by-product of a command that
         already ran, and a hook must never turn it into a different response.
         """
         if not ctx.host_session_id:
             return
-        command = str((payload.get("tool_input") or {}).get("command", ""))
-        if not _SESSION_TEARDOWN.search(command):
+        found = _teardown_carrier(payload)
+        if found is None:
             return
-        session_id = _torn_down_id(_response_text(payload))
-        if not session_id:
-            return
-        agent = payload.get("agent_id")
-        if agent is None:
-            carrier = {"kind": "main"}
-        elif isinstance(agent, str) and _TASK_ID.match(agent):
-            carrier = {"kind": "task", "id": agent}
-        else:
-            return
+        session_id, carrier = found
         with suppress(Exception):  # see the docstring
             ctx.sessions.record_landing_carrier(session_id, ctx.host_session_id, carrier)
 
@@ -2367,8 +2362,9 @@ class ClaudeCodeHost:
         if unplaced is not None:
             return self._report_unplaced(tool, payload, unplaced)
 
+        told = None
         if tool == "Bash":
-            self._bind_claimed_session(payload, ctx)
+            told = self._bind_claimed_session(payload, ctx)
             self._record_landing_carrier(payload, ctx)
         elif tool in EDIT_TOOLS:
             self._bind_by_successful_edit(payload, ctx)
@@ -2384,6 +2380,8 @@ class ClaudeCodeHost:
 
         if tool in EDIT_TOOLS:
             return self._edit_advisory(payload, ctx)
+        if told:
+            return _context_response("PostToolUse", told)
         if tool != "Read" and tool not in AGENT_TOOLS:
             return {}
 
@@ -2919,9 +2917,20 @@ _VERDICT_SUBMISSION = re.compile(
 #: `"token": "<hex>"` under `--json` (`domains/guidelines.new_submission_token`).
 _SUBMISSION_TOKEN = re.compile(r'(?:\btoken |"token":\s*")([0-9a-f]{32})\b')
 
+#: What a window is told when its bind was refused (BUG_192, ADR-042 D7).
+_NOT_BOUND = (
+    "invariant: this window was not bound to session {session}: {why}. Until it is, "
+    "its hand-over cannot see it running. If this window is to carry on that session, "
+    "run invariant session resume {session} as a command of its own, which binds it."
+)
+
 #: The identifier a claiming command prints. Parsed rather than guessed, so
-#: the binding names the session that command actually created or picked up.
-_STARTED_ID = re.compile(r"session\s+([0-9a-z]+)\s+\(")
+#: the binding names the session that command actually created or picked up:
+#: only a line that IS its result, ``session <id> (<name>) registered`` or
+#: ``... resumed``, anchored at the line's start (BUG_192, ADR-042 D7). Any
+#: other "session X (" text a compound call printed (a diff, a log) is not it.
+_STARTED_ID = re.compile(r"^session ([0-9a-z]+) \(.*\) (?:registered|resumed)\b",
+                         re.MULTILINE)
 
 #: A shell call that ran `invariant session teardown`, however reached, and
 #: the session its output says it tore down (ADR-031 D5).
@@ -2982,6 +2991,63 @@ def _background_launch(payload: dict) -> AttentionSignal | None:
     if not isinstance(task, str) or not _TASK_ID.match(task):
         return None
     return AttentionSignal(ATTENTION_BACKGROUND_STARTED, kind=kind, tasks=(task,))
+
+
+def _teardown_carrier(payload: dict) -> tuple[str, dict] | None:
+    """``(session id, carrier)`` when the call ran a final ``session teardown``
+    (ADR-031 D5), else ``None``.
+
+    The shell call's command runs ``session teardown`` and its output names
+    the session it tore down. A subagent's call carries its ``agent_id``, the
+    key a background ledger entry is opened under (``_background_launch``
+    reads the launch's ``agentId``), so the carrier is ``{"kind": "task",
+    "id"}``; a call without one is the window's own turn, ``{"kind":
+    "main"}``. An ``agent_id`` that is not a plain task id names nothing.
+    """
+    command = str((payload.get("tool_input") or {}).get("command", ""))
+    if not _SESSION_TEARDOWN.search(command):
+        return None
+    session_id = _torn_down_id(_response_text(payload))
+    if not session_id:
+        return None
+    agent = payload.get("agent_id")
+    if agent is None:
+        return session_id, {"kind": "main"}
+    if isinstance(agent, str) and _TASK_ID.match(agent):
+        return session_id, {"kind": "task", "id": agent}
+    return None
+
+
+def _carrier_launch(payload: dict) -> AttentionSignal | None:
+    """``background-started`` for the agent that carried a final teardown
+    (ADR-042 D1, BUG_189), so the ledger holds it until it hands back.
+
+    The host answers no launch for an agent it ran in the foreground, so the
+    ledger would not hold the carrier, and its hand-back after the landing
+    would count as the person's prompt. The teardown's own call is the
+    evidence that the agent runs work of this window and will hand back. The
+    window's own teardown carries no agent and opens nothing.
+    """
+    found = _teardown_carrier(payload)
+    task = found[1].get("id") if found is not None else None
+    if not task:
+        return None
+    return AttentionSignal(ATTENTION_BACKGROUND_STARTED, kind="agent", tasks=(task,))
+
+
+#: What a ``PostToolUse`` says of work launched into the background, asked in
+#: turn (ADR-042 D1): the host's asynchronous launch, then the teardown's
+#: carrier. A further form is an entry here.
+_LAUNCH_READERS = (_background_launch, _carrier_launch)
+
+
+def _launch_signal(payload: dict) -> AttentionSignal | None:
+    """The first ``background-started`` a launch reader finds, else ``None``."""
+    for reader in _LAUNCH_READERS:
+        found = reader(payload)
+        if found is not None:
+            return found
+    return None
 
 
 def _prompt_receipt(payload: dict) -> str | None:
@@ -3322,7 +3388,11 @@ def _torn_down_id(response: str) -> str | None:
 
 
 def _bind_claimed_session_id(response: str) -> str | None:
-    """The session id out of `session start` output, text or JSON."""
+    """The session id out of `session start` or `resume` output, text or JSON.
+
+    The JSON document's ``session.id`` first; else the last result line
+    (``_STARTED_ID``), the one the command printed last in a compound call.
+    """
     try:
         data = json.loads(response)
     except (json.JSONDecodeError, TypeError):
@@ -3331,8 +3401,8 @@ def _bind_claimed_session_id(response: str) -> str | None:
         session = data.get("session")
         if isinstance(session, dict) and session.get("id"):
             return str(session["id"])
-    match = _STARTED_ID.search(response or "")
-    return match.group(1) if match else None
+    found = _STARTED_ID.findall(response or "")
+    return found[-1] if found else None
 
 
 #: The cap on injected guideline lines when the manifest gives none: the

@@ -122,8 +122,7 @@ and goes. The waiting command stops at once, exits 1 and writes nothing; its
 output says `declined on the oracle page: <your note>` (under `--json`,
 `refused: "declined"` with `declined: {note}`). Every ruling's card has
 Decline…: a guideline ruling, a queue entry on a costly model and a
-session's continuation. A "Verdicts to sign" card keeps its Reject… and Send
-back instead.
+session's continuation.
 
 A declined request stays declined for its 24 hours: running the same command
 again answers "declined" at once, with no new card and no push. A changed
@@ -187,8 +186,10 @@ same paragraph, and `verdicts submit` repeats its verdicts line after what it
 recorded. `guidelines.injection.oversight: false` turns the paragraph off.
 
 Where the host denies the agent its `verdicts submit`, the agent stops and
-hands you the exact submit line to run; it no longer files the verdicts for
-signing. A forced advance is never the agent's either: where a run cannot
+hands you the exact submit line to run. There is no command left to file
+verdicts for your signature: `invariant guidelines verdicts propose` and its
+"Verdicts to sign" card were retired. You see every recorded verdict
+afterwards in the oracle page's Recent reviews, and may overturn any. A forced advance is never the agent's either: where a run cannot
 land without one, it hands you the exact line to run.
 
 ## Queue entries on a costly model

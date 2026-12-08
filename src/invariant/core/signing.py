@@ -176,19 +176,6 @@ def challenge(digest: str, nonce: str, who: str, when: int) -> bytes:
     return hashlib.sha256(f"{digest}|{nonce}|{who}|{int(when)}".encode()).digest()
 
 
-#: A request's kinds: a ruling a command writes, or a review's verdicts
-#: (ADR-037 D17). A request filed before increment 5 carries none and is a ruling.
-RULING = "ruling"
-VERDICTS = "verdicts"
-
-
-def kept_digest(digest: str, kept: Sequence[str]) -> str:
-    """What a verdict request's passkey signs in place of the plan's digest
-    (ADR-037 D17): the SHA-256 of ``{"digest", "kept"}``, the kept rule ids
-    sorted, so the owner's choice is inside the signature."""
-    return sha256_hex(canonical_json({"digest": digest, "kept": sorted(kept)}))
-
-
 # -- signers, requests and records -----------------------------------------------------
 
 
@@ -270,29 +257,15 @@ class SignedRecord:
     client_data_json: str
     signature: str
     plan: Mapping[str, Any]
-    #: A verdict request's kept rule ids, which the kept digest signed, and
-    #: the rejected ones with the owner's notes (ADR-037 D17); ``None`` on a
-    #: ruling's record.
-    kept: tuple[str, ...] | None = None
-    rejected: tuple[Mapping[str, str], ...] | None = None
 
     def to_dict(self) -> dict[str, Any]:
-        data = {
+        return {
             "id": self.id, "digest": self.digest, "who": self.who, "when": self.when,
             "nonce": self.nonce, "key_id": self.key_id,
             "authenticator_data": self.authenticator_data,
             "client_data_json": self.client_data_json, "signature": self.signature,
             "plan": dict(self.plan),
         }
-        if self.kept is not None:
-            data["kept"] = list(self.kept)
-            data["rejected"] = [dict(r) for r in self.rejected or ()]
-        return data
-
-    def signed_digest(self) -> str:
-        """What the challenge was taken over: the plan's digest, or for a
-        verdict request the kept digest."""
-        return self.digest if self.kept is None else kept_digest(self.digest, self.kept)
 
     @classmethod
     def from_dict(cls, raw: Any) -> SignedRecord:
@@ -306,17 +279,7 @@ class SignedRecord:
             raise SigningRefused("a signed record needs when, a whole number of seconds")
         if not isinstance(plan, Mapping):
             raise SigningRefused("a signed record needs plan, a mapping")
-        kept, rejected = raw.get("kept"), raw.get("rejected")
-        if kept is not None and not (isinstance(kept, list)
-                                     and all(isinstance(k, str) for k in kept)):
-            raise SigningRefused("a signed record's kept must be a list of rule ids")
-        if kept is not None and not (isinstance(rejected, list) and all(
-                isinstance(r, Mapping) for r in rejected)):
-            raise SigningRefused("a signed record's rejected must be a list of {rule, note}")
-        return cls(when=when, plan=dict(plan),
-                   kept=None if kept is None else tuple(kept),
-                   rejected=None if kept is None else tuple(dict(r) for r in rejected),
-                   **fields)
+        return cls(when=when, plan=dict(plan), **fields)
 
     def assertion(self) -> Assertion:
         return Assertion(self.key_id, self.authenticator_data, self.client_data_json,
@@ -338,40 +301,18 @@ class SigningRequest:
     plan: Mapping[str, Any]
     #: The record id once a command spent the request, else ``None``.
     spent: str | None = None
-    #: :data:`RULING` or :data:`VERDICTS` (ADR-037 D17).
-    kind: str = RULING
 
-    def challenge(self, kept: Sequence[str] | None = None) -> bytes:
-        """What the passkey signs: D5's challenge over the plan's digest, or
-        for a verdict request over the digest of the ``kept`` rule ids."""
-        if self.kind == VERDICTS:
-            if kept is None:
-                raise SigningRefused(f"request {self.id} is a verdict request; name the "
-                                     f"verdicts kept")
-            return challenge(kept_digest(self.digest, kept), self.nonce, self.who, self.when)
+    def challenge(self) -> bytes:
+        """What the passkey signs: D5's challenge over the plan's digest."""
         return challenge(self.digest, self.nonce, self.who, self.when)
 
-    @property
-    def rules(self) -> tuple[str, ...]:
-        """A verdict request's rule ids, in the order proposed; ``()`` otherwise."""
-        if self.kind != VERDICTS:
-            return ()
-        payload = self.plan.get("payload")
-        listed = payload.get("verdicts") if isinstance(payload, Mapping) else None
-        return tuple(str(v.get("rule")) for v in listed or () if isinstance(v, Mapping))
-
-    def record(self, assertion: Assertion, *, kept: Sequence[str] | None = None,
-               rejected: Mapping[str, str] | None = None) -> SignedRecord:
-        verdicts = self.kind == VERDICTS
+    def record(self, assertion: Assertion) -> SignedRecord:
         return SignedRecord(
             id=RECORD_PREFIX + self.id, digest=self.digest, who=self.who, when=self.when,
             nonce=self.nonce, key_id=assertion.key_id,
             authenticator_data=assertion.authenticator_data,
             client_data_json=assertion.client_data_json, signature=assertion.signature,
             plan=dict(self.plan),
-            kept=tuple(kept or ()) if verdicts else None,
-            rejected=tuple({"rule": rule, "note": note}
-                           for rule, note in (rejected or {}).items()) if verdicts else None,
         )
 
     def to_dict(self) -> dict[str, Any]:
@@ -379,33 +320,21 @@ class SigningRequest:
             "id": self.id, "digest": self.digest, "nonce": self.nonce, "who": self.who,
             "when": self.when, "expires": self.expires, "keys": list(self.keys),
             "rp_id": self.rp_id, "plan": dict(self.plan), "spent": self.spent,
-            "kind": self.kind,
         }
 
     @classmethod
     def from_dict(cls, raw: Any) -> SigningRequest:
+        """The request a file holds; a ``kind`` an earlier version wrote for
+        the retired verdict request (ADR-040 I5) is not read."""
         try:
             return cls(
                 id=str(raw["id"]), digest=str(raw["digest"]), nonce=str(raw["nonce"]),
                 who=str(raw["who"]), when=int(raw["when"]), expires=int(raw["expires"]),
                 keys=tuple(str(k) for k in raw["keys"]), rp_id=str(raw["rp_id"]),
                 plan=dict(raw["plan"]), spent=raw.get("spent"),
-                kind=str(raw.get("kind") or RULING),
             )
         except (KeyError, TypeError, ValueError) as exc:
             raise SigningRefused(f"a signing request cannot be read: {exc}") from exc
-
-
-@dataclass(frozen=True)
-class VerdictDecision:
-    """What the owner decided on a verdict request (ADR-037 D17, D18): the
-    signature over the kept rule ids, or none when every verdict was sent
-    back, and each rejected rule with its note."""
-
-    assertion: Assertion | None
-    at: int
-    kept: tuple[str, ...]
-    rejected: Mapping[str, str]
 
 
 @dataclass(frozen=True)
@@ -697,7 +626,7 @@ def verify_record(record: SignedRecord, signers: Sequence[Signer]) -> Signer:
             f"{record.who}'s registered keys")
     try:
         verify_assertion(record.assertion(), key.public_key, rp_id=key.rp_id,
-                         challenge=challenge(record.signed_digest(), record.nonce,
+                         challenge=challenge(record.digest, record.nonce,
                                              record.who, record.when))
     except SigningRefused as exc:
         raise SigningRefused(

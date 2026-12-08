@@ -106,7 +106,7 @@ def executable(directory: Path, name: str) -> Path:
 class TestTheSearchPath:
     def test_its_programs_come_first_then_the_system(self):
         found = {"git": "/opt/homebrew/bin/git", "osascript": "/usr/bin/osascript",
-                 "claude": "/usr/local/bin/claude"}
+                 "claude": "/usr/local/bin/claude", "tmux": "/usr/local/bin/tmux"}
         found_path = search_path(which=found.get, fallback=nowhere)
         assert found_path.path.split(":") == [
             "/opt/homebrew/bin", "/usr/bin", "/usr/local/bin", "/bin", "/usr/sbin", "/sbin",
@@ -125,7 +125,8 @@ class TestTheSearchPath:
         assert found_path.missing == launchd.NEEDED_PROGRAMS
 
     def test_a_program_off_this_path_is_found_in_a_well_known_directory(self):
-        found = {"git": "/usr/bin/git", "osascript": "/usr/bin/osascript"}
+        found = {"git": "/usr/bin/git", "osascript": "/usr/bin/osascript",
+                 "tmux": "/usr/bin/tmux"}
         found_path = search_path(
             which=found.get, fallback={"claude": "/usr/local/bin/claude"}.get
         )
@@ -369,7 +370,7 @@ class TestStatus:
     def test_a_path_without_claude_is_named(self, installer, tmp_path):
         # BUG_155: what the watcher's chain step would see, read from the plist.
         bin_dir = tmp_path / "bin"
-        for program in ("git", "osascript"):
+        for program in ("git", "osascript", "tmux"):
             executable(bin_dir, program)
         installer.install(plist_for(sys.executable, tmp_path / "home", 5.0,
                                     path=str(bin_dir), pin_home=False))
@@ -632,7 +633,7 @@ class TestStatusCommand:
     def test_an_agent_path_without_claude_is_flagged(self, _no_real_launchd, tmp_path, capsys):
         # BUG_155: status names the program the agent's PATH cannot find.
         bin_dir = tmp_path / "bin"
-        for program in ("git", "osascript"):
+        for program in ("git", "osascript", "tmux"):
             executable(bin_dir, program)
         _no_real_launchd.install(plist_for(sys.executable, tmp_path / "h", 5.0,
                                            path=str(bin_dir), pin_home=False))

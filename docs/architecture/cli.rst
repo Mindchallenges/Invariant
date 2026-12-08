@@ -2604,9 +2604,16 @@ Session
        The closer meets a window invariant itself launched (IDEA_035, ADR-031
        D16): its `claude` carries `INVARIANT_TAB=self_closing`, read from its
        environment before the signal, so the closer closes no tab and its last
-       line says "Claude ended; its Terminal window closes itself, as a window
+       line says "Claude ended; its window closes itself, as a window
        invariant launched does." A window started by hand, or by an older
-       launch file, gets the tab close above unchanged. When `CLAUDE_PID` is unset,
+       launch file, gets the tab close above unchanged. Since ADR-042
+       increment 4 a window opens where host.launch says (DEC_ADR_042_I4):
+       tmux, the default, runs the same typed line as the command of a
+       detached tmux session, `tmux new-session -d -s invariant-<name>`, which
+       ends with the launch file; its `claude` carries the same mark, so the
+       closer asks no app to close anything. terminal is the Terminal window
+       above. A launch with tmux and no tmux on PATH is refused, naming
+       `brew install tmux`, before anything is recorded. When `CLAUDE_PID` is unset,
        unusable, or names something other than `claude`, the handoff still
        succeeds, prints why it is leaving the session open, and signals nothing.
        The JSON result carries `close`: `scheduled`, `pid` and `delay`.
@@ -2654,9 +2661,14 @@ Session
        outcome: the successor's name and entry once it is bound (a live
        invariant session in the project bound to the launched window,
        polled every 5 s for oracle.chain.bind_wait seconds), launched once
-       more after a launch that raised or did not bind, its entry marked
+       more after a launch that raised or did not bind (a busy window that
+       did not bind is never ended: it is told to bind, waited for once
+       more, then left running with its entry failed "unbound, needs
+       attention", ADR-042 D9), its entry marked
        failed with the reason after a second; then this window ends (the
-       prompt stamp, the same claude, end_then_close_tab), or, when the
+       prompt stamp, the same claude, end_then_close_tab, a claude still
+       running oracle.chain.kill_after seconds after its SIGTERM killed,
+       ADR-042 D2), or, when the
        person typed in it since, a line asks it to close with `invariant
        oracle close-host`. Withheld, nothing runnable or unbound, one
        notice and one line typed into this window say why, and it stays.
@@ -3534,6 +3546,8 @@ person runs it; the engine judges the evidence it leaves, not what started it.
        Failing tests are read through the adapter's failing_test_ids. Against
        the last COMMITTED record on this branch (read from git, never the
        working tree): each new red is re-run alone through commands.test_one,
+       its selector built by the adapter's selector_for from the template (a
+       red it builds none for is kept and noted "could not be re-run alone"),
        red again files test:<id>, green alone files flaky:<id>, and more than
        20 new reds files one suite:red instead; a held file under the floor
        that was not under it last time files floor:<path>, judged by the
@@ -4067,23 +4081,13 @@ else; a verdict writes only the pipeline's evidence, under the state root;
        at once, filing and pushing nothing; a changed plan is a new
        request, and after the expiry the command files afresh.
 
-       Signed verdicts (ADR-037 rulings 12 to 14, DEC_ADR_037_D17, increment
-       5) take the same route through `guidelines verdicts propose` below:
-       one request per landing listing every verdict, the same request
-       found by its digest, the same push, the same signing.wait_minutes
-       wait and stderr line, the same "not signed yet" exit 1 and rerun. A
-       verdicts request differs in what the passkey signs: the challenge is
-       sha256(kept|nonce|who|when), where kept is the SHA-256 of the
-       canonical JSON {"digest": <the plan's digest>, "kept": [<the rule ids
-       the owner kept, sorted>]}, so the owner's choice is inside the
-       signature. The owner may reject any verdict with a note on the page;
-       a rejection takes no passkey and writes nothing.
-
-       Since ruling 15 (IDEA_085, DEC_ADR_037_D21) a verdict request is the
-       exception: a review agent records its verdicts itself with `verdicts
-       submit` and proceeds. Since ADR-040 increment 1 (DEC_ADR_040_D5) no
-       template proposes them: a submission the host denies bails, naming
-       the submit line, and increment 5 retires the command.
+       Signed verdicts (ADR-037 rulings 12 to 14, DEC_ADR_037_D17,
+       increment 5) took this route through `guidelines verdicts propose`,
+       whose request's passkey signed the verdicts the owner kept. Retired by
+       ADR-040 increment 5 (DEC_ADR_040_D10, DEC_ADR_040_I5): every signing
+       request is a ruling's, its challenge over the plan's digest. A
+       judgement verdict is recorded with `verdicts submit` and overseen
+       after the fact.
 
    invariant guidelines signer add <pending-id>
    invariant guidelines signer list
@@ -4231,62 +4235,19 @@ else; a verdict writes only the pipeline's evidence, under the state root;
        model is refused as an unknown key too. No gate reads the agent, the
        model or the token (ADR-012 DN-12); pipeline status --json prints them.
 
-   invariant guidelines verdicts propose <file.json> [--to <signer>]
-       Built (ADR-037 rulings 12 to 14, DEC_ADR_037_D17, increment 5). The
-       verdicts are filed as one signing request for the owner to sign on
-       the oracle page, and recorded only once signed. The file is
-       `verdicts submit`'s JSON list; each object may also carry read, a
-       list of 1 to 20 texts of at most 200 characters naming what was read
-       to judge the rule, privacy-scanned as a note is, shown and signed but
-       never recorded in evidence["verdicts"].
-
-       Before filing, the list (read set aside) is checked by
-       core.rules.plan_verdicts exactly as `submit` checks it, P1 to P6; any
-       refusal refuses the whole, exit 1, nothing filed, printed as `submit`
-       prints it (--json the same {recorded, refused} document). With no
-       signer registered it is refused, exit 1, nothing filed.
-
-       The planned confirmation is the command, the project's identity, no
-       files, one shown line per verdict (and its citations, tests, N/A
-       condition, note and read), the question "Sign the verdicts you
-       keep?" and the payload {session, state, verdicts}: each verdict as it
-       would be recorded, with its read. The token and the clock are not in
-       it, so the same file over the same tree finds the same request. The
-       signer is --to's, or the only one (DEC_ADR_037_D7 as DEC_ADR_040_D4
-       amends it; --by is no longer taken). The wait is the signed route's.
-
-       Once the owner signs, the assertion is verified over the kept set's
-       challenge, the file is checked again and the confirmation rebuilt: a
-       verdict that no longer passes is refused, exit 1; a plan whose digest
-       is not the request's is refused, exit 2, "the plan changed since it
-       was signed", nothing recorded and the nonce not spent. Then the nonce
-       is spent (one spent already is refused, exit 1, nothing recorded),
-       and the kept verdicts are recorded with one token, each carrying
-       signed: <record id>, and the signed record ({id, digest, who, when,
-       nonce, key_id, authenticator_data, client_data_json, signature, plan,
-       kept, rejected}) is appended to evidence["signatures"] in the same
-       write. Nothing is written into the tree.
-
-       Each rejected verdict is named with the owner's note ("returned by
-       the owner:" lines; --json rejected: [{rule, note}]). A request whose
-       every verdict the owner rejected is sent back unsigned: nothing is
-       recorded, and the command answers at once.
-
-       Exit 0 when every proposed verdict was kept and recorded; 1 when any
-       was rejected (the kept ones recorded), when not signed yet, and for
-       every refusal but the changed plan's 2. The text's first line is
-       "recorded N verdicts signed by <who> (record <id>, ruleset <digest>,
-       state <state>, token <hex>)", so the host stamps the acting agent as
-       for `submit`. --json carries recorded, rejected, request, signed,
-       ruleset, state and token. `guidelines verdict` and `verdicts submit`
-       are unchanged (ruling 14), and guidelines.verdicts_complete reads no
-       signed.
-
-       Since ruling 15 (IDEA_085, DEC_ADR_037_D21) this is the exception's
-       route, not the review's: `compliance-reviewer` records its verdicts
-       with `verdicts submit` and proceeds, refusing no caller and filing no
-       request. Since ADR-040 increment 1 (DEC_ADR_040_D5) no template runs
-       `propose`; increment 5 retires it with its card (DEC_ADR_040_D10).
+   invariant guidelines verdicts propose
+       Retired (ADR-040 ruling 10, DEC_ADR_040_D10, increment 5,
+       DEC_ADR_040_I5), with no alias or shim: the parser no longer knows
+       it, so it is refused as any unknown command is (exit 2). It filed a
+       review's verdicts as one signing request for the owner to sign on the
+       oracle page (ADR-037 rulings 12 to 14, DEC_ADR_037_D17), the exception
+       route since ruling 15 (DEC_ADR_037_D21); no template had run it since
+       ADR-040 increment 1 (DEC_ADR_040_D5). Verdicts are recorded with
+       `verdicts submit` above, and the user oversees them after the fact on
+       the oracle page's Recent reviews (DEC_ADR_040_D8), overturning any
+       with `verdicts overturn` (DEC_ADR_040_D9). Its retirement closed
+       BUG_183: no command left carries the shared --id without resolving a
+       session.
 
    invariant guidelines verdicts show
        Show what guidelines.verdicts_complete sees over the change in hand
@@ -4337,7 +4298,60 @@ else; a verdict writes only the pipeline's evidence, under the state root;
        {rule, status, recorded, reason}), unused_grants (each {rule, reason,
        why}) and gate (the verdict payload). override is the reason of the
        grant that passes the rule, or null. It never reads or shows the acting
-       agent (DN-12), and it never spends a grant.
+       agent (DN-12), and it never spends a grant. A rule the user overturned
+       stands overturned (ADR-040 increment 4), its status fail and its
+       reason the user's note.
+
+   invariant guidelines verdicts overturn <session> <rule> --note "<text>" [--json]
+       Built (ADR-040 D9, ruling 6, increment 4; DEC_ADR_040_I4). The user's
+       overturn of the latest verdict recorded on <rule> in <session>, in the
+       project the working directory resolves (the oracle page runs it in
+       the project's main checkout, as the Chain screen's queue actions run).
+       The session is named by its id and read from the project's state
+       root, a torn-down one included. No passkey: it only tightens. The
+       note is one line of 1 to 280 characters once its ends are trimmed,
+       and the privacy scan finds nothing in it, whatever privacy.scope says.
+
+       Which verdict: the latest on the rule, before the merge in the
+       running pipeline, after it in every pipeline of the session (the
+       completed first, in the order recorded). Its status must be pass or
+       na; a fail is not overturned (it only tightens), nor is the user's
+       overturn already recorded.
+
+       Before the merge (the session's history never reached merged, and it
+       is neither abandoned nor torn down) the user's fail is appended to the
+       running pipeline's evidence["verdicts"] in the state the pipeline is
+       in: the overturned verdict's citations, with their blobs, its tests
+       and ruleset, status fail, the note, surface cli, and overturned, the
+       status it overturned (an engine-only key a submission may not carry).
+       guidelines.blocking_verdicts then holds the landing whatever the
+       rule's severity, until a later verdict on the rule supersedes it: the
+       session reworks the change and the rule is judged again. The text is
+       "recorded the user's fail on <rule> in session <id> (state <state>);
+       guidelines.blocking_verdicts holds its landing until the rule is
+       judged again".
+
+       After the landing an idea item is filed, titled "Overturned verdict:
+       <rule> on <commit>" (the landed commit's first 12 characters, else
+       "on session <id>"), its body the note, the overturned verdict and the
+       session, and queued auto at position 1, added by user, its brief one
+       line naming the rule, the commit, the note and the route by the
+       rule's fix kind. The item and the entry are written as `item new` and
+       `queue add` write them, each committed where the project commits such
+       writes. The text is "filed <item> "<title>" and queued it as <entry>
+       at the head of the queue".
+
+       --json carries route (recorded or filed), session, rule, overturned
+       (the status overturned), state, record, item, entry and title, each
+       null where the route has none.
+
+       Refused (exit 1, nothing written): a note empty, over 280 characters,
+       of more than one line or with a privacy finding; no such session; no
+       verdict on the rule; a latest verdict that is a fail or the user's
+       overturn already; before the merge, no running pipeline, or one in a
+       terminal state ("overturn it once it has landed"); a session that
+       ended without a merge ("it never landed"); after the landing, an
+       open item of the same title (overturned already, named).
 
 Rules and gates
 ---------------
@@ -4458,6 +4472,9 @@ Rules and gates
        blocker alone: a missing verdict, a stale one and a current fail each
        fail it, unless a live grant passes the rule, as above. So a
        blocker's fail stops the landing where verdicts_complete only warns.
+       A rule the user overturned (`guidelines verdicts overturn`, ADR-040
+       increment 4) fails it whatever its severity, until a later verdict on
+       the rule supersedes the user's fail; its fix names the note.
        A path the user excepted (`guidelines except`) is set aside as every
        path exception is (DN-3), so a rule only excepted files meet is not
        owed. Block in standard and strict, warn in loose. N/A with no ruleset
@@ -4988,9 +5005,12 @@ they run from any directory.
        carries TOKEN; kill 0 finds N; ps says N is claude, started at TOKEN, on
        TTY (on no terminal when --tty is omitted); and no live session in any
        registered project lists HOST_ID. Any mismatch exits 1 with "nothing was
-       done: <why>", and nothing is signalled. Then one SIGTERM, and a wait of up
-       to 10 s for N to exit; it never sends SIGKILL, and a Claude still running
-       exits 1 with "Claude did not exit … nothing else was done". Once Claude
+       done: <why>", and nothing is signalled. Then one SIGTERM, and a wait of
+       oracle.chain.kill_after seconds (10; read from the project it runs in)
+       for N to exit; still running, N gets SIGKILL, that one pid, and a wait of
+       up to 5 s (ADR-042 D2, ruling 9). A Claude still running after the kill
+       exits 1 with "Claude did not exit within 5 s of being killed; nothing
+       else was done". Once Claude
        has gone, and only when Terminal.app owns the window, the tab on TTY is
        closed if nothing but its login shell is left (with its window when it was
        the only tab); otherwise the window is left and the last line says why.
@@ -5003,7 +5023,9 @@ they run from any directory.
        JSON: {"host_id", "pid", "tty", "lines"}.
 
    invariant oracle start-session PROJECT [--prompt TEXT] [--name LABEL] [--model MODEL] [--effort LEVEL] [--dry-run] [--json]
-       Open a new macOS Terminal window running `claude --name <name>
+       Open a new window, where the project's host.launch says (a detached
+       tmux session named invariant-<name> by default, or a macOS Terminal
+       window, ADR-042 D3), running `claude --name <name>
        --remote-control <name> --model <model> --effort <level> [TEXT]` in a
        registered project's main checkout (IDEA_030, ADR-009 D16, ADR-030 D6,
        ADR-039 D4). LEVEL defaults to host.window_effort, resolved as MODEL

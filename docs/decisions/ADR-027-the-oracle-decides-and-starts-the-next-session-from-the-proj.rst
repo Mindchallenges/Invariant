@@ -1377,6 +1377,10 @@ Decisions made building increment 3
      propose-mode entry, every queue proposal the step made, and the step's
      backlog proposal. No limit holds it (D5).
 
+   *Amended by* :need:`DEC_ADR_042_D11` (BUG_191, 2026-12-09): a chain
+   that follows nothing and is not paused offers Start on its first runnable
+   queued entry too, since after ADR-038 nothing else starts an idle chain.
+
 .. dec:: The chain's Needs-you cards are what the step said and what the user must answer
    :id: DEC_ADR_027_D35
    :status: accepted

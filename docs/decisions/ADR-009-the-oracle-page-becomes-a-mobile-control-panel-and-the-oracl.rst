@@ -546,7 +546,12 @@ Decisions recorded
    *Rejected:* closing the window whatever runs in it. It would end a shell, or
    a command in it, that nothing asked to end. *Rejected:* SIGKILL after the
    grace. A Claude that will not exit on SIGTERM may be writing; forcing it is a
-   decision the person makes at the Mac. *Rejected:* a separate action kind
+   decision the person makes at the Mac. *Amended 2026-12-09 by*
+   :need:`DEC_ADR_042_D2` (:ref:`ADR-042 ruling 9 <adr-042-ruling-9>`): the
+   user ruled that the confirmed Close is forced, so a Claude still running
+   ``oracle.chain.kill_after`` seconds (10) after its SIGTERM gets SIGKILL, to
+   that one pid; one that outlives the kill is reported and its window left.
+   *Rejected:* a separate action kind
    that runs the close in the server. The subcommand keeps the close on the
    same path as every other action, with its refusals in one place (D7).
 

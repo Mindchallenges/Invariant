@@ -38,11 +38,11 @@ from test_adr_032_user_rules import (  # noqa: F401 - fixtures, imported to be u
     terminal,
     toy,
 )
-from test_adr_037_signed_rulings import LOG_REL, Phone, _config, _signer
-from test_adr_037_signed_verdicts import (  # noqa: F401 - `review` is a fixture
+from test_adr_037_pin_judgement import (  # noqa: F401 - `review` is a fixture
     BOTH,
     review,
 )
+from test_adr_037_signed_rulings import LOG_REL, Phone, _config, _signer
 from test_agent_bodies import commands_in, section, source_text
 from test_guidelines_domain import RULESET_REL
 from webauthn_fake import Authenticator
@@ -182,8 +182,7 @@ class TestTheSwitch:
 class TestTheSubmitOutput:
     def _submit(self, tmp_path, capsys, *extra):
         path = tmp_path / "verdicts.json"
-        entries = [{k: v for k, v in entry.items() if k != "read"} for entry in BOTH]
-        path.write_text(json.dumps(entries), encoding="utf-8")
+        path.write_text(json.dumps(BOTH), encoding="utf-8")
         capsys.readouterr()
         code = cli_main.main(["guidelines", "verdicts", "submit", str(path), *extra])
         return code, capsys.readouterr().out
@@ -212,7 +211,9 @@ class TestTheSubmitOutput:
         code, out = self._submit(tmp_path, capsys, "--json")
         assert code == 0, out
         assert json.loads(out)["oversight"] == guidelines.OVERSIGHT_ON_SUBMIT
-        assert json.loads(out)["oversight"].endswith(guidelines.OVERSIGHT_JUDGED)
+        # Increment 4's overturn sentence closes the line after it (DEC_ADR_040_I4).
+        assert json.loads(out)["oversight"].endswith(
+            f"{guidelines.OVERSIGHT_JUDGED} {guidelines.OVERSIGHT_OVERTURN}")
 
     def test_off_leaves_it_out(self, tmp_path, capsys):
         root = Path.cwd()

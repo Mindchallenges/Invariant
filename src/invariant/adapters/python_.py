@@ -153,7 +153,9 @@ class PythonAdapter(Adapter):
             after_unknown = "=" not in token
         return None if doubt else "full"
 
-    def failing_test_ids(self, stdout: str, stderr: str, bundle=None) -> list[str]:
+    def failing_test_ids(
+        self, stdout: str, stderr: str, bundle=None, *, root: Path | None = None
+    ) -> list[str]:
         """pytest's short test summary: ``FAILED <nodeid>`` and ``ERROR <nodeid>``.
 
         pytest prints the summary by default, one line per failing or erroring
@@ -162,6 +164,7 @@ class PythonAdapter(Adapter):
         only a file is a collection error, and the file is its selector. Only
         lines OPENING with the word count, so ``-v``'s ``<nodeid> FAILED``
         progress lines are not read twice. Order kept, duplicates dropped.
+        A node id is already project-relative, so ``root`` is not read.
         """
         found: dict[str, None] = {}
         for match in _SUMMARY_LINE.finditer(f"{stdout}\n{stderr}"):

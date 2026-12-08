@@ -106,6 +106,13 @@ MACHINE_CAP = "machine_cap"
 HOURS = "hours"
 #: The seconds a hand-over waits for its successor to bind (ADR-038 D2).
 BIND_WAIT = 600
+#: The seconds the hand-over's end waits for the finished window's ``claude``
+#: after its SIGTERM before it sends SIGKILL (``oracle.chain.kill_after``,
+#: ADR-042 D2).
+KILL_AFTER = 10
+#: The further runnable entries a failed hand-over tries
+#: (``oracle.chain.failover``, ADR-042 D10).
+FAILOVER = 1
 #: The plan's weekly usage, which holds a proposal too (ruling 10).
 WEEKLY_USAGE = "weekly_usage"
 #: A chained window's label is the work's ref, cut to this many characters.
@@ -141,6 +148,11 @@ CRASH_LINE = (
 )
 
 
+def _whole(value: Any, default: int) -> int:
+    """A setting that may be 0: ``default`` only when it is unset."""
+    return default if value is None or isinstance(value, bool) else int(value)
+
+
 @dataclass(frozen=True)
 class ChainSettings:
     """``oracle.chain``: what may start from the queue and from the backlog."""
@@ -157,6 +169,10 @@ class ChainSettings:
     prompt: str = DEFAULT_CHAIN_PROMPT
     #: The seconds a hand-over waits for its successor to bind (ADR-038 D2).
     bind_wait: int = BIND_WAIT
+    #: The seconds its end waits after SIGTERM before SIGKILL (ADR-042 D2).
+    kill_after: int = KILL_AFTER
+    #: The further entries a failed hand-over tries (ADR-042 D10).
+    failover: int = FAILOVER
     #: Whether open backlog items are mirrored onto the queue (ruling 18).
     mirror: bool = True
     #: Whether a filed bug's entry starts reproduce-first (ruling 20).
@@ -179,6 +195,8 @@ class ChainSettings:
             daily_cap=int(cap) if cap else None,
             prompt=manifest.get("oracle.chain.prompt") or DEFAULT_CHAIN_PROMPT,
             bind_wait=int(manifest.get("oracle.chain.bind_wait") or BIND_WAIT),
+            kill_after=int(manifest.get("oracle.chain.kill_after") or KILL_AFTER),
+            failover=_whole(manifest.get("oracle.chain.failover"), FAILOVER),
             mirror=manifest.get("oracle.chain.mirror") is not False,
             reproduce_first=manifest.get("oracle.chain.reproduce_first") is not False,
             reproduce_prompt=(manifest.get("oracle.chain.reproduce_prompt")

@@ -230,7 +230,7 @@ Where it sits
        USAGE -- "oracle/usage.json" --> HOME
        CHAINSTEP -- "hold, spent" --> USAGE
        CLI -- "oracle chain greenlight, continue, retry, close" --> CHAINSTEP
-       CLI -. "injects the plan_usage reader; ChainHands' nudge (TerminalTyper), close (close_host) and requeue" .-> CHAINSTEP
+       CLI -. "injects the plan_usage reader; ChainHands' nudge (TmuxTyper, then TerminalTyper), close (close_host) and requeue" .-> CHAINSTEP
        CLI -. "parses the status line, installs it, types into a tab, through" .-> HOST
        CLI -- "_oracle_notifier: FanOutNotifier of the Mac and push; revoke: drop_device" --> PUSH
        CLI -. "injects the POST (_oracle_push_post: urllib_post)" .-> PUSH
@@ -2955,13 +2955,13 @@ D15's; the words are :doc:`oracle-panel.md </architecture/oracle-panel>`'s.
 +==============================+==========================+======================+
 | ``closehost``                | ``CloseRequest``,        | Import ``hosts/``;   |
 |                              | ``HostSeams``,           | send any signal but  |
-|                              | ``close_host`` (the      | one SIGTERM to one   |
-|                              | checks again, then       | positive pid; close  |
-|                              | ``end_then_close_tab``), | a tab before Claude  |
-|                              | ``end_then_close_tab``   | has exited           |
-|                              | (the parent chain read,  |                      |
-|                              | the SIGTERM and the      |                      |
-|                              | wait, the tab and its    |                      |
+|                              | ``close_host`` (the      | SIGTERM, and SIGKILL |
+|                              | checks again, then       | after the bound its  |
+|                              | ``end_then_close_tab``), | caller passed        |
+|                              | ``end_then_close_tab``   | (ADR-042 D2), to one |
+|                              | (the parent chain read,  | positive pid; close  |
+|                              | the SIGTERM and the      | a tab before Claude  |
+|                              | wait, the tab and its    | has exited           |
 |                              | settle; the one way      |                      |
 |                              | invariant ends a Claude  |                      |
 |                              | window, shared with the  |                      |
@@ -2972,7 +2972,10 @@ D15's; the words are :doc:`oracle-panel.md </architecture/oracle-panel>`'s.
 |                              | (the fresh scan's word   |                      |
 |                              | for a pid no record      |                      |
 |                              | names, BUG_099),         |                      |
-|                              | ``send_sigterm``, the    |                      |
+|                              | ``send_sigterm``,        |                      |
+|                              | ``send_sigkill`` (the    |                      |
+|                              | forced end, ADR-042      |                      |
+|                              | D2), the                 |                      |
 |                              | outcome lines and        |                      |
 |                              | ``outcome_word`` (a line |                      |
 |                              | back to its code,        |                      |
@@ -3066,11 +3069,19 @@ D15's; the words are :doc:`oracle-panel.md </architecture/oracle-panel>`'s.
 | ``assess``)                      | ``<id>``)                        |
 +----------------------------------+----------------------------------+
 
-**Ending Claude.** One SIGTERM, then ``kill 0`` every 0.25 s for up to 10 s.
-A pid that is gone before the signal counts as ended. No SIGKILL, ever: a
-Claude still running after the wait is the failure "Claude did not exit
-within 10 s of being asked to; nothing else was done", and its window is not
-touched.
+**Ending Claude.** One SIGTERM, then ``kill 0`` every 0.25 s for up to
+``oracle.chain.kill_after`` seconds (10), the bound ``cmd_oracle_close_host``
+reads from the project it runs in (the page runs it in the host's project
+root) and passes as ``close_host``'s ``force_after``. A pid that is gone
+before the signal counts as ended. Since ADR-042 ruling 9
+(:need:`DEC_ADR_042_D2`) a Claude still running after the wait gets
+SIGKILL, to that one pid, and ``kill 0`` is asked again for up to 5 s; the
+line says it was killed. A Claude still running after the kill is the
+failure "Claude did not exit within 5 s of being killed; nothing else was
+done", and its window is not touched. A caller that passes no bound (the
+yield's close of a work-free chained start) keeps the one SIGTERM and the
+10 s wait, with the failure "Claude did not exit within 10 s of being asked
+to; nothing else was done".
 
 **Closing the tab.** Only once Claude has exited, only with a tty, and only
 when the parent chain read before the signal shows Terminal.app (Claude
@@ -3953,7 +3964,13 @@ project's chained start, with no report made:
 The nudge is reserved under the chain lock and typed outside it through
 ``ChainHands.nudge``: ``TerminalTyper`` finds the Terminal tab by the host's
 tty, refuses one where only a shell runs, and sends ``continue`` and a lone
-Return. A stall never pauses the chain.
+Return. A stall never pauses the chain. Since ADR-042 increment 4
+(:need:`DEC_ADR_042_I4`) the CLI puts ``hosts/tmux``'s ``TmuxTyper`` in
+front of it: a tty that is a pane of a tmux session named ``invariant-`` is
+typed into with ``tmux send-keys``, by its pane, and any other goes on to
+``TerminalTyper``; the page's talk path reads such a pane with ``tmux
+capture-pane`` the same way (``TmuxReader`` before ``TerminalReader``). The
+oracle sees neither: its seams are keyed by the tty as before.
 
 **Continue, Retry, Close** (:need:`DEC_ADR_027_D29`). ``invariant oracle chain
 continue|retry|close <project>`` need a recorded stall on the project's
@@ -4060,7 +4077,11 @@ read carries the stuck sessions and the waiting window instead. The screens and 
 +-------------------------------+---------------------------------------------------+
 | Start                         | No chained start to follow, and a queued          |
 |                               | propose-mode entry the user queued, or a backlog  |
-|                               | proposal under ``chain.backlog: propose``.        |
+|                               | proposal under ``chain.backlog: propose``; and,   |
+|                               | not paused, the first runnable queued entry (no   |
+|                               | proposal, waiting on nothing): an idle chain is   |
+|                               | started from the page (ADR-042 D11, BUG_191).     |
+|                               | A chain following a start offers none.            |
 |                               | ``oracle chain start <key> --entry Qn``, or       |
 |                               | ``--item <id>`` for a backlog proposal            |
 +-------------------------------+---------------------------------------------------+
@@ -4213,19 +4234,16 @@ the signature itself before it writes.
 |                        | since increment 3 a further key's      | plain HTTP; import        |
 |                        | approval, asked of                     | ``hosts/``; record a      |
 |                        | ``domains/signing.SignerApproval``;    | verdict                   |
-|                        | since increment 5 a verdict request's  |                           |
-|                        | card, its rejections and its kept      |                           |
-|                        | set's signature; since increment 8 a   |                           |
-|                        | ruling's request declined, with an     |                           |
-|                        | optional note and no passkey, audited  |                           |
+|                        | since increment 8 a ruling's request   |                           |
+|                        | declined, with an optional note and    |                           |
+|                        | no passkey, audited. Increment 5's     |                           |
+|                        | verdict card was retired by ADR-040    |                           |
+|                        | increment 5                            |                           |
 +------------------------+----------------------------------------+---------------------------+
 | ``web``                | ``GET`` and ``POST                     | Accept a POST from        |
 |                        | /api/signing/register``, ``POST        | another origin            |
 |                        | /api/signing/sign`` and ``POST         |                           |
 |                        | /api/signing/approve``; since          |                           |
-|                        | increment 5 ``POST                     |                           |
-|                        | /api/signing/reject`` and ``POST       |                           |
-|                        | /api/signing/return``; since           |                           |
 |                        | increment 8 ``POST                     |                           |
 |                        | /api/signing/decline``;                |                           |
 |                        | ``view.signing`` in ``/api/state``     |                           |
@@ -4233,9 +4251,7 @@ the signature itself before it writes.
 | ``webpage``, ``panel`` | the Signatures section, its words      | Hold a word of its own    |
 +------------------------+----------------------------------------+---------------------------+
 | CLI                    | the request, its push and the wait     | Trust the page's check:   |
-|                        | (``_confirmed``, and ``verdicts        | it verifies again         |
-|                        | propose`` in ``cli/signed_verdicts``); |                           |
-|                        | ``guidelines signer                    |                           |
+|                        | (``_confirmed``); ``guidelines signer  | it verifies again         |
 |                        | add``, ``list`` and ``revoke``;        |                           |
 |                        | ``oracle web`` hands the page its      |                           |
 |                        | ``SigningPage`` with the signer writer |                           |
@@ -4292,14 +4308,15 @@ once, and the command checks it again before it writes.
 
 **Declining a ruling** (ADR-037 increment 8, rulings 25 to 31,
 :need:`DEC_ADR_037_D29`, :need:`DEC_ADR_037_D30`). A ruling's card (every
-request of kind ``ruling``: a guideline ruling, ``queue add --model``,
-``queue model``, a ``session next`` continuation) has "Decline…" beside
+request, since ADR-040 increment 5 retired the verdict request: a guideline
+ruling, ``queue add --model``, ``queue model``, a ``session next``
+continuation) has "Decline…" beside
 "Sign…": an optional note of at most 280 characters, then ``POST
 /api/signing/decline`` ``{request, note}``, guarded as ``sign`` is and
 taking no passkey. The signing home keeps ``{at, note}`` in
 ``signing/declines/<id>.json`` under its lock: whichever of a signature and
-a decline reaches the lock first holds, and a verdict request, or one
-signed, spent, expired or declined, answers 409. The page audits
+a decline reaches the lock first holds, and a request signed, spent,
+expired or declined answers 409. The page audits
 ``signing-declined`` with the device, the request, its command and project,
 and the note. The request is neither spent nor open: the card goes, and the
 waiting command, which reads the decline with the signature, ends its wait
@@ -4357,56 +4374,17 @@ use, and one an attempt left behind is never taken; each issue drops every
 expired one, so prefetching keeps at most the live few in
 ``signing/challenges/``.
 
-**Signed verdicts** (ADR-037 increment 5, rulings 12 to 14,
-:need:`DEC_ADR_037_D17`, :need:`DEC_ADR_037_D18`). A review agent files its
-judgement verdicts as one request (``invariant guidelines verdicts
-propose``), its ``kind`` ``verdicts``. The page shows it as one card listing
-every verdict: its rule and status, its evidence lines (citations, tests, the
-N/A condition), its note and what the agent read. Each verdict has
-"Reject…", which opens a note field: ``POST /api/signing/reject``
-``{request, rule, note}`` keeps the note beside the request in
-``signing/rejections/<id>.json``, and ``note: null`` (the "Keep" pill)
-withdraws it. Neither takes a passkey: a rejection writes nothing into any
-project, and its only effect is that the agent reworks the verdict. One
-"Sign {n} kept…" signs the verdicts still kept: the view's challenge is
-computed over the kept set (``kept`` digest: the plan's digest and the
-sorted kept rule ids), so the signature binds exactly that choice, and
-``POST /api/signing/sign`` verifies the assertion over it and keeps the kept
-set beside the signature. With every verdict rejected the card offers "Send
-back" instead (``POST /api/signing/return`` ``{request}``), unsigned. The
-routes are guarded as ``sign`` is; a rejection of a ruling's request, or of
-one signed, returned, spent or expired, answers 409. The waiting command
-verifies the signature again, checks the verdicts again, records the kept
-ones carrying ``signed`` and hands the rejected ones back with their notes.
-
-Since ruling 15 (IDEA_085, :need:`DEC_ADR_037_D21`) a verdict request is the
-exception: a review agent records its verdicts itself with ``invariant
-guidelines verdicts submit`` and proceeds, and files a request only where
-its host refuses that command for permission. The page, its card and its
-routes are unchanged, so the user still signs whatever is filed.
-
-.. mermaid::
-
-   sequenceDiagram
-       participant A as reviewer's command (verdicts propose)
-       participant H as <home>/signing/
-       participant N as notifier (Mac banner, web push)
-       participant P as Phone (the page)
-       participant W as oracle web
-       A->>A: plan_verdicts: P1 to P6 over every verdict; refused whole, nothing filed
-       A->>H: find the open request for the plan's digest, else file one (kind verdicts)
-       A->>N: "signature wanted": project, command
-       P->>W: GET /api/state: the card, every verdict, the kept set's challenge
-       P->>W: POST /api/signing/reject {request, rule, note} (no passkey)
-       W->>H: the note kept beside the request
-       P->>W: GET /api/state: the challenge over the verdicts still kept
-       P->>P: Sign n kept…: navigator.credentials.get first (Face ID)
-       P->>W: POST /api/signing/sign {request, assertion}
-       W->>H: verify over the kept challenge; the signature and the kept set kept
-       A->>H: the decision, read every 2 s for up to 10 min
-       A->>A: verify again; plan_verdicts again; a changed digest is refused (exit 2)
-       A->>A: spend the nonce; record the kept verdicts, each signed: <record id>
-       A->>A: name each rejected verdict and its note (exit 1 when any)
+**Signed verdicts, retired** (ADR-040 increment 5, :need:`DEC_ADR_040_D10`,
+:need:`DEC_ADR_040_I5`). ADR-037 increment 5 (:need:`DEC_ADR_037_D17`,
+:need:`DEC_ADR_037_D18`) let a review agent file its verdicts as one request
+the owner signed for the verdicts kept, rejecting any with a note. The
+command, the request's kind, its card and its two routes (``POST
+/api/signing/reject``, ``POST /api/signing/return``) are gone, with no shim:
+every request the page shows is a ruling's, and a judgement verdict reaches
+the user only after the fact, in the Recent reviews feed
+(:need:`DEC_ADR_040_D8`). A request file an earlier version wrote with
+``kind: verdicts`` reads as a request, the key ignored; none was still open,
+and an expired request is never shown, signed or declined.
 
 The backlog on the queue (IDEA_057, ADR-027 increment 5)
 --------------------------------------------------------
@@ -4919,9 +4897,10 @@ step starts nothing at all.
            N->>N: a live invariant session bound to it (the resumed one, for a continuation)
        end
        Note over N,W: not bound, or the launch raised: close that window, launch once more
+       Note over N,W: not bound and busy (ADR-042 D9): told to bind, waited for once more, then left running, its entry failed "unbound, needs attention"
        Note over N,Q: a second failure: the entry failed, one notice, a line in this window, it stays (ruling 4)
        N->>L: session_bound; Q: the entry started with the session (a continuation's done)
-       N->>K: end_landed_window: the prompt stamp, the same claude, end_then_close_tab
+       N->>K: end_landed_window: the prompt stamp, the same claude, end_then_close_tab, forced after oracle.chain.kill_after (ADR-042 D2)
        Note over N: the person typed since the landing: a line asks this window to close instead (ruling 10)
 
 **The order** (:need:`DEC_ADR_038_D1`). A final ``session teardown`` (plan
@@ -4977,7 +4956,19 @@ wait early.
 
 **One retry** (:need:`DEC_ADR_038_D3`). A launch that raises, or a
 successor not bound in the wait, has its window ended (``end_then_close_tab``)
-and is launched once more. A second failure marks the entry ``failed`` with
+and is launched once more, unless its window is busy (ADR-042 increment 2,
+:need:`DEC_ADR_042_D9`): a window whose host has recorded a prompt, a turn,
+a wait or background work is never ended; a line typed into it says its
+session is not bound and that ``invariant session resume <name>`` binds it,
+the hand-over waits once more, and, still unbound, the entry is marked
+``failed`` with the reason "unbound, needs attention", the user notified,
+the window left running and the finished one kept (``unbound``). An entry
+that failed is followed by the next runnable one, chosen again, up to
+``oracle.chain.failover`` further entries (1); spent, or with nothing else
+runnable, one notice and the line in the finished window say that the
+project's chain is idle and that the oracle page's Chain screen, or
+``invariant oracle chain start <project>``, starts it (ADR-042 increment 3,
+:need:`DEC_ADR_042_D10`). A second failure marks the entry ``failed`` with
 the reason (``QueueDomain.mark``), sends one notice and types the reason into
 the finished window, which stays (outcome ``unbound``). Nothing is queued.
 
@@ -4990,7 +4981,12 @@ prompt above the stamp means the person typed: a line typed into the window
 names the running successor and asks it to close with ``invariant oracle
 close-host`` on the person's yes (outcome ``asked``, ruling 10). The outcome
 is written on the landing record for a final landing; the chain step keeps a
-window ``withheld``, ``unbound`` or ``asked`` and lets it hold nothing.
+window ``withheld``, ``unbound`` or ``asked`` and lets it hold nothing. Since
+ADR-042 increment 1 (:need:`DEC_ADR_042_D2`) the end is forced once every
+guard holds: a ``claude`` still running ``oracle.chain.kill_after`` seconds
+(10) after its SIGTERM gets SIGKILL, to that one pid; and the hand-back of
+the agent that carried the teardown is not a prompt above the stamp, since
+the attention ledger holds that agent (:need:`DEC_ADR_042_D1`).
 
 **The ledger.** ``ChainStep.session_start`` runs under ``locks/chain.lock``:
 the finished session's own chained start, if it is the project's

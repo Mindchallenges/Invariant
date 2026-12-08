@@ -5881,15 +5881,23 @@ _OVERSIGHT_RULINGS = (
 #: The verdicts part's sentence from ADR-040 increment 2 (D2, D6). True only
 #: where a judge role records the verdicts, so only there is it said.
 OVERSIGHT_JUDGED = "The agent that records verdicts does not land the change."
+#: The verdicts part's closing sentence from ADR-040 increment 4 (D2, D9),
+#: true in every project: the Recent reviews feed shows every landing's
+#: verdicts, and ``guidelines verdicts overturn`` reopens the work.
+OVERSIGHT_OVERTURN = (
+    "The user sees every recorded verdict on the oracle page afterwards and may overturn "
+    "any; an overturn reopens the work."
+)
 
 
 def oversight(*, judged: bool) -> tuple[str, ...]:
     """The paragraph, one line per part, as true for a project: with the
     verdicts line's judged sentence where a judge role is configured, and
     without it where the agent that records verdicts still lands (ruling 8:
-    the paragraph is always true)."""
+    the paragraph is always true); the overturn sentence closes the verdicts
+    line in every project (D2)."""
     verdicts = f"{_OVERSIGHT_VERDICTS} {OVERSIGHT_JUDGED}" if judged else _OVERSIGHT_VERDICTS
-    return (_OVERSIGHT_HEADER, verdicts, _OVERSIGHT_RULINGS)
+    return (_OVERSIGHT_HEADER, f"{verdicts} {OVERSIGHT_OVERTURN}", _OVERSIGHT_RULINGS)
 
 
 OVERSIGHT: tuple[str, ...] = oversight(judged=True)

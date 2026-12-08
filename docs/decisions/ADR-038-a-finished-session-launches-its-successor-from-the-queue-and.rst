@@ -22,6 +22,14 @@ ADR-038 — A finished session launches its successor from the queue and the ora
      window still ends itself, but only after it has seen its successor
      bound. :ref:`ADR-005 <adr-005>` (``session handoff``): its launch path
      is the one a finishing session uses again, now fed from the queue.
+   - **Amended 2026-12-09 for BUG_191** by :need:`DEC_ADR_042_D10`: a
+     failed entry is followed by the next runnable one, then the chain is
+     left visibly idle.
+   - **Amended 2026-12-09 for BUG_192** by :need:`DEC_ADR_042_D9`: a busy
+     successor window that has not bound is told to bind and never ended.
+   - **Amended 2026-12-09 for BUG_189** by :need:`DEC_ADR_042_D2`: once
+     the successor is bound, the finished window's ``claude`` is ended for
+     sure, SIGTERM then SIGKILL after ``oracle.chain.kill_after`` seconds.
 
 Context
 -------
@@ -236,6 +244,11 @@ user may overrule any of them.
    ``invariant queue prune --triage`` the user runs per project, never
    automatically.
 
+   *Amended by* :need:`DEC_ADR_042_D9` (BUG_192, 2026-12-09): a successor
+   not bound in the wait whose window is busy is never closed or launched
+   again: it is told to bind, waited for once more, then left running with
+   its entry marked failed "unbound, needs attention" and the user notified.
+
 .. dec:: What the verb launches, and what it withholds
    :id: DEC_ADR_038_D4
    :status: accepted
@@ -297,6 +310,12 @@ user may overrule any of them.
    ``off`` launches the successor and keeps every window; ``chained`` (the
    default) now counts a window chained when its session was started from a
    queue entry (the entry's ``session``), not by the oracle's ledger.
+
+   *Amended by* :need:`DEC_ADR_042_D2` (BUG_189, 2026-12-09): the end is
+   forced once every guard holds: one SIGTERM, then, after
+   ``oracle.chain.kill_after`` seconds (10), SIGKILL to that one pid. A
+   window the person typed into is still asked (:ref:`ADR-042 ruling 3
+   <adr-042-ruling-3>`).
 
 .. dec:: The oracle stops launching, pausing, triaging and nudging
    :id: DEC_ADR_038_D7
