@@ -173,10 +173,16 @@ class TestTheRecord:
         q = _labels("a")
         q.add("b", added_by="user", waits_on=["Q1"])
         q.add("c", added_by="user", waits_on=["Q2", "IDEA_1"])
-        assert queue_record.cycle(q, "Q1", ["Q3"]) == ["Q1", "Q3", "Q2", "Q1"]
-        assert queue_record.cycle(q, "Q1", ["Q1"]) == ["Q1", "Q1"]
-        assert queue_record.cycle(q, "Q3", ["Q1"]) is None
-        assert queue_record.cycle(q, "Q1", ["IDEA_1"]) is None
+
+        def through(entry, *deps):
+            return queue_record.loop_through(q, entry, [
+                queue_record.Link(entry, queue_record.WAITS_ON, d) for d in deps
+                if queue_record.is_entry_id(d)])
+
+        assert through("Q1", "Q3").entries == ["Q1", "Q3", "Q2"]
+        assert through("Q1", "Q3").said() == "Q1 → Q3 → Q2 → Q1"
+        assert through("Q3", "Q1") is None
+        assert through("Q1", "IDEA_1") is None
 
 
 class _Machine:
@@ -374,7 +380,7 @@ class TestTheDomain:
         domain.add("b", waits_on=["Q1"])
         domain.add("c")
         assert domain.wait_on("Q2", ["Q3"]).waits_on == ["Q3"]
-        with pytest.raises(UsageError, match="cycle: Q3 -> Q2 -> Q3"):
+        with pytest.raises(UsageError, match="cycle: Q3 → Q2 → Q3"):
             domain.wait_on("Q3", ["Q2"])
         with pytest.raises(UsageError, match="itself"):
             domain.wait_on("Q3", ["Q3"])
@@ -431,6 +437,26 @@ class TestTheDomain:
             "failed", None, "waits on Q9, which was removed")
         again = domain.strand("Q1", "other")
         assert (again.state, again.reason) == ("failed", "waits on Q9, which was removed")
+
+
+# Repro for BUG_194 — see the work-item entry.
+def test_BUG_194_wait_closing_a_cycle_through_a_carried_by_link_is_refused(project):
+    """Q1 waits on Q2; Q2 is done with the rest carried by Q3; Q3 waiting on
+    Q1 closes a cycle (D64 follows the carrier), so ``queue wait-on`` refuses
+    it, naming the loop, and writes nothing (ADR-027: "any cycle" is refused)."""
+    domain = _domain(project)
+    domain.add("a")
+    domain.add("b")
+    domain.add("c")
+    domain.wait_on("Q1", ["Q2"])
+    domain.mark("Q2", "done", reason=queue_record.carried_reason(["Q3"]))
+    q = domain.list()
+    held = queue_record.waits(q, q.find("Q1"), {})[0]
+    assert held.state == PENDING and "carried by Q3" in held.why
+    with pytest.raises(UsageError, match="cycle") as refused:
+        domain.wait_on("Q3", ["Q1"])
+    assert all(e in str(refused.value) for e in ("Q1", "Q2", "Q3"))
+    assert domain.list().find("Q3").waits_on is None
 
 
 # -- the decision -----------------------------------------------------------------

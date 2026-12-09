@@ -33,7 +33,8 @@ browser:
 * **The chain needs you on cards, and has a screen per project** (ADR-027
   increment 3, rulings 14 to 16). Given the chain's read
   (``oracle/chainview.ChainReader``), a proposal the step made, a session
-  that reported it is stuck, a paused chain and the weekly-usage hold the step
+  that reported it is stuck, a loop of waits on a queue (ADR-027 ruling 25,
+  ADR-038 ruling 14), a paused chain and the weekly-usage hold the step
   said are cards under Needs you; each project's row under Projects carries a
   chain line and opens its Chain screen: the queue with up, down and remove,
   the proposals with Start, Pause or Resume, and the current chained start or
@@ -64,8 +65,20 @@ browser:
 * **A permission prompt answered from the card** (ADR-029 increment 6). The
   same for a permission prompt: "Answer…" and, as its note, the first line of
   what it asks. :func:`permission_sheet` words the confirm sheet of the
-  choice the person tapped, and the overview's Phone rules row counts the
+  choice the person tapped, and Settings' Phone rules row counts the
   rules phones added (:func:`phone_rules_row`).
+
+* **A signing request comes first** (ADR-043 increment 2). Given ``signing``,
+  ``oracle/signing``'s read as ``oracle/web`` hands it, each open request is
+  a card ahead of every other under Needs you, titled from the table of
+  ruling commands (:data:`_RULINGS`), never by the command's own name; the
+  read comes back as ``signing``, each request with its screen's words, and
+  the passkey's rows pass through for the Settings screen, beside the
+  Notifications and Phone rules rows and "Kept for" (:func:`kept_row`).
+
+* **Open in Terminal** (ADR-042 increment 5). A detail whose window runs where
+  a terminal can attach to it offers "Open in Terminal…" with its key
+  (``oracle/attach.offer``); :func:`attach_confirm_words` words its sheet.
 
 It imports nothing that runs anything: no ``actions``, no ``webactions``, no
 ``hosts/``. The table is the design of record's, in
@@ -84,6 +97,7 @@ from datetime import datetime, timezone
 from typing import Any
 
 from ..core.queue import BLIND_RUNS
+from . import attach as at
 from . import chainview as cv
 from .recommend import (
     CLI,
@@ -224,13 +238,44 @@ WORDS: dict[str, str] = {
     "audit_error": "The audit line for its end could not be written: {error}",
     "new_session": "New session…",
     "projects": "Projects",
+    # The Settings screen (ADR-043 increment 2, DEC_ADR_043_D4).
+    "settings": "Settings",
+    "settings_intro": ("This device's own settings. Nothing here waits for you: leave them "
+                       "and nothing changes."),
+    "settings_signing": "Signing",
+    "settings_permissions": "Permissions",
+    "settings_reviews": "Reviews",
+    "reviews_kept": "Kept for {days} days",
+    "reviews_kept_line": "Each project sets it with oracle.reviews.days.",
+    # A signing request's card and screen (ADR-043 increment 2, DEC_ADR_043_D4).
+    "signing_waiting": "Waiting for your signature",
+    "signing_signed_chip": "Signed",
+    "signing_holds": "The agent that asked is waiting. Nothing is written until you answer.",
+    "signing_ruling": "Sign a ruling",
+    "signing_ruling_does": "Writes what the lines below show, as the command that asked says.",
+    "signing_left_soon": "a minute",
+    "signature_kicker": "Signature · {project}",
+    "signature_does": "What it does",
+    "signature_asks_heading": "Who asks, and why",
+    "signature_asks": ("An agent working in {project} asks you to sign this as {who}, and "
+                       "waits for your answer."),
+    "signature_shown": "What you sign",
+    "signature_sign": "Sign with your passkey",
+    "signature_if_sign": ("If you sign, the command writes what is shown above and the agent "
+                          "carries on."),
+    "signature_if_decline": ("If you decline, nothing is written: the command stops and the "
+                             "agent reads your note."),
+    "signature_if_neither": ("If you do neither, nothing is written, and the request ends in "
+                             "{left}."),
+    # The screen's first line under its chip: what is asked, and what follows
+    # doing nothing (guideline 6, DEC_ADR_043_I2).
+    "signature_waits": ("The agent that asked is waiting. Nothing is written until you answer, "
+                        "and the request ends in {left} if you do not."),
     # Signed rulings (ADR-037 increment 1, DEC_ADR_037_D9).
-    "signatures": "Signatures",
     "signing_http": "Signing needs the page over HTTPS.",
     "signing_unsupported": "This browser cannot use passkeys.",
     "sign": "Sign…",
     "signing_signed": "Signed. The command writes it now.",
-    "signing_by": "Signed by {who}",
     "signing_passkey": "This device's passkey",
     "signing_passkey_line": "Register a passkey to sign rulings from here.",
     "signing_register": "Register…",
@@ -261,10 +306,11 @@ WORDS: dict[str, str] = {
     # Web push, this device's own setting (ADR-027 increment 4, DEC_ADR_027_D42).
     "notifications": "Notifications",
     "push_title": "Alerts on this device",
-    "push_on": "On: the Mac's alerts and the chain's notices reach this device.",
+    "push_on": ("On: the Mac's alerts and the chain's notices reach this device, never for "
+                "a review."),
     "push_on_error": "On, but the last one did not arrive: {error}.",
-    "push_off": ("Off. Turn them on to get the Mac's alerts and the chain's notices here "
-                 "as well."),
+    "push_off": ("Off. Turn them on to get the Mac's alerts and the chain's notices here, "
+                 "never for a review."),
     "push_turn_on": "Turn on",
     "push_turn_off": "Turn off",
     "push_busy": "Asking this device…",
@@ -719,6 +765,14 @@ _OVERTURN_STEP = StepWords(
     "and queues it at the head, to run on its own. Nothing else changes.", "Overturn")
 _STEPS["overturn"] = _OVERTURN_STEP
 
+#: Open in Terminal on a session's detail (ADR-042 D4, increment 5): its button,
+#: confirm and deed. ``{window}`` is the name the window is attached by.
+_ATTACH_STEP = StepWords(
+    "Open in Terminal…", "Open it in Terminal?",
+    "Opens a Terminal window on the Mac showing this Claude window ({window}). Closing "
+    "that window only detaches it; Claude keeps running.", "Open in Terminal")
+_STEPS["attach"] = _ATTACH_STEP
+
 #: ``invariant <words>``: the command's leading words, and its table entry.
 _COMMANDS = (
     (("pipeline", "test"), "tests"),
@@ -732,6 +786,7 @@ _COMMANDS = (
     (("doctor",), "doctor"),
     (("oracle", "close-host"), "close"),
     (("guidelines", "verdicts", "overturn"), "overturn"),
+    (("oracle", "attach"), "attach"),
 )
 
 _PLACE = {
@@ -867,6 +922,9 @@ _TECHNICAL = {
     "docs_stale": " · stale: {why}",
     "docs_waiting": "Docs lock · queued for {unit} at position {position} behind {holder}",
     "step_owed": "Step owed · {step} · {count} since {since} · invariant step run {step}",
+    "signing_command": "Command · invariant {command}",
+    "signing_request": "Request {id} · asks {who}",
+    "signing_project": "Project {project}",
 }
 
 #: A disputed pid's liveness, as the TUI words it.
@@ -1325,6 +1383,14 @@ def _step(row: dict[str, Any], project: str, acting: bool) -> dict[str, Any] | N
     }
 
 
+def _attach(row: dict[str, Any], acting: bool) -> dict[str, str] | None:
+    """A detail's "Open in Terminal…" and its key, where the page may act and
+    the row's window is attachable; a row waiting on a prompt too, since the
+    Mac's window is where that prompt is answered (ADR-042 increment 5)."""
+    key = at.offer(row) if acting else None
+    return {"text": _ATTACH_STEP.button, "row": key} if key else None
+
+
 def _job_step(job: Mapping[str, Any]) -> str:
     """The deed a job did, as its result and "Recent" name it."""
     if job.get("kind") == START:
@@ -1474,6 +1540,7 @@ def _detail(row: dict[str, Any], project: str, now: float, acting: bool,
         "last": _last_message(excerpt),
         "conversation": conversation,
         "step": _step(row, project, acting),
+        "attach": _attach(row, acting),
         "recent": _recent(row, key, jobs),
         "technical": _technical(row),
     }
@@ -1614,7 +1681,8 @@ def view(document: Mapping[str, Any], acting: bool = False,
          talking: bool = False, sending: bool = False,
          prompts: Mapping[str, Mapping[str, Any]] | None = None,
          phone_rules: int | None = None,
-         reviews: Mapping[str, Any] | None = None) -> dict[str, Any]:
+         reviews: Mapping[str, Any] | None = None,
+         signing: Mapping[str, Any] | None = None) -> dict[str, Any]:
     """Everything the panel draws, from one ``assess`` document.
 
     With ``acting``, a row whose step runs (``run`` or ``terminal``) and that
@@ -1636,9 +1704,14 @@ def view(document: Mapping[str, Any], acting: bool = False,
     row's waiting question or permission prompt as ``oracle/web`` read it
     (``text``, its first line, or ``unreadable``): the card's note, and with
     ``sending`` its "Answer…" (increments 5 and 6). ``phone_rules`` is how
-    many rules phones added: the overview's Phone rules row while there are
+    many rules phones added: Settings' Phone rules row while there are
     any (increment 6). ``reviews`` is the Recent reviews read (ADR-040
-    increment 3): its cards, and the Reviews tile while there is a read.
+    increment 3): its cards, the Reviews tile while there is a read, and
+    Settings' "Kept for" row (:func:`kept_row`). ``signing`` is
+    ``oracle/signing.SigningPage.view``'s read (ADR-043 increment 2): each
+    open request is a card first under Needs you, and ``signing`` returns
+    the read worded for the signature and Settings screens
+    (:func:`signing_view`).
     """
     now = float(document.get("now") or 0.0)
     excerpts = excerpts or {}
@@ -1656,6 +1729,10 @@ def view(document: Mapping[str, Any], acting: bool = False,
     if oracle is not None:
         placed[PROBLEMS].append((-1, -math.inf, 0, oracle[0]))
         details[ORACLE_ROW] = oracle[1]
+    worded, signing_placed = signing_view(signing, now)
+    for when, card in signing_placed:
+        position += 1
+        placed[NEEDS].append((SIGNING_RANK, when, position, card))
     if chains is not None:
         for rank, began, card in _chain_cards(chains, now, acting):
             position += 1
@@ -1723,7 +1800,139 @@ def view(document: Mapping[str, Any], acting: bool = False,
         "push": push_view(push),
         "phone_rules": phone_rules_row(phone_rules),
         "reviews": recent,
+        "kept": kept_row(reviews),
+        "signing": worded,
     }
+
+
+# -- a signing request: its card and its screen (ADR-043 increment 2) -------------------
+
+#: A signing request's card ranks ahead of every other Needs you card: an
+#: agent, and often a chain, waits on it (DEC_ADR_043_D4).
+SIGNING_RANK = -2
+#: The prefix of a request card's row, which no session's row key takes.
+SIGNING_ROW = "signing:"
+
+#: Each command that files a signing request, to its card's title and its
+#: screen's "What it does" (DEC_ADR_043_D4). A command not here is "Sign a
+#: ruling" (``WORDS``), never its own name as a title (guideline 5).
+_RULINGS: dict[str, tuple[str, str]] = {
+    "guidelines except": (
+        "Sign an exception to a rule",
+        ("Lets one rule stop applying where the lines below say. It still holds "
+         "everywhere else.")),
+    "guidelines loosen": (
+        "Sign a looser rule",
+        "Makes one rule hold less strictly, for every change from now on."),
+    "guidelines retire": (
+        "Sign a rule's retirement",
+        ("Takes one rule out of the project's guidelines. No change is judged against "
+         "it again.")),
+    "guidelines add": (
+        "Sign new rules",
+        ("Adds the rules below to the project's guidelines. Every change from now on "
+         "is judged against them.")),
+    "guidelines adopt": (
+        "Sign the default guidelines",
+        ("Writes invariant's default rules into this project. Every change from now on "
+         "is judged against them.")),
+    "guidelines plugins essential": (
+        "Sign a plug-in as essential",
+        "Marks one plug-in as part of every build, so no build may leave it out."),
+    "guidelines plugins approve": (
+        "Sign a plug-in's capabilities",
+        ("Approves what one plug-in from outside the project says it needs, so it may "
+         "be built in.")),
+    "override": (
+        "Sign an exception for one session",
+        ("Lets one session go on past a rule only you rule on. Every other session is "
+         "still held to it.")),
+    "queue add": (
+        "Sign a model for a new queue entry",
+        ("Adds an entry to the queue that runs on a model this project asks you to "
+         "sign for.")),
+    "queue model": (
+        "Sign a model for a queued entry",
+        "Moves one queued entry to a model this project asks you to sign for."),
+    "session next": (
+        "Sign a model for the next session",
+        ("Lets the chain continue this session on a model this project asks you to "
+         "sign for.")),
+}
+
+
+def _project_name(identity: str) -> str:
+    """A project's name from the identity a plan carries: its last part."""
+    return identity.rstrip("/").rsplit("/", 1)[-1] or identity
+
+
+def _left_text(seconds: float) -> str:
+    return age_text(seconds) if seconds >= 60 else WORDS["signing_left_soon"]
+
+
+def _signing_request(request: Mapping[str, Any], available: bool,
+                     now: float) -> tuple[float, dict[str, Any] | None, dict[str, Any]]:
+    """One open request: when it was filed, its card, and the request kept
+    whole for the passkey's tap with its screen's words. A request already
+    signed asks nothing more, so it has no card (guideline 1); its screen
+    stays for as long as the read lists it."""
+    command = str(request.get("command") or "")
+    title, does = _RULINGS.get(command, (WORDS["signing_ruling"], WORDS["signing_ruling_does"]))
+    identity = str(request.get("project") or "")
+    name = _project_name(identity)
+    when = request.get("when")
+    age = age_text(max(0.0, now - float(when))) if when is not None else ""
+    signed = bool(request.get("signed"))
+    chip = ({"text": WORDS["signing_signed_chip"], "tone": TONE_WORKING} if signed
+            else {"text": WORDS["signing_waiting"], "tone": TONE_NEEDS})
+    reason = request.get("reason")
+    left = _left_text(max(0.0, float(request.get("expires") or 0) - now))
+    card = None if signed else {
+        "kind": "signing", "row": f"{SIGNING_ROW}{request.get('id', '')}",
+        "request": request.get("id", ""), "project": name, "age": age, "title": title,
+        "chips": [chip], "note": WORDS["signing_holds"] if available else WORDS["signing_http"],
+        "sign": available, "decline": True}
+    screen = {
+        "kicker": WORDS["signature_kicker"].format(project=name),
+        "title": f"{title}?",
+        "chip": {**chip, "text": f"{chip['text']} · {age}" if age else chip["text"]},
+        "lead": (WORDS["signing_signed"] if signed
+                 else WORDS["signature_waits"].format(left=left)),
+        "does": does,
+        "asks": WORDS["signature_asks"].format(project=name, who=request.get("who", "")),
+        "why": reason if isinstance(reason, str) and reason else request.get("question", ""),
+        "shown": list(request.get("shown") or []),
+        "outcomes": [WORDS["signature_if_sign"], WORDS["signature_if_decline"],
+                     WORDS["signature_if_neither"].format(left=left)],
+        "technical": [_TECHNICAL["signing_command"].format(command=command),
+                      _TECHNICAL["signing_request"].format(id=request.get("id", ""),
+                                                           who=request.get("who", "")),
+                      _TECHNICAL["signing_project"].format(project=identity)],
+    }
+    began = float(when) if when is not None else math.inf
+    return began, card, {**request, "screen": screen}
+
+
+def signing_view(read: Mapping[str, Any] | None, now: float
+                 ) -> tuple[dict[str, Any] | None, list[tuple[float, dict[str, Any]]]]:
+    """``oracle/signing``'s read, worded (DEC_ADR_043_D4): the read with each
+    open request's screen words, the passkey's rows passing through for
+    Settings; and each request's Needs you card with when it was filed, for
+    every request not yet signed. ``None`` and no card without a read."""
+    if read is None:
+        return None, []
+    available = bool(read.get("available"))
+    worded = [_signing_request(r, available, now) for r in read.get("requests") or []]
+    return ({**read, "requests": [request for _, _, request in worded]},
+            [(began, card) for began, card, _ in worded if card is not None])
+
+
+def kept_row(read: Mapping[str, Any] | None) -> dict[str, str] | None:
+    """Settings' Reviews row, "Kept for <days> days", while the reviews are read."""
+    if read is None or read.get("error") or read.get("days") is None:
+        return None
+    return {"title": WORDS["reviews_kept"].format(days=read["days"]),
+            "line": WORDS["reviews_kept_line"]}
 
 
 # -- the Recent reviews feed (ADR-040 increment 3) ---------------------------------------
@@ -1843,7 +2052,7 @@ def permission_sheet(pending: Mapping[str, Any], chosen: Mapping[str, Any], proj
 
 
 def phone_rules_row(count: int | None) -> dict[str, str] | None:
-    """The overview's Phone rules row, while phones added any (ADR-029 D55)."""
+    """Settings' Phone rules row, while phones added any (ADR-029 D55; ADR-043 D4)."""
     if not count:
         return None
     line = (WORDS["phone_rules_one"] if count == 1
@@ -2088,6 +2297,23 @@ _CHAIN = {
     "stuck_note": "It reported {outcome}: {note}. The chain waits on it; nothing is paused.",
     "stuck_note_bare": "It reported {outcome}. The chain waits on it; nothing is paused.",
     "waiting_title": "A window waits for work",
+    # ADR-027 ruling 25, ADR-038 ruling 14: a loop of waits on the queue
+    "loop_holds": " · a loop holds it",
+    "loop_title": "A loop holds {entries}",
+    "loop_chip": "Loop",
+    "loop_note": "{loop}. None of them can start until one wait in it is dropped",
+    "loop_note_holds": "; nothing below it starts on its own",
+    "loop_act": ". On the Mac, run: {command}.",
+    "in_loop": "In a loop: {loop}",
+    # past three loops in a project, one counted card (ADR-043 guideline 4)
+    "loop_more_one": "1 more loop holds queued work",
+    "loop_more": "{n} more loops hold queued work",
+    "loop_more_note": ("None of their entries can start until one wait in each loop is dropped. "
+                       "The Chain screen names each loop and the wait to drop."),
+    # the Chain screen under a loop's hold (ADR-038 D13)
+    "going_loop_held": ("A loop holds {entry}, {ref}: {loop}. Until one wait in it is dropped, "
+                        "nothing in {project}'s queue starts on its own. To drop {drop}, run "
+                        "on the Mac: {command}."),
     # ADR-042 D11 (BUG_191): an idle chain is started from the page
     "idle_title": "Nothing is running",
     "idle_line": "No session runs in {project}; the queued work starts when you start it.",
@@ -2100,6 +2326,7 @@ _CHAIN = {
     cv.STARTING: ("starting {entry}", "Starting {entry}", TONE_WORKING),
     cv.PAUSED: ("paused", "Paused", TONE_NEEDS),
     cv.HELD: ("held", "Held", TONE_NEEDS),
+    cv.LOOP_HELD: ("held by a loop", "Held by a loop", TONE_NEEDS),
     cv.WAITING: ("waiting", "Waiting", TONE_IDLE),
     cv.IDLE: ("idle", "Idle", TONE_IDLE),
     cv.UNREAD: ("cannot be read", "Cannot be read", TONE_PROBLEM),
@@ -2173,6 +2400,7 @@ _CHAIN = {
     "tech_read_at": "Read at {at}",
     "tech_no_reading": "No reading recorded",
     "tech_greenlight": "Go ahead given {at}",
+    "tech_loop": "{loop}: drop {drop} ({command})",
 }
 
 #: The landed states Now shows: a window ending itself, or still working (ADR-031 D13).
@@ -2182,8 +2410,11 @@ _LANDED_SHOWN = ("ending", "ongoing")
 #: Ended entries listed under Technical details, newest last.
 CHAIN_ENDED_SHOWN = 5
 
+#: The loop cards a project shows before the rest fold into one (ADR-043 guideline 4).
+LOOP_CARDS_SHOWN = 3
+
 #: Where a chain card's condition ranks among the Needs-you cards.
-_CHAIN_RANK = {"stuck": 1, "paused": 2, "usage": 2, "proposal": 3}
+_CHAIN_RANK = {"stuck": 1, "loop": 1, "paused": 2, "usage": 2, "proposal": 3}
 
 #: The chain's own cards: their row keys, which no scan row can have.
 CHAIN_USAGE_ROW = f"{cv.MACHINE}|{cv.SUBJECT}:card:usage"
@@ -2233,7 +2464,18 @@ def chain_line(state: Mapping[str, Any]) -> str:
     stuck = len(state.get("stuck") or [])
     if stuck:
         text += _CHAIN["stuck_one"] if stuck == 1 else _CHAIN["stuck_many"].format(n=stuck)
+    if state.get("hold") and status != cv.LOOP_HELD:
+        text += _CHAIN["loop_holds"]
     return text
+
+
+def _loop_note(loop: Mapping[str, Any], holds: bool) -> str:
+    """A loop's card note: the loop, that none of it starts, whether it holds
+    the chain, and the command that drops the suggested wait (ADR-038 D13)."""
+    note = _CHAIN["loop_note"].format(loop=loop["loop"])
+    if holds:
+        note += _CHAIN["loop_note_holds"]
+    return note + _CHAIN["loop_act"].format(command=loop["command"])
 
 
 def _usage_sentence(usage: Mapping[str, Any]) -> str:
@@ -2308,6 +2550,7 @@ def _chain_cards(chains: Mapping[str, Any], now: float,
                 f"{key}|{cv.SUBJECT}:card:stuck:{stuck.get('session')}", name,
                 stuck.get("name") or stuck.get("session") or "", _CHAIN["stuck_chip"],
                 _stuck_note(stuck), None, key)))
+        cards.extend(_loop_cards(key, state))
         if state.get("paused"):
             age, began = _age_since(_epoch(state["paused"].get("since")), now)
             cards.append((_CHAIN_RANK["paused"], began, _chain_card(
@@ -2324,6 +2567,28 @@ def _chain_cards(chains: Mapping[str, Any], now: float,
                 proposal.get("title") or proposal["ref"], _CHAIN["proposed_chip"],
                 _CHAIN["from_backlog" if backlog else "from_queue"],
                 _chain_button(state, action, arg, acting), key, age=age)))
+    return cards
+
+
+def _loop_cards(key: str, state: Mapping[str, Any]) -> list[tuple[int, float, dict[str, Any]]]:
+    """A project's loop cards (ADR-038 D13): the loop that holds its chain
+    first, then the queue's order; past :data:`LOOP_CARDS_SHOWN`, the rest are
+    one counted card opening the Chain screen (ADR-043 guideline 4)."""
+    name = state["name"]
+    holding = (state.get("hold") or {}).get("loop")
+    found = sorted(state.get("loops") or [], key=lambda loop: loop["loop"] != holding)
+    cards = []
+    for loop in found[:LOOP_CARDS_SHOWN]:
+        cards.append((_CHAIN_RANK["loop"], math.inf, _chain_card(
+            f"{key}|{cv.SUBJECT}:card:loop:{loop['entries'][0]}", name,
+            _CHAIN["loop_title"].format(entries=", ".join(loop["entries"])),
+            _CHAIN["loop_chip"], _loop_note(loop, loop["loop"] == holding), None, key)))
+    rest = len(found) - LOOP_CARDS_SHOWN
+    if rest > 0:
+        title = _CHAIN["loop_more_one"] if rest == 1 else _CHAIN["loop_more"].format(n=rest)
+        cards.append((_CHAIN_RANK["loop"], math.inf, _chain_card(
+            f"{key}|{cv.SUBJECT}:card:loops", name, title, _CHAIN["loop_chip"],
+            _CHAIN["loop_more_note"], None, key)))
     return cards
 
 
@@ -2355,6 +2620,8 @@ def _entry_line(entry: Mapping[str, Any]) -> str:
         parts.append(_CHAIN["retry_of"].format(entry=entry["retry_of"]))
     if entry.get("waits_on"):
         parts.append(_CHAIN["waits_on"].format(ids=", ".join(entry["waits_on"])))
+    if entry.get("loop"):
+        parts.append(_CHAIN["in_loop"].format(loop=entry["loop"]))
     if entry.get("serves"):
         parts.append(_CHAIN["serves"].format(item=entry["serves"]))
     if entry.get("blind"):
@@ -2386,6 +2653,8 @@ def _chain_technical(state: Mapping[str, Any]) -> dict[str, Any]:
     if paused:
         lines.append(_CHAIN["tech_paused"].format(by=paused.get("by"), since=paused.get("since"),
                                                   reason=paused.get("reason")))
+    for loop in state.get("loops") or []:
+        lines.append(_CHAIN["tech_loop"].format(**loop))
     ended = [e for e in state.get("entries") or [] if e["state"] in ("done", "failed")]
     for entry in ended[-CHAIN_ENDED_SHOWN:]:
         line = _CHAIN["tech_entry"].format(entry=entry["id"], ref=entry["ref"],
@@ -2408,16 +2677,24 @@ def _chain_going_on(state: Mapping[str, Any], usage: Mapping[str, Any]) -> list[
 
 
 def _chain_status_sentence(state: Mapping[str, Any], usage: Mapping[str, Any]) -> list[str]:
-    status, current = state["status"], state.get("current") or {}
+    """What the chain does now; a loop's hold is said first when it is the
+    status, else right after it (ADR-038 D13)."""
+    status, current, hold = state["status"], state.get("current") or {}, state.get("hold")
+    held = ([_CHAIN["going_loop_held"].format(project=state["name"], **hold)]
+            if hold else [])
+    if status == cv.LOOP_HELD:
+        return held
     values = {"entry": current.get("entry"), "ref": current.get("ref"),
               "project": state["name"], "n": len(state["queued"])}
     if status == cv.PAUSED:
-        return [_CHAIN["going_paused"].format(why=_paused_why(state["paused"]))]
-    if status == cv.HELD:
-        return [_CHAIN["going_held"].format(why=_usage_sentence(usage))]
-    if status == cv.WAITING and len(state["queued"]) == 1:
-        return [_CHAIN["going_waiting_one"].format(**values)]
-    return [_CHAIN[f"going_{status}"].format(**values)]
+        first = _CHAIN["going_paused"].format(why=_paused_why(state["paused"]))
+    elif status == cv.HELD:
+        first = _CHAIN["going_held"].format(why=_usage_sentence(usage))
+    elif status == cv.WAITING and len(state["queued"]) == 1:
+        first = _CHAIN["going_waiting_one"].format(**values)
+    else:
+        first = _CHAIN[f"going_{status}"].format(**values)
+    return [first, *held]
 
 
 def _chain_screen(state: Mapping[str, Any], usage: Mapping[str, Any], now: float,
@@ -2532,12 +2809,37 @@ def chain_confirm_words(action: str, project: str, facts: Mapping[str, Any],
     neighbour a move passes, a backlog item's title. No chain action ends a
     window since ADR-038 increment 2, so none names what it ends.
     """
-    words = _CHAIN_STEPS[action]
     values = {**facts, "project": project,
               "what": facts.get("entry") or facts.get("ref"),
               "about": facts.get("title") or facts.get("ref")}
     place = (_PLACE["machine"] if action == cv.GREENLIGHT
              else _PLACE["main"].format(project=project))
+    return _sheet_words(_CHAIN_STEPS[action], values, argv, cwd, place)
+
+
+def overturn_confirm_words(project: str, facts: Mapping[str, Any], argv: Iterable[str],
+                           cwd: str | None, now: float | None = None) -> dict[str, Any]:
+    """What the confirm sheet says for Overturn… (ADR-040 D9), shaped as
+    :func:`chain_confirm_words`: ``facts`` are ``oracle/reviewactions.derive``'s,
+    the rule, the session and the note."""
+    return _sheet_words(_OVERTURN_STEP, {**facts, "project": project}, argv, cwd,
+                        _PLACE["main"].format(project=project))
+
+
+def attach_confirm_words(project: str, facts: Mapping[str, Any], argv: Iterable[str],
+                         cwd: str | None, now: float | None = None) -> dict[str, Any]:
+    """What the confirm sheet says for Open in Terminal (ADR-042 D4), shaped as
+    :func:`chain_confirm_words`: ``facts`` are ``oracle/attach.derive``'s, the
+    window's name and its host id. It ends nothing, so it names nothing it ends."""
+    return _sheet_words(_ATTACH_STEP, {**facts, "project": project}, argv, cwd,
+                        _PLACE["main"].format(project=project))
+
+
+def _sheet_words(words: StepWords, values: Mapping[str, Any], argv: Iterable[str],
+                 cwd: str | None, place: str) -> dict[str, Any]:
+    """A keyed action's confirm sheet, as :func:`confirm_words` shapes a row's:
+    ``words`` filled from ``values``, the command, where it runs, nothing added
+    to its environment and nothing it ends or deletes."""
     return {
         "title": _fill_words(words.title, values),
         "sentence": _fill_words(words.sentence, values),
@@ -2548,28 +2850,6 @@ def chain_confirm_words(action: str, project: str, facts: Mapping[str, Any],
         "env": [],
         "launch": None,
         "destructive": words.destructive,
-        "deletes_heading": WORDS["this_deletes"],
-        "deletes": [],
-        "checked": [],
-    }
-
-
-def overturn_confirm_words(project: str, facts: Mapping[str, Any], argv: Iterable[str],
-                           cwd: str | None, now: float | None = None) -> dict[str, Any]:
-    """What the confirm sheet says for Overturn… (ADR-040 D9), shaped as
-    :func:`chain_confirm_words`: ``facts`` are ``oracle/reviewactions.derive``'s,
-    the rule, the session and the note."""
-    values = {**facts, "project": project}
-    return {
-        "title": _fill_words(_OVERTURN_STEP.title, values),
-        "sentence": _fill_words(_OVERTURN_STEP.sentence, values),
-        "button": _OVERTURN_STEP.run,
-        "command": copy_line(argv, None),
-        "place": _PLACE["main"].format(project=project),
-        "cwd": cwd,
-        "env": [],
-        "launch": None,
-        "destructive": _OVERTURN_STEP.destructive,
         "deletes_heading": WORDS["this_deletes"],
         "deletes": [],
         "checked": [],

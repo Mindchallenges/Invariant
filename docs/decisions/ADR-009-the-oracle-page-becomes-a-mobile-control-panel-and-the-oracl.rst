@@ -129,6 +129,14 @@ Decisions recorded
    built server-side, in a new pure module ``oracle/panel`` that ``web.view``
    calls, so the script renders and never classifies.
 
+   *Amended by* :need:`DEC_ADR_043_D1` (ADR-043, the user's rulings of
+   2026-12-09, as its increments are built): Needs you also holds a signing
+   request and a proposal, each with its action; the strip is these four
+   tiles and no Reviews tile; and what is neither waiting nor broken is one
+   counted row under "Nothing here needs you", after Projects.
+   Increment 2 (:need:`DEC_ADR_043_I2`) builds the signing request's card,
+   first in Needs you, and the header's Settings button.
+
 .. dec:: Plain words from one table; engine names only under "Technical details"
    :id: DEC_ADR_009_D3
    :status: accepted

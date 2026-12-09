@@ -808,6 +808,42 @@ class GuidelinesDomain:
             what=what, relpath=rel, path=path, before=text, after=edit.text, entry=edit.entry
         )
 
+    def plan_add(
+        self, additions: str, *, by: str, reason: str, today: date, signed: str | None = None
+    ) -> RulingEdit:
+        """The rules of the project's own ``guidelines add`` writes (ADR-043
+        D3, DEC_ADR_043_I1): ``additions``, the text of the file the CLI
+        read, appended through :func:`core.guidelines.add_rules`, each rule
+        with its ``ruled``. An id the parsed ruleset holds, a derived or
+        paused rule's included, is refused. Every refusal is
+        :class:`EditRefused`."""
+        ruleset, text, rel, path = self._ruled_source()
+        _need_words(by, reason)
+        held = [r.id for r in (*ruleset.rules, *ruleset.paused)]
+        ruled = self._ruled(by, reason, today, signed)
+        try:
+            edit = guidelines.add_rules(text, additions, ruled, held=held)
+        except guidelines.EditUnwritable as exc:
+            return RulingEdit(
+                what="add rules", relpath=rel, path=path, before=text, after=None,
+                entry=exc.entry, why="; ".join(exc.problems),
+            )
+        except guidelines.RulesetError as exc:
+            raise EditRefused(
+                "; ".join(exc.problems), "fix the file of rules to add, then run it again"
+            ) from exc
+        self._validate(edit.text, rel)
+        added = yaml.safe_load(edit.entry)
+        rules = [r["id"] for r in added["rules"]]
+        sections = [s["id"] for s in added.get("sections") or []]
+        what = f"add {len(rules)} rule{'' if len(rules) == 1 else 's'} ({', '.join(rules)})"
+        if sections:
+            noun = "section" if len(sections) == 1 else "sections"
+            what += f" and the {noun} {', '.join(sections)}"
+        return RulingEdit(
+            what=what, relpath=rel, path=path, before=text, after=edit.text, entry=edit.entry
+        )
+
     # -- the user's rulings on the plugins map (ADR-033 D21, D23, increment 5) ----------
 
     def plan_essential(

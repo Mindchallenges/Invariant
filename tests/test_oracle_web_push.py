@@ -354,7 +354,9 @@ def _run(answers: dict, case: str, browser: str = _BROWSER) -> dict:
         + _script()
         + page_tests._HELPERS
         + _CLICK
-        + "(async () => {\n  await settle();\n"
+        # The Notifications row is on Settings, which the header opens (ADR-043 inc 2).
+        + "(async () => {\n  await settle();\n  element(\"settings\").fire(\"click\");\n"
+        + "  await settle();\n"
         + case
         + "\n})().catch((err) => say({harness_error: String(err), stack: String(err.stack)}));\n"
     )

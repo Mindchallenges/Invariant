@@ -16,6 +16,10 @@ ADR-027 — The oracle decides and starts the next session from the project's qu
      ADR-007's read-only stance as ADR-009 already did. Builds on ADR-005
      (handoff), ADR-009 D16 (``oracle start-session``) and ADR-014 D1 (each
      record type has a location).
+   - **Amended 2026-12-11** for BUG_194 by :ref:`ruling 25
+     <adr-027-ruling-25>` (a loop through a carried-by link is a cycle), and
+     for BUG_195 by :ref:`ADR-038 ruling 14 <adr-038-ruling-14>` (a held head
+     stops the chain).
 
 Context
 -------
@@ -449,6 +453,14 @@ waiting is silent, and only "can never finish" notifies. Retries carry the
 waits of the work they retry, a triage waits on nothing, and a start the user
 asks for is never refused (D5). Waits are project-local.
 
+**Amended by** :ref:`ruling 25 <adr-027-ruling-25>` (2026-12-11, BUG_194):
+"any cycle" counts a done entry's carriers and a failed entry's retry as
+links, as the wait follows them (:need:`DEC_ADR_027_D79`), and a loop already
+on a queue is flagged (:need:`DEC_ADR_027_D81`); and by :ref:`ADR-038 ruling 14
+<adr-038-ruling-14>`: an entry held by such a loop above what the chain would
+start stops the chain for the user instead of being passed over
+(:need:`DEC_ADR_038_D11`).
+
 .. _adr-027-ruling-23:
 
 **Ruling 23 — a work-free session yields, and the user can close an entry
@@ -520,6 +532,45 @@ than proposed. The triage prompt and the retry that copied a failed entry's
 mode were withdrawn by :ref:`ADR-038 ruling 5 <adr-038-ruling-5>`, so nothing
 of theirs is left to change. Nothing here pauses the chain
 (:ref:`ADR-038 ruling 8 <adr-038-ruling-8>`).
+
+.. _adr-027-ruling-25:
+
+**Ruling 25 — a loop through a carried-by link is a cycle, refused and
+flagged (2026-12-11).** Amends ruling 22 and D63, D64 and D67 for BUG_194.
+In a consuming project's queue an entry waited on an entry that was later
+closed done with the rest of its brief carried by a third, and that third
+entry waited on the first. Under D64 a done entry with carriers counts as
+finished only when its carriers are, so the two waited on each other, and the
+cycle check, which walked only ``waits_on``, neither refused the write that
+closed the loop nor reported the loop once it stood; every entry behind it
+was held for good. The user's rulings of 2026-12-10 and 2026-12-11, given in
+the session that fixes it, the first of them read with :ref:`ADR-038 ruling
+14 <adr-038-ruling-14>`:
+
+- **Only a cycle stops the chain, and a cycle counts carried-by links as
+  edges.** A done entry whose reason names carriers waits through them
+  (D63, D64), so the loop "Q1 → Q2 carried by Q3 → Q1" is a cycle as
+  "Q1 → Q3 → Q1" is.
+- **A write that closes a loop is refused**, writing nothing, naming the
+  loop and the edge to drop: ``queue wait-on``, ``queue add --waits-on``,
+  ``session brief left --carried-by`` and the teardown that closes an entry
+  carried by others.
+- **A loop already on a queue is found, not only a new one.** ``queue list``
+  and the oracle show it as an error on each entry in it.
+
+Settled by inference and stated (:need:`DEC_ADR_027_D79` to
+:need:`DEC_ADR_027_D81`): a failed entry's newest retry is a link too, since
+the wait follows it (D64); a loop holds only when two or more of its links are
+waits, since a wait that comes back to its own entry through carriers alone is
+met (D64: "it carries the rest itself"); the teardown's refusal is the merge
+gate ``session.brief_accounted``, which asks the same judgement the brief
+asked; a ``queue add --retry-of`` whose retry would close a loop is refused as
+``--waits-on`` is; the oracle's step says a loop once, in one notice, and the
+phone draws a Needs-you card per loop from the existing chain card, past
+three in a project folded into one counted card (ADR-043 guideline 4).
+
+Decisions recorded
+------------------
 
 Decisions recorded
 ------------------
@@ -1381,6 +1432,11 @@ Decisions made building increment 3
    that follows nothing and is not paused offers Start on its first runnable
    queued entry too, since after ADR-038 nothing else starts an idle chain.
 
+   *Amended by* :need:`DEC_ADR_043_D9` (ADR-043 ruling 6, the user's,
+   2026-12-09, as its increment 5 is built): a proposal offers Add to
+   queue… and Dismiss… beside Start now…, on its card and on the Chain
+   screen, so it is never drawn without an action.
+
 .. dec:: The chain's Needs-you cards are what the step said and what the user must answer
    :id: DEC_ADR_027_D35
    :status: accepted
@@ -1564,6 +1620,12 @@ Decisions made building increment 4
    - The row reads On only when the Mac holds this device's subscription and
      this browser holds one, so a browser beside the subscribed home-screen
      app is offered Turn on rather than told it is on.
+
+   *Amended by* :need:`DEC_ADR_043_D4` (ADR-043 ruling 9, the user's,
+   2026-12-09, built by its increment 2, :need:`DEC_ADR_043_I2`): the row is drawn on the
+   Settings screen, under Notifications, and no longer ends the overview;
+   the row and its pill are unchanged, and its line adds that a review
+   never alerts (:need:`DEC_ADR_043_D5`).
 
 .. dec:: notify-test reports each channel; the extra joins the dev group
    :id: DEC_ADR_027_D43
@@ -2039,6 +2101,8 @@ Decisions made building IDEA_082 (ruling 22)
      met (it carries the rest itself), and an entry already on the path is
      not judged twice.
    - An entry id the queue no longer holds is ``never``: "removed".
+   - *Amended by* :need:`DEC_ADR_027_D79` (ruling 25, BUG_194): the links a
+     wait follows here are links of the cycle check too.
 
 .. dec:: A wait that can never finish makes its entry a proposal where it stands
    :id: DEC_ADR_027_D65
@@ -2102,7 +2166,9 @@ Decisions made building IDEA_082 (ruling 22)
    - Refused, exit 2, writing nothing: an entry id the queue does not hold;
      a work-item id that names no item; anything else (a free label is not a
      dependency); the entry itself; any cycle (``core/queue.cycle``, the
-     entries' waits as a graph); and a dependency that can already never
+     entries' waits as a graph; since ruling 25 also each done entry's
+     carriers and each failed entry's retry, :need:`DEC_ADR_027_D79`); and
+     a dependency that can already never
      finish, since the entry would be a proposal at once. An inferred
      refusal, stated: writing a wait that strands its entry on the spot
      helps nobody.
@@ -2377,6 +2443,91 @@ Decisions made building BUG_162 (ruling 23)
      oracle.chain.hours (s-e), so it waits", never a ``propose`` start.
    - Entry mode ``propose`` (``queue add --propose``) and chain mode
      ``propose`` keep their meaning; they are set only by the user.
+
+Decisions made fixing BUG_194 (ruling 25)
+-----------------------------------------
+
+.. dec:: A loop counts carried-by links and retries, and holds only with two waits in it
+   :id: DEC_ADR_027_D79
+   :status: accepted
+   :part_of: DEC_ADR_027
+   :amends: DEC_ADR_027_D64, DEC_ADR_027_D67
+   :affects: COMP_CORE_QUEUE
+
+   :ref:`Ruling 25 <adr-027-ruling-25>`.
+
+   - ``core/queue`` owns the dependency graph as values: a ``Link`` (its
+     source, its kind and its target: ``waits on``, ``carried by`` or
+     ``retried as``) and a ``Loop``, the links of one cycle in order, which
+     words itself as the ruling does ("Q1 → Q2 carried by Q3 → Q1"). An
+     entry's links are what a wait on it follows (D64): a ``queued`` or
+     ``started`` entry's ``waits_on`` entries, a ``done`` entry's carriers
+     that are entries, a ``failed`` entry's newest retry. A work item is
+     waited on by its status and is never a link.
+   - A cycle *holds* only when two or more of its links are waits. A wait
+     whose loop comes back to its own entry through carriers or retries
+     alone is met (D64's "it carries the rest itself"), so it is no loop.
+   - ``loop_through(queue, entry, links)`` answers the loop a write would
+     close through one entry, its own links replaced by those it would
+     write; it counts a ``started`` entry's waits, which a requeue makes
+     live again. ``loops(queue)`` answers every loop standing now, where a
+     ``started`` entry is running work and links nowhere; ``held_by``, the
+     loop an entry is in or waits into. ``cycle`` is gone.
+   - The edge to drop is a wait of the loop: of those the write did not
+     add, the one whose entry ranks highest, so the queue runs in its own
+     order once it is gone; ``drop_command`` words the ``queue wait-on``
+     that drops it (``--clear`` when it is the entry's only wait).
+   - *Weighed against:* a walk of every link with no count, which would
+     refuse a wait D64 already judges met.
+
+.. dec:: Every write that would close a loop is refused, naming it and the edge to drop
+   :id: DEC_ADR_027_D80
+   :status: accepted
+   :part_of: DEC_ADR_027
+   :amends: DEC_ADR_027_D67
+   :affects: COMP_CORE_QUEUE, COMP_DOMAINS_QUEUE, COMP_CMD_QUEUE, COMP_CMD_SESSION
+
+   :ref:`Ruling 25 <adr-027-ruling-25>`.
+
+   - ``queue wait-on`` (``QueueDomain.wait_on``) asks ``loop_through`` with
+     the waits it would write; ``queue add`` (``--waits-on``, and
+     ``--retry-of``, whose retry becomes the failed entry's link) asks it of
+     the entry it added, under the lock. A loop is refused (exit 2),
+     writing nothing: "Q3 waiting on Q1 closes a cycle: Q3 → Q1 → Q2
+     carried by Q3; nothing was written. Leave that wait out, or first drop
+     Q1's wait on Q2 (invariant queue wait-on Q1 --clear)".
+   - ``core/queue.carrier_problems``, the one judgement of what carries the
+     rest of a brief (ADR-031 D17), also asks ``loop_through`` with the
+     entry's carriers as its links. So ``session brief left
+     --carried-by`` refuses a carrier that closes a loop, writing nothing,
+     and the merge gate ``session.brief_accounted`` holds the teardown that
+     would close the entry carried by it, should the queue have changed
+     since the brief was recorded.
+   - The chain step's write of the done reason (``chainstep._carried``)
+     uses ``carried_reason``, the one form ``core/queue`` owns, instead of
+     a copy of its words.
+
+.. dec:: A loop already on a queue is flagged on each entry, said once and carded
+   :id: DEC_ADR_027_D81
+   :status: accepted
+   :part_of: DEC_ADR_027
+   :affects: COMP_CMD_QUEUE, COMP_ORACLE_CHAINSTEP, COMP_ORACLE_CHAINVIEW, COMP_ORACLE_PANEL
+
+   :ref:`Ruling 25 <adr-027-ruling-25>`.
+
+   - ``queue list`` marks each entry in a standing loop ``[in a loop]`` and
+     ends with one line per loop: "error: a loop holds Q1, Q2, Q3: Q1 → Q2
+     carried by Q3 → Q1; drop Q1's wait on Q2: invariant queue wait-on Q1
+     --clear". Its JSON carries ``loops`` (each the entries, the loop's
+     words, the edge to drop and its command). The list still exits 0.
+   - ``oracle/chainview`` reads ``loops`` per project and marks each entry
+     in one (``loop``); ``oracle/panel`` adds "In a loop: <words>" to the
+     entry's line and one Needs-you chain card per loop, from the existing
+     chain card, saying where to act; past three in a project the rest are
+     one counted card, "<n> more loops hold queued work", opening the
+     project's Chain screen (ADR-043 guideline 4, as ruling 6 folds
+     proposals). The step says a loop that holds the chain once, in one
+     notice (:need:`DEC_ADR_038_D13`).
 
 Increments
 ----------

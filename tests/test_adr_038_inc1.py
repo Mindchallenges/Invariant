@@ -299,6 +299,27 @@ class TestTheChoice:
         assert verdict.verdict == "start"
 
 
+# Repro for BUG_195 — see the work-item entry.
+def test_BUG_195_a_deadlocked_head_is_not_passed_over_for_a_lower_entry():
+    """The queue's ranked head is held for good by a cycle through a
+    carried-by link (Q1 waits on Q2; Q2 is done, the rest carried by Q3; Q3
+    waits on Q1), and a lower entry, Q4, is runnable. The hand-over's choice
+    must not silently start Q4: it stops for the user, naming the held head."""
+    q = _queue("IDEA_1", "IDEA_2", "IDEA_3", "IDEA_4")
+    q.find("Q1").waits_on = ["Q2"]
+    q.mark("Q2", "done", reason=queue_record.carried_reason(["Q3"]))
+    q.find("Q3").waits_on = ["Q1"]
+    verdict = _successor(q)
+    held = {w["entry"] for w in verdict.waiting}
+    assert held == {"Q1", "Q3"}, "the setup must hold the head by the cycle"
+    started = verdict.candidate.entry if verdict.verdict == "start" else None
+    assert started != "Q4", (
+        f"the hand-over starts the lower entry Q4 over the deadlocked head: "
+        f"{verdict.verdict} {started}; reasons {verdict.reasons}")
+    assert "Q1" in " ".join(verdict.reasons), (
+        f"the choice does not report the held head Q1: reasons {verdict.reasons}")
+
+
 # -- the ledger's side (oracle/chainstep) ----------------------------------------------------------
 
 

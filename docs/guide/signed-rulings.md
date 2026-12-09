@@ -1,9 +1,9 @@
 # Signed rulings
 
 Some changes need your ruling: an exception to a guideline you own, a rule
-loosened or retired, a plug-in marked essential or its capabilities
+loosened, retired or added, a plug-in marked essential or its capabilities
 approved. The commands that record one (`invariant guidelines except`,
-`loosen`, `retire`, `plugins essential`, `plugins approve`, `adopt`, and
+`loosen`, `retire`, `add`, `plugins essential`, `plugins approve`, `adopt`, and
 `invariant override` on a guideline you own) ask you at a terminal. A session
 with no terminal, such as one the chain started, used to stop there until
 you came to the Mac.

@@ -30,6 +30,15 @@ This module is the one place that says what it shows and what may be done:
   dependencies not yet finished, judged by ``core/queue.waiting`` over the
   work items' standing the ``standings`` reader returns (read only when some
   queued entry waits), and no Remove offered on an entry another waits on.
+* **A loop of waits** (ADR-027 ruling 25, D81; ADR-038 ruling 14, D12, D13):
+  each project's ``loops`` (``core/queue.loops``, each with the wait to drop
+  and its command) and the ``hold`` that stops its chain, if one does
+  (``oracle/chain.walk``); on each entry, the ``loop`` it is in, whether a
+  loop ``held`` it, and the dependency its wait ``needs`` started, which
+  :func:`first_runnable` offers in its place. All of it is judged under the
+  project's own ``oracle.chain`` settings (the ``settings`` reader), as the
+  hand-over judges it, and a hold over a chain that runs nothing is the
+  status ``loop_held`` (D13).
 * **The step** (:func:`derive`): the ``invariant`` argv an offered action runs,
   with its folder and the facts its confirm names, derived from a fresh read.
   A move or a remove carries the position the read saw (``--if-queued-at``),
@@ -50,7 +59,8 @@ from typing import Any
 
 from ..core.errors import InvariantError
 from ..core.queue import PROPOSE as ENTRY_PROPOSE
-from ..core.queue import QUEUED, Queue, waiters, waiting
+from ..core.queue import QUEUED, Queue, held_by, loop_document, loops, waiters, waiting
+from . import chain
 from .scan import ROW_SESSION
 from .signals import STUCK, STUCK_REPORTED
 from .usage import DEFAULT_WEEKLY_MAX, UNKNOWN, PlanUsage, hold, spent
@@ -77,6 +87,8 @@ RUNNING = "running"
 STARTING = "starting"
 PAUSED = "paused"
 HELD = "held"
+#: A loop holds the chain, and nothing runs (ADR-038 D13).
+LOOP_HELD = "loop_held"
 WAITING = "waiting"
 IDLE = "idle"
 UNREAD = "unread"
@@ -188,9 +200,14 @@ class ChainReader:
     #: Each work item's ``(standing, status)`` by the project's root, read only
     #: when a queued entry waits (ruling 22).
     standings: Callable[[str], Any] = item_standings
+    #: The project's ``oracle.chain`` settings by its root, read only when a
+    #: queued entry waits: the walk the hand-over takes (ADR-038 D13).
+    settings: Callable[[str], chain.ChainSettings] = chain.read_settings
     _paths: dict[str, tuple[Path, float]] = field(default_factory=dict, repr=False)
     _counts: dict[str, tuple[int | None, float]] = field(default_factory=dict, repr=False)
     _standings: dict[str, tuple[Any, float]] = field(default_factory=dict, repr=False)
+    _settings: dict[str, tuple[chain.ChainSettings, float]] = field(default_factory=dict,
+                                                                     repr=False)
 
     def queue_of(self, root: str) -> Queue:
         """The queue of the project at ``root``, its path found again once a minute."""
@@ -289,7 +306,7 @@ class ChainReader:
             "queued": [], "paused": None, "current": None, "proposals": [], "offered": [],
             "landed": None, "kept": 0, "chained_today": None,
             "sessions_today": self.sessions_of(root, now), "stuck": _stuck(rows),
-            "waiting_window": None,
+            "waiting_window": None, "loops": [], "hold": None,
         }
         if ledger is None:
             return out
@@ -302,20 +319,26 @@ class ChainReader:
         paused = state.get("paused") if isinstance(state.get("paused"), dict) else None
         current = state.get("current") if isinstance(state.get("current"), dict) else None
         landed = state.get("landed") if isinstance(state.get("landed"), dict) else None
-        waits = waiting(queue, self._standings_of(root, queue))
+        standings = self._standings_of(root, queue)
+        waits = waiting(queue, standings)
+        found = loops(queue) if waits else []
         entries = [_entry(e, n, waits.get(e.id), bool(waiters(queue, e.id)))
                    for n, e in enumerate(queue.entries, start=1)]
+        settings = self._settings_of(root) if waits else None
+        _loops_on(queue, entries, found, standings, settings)
+        hold = chain.walk(queue, settings, waits, standings).hold if settings else None
         queued = [e for e in entries if e["state"] == QUEUED]
         proposals = self._proposals(root, queue, entries, state.get("proposed") or {})
         out.update(
             entries=entries, queued=[e["id"] for e in queued], paused=paused,
             current=_current(current) if current else None, proposals=proposals,
             offered=_offers(key, queued, paused, current, proposals),
-            status=_status(paused, current, queued, usage),
+            status=_status(paused, current, queued, usage, hold),
             landed=_landed(landed) if landed else None,
             kept=sum(1 for k in state.get("kept") or [] if isinstance(k, dict)),
             chained_today=_started_today(state, now),
             waiting_window=_waiting(state.get("kept") or []),
+            loops=[loop_document(queue, loop) for loop in found], hold=hold,
         )
         return out
 
@@ -333,6 +356,21 @@ class ChainReader:
             except (InvariantError, OSError, ValueError):
                 read = None
             found = self._standings[root] = (read, now)
+        return found[0]
+
+    def _settings_of(self, root: str) -> chain.ChainSettings:
+        """The project's ``oracle.chain`` settings, read again once a minute.
+        Unreadable, the defaults: the queue's own read found the project, so
+        only a manifest gone since then gets here, and the hand-over cannot
+        run on it either."""
+        now = self.clock()
+        found = self._settings.get(root)
+        if found is None or now - found[1] >= PATH_SECONDS:
+            try:
+                read = self.settings(root)
+            except (InvariantError, OSError, ValueError):
+                read = chain.ChainSettings()
+            found = self._settings[root] = (read, now)
         return found[0]
 
     def _proposals(self, root: str, queue: Queue, entries: list[dict[str, Any]],
@@ -372,6 +410,27 @@ def _entry(entry, position: int, unmet=None, waited_on: bool = False) -> dict[st
             "serves": entry.serves, "blind": entry.blind,
             "waits_on": [w.on for w in unmet or ()], "waited_on": waited_on,
             "session": entry.session, "position": position}
+
+
+def _loops_on(queue: Queue, entries: list[dict[str, Any]], found, standings,
+              settings: chain.ChainSettings | None) -> None:
+    """Each waiting entry's ``loop`` (the words of the loop it is in), ``held``
+    (a loop holds it) and ``needs`` (the dependency a start by hand takes in
+    its place, under the project's ``settings``), ADR-027 D81 and ADR-038 D12.
+    ``settings`` is ``None`` only when no entry waits, so none is asked."""
+    member = {e: loop.said() for loop in found for e in loop.entries}
+    for entry in entries:
+        entry["loop"] = member.get(entry["id"])
+        entry["held"] = False
+        entry["needs"] = None
+        if entry["state"] != QUEUED or not entry["waits_on"] or settings is None:
+            continue
+        if held_by(queue, entry["id"], found) is not None:
+            entry["held"] = True
+            continue
+        dependency = chain.dependency_of(queue, queue.find(entry["id"]),
+                                         settings, standings, by_hand=True)
+        entry["needs"] = dependency.id if dependency is not None else None
 
 
 def _current(current: Mapping[str, Any]) -> dict[str, Any]:
@@ -416,11 +475,16 @@ def _waiting(kept) -> dict[str, Any] | None:
             "told": [t.get("entry") for t in window.get("told") or [] if isinstance(t, dict)]}
 
 
-def _status(paused, current, queued: list[dict[str, Any]], usage: Mapping[str, Any]) -> str:
+def _status(paused, current, queued: list[dict[str, Any]], usage: Mapping[str, Any],
+            hold: Mapping[str, Any] | None = None) -> str:
+    """The chain in one word. A loop's hold (ADR-038 D13) goes ahead of the
+    weekly usage's: only the user's queue edit ends it."""
     if paused:
         return PAUSED
     if current:
         return STARTING if current.get("state") == _LAUNCHING else RUNNING
+    if hold:
+        return LOOP_HELD
     if usage["hold"] and any(e["mode"] != ENTRY_PROPOSE for e in queued):
         return HELD
     return WAITING if queued else IDLE
@@ -454,10 +518,20 @@ def _offers(key: str, queued: list[dict[str, Any]], paused, current,
 
 
 def first_runnable(queued: list[dict[str, Any]]) -> str | None:
-    """The first queued entry an idle chain would start: no proposal, and
-    waiting on nothing unfinished (ADR-042 D11); ``None`` when there is none."""
-    return next((e["id"] for e in queued
-                 if e["mode"] != ENTRY_PROPOSE and not e.get("waits_on")), None)
+    """The first queued entry an idle chain would start (ADR-042 D11): no
+    proposal, waiting on nothing unfinished, or the dependency a waiting
+    entry's wait ``needs`` (ADR-038 D12); ``None`` when there is none, or when
+    a loop holds an entry above it (D11)."""
+    for entry in queued:
+        if entry["mode"] == ENTRY_PROPOSE:
+            continue
+        if entry.get("held"):
+            return None
+        if not entry.get("waits_on"):
+            return entry["id"]
+        if entry.get("needs"):
+            return entry["needs"]
+    return None
 
 
 # -- the step -------------------------------------------------------------------------

@@ -11,9 +11,12 @@ name's keys (ADR-037 rulings 5 and 6, D12). Since increment 8 a ruling's
 request may be declined with an optional note and no passkey, audited
 (rulings 25 to 27, D30). Increment 5's verdict request, its rejections and
 its kept set's signature were retired by ADR-040 increment 5 (D10): every
-request is a ruling's.
+request is a ruling's. Since ADR-043 increment 2 the read is handed to
+``oracle/panel``, which words each request as the first Needs you card and a
+screen of its own; over plain HTTP it lists the open requests too, so they
+can be declined there.
 
-:class:`SigningPage` is the Facade the web routes call: the Signatures view,
+:class:`SigningPage` is the Facade the web routes call: the signing read,
 the creation options, and the attestation, the assertion and the approval
 posted back, each checked with ``core/signing`` before it is kept. Each answer
 is a status and a JSON body. It writes no ruling; it writes a signer only
@@ -39,6 +42,7 @@ from ..core.signing import (
     Registration,
     Signer,
     SigningRefused,
+    SigningRequest,
     b64url,
     read_registration,
     unb64url,
@@ -97,34 +101,47 @@ class SigningPage:
         return int(self.clock())
 
     def view(self, rp_id: str | None) -> dict[str, Any]:
-        """``view.signing`` for ``/api/state``: whether this server offers
-        signing (only over HTTPS, its name the RP id), each open request
-        whole, and each pending registration with its line."""
+        """The signing read for ``/api/state``, which ``oracle/web`` hands to
+        ``panel.view`` (ADR-043 D4): whether this server offers signing (only
+        over HTTPS, its name the RP id), each open request whole, and each
+        pending registration with its line.
+
+        Over plain HTTP each open request is still listed, so its card shows
+        and can be declined, but without its challenge, its keys or its RP
+        id, which nothing there can use; no signer and no pending
+        registration is named (ADR-043 increment 2)."""
         if rp_id is None:
-            return {"available": False, "line": WORDS["signing_http"], "requests": [],
+            return {"available": False, "line": WORDS["signing_http"],
+                    "requests": [self._request(r) for r in self.desk.open_requests(self._now())],
                     "pending": [], "signers": 0, "registered": []}
         signers = self.signers()
         registered_keys = {s.key_id for s in signers}
         requests = []
         for request in self.desk.open_requests(self._now()):
-            plan = request.plan
-            shown = {
-                "id": request.id, "project": plan.get("project", ""),
-                "command": plan.get("command", ""), "shown": list(plan.get("shown", [])),
-                "question": plan.get("question", ""), "who": request.who,
-                "rp_id": request.rp_id,
+            requests.append({
+                **self._request(request), "rp_id": request.rp_id,
                 # A revoked key is no key to offer (ADR-037 D13).
                 "keys": [k for k in request.keys if k in registered_keys],
-                "expires": request.expires,
-                "signed": self.desk.signature(request.id) is not None,
                 "challenge": b64url(request.challenge()),
-            }
-            requests.append(shown)
+            })
         pending = [self._pending(p, signers, rp_id) for p in self.desk.registrations()]
         # Each signer's name and date only, never its key (DEC_ADR_037_S1).
         registered = [{"name": s.name, "added": s.added} for s in signers]
         return {"available": True, "line": "", "requests": requests, "pending": pending,
                 "signers": len(signers), "registered": registered}
+
+    def _request(self, request: SigningRequest) -> dict[str, Any]:
+        """What the page shows of one open request, wherever it is read: the
+        plan's command, lines and question, the agent's reason when the plan
+        carries one, who signs it, when it was filed and when it ends."""
+        plan = request.plan
+        reason = (plan.get("payload") or {}).get("reason")
+        return {"id": request.id, "project": plan.get("project", ""),
+                "command": plan.get("command", ""), "shown": list(plan.get("shown", [])),
+                "question": plan.get("question", ""), "who": request.who,
+                "reason": reason if isinstance(reason, str) else None,
+                "when": request.when, "expires": request.expires,
+                "signed": self.desk.signature(request.id) is not None}
 
     def options(self, rp_id: str) -> Answer:
         """The creation options ``navigator.credentials.create`` takes, and

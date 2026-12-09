@@ -36,12 +36,30 @@ Every ``tmux`` call goes through :class:`Tmux`, the one runner: found on
 environment for every session, the person's own included), bounded by
 :data:`TMUX_TIMEOUT_SECONDS`. The suite injects its ``run`` and asserts the
 argv; no test starts tmux.
+
+**What the launch host needs on this machine** (ADR-042 D6, increment 7):
+:class:`TmuxProgram`, tmux as ``doctor``'s row and ``init``'s question ask
+after it, found through the same runner, installed through the Homebrew
+facade the CLI hands it.
+
+**Open in Terminal** (ADR-042 D4, increment 5). :meth:`TmuxPanes.attachable`
+answers the oracle scan's ``WindowProbe``: which live window runs in one of
+invariant's own sessions, by its tty. :meth:`TmuxPanes.named` finds such a
+session by its name. :func:`attach` has the opener the CLI hands it (Terminal's)
+run ``tmux attach-session`` on one of them in a new window. Closing that
+window hangs up the client, which detaches; nothing here signals a process.
+
+**The reaper** (ADR-042 D5, increment 6). :class:`TmuxSessions` answers the
+oracle reaper's ``ReapWindows``: the same attachable panes, and the end of
+one of invariant's own sessions by its exact name, which the reaper asks for
+only once that session's Claude has ended.
 """
 
 from __future__ import annotations
 
 import os
 import re
+import shlex
 import shutil
 import subprocess
 import time
@@ -81,6 +99,16 @@ TMUX_TIMEOUT_SECONDS = 10
 #: What installs tmux, as the refusal of a launch without it names it (ADR-042 D6).
 INSTALL_FIX = "brew install tmux"
 
+#: What ``init`` asks before it runs :data:`INSTALL_FIX` (ADR-042 ruling 2).
+INSTALL_QUESTION = "Install tmux with Homebrew now?"
+
+#: The manual step, for a machine with no Homebrew (ADR-042 ruling 2).
+MANUAL_STEP = (
+    "install tmux with your system's package manager "
+    "(https://github.com/tmux/tmux/wiki/Installing), or install Homebrew "
+    "(https://brew.sh) and then run brew install tmux"
+)
+
 #: One pane per line: its tty, its session, its id and whether its process died.
 PANE_FORMAT = "#{pane_tty}\t#{session_name}\t#{pane_id}\t#{pane_dead}"
 
@@ -89,6 +117,11 @@ PANE_FORMAT = "#{pane_tty}\t#{session_name}\t#{pane_id}\t#{pane_dead}"
 #: program reads it, so no key's bytes are built here.
 KEY_NAMES: Mapping[str, str] = {"escape": "Escape", "up": "Up", "down": "Down"}
 
+#: The variable tmux sets inside a pane. An attach runs without it, so a
+#: Terminal.app started from inside tmux still attaches rather than refusing
+#: to nest.
+TMUX_ENV = "TMUX"
+
 #: The answer of a link with nothing behind it, for a tty it does not hold.
 NO_TAB = ("no_tab", "")
 
@@ -96,6 +129,12 @@ NO_TAB = ("no_tab", "")
 _NOT_IN_A_NAME = re.compile(r"[^A-Za-z0-9_-]")
 
 _TYPED = ("typed", "")
+
+
+def exact(name: str) -> str:
+    """A target naming the session ``name`` exactly: tmux reads ``=<name>`` as
+    the whole name, never a prefix of another session's."""
+    return "=" + name
 
 
 def session_name(name: str) -> str:
@@ -145,6 +184,18 @@ class Tmux:
         """The ``tmux`` on ``PATH``, or ``None``."""
         return self.which(TMUX)
 
+    def version(self) -> str | None:
+        """``tmux -V``'s line (``tmux 3.4``), or ``None`` when tmux is not on
+        ``PATH``, cannot be run, or does not say."""
+        if self.path() is None:
+            return None
+        try:
+            ran = self("-V")
+        except OSError:
+            return None
+        line = ran.out.strip()
+        return line if ran.code == 0 and line else None
+
     def __call__(self, *args: str) -> Ran:
         """Run ``tmux <args>``. Raises ``OSError`` when tmux cannot be run at all."""
         binary = self.path()
@@ -193,15 +244,37 @@ class Pane:
 
 
 class TmuxPanes:
-    """Finds a tty among the panes of the sessions named ``invariant-``.
+    """The panes of the sessions named ``invariant-``, read from ``tmux list-panes -a``.
 
-    No catalogue pattern fits: one read query both links share. It stores
-    and writes nothing and implements no port an inner layer owns, so it is
-    no repository, and it has no second implementation to make a strategy.
+    One read query the typer and reader share (:meth:`find`), which also
+    answers the oracle scan's ``WindowProbe`` (:meth:`attachable`, ADR-042
+    increment 5): the adapter (``patterns.rst#gof.adapter``) of tmux's pane
+    listing to that port, which the CLI injects. It stores and writes
+    nothing. Whenever tmux cannot say (not installed, no server, a listing
+    it refuses) there are no panes, never an error.
     """
 
     def __init__(self, tmux: Tmux | None = None) -> None:
         self.tmux = tmux if tmux is not None else Tmux()
+
+    def panes(self) -> list[Pane]:
+        """Every pane of a session named ``invariant-``; ``[]`` when tmux cannot say."""
+        try:
+            ran = self.tmux("list-panes", "-a", "-F", PANE_FORMAT)
+        except OSError:
+            return []
+        if ran.code != 0:
+            return []
+        found = []
+        for line in ran.out.splitlines():
+            fields = line.split("\t")
+            if len(fields) != 4:
+                continue
+            pane_tty, session, pane_id, dead = fields
+            if session.startswith(SESSION_PREFIX):
+                found.append(Pane(tty=pane_tty.removeprefix("/dev/"), session=session,
+                                  id=pane_id, dead=dead == "1"))
+        return found
 
     def find(self, tty: Any) -> Pane | None:
         """The pane of one of invariant's own sessions on ``tty``, or ``None``.
@@ -211,20 +284,57 @@ class TmuxPanes:
         """
         if not is_tty_name(tty):
             return None
+        return next((pane for pane in self.panes() if pane.tty == tty), None)
+
+    def attachable(self) -> dict[str, str]:
+        """Each live pane's tty to the session a terminal attaches to it by:
+        the oracle scan's ``WindowProbe`` (ADR-042 increment 5)."""
+        return {pane.tty: pane.session for pane in self.panes() if not pane.dead}
+
+    def named(self, target: str) -> str | None:
+        """The session of invariant's own that ``target`` names, by its name
+        (``invariant-<name>``) or the launch name it was made from; ``None``
+        for any other, for one whose panes have all died, and whenever tmux
+        cannot say."""
+        if not target:
+            return None
+        wanted = {target, session_name(target)}
+        return next((pane.session for pane in self.panes()
+                     if pane.session in wanted and not pane.dead), None)
+
+
+class TmuxSessions:
+    """invariant's own tmux sessions as the reaper reads and ends them (ADR-042 D5).
+
+    The adapter (``patterns.rst#gof.adapter``) of :class:`TmuxPanes` and the
+    :class:`Tmux` runner to the oracle reaper's ``ReapWindows`` port, which
+    the CLI injects (increment 6): :meth:`attachable` is the panes' own
+    answer, and :meth:`close` ends one session named ``invariant-``, by its
+    exact name, and no other (ruling 4). It signals no process: the reaper
+    asks it only once the session's Claude has ended.
+    """
+
+    def __init__(self, panes: TmuxPanes | None = None) -> None:
+        self.panes = panes if panes is not None else TmuxPanes()
+
+    def attachable(self) -> dict[str, str]:
+        """Each live pane of invariant's own sessions: its tty to its session."""
+        return self.panes.attachable()
+
+    def close(self, name: str) -> bool:
+        """``tmux kill-session -t =<name>``: whether a session was ended.
+
+        A name not ``invariant-`` is refused before tmux is asked; a session
+        tmux does not have (it ended with its launch file), no tmux and tmux
+        that cannot run end nothing.
+        """
+        if not name.startswith(SESSION_PREFIX) or name == SESSION_PREFIX:
+            return False
         try:
-            ran = self.tmux("list-panes", "-a", "-F", PANE_FORMAT)
+            ran = self.panes.tmux("kill-session", "-t", exact(name))
         except OSError:
-            return None
-        if ran.code != 0:
-            return None
-        for line in ran.out.splitlines():
-            fields = line.split("\t")
-            if len(fields) != 4:
-                continue
-            pane_tty, session, pane_id, dead = fields
-            if pane_tty.removeprefix("/dev/") == tty and session.startswith(SESSION_PREFIX):
-                return Pane(tty=tty, session=session, id=pane_id, dead=dead == "1")
-        return None
+            return False
+        return ran.code == 0
 
 
 class _Link:
@@ -365,3 +475,75 @@ class TmuxLauncher:
                 f"  Run it by hand:\n"
                 f"    {plan.by_hand}"
             )
+
+
+def attach(name: str, opener: Callable[[str], None], tmux: Tmux | None = None) -> str:
+    """Open a window attached to ``name``, one of invariant's own sessions: the line it ran.
+
+    ``opener`` opens a new terminal window running one line (Terminal's, which
+    the CLI hands in); it raises ``InvariantError`` when it cannot. A name not
+    ``invariant-`` is refused before tmux is asked (ADR-042 ruling 4), and so
+    is one with no tmux on ``PATH``; then tmux is asked that the session
+    exists, exactly, and the window runs ``exec env -u TMUX <tmux>
+    attach-session -t =<name>``. Closing it hangs up the client, which
+    detaches: the session and its Claude go on. Nothing here signals a process.
+    """
+    tmux = tmux if tmux is not None else Tmux()
+    if not name.startswith(SESSION_PREFIX) or name == SESSION_PREFIX:
+        raise InvariantError(
+            f"{name or 'that'} is not a tmux session invariant launched; only sessions "
+            f"named {SESSION_PREFIX}… are attached (ADR-042 ruling 4). Nothing was opened"
+        )
+    binary = tmux.path()
+    if binary is None:
+        raise InvariantError(
+            f"no tmux on PATH, so {name} cannot be attached; install it with {INSTALL_FIX}. "
+            f"Nothing was opened"
+        )
+    try:
+        ran = tmux("has-session", "-t", exact(name))
+    except OSError as exc:
+        raise InvariantError(f"tmux could not be run: {exc}. Nothing was opened") from exc
+    if ran.code != 0:
+        raise InvariantError(
+            f"tmux has no session {name}: {_refusal(ran)}. Its Claude may have ended. "
+            f"Nothing was opened"
+        )
+    line = "exec " + shlex.join(["env", "-u", TMUX_ENV, binary, "attach-session", "-t",
+                                 exact(name)])
+    opener(line)
+    return line
+
+
+class TmuxProgram:
+    """tmux, the program the tmux launch host needs (DEC_ADR_042_D6, DEC_ADR_042_I7).
+
+    The adapter (``patterns.rst#gof.adapter``) of the :class:`Tmux` runner and
+    the Homebrew facade the CLI hands it to the two roles ``cli/onboarding``
+    owns: ``doctor``'s probe (``name``, ``fix``, :meth:`probe`) and ``init``'s
+    install (the probe, :meth:`installable`, :meth:`install`, ``question``,
+    ``manual``). It asks the person nothing; the CLI does.
+    """
+
+    name = TMUX
+    fix = INSTALL_FIX
+    question = INSTALL_QUESTION
+    manual = MANUAL_STEP
+
+    def __init__(self, brew: Any, tmux: Tmux | None = None) -> None:
+        self.brew = brew
+        self.tmux = tmux if tmux is not None else Tmux()
+
+    def probe(self) -> tuple[str, str | None] | None:
+        """``(path, version)`` of the ``tmux`` on ``PATH``, the version
+        ``None`` where ``tmux -V`` does not say; ``None`` with no tmux."""
+        path = self.tmux.path()
+        return None if path is None else (path, self.tmux.version())
+
+    def installable(self) -> bool:
+        """Whether Homebrew, which installs it, is on ``PATH``."""
+        return self.brew.path() is not None
+
+    def install(self) -> int:
+        """``brew install tmux``: its exit code."""
+        return self.brew.install(TMUX)

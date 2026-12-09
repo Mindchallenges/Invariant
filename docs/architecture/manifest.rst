@@ -1276,6 +1276,9 @@ over the user level, like ``host.window_model``, so one ``defaults:`` entry
 covers every project. Which launch hosts exist is the CLI's answer: a launch
 with any other value is refused, naming them, before anything is written;
 one with ``tmux`` and no ``tmux`` on ``PATH`` is refused naming ``brew
+install tmux``. Since :need:`DEC_ADR_042_I7`, ``doctor`` has a ``tmux`` row
+where it resolves to ``tmux`` (found with its version, or missing with that
+fix, warning), and an interactive ``init`` asks before running ``brew
 install tmux``.
 
 **Accepted, not yet built (ADR-039 increments 2 to 4).** ``effort.kinds``,

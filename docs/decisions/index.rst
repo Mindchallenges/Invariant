@@ -50,3 +50,4 @@ renumbered, and a superseded one stays, linked through ``supersedes``.
    ADR-040-agents-judgements-are-overseen-after-the-fact
    ADR-041-builds-and-lints-are-gated-in-every-ecosystem-targets-run-on
    ADR-042-launched-sessions-run-detached-in-tmux-and-a-finished-sessio
+   ADR-043-the-oracle-page-shows-what-waits-for-the-user-first-counts-i

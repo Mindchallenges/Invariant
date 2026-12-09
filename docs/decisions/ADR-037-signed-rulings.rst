@@ -696,6 +696,12 @@ Decisions
      required``. The Mac verifies the assertion before storing it, so the
      page says at once whether it was accepted; the command verifies it
      again before it writes.
+   - *Amended by* :need:`DEC_ADR_043_D4` (ADR-043 ruling 5, the user's,
+     2026-12-09, built by its increment 2, :need:`DEC_ADR_043_I2`): an open request is a card
+     of the Needs you group with a screen of its own, and the passkey's
+     rows move to a Settings screen; the signature, its checks and its
+     routes are unchanged. Over plain HTTP the request's card still
+     shows, with why it cannot be signed there and Decline….
 
 .. dec:: Plug-in: the code is host; guidelines signer sits in the guidelines group, so no map entry is added
    :id: DEC_ADR_037_D10
@@ -937,6 +943,9 @@ Decisions
      ``signing_approved`` ("Approved: {name}'s new key signs from now on.")
      as a note; a failure is a problem inset with its reason
      (``signing_approve_failed``, "Not approved: {error}").
+   - *Amended by* :need:`DEC_ADR_043_D4` (ADR-043 ruling 5, built by its
+     increment 2, :need:`DEC_ADR_043_I2`): the pending registration's row and its
+     Approve… are drawn on the Settings screen.
 
 .. dec:: Ruling 11: a rule whose statement, applies_to and check the pin holds unchanged is judged against the pin, by one judgement the verdict check and the turn hook share
    :id: DEC_ADR_037_D16
@@ -1720,6 +1729,11 @@ Decisions
      ``signing_decline_send`` ("Decline"), ``signing_declined`` ("Declined.
      The command stops and the agent reads your note.") and
      ``signing_decline_failed`` ("Not declined: {error}").
+   - *Amended by* :need:`DEC_ADR_043_D4` (ADR-043 ruling 5, built by its
+     increment 2, :need:`DEC_ADR_043_I2`): Decline… is on the request's Needs you card
+     and on its screen; the note, the route and the audit are unchanged,
+     but that the card offers Decline…, and the route takes it, over
+     plain HTTP too.
 
 .. dec:: Rulings 27 and 28: a declined command exits 1 with refused "declined" and the note, writing nothing
    :id: DEC_ADR_037_D31

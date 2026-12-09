@@ -71,6 +71,14 @@ USE_CASES_RULE = "layers.use-cases-depends-inward"
 DERIVED = (ENTITIES_RULE, USE_CASES_RULE, "layers.interface-adapters-depends-inward")
 #: The plug-in rule the merge added (ADR-033 increment 7).
 PLUGINS_RULE = "plugins.features-are-plugins"
+#: The oracle page's seven rules, added by the user's signed ruling
+#: (ADR-043 D3, DEC_ADR_043_I1).
+ORACLE_PAGE_RULES = (
+    "oracle.every-row-acts-or-explains", "oracle.what-waits-comes-first",
+    "oracle.information-is-counted", "oracle.only-exceptions-are-named",
+    "oracle.plain-words", "oracle.screen-says-what-is-asked",
+    "oracle.new-surface-gets-a-mockup",
+)
 CATALOGUE_REL = "docs/guidelines/patterns.yaml"
 BASELINE_REL = "docs/guidelines/baseline.txt"
 SHIPPED_CATALOGUE = (
@@ -107,8 +115,23 @@ class TestThisRepositorysRuleset:
         assert failure is None
         ids = [rule.id for rule in ruleset.rules if rule.plugin_rule is None]
         assert ids == [
-            ORACLE_RULE, HOSTS_RULE, CONDUCT_RULE, *DOCS_RULES, *COPIED, PLUGINS_RULE, *DERIVED,
+            ORACLE_RULE, HOSTS_RULE, CONDUCT_RULE, *DOCS_RULES, *COPIED, PLUGINS_RULE,
+            *ORACLE_PAGE_RULES, *DERIVED,
         ]
+
+    def test_the_oracle_page_rules_are_signed_user_owned_design_blockers(self):
+        ruleset, _ = load_ruleset(repo_context())
+        rules = [ruleset.by_id(rule_id) for rule_id in ORACLE_PAGE_RULES]
+        signed = {rule.ruled.signed for rule in rules}
+        assert len(signed) == 1 and None not in signed
+        for rule in rules:
+            assert (rule.section, rule.severity, rule.owner, rule.fix) == (
+                "oracle", "blocker", "user", "design")
+            assert rule.phases == ("design", "review")
+            assert rule.check.kind == "judgement"
+            assert rule.applies_to == (
+                "src/invariant/oracle/panel.py", "src/invariant/oracle/webpage.py",
+                "src/invariant/oracle/web.py", "docs/architecture/oracle-panel.rst")
 
     def test_the_layering_rules_are_blocking_import_boundaries(self):
         ruleset, _ = load_ruleset(repo_context())

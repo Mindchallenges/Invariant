@@ -16,6 +16,8 @@ sections:
     title: Design patterns
   - id: plugins
     title: Plug-ins
+  - id: oracle
+    title: Oracle page
 layers:
   # Innermost first. Map each layer's folders or globs in paths; an inner
   # layer never imports an outer one, and one rule per layer is derived from
@@ -550,3 +552,249 @@ rules:
       of this rule an import graph, a registry or a test can see become
       mechanical rules derived from it.
     origin: {set: defaults, version: 2, digest: "d132b809d9e5"}
+  - id: oracle.every-row-acts-or-explains
+    section: oracle
+    title: Every row acts or explains
+    statement: >
+      A card under Needs you or Problems carries an action the user can take
+      there, or one sentence saying where to act; otherwise it is not drawn.
+    severity: blocker
+    owner: user
+    phases: [design, review]
+    applies_to:
+      - src/invariant/oracle/panel.py
+      - src/invariant/oracle/webpage.py
+      - src/invariant/oracle/web.py
+      - docs/architecture/oracle-panel.rst
+    check:
+      kind: judgement
+      evidence: citation
+      scope: diff
+      not_applicable_when:
+        - id: no_executable_change
+          mechanical: {no_executable_change: true}
+    fix: design
+    rationale: >
+      ADR-043 guideline 1. The user accepted the seven guidelines of the
+      oracle page as written (ruling 7), as rules of the ruleset they own,
+      added by a ruling they sign (ruling 8), each a blocker (ruling 11).
+    links:
+      - DEC_ADR_043_D2
+      - DEC_ADR_043_D3
+      - docs/architecture/oracle-panel.rst
+    ruled:
+      by: "Mindchallenges"
+      date: "2026-12-10"
+      reason: "ADR-043 rulings 7, 8 and 11: the seven oracle page guidelines as blocker rules the user owns"
+      signed: "sr-70f22684eb13"
+  - id: oracle.what-waits-comes-first
+    section: oracle
+    title: What holds an agent comes first
+    statement: >
+      A signature, an answer or a permission someone is waiting on is a Needs
+      you card at the top, with its action on it.
+    severity: blocker
+    owner: user
+    phases: [design, review]
+    applies_to:
+      - src/invariant/oracle/panel.py
+      - src/invariant/oracle/webpage.py
+      - src/invariant/oracle/web.py
+      - docs/architecture/oracle-panel.rst
+    check:
+      kind: judgement
+      evidence: citation
+      scope: diff
+      not_applicable_when:
+        - id: no_executable_change
+          mechanical: {no_executable_change: true}
+    fix: design
+    rationale: >
+      ADR-043 guideline 2. The user accepted the seven guidelines of the
+      oracle page as written (ruling 7), as rules of the ruleset they own,
+      added by a ruling they sign (ruling 8), each a blocker (ruling 11).
+    links:
+      - DEC_ADR_043_D2
+      - DEC_ADR_043_D3
+      - docs/architecture/oracle-panel.rst
+    ruled:
+      by: "Mindchallenges"
+      date: "2026-12-10"
+      reason: "ADR-043 rulings 7, 8 and 11: the seven oracle page guidelines as blocker rules the user owns"
+      signed: "sr-70f22684eb13"
+  - id: oracle.information-is-counted
+    section: oracle
+    title: Information is counted, not listed
+    statement: >
+      It gets one row and its own screen, never a card per item, a strip tile
+      or an alert.
+    severity: blocker
+    owner: user
+    phases: [design, review]
+    applies_to:
+      - src/invariant/oracle/panel.py
+      - src/invariant/oracle/webpage.py
+      - src/invariant/oracle/web.py
+      - docs/architecture/oracle-panel.rst
+    check:
+      kind: judgement
+      evidence: citation
+      scope: diff
+      not_applicable_when:
+        - id: no_executable_change
+          mechanical: {no_executable_change: true}
+    fix: design
+    rationale: >
+      ADR-043 guideline 3. The user accepted the seven guidelines of the
+      oracle page as written (ruling 7), as rules of the ruleset they own,
+      added by a ruling they sign (ruling 8), each a blocker (ruling 11).
+    links:
+      - DEC_ADR_043_D2
+      - DEC_ADR_043_D3
+      - docs/architecture/oracle-panel.rst
+    ruled:
+      by: "Mindchallenges"
+      date: "2026-12-10"
+      reason: "ADR-043 rulings 7, 8 and 11: the seven oracle page guidelines as blocker rules the user owns"
+      signed: "sr-70f22684eb13"
+  - id: oracle.only-exceptions-are-named
+    section: oracle
+    title: Only exceptions are named
+    statement: >
+      A list of like items names the ones that differ and counts the rest;
+      more than three like cards fold into one row.
+    severity: blocker
+    owner: user
+    phases: [design, review]
+    applies_to:
+      - src/invariant/oracle/panel.py
+      - src/invariant/oracle/webpage.py
+      - src/invariant/oracle/web.py
+      - docs/architecture/oracle-panel.rst
+    check:
+      kind: judgement
+      evidence: citation
+      scope: diff
+      not_applicable_when:
+        - id: no_executable_change
+          mechanical: {no_executable_change: true}
+    fix: design
+    rationale: >
+      ADR-043 guideline 4. The user accepted the seven guidelines of the
+      oracle page as written (ruling 7), as rules of the ruleset they own,
+      added by a ruling they sign (ruling 8), each a blocker (ruling 11).
+    links:
+      - DEC_ADR_043_D2
+      - DEC_ADR_043_D3
+      - docs/architecture/oracle-panel.rst
+    ruled:
+      by: "Mindchallenges"
+      date: "2026-12-10"
+      reason: "ADR-043 rulings 7, 8 and 11: the seven oracle page guidelines as blocker rules the user owns"
+      signed: "sr-70f22684eb13"
+  - id: oracle.plain-words
+    section: oracle
+    title: Plain words
+    statement: >
+      No session id, commit hash, rule id or state name outside Technical
+      details; a landing and a rule go by their titles.
+    severity: blocker
+    owner: user
+    phases: [design, review]
+    applies_to:
+      - src/invariant/oracle/panel.py
+      - src/invariant/oracle/webpage.py
+      - src/invariant/oracle/web.py
+      - docs/architecture/oracle-panel.rst
+    check:
+      kind: judgement
+      evidence: citation
+      scope: diff
+      not_applicable_when:
+        - id: no_executable_change
+          mechanical: {no_executable_change: true}
+    fix: design
+    rationale: >
+      ADR-043 guideline 5. The user accepted the seven guidelines of the
+      oracle page as written (ruling 7), as rules of the ruleset they own,
+      added by a ruling they sign (ruling 8), each a blocker (ruling 11).
+    links:
+      - DEC_ADR_043_D2
+      - DEC_ADR_043_D3
+      - docs/architecture/oracle-panel.rst
+    ruled:
+      by: "Mindchallenges"
+      date: "2026-12-10"
+      reason: "ADR-043 rulings 7, 8 and 11: the seven oracle page guidelines as blocker rules the user owns"
+      signed: "sr-70f22684eb13"
+  - id: oracle.screen-says-what-is-asked
+    section: oracle
+    title: Each screen says what is asked
+    statement: >
+      Its first lines say whether anything is asked of the user, and what
+      happens if they do nothing.
+    severity: blocker
+    owner: user
+    phases: [design, review]
+    applies_to:
+      - src/invariant/oracle/panel.py
+      - src/invariant/oracle/webpage.py
+      - src/invariant/oracle/web.py
+      - docs/architecture/oracle-panel.rst
+    check:
+      kind: judgement
+      evidence: citation
+      scope: diff
+      not_applicable_when:
+        - id: no_executable_change
+          mechanical: {no_executable_change: true}
+    fix: design
+    rationale: >
+      ADR-043 guideline 6. The user accepted the seven guidelines of the
+      oracle page as written (ruling 7), as rules of the ruleset they own,
+      added by a ruling they sign (ruling 8), each a blocker (ruling 11).
+    links:
+      - DEC_ADR_043_D2
+      - DEC_ADR_043_D3
+      - docs/architecture/oracle-panel.rst
+    ruled:
+      by: "Mindchallenges"
+      date: "2026-12-10"
+      reason: "ADR-043 rulings 7, 8 and 11: the seven oracle page guidelines as blocker rules the user owns"
+      signed: "sr-70f22684eb13"
+  - id: oracle.new-surface-gets-a-mockup
+    section: oracle
+    title: A new surface gets a mockup first
+    statement: >
+      A new section, screen or kind of row is shown to the user as a mockup
+      before it is built, unless an approved pattern already covers that kind
+      of row.
+    severity: blocker
+    owner: user
+    phases: [design, review]
+    applies_to:
+      - src/invariant/oracle/panel.py
+      - src/invariant/oracle/webpage.py
+      - src/invariant/oracle/web.py
+      - docs/architecture/oracle-panel.rst
+    check:
+      kind: judgement
+      evidence: citation
+      scope: diff
+      not_applicable_when:
+        - id: no_executable_change
+          mechanical: {no_executable_change: true}
+    fix: design
+    rationale: >
+      ADR-043 guideline 7. The user accepted the seven guidelines of the
+      oracle page as written (ruling 7), as rules of the ruleset they own,
+      added by a ruling they sign (ruling 8), each a blocker (ruling 11).
+    links:
+      - DEC_ADR_043_D2
+      - DEC_ADR_043_D3
+      - docs/architecture/oracle-panel.rst
+    ruled:
+      by: "Mindchallenges"
+      date: "2026-12-10"
+      reason: "ADR-043 rulings 7, 8 and 11: the seven oracle page guidelines as blocker rules the user owns"
+      signed: "sr-70f22684eb13"

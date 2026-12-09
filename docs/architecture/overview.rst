@@ -79,8 +79,9 @@ group into its home is backlog work, paid down by the Boy-Scout rule.
            CC[claude_code]
            CCTEL[claude_code_telemetry]
            CCLAUNCH[claude_code_launch]
-           CCTABS["terminal_tabs: TerminalTabs, Terminal.app's arm and close by tty (ADR-031 D16)"]
-           CCTMUX["tmux: TmuxLauncher, TmuxTyper, TmuxReader, invariant-named sessions (ADR-042 D3, inc 4)"]
+           CCTABS["terminal_tabs: TerminalTabs, Terminal.app's arm and close by tty (ADR-031 D16); open_window, a new window running one line (ADR-042 D4, inc 5)"]
+           CCTMUX["tmux: TmuxLauncher, TmuxTyper, TmuxReader, invariant-named sessions (ADR-042 D3, inc 4); TmuxProgram, doctor's probe and init's install (D6, inc 7); TmuxPanes as the scan's WindowProbe, attach (D4, inc 5); TmuxSessions as the reaper's ReapWindows (D5, inc 6)"]
+           CCBREW["homebrew: Homebrew, brew on PATH and brew install (ADR-042 D6, inc 7)"]
            CCWIRE["claude_code_wiring: wiring_plan, receipt (ADR-014 D11)"]
            CCASSETS["assets: the managed-asset format and its one classifier"]
            CCUSAGE["claude_code_usage: the status line's plan_usage, its install (ADR-027 ruling 10)"]
@@ -90,7 +91,7 @@ group into its home is backlog work, paid down by the Boy-Scout rule.
        subgraph cli["cli/ — entrypoint"]
            CLI[invariant CLI]
            CREPLAY["conformance replay"]
-           CONBOARD["onboarding: init's docs offers, the home's store placed, the plan (ADR-016 D4, D5; ADR-020 D1)"]
+           CONBOARD["onboarding: init's docs offers, the home's store placed, the plan (ADR-016 D4, D5; ADR-020 D1); the launch host's program offered, ProgramProbe, ProgramInstall (ADR-042 D6, inc 7)"]
            CPROMPTS["prompts (ADR-016 D4)"]
            CCONFIG["configure: asks a questionnaire run (ADR-017 D2, D3)"]
            CPIPEPLUG["commands/pipeline: pipeline build's and pipeline lint's handlers, the pipeline plug-in (ADR-041 D1, D5, D11)"]
@@ -130,6 +131,8 @@ group into its home is backlog work, paid down by the Boy-Scout rule.
            OSIGN["signing: SigningPage, the Signatures section's reads and posts, a further key's approval (ADR-037 D9, D12)"]
            OREVIEWS["reviews: Reviews, the read-only port; ReviewReader, the landings and their verdicts (ADR-040 inc 3)"]
            OREVACT["reviewactions: Overturn… on a feed verdict, its key, offers and step (ADR-040 inc 4)"]
+           OATTACH["attach: Open in Terminal, its key, offer and step, and oracle attach's lookup (ADR-042 D4, inc 5)"]
+           OREAPER["reaper: ends invariant's own launched Claude once its session ended; the ReapWindows and WindowEnder ports (ADR-042 D5, inc 6)"]
        end
 
        subgraph core["core/ — host-agnostic engine"]
@@ -300,8 +303,13 @@ group into its home is backlog work, paid down by the Boy-Scout rule.
        CLI -. injects the record reader, ps, SIGTERM and the Terminal tab closer from .-> CCLAUNCH
        CLI -. injects TerminalTabs into plan_launch, and the self-closing reader and tab close from .-> CCTABS
        CCTABS -- run_tab_script, parent_process, process_environment --> CCLAUNCH
-       CLI -. "injects TmuxLauncher by host.launch (LAUNCH_HOSTS), and TmuxTyper and TmuxReader in front of Terminal's (ADR-042 inc 4)" .-> CCTMUX
+       CLI -. "injects TmuxLauncher by host.launch (LAUNCH_HOSTS), and TmuxTyper and TmuxReader in front of Terminal's (ADR-042 inc 4); TmuxProgram as the tmux entry's program (inc 7)" .-> CCTMUX
+       CLI -- "oracle attach: TmuxPanes.named, attach with Terminal's open_window handed in (ADR-042 inc 5)" --> CCTMUX
+       CLI -- "open_window, handed to tmux.attach (ADR-042 inc 5)" --> CCTABS
+       CLI -. "injects TmuxPanes as the WindowProbe of ScanCache (ADR-042 inc 5)" .-> OSCAN
+       CLI -- "oracle attach: find, the window a session or host names (ADR-042 inc 5)" --> OATTACH
        CCTMUX -- "LaunchPlan, LAUNCH_UNSET, NAMED_KEYS, MOVE_KEYS, is_tty_name" --> CCLAUNCH
+       CLI -. "injects Homebrew into TmuxProgram, LaunchHost.program, for doctor's tmux row and init's offer (ADR-042 inc 7)" .-> CCBREW
        CCLAUNCH --> CCTEL
        OATTN --> STORE
        OINDEX --> STORE
@@ -339,6 +347,16 @@ group into its home is backlog work, paid down by the Boy-Scout rule.
        OCHAIN -- "session_end, session_brief: an ended session's record and its brief, inert store (ADR-031 inc 7)" --> SESSION
        OCHAIN -- "the oracle.chain settings and the default prompts" --> MANIFEST
        OWATCH -- "the chain step, after the alerts" --> OCHAINSTEP
+       OWATCH -- "the reaper step, after the chain step (ADR-042 inc 6)" --> OREAPER
+       OREAPER -- "ROW_HOST, PID_*: the orphan host rows of the tick's document" --> OSCAN
+       OREAPER -- "TURN_IDLE: only an idle window" --> OSIG
+       OREAPER -- "ChainSettings: oracle.chain.kill_after" --> OCHAIN
+       OREAPER -- "read_ending: the ended session's record, its final landing and heartbeat, through an inert store" --> SESSION
+       OREAPER -- "read_queue, queue_path: whether a queue entry names the session, read only" --> CQUEUE
+       OREAPER -- "Manifest.locate: oracle.chain.end_window, the state root" --> MANIFEST
+       OREAPER -- "InertStore: the session record read, nothing written" --> STORE
+       CLI -. "injects TmuxSessions as ReapWindows, cli/host_close's ReapEnder as WindowEnder and AuditLog.record (ADR-042 inc 6)" .-> OREAPER
+       CLI -- "_oracle_reaper: TmuxSessions (ADR-042 inc 6)" --> CCTMUX
        OCHAINSTEP -- "decide, follow's answers, stuck, the health, waiting and crash lines (ADR-038 inc 2)" --> OCHAIN
        OCHAINSTEP -- "HomeStore: oracle/chain.json under locks/chain.lock" --> OINDEX
        OCHAINSTEP -- "chain notices" --> ONOTIFY
@@ -419,6 +437,10 @@ group into its home is backlog work, paid down by the Boy-Scout rule.
        OREVACT -- "Reviews.verdicts, landing_id: the landing read again (ADR-040 inc 4)" --> OREVIEWS
        OREVACT -- "Derived, the step's shape" --> OCHAINVIEW
        OWEB -- "offers: the overturn keys of an opened card (ADR-040 inc 4)" --> OREVACT
+       OPANEL -- "offer: a detail's Open in Terminal key (ADR-042 inc 5)" --> OATTACH
+       OWACT -- "an attach's step: parse_key, derive, job_row, from a fresh read (ADR-042 inc 5)" --> OATTACH
+       OATTACH -- "row_key: the row the key names" --> OSCAN
+       OATTACH -- "Derived, the step's shape" --> OCHAINVIEW
        CLI -. "injects the ReviewReader into RemoteActions (ADR-040 inc 4)" .-> OWACT
        CLI -- "guidelines verdicts overturn (ADR-040 inc 4)" --> OVERDOM
        CLI -. "injects BacklogFollowUp, a Facade over WORKITEM and QUEUED, and the privacy scan (ADR-040 inc 4)" .-> OVERDOM
@@ -607,8 +629,8 @@ group into its home is backlog work, paid down by the Boy-Scout rule.
        DOCSD -- source_areas --> adapters
        CLI -- "init: detect, init_settings, each told docs_srcdir; doctor's coverage row" --> adapters
        DOCSD -- tracked_files --> GIT
-       CLI -- "init's offers, docs assess --plan" --> CONBOARD
-       CLI -- "_init_prompter: a terminal, or nobody" --> CPROMPTS
+       CLI -- "init's offers, docs assess --plan; offer_program, install_offered with the launch host's program (ADR-042 inc 7)" --> CONBOARD
+       CLI -- "_init_prompter, _program_install_prompter: a terminal, or nobody" --> CPROMPTS
        CONBOARD -- "say, choose, ask" --> CPROMPTS
        CONBOARD -- "plan_deliverables, setting_lines" --> DOCSD
        CONBOARD -- "place_store: init_store, link_repo, write_store_settings (ADR-020 D1)" --> CSTORES
@@ -3105,9 +3127,22 @@ Component responsibilities
    work items' standing it is handed; ``item_standings`` (``delivered``,
    ``open``, ``closed``, from each machine's ``delivered`` role or
    ``oracle.chain.delivered_states``); ``expand_waits`` (ranges such as
-   ``Q215-Q219``), ``cycle`` and ``waiters``; ``carried_reason`` and
+   ``Q215-Q219``), the cycle check and ``waiters``; ``carried_reason`` and
    ``carriers_of``, the one form of a done entry's carriers; and the plan
    page's "Waits on" cell.
+
+   Since ADR-027 ruling 25 (BUG_194, :need:`DEC_ADR_027_D79`,
+   :need:`DEC_ADR_027_D80`) and ADR-038 ruling 14 (BUG_195,
+   :need:`DEC_ADR_038_D12`): the dependency graph as values, ``Link`` (a
+   wait, a carried-by link or a retry) and ``Loop`` (one cycle's links, worded
+   "Q1 → Q2 carried by Q3 → Q1"), a loop holding only with two or more waits
+   in it; ``loop_through``, the loop a write would close through one entry
+   (replacing ``cycle``), ``loops``, every loop standing now, ``held_by``, the
+   loop an entry is in or waits into, and ``drop_command``, the ``queue
+   wait-on`` that drops the suggested wait; ``needs_of``, the queued entries a
+   waiting entry's unmet waits need that wait on nothing, and the outside
+   work it met; ``carrier_problems`` refusing a carrier that would close a
+   loop.
 
    Since ADR-027 increment 8 (ruling 23, BUG_162, :need:`DEC_ADR_027_D77`):
    ``live_retry``, the newest queued or started retry of a failed entry's
@@ -3236,7 +3271,10 @@ Component responsibilities
    byte and is refused unless it reads back as the ruleset meant
    (``add_exception`` on a rule or a layer, ``lower_severity`` with its
    ``ruled``, to ``warn`` or ``off``, ``retire_rule`` into ``retired``,
-   ``replace_default`` of an updatable copy, ``RulesetEdit``); ADR-032 ruling
+   ``replace_default`` of an updatable copy, ``RulesetEdit``; since
+   ADR-043 increment 1, ``add_rules``, a project's own sections and rules
+   appended as written, each rule with its ``ruled``, refused on an id the
+   ruleset holds or a key the ruling writes, :need:`DEC_ADR_043_I1`); ADR-032 ruling
    13's paused rules (``severity: off``, held in ``Ruleset.paused``, which
    ``by_id`` skips and ``any_rule`` finds) and retired ones
    (``Ruleset.retired``, ``Retired``), a retired id held by the merge so it
@@ -4166,7 +4204,11 @@ advance it. They are the only place where "what a session is" is encoded.
    on, naming the waiters; the mirror keeping such an entry; ``fail``'s retry
    carrying the failed entry's waits; and ``strand``, the chain's write that
    marks an entry whose wait can never finish failed with its reason
-   (:need:`DEC_ADR_027_D78`).
+   (:need:`DEC_ADR_027_D78`). Since ADR-027 ruling 25 (BUG_194,
+   :need:`DEC_ADR_027_D80`) ``wait_on`` and ``add`` (its ``waits_on`` and
+   its ``retry_of``) refuse a write that closes a loop through
+   ``core/queue.loop_through``, naming the loop and the wait to drop, and
+   ``carrier_problems`` passes the queue's own loop judgement through.
    ADR-032 increment 6 adds the plan page's write (``render``,
    ``PageRendered``, :need:`DEC_ADR_032_I6`): under the queue's lock it
    reads the record, the need ids the docs project declares
@@ -4325,7 +4367,12 @@ advance it. They are the only place where "what a session is" is encoded.
    ADR-037 increment 1 (:need:`DEC_ADR_037_D4`): each ruling planner takes
    ``signed``, the signed record's id, and writes it as the ruled entry's
    fourth key; the CLI plans once without it (what is shown and signed) and
-   again with it once the signature has verified.
+   again with it once the signature has verified. ADR-043 increment 1
+   (:need:`DEC_ADR_043_I1`): ``plan_add`` plans ``guidelines add``, the
+   user's ruling that adds rules of the project's own, from the text of a
+   file the CLI read, through ``core/guidelines.add_rules``, refusing an id
+   the parsed ruleset holds (a derived or paused rule included) and
+   validating the result, as the other rulings are.
 
 .. comp:: ``domains/overturn``
    :id: COMP_DOMAINS_OVERTURN
@@ -4506,10 +4553,15 @@ over Tailscale (IDEA_023) is shipping in increments; see
    project's open step debts on each live session row (``step_debts``,
    ADR-021 D4, increment 1), left out of a row's document when there are
    none; the session's latest report on its row (``report``,
-   :need:`DEC_ADR_027_D11`), left out when it has made none
+   :need:`DEC_ADR_027_D11`), left out when it has made none. Since ADR-042
+   increment 5 (:need:`DEC_ADR_042_I5`), ``WindowProbe``, the port the
+   attachable windows are read through (``attachable()``: each one's tty to
+   the name it is attached by), handed to ``ScanCache`` as ``windows`` and
+   asked once per ``ttl``; a live host with a tty in it carries ``attach``,
+   that name, else ``None``
 
    **Never does:** Write anything; name a state; import ``hosts/`` (host facts
-   arrive through the injected ``HostProbe``)
+   arrive through the injected ``HostProbe`` and ``WindowProbe``)
 
 .. comp:: ``oracle/signals``
    :id: COMP_ORACLE_SIGNALS
@@ -4542,11 +4594,14 @@ over Tailscale (IDEA_023) is shipping in increments; see
    **Owns:** The tick: scan, assess, the atomic ``oracle/snapshot.json``, and the
    rising-edge de-dup ledger ``oracle/alerts.json`` that decides what notifies;
    the loop that survives a failed tick; running the chain step it was given
-   after the alerts (``TickResult.chain``, ADR-027 increment 2)
+   after the alerts (``TickResult.chain``, ADR-027 increment 2), and, since
+   ADR-042 increment 6 (:need:`DEC_ADR_042_I6`), the reaper it was given
+   after the chain step (``TickResult.reaped``)
 
    **Never does:** Decide what a signal means (``signals`` does); know how a
    notification is delivered; write under a project's state root itself (the
-   chain step's queue writes are the CLI's ``ChainHands``)
+   chain step's queue writes are the CLI's ``ChainHands``); decide which
+   window ends (the reaper does)
 
 .. comp:: ``oracle/gates``
    :id: COMP_ORACLE_GATES
@@ -4751,9 +4806,12 @@ over Tailscale (IDEA_023) is shipping in increments; see
    key with the note the confirm carries, derived by ``reviewactions`` from
    the landing read again through the ``Reviews`` port the CLI injects, the
    note bound into the nonce with the step, one per landing at a time.
-   A keyed action, a chain action's or an overturn's, is found in one table
-   of key parsers and their confirm and act (``_keyed``), and every confirmed
-   step runs through one reserve, audit and spawn (``_launch``)
+   A keyed action, a chain action's, an overturn's or, since ADR-042
+   increment 5 (:need:`DEC_ADR_042_I5`), an Open in Terminal's, is found in
+   one table of key parsers and their confirm and act (``_keyed``), and every
+   confirmed step runs through one reserve, audit and spawn (``_launch``).
+   Open in Terminal's step is derived by ``attach`` from the fresh read
+   alone, and its job is keyed by its row
 
    **Never does:** Run an ``argv``, ``cwd`` or environment a client sent; add a
    refusal of its own; answer a prompt
@@ -4781,7 +4839,9 @@ over Tailscale (IDEA_023) is shipping in increments; see
    Since increment 4 (:need:`DEC_ADR_040_I4`), an opened card's
    "Overturn…" on each offered verdict, its note field (held from a redraw
    while it has focus, as the signing fields are) and the confirm sheet it
-   opens with the note
+   opens with the note. Since ADR-042 increment 5 (:need:`DEC_ADR_042_I5`),
+   a detail's "Open in Terminal…", a secondary button under "Open
+   conversation" that opens the confirm sheet for the key the view gives
 
    **Never does:** Load anything from another origin; turn a row's text, or a
    session's, into markup; ask, fetch or wait before a tap's credential call
@@ -4886,7 +4946,20 @@ over Tailscale (IDEA_023) is shipping in increments; see
    "Overturned by the user" (:need:`DEC_ADR_040_I4`).
    Since ADR-042 increment 3 (:need:`DEC_ADR_042_D11`), the Chain screen's
    Now card carries the idle chain's Start button: a "Nothing is running"
-   card of its own, or beside a landed or waiting window's line.
+   card of its own, or beside a landed or waiting window's line. Since
+   increment 5 (:need:`DEC_ADR_042_I5`), a detail's ``attach``, "Open in
+   Terminal…" with its key, where the page may act and the row's live
+   window is attachable (``attach.offer``), and its confirm words
+   (``attach_confirm_words``) and deed (the ``attach`` row of the step
+   table); the keyed actions' confirm words share one shape
+   (``_sheet_words``). Since ADR-027 ruling 25 and ADR-038 ruling 14
+   (:need:`DEC_ADR_027_D81`, :need:`DEC_ADR_038_D13`): one Needs-you chain
+   card per loop on a project's queue, from the existing chain card, naming
+   the entries, the loop and the wait to drop and where to act, past three
+   in a project folded into one counted card; "In a loop: <words>" on each
+   entry's line; the chain's status "held by a loop" on the Projects row and
+   the Chain screen, whose first sentence names the loop and the wait to
+   drop, or " · a loop holds it" after another status.
 
    **Never does:** read a project, run a step, read a transcript, or render
    HTML (``oracle/webpage`` does).
@@ -4927,6 +5000,24 @@ over Tailscale (IDEA_023) is shipping in increments; see
 
    **Never does:** Run or write anything; import ``hosts/``; word what the
    panel says; check the note beyond its length (the command does)
+
+.. comp:: ``oracle/attach``
+   :id: COMP_ORACLE_ATTACH
+
+   **Owns:** Open in Terminal on the oracle's side (ADR-042 D4,
+   :need:`DEC_ADR_042_I5`): its key, the row's own key with ``|attach``
+   after it (``action_key``, ``parse_key``, ``job_row``: the row, so one
+   action per row at a time); whether a row offers it (``offer``: its
+   current host alive and carrying ``attach``); the step (``derive``): from
+   a fresh read, ``invariant oracle attach <host id>`` in the project's
+   root, as a ``chainview.Derived``, or why not; and ``invariant oracle
+   attach``'s lookup (``find``): the live window a session id or name, or a
+   host id, names across the registered projects, a ``Window``
+   (``patterns.rst#domain.value-object``), the refusal naming a window that
+   cannot be attached, or nothing. Pure
+
+   **Never does:** Run or write anything; import ``hosts/``; open a window
+   or ask tmux; word what the panel says
 
 .. comp:: ``oracle/startsession``
    :id: COMP_ORACLE_STARTSESSION
@@ -4995,6 +5086,18 @@ over Tailscale (IDEA_023) is shipping in increments; see
    SIGTERM before it forces the finished window's ``claude``, and
    ``failover``, the further entries a failed hand-over tries
    (:need:`DEC_ADR_042_D10`).
+
+   Since ADR-038 ruling 14 (BUG_195, :need:`DEC_ADR_038_D11` to
+   :need:`DEC_ADR_038_D14`): ``walk``, the one walk of the queued entries in
+   rank that ``decide``, ``successor`` and ``by_hand`` share (a ``Walk``
+   value: the entry chosen, the entries skipped above it and why, the hold,
+   the entry a dependency is started for). An entry held by a loop
+   (``core/queue.held_by``) ends it: the verdict ``held``, carrying ``hold``;
+   a wait only lower entries can meet chooses its first runnable dependency
+   out of rank (``core/queue.needs_of``), carried as ``out_of_rank``; each skip
+   is a reason and, on the candidate, a ``note`` that ``render_prompt`` ends
+   the first prompt with; ``out_of_rank_warning`` words ``session start``'s
+   warning.
 
    **Never does:** start anything, write the queue or the backlog, or import
    ``hosts/``; ``oracle/chainstep`` acts on its verdict.
@@ -5076,9 +5179,46 @@ over Tailscale (IDEA_023) is shipping in increments; see
    kept on ``_Reopen`` for a crash), so the CLI launches the window on the
    entry's model; the step never reads or names a model.
 
+   Since ADR-038 ruling 14 (BUG_195, :need:`DEC_ADR_038_D13`): a ``held``
+   verdict on an idle project is said once per loop, one notice with a sound,
+   remembered in the project's ``loop_said`` until no loop holds the chain;
+   the done reason a carried landing writes is ``core/queue.carried_reason``'s
+   (:need:`DEC_ADR_027_D80`).
+
    **Never does:** write a project's record (the CLI's ``ChainHands`` do,
    through ``domains/queue``); open a window itself; type into or close one
    itself (the hands do); import ``hosts/``; replace a ledger it cannot read.
+
+.. comp:: ``oracle/reaper``
+   :id: COMP_ORACLE_REAPER
+
+   **Owns:** the watcher's reaper (ADR-042 increment 6,
+   :need:`DEC_ADR_042_D5`, :need:`DEC_ADR_042_I6`): which live Claude in a
+   tmux session invariant named is a candidate, read from the tick's
+   ``assess`` document (an idle orphan host whose ``previous_session`` names
+   an ended session, its pid vouched for, its ``attach`` an ``invariant-``
+   session the ``ReapWindows`` port still names); ``read_ending``, what the
+   ended session's record says (ended, abandoned, its final landing, its
+   heartbeat, ``oracle.chain.end_window``, ``oracle.chain.kill_after``,
+   whether a queue entry names it), read through an inert store; ``judge``,
+   the pure verdict, which ends a torn-down session's window only where the
+   project's own end of a window would end it, an abandoned session's
+   whatever ``end_window`` says (ADR-042 ruling 10), and keeps every window
+   a ruling or a doubt keeps; the two ports
+   the CLI injects (``patterns.rst#enterprise.dependency-injection``),
+   ``ReapWindows`` (``attachable()``, ``close(name)``) and ``WindowEnder``
+   (``end(window, prompts, force_after)``); the values ``Window`` and
+   ``Ending`` (``patterns.rst#domain.value-object``); the one audit line per
+   window it asked to end, through the ``audit`` it is handed; and
+   ``RETRY_SECONDS``, the rest before a window is asked again.
+
+   **Never does:** import ``hosts/``; read a tmux session or a process other
+   than through its ports; end a window a live session lists, one the person
+   typed into after its session ended or was abandoned, the waiting window,
+   a torn-down session's window an ``oracle.chain.end_window`` setting or
+   ``--keep-open`` keeps, or one whose record is gone or cannot be read;
+   end the tmux session before its Claude has
+   ended; write a project's record or the chain ledger.
 
 .. comp:: ``oracle/chainview``
    :id: COMP_ORACLE_CHAINVIEW
@@ -5102,7 +5242,16 @@ over Tailscale (IDEA_023) is shipping in increments; see
    on. Since ADR-042 increment 3 (BUG_191, :need:`DEC_ADR_042_D11`), a
    chain that follows nothing and is not paused offers ``start`` on its first
    runnable queued entry (no proposal, waiting on nothing), the step
-   ``oracle chain start <project> --entry``.
+   ``oracle chain start <project> --entry``. Since ADR-027 ruling 25 and
+   ADR-038 ruling 14 (:need:`DEC_ADR_027_D81`, :need:`DEC_ADR_038_D12`,
+   :need:`DEC_ADR_038_D13`): each project's ``loops`` and whether one holds
+   its chain (``hold``), each entry's ``loop``, ``held`` and ``needs`` (the
+   dependency its wait would start), all judged under the project's own
+   ``oracle.chain`` settings through the injected ``settings`` reader
+   (``chain.read_settings``, read again once a minute while an entry
+   waits); the status ``loop_held`` while a loop holds a chain that runs
+   nothing; and ``first_runnable`` stopping at an entry held by a loop and
+   offering a waiting entry's dependency.
 
    **Never does:** write anything; run or launch anything; import ``hosts/``;
    offer an action D29's or D25's verbs would refuse.
@@ -5853,7 +6002,18 @@ find the tty among the panes of the sessions named ``invariant-`` and
 address that pane (``send-keys``, ``capture-pane``), and hand any other tty
 to Terminal's typer and reader behind them. Typing into a tmux pane needs no
 Apple Events permission. ``tmux`` runs through one injected runner, so the
-suite asserts its argv and never starts it.
+suite asserts its argv and never starts it. Since increment 7
+(:need:`DEC_ADR_042_I7`) ``doctor`` and ``init`` ask the launch host's entry
+for the program it needs (``LaunchHost.program``): ``hosts/tmux``'s
+``TmuxProgram`` finds ``tmux`` and its version, and installs it through
+``hosts/homebrew``'s ``Homebrew``, which the CLI hands it; ``terminal``
+needs none. Since increment 5 (:need:`DEC_ADR_042_I5`) such a window is
+opened at the Mac on demand: ``TmuxPanes`` answers the scan's
+``WindowProbe`` (which live window runs in an ``invariant-`` session, by its
+tty), and ``invariant oracle attach`` has ``tmux.attach`` open a Terminal
+window running ``tmux attach-session -t =<name>`` through
+``terminal_tabs.open_window``, which the CLI hands it. Closing that window
+detaches the client; nothing signals Claude.
 
 The telemetry reader is also the library's only dependency on another program's **undocumented**
 format, and that shapes the code: every field access tolerates absence, an
@@ -6075,8 +6235,8 @@ Elements
    as invariant's own (ruling 4) and the characters tmux takes in a name;
    ``TmuxPanes``, a tty found among the panes of those sessions (``tmux
    list-panes -a``), a ``Pane`` or none: one read query the two links
-   share, with no catalogue pattern because none fits (it stores nothing,
-   implements no inner port and has no second implementation); ``TmuxTyper``
+   share, which stores nothing (since increment 5 also the adapter of the
+   scan's ``WindowProbe``, below); ``TmuxTyper``
    and ``TmuxReader``, the typer and reader of such a pane (``send-keys``,
    its text's trailing ``;`` escaped by ``literal``, ``capture-pane``), each
    a link of a chain (``patterns.rst#gof.chain-of-responsibility``) that
@@ -6085,11 +6245,52 @@ Elements
    ``tmux`` on ``PATH``, the environment less ``LAUNCH_UNSET`` and the
    timeout behind one call, ``tmux <args>``), injected, its answer a ``Ran``
    (``patterns.rst#domain.value-object``, as is ``Pane``); ``where``, the
-   words a start prints for where its window runs.
+   words a start prints for where its window runs. Since ADR-042 increment
+   7 (:need:`DEC_ADR_042_D6`, :need:`DEC_ADR_042_I7`): ``Tmux.version``,
+   ``tmux -V``'s line; and ``TmuxProgram`` (``patterns.rst#gof.adapter``),
+   the program the tmux launch host needs, as ``doctor``'s probe and
+   ``init``'s install ask after it (the ``ProgramProbe`` and
+   ``ProgramInstall`` roles ``cli/onboarding`` owns): ``tmux`` found
+   through the ``Tmux`` runner, a ``(path, version)`` pair or none; the
+   fix line ``brew install tmux`` (``INSTALL_FIX``), the question ``Install
+   tmux with Homebrew now?`` and the manual step for a machine without
+   Homebrew; the install itself through the Homebrew facade it is handed.
+   Since ADR-042 increment 5 (:need:`DEC_ADR_042_D4`,
+   :need:`DEC_ADR_042_I5`): ``TmuxPanes.attachable``, each live pane's tty
+   to its ``invariant-`` session, which makes ``TmuxPanes`` the adapter
+   (``patterns.rst#gof.adapter``) of the scan's ``WindowProbe``;
+   ``TmuxPanes.named``, one of those sessions by its name or its launch
+   name; and ``attach``, which refuses a name not ``invariant-``, checks the
+   session exists (``has-session -t =<name>``) and has the opener it is
+   handed run ``exec env -u TMUX <tmux> attach-session -t =<name>`` in a new
+   Terminal window. Since ADR-042 increment 6 (:need:`DEC_ADR_042_D5`,
+   :need:`DEC_ADR_042_I6`): ``TmuxSessions`` (``patterns.rst#gof.adapter``),
+   the reaper's ``ReapWindows`` over ``TmuxPanes`` and the ``Tmux`` runner:
+   ``attachable`` as ``TmuxPanes`` answers it, and ``close``, which ends one
+   session named ``invariant-`` by its exact name (``kill-session -t
+   =<name>``), answering whether one was ended.
 
    **Never does:** import the oracle or the CLI; touch a tmux session not
-   named ``invariant-``; end a session (the reaper's, increment 6); decide
-   which launch host a project uses (the CLI reads ``host.launch``).
+   named ``invariant-``; end a session but when the reaper asks
+   (``TmuxSessions.close``), or signal a process; import ``hosts/terminal_tabs`` (the
+   CLI hands its opener in); decide
+   which launch host a project uses (the CLI reads ``host.launch``); import
+   ``hosts/homebrew`` (the CLI hands it in); ask the person anything.
+
+.. comp:: ``hosts/homebrew``
+   :id: COMP_HOSTS_HOMEBREW
+
+   **Owns:** Homebrew, as ``init`` installs a program a launch host needs
+   with it (ADR-042 increment 7, :need:`DEC_ADR_042_D6`,
+   :need:`DEC_ADR_042_I7`): ``Homebrew`` (``patterns.rst#gof.facade``),
+   ``brew`` found on ``PATH`` (``path``) and ``brew install <formula>`` run
+   with the terminal's own output, uncaptured and with no timeout, answering
+   its exit code (``install``); ``run`` and ``which`` injected, the suite's
+   seam.
+
+   **Never does:** import the oracle, the CLI or another host module; ask
+   the person; run ``brew`` for anything but an install the person said yes
+   to.
 
 .. comp:: ``hosts/terminal_tabs``
    :id: COMP_HOSTS_TERMINAL_TABS
@@ -6105,7 +6306,11 @@ Elements
    ``id`` of the window whose tab is on that tty and starts the detached
    settle; the settle, which closes that tab only in that window, on that
    tty, with no process left; and ``self_closing``, which reads
-   ``INVARIANT_TAB`` from a live process's environment.
+   ``INVARIANT_TAB`` from a live process's environment. Since ADR-042
+   increment 5 (:need:`DEC_ADR_042_I5`), ``open_window``: a new Terminal
+   window running one line, the line an ``on run argv`` argument, never
+   script text, ``osascript`` run without the host markers and bounded, a
+   refusal raised with the line to run by hand.
 
    **Never does:** import the oracle or the CLI; close a tab by tty alone
    from a launch file; touch the person's Terminal profiles; raise into the
@@ -6159,7 +6364,24 @@ agent is told to call it.
    names its root and then launches it with that root's;
    and the tmux typer and reader composed in front of Terminal's for the
    chain's lines (``_real_chain_typer``) and the page's talk path
-   (``_real_oracle_talk``).
+   (``_real_oracle_talk``). Since ADR-042 increment 7
+   (:need:`DEC_ADR_042_I7`) a ``LaunchHost`` also names the program it needs
+   on this machine (``program``: ``tmux``'s ``TmuxProgram``, handed
+   ``hosts/homebrew``'s ``Homebrew``; none for ``terminal``);
+   ``_launch_host_named`` is the one lookup by name, an unknown name refused;
+   ``_launch_program`` (a seam over ``_real_launch_program``) answers the
+   program for a ``host.launch`` value, for ``doctor``'s row and ``init``'s
+   offer; ``_program_install_prompter`` is the offer's prompter seam.
+   Since ADR-042 increment 5 (:need:`DEC_ADR_042_I5`), ``oracle attach``:
+   ``_oracle_windows`` (a seam over ``hosts/tmux``'s ``TmuxPanes``), the
+   scan's ``WindowProbe`` in ``_oracle_cache`` and the lookup by name, and
+   ``_oracle_attach`` (a seam over ``tmux.attach`` with
+   ``terminal_tabs.open_window`` handed in). Since ADR-042 increment 6
+   (:need:`DEC_ADR_042_I6`), ``_oracle_reaper`` (a seam over
+   ``_real_oracle_reaper``): the watcher's reaper with ``hosts/tmux``'s
+   ``TmuxSessions``, ``host_close.ReapEnder`` over ``_oracle_host_seams`` and
+   ``AuditLog.record``; ``oracle watch`` prints each of its actions as a
+   ``REAP`` line.
 
    **Never does:** hold policy of its own; a command asks a domain or a rule.
 
@@ -6179,9 +6401,22 @@ agent is told to call it.
    again a location whose docs project would be a content folder (ADR-020
    D8, ``domains/docs.refused_srcdir``); the store home placed, created or
    linked and this repository's block written, or held to add by hand
-   (``place_store``, ``StorePlacement``, ADR-020 D1).
+   (``place_store``, ``StorePlacement``, ADR-020 D1). Since ADR-042
+   increment 7 (:need:`DEC_ADR_042_D6`, :need:`DEC_ADR_042_I7`), ``init``'s
+   offer of the program its launch host needs: the two roles it and
+   ``doctor`` ask through, ``ProgramProbe`` (``name``, ``fix``, ``probe``)
+   and ``ProgramInstall`` (the probe, ``installable``, ``install``,
+   ``question``, ``manual``), each a ``typing.Protocol`` a host module
+   meets without importing it, and ``Found``, the ``(path, version)`` pair a
+   probe answers (``patterns.rst#domain.value-object``, a ``NamedTuple`` a
+   host answers as a plain tuple); ``offer_program``, which probes and, missing
+   with an installer found and a prompter given, asks, default no;
+   ``install_offered``, which installs on yes after init's writes and probes
+   again; and ``ProgramOffer`` (``patterns.rst#domain.value-object``), what
+   came of it, with the line to say and its ``--json`` payload.
 
-   **Never does:** write over an existing docs directory.
+   **Never does:** write over an existing docs directory; import a host
+   module or name a program, a package manager or a launch host itself.
 
 .. comp:: ``cli/migrate``
    :id: COMP_CLI_MIGRATE
@@ -6309,6 +6544,14 @@ agent is told to call it.
    ``send_sigkill`` as the seams' ``kill``. A window the person typed into
    is still ``users``, never forced (ADR-042 ruling 3).
 
+   Since ADR-042 increment 6 (:need:`DEC_ADR_042_I6`), ``ReapEnder``, the
+   reaper's ``WindowEnder`` (``patterns.rst#gof.adapter`` over
+   ``end_landed_window``): ``ps`` asked first that the pid is still the
+   Claude the scan saw (start and tty), then ``end_landed_window`` over the
+   host seams it is handed and the attention records under the window's
+   state root (``attention_reader``, which ``window_seams`` shares), forced
+   after the bound the reaper passes.
+
    **Never does:** decide which window may close; the close guards do. End
    a window on a doubt: an unreadable stamp or record, a changed process.
    Wait on the background ledger, the carrier or the turn; launch a
@@ -6391,6 +6634,11 @@ agent is told to call it.
    runnable one, chosen again, up to ``failover`` further entries
    (``oracle.chain.failover``); spent, or nothing runnable, the notice and
    the finished window's line say the chain is idle and how to start it.
+   Since ADR-038 ruling 14 (BUG_195, :need:`DEC_ADR_038_D11` to
+   :need:`DEC_ADR_038_D14`): a ``held`` verdict is withheld as any other,
+   its notice and line naming the loop and the wait to drop; the successor's
+   first prompt ends with the candidate's ``note`` when it was started out
+   of rank.
 
    **Never does:** decide what runs next (``oracle/chain.successor`` does);
    write the queue but through ``domains/queue``; end a window before its

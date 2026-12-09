@@ -12,8 +12,9 @@ document the tick made and, for every project it read:
 3. **checks the health** of every live session (ADR-038 D9) and **reopens a
    crashed chained window** on its own conversation (D10);
 4. when nothing is live and the user has not paused it: **mirrors** the
-   backlog, **decides** what is runnable, says the proposals and the
-   stranded entries, and **tells the waiting window** of a runnable entry
+   backlog, **decides** what is runnable, says the proposals, the
+   stranded entries and, once, a loop of waits that holds the chain (ADR-038
+   ruling 14, D13), and **tells the waiting window** of a runnable entry
    (D8). It starts nothing.
 
 **ADR-038 increment 2.** The oracle only keeps the queue: sessions hand over
@@ -71,6 +72,7 @@ from pathlib import Path
 from typing import Any, ClassVar
 
 from ..core.errors import InvariantError, StateError
+from ..core.queue import carried_reason
 from . import chain
 from .chain import AUTO, PROPOSE, START, Candidate, ChainSettings
 from .index import HomeStore
@@ -728,6 +730,7 @@ class ChainStep:
             return
         self._proposals(name, key, state, verdict, now, actions, ledger)
         self._strand(name, key, state, verdict, now, actions, ledger)
+        self._loop_held(name, state, verdict, actions, ledger)
         if verdict.verdict == START and verdict.mode == AUTO and verdict.candidate:
             self._tell_waiting(name, key, state, verdict.candidate, now, actions)
 
@@ -802,6 +805,26 @@ class ChainStep:
                       f"It is marked failed; its work item, if any, stays on the backlog")
             actions.append(self._action(name, "stranded", detail))
             self._notice(ledger, name, "stranded", detail, sound=_SOUND)
+
+    def _loop_held(self, name: str, state: dict[str, Any], verdict,
+                   actions: list[dict[str, Any]], ledger: dict[str, Any]) -> None:
+        """Say a loop that holds the chain once, in one notice (ADR-038 D13).
+
+        The hold is not a pause: nothing is written and nothing is offered;
+        the loop's words are kept in ``loop_said`` until no loop holds the
+        chain, so a mended queue and a new loop are each said afresh.
+        """
+        hold = verdict.hold if verdict.verdict == chain.HELD else None
+        if hold is None:
+            state.pop("loop_said", None)
+            return
+        if state.get("loop_said") == hold["loop"]:
+            return
+        state["loop_said"] = hold["loop"]
+        detail = (f"{chain.hold_line(hold)}. The chain stops here for you; nothing is "
+                  f"paused, and the head starts once the loop is gone")
+        actions.append(self._action(name, "held", detail))
+        self._notice(ledger, name, "held by a loop", detail, sound=_SOUND)
 
     # -- starting --------------------------------------------------------
 
@@ -1582,7 +1605,7 @@ class ChainStep:
         carriers = (brief or {}).get("carried_by") or []
         if (brief or {}).get("state") != "left" or not carriers:
             return None
-        return f"the rest is carried by {', '.join(str(c) for c in carriers)}"
+        return carried_reason(carriers)
 
     def _partial(self, name, key, ledger, state, current, actions, root,
                  now: float) -> None:

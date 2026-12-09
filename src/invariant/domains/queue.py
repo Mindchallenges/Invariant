@@ -336,7 +336,9 @@ class QueueDomain:
         ``ref``. A session's entry (``added_by`` a session's id) with no
         ``at`` is placed by rank (ADR-031 D10, :meth:`_ranked`); a user's
         is appended, and takes no ``priority`` or ``tier``. ``waits_on`` is
-        checked under the lock (:meth:`_waits`, ADR-027 D67).
+        checked under the lock (:meth:`_waits`, ADR-027 D67), and an entry
+        whose waits, or whose being a failed entry's retry, would close a
+        loop is refused (ADR-027 ruling 25, D80).
 
         ``retry_of`` adds a retry of a failed entry (ADR-027 D77), checked
         under the lock (:meth:`_retried`): stored with the work's first entry,
@@ -397,6 +399,11 @@ class QueueDomain:
                               model=model, signed=signed)
             entry.rank = rank
             entry.placed = RANK if by_rank else None
+            loop = record.loop_through(queue, entry.id)
+            if loop is not None:
+                raise UsageError(f"{entry.id} {entry.ref} "
+                                 f"{record.loop_words(queue, loop, entry.id)}; nothing was "
+                                 f"queued")
             return entry
 
     @staticmethod
@@ -646,9 +653,10 @@ class QueueDomain:
     def wait_on(self, entry_id: str, waits_on: list[str] | None) -> Entry:
         """Replace what queued entry ``entry_id`` waits on, or clear it with ``None``.
 
-        Each dependency is checked as :meth:`add` checks it, and a cycle
-        through the entries' waits is refused too (D67). A refusal writes
-        nothing.
+        Each dependency is checked as :meth:`add` checks it, and a loop
+        through the entries' waits, a done entry's carriers or a failed
+        entry's retry is refused too, naming it and the wait to drop (D67,
+        ADR-027 ruling 25, D80). A refusal writes nothing.
         """
         with self._editing("wait-on", entry_id) as queue:
             entry = queue.find(entry_id)
@@ -661,11 +669,13 @@ class QueueDomain:
                 entry.waits_on = None
                 return entry
             deps = self._waits(queue, waits_on, entry_id)
-            loop = record.cycle(queue, entry_id, deps)
-            if loop:
-                raise UsageError(
-                    f"that wait closes a cycle: {' -> '.join(loop)}; nothing was written"
-                )
+            loop = record.loop_through(queue, entry_id, [
+                record.Link(entry_id, record.WAITS_ON, d) for d in deps
+                if record.is_entry_id(d)])
+            if loop is not None:
+                raise UsageError(f"{entry_id} waiting on {', '.join(deps)} "
+                                 f"{record.loop_words(queue, loop, entry_id)}; nothing was "
+                                 f"written")
             entry.waits_on = deps
             return entry
 

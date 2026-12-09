@@ -343,6 +343,45 @@ def _no_real_terminal_launch(monkeypatch):
     return inert
 
 
+class FoundProgram:
+    """A launch host's program already on ``PATH``: what every test's machine
+    has, so no ``doctor`` or ``init`` test probes for tmux or offers brew."""
+
+    name = "tmux"
+    fix = "brew install tmux"
+    question = "Install tmux with Homebrew now?"
+    manual = "install tmux by hand"
+
+    def probe(self):
+        return ("/usr/local/bin/tmux", "tmux 3.4")
+
+    def installable(self):
+        return True
+
+    def install(self):
+        raise AssertionError("a program already found is never installed")
+
+
+@pytest.fixture(autouse=True)
+def _no_real_launch_program(monkeypatch):
+    """No test runs tmux or brew to learn what the launch host needs (ADR-042
+    increment 7).
+
+    ``doctor``'s row and ``init``'s offer ask one seam, ``_launch_program``,
+    replaced here suite-wide: a launch host that needs a program answers one
+    already found, one that needs none answers ``None``, and an unknown name
+    is refused as the real seam refuses it. A test about the row or the offer
+    replaces it with its own program. ``brew`` is refused below as the
+    backstop.
+    """
+    from invariant.cli import main as cli_main
+
+    def found(name):
+        return FoundProgram() if cli_main._launch_host_named(name).program is not None else None
+
+    monkeypatch.setattr(cli_main, "_launch_program", found)
+
+
 @pytest.fixture(autouse=True)
 def _no_real_oracle_runner(monkeypatch):
     """No test runs a command the oracle dashboard recommends.
@@ -451,8 +490,8 @@ class RefusedProgram(BaseException):
 
 #: Never run, by any route. ``osascript`` alone can be admitted, per test.
 #: ``tailscale`` and the macOS app's ``Tailscale`` would report, or change,
-#: the real tailnet.
-_REFUSED = ("osascript", "launchctl", "tailscale", "Tailscale")
+#: the real tailnet; ``brew`` would install on the real machine (ADR-042 D6).
+_REFUSED = ("osascript", "launchctl", "tailscale", "Tailscale", "brew")
 
 #: Programs that run their ``-c`` argument as a command string.
 _SHELLS = frozenset({"sh", "bash", "zsh", "dash", "ksh"})
@@ -528,7 +567,7 @@ def _programs_of(args, shell: bool = False, executable=None) -> set[str]:
 
 @pytest.fixture(autouse=True)
 def _no_real_osascript(request, monkeypatch):
-    """No test runs ``osascript``, ``launchctl`` or ``tailscale``, by any route.
+    """No test runs ``osascript``, ``launchctl``, ``tailscale`` or ``brew``, by any route.
 
     ``osascript`` opens Terminal windows (``session handoff``) and posts
     notifications (the oracle); ``launchctl`` loads and unloads the oracle's

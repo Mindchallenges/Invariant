@@ -827,6 +827,31 @@ def _host_install_prompter(args):
     return prompts.TerminalPrompter() if prompts.interactive(args) else None
 
 
+def _program_install_prompter(args):
+    """Who answers `init`'s question before it installs the launch host's
+    program (ADR-042 D6, ruling 2): a terminal, or nobody. The seam beside
+    ``_host_install_prompter``; ``None`` installs nothing."""
+    from . import prompts
+
+    return prompts.TerminalPrompter() if prompts.interactive(args) else None
+
+
+def _init_launch_program(args, candidate):
+    """`init`'s offer of the program its launch host needs, asked before any
+    write (DEC_ADR_042_I7): ``(program, offer)``, both ``None`` where the
+    launch host needs none or is one this build does not know (``doctor``
+    and every launch say so). ``--yes`` takes the default, no."""
+    from . import onboarding
+
+    launch = _launch_setting(candidate)
+    try:
+        program = _launch_program(launch)
+    except InvariantError:
+        return None, None
+    prompter = None if getattr(args, "yes", False) else _program_install_prompter(args)
+    return program, onboarding.offer_program(program, launch, prompter)
+
+
 #: The `host:install` question, asked last (ADR-020 D4, D9), and its answers.
 HOST_INSTALL_QUESTION = "Install invariant's hooks and agents in this project?"
 _HOST_INSTALL_NO = (
@@ -1851,6 +1876,7 @@ def cmd_init(args) -> int:
         starter_note = _init_adoption_note(root, manifest_path, body, docs)
     install = _init_host_install(args)
     candidate = _init_resolved(root, manifest_path, body, written=False, docs=docs)
+    program, launch_offer = _init_launch_program(args, candidate)
     host = ClaudeCodeHost(
         root,
         manifest=candidate if planned is not None and isinstance(candidate, Manifest) else None,
@@ -1882,6 +1908,7 @@ def cmd_init(args) -> int:
     notes_after = [starter_note] if starter_note else []
     if starter is not None and starter.note:
         notes_after.append(starter.note)
+    launch_payload = launch_offer.payload() if launch_offer is not None else None
 
     if args.dry_run:
         assessment, report = _init_assessment(candidate)
@@ -1891,8 +1918,11 @@ def cmd_init(args) -> int:
             "notes": eco_notes + notes_after,
             "docs_venv": venv,
             "host_install": _host_install_payload(install),
+            "launch_program": launch_payload,
             "home": home.payload(),
         }
+        if launch_offer is not None and launch_offer.line:
+            notes_after.append(launch_offer.line)
         text = (
             "would:\n"
             + "\n".join(f"  - {a}" for a in actions)
@@ -1985,6 +2015,14 @@ def cmd_init(args) -> int:
         JsonStore(resolved.state_root).ensure_root()
     if install:
         _init_install(root, resolved)
+    # The launch host's program, after every other write (DEC_ADR_042_I7).
+    launch_offer = onboarding.install_offered(program, launch_offer)
+    if launch_offer is not None:
+        launch_payload = launch_offer.payload()
+        if launch_offer.installed:
+            actions.append(launch_offer.line)
+        elif launch_offer.line:
+            notes_after.append(launch_offer.line)
     actions.remove(_INIT_BLOCK_PLANNED)
     block = _init_guidelines_block(root, resolved)
     block_lines, block_note = _init_block_lines(block)
@@ -2027,6 +2065,7 @@ def cmd_init(args) -> int:
         "settings_by_hand": by_hand_settings,
         "docs_venv": venv,
         "host_install": _host_install_payload(install),
+        "launch_program": launch_payload,
         "home": home.payload(),
         "guidelines_block": block,
     }
@@ -2497,6 +2536,15 @@ def cmd_doctor(args) -> int:
         # does; a refused plan stays a failing row (ADR-012, A6.4).
         warned |= host.warned_rows
 
+        # The program the launch host needs (ADR-042 D6, DEC_ADR_042_I7):
+        # tmux where host.launch is tmux. Missing, it warns and never fails.
+        launch_row = _launch_program_row(_launch_setting(ctx.manifest))
+        if launch_row is not None:
+            label, ok, detail, warns = launch_row
+            checks.append((label, ok, detail))
+            if warns:
+                warned.add(label)
+
         # Item statuses against the configured machine. A project whose backlog
         # says open/investigating/fixed while the machine says filed/triaged
         # has entries invisible to every query keyed off its own vocabulary,
@@ -2685,6 +2733,30 @@ def cmd_doctor(args) -> int:
         warned.add(label)
 
     return _report_checks(args, checks, warned)
+
+
+def _launch_program_row(launch: str) -> tuple[str, bool, str, bool] | None:
+    """`doctor`'s row for the program the launch host ``launch`` needs:
+    (label, ok, detail, warns), ``None`` where it needs none (DEC_ADR_042_I7).
+
+    Found, it passes naming the version and path; missing, it warns, naming the
+    fix. A launch host this build does not know fails a ``host.launch`` row in
+    the launch's own words.
+    """
+    try:
+        program = _launch_program(launch)
+    except InvariantError as exc:
+        return "host.launch", False, str(exc), False
+    if program is None:
+        return None
+    found = program.probe()
+    if found is None:
+        missing = (f"MISSING: not on PATH, and host.launch is {launch}, so a window "
+                   f"invariant opens is refused; install it: {program.fix}")
+        return program.name, True, missing, True
+    path, version = found
+    where = f"{version} ({path})" if version else f"{path}, its version unread"
+    return program.name, True, f"{where}; host.launch is {launch}", False
 
 
 def docs_assessment_row(
@@ -4828,6 +4900,7 @@ def cmd_session_start(args) -> int:
     hooks = _ensure_store_hooks(ctx.manifest.store.root) if ctx.manifest.store else []
     session = ctx.sessions.require(session.id)
     plan = ctx.sessions.isolation_plan(session)
+    rank = _start_rank_warning(ctx, args.name)
     return emit(
         args,
         {
@@ -4835,6 +4908,7 @@ def cmd_session_start(args) -> int:
             "plan": plan,
             "store_pull": pull.to_dict() if pull is not None else None,
             "commands_changed": changed,
+            "warning": rank,
         },
         # Line one is a CONTRACT with `hosts/claude_code`: it binds a session
         # by parsing this command's own stdout for `session <id> (`, which is
@@ -4855,9 +4929,40 @@ def cmd_session_start(args) -> int:
         f"  resume it later with: invariant session resume {session.name}"
         + "".join(
             f"\n{line}"
-            for line in [*_pull_lines(pull), *_command_lines(changed), *_indented(hooks)]
+            for line in [*_pull_lines(pull), *_command_lines(changed), *_indented(hooks),
+                         *([f"  warning: {rank}"] if rank else [])]
         ),
     )
+
+
+def _start_rank_warning(ctx: Context, name: str) -> str | None:
+    """Why the queued entry a session's name names is not the one the
+    hand-over would start by rank (ADR-038 ruling 14, D14), else ``None``.
+
+    The name names an entry by a last ``-Q<n>`` (the chain prompt's
+    ``{ref}-{entry}``) or by a part equal to a queued entry's ref. A warning,
+    never a refusal: a queue that cannot be read warns nothing.
+    """
+    from ..core.queue import QUEUED, is_entry_id, queue_path, read_queue
+    from ..oracle import chain
+
+    parts = [p for p in re.split(r"[-\s]+", name or "") if p]
+    try:
+        queue = read_queue(queue_path(ctx.manifest)) if parts else None
+    except (InvariantError, OSError, ValueError):
+        return None
+    queued = [e for e in queue.entries if e.state == QUEUED] if queue is not None else []
+    entry = (next((e for e in queued if e.id == parts[-1]), None)
+             if queued and is_entry_id(parts[-1]) else None)
+    if entry is None:
+        entry = next((e for e in queued if e.ref in parts), None)
+    if entry is None:
+        return None
+    try:
+        inputs = chain.read_inputs(ctx.manifest.root)
+    except (InvariantError, OSError, ValueError):
+        return None
+    return chain.out_of_rank_warning(inputs.queue, entry.id, inputs.settings, inputs.items)
 
 
 def _indented(lines: Sequence[str]) -> list[str]:
@@ -5464,15 +5569,18 @@ class LaunchHost:
     terminal-app port its plan ends with, ``None`` for none; ``self_closing``
     marks a window whose host ends it with the launch file, with nothing
     armed; ``where`` says where a plan's window runs, for the lines a start
-    prints. The family one launch host makes
-    (``patterns.rst#gof.abstract-factory``); a launch host is an entry of
-    :data:`LAUNCH_HOSTS`, not a branch.
+    prints; ``program`` makes the program it needs on this machine, as
+    ``doctor``'s row and ``init``'s offer ask after it (``cli/onboarding``'s
+    ``ProgramInstall``), ``None`` for none (DEC_ADR_042_I7). The family one
+    launch host makes (``patterns.rst#gof.abstract-factory``); a launch host is
+    an entry of :data:`LAUNCH_HOSTS`, not a branch.
     """
 
     launcher: Callable[[], Any]
     tabs: Callable[[], Any]
     self_closing: bool
     where: Callable[[Any], str]
+    program: Callable[[], Any] | None = None
 
     def plan_options(self) -> dict:
         """What ``plan_launch`` is given for this host's window."""
@@ -5480,10 +5588,11 @@ class LaunchHost:
 
 
 def _tmux_launch_host() -> LaunchHost:
-    from ..hosts import tmux
+    from ..hosts import homebrew, tmux
 
     return LaunchHost(launcher=tmux.TmuxLauncher, tabs=lambda: None, self_closing=True,
-                      where=tmux.where)
+                      where=tmux.where,
+                      program=lambda: tmux.TmuxProgram(homebrew.Homebrew()))
 
 
 def _terminal_launch_host() -> LaunchHost:
@@ -5514,8 +5623,19 @@ def _launch_host(root) -> LaunchHost:
         manifest = Manifest.locate(Path(root), required=False)
     except (InvariantError, OSError):
         manifest = None
-    name = manifest.get("host.launch") if manifest is not None else None
-    name = name or DEFAULTS["host"]["launch"]
+    return _launch_host_named(_launch_setting(manifest))
+
+
+def _launch_setting(manifest) -> str:
+    """The ``host.launch`` a configuration resolves, the default where it sets
+    none or did not load."""
+    name = manifest.get("host.launch") if isinstance(manifest, Manifest) else None
+    return name or DEFAULTS["host"]["launch"]
+
+
+def _launch_host_named(name: str) -> LaunchHost:
+    """The launch host ``name`` names; a name this build does not know is
+    refused, naming the ones it does."""
     host = LAUNCH_HOSTS.get(name)
     if host is None:
         raise InvariantError(
@@ -5524,6 +5644,20 @@ def _launch_host(root) -> LaunchHost:
             f"Nothing was launched"
         )
     return host()
+
+
+def _real_launch_program(name: str):
+    """The program the launch host ``name`` needs on this machine, or ``None``
+    (DEC_ADR_042_I7). An unknown name is refused as a launch refuses it."""
+    host = _launch_host_named(name)
+    return host.program() if host.program is not None else None
+
+
+def _launch_program(name: str):
+    """The program ``doctor`` and ``init`` ask after for ``host.launch`` ``name``.
+    A seam: the suite replaces it with a program already found, so no test
+    runs tmux or brew."""
+    return _real_launch_program(name)
 
 
 class ConfiguredLauncher:
@@ -6093,7 +6227,10 @@ def cmd_session_next(args) -> int:
         candidate = verdict.candidate
         document.update(verdict=verdict.verdict, reasons=list(verdict.reasons),
                         candidate=({"ref": candidate.ref, "entry": candidate.entry,
-                                    "resumes": candidate.resumes} if candidate else None))
+                                    "resumes": candidate.resumes, "note": candidate.note}
+                                   if candidate else None),
+                        hold=verdict.hold, skipped=list(verdict.skipped),
+                        out_of_rank=verdict.out_of_rank)
         named = f"{candidate.entry or 'new'} {candidate.ref}" if candidate else "nothing"
         lines = [f"would hand {session.name} over to {named} ({verdict.verdict})", "  why:"]
         lines += [f"    - {reason}" for reason in verdict.reasons]
@@ -7671,7 +7808,9 @@ def _queue_adder(args) -> str:
     return resolution.session.id if resolution.proven and resolution.session else "user"
 
 
-def _queue_lines(queue) -> list[str]:
+def _queue_lines(queue, in_loop: Collection[str] = ()) -> list[str]:
+    """One row per entry, its brief below it; an entry ``in_loop`` names is
+    marked ``[in a loop]`` (ADR-027 D81)."""
     if not queue.entries:
         return ["the queue is empty"]
     lines = []
@@ -7687,6 +7826,7 @@ def _queue_lines(queue) -> list[str]:
         extra += f" (resumes {entry.resumes})" if entry.resumes else ""
         extra += _model_words(entry)
         extra += " (by rank)" if entry.placed else ""
+        extra += " [in a loop]" if entry.id in in_loop else ""
         lines.append(
             f"  {position}. {entry.id}  {entry.state:<8} {entry.ref}{extra}  "
             f"[{entry.added_by}]"
@@ -7887,9 +8027,18 @@ def cmd_queue_mirror(args) -> int:
 
 
 def cmd_queue_list(args) -> int:
+    """The queue in order; a loop of waits standing on it is an error on each
+    entry in it and a line of its own (ADR-027 ruling 25, D81). Exit 0."""
+    from ..core.queue import loop_document, loops
+
     domain = _registered_queue(args.project) if args.project else _queue_domain(Context())
     queue = domain.list()
-    return emit(args, _queue_document(domain, queue), "\n".join(_queue_lines(queue)))
+    found = [loop_document(queue, loop) for loop in loops(queue)]
+    lines = _queue_lines(queue, in_loop={e for loop in found for e in loop["entries"]})
+    lines += [f"error: a loop holds {', '.join(loop['entries'])}: {loop['loop']}; drop "
+              f"{loop['drop']}: {loop['command']}" for loop in found]
+    return emit(args, {**_queue_document(domain, queue), "loops": found}, "\n".join(lines))
+
 
 
 def cmd_queue_remove(args) -> int:
@@ -9080,6 +9229,16 @@ def _today():
     return datetime.datetime.now().astimezone().date()
 
 
+def _ruling_shown(edit) -> list[str]:
+    """The lines a ruling shows, signed or asked: what it does, where, and
+    the entry it writes in full."""
+    return [
+        f"guidelines {edit.what}: in {edit.relpath}",
+        "  the entry written:",
+        *(f"    {line}" for line in edit.entry.splitlines()),
+    ]
+
+
 def _write_ruling_edit(args, ctx: Context, plan, question: str, *, command: str) -> int:
     """Confirm and write one ruling. ``plan(by, signed)`` plans it: once with
     the name the route gives (:func:`_ruler`) and no ``signed``, which is
@@ -9092,11 +9251,7 @@ def _write_ruling_edit(args, ctx: Context, plan, question: str, *, command: str)
     if not go:
         return 1
     edit = plan(by, None)
-    shown = [
-        f"guidelines {edit.what}: in {edit.relpath}",
-        "  the entry written:",
-        *(f"    {line}" for line in edit.entry.splitlines()),
-    ]
+    shown = _ruling_shown(edit)
     payload = {"file": edit.relpath, "entry": edit.entry}
     confirmed = _confirmed(
         args, shown, payload, question, ctx=ctx, command=command, by=by,
@@ -9175,6 +9330,34 @@ def cmd_guidelines_retire(args) -> int:
             args.rule, by=by, reason=args.reason, today=_today(), signed=signed
         ),
         "Retire this rule?", command="guidelines retire")
+
+
+def cmd_guidelines_add(args) -> int:
+    """Add rules of the project's own from a file, with the user's ruling,
+    confirmed at a terminal or signed on the oracle page (ADR-043 D3,
+    DEC_ADR_043_I1). The file's path is in no part of the plan."""
+    from ..domains.guidelines import EditRefused
+
+    try:
+        additions = Path(args.file).read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError) as exc:
+        raise EditRefused(f"cannot read {args.file}: {exc}",
+                          "name a YAML file holding the rules (and sections) to add") from exc
+    ctx = Context(session_id=args.id)
+    domain = _guidelines_domain(ctx)
+
+    def plan(by, signed):
+        return domain.plan_add(additions, by=by, reason=args.reason, today=_today(),
+                               signed=signed)
+
+    if args.dry_run:
+        named = (args.by or args.signer or "").strip() or "<who>"
+        edit = plan(named, None)
+        return emit(args, {"file": edit.relpath, "entry": edit.entry, "written": False,
+                           "dry_run": True, "signed": None},
+                    "\n".join([*_ruling_shown(edit),
+                               "dry run: nothing was written, and no signature was asked"]))
+    return _write_ruling_edit(args, ctx, plan, "Add these rules?", command="guidelines add")
 
 
 def cmd_guidelines_plugins_essential(args) -> int:
@@ -10018,12 +10201,93 @@ def _oracle_cache():
     A seam, like ``_handoff_closer``: the suite replaces it, so no test reads
     the real transcripts or asks ``ps`` about a real ``claude``. The oracle
     defines the probe's shape and imports nothing from ``hosts/``; this is
-    where the two meet (ADR-007 D11).
+    where the two meet (ADR-007 D11). The attachable windows arrive the same
+    way, through ``_oracle_windows`` (ADR-042 increment 5).
     """
     from ..hosts.claude_code_launch import ClaudeCodeProbe
     from ..oracle.scan import ScanCache
 
-    return ScanCache(probe=ClaudeCodeProbe())
+    return ScanCache(probe=ClaudeCodeProbe(), windows=_oracle_windows())
+
+
+def _real_oracle_windows():
+    from ..hosts.tmux import TmuxPanes
+
+    return TmuxPanes()
+
+
+def _oracle_windows():
+    """The windows a terminal can be attached to (ADR-042 D4, increment 5).
+
+    ``hosts/tmux``'s ``TmuxPanes``: the scan's ``WindowProbe``, each live pane
+    of a tmux session named ``invariant-`` by its tty, and ``oracle attach``'s
+    lookup of such a session by name (``named``). A seam, like
+    ``_oracle_cache``: a test hands its own, so none lists real tmux panes.
+    """
+    return _real_oracle_windows()
+
+
+def _real_oracle_attach(name: str) -> str:
+    from ..hosts import terminal_tabs, tmux
+
+    return tmux.attach(name, terminal_tabs.open_window)
+
+
+def _oracle_attach(name: str) -> str:
+    """Open a Terminal window attached to ``name``, one of invariant's own tmux
+    sessions: the line it ran (ADR-042 D4, increment 5).
+
+    ``hosts/tmux.attach`` with Terminal's ``open_window`` handed in, so
+    ``hosts/tmux`` imports nothing of Terminal. A seam: the suite replaces it,
+    so no test asks tmux or opens a window.
+    """
+    return _real_oracle_attach(name)
+
+
+def _oracle_attach_read() -> dict:
+    """What ``oracle attach`` looks its target up in: every registered project
+    read once and assessed, as ``oracle list`` reads them, without the gates.
+    A seam, so a test hands a document."""
+    from ..oracle.recommend import assess
+    from ..oracle.scan import scan_all
+
+    return assess(scan_all(_project_index(), cache=_oracle_cache()), time.time())
+
+
+def cmd_oracle_attach(args) -> int:
+    """Open a Terminal window attached to a window invariant launched in tmux (ADR-042 D4).
+
+    The page's "Open in Terminal…" runs this with the window's host id. The
+    target is looked up among the live rows of every registered project
+    (``oracle/attach.find``), else as one of invariant's own tmux sessions by
+    its name, for a failed start whose Claude never ran. A window in no tmux
+    session invariant named is refused, naming it (ruling 4); nothing opens
+    on a refusal. Closing the window only detaches it.
+    """
+    from ..oracle import attach
+
+    target = args.target
+    found = attach.find(_oracle_attach_read(), target)
+    if isinstance(found, str):
+        raise InvariantError(found)
+    if found is None:
+        name = _oracle_windows().named(target)
+        if name is None:
+            raise UsageError(
+                f"nothing to attach is named {target!r}: no live session or Claude window "
+                f"in a registered project, and no tmux session invariant launched. Nothing "
+                f"was opened"
+            )
+        found = attach.Window(name=name, host=None, project=None, label=f"tmux session {name}")
+    line = _oracle_attach(found.name)
+    lines = [
+        f"opened a Terminal window attached to {found.name} ({found.label}):",
+        f"  {line}",
+        "closing that window only detaches it; Claude keeps running",
+    ]
+    payload = {"target": target, "name": found.name, "project": found.project,
+               "host_id": found.host, "lines": lines}
+    return emit(args, payload, "\n".join(lines))
 
 
 def _oracle_gates():
@@ -10695,6 +10959,28 @@ def _oracle_chain_step(index, notifier):
                      usage=_oracle_plan_usage(index), weekly_max=weekly_max(config))
 
 
+def _real_oracle_reaper(index):
+    from ..hosts.tmux import TmuxSessions
+    from ..oracle.reaper import Reaper
+    from ..oracle.webactions import AuditLog
+    from .host_close import ReapEnder
+
+    return Reaper(TmuxSessions(), ReapEnder(_oracle_host_seams()),
+                  AuditLog(index.home).record)
+
+
+def _oracle_reaper(index):
+    """The watcher's reaper (ADR-042 D5, increment 6).
+
+    ``hosts/tmux``'s ``TmuxSessions`` as its ``ReapWindows``,
+    ``host_close.ReapEnder`` over ``_oracle_host_seams`` as its
+    ``WindowEnder``, and the actions audit log's ``record``; the oracle
+    imports none of them. A seam, like ``_oracle_cache``: a test hands its
+    own, so none lists or ends a real tmux session.
+    """
+    return _real_oracle_reaper(index)
+
+
 def _oracle_plan_usage(index):
     """The plan's last usage reading, as the status line recorded it (ADR-027 ruling 10).
 
@@ -11017,12 +11303,20 @@ def cmd_oracle_chain_start(args) -> int:
                 f"{entry.name}; nothing was started"
             )
     else:
-        candidate = chain.by_hand(inputs.queue, inputs.ready, waits)
+        candidate = chain.by_hand(inputs.queue, inputs.ready, waits, inputs.items)
+        walked = chain.walk(inputs.queue, inputs.settings, waits, inputs.items, by_hand=True)
+        if walked.hold is not None:
+            raise UsageError(
+                f"nothing was started in {entry.name}: {chain.hold_line(walked.hold)}. "
+                f"Start an entry by name with --entry Q<n>"
+            )
     if candidate is None:
         raise UsageError(
             f"nothing to start in {entry.name}: no entry is queued and no backlog item is "
             f"ready"
         )
+    if candidate.note:
+        overridden.append(candidate.note)
     candidate = chain.reproducing(candidate, inputs.unreproduced, inputs.settings)
     actions, opened = step.start_now(entry.key, entry.name, entry.root, candidate,
                                      inputs.settings, time.time())
@@ -11128,6 +11422,7 @@ def _oracle_tick_lines(result) -> list[str]:
         for a in result.alerts
     ]
     lines += [_chain_line(a) for a in result.chain]
+    lines += [f"  REAP  {a['project']}  {a['action']}: {a['detail']}" for a in result.reaped]
     lines.append(
         f"tick: {_plural(result.rows, 'row')}, {_plural(len(result.alerts), 'new alert')}, "
         f"{result.elapsed:.2f}s; snapshot {result.snapshot_path}"
@@ -11172,6 +11467,7 @@ def cmd_oracle_watch(args) -> int:
         # tick's.
         gate_wait=gates.timeout if args.once else 0.0,
         chain=None if args.no_chain else _oracle_chain_step(index, notifier),
+        reaper=_oracle_reaper(index),
     )
     if args.once:
         result = watcher.tick()
@@ -11180,7 +11476,7 @@ def cmd_oracle_watch(args) -> int:
     def report(result) -> None:
         if getattr(args, "json", False):
             print(json.dumps(result.to_dict(), sort_keys=True, default=str), flush=True)
-        elif result.alerts or result.chain:
+        elif result.alerts or result.chain or result.reaped:
             print("\n".join(_oracle_tick_lines(result)), flush=True)
 
     try:
@@ -13521,6 +13817,22 @@ def build_parser(without: Collection[str] = ()) -> argparse.ArgumentParser:
     q.add_argument("--reason", required=True, help="why")
     q.set_defaults(func=cmd_guidelines_retire)
     q = guide.add_parser(
+        "add",
+        help="add rules of the project's own from a file with the user's ruling, "
+        "confirmed at a terminal or signed (ADR-043 D3)",
+        parents=[session_arg],
+    )
+    q.add_argument("file", help="a YAML file holding the rules, and any new sections, to add")
+    q.add_argument("--by", help="at a terminal, your own name as the one giving the "
+                   "ruling; refused on the signing route (ADR-040 D4)")
+    q.add_argument("--to", dest="signer", metavar="SIGNER",
+                   help="on the signing route, the registered signer asked to sign "
+                   "(default: the only one); refused at a terminal (ADR-040 D4)")
+    q.add_argument("--reason", required=True, help="why")
+    q.add_argument("--dry-run", action="store_true",
+                   help="print the plan and write nothing; no signature is asked")
+    q.set_defaults(func=cmd_guidelines_add)
+    q = guide.add_parser(
         "plugins",
         help="the user's rulings on the plugins map, each confirmed at a terminal (ADR-033)",
     )
@@ -13772,6 +14084,15 @@ def build_parser(without: Collection[str] = ()) -> argparse.ArgumentParser:
     q.add_argument("--tty", default=None,
                    help="the terminal it runs on, as confirmed (ttysNNN); omit for none")
     q.set_defaults(func=cmd_oracle_close_host)
+    q = oracle.add_parser(
+        "attach",
+        help="open a Terminal window attached to a session invariant launched in tmux; "
+             "closing it only detaches",
+    )
+    q.add_argument("target",
+                   help="a live session, by its id or name, or a Claude window, by its host "
+                        "session id")
+    q.set_defaults(func=cmd_oracle_attach)
     q = oracle.add_parser(
         "start-session",
         help="open a new Claude window, Remote Control on, in a registered project",

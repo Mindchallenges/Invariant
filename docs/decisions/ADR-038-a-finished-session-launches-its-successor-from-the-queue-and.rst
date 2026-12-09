@@ -30,6 +30,11 @@ ADR-038 — A finished session launches its successor from the queue and the ora
    - **Amended 2026-12-09 for BUG_189** by :need:`DEC_ADR_042_D2`: once
      the successor is bound, the finished window's ``claude`` is ended for
      sure, SIGTERM then SIGKILL after ``oracle.chain.kill_after`` seconds.
+   - **Amended 2026-12-11 for BUG_195** by :ref:`ruling 14
+     <adr-038-ruling-14>` (:need:`DEC_ADR_038_D11` to
+     :need:`DEC_ADR_038_D14`): an entry held by a loop above the one the
+     hand-over would start stops the chain for the user; a wait only lower
+     entries can meet starts that dependency out of rank; every skip is said.
 
 Context
 -------
@@ -174,6 +179,53 @@ waiting window, and on the old caps: "User still can use the old caps, but
 I want them to be off for me. I don't want them to block me." The daily
 cap, the machine cap and the active hours remain settings a user may set;
 unset, they are off.
+
+.. _adr-038-ruling-14:
+
+**Ruling 14 — a held head stops the chain, and every skip is said
+(2026-12-11).** Amends ruling 2 and D4, and :ref:`ADR-027 ruling 22
+<adr-027-ruling-22>`'s "passed over, not a barrier" (ADR-027 D63), for
+BUG_195. In a consuming project the queue's ranked head was held for good by
+a loop through a carried-by link (:ref:`ADR-027 ruling 25
+<adr-027-ruling-25>`), and the hand-over started the first runnable entry
+instead: a backlog-added entry at position 71, which the user had ruled for
+after the release. It started silently, and its window was told nothing of
+the ranked work above it. The user's rulings of 2026-12-10 and 2026-12-11,
+from an interview in the session that fixes it:
+
+- **R1. Only a cycle stops the chain.** A cycle counts carried-by links as
+  edges. When an entry ranked above the one the hand-over or the chain would
+  start sits in such a cycle, the chain stops for the user instead of
+  starting a lower entry. An entry above it that waits on outside work (a
+  running or started entry, an open work item) is still passed over, as
+  ADR-027 D63 says, but the skip is stated (R4).
+- **R2. A wait only lower entries can meet starts its dependency.** A held
+  entry that waits only on entries ranked below it, with no cycle: the
+  hand-over starts that dependency out of rank (the first runnable entry the
+  held entry's waits need, followed transitively) and says why. It never
+  starts an unrelated lower entry over it.
+- **R3. The stop is a hold, not a pause** (ruling 8: only the user pauses).
+  The hand-over starts nothing. The oracle shows a Needs-you card naming the
+  blocked entries, the loop and the edge to drop, and a notice fires. Once
+  the user fixes the queue (drops an edge, moves or removes an entry), the
+  next tick or hand-over starts the head with no resume step.
+- **R4. Every skip is said.** Whenever the hand-over starts anything but the
+  first queued entry, it says which entries it skipped and why, in
+  ``session next --dry-run`` and in the successor's brief. ``session start``
+  for an entry that is not the first runnable one by rank warns the same way:
+  a warning, not a refusal.
+
+Settled by inference and stated (:need:`DEC_ADR_038_D11` to
+:need:`DEC_ADR_038_D14`): an entry that waits *into* a loop it is not in is
+held by it as one in it is, since its wait can never be met; a wait on both
+lower entries and outside work is passed over and said (R1), not started out
+of rank (R2 asks for lower entries only); a dependency only a start by hand
+runs (a proposal, a mirrored entry under ``oracle.chain.backlog`` not
+``auto``) is not runnable for R2, so its waiter is passed over and said;
+``oracle chain start`` with no entry named (ruling 1, the user's start of
+the chain) follows the same walk and refuses on a hold, naming it, while
+``--entry`` still starts any entry by hand (ADR-027 D5); the phone's Start
+on an idle chain offers what that start would take.
 
 Decisions
 ---------
@@ -386,6 +438,112 @@ user may overrule any of them.
    crashed and to carry on, under the model guard (ADR-030). It does this
    once per host session; if that window is gone again, it notifies the user
    and does nothing more (ruling 12). A pause withholds it.
+
+Decisions made fixing BUG_195 (ruling 14)
+-----------------------------------------
+
+.. dec:: An entry held by a loop above the would-be start holds the hand-over
+   :id: DEC_ADR_038_D11
+   :status: accepted
+   :part_of: DEC_ADR_038
+   :amends: DEC_ADR_038_D4, DEC_ADR_027_D63
+   :affects: COMP_ORACLE_CHAIN, COMP_CORE_QUEUE, COMP_CLI_SESSION_NEXT, COMP_CMD_ORACLE
+
+   :ref:`Ruling 14 <adr-038-ruling-14>`, R1.
+
+   - ``oracle/chain`` walks the queued entries in rank (``walk``), the one
+     walk ``successor``, ``decide`` and ``by_hand`` share. A proposal, and a
+     mirrored entry while ``oracle.chain.backlog`` is not ``auto``, is
+     skipped as before (``by_hand`` takes both). A waiting entry that
+     ``core/queue.held_by`` finds in a loop, or waiting into one, ends the
+     walk: nothing below it is chosen.
+   - The verdict is the new ``held``, carrying ``hold``: the held entry, the
+     loop's entries and words, and the edge to drop with its command
+     (:need:`DEC_ADR_027_D79`). Its last reason says all of it: "Q1 IDEA_1
+     is held by a loop: Q1 → Q2 carried by Q3 → Q1; nothing below it starts
+     until one wait in it is dropped: Q1's wait on Q2 (invariant queue
+     wait-on Q1 --clear)".
+   - A waiting entry whose wait is on outside work (a ``started`` entry, an
+     open or unread work item) is passed over as D63 says, and said (D14).
+   - ``oracle chain start`` with no ``--entry`` refuses on a hold (exit 2),
+     naming it and ``--entry``; ``--entry`` starts any queued entry by hand.
+
+.. dec:: A wait only lower entries can meet starts its dependency out of rank
+   :id: DEC_ADR_038_D12
+   :status: accepted
+   :part_of: DEC_ADR_038
+   :amends: DEC_ADR_038_D4, DEC_ADR_027_D63
+   :affects: COMP_ORACLE_CHAIN, COMP_CORE_QUEUE, COMP_ORACLE_CHAINVIEW
+
+   :ref:`Ruling 14 <adr-038-ruling-14>`, R2.
+
+   - ``core/queue.needs_of`` follows a waiting entry's unmet waits through
+     queued entries' own waits, done entries' carriers and failed entries'
+     retries, and answers the queued entries that wait on nothing (in queue
+     order) and the outside work it met (a ``started`` entry, a work item
+     still open or not read).
+   - No outside work and a runnable one among those entries: the walk
+     chooses the first of them, out of rank, and the verdict carries
+     ``out_of_rank`` (the entry it was started for). Its reason: "Q7 IDEA_7
+     starts out of rank: Q1 IDEA_1, above it, waits on it". Outside work, or
+     no runnable dependency: the waiting entry is passed over and said.
+   - The phone's Start on an idle chain (ADR-042 D11) offers the same
+     dependency for a waiting entry, and nothing below a loop.
+
+.. dec:: The hold is not a pause: the window waits, one notice, a card, no resume step
+   :id: DEC_ADR_038_D13
+   :status: accepted
+   :part_of: DEC_ADR_038
+   :affects: COMP_CLI_SESSION_NEXT, COMP_ORACLE_CHAINSTEP, COMP_ORACLE_CHAINVIEW, COMP_ORACLE_PANEL
+
+   :ref:`Ruling 14 <adr-038-ruling-14>`, R3.
+
+   - A ``held`` verdict is a withheld hand-over (D4, ruling 9): the finished
+     window stays open, one notice and one line typed into it say the hold,
+     and the landing's outcome is ``withheld``, so it is the waiting window
+     (D8). Nothing pauses and nothing is written to the queue.
+   - The chain step, deciding an idle project, says a hold once per loop in
+     one notice with a sound ("Q1 IDEA_1 is held by a loop ..."), kept in
+     the ledger's ``loop_said`` until no loop holds the chain.
+   - The phone draws one Needs-you card per loop (:need:`DEC_ADR_027_D81`),
+     its note naming the entries, the loop and the edge to drop, and where
+     to act; past three loops in a project the rest fold into one counted
+     card opening its Chain screen (ADR-043 guideline 4, as ruling 6 folds
+     proposals). While a loop holds the chain and nothing runs, the chain's
+     status is "held by a loop": the Projects row's chain line says it, and
+     the Chain screen's chip and first sentence name the held entry, the
+     loop and the wait to drop, and say that nothing in the queue starts on
+     its own until one is dropped; under any other status the line adds
+     " · a loop holds it" and the screen adds that sentence. The phone judges
+     the hold under the project's own ``oracle.chain`` settings, as the
+     hand-over does.
+   - Once the user drops an edge or moves or removes an entry, the step's
+     next ``decide`` names the head and types the waiting window's line (D8),
+     whose ``session next`` starts it; a hand-over run then starts it as
+     well. There is no resume command.
+
+.. dec:: Every skip is said: the reasons, the dry run, the successor's brief and session start
+   :id: DEC_ADR_038_D14
+   :status: accepted
+   :part_of: DEC_ADR_038
+   :affects: COMP_ORACLE_CHAIN, COMP_CLI_SESSION_NEXT, COMP_CMD_SESSION
+
+   :ref:`Ruling 14 <adr-038-ruling-14>`, R4.
+
+   - The walk keeps each queued entry above the chosen one it skipped, and
+     why (``skipped``: a proposal, a mirrored entry under the backlog
+     setting, a wait on outside work, a wait with no runnable dependency).
+     Each is a reason ("Q1 IDEA_1 is skipped: it waits on Q9 (started)"), so
+     ``session next --dry-run``, ``oracle next`` and the hand-over's lines
+     show it.
+   - A candidate started anywhere but the queue's first queued entry carries
+     ``note``, one line of those reasons, and ``render_prompt`` ends the
+     successor's first prompt with it: "Started out of rank: ...". A
+     start by the user's ``oracle chain start`` carries the same note.
+   - ``session start`` whose name ends in a queued entry's id (the chain
+     prompt's ``{ref}-{entry}``), or names a queued entry's ref, warns below
+     its first line when that entry is not the one the walk would choose,
+     naming the one that is, or the hold. It never refuses.
 
 Increments
 ----------

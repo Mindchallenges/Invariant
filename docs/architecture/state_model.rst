@@ -4234,7 +4234,8 @@ the machine — so it keeps a directory per USER:
        devices.json        token hashes and pending pairing codes (0600)
        push.json           web push: the VAPID key pair and each paired
                            device's subscriptions (0600; ADR-027 inc 4)
-       actions.log         what the page ran: a start and an end line each (0600)
+       actions.log         what the page ran: a start and an end line each, and
+                           each end the watcher's reaper asked for (0600)
        phone-rules.json    every "always allow" given from a phone (0600;
                            ADR-029 inc 6)
        tls/                the page's certificate (0700)
@@ -4960,6 +4961,20 @@ one when it ends:
 
 ``tab`` is on the done line of a close host that ran (exit 0) and nowhere else.
 
+Since ADR-042 increment 6 (:need:`DEC_ADR_042_I6`) the watcher's reaper
+appends one line of its own for each window it asked to end, with no start
+line before it, no device and no command (nothing was run from the page):
+
+.. code:: json
+
+   {"at": "<iso>", "event": "reap", "kind": "reap", "row": "<project key>|host:<host id>",
+    "project": "<name>", "session": "<id>", "host": "<host id>",
+    "window": "invariant-<name>", "pid": 4242, "outcome": "ended", "closed": true}
+
+``outcome`` is the end's (``ended``, ``failed``, ``unread`` or ``users``,
+``cli/host_close``'s words) and ``closed`` whether the tmux session was ended
+after it.
+
 +----------------------------------+-------------------------------------+
 | Property                         | Why                                 |
 +==================================+=====================================+
@@ -4973,9 +4988,10 @@ one when it ends:
 |                                  | KiB, for the last action            |
 |                                  | (``AuditLog.last``, ADR-008 D17).   |
 |                                  | It is appended to and never         |
-|                                  | rewritten, rotated or locked: one   |
-|                                  | process writes it, and each line is |
-|                                  | a single ``O_APPEND`` write.        |
+|                                  | rewritten, rotated or locked: the   |
+|                                  | page's process and the watcher's    |
+|                                  | reaper append to it, and each line  |
+|                                  | is a single ``O_APPEND`` write.     |
 +----------------------------------+-------------------------------------+
 | **No record, no action**         | The start line is written before    |
 |                                  | the action runs. If it cannot be,   |

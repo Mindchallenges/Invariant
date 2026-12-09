@@ -62,6 +62,13 @@ overturn`` itself, and the nonce binds the step with the note, so the action
 carries the key and the nonce only. One overturn runs per landing at a time,
 and a server without the port offers none.
 
+**Open in Terminal** (ADR-042 D4, increment 5) takes the same path: the key
+is a row's own with ``|attach`` after it (``oracle/attach``), the server reads
+the machine afresh and derives ``invariant oracle attach <host id>`` itself,
+from the read alone, and its job is keyed by the row, so it is one action on
+the row at a time. A chain action and an attach share one confirm and one act
+(:meth:`RemoteActions._derived_confirm`, :meth:`RemoteActions._derived_act`).
+
 **Before a restart, the actions drain** (BUG_089). When invariant changes
 under the serving process, :meth:`RemoteActions.close` is called: from then
 on no action or start is reserved, and the service restarts only once
@@ -88,7 +95,7 @@ from pathlib import Path
 from typing import Any
 
 from ..core.errors import InvariantError, StateError
-from . import chainview, panel, reviewactions
+from . import attach, chainview, panel, reviewactions
 from .actions import (
     Actions,
     Outcome,
@@ -587,12 +594,13 @@ class RemoteActions:
 
     def _keyed(self, key: str) -> tuple[Callable[..., Answer], Callable[..., Answer]] | None:
         """The confirm and the act of the keyed action ``key`` names, a chain
-        action or an overturn; ``None`` for a scan row's key. A further kind
+        action, an overturn or an Open in Terminal; ``None`` for a scan row's key. A further kind
         of keyed action is one more entry here, not a branch in
         :meth:`confirm` and :meth:`act`."""
         kinds = (
             (chainview.parse_key, self._chain_confirm, self._chain_act),
             (reviewactions.parse_key, self._overturn_confirm, self._overturn_act),
+            (attach.parse_key, self._attach_confirm, self._attach_act),
         )
         for parse, confirm, act in kinds:
             if parse(key) is not None:
@@ -601,7 +609,46 @@ class RemoteActions:
 
     def _chain_confirm(self, device: Device, key: str, _note: str,
                        body: dict[str, Any]) -> Answer:
-        derived, why, status = self._chain_step(key)
+        return self._derived_confirm(device, key, body, self._chain_step,
+                                     lambda d: panel.chain_confirm_words(
+                                         d.action, d.name, d.facts, d.argv, d.cwd,
+                                         now=self.clock()))
+
+    def _chain_act(self, device: Device, key: str, command: tuple[Any, ...]) -> Answer:
+        return self._derived_act(device, key, command, self._chain_step, chainview.job_row,
+                                 "the chain changed since it was confirmed")
+
+    # -- Open in Terminal (ADR-042 increment 5) ------------------------------------
+
+    def _attach_step(self, key: str) -> tuple[Any, str | None, int]:
+        """The step attach ``key`` runs now, from a fresh read; else why not,
+        as :meth:`_chain_step` answers."""
+        document, failed = self._document()
+        if failed:
+            return None, failed, HTTPStatus.SERVICE_UNAVAILABLE
+        derived = attach.derive(document, key)
+        if isinstance(derived, str):
+            return None, derived, HTTPStatus.CONFLICT
+        return derived, None, HTTPStatus.OK
+
+    def _attach_confirm(self, device: Device, key: str, _note: str,
+                        body: dict[str, Any]) -> Answer:
+        return self._derived_confirm(device, key, body, self._attach_step,
+                                     lambda d: panel.attach_confirm_words(
+                                         d.name, d.facts, d.argv, d.cwd, now=self.clock()))
+
+    def _attach_act(self, device: Device, key: str, command: tuple[Any, ...]) -> Answer:
+        return self._derived_act(device, key, command, self._attach_step, attach.job_row,
+                                 "the window changed since it was confirmed")
+
+    # -- a step derived from a fresh read: its confirm and its act -----------------
+
+    def _derived_confirm(self, device: Device, key: str, body: dict[str, Any],
+                         step_of: Callable[[str], tuple[Any, str | None, int]],
+                         words_of: Callable[[Any], dict[str, Any]]) -> Answer:
+        """The confirm of a keyed action whose step ``step_of`` derives from a
+        fresh read, worded by ``words_of``; a nonce bound to that step."""
+        derived, why, status = step_of(key)
         if derived is None:
             return Answer(status if status != HTTPStatus.CONFLICT else HTTPStatus.OK,
                           {**body, "refused": why})
@@ -610,15 +657,18 @@ class RemoteActions:
         reason = refusal(step, {})
         if reason:
             return Answer(HTTPStatus.OK, {**body, "refused": reason})
-        words = panel.chain_confirm_words(derived.action, derived.name, derived.facts,
-                                          derived.argv, derived.cwd, now=self.clock())
         confirm = self.confirms.issue(device.id, key, step)
         return Answer(HTTPStatus.OK, {**body, "lines": confirm_lines(step, None),
                                       "nonce": confirm.nonce,
-                                      "expires_in": self.confirms.ttl, "words": words})
+                                      "expires_in": self.confirms.ttl,
+                                      "words": words_of(derived)})
 
-    def _chain_act(self, device: Device, key: str, command: tuple[Any, ...]) -> Answer:
-        derived, why, status = self._chain_step(key)
+    def _derived_act(self, device: Device, key: str, command: tuple[Any, ...],
+                     step_of: Callable[[str], tuple[Any, str | None, int]],
+                     row_of: Callable[[str], str], changed: str) -> Answer:
+        """Run the step ``step_of`` derives again, if it is the one ``command``
+        confirmed, as a job keyed by ``row_of(key)``; ``changed`` says why not."""
+        derived, why, status = step_of(key)
         if derived is None:
             return _refused(status, f"{why}; nothing ran")
         step = self._as_step(derived)
@@ -627,9 +677,8 @@ class RemoteActions:
             return _refused(HTTPStatus.CONFLICT, reason)
         if command_of(step) != command:
             return _refused(HTTPStatus.CONFLICT,
-                            "the chain changed since it was confirmed; nothing ran. Open it "
-                            "again to see what would run")
-        return self._launch(device, chainview.job_row(key), step)
+                            f"{changed}; nothing ran. Open it again to see what would run")
+        return self._launch(device, row_of(key), step)
 
     # -- Overturn… on a review verdict (ADR-040 increment 4) ----------------------
 

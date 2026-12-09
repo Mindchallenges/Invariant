@@ -33,8 +33,8 @@ it expires. Only the deed posts ``/api/act``, carrying the row key and the
 nonce and nothing else; the result is polled from ``/api/job``.
 
 **It starts a new session only on the same kind of confirm** (IDEA_030,
-ADR-009 D16). "New session…" in the top bar, and each project's shortcut
-under "Projects", open a sheet with the project picker, the label, the first
+ADR-009 D16). "New session…" at the head of "Projects" (the top bar's until
+ADR-043 increment 2), and each project's shortcut there, open a sheet with the project picker, the label, the first
 message, the two facts and the exact command, all from
 ``/api/start/confirm``; every edit asks the Mac again, after a pause, and the
 deed waits for its answer, so what is posted to ``/api/start`` (the project
@@ -52,7 +52,7 @@ actions. Every one of them opens the same confirm sheet as a row's step, by
 the action's key (ruling 14).
 
 **It lets this device opt in to web push** (ADR-027 increment 4, ruling
-17). Where the Mac offers push, the overview ends with a Notifications row:
+17). Where the Mac offers push, the Settings screen has a Notifications row:
 what this device gets, and one pill, "Turn on" or "Turn off". The script
 registers the service worker (:func:`service_worker`, served at
 :data:`WORKER_PATH`) and, on the tap, subscribes with the key the view
@@ -61,18 +61,24 @@ subscription goes to the Mac and nothing else. A browser without the push
 API, an iPhone outside the home-screen app and a blocked permission are
 each said in words from ``WORDS``.
 
-**It signs a ruling** (ADR-037 increment 1). Where the Mac offers signing
-(HTTPS), the overview carries a Signatures section: each open signing
-request as a card with everything the command would write, its question and
-signer, and "Sign…", which calls ``navigator.credentials.get`` with the
-request's challenge; then this device's passkey row with "Register…", which
-asks a name and calls ``navigator.credentials.create``, and each pending
-registration's line to run at a terminal. Since increment 3 a registration a
-key of its own name may approve carries "Approve…", which signs the
-approval's challenge with ``navigator.credentials.get`` (ADR-037 D12, D15).
-The passkey's own sheet is the confirm. Since increment 8 a ruling's card
-also carries "Decline…" (ADR-037 D30): an optional note, then "Decline", no
-passkey. Increment 5's verdict card was retired by ADR-040 increment 5 (D10):
+**It signs a ruling** (ADR-037 increment 1, ADR-043 increment 2). Each open
+signing request is the first card under Needs you: the project, a plain
+title, "Waiting for your signature", what cannot go on without it, and
+"Sign…", which calls ``navigator.credentials.get`` with the request's
+challenge, and "Decline…". The card opens the request's screen: what it
+does, who asks and why, every line the signature covers, "Sign with your
+passkey", "Decline…" and what follows each. Where signing cannot be offered
+(plain HTTP, no passkeys) the card says why and offers Decline… alone.
+
+**It has a Settings screen** (ADR-043 increment 2), opened from the header:
+this device's passkey row with "Register…", which takes a name and calls
+``navigator.credentials.create``, and each pending registration's line to
+run at a terminal; the Notifications row; the Phone rules row; and how long
+reviews are kept. Since ADR-037 increment 3 a registration a key of its own
+name may approve carries "Approve…", which signs the approval's challenge
+with ``navigator.credentials.get`` (ADR-037 D12, D15). The passkey's own
+sheet is the confirm. A decline (ADR-037 increment 8, D30) is an optional
+note, then "Decline", no passkey. Increment 5's verdict card was retired by ADR-040 increment 5 (D10):
 every request is a ruling's.
 
 **It shows the Recent reviews** (ADR-040 increment 3, D8). After Projects,
@@ -84,6 +90,11 @@ tile counts the cards this browser has not opened, which it keeps in its own
 storage: nothing is posted, acknowledged or held. Since increment 4 (D9) an
 offered verdict carries "Overturn…": a note field, then the confirm sheet
 ``/api/confirm`` answers for the key and the note, and the action as any.
+
+**It opens a window in Terminal** (ADR-042 D4, increment 5). A detail whose
+view carries ``attach`` draws "Open in Terminal…" under "Open conversation";
+a tap opens the confirm sheet ``/api/confirm`` answers for its key, and the
+action is any action's.
 
 **It shows a live window's last message** (ADR-029 increment 1, ADR-009
 D17). A card carries Claude's last text in an inset block under "Claude",
@@ -198,10 +209,8 @@ h1, h2, p { margin: 0; }
            flex-wrap: wrap; }
 .headtext { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 #title { font-size: 32px; line-height: 38px; font-weight: 700; letter-spacing: -0.4px; }
-#top.sub #title, #top.sub #refresh, #top.sub #newsession { display: none; }
+#top.sub #title, #top.sub #refresh, #top.sub #settings { display: none; }
 .headbtns { display: flex; gap: 8px; align-items: center; flex-shrink: 0; }
-.newbtn { height: 44px; border-radius: 22px; background: var(--surface-button); padding: 0 16px;
-          font-size: 15px; font-weight: 600; white-space: nowrap; }
 .fresh { display: flex; align-items: center; gap: 6px; font-size: 13px;
          color: var(--text-secondary); }
 .fresh .dot { width: 7px; height: 7px; border-radius: 4px; background: var(--live);
@@ -326,6 +335,12 @@ details summary::-webkit-details-marker { display: none; }
                                 color: var(--accent-problem); }
 .inset.failed p { margin: 0; }
 .signing-name .field { flex: 1; min-width: 0; }
+.sign-open { display: flex; flex-direction: column; gap: 8px; text-align: left; width: 100%;
+             padding: 0; }
+.signed-lines { gap: 2px; }
+.stacked { display: flex; flex-direction: column; gap: 10px; }
+.btn.stack { height: 52px; border-radius: 14px; font-size: 17px; flex: none; width: 100%; }
+.outcome-line { font-size: 14px; line-height: 20px; color: var(--text-tertiary); }
 .signing-name { align-items: flex-end; }
 .inset.checked, .inset.outcome { color: var(--text-tertiary); }
 .inset-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
@@ -372,6 +387,7 @@ button.row-text { text-align: left; align-items: flex-start; flex: 1; min-height
                 white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .show-all { align-self: flex-start; padding: 0; }
 .talk-open { flex: none; width: 100%; }
+.attach-open { flex: none; width: 100%; }
 .talk-title { font-size: 22px; line-height: 28px; font-weight: 700; }
 .turns { display: flex; flex-direction: column; gap: 12px; }
 .turn { gap: 4px; }
@@ -679,8 +695,13 @@ const ORACLE = (function () {
         : null;
       return h("div", {cls: "list-row"}, [text, pill]);
     });
+    // "New session…" at the section's head opens the sheet with the first
+    // project chosen (ADR-043 increment 2, where the header's button was).
+    const start = view.start ? h("button", {cls: "pill newsession-head",
+      on: {click: () => on.newSession(null)}}, [h("span", {text: WORDS.new_session})]) : null;
     return h("div", {cls: "section projects"}, [
-      h("div", {cls: "section-head"}, [h("span", {cls: "section-label", text: WORDS.projects})]),
+      h("div", {cls: "section-head"},
+        [h("span", {cls: "section-label", text: WORDS.projects}), start]),
       h("div", {cls: "list"}, rows)]);
   }
   // A summary tile, drawn from what it carries and never from its id: the
@@ -700,6 +721,7 @@ const ORACLE = (function () {
       nodes.push(h("section", {cls: "group group-" + group.id, attrs: {id: group.id}}, [
         h("h2", {cls: "heading", text: group.heading}),
         ...group.cards.map((card) => card.start ? startCard(h, on, card)
+                                   : card.kind === "signing" ? signingCard(h, ui, on, card)
                                    : group.compact ? compactCard(h, on, card)
                                    : fullCard(h, on, card))]));
     }
@@ -716,19 +738,38 @@ const ORACLE = (function () {
       nodes.push(projects(h, on, view));
     }
     if (view.reviews) nodes.push(reviewsSection(h, ui, on, view.reviews, view.reviews.cards));
+    return nodes;
+  }
+  // Screen 14 · Settings (ADR-043 increment 2): this device's own settings,
+  // in labelled lists; a list with nothing in it is not drawn.
+  function settingsScreen(view, ui, h, on) {
+    const nodes = [back(h, on), h("div", {cls: "detail-head"}, [
+      h("h1", {cls: "detail-title", text: WORDS.settings}),
+      h("p", {cls: "note", text: WORDS.settings_intro})])];
     if (view.signing) nodes.push(signingSection(h, on, view.signing, ui.signing || {}));
     if (view.push) nodes.push(pushSection(h, on, view.push, ui.push || {}));
     if (view.phone_rules) nodes.push(phoneRulesSection(h, on, view.phone_rules));
+    if (view.kept) {
+      nodes.push(h("div", {cls: "section kept"}, [
+        h("div", {cls: "section-head"},
+          [h("span", {cls: "section-label", text: WORDS.settings_reviews})]),
+        h("div", {cls: "list"}, [h("div", {cls: "list-row"}, [
+          h("span", {cls: "row-text"}, [h("span", {cls: "row-title", text: view.kept.title}),
+                                        h("span", {cls: "row-line", text: view.kept.line})])])])]));
+    }
     return nodes;
   }
-  // The overview's Phone rules row (ADR-029 increment 6): how many "always
-  // allow" rules phones added, opening the screen that lists them.
+  // Settings' Permissions: the Phone rules row (ADR-029 increment 6), how
+  // many "always allow" rules phones added, opening the screen that lists them.
   function phoneRulesSection(h, on, row) {
-    return h("div", {cls: "section phone-rules"}, [h("div", {cls: "list"}, [
-      h("button", {cls: "list-row tap-row", on: {click: () => on.phoneRules()}}, [
-        h("span", {cls: "row-text"}, [h("span", {cls: "row-title", text: row.title}),
-                                      h("span", {cls: "row-line", text: row.line})]),
-        icon(h, "right", 18, "2", "chevron")])])]);
+    return h("div", {cls: "section phone-rules"}, [
+      h("div", {cls: "section-head"},
+        [h("span", {cls: "section-label", text: WORDS.settings_permissions})]),
+      h("div", {cls: "list"}, [
+        h("button", {cls: "list-row tap-row", on: {click: () => on.phoneRules()}}, [
+          h("span", {cls: "row-text"}, [h("span", {cls: "row-title", text: row.title}),
+                                        h("span", {cls: "row-line", text: row.line})]),
+          icon(h, "right", 18, "2", "chevron")])])]);
   }
   // Screen 10 · Phone rules: every rule a phone added, each with Remove…,
   // read from /api/rules when the screen opens.
@@ -755,62 +796,119 @@ const ORACLE = (function () {
     nodes.push(h("div", {cls: "list"}, rows));
     return nodes;
   }
-  // Signed rulings (ADR-037 increment 1): each open request whole, so the
-  // person sees what they sign, with Sign…; then this device's passkey row,
-  // the name field beside Register…, and each pending registration's line for
-  // the terminal. ``local`` is what only the browser knows: WebAuthn, a tap in
-  // flight, the name typed, the last answer per request. A failure is a
-  // problem inset with its reason, never only a row's line (BUG_175).
+  // A signing request (ADR-043 increment 2): the first card under Needs
+  // you, and its own screen. ``local`` (``ui.signing``) is what only the
+  // browser knows: WebAuthn, a tap in flight, the last answer per request,
+  // a decline's note. A failure is a problem inset with its reason, never
+  // only a line (BUG_175). Sign…'s first deed is the credential call, with
+  // the challenge already in the view.
   function signingFailure(h, text) {
     return h("div", {cls: "inset failed", attrs: {role: "alert"}}, [h("p", {text: text})]);
   }
+  function signingOpen(local, id) {
+    return !local.busy && !(local.declined || {})[id];
+  }
+  function signingCard(h, ui, on, card) {
+    const local = ui.signing || {};
+    const said = (local.said || {})[card.request];
+    let note = card.note;
+    if (card.sign && !local.supported) note = WORDS.signing_unsupported;
+    if (said && !said.failed) note = said.text;
+    const head = h("button", {cls: "sign-open", on: {click: () => on.signature(card.request)}}, [
+      h("span", {cls: "meta"}, [h("span", {cls: "project", text: card.project}),
+                                h("span", {cls: "age", text: card.age})]),
+      h("span", {cls: "card-title", text: card.title}),
+      h("span", {cls: "chips"}, card.chips.map((chip) =>
+        h("span", {cls: "chip tone-" + chip.tone, text: chip.text}))),
+      h("span", {cls: "note", text: note})]);
+    const parts = [head];
+    if (said && said.failed) parts.push(signingFailure(h, said.text));
+    const buttons = [];
+    if (signingOpen(local, card.request)) {
+      if (card.sign && local.supported) {
+        buttons.push(h("button", {cls: "btn primary", text: WORDS.sign,
+                                  on: {click: () => on.signRequest(card.request)}}));
+      }
+      if (card.decline) {
+        buttons.push(h("button", {cls: "btn secondary", text: WORDS.signing_decline,
+                                  on: {click: () => on.signatureDecline(card.request)}}));
+      }
+    }
+    if (buttons.length) parts.push(h("div", {cls: "buttons"}, buttons));
+    return h("div", {cls: "card sign-card"}, parts);
+  }
+  function signingRequest(view, id) {
+    return ((view.signing && view.signing.requests) || []).find((r) => r.id === id) || null;
+  }
+  // Screen 11 · A signature: under the chip, what is asked and what follows
+  // doing nothing (guideline 6); what it does, who asks and why, what the
+  // signature covers, Sign and Decline, what follows each, then Technical
+  // details. Decline… opens its note field under the buttons (ADR-037 D30).
+  function signatureScreen(view, ui, h, on) {
+    const r = signingRequest(view, ui.key);
+    const s = r.screen;
+    const local = ui.signing || {};
+    const nodes = [back(h, on), h("div", {cls: "detail-head"}, [
+      h("span", {cls: "kicker", text: s.kicker}),
+      h("h1", {cls: "detail-title", text: s.title}),
+      chips(h, [s.chip]),
+      h("p", {cls: "note", text: s.lead})])];
+    nodes.push(h("div", {cls: "card"}, [h("span", {cls: "label", text: WORDS.signature_does}),
+                                        h("p", {cls: "body", text: s.does})]));
+    nodes.push(h("div", {cls: "card"}, [
+      h("span", {cls: "label", text: WORDS.signature_asks_heading}),
+      h("p", {cls: "body", text: s.asks}),
+      s.why ? h("p", {cls: "note", text: s.why}) : null]));
+    nodes.push(h("span", {cls: "label", text: WORDS.signature_shown}));
+    nodes.push(h("div", {cls: "inset mono scroll signed-lines"}, s.shown.map((line) =>
+      h("div", {cls: "signed-line", text: line}))));
+    // Once the read says signed, the line under the chip says it: a tap's own
+    // "Signed" is not said twice.
+    const said = (local.said || {})[r.id];
+    if (said && (said.failed || !r.signed)) {
+      nodes.push(said.failed ? signingFailure(h, said.text)
+                             : h("p", {cls: "note", text: said.text}));
+    }
+    const open = !r.signed && signingOpen(local, r.id);
+    const signable = view.signing.available && local.supported;
+    if (open && !signable) {
+      nodes.push(h("p", {cls: "note", text: view.signing.available ? WORDS.signing_unsupported
+                                                                   : view.signing.line}));
+    }
+    const declining = (local.declining || {})[r.id];
+    const stack = [];
+    if (open && signable) {
+      stack.push(h("button", {cls: "btn primary stack", text: WORDS.signature_sign,
+                              on: {click: () => on.signRequest(r.id)}}));
+    }
+    if (open && declining === undefined) {
+      stack.push(h("button", {cls: "btn secondary stack", text: WORDS.signing_decline,
+                              on: {click: () => on.declineOpen(r.id)}}));
+    }
+    if (stack.length) nodes.push(h("div", {cls: "stacked"}, stack));
+    if (open && declining !== undefined) {
+      const field = h("input", {cls: "signing-note-input", value: declining, attrs: {
+        type: "text", maxlength: "280", "aria-label": WORDS.signing_decline_note},
+        on: {input: (event, node) => on.declineNote(r.id, node.value),
+             focus: () => on.signingTyping(true), blur: () => on.signingTyping(false)}});
+      nodes.push(h("div", {cls: "list"}, [h("div", {cls: "list-row signing-name"}, [
+        h("label", {cls: "field"}, [h("span", {cls: "label", text: WORDS.signing_decline_note}),
+                                    field]),
+        h("button", {cls: "pill row-pill", on: {click: () => on.declineRequest(r.id)}},
+          [h("span", {text: WORDS.signing_decline_send})])])]));
+    }
+    nodes.push(h("div", {cls: "card quiet-card"}, s.outcomes.map((line) =>
+      h("p", {cls: "outcome-line", text: line}))));
+    nodes.push(disclosure(h, ui, on, "technical:signing:" + r.id, WORDS.technical,
+                          s.technical.map((line) => h("div", {cls: "mono scroll", text: line}))));
+    return nodes;
+  }
+  // Settings' Signing list (ADR-037 increments 1 and 3): this device's
+  // passkey row, the name field beside Register…, and each pending
+  // registration's row, with Approve… where a key of its name may approve it.
   function signingSection(h, on, signing, local) {
     const nodes = [h("div", {cls: "section-head"},
-                     [h("span", {cls: "section-label", text: WORDS.signatures})])];
-    const said = local.said || {};
-    for (const r of signing.requests || []) {
-      const parts = [
-        h("div", {cls: "meta"}, [h("span", {cls: "project", text: r.project})]),
-        h("div", {cls: "card-title", text: r.command}),
-        h("div", {cls: "inset mono scroll"}, (r.shown || []).map((line) =>
-          h("div", {text: line}))),
-        h("div", {cls: "note", text: r.question}),
-        h("div", {cls: "note", text: fill(WORDS.signing_by, {who: r.who})}),
-      ];
-      const answer = said[r.id];
-      if (answer) {
-        parts.push(answer.failed ? signingFailure(h, answer.text)
-                                 : h("div", {cls: "note", text: answer.text}));
-      }
-      // Decline… (ADR-037 D30): an optional note, no passkey, so it shows
-      // where the browser cannot use passkeys too.
-      const open = signing.available && !r.signed && !local.busy && !(local.declined || {})[r.id];
-      const declining = (local.declining || {})[r.id];
-      if (open && declining !== undefined) {
-        const field = h("input", {cls: "signing-note-input", value: declining, attrs: {
-          type: "text", maxlength: "280", "aria-label": WORDS.signing_decline_note},
-          on: {input: (event, node) => on.declineNote(r.id, node.value),
-               focus: () => on.signingTyping(true), blur: () => on.signingTyping(false)}});
-        parts.push(h("div", {cls: "list-row signing-name"}, [
-          h("label", {cls: "field"}, [h("span", {cls: "label", text: WORDS.signing_decline_note}),
-                                      field]),
-          h("button", {cls: "pill row-pill", on: {click: () => on.declineRequest(r.id)}},
-            [h("span", {text: WORDS.signing_decline_send})])]));
-      }
-      if (open) {
-        const buttons = [];
-        if (local.supported) {
-          buttons.push(h("button", {cls: "btn primary", text: WORDS.sign,
-                                    on: {click: () => on.signRequest(r.id)}}));
-        }
-        if (declining === undefined) {
-          buttons.push(h("button", {cls: "btn", text: WORDS.signing_decline,
-                                    on: {click: () => on.declineOpen(r.id)}}));
-        }
-        if (buttons.length) parts.push(h("div", {cls: "buttons"}, buttons));
-      }
-      nodes.push(h("div", {cls: "card sign-card"}, parts));
-    }
+                     [h("span", {cls: "section-label", text: WORDS.settings_signing})])];
     let line = signing.line;
     if (signing.available) {
       line = !local.supported ? WORDS.signing_unsupported
@@ -1009,6 +1107,13 @@ const ORACLE = (function () {
     if (d.conversation) {
       nodes.push(h("button", {cls: "btn secondary tall talk-open", text: WORDS.open_conversation,
                               on: {click: () => on.conversation(d.row)}}));
+    }
+    // Open in Terminal (ADR-042 increment 5): the confirm sheet for the key
+    // the view gives, where the row's window runs in a tmux session invariant
+    // launched.
+    if (d.attach) {
+      nodes.push(h("button", {cls: "btn secondary tall attach-open", text: d.attach.text,
+                              on: {click: () => on.confirm(d.attach.row)}}));
     }
     if (d.step) {
       const target = h("div", {cls: "mono scroll copy-text", text: d.step.copy, hidden: true});
@@ -1343,6 +1448,10 @@ const ORACLE = (function () {
     if (ui.screen === "detail" && view.details[ui.key]) return detail(view, ui, h, on, now);
     if (ui.screen === "leftovers") return leftovers(view, ui, h, on);
     if (ui.screen === "rules") return rulesScreen(view, ui, h, on);
+    if (ui.screen === "settings") return settingsScreen(view, ui, h, on);
+    if (ui.screen === "signature" && signingRequest(view, ui.key)) {
+      return signatureScreen(view, ui, h, on);
+    }
     if (ui.screen === "chain" && view.chain && view.chain.projects[ui.key]) {
       return chainScreen(view, ui, h, on, now);
     }
@@ -1686,10 +1795,11 @@ if (typeof document !== "undefined") {
       ui.asking.stale = true;
       return;
     }
-    // The person is typing the passkey's name: the next refresh draws it
-    // (BUG_175). Leaving the field draws nothing at once, so the tap that
-    // left it still finds its Register… pill.
-    if (ui.signing.typing && ui.screen === "overview") return;
+    // The person is typing the passkey's name on Settings, or a decline's
+    // note on a signature's screen: the next refresh draws it (BUG_175).
+    // Leaving the field draws nothing at once, so the tap that left it still
+    // finds its pill; moving to another screen ends the hold (go).
+    if (ui.signing.typing && (ui.screen === "settings" || ui.screen === "signature")) return;
     // The person is writing an overturn's note (ADR-040 increment 4), on the
     // overview or a Chain screen: the next refresh draws it, as above.
     if (ui.overturn.typing) return;
@@ -2052,6 +2162,7 @@ if (typeof document !== "undefined") {
 
   function go(screen, key, push) {
     ui.scroll[ui.screen] = window.scrollY;
+    ui.signing.typing = false;
     ui.screen = screen;
     ui.key = key || null;
     ui.more = {};
@@ -2706,6 +2817,14 @@ if (typeof document !== "undefined") {
     permission: openPermission,
     answerPermission: answerPermission,
     phoneRules: () => { ui.rules = null; go("rules", null, true); },
+    settings: () => go("settings", null, true),
+    // A signing request's screen (ADR-043 increment 2); its card's Decline…
+    // opens it with the note field already open.
+    signature: (id) => go("signature", id, true),
+    signatureDecline: (id) => {
+      if (ui.signing.declining[id] === undefined) ui.signing.declining[id] = "";
+      go("signature", id, true);
+    },
     removeRule: askRemoveRule,
     removeRuleNow: removeRuleNow,
     pick: pickAnswer,
@@ -2798,7 +2917,6 @@ if (typeof document !== "undefined") {
     const banner = byId("banner");
     banner.textContent = data.freshness.banner || "";
     banner.hidden = !data.freshness.banner;
-    byId("newsession").hidden = !data.view.start;
     document.title = data.view.doc_title;
   }
 
@@ -2847,7 +2965,7 @@ if (typeof document !== "undefined") {
     }
   });
   byId("refresh").addEventListener("click", () => loop.wake());
-  byId("newsession").addEventListener("click", () => openStart(null));
+  byId("settings").addEventListener("click", () => on.settings());
   byId("scrim").addEventListener("click", closeSheet);
   setInterval(showAge, 1000);
   let dropTimer = null;
@@ -2890,6 +3008,15 @@ if (typeof document !== "undefined") {
   loop.tick();
 }
 """
+
+#: The Settings button's icon (ADR-043 increment 2): two slider lines, a knob
+#: on each, 20 px at stroke 2.
+_SETTINGS_ICON = (
+    '<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" '
+    'stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">'
+    '<path d="M4 8h3M11 8h9M4 16h9M17 16h3"></path>'
+    '<circle cx="9" cy="8" r="2"></circle><circle cx="15" cy="16" r="2"></circle></svg>'
+)
 
 _REFRESH_ICON = (
     '<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" '
@@ -3070,7 +3197,8 @@ def page(nonce: str, words: Mapping[str, str], interval: float = DEFAULT_INTERVA
         f'<div id="fresh" class="fresh stale"><span class="dot" aria-hidden="true"></span>'
         f'<span id="freshtext">{escape(words["never"])}</span></div></div>'
         '<div class="headbtns">'
-        f'<button id="newsession" class="newbtn" hidden>{escape(words["new_session"])}</button>'
+        f'<button id="settings" class="iconbtn" aria-label="{escape(words["settings"])}">'
+        f"{_SETTINGS_ICON}</button>"
         f'<button id="refresh" class="iconbtn" aria-label="{escape(words["refresh"])}">'
         f"{_REFRESH_ICON}</button></div></div>"
         f"{_warning(warning)}"

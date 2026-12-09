@@ -1807,6 +1807,10 @@ asked.
      from ``<device>`` · ``<date>``" with a "Remove…" pill, which opens
      screen 4's destructive sheet. ``/api/state``'s view carries the count;
      the screen reads ``/api/rules``.
+   - *Amended by* :need:`DEC_ADR_043_D4` (ADR-043 ruling 9, the user's,
+     2026-12-09, built by its increment 2, :need:`DEC_ADR_043_I2`): the Phone rules row is
+     drawn on the Settings screen, under Permissions, and no longer on the
+     overview; the row and the screen it opens are unchanged.
 
 .. dec:: Each input kind is a strategy the Talker dispatches to
    :id: DEC_ADR_029_D56

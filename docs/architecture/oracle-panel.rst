@@ -42,7 +42,18 @@ the chain goes on beside a kept window ("As built for ADR-031 increment 4"
 below), with no new screen, component or action. ADR-038's increment 2
 withdraws the stall and landed-window buttons and shows a stuck session and
 the waiting window ("As built for ADR-038 increment 2" below;
-:need:`DEC_ADR_038_D7`).
+:need:`DEC_ADR_038_D7`). ADR-043 (IDEA_095, accepted 2026-12-09, mockup
+approved) redraws the overview, moves the Signatures, Notifications and
+Phone rules blocks to a Settings screen and replaces the Recent reviews feed
+with a Reviews screen ("The redesign of record (ADR-043)" below;
+:need:`DEC_ADR_043_D10`). Its increment 2 is built: a signing request is
+the first Needs you card and has a screen of its own, the header opens a
+Settings screen holding the passkey, alert and phone rule rows, and "New
+session…" sits at the head of Projects ("As built in ADR-043 increment 2"
+below; :need:`DEC_ADR_043_I2`). ADR-042's increment 5 adds "Open in Terminal…" to
+a session's detail, for a window that runs in a tmux session invariant
+launched ("As built for ADR-042 increment 5" below;
+:need:`DEC_ADR_042_I5`), with no new screen or component.
 
 **Visual reference.** The approved mockup is a private claude.ai artifact of
 six 390-pixel-wide phone screens. The scratch files it was drawn from did not
@@ -85,6 +96,8 @@ It imports nothing that runs anything: no ``actions``, no ``webactions``, no
            TALK["talk (ADR-029 inc 1: SessionTalk, last_message)"]
            REVIEWS["reviews (ADR-040 inc 3: Reviews, ReviewReader, verdict_view)"]
            REVACT["reviewactions (ADR-040 inc 4: Overturn…'s key, offers and step)"]
+           ATTACH["attach (ADR-042 inc 5: Open in Terminal's key, offer and step)"]
+           SIGNING["signing (ADR-037 inc 1: SigningPage)"]
        end
        CLI --> WEB
        WEB --> PANEL
@@ -111,7 +124,14 @@ It imports nothing that runs anything: no ``actions``, no ``webactions``, no
        WEBACT -- "an overturn's step, derived from a fresh read (ADR-040 inc 4)" --> REVACT
        REVACT -- "the landing read again" --> REVIEWS
        REVACT -- "Derived" --> CHAINVIEW
+       PANEL -- "a detail's Open in Terminal key (ADR-042 inc 5)" --> ATTACH
+       WEBACT -- "an attach's step, derived from a fresh read (ADR-042 inc 5)" --> ATTACH
+       ATTACH -- "Derived" --> CHAINVIEW
+       ATTACH -- "row_key" --> SCAN
        CLI -. injects the ReviewReader into .-> WEBACT
+       CLI -. injects the SigningPage into .-> WEB
+       WEB -- "the signing read handed to panel.view (ADR-043 inc 2); register, sign, approve, decline (ADR-037)" --> SIGNING
+       SIGNING -- "WORDS" --> PANEL
 
 ``webactions → panel`` is for the confirm's and the result's words: the
 confirm sheet's title, sentence and button come from the same table as the
@@ -148,6 +168,16 @@ step, with ``web → reviewactions`` (the keys an opened card offers),
 for the action, from the landing read through the ``Reviews`` port the CLI
 now also hands ``RemoteActions``), ``reviewactions → reviews`` and
 ``reviewactions → chainview`` (its ``Derived``, the shape a chain step has).
+ADR-037's increment 1 added ``web → signing`` (the ``SigningPage`` the CLI
+injects: its read and the signing routes) and ``signing → panel`` (the
+words its answers use). Since ADR-043's increment 2 ``web`` hands that
+read (``SigningPage.view``) to ``panel.view`` as ``signing``, as it hands
+the chain's and the reviews', where before it set ``view.signing`` beside
+the view the panel returned. The panel words the read, places each open
+request's card under Needs you and returns ``view.signing`` with each
+request's screen words; it reads nothing itself, so there is still no
+``panel → signing`` arrow, which would close a cycle with ``signing →
+panel``. No arrow is added or removed (:need:`DEC_ADR_043_I2`).
 
 Screens
 -------
@@ -170,7 +200,7 @@ Screens
        Result --> Detail: Done
        Destructive --> Leftovers: Cancel (a close from the leftovers, inc 6)
        Result --> Leftovers: Done (a close from the leftovers, inc 6)
-       Overview --> NewSession: New session… (top bar), or a project's New session…
+       Overview --> NewSession: New session… (the Projects head since ADR-043 inc 2), or a project's New session…
        NewSession --> NewSession: an edit (the Mac is asked again)
        NewSession --> Result: Start session
        NewSession --> Overview: Cancel
@@ -191,6 +221,13 @@ Screens
        Chain --> Chain: a review card opens in place (ADR-040 inc 3)
        Overview --> Confirm: a review verdict's Overturn…, with its note (ADR-040 inc 4)
        Chain --> Confirm: a review verdict's Overturn…, with its note (ADR-040 inc 4)
+       Overview --> Signature: a signing request's card, or its Decline… (ADR-043 inc 2)
+       Overview --> Overview: a signing request's Sign… (the passkey's own sheet)
+       Signature --> Signature: Sign with your passkey, or Decline… and its note
+       Signature --> Overview: back, or the request leaves the read
+       Overview --> Settings: the header's Settings button (ADR-043 inc 2)
+       Settings --> PhoneRules: the Phone rules row
+       Settings --> Overview: back
 
 The detail, leftovers and Chain screens are views inside the one page, not new
 routes: they are drawn from the state document the page already polls, so
@@ -215,7 +252,8 @@ Top to bottom, with 20 px between blocks and a 16 px side margin:
 1. **Header.** "Sessions" as the title, and under it the freshness line: a
    7 px green dot and "Live · updated N s ago". When stale it reads "Stale ·
    updated N s ago" in red, with a red dot. On the right, a round 44 px
-   Refresh button that reads at once.
+   Refresh button that reads at once; since ADR-043 increment 2 the Settings
+   button stands before it ("Overview, redrawn" below).
 2. **Summary strip.** Four equal tiles in one row: Need you (amber), Problems
    (red), Working (blue), Leftovers (grey). Each tile is a count over a
    label. The first three are anchor links to their group, the last opens
@@ -237,7 +275,8 @@ Top to bottom, with 20 px between blocks and a 16 px side margin:
 A plain-HTTP warning, the watcher banner and a read error keep their place
 under the header (oracle.md, "What the page shows").
 
-**Notifications** (ADR-027 increment 4), the overview's last block, after
+**Notifications** (ADR-027 increment 4; on the Settings screen since
+ADR-043 increment 2, "14 · Settings" below), the overview's last block, after
 Projects: the section label "Notifications" and one 64 px list row, "Alerts
 on this device" over a line that says what this device gets, and one pill,
 "Turn on" or "Turn off", which acts at once (no confirm sheet: the browser's
@@ -2629,6 +2668,78 @@ The labels join ``panel.WORDS``: "Overturn…", "Why, for the session",
 Owed on a phone: overturning a verdict from the home-screen app and seeing
 the follow-up at the head of the project's queue.
 
+As built for ADR-042 increment 5: Open in Terminal
+--------------------------------------------------
+
+A window invariant launched runs in a detached tmux session (ADR-042
+increment 4); this puts it on the Mac's screen when the user wants to take
+over there (:ref:`ruling 1 <adr-042-ruling-1>`, :need:`DEC_ADR_042_D4`,
+:need:`DEC_ADR_042_I5`). Drawn from this page's tokens and components with
+no mockup round: the detail's secondary button, as "Open conversation" is,
+and the safe confirm sheet. It runs a CLI step on the Mac, ``invariant
+oracle attach``; the oracle opens nothing itself and imports nothing of
+``hosts/``.
+
+.. mermaid::
+
+   sequenceDiagram
+       participant Phone as Page (detail)
+       participant Server as webactions
+       participant CLI as invariant oracle attach
+       participant Tmux as tmux
+       participant Term as Terminal (Mac)
+       Phone->>Server: confirm <row key>|attach
+       Server->>Server: fresh scan; attach.derive (live window, attach set)
+       Server-->>Phone: "Open it in Terminal?" + nonce
+       Phone->>Server: act (key, nonce)
+       Server->>CLI: invariant oracle attach <host id>, in the project root
+       CLI->>CLI: scan again; attach.find (refuses any window not in an invariant- session)
+       CLI->>Tmux: has-session -t =invariant-<name>
+       CLI->>Term: open_window "exec env -u TMUX tmux attach-session -t =invariant-<name>"
+       Note over Term,Tmux: closing the window detaches the client; Claude goes on
+
++----------------------------------+-------------------------------------------------------+
+| Question                         | As built                                              |
++==================================+=======================================================+
+| Where it lives                   | A session's detail, under "Open conversation": "Open  |
+|                                  | in Terminal…", a secondary button, where the page may |
+|                                  | act and the row's current window is alive in a tmux   |
+|                                  | session invariant named (the host's ``attach``). A    |
+|                                  | row waiting on a prompt offers it too: the Mac's      |
+|                                  | window is where that prompt is answered. A Terminal   |
+|                                  | window, a gone one and a leftover on the leftovers    |
+|                                  | screen (one pill per row) offer nothing; the CLI      |
+|                                  | attaches a leftover                                   |
++----------------------------------+-------------------------------------------------------+
+| The confirm                      | Screen 3's safe sheet: "Open it in Terminal?", the    |
+|                                  | sentence "Opens a Terminal window on the Mac showing  |
+|                                  | this Claude window ({window}). Closing that window    |
+|                                  | only detaches it; Claude keeps running.", the Command |
+|                                  | block (``invariant oracle attach <host id>``) in the  |
+|                                  | project's main checkout, and "Open in Terminal"       |
++----------------------------------+-------------------------------------------------------+
+| What the server binds            | The key, the row's own key with ``|attach`` after it, |
+|                                  | goes to ``/api/confirm``; the server reads the        |
+|                                  | machine again and derives the step itself. ``/api/    |
+|                                  | act`` carries the key and the nonce only; a step      |
+|                                  | derived differently at the press (the window gone,    |
+|                                  | another window bound) is not run. The job is keyed by |
+|                                  | the row: one action on the row at a time              |
++----------------------------------+-------------------------------------------------------+
+| The result                       | Screen 5's sheet, its deed "Open in Terminal", and a  |
+|                                  | line in the row's Recent; a refusal (the window not   |
+|                                  | in an invariant- tmux session any more, Terminal's    |
+|                                  | Automation prompt refused) is the command's own line  |
+|                                  | under "Why". Audited in the actions log, as every     |
+|                                  | action is                                             |
++----------------------------------+-------------------------------------------------------+
+
+The labels join ``panel.WORDS`` and the step table: "Open in Terminal…",
+"Open it in Terminal?", "Open in Terminal".
+
+Owed on a phone: opening a running tmux session from the home-screen app and
+seeing the Terminal window on the Mac.
+
 As built for ADR-027 increment 5: the backlog on the queue
 ----------------------------------------------------------
 
@@ -2797,6 +2908,87 @@ Every word below is ``panel``'s.
 |                                  | Now card's stall lines go; a landed window   |
 |                                  | shows only its ``ending`` and ``ongoing``    |
 |                                  | lines                                        |
++----------------------------------+----------------------------------------------+
+
+As built for ADR-027 ruling 25 and ADR-038 ruling 14: a loop on the queue
+-------------------------------------------------------------------------
+
+A loop of waits on a project's queue (BUG_194, BUG_195) holds every entry
+in it for good, and since ADR-038 ruling 14 one above the would-be start
+holds the chain for the user (:need:`DEC_ADR_027_D81`,
+:need:`DEC_ADR_038_D13`). Built from the approved redesign of record
+(ADR-043 ruling 9, :need:`DEC_ADR_043_D10`), whose Needs-you chain card is
+"as today": the loop's card is that card, as the stuck session's is drawn,
+folded past three in a project as a project's proposals fold (ADR-043
+ruling 6, :need:`DEC_ADR_043_D9`, guideline 4); the Chain screen gains one
+status, chip and sentence of its existing kind; a queue row's line gains one
+part. No new section, screen or kind of row (guideline 7). Every word below
+is ``panel``'s chain set.
+
++----------------------------------+----------------------------------------------+
+| Where                            | As built                                     |
++==================================+==============================================+
+| Needs-you chain card             | One per loop on a project's queue, for its   |
+|                                  | first three loops (the one that holds the    |
+|                                  | chain first, then the queue's order): kicker |
+|                                  | the project's name, title "A loop holds      |
+|                                  | <entries>", the needs chip "Loop", and the   |
+|                                  | note "<loop words>. None of them can start   |
+|                                  | until one wait in it is dropped" with, when  |
+|                                  | it holds the chain, "; nothing below it      |
+|                                  | starts on its own", then "On the Mac, run:   |
+|                                  | <the queue wait-on that drops the suggested  |
+|                                  | wait>." No button: the fix is a queue edit   |
+|                                  | the user chooses. Ranked first, with a       |
+|                                  | stuck session; it opens the project's Chain  |
+|                                  | screen                                       |
++----------------------------------+----------------------------------------------+
+| Needs-you chain card, folded     | Past three loops in a project, the rest are  |
+|                                  | one counted card after the three: title      |
+|                                  | "<n> more loops hold queued work" ("1 more   |
+|                                  | loop holds queued work"), the chip "Loop",   |
+|                                  | the note "None of their entries can start    |
+|                                  | until one wait in each loop is dropped. The  |
+|                                  | Chain screen names each loop and the wait to |
+|                                  | drop." No button; it opens the project's     |
+|                                  | Chain screen                                 |
++----------------------------------+----------------------------------------------+
+| Queue row, secondary line        | "In a loop: <loop words>" on each entry in   |
+|                                  | one, after "Waits on <ids>"                  |
++----------------------------------+----------------------------------------------+
+| Projects row, the chain line     | "Chain: held by a loop" while a loop holds   |
+|                                  | the chain and nothing runs; " · a loop holds |
+|                                  | it" after any other status while one does    |
++----------------------------------+----------------------------------------------+
+| Chain screen, status             | While a loop holds the chain and no start    |
+|                                  | runs or opens and the chain is not paused:   |
+|                                  | the status "held by a loop", its chip "Held  |
+|                                  | by a loop" (needs tone), ahead of the weekly |
+|                                  | usage's "Held". Its first line says what is  |
+|                                  | asked and what doing nothing means: "A loop  |
+|                                  | holds <entry>, <ref>: <loop words>. Until    |
+|                                  | one wait in it is dropped, nothing in        |
+|                                  | <project>'s queue starts on its own. To drop |
+|                                  | <entry>'s wait on <dependency>, run on the   |
+|                                  | Mac: <command>." Under any other status the  |
+|                                  | same sentence follows the status sentence    |
++----------------------------------+----------------------------------------------+
+| Chain screen, Technical details  | One line per loop on the queue: "<loop       |
+|                                  | words>: drop <entry>'s wait on <dependency>  |
+|                                  | (<command>)"                                 |
++----------------------------------+----------------------------------------------+
+| Chain screen, Start              | Offered on what ``oracle chain start``       |
+|                                  | would take: never below an entry a loop      |
+|                                  | holds; for an entry that waits only on lower |
+|                                  | entries, its first runnable dependency       |
++----------------------------------+----------------------------------------------+
+| The chain read                   | ``loops``, ``hold`` and each entry's         |
+|                                  | ``loop``, ``held`` and ``needs`` are judged  |
+|                                  | under the project's own ``oracle.chain``     |
+|                                  | settings (``chain.read_settings``, read      |
+|                                  | again once a minute while an entry waits),   |
+|                                  | as the hand-over judges them; ``status`` is  |
+|                                  | ``loop_held`` as the screen row above says   |
 +----------------------------------+----------------------------------------------+
 
 As built for ADR-031 increment 4: a window that ends itself
@@ -3544,6 +3736,376 @@ are listed under its "As built" section above.
 |                                  | phones · Remove this rule? ·      |
 |                                  | Remove rule                       |
 +----------------------------------+-----------------------------------+
+
+The redesign of record (ADR-043)
+--------------------------------
+
+**Approved 2026-12-09; increment 2 built** (items 1, 3's signing request
+and 5 of "Overview, redrawn", screens 11 and 14, and "As built in ADR-043
+increment 2" at the end of this section). The user approved a mockup of five
+screens (ADR-043 :ref:`ruling 9 <adr-043-ruling-9>`) and accepted the
+record (:ref:`ruling 10 <adr-043-ruling-10>`); this section copies
+what the build needs from it, and wins where the two disagree. It changes
+the overview, moves the Signatures, Notifications and Phone rules blocks to
+a Settings screen, and replaces the Recent reviews feed ("As built for
+ADR-040 increment 3" above) with a Reviews screen. Every other screen on
+this page stays as it is, but for the Chain screen ("8 · Chain, changed"
+below). No token and no component is new: the values are those of
+"Tokens" and "Components" above. One icon is new, the Settings button's.
+Until an increment of ADR-043 builds a part, the sections above describe
+what the page serves.
+
+**Modules and arrows.** No module is added, and no arrow the layering
+rules forbid is needed. ``oracle/web`` hands ``panel.view`` the signing
+read (``SigningPage.view``) as it hands it the chain's and the reviews',
+where today it sets ``view.signing`` beside the panel's view; the panel
+still imports no ``signing``. The ``Reviews`` port's read grows by why a
+landing is named and by each rule's title, which ``ReviewReader`` reads
+from ``core/`` and ``domains/`` records. Add to queue… is one more step
+``oracle/chainview`` derives, over a new verb of ``invariant queue``. The
+panel words what it is handed and reads nothing itself
+(:need:`DEC_ADR_043_D4`, :need:`DEC_ADR_043_D6`, :need:`DEC_ADR_043_D8`,
+:need:`DEC_ADR_043_D9`). The increment that builds each redraws "Where it
+sits" above for what it adds.
+
+.. invariant: allow-privacy
+
+Mockup: https://claude.ai/artifact/M4U9hKYow32Decpaeefhrw (boards: today's
+page with the live numbers; 1 Overview; 2 A signature; 3 Reviews; 4 One
+landing; 5 Settings; flows A to C).
+
+What may appear, and where (:need:`DEC_ADR_043_D1`):
+
+.. mermaid::
+
+   stateDiagram-v2
+       [*] --> Sorted: something happens
+       Sorted --> NeedsYou: someone waits for the user
+       Sorted --> Problems: something is broken
+       Sorted --> Information: neither
+       NeedsYou --> [*]: the user acts on the card
+       Problems --> [*]: the step that fixes it runs
+       Information --> Counted: one row, its own screen
+       Counted --> Named: an exception (worth a look)
+       Counted --> [*]: ages out of its window
+
+The seven guidelines every row and screen is held to are
+:need:`DEC_ADR_043_D2`'s; they become rules of the ruleset with ADR-043's
+increment 1 (:need:`DEC_ADR_043_D3`).
+
+Overview, redrawn
+~~~~~~~~~~~~~~~~~
+
+Top to bottom, the spacing of screen 1:
+
+1. **Header** (built, increment 2). "Sessions" and the freshness line, as
+   today. On the right, two 44 px icon buttons: Settings (opens the
+   Settings screen; its icon is new, two slider lines with a knob on each,
+   20 px, stroke 2), then Refresh. "New session…" is no longer in the
+   header (item 5).
+2. **Summary strip.** Four tiles: Need you, Problems, Working, Leftovers.
+   No Reviews tile (:need:`DEC_ADR_043_D5`).
+3. **Needs you.** Full cards, in this order: signing requests, then the
+   rest by severity and age as today.
+
+   - *A signing request* (:need:`DEC_ADR_043_D4`; built, increment 2): the project and the
+     request's age; a plain title ("Sign an exception for one session");
+     the chip "Waiting for your signature" (needs tone); one note line
+     saying what cannot go on without it; a two-button row, "Sign…"
+     (primary) and "Decline…" (secondary). The card opens the signature
+     screen. Where signing cannot be offered (plain HTTP, a browser
+     without passkeys) the card has no "Sign…": its note says why, and
+     "Decline…" stays. A request already signed asks nothing more and is
+     not drawn or counted here (guideline 1).
+   - *A proposal* (:need:`DEC_ADR_043_D9`): the project and its age; the
+     entry's title; the chip "Proposed by a session"; the note "Not on the
+     queue. It runs only if you take it."; the card button grid: "Add to
+     queue…" (primary), "Start now…", "Dismiss…", Details. Past three
+     proposals in a project, one list row, "<n> more proposals from
+     sessions", with a chevron, opening that project's Chain screen.
+   - Every other Needs you card is as today.
+
+4. **Problems, Working, Idle**, as today.
+5. **Projects** (the pill built, increment 2), as today, with the header's
+   "New session…" now a pill in its section head: it opens the sheet of screen 7 with the first project
+   chosen, as the header's button did. A project's row keeps its own pill
+   (:need:`DEC_ADR_027_D36`); the mockup does not draw it.
+6. **Nothing here needs you.** A group heading in ``text-secondary`` and a
+   quiet list (``surface-quiet``, 1 px ``border``, radius 18) of 64 px
+   rows, each a title over one secondary line, with a chevron:
+
+   - "Reviews" over "<n> landings in <days> days · <k> worth a look",
+     opening the Reviews screen;
+   - "Leftovers" over the leftovers card's line, opening the Leftovers
+     screen. The leftovers card is no longer drawn on its own.
+
+The Recent reviews, Signatures, Notifications and Phone rules blocks are
+not on the overview.
+
+11 · A signature (built, increment 2)
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+.. ui:: Panel screen: A signature
+   :id: UI_PANEL_SIGNATURE
+   :uses: COMP_ORACLE_PANEL
+
+   The control panel's screen for one open signing request: what it does,
+   who asks, what the signature covers, Sign and Decline, and what follows
+   each. ``oracle/panel`` words it from ``oracle/signing``'s read and
+   ``oracle/webpage`` draws it (:need:`DEC_ADR_043_D4`).
+
+The detail screen's spacing. Top to bottom: the back link "‹ Sessions";
+the kicker "Signature · <project>"; the question as the 28 px title ("Sign
+an exception for one session?"); the chip "Waiting for your signature ·
+<age>"; under it one line saying what is asked and what follows doing
+nothing ("The agent that asked is waiting. Nothing is written until you
+answer, and the request ends in <time> if you do not.", or "Signed. The
+command writes it now." once signed; a design reading made to meet
+guideline 6 that board 2 of the mockup does not draw, :need:`DEC_ADR_043_I2`);
+a card "What it does", one or two plain sentences; a card "Who
+asks, and why", a sentence and the agent's own note as its note line; the
+label "What you sign" over an inset block of the signed lines in monospace;
+"Sign with your passkey" (primary, 52 px) and "Decline…" (secondary,
+52 px), stacked; a quiet card of three sentences beginning "If you sign",
+"If you decline" and "If you do neither", the last with the time the
+request has left; "Technical details", closed. Decline… opens, under the
+buttons, the note field of today's card ("ADR-037 increment 8" above). A
+failure is the problem-coloured inset of "As built for ADR-037 increment
+1".
+
+12 · Reviews
+~~~~~~~~~~~~
+
+.. ui:: Panel screen: Reviews
+   :id: UI_PANEL_REVIEWS
+   :uses: COMP_ORACLE_PANEL
+
+   The control panel's screen for what agents judged on landed work: the
+   landings worth a look by name, the rest counted by day.
+   ``oracle/panel`` words it from the ``Reviews`` port's read and
+   ``oracle/webpage`` draws it (:need:`DEC_ADR_043_D5`,
+   :need:`DEC_ADR_043_D6`, :need:`DEC_ADR_043_D7`).
+
+Top to bottom: the back link; the kicker "Nothing here needs you"; the
+title "Reviews"; the sentence "What the agents judged on work that has
+already landed. You sign none of it. If a judgement looks wrong, overturn
+it and the work reopens."; the group **Worth a look · <k>** (heading in
+``accent-problem``), one full card per named landing: the project and age,
+the landing's title with a chevron, one chip in the problem tone saying why
+("Landed with 1 fail", "Landed under your ruling", "You overturned 1
+verdict") and one note line; past three, a row "<n> more"; the group **All
+clear · <n>**, a list of 64 px rows, "Today", "Yesterday", "Earlier this
+week", "Last week", then by week, each over "<n> landings · every one a
+pass" and opening to that period's landings as list rows; a quiet card
+saying how many counted landings had no rule to judge and how many landed
+before the commit was kept, while there are any; a last line, "Landings
+are kept here for <days> days." A group with nothing in it is not drawn;
+with no landing at all the screen says "No landings in the last <days>
+days."
+
+13 · One landing
+~~~~~~~~~~~~~~~~
+
+.. ui:: Panel screen: One landing
+   :id: UI_PANEL_LANDING
+   :uses: COMP_ORACLE_PANEL
+
+   The control panel's screen for one landing's verdicts: what did not
+   pass first, then what passed, each rule by its title, with Overturn… in
+   an opened pass. ``oracle/panel`` words it and ``oracle/webpage`` draws
+   it (:need:`DEC_ADR_043_D8`).
+
+Top to bottom: the back link "‹ Reviews"; the kicker "<project> · landed
+<age> ago"; the landing's title; chips "<k> fail" (problem tone, when any)
+and "<n> pass" (idle tone); the line "<n> rules judged · commit <7
+characters>"; the group **Did not pass**, one card per standing fail: the
+rule's title, the chip "Fail", the judge's note, the cited lines in an
+inset block, in ``accent-needs`` the ruling it landed under where there is
+one, and the note "A fail cannot be overturned: it already stands against
+the work."; the group **Passed · <n>**, a list of 56 px rows, the rule's
+title with "Pass" (or "Not applicable") and a chevron; an opened row is a
+card with the judge's note, the cited lines, "Judged by <agent>", the
+label "Disagree? Say why, for the session" over its field, and
+"Overturn…", which opens the confirm of "As built for ADR-040 increment
+4"; a quiet card, "Overturning files a follow-up with your note and puts
+it first on <project>'s queue. Nothing else changes."; "Technical
+details", closed: the rule ids, the session's id, the full commit, and
+"Not stamped" for a verdict with no stamp. A landing with no kept commit
+or no verdicts says so here in :need:`DEC_ADR_043_D7`'s words.
+
+14 · Settings (built, increment 2)
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+.. ui:: Panel screen: Settings
+   :id: UI_PANEL_SETTINGS
+   :uses: COMP_ORACLE_PANEL
+
+   The control panel's screen for this device's own settings: its passkey,
+   its alerts, the phone rules and how long reviews are kept.
+   ``oracle/panel`` words it and ``oracle/webpage`` draws it
+   (:need:`DEC_ADR_043_D4`).
+
+The back link, the title "Settings", one sentence saying nothing here
+waits for the user (guideline 6), then four labelled lists of 64 px
+rows: **Signing** (the passkey rows, Register…, and a pending
+registration's Approve… or terminal line, each as "As built for ADR-037
+increment 1" and "increment 3" have them); **Notifications** (the "Alerts
+on this device" row of "As built for ADR-027 increment 4", its line now
+ending "never for a review"); **Permissions** (the Phone rules row, opening
+screen 10); **Reviews** ("Kept for <days> days", with the key that sets
+it).
+
+8 · Chain, changed
+~~~~~~~~~~~~~~~~~~
+
+Two blocks of screen 8 change; the rest of it stays. **Proposed**: each
+row offers "Add to queue…", "Start now…" and "Dismiss…" in place of its
+one "Start…" pill, each under the rule its card's button follows
+(:need:`DEC_ADR_043_D9`). **Recent reviews** gives way to one 64 px list
+row, "Reviews", with a chevron, opening the Reviews screen
+(:need:`DEC_ADR_043_D5`).
+
+Words
+~~~~~
+
+These join ``panel.WORDS`` as each increment builds its part (increment
+2's are built; "As built in ADR-043 increment 2" below lists them): "Nothing here
+needs you", "Waiting for your signature", "Sign with your
+passkey", "What it does", "Who asks, and why", "What you sign", "Sign a
+ruling", "Proposed by a session", "Not on the queue. It runs only if you
+take it.", "Add to queue…", "Start now…", "Dismiss…", "{n} more proposals
+from sessions", "{n} landings in {days} days", "{k} worth a look", "Worth
+a look", "All clear", "Landed with {n} fail", "Landed under your ruling",
+"You overturned {n} verdict", "Did not pass", "Passed", "A fail cannot be
+overturned: it already stands against the work.", "Disagree? Say why, for
+the session", "No rule applied to this change", "Settings". They leave
+it: "Recent reviews", "New", "Commit not recorded", "No verdicts
+recorded", and those a screen above replaces: "Signatures", the proposal
+chip's "Proposed", "Why, for the session". "Sign…" is there already. The
+screens above are the list: a string one of them shows and this paragraph
+omits joins the table too.
+
+As built in ADR-043 increment 2
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+The signing request's card, screen 11 and screen 14
+(:need:`DEC_ADR_043_I2`), drawn from this page's tokens and components and
+the approved mockup's boards 1, 2 and 5. Where the build decided what the
+design left open:
+
++----------------------------------+-------------------------------------------------------+
+| Question                         | As built                                              |
++==================================+=======================================================+
+| How the panel gets the request   | ``oracle/web`` hands ``SigningPage.view`` to          |
+|                                  | ``panel.view`` as ``signing``; the panel returns it   |
+|                                  | worded as ``view.signing`` (each request with its     |
+|                                  | screen's words) and places the cards. No arrow is new |
++----------------------------------+-------------------------------------------------------+
+| The card's place                 | One per open request not yet signed: first in Needs   |
+|                                  | you, ahead of every other card, the oldest request    |
+|                                  | first; counted in the Need you tile and the document  |
+|                                  | title                                                 |
++----------------------------------+-------------------------------------------------------+
+| The kicker                       | The project's name, the last part of the identity the |
+|                                  | plan carries, and the request's age; the identity is  |
+|                                  | under Technical details                               |
++----------------------------------+-------------------------------------------------------+
+| The title and "What it does"     | The panel's table of ruling commands, one entry per   |
+|                                  | command that files a request; any other command is    |
+|                                  | "Sign a ruling", whose sentence points to the lines   |
+|                                  | it shows. The screen's title is the card's title as a |
+|                                  | question                                              |
++----------------------------------+-------------------------------------------------------+
+| The note line                    | "The agent that asked is waiting. Nothing is written  |
+|                                  | until you answer."; over plain HTTP "Signing needs    |
+|                                  | the page over HTTPS."; in a browser without passkeys  |
+|                                  | "This browser cannot use passkeys."                   |
++----------------------------------+-------------------------------------------------------+
+| Signed, not yet written          | No card: nothing is asked of the user any more, so it |
+|                                  | is neither placed in Needs you nor counted in the     |
+|                                  | tile or the title (guideline 1), and a command that   |
+|                                  | dies after the signature leaves nothing behind. It    |
+|                                  | stays in ``view.signing``: its screen, when open,     |
+|                                  | shows the chip "Signed" (working tone), the line      |
+|                                  | "Signed. The command writes it now." and no buttons,  |
+|                                  | until the command spends the request                  |
++----------------------------------+-------------------------------------------------------+
+| The screen's first line          | Under the chip: "The agent that asked is waiting.     |
+|                                  | Nothing is written until you answer, and the request  |
+|                                  | ends in <time> if you do not."; once signed, "Signed. |
+|                                  | The command writes it now." A design reading made to  |
+|                                  | meet guideline 6; board 2 of the mockup does not draw |
+|                                  | it                                                    |
++----------------------------------+-------------------------------------------------------+
+| Sign…                            | The Signatures card's Sign, unchanged: the challenge  |
+|                                  | is in the view, the tap's first deed is               |
+|                                  | ``navigator.credentials.get`` (BUG_175). A failure is |
+|                                  | the problem inset in the card ("Not signed: …")       |
++----------------------------------+-------------------------------------------------------+
+| Decline… on the card             | Opens the screen with the note field already open     |
+|                                  | under its buttons; the field, its "Decline" pill and  |
+|                                  | the route are ADR-037 increment 8's                   |
++----------------------------------+-------------------------------------------------------+
+| Who asks, and why                | "An agent working in <project> asks you to sign this  |
+|                                  | as <who>, and waits for your answer.", over the       |
+|                                  | reason the plan carries, else the command's question  |
++----------------------------------+-------------------------------------------------------+
+| The three sentences              | "If you sign, the command writes what is shown above  |
+|                                  | and the agent carries on." · "If you decline, nothing |
+|                                  | is written: the command stops and the agent reads     |
+|                                  | your note." · "If you do neither, nothing is written, |
+|                                  | and the request ends in <time>."                      |
++----------------------------------+-------------------------------------------------------+
+| A request that leaves the read   | Its screen goes with it, back to the overview, as a   |
+|                                  | gone session's detail does                            |
++----------------------------------+-------------------------------------------------------+
+| Over plain HTTP                  | The read lists each open request without its          |
+|                                  | challenge, keys or RP id, names no signer and no      |
+|                                  | pending registration; ``POST /api/signing/decline``   |
+|                                  | is taken there behind the device token and the        |
+|                                  | page's own origin; register, sign and approve still   |
+|                                  | answer 409                                            |
++----------------------------------+-------------------------------------------------------+
+| The Settings button              | A 44 px ``iconbtn`` before Refresh, its icon inline   |
+|                                  | SVG, labelled "Settings"; hidden on every screen but  |
+|                                  | the overview, as Refresh is                           |
++----------------------------------+-------------------------------------------------------+
+| Settings' lists                  | Signing: the passkey row, the name field with         |
+|                                  | Register…, each pending registration's row. Alerts:   |
+|                                  | the "Alerts on this device" row under                 |
+|                                  | "Notifications". Permissions: the Phone rules row,    |
+|                                  | while phones added any. Reviews: "Kept for <days>     |
+|                                  | days" over "Each project sets it with                 |
+|                                  | oracle.reviews.days.", while the reviews are read. A  |
+|                                  | list with nothing in it is not drawn                  |
++----------------------------------+-------------------------------------------------------+
+| The alert row's line             | On: "On: the Mac's alerts and the chain's notices     |
+|                                  | reach this device, never for a review." Off: "Off.    |
+|                                  | Turn them on to get the Mac's alerts and the chain's  |
+|                                  | notices here, never for a review."                    |
++----------------------------------+-------------------------------------------------------+
+| New session…                     | A pill in the Projects section's head, opening the    |
+|                                  | sheet with the first project chosen; each project's   |
+|                                  | row keeps its own                                     |
++----------------------------------+-------------------------------------------------------+
+| A field and the refresh          | While the passkey's name or a decline's note has      |
+|                                  | focus, a refresh does not redraw Settings or the      |
+|                                  | signature screen, as it did not redraw the overview   |
+|                                  | (BUG_175's hold); moving to another screen ends the   |
+|                                  | hold                                                  |
++----------------------------------+-------------------------------------------------------+
+
+The words that joined ``panel.WORDS``: "Settings", the Settings sentence,
+"Signing", "Permissions", "Waiting for your signature", "Signed", the
+card's note, "Signature · {project}", "What it does", "Who asks, and why",
+its sentence, "What you sign", "Sign with your passkey", the screen's
+first line, the three sentences, "Sign a ruling", "Kept for {days} days" and its line. They
+left it: "Signatures" and "Signed by {who}". Not changed here: the Reviews
+tile and the Recent reviews feed (increment 3).
+
+Owed on a phone: signing a request and declining one from its Needs you
+card and from its screen, with Face ID, over HTTPS; and declining one over
+plain HTTP.
 
 Increment plan
 --------------

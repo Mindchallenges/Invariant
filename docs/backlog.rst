@@ -13486,6 +13486,84 @@ is a decision need, linked by id.
 
    **Fix sketch / next step.** Prove first with a red test: in a fixture project with ``device_ids`` enabled, a ``--evidence`` transition leaves a record the scan accepts. Preferred direction, matching BUG_090: persist the evidence as a 12-hex short hash after validating it against the full resolution (the refusal of a name that is no commit stays), and have every reader that compares or resolves evidence match by prefix so older full-hash rows still read. Which side owns the fix (writer shortens, or scan exempts an evidence field) is a design choice for ``feature-architect``; audit every other persisted full hash while there (history rows, the dated ``Fixed`` note). Related: BUG_090 (sibling, fixed), ADR-022.
 
+.. bug:: Recorded guideline verdicts often carry no judge stamp, so the oracle page reads "Not stamped"
+   :id: BUG_193
+   :status: filed
+   :severity: medium
+   :priority: medium
+   :area: domains/pipeline
+   :affects: COMP_DOMAINS_PIPELINE,COMP_ORACLE_REVIEWS,COMP_HOSTS_CLAUDE_CODE
+
+   **Symptom:** Many verdicts recorded with ``invariant guidelines verdicts submit`` carry no ``agent`` and no ``model`` key in the pipeline's evidence, although a judge agent ran in that pipeline. The oracle page's review feed then reads "Not stamped" in place of "Judged by <agent> on <model>" (``oracle/reviews.verdict_view`` reads the two keys; ``oracle/panel`` words their absence).
+
+   **Evidence (2026-12-09, read-only from the state roots):** across the four registered projects, inside the 14-day review window, 527 of 1 576 verdict records have no agent stamp. In invariant's own state root (all pipelines) 688 verdicts are stamped and 157 are not, every one of the 157 with surface "cli". Per landing in invariant: session 0846954b 0 of 9 stamped; session a9da0135 0 of 9 stamped (its records' keys are citations, na_condition, note, rule, ruleset, state, status, surface, tests, token: no agent, no model); session 5824c4ef 9 of 17; session ff390ad0 6 of 25; while 3893bfed 16 of 16, 444f6c7b 9 of 9, b50a9a81 13 of 13 and ecffa8fe 9 of 9 are fully stamped. Each of those pipelines' evidence lists guideline-judge among agents_run.
+
+   **Expected:** every verdict an agent records carries the acting agent and its model, as ADR-040 says ``stamp_verdict_agent`` does ("stamps each verdict with the acting agent and its model, for audit only"), so the review of a landing can say who judged each rule.
+
+   **Repro:** unknown as a deterministic recipe. Within one project some landings are fully stamped, others not at all, and some mixed, so it is not a configuration switch. To reproduce, record a verdict from a judge subagent in a pipeline and read ``evidence.verdicts[-1]`` for ``agent`` and ``model``.
+
+   **Suspected cause:** not investigated. The stamp is the host's set-once write by the submission's token (``PipelineDomain.stamp_verdict_agent`` in src/invariant/domains/pipeline.py, called from the Claude Code host's hook). Where the acting agent comes from when the submit runs inside a subagent (the host's marker for the acting subagent, a re-judge pass, a submit made by the parent rather than the judge, or by the lander where no stamp is available) is the first thing to check. No further guess.
+
+   **Affected:** COMP_DOMAINS_PIPELINE (the set-once stamp), COMP_ORACLE_REVIEWS (shows "Not stamped"); the stamping call is made by the host hook (COMP_HOSTS_CLAUDE_CODE). Related: ADR-040 (DEC_ADR_040_D8, DEC_ADR_040_I3); ADR-043 DEC_ADR_043_D6 (the page does not flag an unstamped verdict, by the user's choice on 2026-12-09; this bug is why); IDEA_095. No gate reads the stamp (ADR-012 D1, ADR-040 D11), so the impact is audit information only.
+
+   **Fix sketch / next step:** run bug-reproducer first: record a verdict from a judge subagent through the real hook and assert agent and model land on the record; then compare a fully stamped landing against session a9da0135 to find what differs in how the submit was made. The design goes in the ADR docs-first, not in this entry.
+
+.. bug:: A dependency cycle through a carried-by link is never refused or reported, so a queue's head can be held for good
+   :id: BUG_194
+   :status: reproduced
+   :severity: critical
+   :priority: high
+   :area: core/queue
+   :affects: COMP_CORE_QUEUE, COMP_CMD_QUEUE, COMP_DOMAINS_QUEUE
+
+   **Symptom:** A consuming project's queue held a dependency cycle that no command refused or reported. Entry A (Q208) waited on entry B (Q202). B was later closed done with its brief left "carried by" entry C (Q212), and C waits on A. Under ADR-027 D63/D64, a done entry with carriers counts as met only when its carriers are, so A waits on C and C waits on A. Every entry behind them (five more on the release path) was held for good. The cycle check (core/queue.py, the walk over ``waits_on`` between entries) follows only direct entry-to-entry waits, never the carried-by link, so neither ``queue wait-on``, ``queue add --waits-on`` nor ``session brief left --carried-by`` (or the teardown that closes the entry) refused it. Reproduce: Q1 waits on Q2; close Q2 done with the rest carried by Q3; Q3 waits on Q1. ``core.queue.waits`` then judges Q1 pending on "Q2 done, the rest carried by Q3 (queued)" and Q3 pending on Q1, and no command says so.
+
+   **Expected:** The cycle check follows carried-by links like waits_on, both when a wait is added and when a brief is left carried by an entry. A write that would close a cycle is refused, naming the loop (Q1 → Q2 carried by Q3 → Q1) and the edge to drop. ``queue list`` and the oracle show a cycle already in a queue as an error on each entry in it, so an existing one is found and not only new ones.
+
+   **Found:** 2026-12-10. The user ruled it urgent, top of invariant's queue, so it can never happen again.
+
+   **Repro proof:** ``tests/test_adr_027_waits.py::test_BUG_194_wait_closing_a_cycle_through_a_carried_by_link_is_refused``, under a strict xfail. Through ``QueueDomain`` (what ``queue wait-on`` calls) it queues Q1, Q2, Q3, makes Q1 wait on Q2, marks Q2 done with the reason ``carried_reason(["Q3"])``, checks that ``core.queue.waits`` already holds Q1 pending on "Q2 done, the rest carried by Q3 (queued)", then asserts ``wait_on("Q3", ["Q1"])`` is refused with a ``UsageError`` naming a cycle through Q1, Q2 and Q3, and that Q3's waits stay unset. Today the write is accepted (DID NOT RAISE UsageError): ``core/queue.cycle`` walks only ``waits_on``, never a done entry's carriers. Not asserted: the refusal's exact wording, the ``add --waits-on`` and ``session brief left --carried-by`` paths, or the ``queue list``/oracle report of an existing cycle; the expected behaviour names all of those too.
+
+   .. invariant-history:
+      - from: filed
+        to: reproduced
+        reason: 'red: tests/test_adr_027_waits.py::test_BUG_194_wait_closing_a_cycle_through_a_carried_by_link_is_refused, queue wait-on Q3 Q1 is accepted though Q1 waits on Q2, done with the rest carried by Q3'
+        forced: false
+        evidence: f05ec8a509c8a79db88a0ee1d6c51f5fc3524af8
+      - field: affects
+        was: null
+        now: COMP_CORE_QUEUE, COMP_CMD_QUEUE, COMP_DOMAINS_QUEUE
+        reason: link owning components for docs.needs_traceable
+        date: '2026-12-10'
+
+.. bug:: With the queue's head deadlocked, the hand-over silently starts a low-ranked entry instead of stopping for the user
+   :id: BUG_195
+   :status: reproduced
+   :severity: critical
+   :priority: high
+   :area: oracle/chain
+   :affects: COMP_ORACLE_CHAIN, COMP_ORACLE_CHAINSTEP, COMP_CMD_SESSION, COMP_CLI_SESSION_NEXT
+
+   **Symptom:** With the head of a consuming project's queue held by a dependency cycle (see the companion bug on carried-by cycles), the ADR-038 hand-over (``session next``, the chain) started the queue's first runnable entry. That was a backlog-added entry at position 71, an item the user had ruled for after the release. It started silently: no warning, no needs-user report, no oracle attention row. The successor window got only that entry's one-line ref as its brief, with nothing saying that the user's ranked work above it was blocked or why. It built the wrong work until the user noticed and asked where the planned work had gone.
+
+   **Expected:** When the queue's ranked head can't run because its waits can never be met by work outside them (a cycle, or a wait only a later entry can meet), the hand-over doesn't fall through to a lower entry on its own. It stops the chain for the user: the oracle shows a Needs you card naming the blocked entries, the loop and the edge to drop, and ``session report``/notify fires. More generally, when the entry it would start is not the first queued entry, it says why each entry above it was skipped (``session next --dry-run`` shows this too). The successor's brief states that it was started out of rank and over which entries. A ``session start`` for an entry that is not the first runnable by rank warns the same way.
+
+   **Found:** 2026-12-10. The user ruled it urgent, top of invariant's queue.
+
+   **Repro proof:** ``tests/test_adr_038_inc1.py::test_BUG_195_a_deadlocked_head_is_not_passed_over_for_a_lower_entry`` on the session branch, under a strict xfail. At the selection level (``oracle/chain.successor``, what the hand-over's ``choose`` calls), with an in-memory queue of Q1 to Q4: Q1 waits on Q2, Q2 is done with the reason ``carried_reason(["Q3"])``, Q3 waits on Q1, Q4 waits on nothing. It checks that the verdict's ``waiting`` already names Q1 and Q3, then asserts the choice does not start Q4 and that its reasons name the held head Q1. Today it answers ``start Q4`` with reasons "the queue's head is Q4, IDEA_4" and "oracle.chain.queue is auto": the held head is passed over silently and the lower entry is called the head. The cycle is written straight onto the queue model, not through ``queue wait-on``, so the test stays valid once the companion bug refuses that write. Not asserted: the shape of the stop (verdict kind, Needs you card, notify), the brief's out-of-rank line, ``session next --dry-run`` or the ``session start`` warning; the expected behaviour names all of those too.
+
+   .. invariant-history:
+      - field: affects
+        was: null
+        now: COMP_ORACLE_CHAIN, COMP_ORACLE_CHAINSTEP, COMP_CMD_SESSION, COMP_CLI_SESSION_NEXT
+        reason: link owning components for docs.needs_traceable
+        date: '2026-12-10'
+      - from: filed
+        to: reproduced
+        reason: 'red: tests/test_adr_038_inc1.py::test_BUG_195_a_deadlocked_head_is_not_passed_over_for_a_lower_entry, chain.successor answers start Q4 over a head held by a carried-by cycle, naming no held entry'
+        forced: false
+        evidence: 4b972ecda8117ce4612fe222b721cdfadfd79c00
+
 .. idea:: The links pattern's TLD-like suffix rule drops a punycode IDN top-level domain
    :id: IDEA_001
    :status: done
@@ -17812,7 +17890,7 @@ is a decision need, linked by id.
 
 .. idea:: The oracle queue has a proposal flow: accept, defer or send to backlog bottom
    :id: IDEA_066
-   :status: proposed
+   :status: dropped
    :priority: high
    :effort: M
    :tier: 1
@@ -17840,6 +17918,12 @@ is a decision need, linked by id.
    **Why now / why this tier:** Tier 1, high: the user stated the rule 2026-11-23, and today proposals cannot be resolved except by running or removing them. Effort M: an ADR amending ADR-027, a position field on a proposal, three actions on the panel, the web page and the queue command, and a fix to how a retry inherits its mode.
 
    **Related:** ADR-027 (queue and chain), ADR-031 and IDEA_064 (seamless chain, proposed), IDEA_027 (oracle control panel), BUG_160 (proposal cards with no action).
+
+   .. invariant-history:
+      - from: proposed
+        to: dropped
+        reason: 'Superseded by DEC_ADR_043_D9: the user chose Add to queue, Start now and Dismiss over accept, defer and send to backlog (ADR-043 ruling 6, 2026-12-09)'
+        forced: false
 
 .. idea:: Default guideline: features are plug-ins that can be added or removed as a unit
    :id: IDEA_067
@@ -18720,3 +18804,42 @@ is a decision need, linked by id.
    **Open questions for the design interview:** which questions are asked by default and which sit behind an advanced step; how the choice list behaves in terminals that cannot do arrow-key input; how this relates to the oracle's existing text UI (host-neutral rendering).
 
    **Why now / why this tier:** Tier 1, high: the user asked for it as high priority. Effort L: a revisit of two commands plus a new terminal interaction layer, designed through an ADR first.
+
+.. idea:: Redesign the oracle flow with Claude Design: revisit guidelines, no unactionable rows
+   :id: IDEA_095
+   :status: accepted
+   :priority: high
+   :effort: L
+   :tier: T2
+
+   **Need:** On 2026-12-09 the user signed a passkey request on the oracle page (an override of plugins.features-are-plugins for one session) and then said: there are many items for commits not recorded with some verdict on the oracle that they cannot sign and do not understand; they look like spam and nothing can be done with them. They asked to revisit the guidelines for the oracle's design, redesign the whole oracle flow properly with Claude Design on the Fable model, and make it the next action on invariant's queue.
+
+   **Shape:** A design-led revisit in three parts, with the user approving the result before any build:
+
+   1. Revisit the guidelines that govern how the oracle page is designed and what it may put in front of the user: which items belong on the page, which the user can act on, and which are only information.
+   2. Redesign the whole oracle flow (what needs the user, what only reports, what can be signed, declined or dismissed) with Claude Design, run on the Fable model.
+   3. Plan the increments from the approved design as a new ADR; this entry carries no design.
+
+   **What the user most likely sees (to confirm in the first step, not assumed):** the page's Recent reviews feed of recorded landings and their verdicts (ADR-040 increment 3, docs/architecture/oracle-panel.rst and docs/architecture/oracle.rst, "reviews"), landings with no recorded verdict, and the signing requests of ADR-037 (docs/architecture/oracle.rst, "Declining a ruling"). Whether the unsignable rows are review landings, stale signing requests, or both is the first thing the revisit settles.
+
+   **Related:** IDEA_027 (mobile control panel, design of record in docs/architecture/oracle-panel.rst, ADR-009), IDEA_030 (start-session, done), IDEA_066 (queue proposal flow), IDEA_084 (Decline on the page, done), IDEA_089 (queue rows show model and signer), BUG_160 and BUG_171 (Needs-you proposal cards with no action), ADR-037 (signed rulings), ADR-040 (oversight after the fact; its increment 3 review feed).
+
+   **Acceptance:**
+
+   * Every row the oracle page shows the user either offers an action the user can take or says in plain words why it is information only.
+   * No row appears that the user can neither act on nor understand; the former "unrecorded verdict" rows are explained, actionable, or gone.
+   * The guidelines governing the oracle's design are revisited, with the user's rulings recorded.
+   * The redesigned flow is approved by the user as a mockup before any build.
+
+   **Risks / open questions:**
+
+   * The cause of the unsignable rows is unconfirmed; it may be a defect (see BUG_160, BUG_171) rather than a design gap.
+   * A whole-flow redesign overlaps IDEA_027's unbuilt increment 7 and IDEA_066; the design must absorb or supersede them.
+
+   **Why now / why this tier:** The user ranks it highest value and wants it next; the page is the user's only surface for signing and oversight, and it is now noise.
+
+   .. invariant-history:
+      - from: proposed
+        to: accepted
+        reason: ADR-043 accepted by the user on 2026-12-09 (DEC_ADR_043, ruling 10); its six increments are queued; stays accepted until they land
+        forced: false

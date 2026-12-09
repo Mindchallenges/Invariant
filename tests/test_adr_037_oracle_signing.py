@@ -250,7 +250,7 @@ class TestTheRoutes:
 
 
 def test_every_signing_word_is_in_the_page():
-    for key in ("signatures", "signing_http", "signing_unsupported", "sign", "signing_register",
+    for key in ("signing_http", "signing_unsupported", "sign", "signing_register",
                 "signing_register_line", "signing_name", "signing_signed",
                 "signing_pending_line", "signing_passkey", "signing_name_needed",
                 "signing_preparing", "signing_register_failed"):
@@ -329,10 +329,14 @@ _OPTIONS = {"challenge_id": "c0ffee000001", "challenge": "AQID", "rp_id": RP_ID,
             "user_id": "BAUG", "seconds": CHALLENGE_SECONDS}
 
 
-def _signing_state(requests=()):
+def _signing_state(requests=(), **signing):
+    """The page's state with the signing read handed to ``panel.view``, as
+    ``oracle/web`` hands it (ADR-043 increment 2): each request is a Needs
+    you card, and the passkey's rows are on the Settings screen."""
     state = _panel_state(rows=[])
-    state["view"]["signing"] = {"available": True, "line": "", "requests": list(requests),
-                                "pending": [], "signers": 1}
+    read = {"available": True, "line": "", "requests": list(requests), "pending": [],
+            "signers": 1, **signing}
+    state["view"] = panel.view({"now": NOW, "projects": []}, acting=True, signing=read)
     return state
 
 
@@ -343,9 +347,12 @@ def _request(**over):
             "rp_id": RP_ID, "keys": ["CQ"], "expires": 0, "signed": False, **over}
 
 
-def _drive(answers: dict, case: str) -> dict:
+def _drive(answers: dict, case: str, settings: bool = False) -> dict:
+    """The page with a passkey, the case run on the overview, or on the
+    Settings screen the header opens (ADR-043 increment 2)."""
+    opened = 'element("settings").fire("click");\n  await settle();\n' if settings else ""
     harness = (_PRELUDE + _PASSKEY + f"answers = {json.dumps(answers)};\n" + _page_script()
-               + _HELPERS + _TAPS + "(async () => {\n  await settle();\n" + case
+               + _HELPERS + _TAPS + "(async () => {\n  await settle();\n" + opened + case
                + "\n})().catch((err) => say({harness_error: String(err), "
                "stack: String(err.stack)}));\n")
     out = subprocess.run([*ENGINE, harness], capture_output=True, text=True, timeout=60,
@@ -356,13 +363,17 @@ def _drive(answers: dict, case: str) -> dict:
     return result
 
 
+def _drive_settings(answers: dict, case: str) -> dict:
+    return _drive(answers, case, settings=True)
+
+
 _needs_engine = pytest.mark.skipif(ENGINE is None, reason="no JavaScript engine runs here")
 
 
 @_needs_engine
 class TestTheTapKeepsItsUserActivation:
     def test_register_creates_in_the_tap_with_options_fetched_before_it(self):
-        result = _drive({"/api/state": [200, _signing_state()],
+        result = _drive_settings({"/api/state": [200, _signing_state()],
                          "/api/signing/register": [200, _OPTIONS]}, r"""
   const onLoad = optionFetches();
   typeName("Ada");
@@ -384,7 +395,7 @@ class TestTheTapKeepsItsUserActivation:
         assert result["field"] == "" and result["failures"] == []
 
     def test_a_tap_with_no_name_asks_for_it_and_creates_nothing(self):
-        result = _drive({"/api/state": [200, _signing_state()],
+        result = _drive_settings({"/api/state": [200, _signing_state()],
                          "/api/signing/register": [200, _OPTIONS]}, r"""
   tap(button("Register…"));
   say({created: creates.length, fetched: optionFetches(), notes: texts(screen(), "note")});""")
@@ -392,7 +403,7 @@ class TestTheTapKeepsItsUserActivation:
         assert panel.WORDS["signing_name_needed"] in result["notes"]
 
     def test_options_too_old_for_the_sheet_are_dropped_and_fetched_again(self):
-        result = _drive({"/api/state": [200, _signing_state()],
+        result = _drive_settings({"/api/state": [200, _signing_state()],
                          "/api/signing/register": [200, _OPTIONS]}, r"""
   typeName("Ada");
   await settle();
@@ -411,7 +422,7 @@ class TestTheTapKeepsItsUserActivation:
         assert panel.WORDS["signing_preparing"] not in result["notes"]
 
     def test_a_refresh_renews_stale_options_while_a_name_is_typed(self):
-        result = _drive({"/api/state": [200, _signing_state()],
+        result = _drive_settings({"/api/state": [200, _signing_state()],
                          "/api/signing/register": [200, _OPTIONS]}, r"""
   typeName("Ada");
   await settle();
@@ -424,7 +435,7 @@ class TestTheTapKeepsItsUserActivation:
         assert result == {"kept": 1, "renewed": 2}
 
     def test_a_refresh_while_the_name_is_typed_keeps_the_field(self):
-        result = _drive({"/api/state": [200, _signing_state()],
+        result = _drive_settings({"/api/state": [200, _signing_state()],
                          "/api/signing/register": [200, _OPTIONS]}, r"""
   const field = typeName("Ada");
   await refresh();
@@ -439,7 +450,7 @@ class TestTheTapKeepsItsUserActivation:
     @pytest.mark.parametrize("event", ["pointerdown", "touchstart"])
     def test_a_touch_elsewhere_ends_the_typing_hold_though_the_field_never_blurs(self, event):
         # iOS leaves focus on the field when a button is tapped (BUG_175).
-        result = _drive({"/api/state": [200, _signing_state()],
+        result = _drive_settings({"/api/state": [200, _signing_state()],
                          "/api/signing/register": [200, _OPTIONS]}, r"""
   const field = typeName("Ada");
   for (const fn of docListeners[""" + json.dumps(event) + r"""] || []) {
@@ -456,7 +467,7 @@ class TestTheTapKeepsItsUserActivation:
 
     def test_a_failed_create_is_prominent_with_its_reason_and_the_next_has_a_new_challenge(
             self):
-        result = _drive({"/api/state": [200, _signing_state()],
+        result = _drive_settings({"/api/state": [200, _signing_state()],
                          "/api/signing/register": [200, _OPTIONS]}, r"""
   credentialFails = {name: "NotAllowedError", message: "The operation was not allowed."};
   typeName("Ada");
@@ -473,7 +484,7 @@ class TestTheTapKeepsItsUserActivation:
         assert result["fetched"] == 2 and result["field"] == "Ada" and result["posted"] == 0
 
     def test_a_refused_options_fetch_is_prominent(self):
-        result = _drive({"/api/state": [200, _signing_state()],
+        result = _drive_settings({"/api/state": [200, _signing_state()],
                          "/api/signing/register": [409, {"error": "signing needs HTTPS"}]},
                         r"""
   typeName("Ada");
@@ -485,7 +496,7 @@ class TestTheTapKeepsItsUserActivation:
                                        "role": "alert"}]
 
     def test_the_macs_refusal_of_a_registration_is_prominent(self):
-        result = _drive({"/api/state": [200, _signing_state()],
+        result = _drive_settings({"/api/state": [200, _signing_state()],
                          "/api/signing/register": [200, _OPTIONS]}, r"""
   typeName("Ada");
   await settle();
@@ -545,7 +556,7 @@ class TestThePasskeyRowNamesTheSigners:
     def _row_lines(self, signing):
         state = _signing_state()
         state["view"]["signing"].update(signing)
-        return _drive({"/api/state": [200, state]}, r"""
+        return _drive_settings({"/api/state": [200, state]}, r"""
   say({lines: texts(screen(), "row-line")});""")["lines"]
 
     def test_a_registered_signer_is_named_in_the_passkey_row(self):

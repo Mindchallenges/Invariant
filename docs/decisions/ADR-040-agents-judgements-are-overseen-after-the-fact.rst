@@ -504,6 +504,12 @@ Decisions
      records mode is checked by that increment's design. Drawn from the
      panel's existing tokens and components, reusing the verdict inset of
      ADR-037 D18; no mockup.
+   - *Amended by* :need:`DEC_ADR_043_D5` (ADR-043 rulings 2 to 4, the
+     user's, 2026-12-09, as its increment 3 is built): the landings leave
+     the overview and the Chain screen for one counted row and a Reviews
+     screen that names only the landings worth a look
+     (:need:`DEC_ADR_043_D6`); the unseen count, its tile and the "New"
+     chip go. Nothing is acknowledged and nothing is held, as before.
 
 .. dec:: Ruling 6: Overturn… records the user's fail before the merge, and files a chore at the head of the queue after it (increment 4)
    :id: DEC_ADR_040_D9

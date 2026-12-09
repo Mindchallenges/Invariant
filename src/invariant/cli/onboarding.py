@@ -17,14 +17,23 @@ and their locations"), so the store home writes no `.claude/invariant.yaml`.
 The plan is shared with `invariant docs assess --plan`: one parked
 `docs`-lane session holding one deliverable per undocumented area, recorded
 only once the base carries the manifest.
+
+The launch host's program (ADR-042 D6, increment 7): where the launch host
+`host.launch` names needs a program this machine lacks (tmux), `init` offers
+to install it, asking only where a run may ask and an installer is found,
+default no, and installs after its writes (:func:`offer_program`,
+:func:`install_offered`). The program reaches this module through the roles it
+owns, :class:`ProgramProbe` and :class:`ProgramInstall`, handed in by the
+composition root, so nothing here names a program, a package manager or a
+launch host.
 """
 
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
-from typing import Any
+from typing import Any, NamedTuple, Protocol
 
 from ..core import plan as plan_reader
 from ..core.manifest import Manifest, manifest_tracking, project_relative
@@ -353,3 +362,110 @@ DEFERRED_PLAN = (
     "commit init's files, then run 'invariant docs assess --plan' to record the "
     "plan on a parked docs-lane session"
 )
+
+
+class Found(NamedTuple):
+    """A program found on ``PATH``: where, and the version it gave, ``None``
+    when it gave none (``patterns.rst#domain.value-object``). A host module
+    answers it as the plain ``(path, version)`` pair, importing nothing of
+    this module."""
+
+    path: str
+    version: str | None
+
+
+class ProgramProbe(Protocol):
+    """``doctor``'s role (ADR-042 D6): what a launch host's program is called,
+    the line that installs it, and whether it is found."""
+
+    name: str
+    fix: str
+
+    def probe(self) -> tuple[str, str | None] | None:
+        """A :class:`Found` pair, or ``None`` when the program is not on ``PATH``."""
+
+
+class ProgramInstall(ProgramProbe, Protocol):
+    """``init``'s role (ADR-042 D6, ruling 2): the probe, plus what asks, what
+    installs, and the manual step where nothing can."""
+
+    question: str
+    manual: str
+
+    def installable(self) -> bool:
+        """Whether the installer :attr:`fix` runs is found."""
+
+    def install(self) -> int:
+        """Run :attr:`fix`: its exit code."""
+
+
+@dataclass(frozen=True)
+class ProgramOffer:
+    """What `init` offered for the program its launch host needs, and what
+    came of it (``patterns.rst#domain.value-object``): ``line`` is what to
+    say, ``None`` when nothing needs saying."""
+
+    program: str
+    launch: str
+    found: bool
+    asked: bool = False
+    yes: bool = False
+    installed: bool = False
+    line: str | None = None
+
+    def payload(self) -> dict[str, Any]:
+        """`init --json`'s ``launch_program``."""
+        return {"program": self.program, "launch": self.launch, "found": self.found,
+                "asked": self.asked, "installed": self.installed, "next": self.line}
+
+
+def offer_program(program: ProgramInstall | None, launch: str,
+                  prompter: Prompter | None) -> ProgramOffer | None:
+    """Probe ``program``, the one launch host ``launch`` needs, and, missing,
+    ask whether to install it: only with a ``prompter`` (a run that may ask)
+    and an installer found, default no. Nothing is installed here; a yes is
+    carried out by :func:`install_offered` after `init`'s writes. ``None``
+    where the launch host needs no program."""
+    if program is None:
+        return None
+    if program.probe() is not None:
+        return ProgramOffer(program=program.name, launch=launch, found=True)
+    refused = (f"{program.name} is not on PATH, and host.launch is {launch}, so a "
+               f"window invariant opens is refused until it is: ")
+    if not program.installable():
+        return ProgramOffer(program=program.name, launch=launch, found=False,
+                            line=refused + program.manual)
+    if prompter is None:
+        return ProgramOffer(program=program.name, launch=launch, found=False,
+                            line=refused + program.fix)
+    answer = prompter.choose(
+        program.question,
+        [("no", f"install nothing now; {program.fix} installs it later"),
+         ("yes", f"run {program.fix} now, after init's writes")],
+        "no",
+    )
+    if answer != "yes":
+        return ProgramOffer(
+            program=program.name, launch=launch, found=False, asked=True,
+            line=(f"{program.name} not installed (you were asked, default no); "
+                  f"host.launch is {launch}, so a window invariant opens is refused "
+                  f"until: {program.fix}"),
+        )
+    return ProgramOffer(program=program.name, launch=launch, found=False, asked=True,
+                        yes=True)
+
+
+def install_offered(program: ProgramInstall | None,
+                    offer: ProgramOffer | None) -> ProgramOffer | None:
+    """Carry out a yes: install, then probe again. A failed install is said
+    with the line to run by hand, never raised. Any other offer is returned
+    as it is."""
+    if offer is None or not offer.yes or program is None:
+        return offer
+    code = program.install()
+    if code == 0 and program.probe() is not None:
+        return replace(offer, installed=True,
+                       line=f"installed {program.name} with {program.fix}")
+    what = (f"exited {code}; {program.name} was not installed" if code != 0
+            else f"finished, but {program.name} is still not on PATH")
+    return replace(offer, line=f"{program.fix} {what}. Run it by hand: {program.fix}")

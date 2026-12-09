@@ -15,7 +15,12 @@ ADR-042 — Launched sessions run detached in tmux, and a finished session's Cla
      BUG_189, rulings 2 and 4 carrying the user's answers to the interview
      held that day, rulings 5 and 6 with BUG_192, ruling 7 with BUG_191,
      both of which the user folded into the same session, and rulings 8 and
-     9 the user's answers to the record as first written.
+     9 the user's answers to the record as first written. :ref:`Ruling 10
+     <adr-042-ruling-10>` is the user's answer of 2026-12-10, given in the
+     session that builds increment 6 (b5aeeef6), to the reaper's open
+     questions: an abandoned session's window is always reaped unless the
+     person typed into it after the abandon, and a window whose session is
+     no longer on record is kept, narrowing :need:`DEC_ADR_042_D5`.
      :need:`DEC_ADR_042_D1`, :need:`DEC_ADR_042_D2` and
      :need:`DEC_ADR_042_D7` to :need:`DEC_ADR_042_D11` are the bug fixes
      the rulings ask for and are built (increments 1 to 3,
@@ -23,7 +28,9 @@ ADR-042 — Launched sessions run detached in tmux, and a finished session's Cla
      :need:`DEC_ADR_042_D3` to :need:`DEC_ADR_042_D6`, written as design
      readings for increments 4 to 7, are accepted as written by ruling 8;
      those increments follow as sessions of their own. Increment 4, D3, is
-     built (:need:`DEC_ADR_042_I4`).
+     built (:need:`DEC_ADR_042_I4`), and so are increment 5, D4
+     (:need:`DEC_ADR_042_I5`), increment 6, D5 (:need:`DEC_ADR_042_I6`), and
+     increment 7, D6 (:need:`DEC_ADR_042_I7`).
    - **Date:** 2026-12-09
    - **Backlog:** BUG_189 (critical, high): a finished chained or launched
      Claude never exits, so Terminal windows pile up. BUG_192 (critical,
@@ -173,6 +180,19 @@ has not exited. It overturns the first writing of :need:`DEC_ADR_042_D2`,
 which kept that Close to the one SIGTERM, and :need:`DEC_ADR_009_D15`'s
 rejection of SIGKILL after the grace. :ref:`Ruling 5 <adr-042-ruling-5>`
 is unchanged: a busy successor window that never bound is never ended.
+
+.. _adr-042-ruling-10:
+
+**Ruling 10 — what the reaper ends** (2026-12-10, session b5aeeef6, the
+user's answers to the reaper's open questions). An abandoned session is
+always reaped: the idle Claude of every abandoned session in an
+``invariant-`` tmux session is ended, whether or not a queue entry names the
+session and whatever ``oracle.chain.end_window`` says, unless the person
+typed into the window after the abandon (:ref:`ruling 3
+<adr-042-ruling-3>`). A window bound to a session no longer on record is
+kept: it is the user's to close, never the reaper's. This narrows
+:need:`DEC_ADR_042_D5`, which named a session "no longer on record" among
+those the reaper ends.
 
 Decisions
 ---------
@@ -347,6 +367,11 @@ Decisions
    in a Terminal window, or in a tmux session invariant did not name, is
    never touched (ruling 4). It runs on the watcher's cadence and writes
    one line per reaped session to the actions audit log.
+
+   *Narrowed by* :ref:`ruling 10 <adr-042-ruling-10>`: a window whose
+   session is no longer on record is kept, not ended; an abandoned session's
+   window is ended whatever ``oracle.chain.end_window`` says, unless the
+   person typed into it after the abandon.
 
 .. dec:: init and doctor know tmux
    :id: DEC_ADR_042_D6
@@ -542,13 +567,16 @@ each as a session of its own.
        it. **Built** (:need:`DEC_ADR_042_I4`), with D6's refusal of a launch
        with no tmux.
    * - 5
-     - Open in Terminal (D4): ``oracle attach`` and the page's action. To
-       follow as a session of its own.
+     - Open in Terminal (D4): ``oracle attach`` and the page's action.
+       **Built** (:need:`DEC_ADR_042_I5`).
    * - 6
-     - The reaper (D5). To follow as a session of its own.
+     - The reaper (D5): ``oracle/reaper``, a step of the watcher, ending
+       invariant's own launched Claude once its session has ended.
+       **Built** (:need:`DEC_ADR_042_I6`).
    * - 7
-     - tmux in ``init`` and ``doctor`` (D6). To follow as a session of its
-       own.
+     - tmux in ``init`` and ``doctor`` (D6): the ``tmux`` row, and the
+       question before ``brew install tmux``. **Built**
+       (:need:`DEC_ADR_042_I7`).
 
 .. dec:: ADR-042 increment 1 as built: the carrier held, the forced end
    :id: DEC_ADR_042_I1
@@ -696,6 +724,326 @@ each as a session of its own.
      invariant-<name>``, increment 5's Open in Terminal) and presses Return.
      The launch still fails at once with the line to run by hand.
 
+.. dec:: ADR-042 increment 5 as built: Open in Terminal
+   :id: DEC_ADR_042_I5
+   :status: accepted
+   :part_of: DEC_ADR_042
+   :affects: COMP_CMD_ORACLE, COMP_CLI_MAIN, COMP_HOSTS_TMUX, COMP_HOSTS_TERMINAL_TABS, COMP_ORACLE_SCAN, COMP_ORACLE_ATTACH, COMP_ORACLE_PANEL, COMP_ORACLE_WEBACTIONS, COMP_ORACLE_WEBPAGE
+
+   :need:`DEC_ADR_042_D4` as written, in session 1b0d4be8, with
+   :ref:`ruling 4 <adr-042-ruling-4>`'s bound: only a tmux session invariant
+   named is attached. Nothing of D5's reaper is built. *The design pass's
+   readings*, each the increment's:
+
+   - **What the command finds.** ``invariant oracle attach <session or
+     host>`` reads every registered project once, as ``oracle list`` does,
+     and looks the target up among the live rows (``oracle/attach.find``):
+     a session by its id or its name, or a Claude window by its host session
+     id, the one the page names. The window is the row's current host, and
+     only while the scan knows it alive. Nothing found among the rows, the
+     target may name one of invariant's own tmux sessions itself, as
+     ``invariant-<name>`` or ``<name>`` (``TmuxPanes.named``): the failed
+     start increment 4 leaves paused in its session, whose Claude never ran,
+     so no row shows it. A target two rows answer is refused, naming each;
+     one nothing answers is a usage error (exit 2).
+   - **Which windows it attaches, and the refusal.** A window is attachable
+     when the scan found its tty among the panes of a live tmux session
+     named ``invariant-`` (ruling 4): the row's host then carries
+     ``attach``, that session's name. Any other window (a Terminal tab, a
+     tmux session invariant did not name, a window with no terminal the scan
+     can see) is refused, exit 1, naming it: its project, its session or host
+     id and where it runs, and that only a session invariant launched in tmux
+     is attached. A session with no live window is refused the same way.
+     Nothing is opened on a refusal.
+   - **What opens.** ``hosts/tmux.attach`` asks tmux whether the session
+     still exists (``has-session -t =<name>``, the ``=`` making the name
+     exact, so ``invariant-demo`` never reaches ``invariant-demo-2``), then
+     has Terminal open a new window typing ``exec env -u TMUX <tmux>
+     attach-session -t =<name>``: the window holds the tmux client and
+     nothing else, ``TMUX`` unset so a Terminal.app started from inside tmux
+     still attaches. Closing the window hangs up the client, which detaches;
+     the session and its Claude go on, and nothing in the command signals a
+     process (D4). Detaching from inside the window (tmux's own keys) ends
+     the client and leaves the window as Terminal's profile leaves an ended
+     shell.
+   - **The Terminal opener.** ``hosts/terminal_tabs.open_window`` runs one
+     AppleScript, ``do script`` of the line it is given as its one ``on run
+     argv`` argument, never as script text, with the host markers removed
+     from ``osascript``'s environment as every launch does, and within
+     ``OSASCRIPT_TIMEOUT_SECONDS``. A refusal (Automation not allowed, no
+     answer, no ``osascript`` off macOS) is the command's error with the line
+     to run by hand. It is a function, not an abstraction: the one caller
+     hands it in.
+   - **How the page knows.** The scan learns which windows run in such a
+     session through a port the oracle owns, ``oracle/scan.WindowProbe``
+     (``attachable()``: each attachable window's tty to the name it is
+     attached by), injected into ``ScanCache`` by the composition root
+     (``patterns.rst#enterprise.dependency-injection``) and asked once per
+     cache ``ttl``, only when a live host has a tty. ``hosts/tmux.TmuxPanes``
+     implements it over the same ``list-panes`` listing its links read,
+     which makes it that port's adapter (``patterns.rst#gof.adapter``); it
+     answers only live panes of ``invariant-`` sessions. A port missing, no
+     tmux, no server or a listing that fails is no attachable window,
+     never an error. The host view's ``attach`` is in the ``assess``
+     document, so ``oracle list --json`` and the watcher's snapshot carry it.
+   - **The page's action.** A session's detail offers "Open in Terminal…",
+     a secondary button under "Open conversation", where the page may act
+     and the row's current live host carries ``attach``; a row waiting on a
+     prompt offers it too, since the Mac's window is where that prompt is
+     answered. Its key is the row's own key with ``|attach`` after it
+     (``oracle/attach.action_key``), which no scan row, chain action or
+     overturn can have; the server reads the machine afresh, finds the row
+     and derives ``invariant oracle attach <host id>`` in the project's root
+     (``attach.derive``), and the confirm and the action take
+     ``webactions``' keyed path as a chain action and an overturn do, one
+     more entry in ``_keyed``. Its job is keyed by the row, so it is one
+     action on the row at a time and shows in the row's Recent. The confirm
+     is the safe sheet: "Open it in Terminal?", what it opens and that
+     closing it only detaches. The leftovers screen's rows keep their one
+     pill; a leftover window in tmux is attached from the CLI.
+   - **Patterns.** ``WindowProbe`` is a port (dependency injection, its
+     adapter ``TmuxPanes``); ``oracle/attach``'s ``Window``, what ``find``
+     answers, is a value (``patterns.rst#domain.value-object``); its key,
+     offer and step are functions, as ``reviewactions``' are, and add no
+     abstraction. ``attach`` and ``open_window`` are functions.
+   - **No test touches tmux, Terminal or a process.** ``hosts/tmux.attach``
+     and ``TmuxPanes`` are tested over an injected ``Tmux`` runner,
+     ``open_window`` over an injected ``run``; ``oracle attach`` over the
+     CLI's seams ``_oracle_windows`` (the scan's port and the lookup by name)
+     and ``_oracle_attach`` (the attach itself). The windows port is not
+     replaced suite-wide: that is ``tests/conftest.py``'s, a held path whose
+     change owes a full run (:need:`DEC_ADR_010_D10`); until it is, a scan
+     reaches ``tmux list-panes`` only for a live Claude the process table
+     vouches for, which no test's host is.
+
+.. dec:: ADR-042 increment 6 as built: the reaper
+   :id: DEC_ADR_042_I6
+   :status: accepted
+   :part_of: DEC_ADR_042
+   :affects: COMP_ORACLE_REAPER, COMP_ORACLE_WATCHER, COMP_HOSTS_TMUX, COMP_CLI_HOST_CLOSE, COMP_CLI_MAIN, COMP_CMD_ORACLE
+
+   :need:`DEC_ADR_042_D5`, in session b5aeeef6, with :ref:`rulings 3 and 4
+   <adr-042-ruling-3>` as its bounds and :ref:`ruling 10
+   <adr-042-ruling-10>` as the user's answer to what it ends: only a Claude
+   running in a tmux session invariant named is ever ended, and never one the
+   person typed into after its session ended or was abandoned. *The design
+   pass's readings*, each the increment's, with ruling 10's in place of the
+   first writing's:
+
+   - **Where it runs.** ``oracle/reaper.Reaper`` is a step of the watcher of
+     its own, run after the chain step on every tick (``--once`` included)
+     and handed to ``Watcher`` as ``reaper``, beside ``chain``; the tick's
+     result carries what it did as ``reaped``. It is not a part of
+     ``oracle/chainstep``: it reads and writes no chain ledger, it ends
+     windows no chain started (a page's start) as well as chained ones, and
+     the chain step's reasons to change (the queue, the hand-over's ledger)
+     are not its. Since nothing in it acts without a candidate, a tick with
+     no live Claude in an ``invariant-`` tmux session asks tmux nothing.
+   - **Which windows are candidates.** Read from the tick's own ``assess``
+     document, never from tmux alone: an orphan ``host`` row (no live
+     session in any project lists the host, and none in another project
+     claims it, ``claimed_elsewhere``) whose ``previous_session`` names the
+     ended session the host was last bound to; its host alive, with a pid
+     the process table vouches for (``pid_source`` ``record``, ``both`` or
+     ``attention+ps``, nothing ``unverified``), a start and a tty, its
+     ``attach`` an ``invariant-`` session (the scan's ``WindowProbe``,
+     increment 5), and the row's ``turn_state`` idle. Before it judges any,
+     the step asks the reaper's port once for the live panes of invariant's
+     own sessions afresh, and a candidate whose tty is no longer in the same
+     session is kept. A window in a Terminal tab, in a tmux session invariant
+     did not name, or with no tty is never a candidate (ruling 4).
+   - **What the record says, read afresh.** ``read_ending`` reads the ended
+     session's record through ``domains/session`` over an inert store on the
+     project's state root, as ``oracle/chain``'s readers do: whether it has
+     ended (terminal or the abandon state) and whether it was abandoned (a
+     state of the machine's abandon role), its final landing, its
+     ``heartbeat``, the project's ``oracle.chain.end_window`` and
+     ``oracle.chain.kill_after``, and, for a session not abandoned under
+     ``end_window: chained``, whether a queue entry names the session
+     (``core/queue``'s ``read_queue`` at ``queue_path``, as ``oracle/chain``
+     reads it; a queue that cannot be read is not chained). An abandoned
+     session's queue is never read: ruling 10 makes it no matter. It writes
+     nothing.
+   - **Which ended windows are reaped: what the project's own end would
+     end.** The judgement (``judge``, pure over the window, its attention
+     record as the document carries it, what the record says and the time)
+     never ends a window a standing ruling or the project's settings keep;
+     ADR-042 amends none of them, and the reaper is the backstop for windows
+     nothing keeps. Every doubt keeps the window.
+
+     * *A final landing names this host* (a torn-down session with no
+       deliverable open). Kept when its exit is not ``scheduled`` or
+       ``no_closer`` (``--keep-open``, ``oracle.chain.end_window: off``, or
+       not chained under ``chained``: the settings that keep it, ADR-038
+       D6); when its outcome is ``users`` or ``asked`` (ruling 3),
+       ``withheld`` (the project's waiting window, :ref:`ADR-038 ruling 9
+       <adr-038-ruling-9>`, :need:`DEC_ADR_038_D8`), ``unbound``
+       (:ref:`ADR-038 ruling 4 <adr-038-ruling-4>`) or ``ongoing`` (kept once
+       its work is over, ADR-031 D8); while no outcome is written within the
+       landing's ``at`` plus its ``wait`` plus ``REAP_GRACE_SECONDS`` (60 s)
+       (the hand-over still owns the window); when its ``prompts`` stamp
+       cannot be read; and when the window's attention record counts more
+       prompts than the stamp. What is left (an end that ``failed`` or read
+       ``unread``, an ``ended`` window whose Claude still runs, a hand-over
+       that never wrote an outcome) is reaped, the landing's stamp the guard.
+     * *An abandoned session, no final landing naming this host*
+       (:ref:`ruling 10 <adr-042-ruling-10>`). Always reaped, whether or not
+       a queue entry names the session and whatever ``end_window`` says,
+       unless the person typed into it after the abandon. The abandon's own
+       time is the record's ``heartbeat``, which the abandon stamps; where an
+       abandon wrote no stamp of its own (the repairs that mark a stranded
+       session abandoned) the heartbeat is the record's last move before it,
+       the best stamp the record gives, which errs toward keeping. Kept
+       within ``REAP_GRACE_SECONDS`` (60 s) of it, when it or the attention
+       record's ``prompted`` cannot be read, and when the last prompt began
+       after it. Otherwise reaped, the attention record's count the guard.
+     * *A torn-down session, no final landing naming this host* (a teardown
+       with a deliverable open, or an earlier window of a landed session).
+       Unchanged by ruling 10, which names abandoned sessions: a teardown is
+       the project's own end, and its windows follow the setting that
+       decides a landing's window (the landing's ``exit``, ADR-038 D6).
+       ``end_window: off`` keeps it, and so does ``chained`` for a session
+       no queue entry names; ``all``, or ``chained`` for one a queue entry
+       names, reaps it on the same stamp, grace and typing checks as an
+       abandoned session's (the ``heartbeat`` the teardown stamped, as
+       ``oracle/chain.session_landed`` reads it for ruling 21).
+     * *No record* (:ref:`ruling 10 <adr-042-ruling-10>`). A session whose
+       record is gone between the scan and the read is kept, and so is a
+       host no record names: with no record there is no end to read "typed
+       into after its landing" against, and a window that never bound (the
+       hand-over's busy window, :need:`DEC_ADR_042_D9`) looks the same. Such
+       a window is the user's to close (``oracle close-host``, Open in
+       Terminal), never the reaper's; ruling 10 narrows D5 to this.
+   - **The end.** One way, the hand-over's: the port ``WindowEnder``, which
+     the CLI implements as ``cli/host_close.ReapEnder``
+     (``patterns.rst#gof.adapter`` over ``end_landed_window``). It first
+     asks ``ps`` that the pid is still the Claude the scan saw (its start and
+     tty), then ``end_landed_window`` reads the attention record twice
+     against the stamp and ends the same ``claude``: SIGTERM, then SIGKILL
+     after the project's ``oracle.chain.kill_after`` seconds. Only once its
+     outcome is ``ended`` does the reaper end the tmux session (``tmux
+     kill-session -t =<name>``), which has usually ended with its launch
+     file already; then nothing is left of the window. Any other outcome
+     leaves the session as it is. A window the reaper asked to end is not
+     asked again for ``RETRY_SECONDS`` (10 minutes), so a Claude that does not die
+     is not signalled every tick.
+   - **The tmux side.** The port ``ReapWindows`` (``attachable()``, the
+     ``WindowProbe``'s answer, and ``close(name)``), which
+     ``hosts/tmux.TmuxSessions`` implements (``patterns.rst#gof.adapter``,
+     over ``TmuxPanes`` and the ``Tmux`` runner); ``close`` refuses a name
+     not ``invariant-``, ends only that one session by its exact name, and
+     answers whether one was ended. ``TmuxPanes`` stays a read query.
+   - **What is written.** One line per window the reaper asked to end, to
+     the actions audit log (``web/actions.log``): ``event`` and ``kind``
+     ``reap``, the ``row``, ``project``, ``session``, ``host``, ``window``
+     (the tmux session), ``pid``, the ``outcome`` and whether the tmux
+     session was ``closed``; no output. A kept window writes nothing. The
+     tick's ``reaped`` lists each ``{project, action, detail}`` (``reaped``
+     or ``not reaped``), and ``oracle watch`` prints each as a ``REAP``
+     line.
+   - **Composition.** ``cli/main._oracle_reaper`` (a seam over
+     ``_real_oracle_reaper``) builds the reaper with ``TmuxSessions``, a
+     ``ReapEnder`` over ``_oracle_host_seams`` and ``AuditLog.record``
+     (``patterns.rst#enterprise.dependency-injection``); the oracle imports
+     nothing of ``hosts/``. ``Window`` and ``Ending`` are values
+     (``patterns.rst#domain.value-object``); ``Reaper`` names no catalogue
+     pattern, as none fits: it is one step of the watcher's tick, as
+     ``ChainStep`` is, and implements no interface.
+   - **No test touches tmux, a process or the user's records.** The reaper
+     is tested over fake ports and a fake reader; ``TmuxSessions`` over an
+     injected ``Tmux`` runner; ``ReapEnder`` over inert host seams;
+     ``read_ending`` over a project made in a temporary folder.
+     ``tests/conftest.py`` is unchanged: the CLI's ``oracle watch`` composes
+     the real reaper, which asks tmux only for a candidate, and no test's
+     host is live in an ``invariant-`` tmux session.
+
+.. dec:: ADR-042 increment 7 as built: tmux in doctor and init
+   :id: DEC_ADR_042_I7
+   :status: accepted
+   :part_of: DEC_ADR_042
+   :affects: COMP_CLI_ONBOARDING, COMP_CMD_SETUP, COMP_CLI_MAIN, COMP_HOSTS_TMUX, COMP_HOSTS_HOMEBREW
+
+   :need:`DEC_ADR_042_D6` as written, in session a9da0135, with
+   :ref:`ruling 2 <adr-042-ruling-2>`'s words: ``doctor``'s ``tmux`` row and
+   ``init``'s "Install tmux with Homebrew now?". The launch's refusal with no
+   tmux is increment 4's and is unchanged. *The design pass's readings*,
+   each the increment's:
+
+   - **What a launch host needs is data.** ``LaunchHost`` (``cli/main``)
+     gains ``program``: what makes the program the launch host needs on this
+     machine, or none. ``tmux``'s entry makes a ``hosts/tmux.TmuxProgram``;
+     ``terminal``'s has none, so where ``host.launch`` is ``terminal``
+     ``doctor`` shows no ``tmux`` row and ``init`` asks nothing: Terminal is
+     part of macOS and nothing is installed for it. A further launch host
+     that needs a program is an entry, not a branch in ``doctor`` or
+     ``init``. ``_launch_program`` (a seam over ``_real_launch_program``)
+     answers it for a ``host.launch`` value, through ``_launch_host_named``,
+     the lookup ``_launch_host`` now shares, so an unknown name is refused in
+     the launch's own words.
+   - **The two roles, owned by their caller.** ``cli/onboarding`` holds the
+     two shapes it and ``doctor`` ask through (``ProgramProbe``: ``name``,
+     ``fix`` and ``probe()``, a ``(path, version)`` pair or none;
+     ``ProgramInstall``, the
+     probe plus ``installable()``, ``install()``, ``question`` and
+     ``manual``), so ``doctor``'s row depends on the probe alone and nothing
+     in ``cli/`` but the composition root names ``hosts/``. ``TmuxProgram``
+     implements both (``patterns.rst#gof.adapter``: it adapts the ``Tmux``
+     runner and the Homebrew facade to the CLI's roles). Its probe is ``tmux``
+     on ``PATH`` through increment 4's ``Tmux`` runner, no second finder, and
+     its version from ``tmux -V`` (``Tmux.version``); a version that cannot be
+     read still finds the program. ``Found``, the pair's name in
+     ``cli/onboarding``, is a value (``patterns.rst#domain.value-object``), a
+     ``NamedTuple``, so ``hosts/tmux`` answers it as a plain tuple and imports
+     nothing of the CLI.
+   - **Homebrew in its own module.** ``hosts/homebrew.Homebrew``
+     (``patterns.rst#gof.facade``) finds ``brew`` on ``PATH`` and runs
+     ``brew install <formula>`` with the terminal's own output, uncaptured
+     and with no timeout, since an install may take minutes and the person
+     watches it. Homebrew is not tmux: the module changes when Homebrew's
+     commands do. The composition root hands it to ``TmuxProgram``, so
+     ``hosts/tmux`` imports nothing of it.
+   - **The doctor row warns, never fails.** Inside a project, where
+     ``host.launch`` resolves to ``tmux``, the row ``tmux`` reads ``tmux 3.4
+     (/opt/homebrew/bin/tmux); host.launch is tmux``, or, missing, ``MISSING:
+     not on PATH, and host.launch is tmux, so a window invariant opens is
+     refused; install it: brew install tmux`` and warns. A missing tmux
+     stops only the windows invariant opens, which the launch refuses with
+     the same fix; the engine, the gates and every hand-run session work, and
+     on a new machine every project takes the default, so a failing row
+     would turn ``doctor`` red everywhere until then, the row that gets
+     ignored (the ``oracle agent programs`` row warns for its programs the
+     same way). An unknown ``host.launch`` fails a ``host.launch`` row naming
+     the launch's refusal, since every launch would refuse it.
+   - **The init question follows the ``host:install`` convention.** It is
+     asked through its own seam, ``_program_install_prompter``, only where a
+     run may ask (``prompts.interactive``) and never under ``--yes``, which
+     takes the default; the default is no, as nothing is installed without
+     the user saying so (ADR-020 ruling 8). It is asked after
+     ``host:install`` and before any write, as every answer is (ADR-017 D5),
+     and only where the program is missing and Homebrew is found; ``brew``
+     runs after every other write, as the hook install does. With no
+     Homebrew it is not asked, and the manual step is printed instead: install
+     tmux with the system's package manager, or Homebrew and then ``brew
+     install tmux``. A run that may not ask (``--dry-run``, ``--json``, no
+     terminal, ``--yes``) installs nothing and names ``brew install tmux``
+     (or the manual step) after its report. No flag answers yes: a script
+     runs ``brew install tmux`` itself. ``--json`` carries
+     ``launch_program``: ``{"program", "launch", "found", "asked",
+     "installed", "next"}``, ``null`` where the launch host needs no program.
+     A ``host.launch`` this build does not know offers nothing: ``doctor``'s
+     ``host.launch`` row fails on it and every launch refuses it, so ``init``
+     does not say it a third time.
+   - **A failed install is said, never a failed init.** ``brew`` exiting
+     non-zero, or finishing with tmux still not on ``PATH``, is a line naming
+     what happened and the command to run by hand; ``init`` still exits 0, as
+     a docs environment it could not create does.
+   - **No test runs tmux or brew.** The suite replaces ``_launch_program``
+     everywhere with a program already found, so no ``doctor`` or ``init``
+     test probes the machine, and a test about the row or the question
+     injects its own; ``TmuxProgram`` and ``Homebrew`` are tested over
+     injected ``run`` and ``which``. ``brew`` joins the programs the suite's
+     guard refuses by any route.
+
 Consequences
 ------------
 
@@ -707,6 +1055,22 @@ Consequences
 - A window the person typed into is still asked, never ended.
 - Since increment 4, a launched session runs in a detached tmux session
   named ``invariant-<name>`` unless ``host.launch`` is ``terminal``; it is
-  reached through Remote Control, and ``tmux attach`` until increment 5
-  puts Open in Terminal on the page. The windows the user has open today
-  stay theirs to close.
+  reached through Remote Control, and at the Mac through Open in Terminal
+  (increment 5). The windows the user has open today stay theirs to close.
+- Since increment 5, ``invariant oracle attach <session or host>`` and the
+  page's "Open in Terminal…" on a session's detail open a Terminal window
+  attached to the tmux session its Claude runs in; closing that window only
+  detaches it. A window in no tmux session invariant named is refused, by
+  name.
+- Since increment 6, the watcher's reaper ends a Claude invariant launched in
+  one of its own tmux sessions once its invariant session is torn down or
+  abandoned and nothing keeps the window: not the user's typing after the
+  end, not the waiting window, not ``--keep-open`` or, for a torn-down
+  session, ``oracle.chain.end_window``. An abandoned session's window is
+  always ended unless the user typed into it after the abandon (ruling 10).
+  Each end is a line in the actions audit log. A window whose session has
+  no record is left to the user.
+- Since increment 7, ``doctor`` names tmux where ``host.launch`` is ``tmux``
+  (found with its version, or missing with ``brew install tmux``), and an
+  interactive ``init`` on a machine without it asks before running ``brew
+  install tmux``.

@@ -2497,6 +2497,109 @@ def retire_rule(text: str, rule_id: str, ruled: Mapping) -> RulesetEdit:
     _exact(edited, expected, entry)
     return RulesetEdit(edited, entry)
 
+
+#: What ``add_rules`` reads from its file, and what an added rule may not
+#: carry: the ruling writes ``ruled``, a default's copy carries ``origin``,
+#: and an exception is a later ruling's (DEC_ADR_043_I1).
+_ADDITION_KEYS = frozenset({"sections", "rules"})
+_NOT_ADDED = ("ruled", "origin", "exceptions")
+
+
+def add_rules(
+    text: str, additions: str, ruled: Mapping, *, held: Iterable[str] = ()
+) -> RulesetEdit:
+    """``text`` with the sections and rules of ``additions`` appended, each
+    rule given ``ruled`` as its last key (ADR-043 D3, DEC_ADR_043_I1).
+
+    ``additions`` is YAML in the ruleset's shape holding ``rules`` and
+    optionally ``sections``; its items' lines are copied as written and
+    re-indented to the ruleset's lists, as :func:`merge_defaults` copies a
+    default. ``held`` names rule ids the ruleset holds beyond its text (a
+    rule derived from a map). Refused (:class:`RulesetError`) where either
+    text does not read, the file holds another key or no rule, an item has
+    no id, an id is named twice, held, retired or (for a section) already
+    there, a rule carries a key the ruling writes, or a list is inline;
+    :class:`EditUnwritable` where the result does not read back. Pure."""
+    ours = _mapping(text, "the ruleset")
+    theirs = _mapping(additions, "the rules to add")
+    sections, rules = _additions(ours, theirs, held)
+    lines = _text_lines(text)
+    source = _text_lines(additions)
+    blocks, sources = _top_blocks(lines), _top_blocks(source)
+    inserts: list[tuple[int, int, list[str]]] = []
+    entry: list[str] = []
+    if sections:
+        chunks = _chunks(source, sources, "sections", theirs, "the rules to add")
+        insert = _appended(lines, blocks, "sections", [chunks[s["id"]] for s in sections])
+        inserts.append(insert)
+        entry += ["sections:\n", *insert[2]]
+    chunks = _chunks(source, sources, "rules", theirs, "the rules to add")
+    ruled_chunks = []
+    for rule in rules:
+        indent, chunk = chunks[rule["id"]]
+        at = _last_content(chunk, 0, len(chunk))
+        ruled_chunks.append((indent, [*chunk[:at], *_ruled_lines(ruled, indent + 2), *chunk[at:]]))
+    insert = _appended(lines, blocks, "rules", ruled_chunks)
+    inserts.append(insert)
+    entry += ["rules:\n", *insert[2]]
+    for index, _order, added in sorted(inserts, key=lambda i: i[0], reverse=True):
+        lines[index:index] = added
+    expected = copy.deepcopy(dict(ours))
+    if sections:
+        expected["sections"] = [*_entries(ours, "sections"), *sections]
+    expected["rules"] = [
+        *_entries(ours, "rules"), *({**r, "ruled": _ruled_value(ruled)} for r in rules)
+    ]
+    edited = "".join(lines)
+    _exact(edited, expected, "".join(entry))
+    return RulesetEdit(edited, "".join(entry))
+
+
+def _additions(
+    ours: Mapping, theirs: Mapping, held: Iterable[str]
+) -> tuple[list[Mapping], list[Mapping]]:
+    """The sections and rules ``add_rules`` appends, each checked first."""
+    stray = sorted(str(key) for key in theirs if key not in _ADDITION_KEYS)
+    if stray:
+        raise RulesetError([
+            f"the rules to add hold {', '.join(stray)}; the file holds only sections and rules"
+        ])
+    sections, rules = _entries(theirs, "sections"), _entries(theirs, "rules")
+    if not rules:
+        raise RulesetError(["the rules to add name no rule"])
+    problems: list[str] = []
+    seen: set[str] = set()
+    for item in (*sections, *rules):
+        item_id = item.get("id")
+        if not isinstance(item_id, str) or not item_id.strip():
+            problems.append("an item of the rules to add has no id")
+        elif item_id in seen:
+            problems.append(f"{item_id} is named twice in the rules to add")
+        seen.add(item_id)
+    if problems:
+        raise RulesetError(problems)
+    held_rules = {*held, *(r.get("id") for r in _entries(ours, "rules"))}
+    retired = {r.get("id") for r in _entries(ours, "retired")}
+    held_sections = {s.get("id") for s in _entries(ours, "sections")}
+    for section in sections:
+        if section["id"] in held_sections:
+            problems.append(f"the ruleset holds the section {section['id']} already")
+    for rule in rules:
+        if rule["id"] in held_rules:
+            problems.append(f"the ruleset holds {rule['id']} already; a rule id is never reused")
+        elif rule["id"] in retired:
+            problems.append(f"{rule['id']} is retired; a rule id is never reused")
+        carried = [key for key in _NOT_ADDED if key in rule]
+        if carried:
+            problems.append(
+                f"{rule['id']} carries {', '.join(carried)}: the ruling writes ruled, a "
+                f"default's copy carries origin, a later ruling adds exceptions"
+            )
+    if problems:
+        raise RulesetError(problems)
+    return sections, rules
+
+
 def _plugin_span(lines: list[str], data: Mapping, plugin_id: str, entry: str) -> tuple[int, int, int]:
     """The span of the plugins map's entry ``plugin_id``, as :func:`_in_list`
     gives it; :class:`EditUnwritable` where the map is written inline."""

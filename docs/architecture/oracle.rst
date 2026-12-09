@@ -1517,7 +1517,7 @@ Shipped: the watcher and the notifier
 ~~~~~~~~~~~~~~~~~~
 
 ``Watcher(index, notifier, clock, interval, cache, thresholds)`` runs one tick
-at a time. A tick does four things in order:
+at a time. A tick does these things in order:
 
 1. **Scan** every registered project with ``scan_all``, read-only as before.
 2. **Assess** it with ``assess``, the same document ``oracle list --json`` prints.
@@ -1529,6 +1529,9 @@ at a time. A tick does four things in order:
 5. **The chain step**, unless ``--no-chain``: follow, decide and start the
    next session in each project ("The chain step" below). The tick's result
    carries what it did as ``chain``.
+6. **The reaper** (ADR-042 increment 6): end invariant's own launched Claude
+   whose invariant session has ended and that nothing keeps ("The reaper"
+   below). The tick's result carries what it did as ``reaped``.
 
 ``run(once, max_ticks, on_tick)`` repeats the tick and sleeps so that ticks
 start one ``interval`` apart. A tick that raises is logged to stderr, and the
@@ -4651,24 +4654,34 @@ chain passes it over until each is finished
 +==================+=======================================+===========================+
 | ``core/queue``   | ``waits_on``; ``Wait``; ``waits``,    | Read a backlog or a       |
 |                  | ``waiting``, ``item_standings``,      | machine itself; write     |
-|                  | ``expand_waits``, ``cycle``,          | anything but the record   |
-|                  | ``waiters``, ``carried_reason``,      |                           |
-|                  | ``carriers_of``                       |                           |
+|                  | ``expand_waits``, ``waiters``,        | anything but the record   |
+|                  | ``carried_reason``, ``carriers_of``;  |                           |
+|                  | since ruling 25 the links and loops:  |                           |
+|                  | ``Link``, ``Loop``, ``loop_through``, |                           |
+|                  | ``loops``, ``held_by``,               |                           |
+|                  | ``drop_command``, ``needs_of``, and   |                           |
+|                  | ``carrier_problems``' loop            |                           |
 +------------------+---------------------------------------+---------------------------+
 | ``domains/queue``| the checks at ``add`` and             | Read the oracle's ledger  |
-|                  | ``wait_on``; ``remove``'s refusal;    |                           |
-|                  | the mirror's keep; ``fail``'s retry   |                           |
-|                  | carrying waits; ``strand``            |                           |
+|                  | ``wait_on``, a loop among them;       |                           |
+|                  | ``remove``'s refusal; the mirror's    |                           |
+|                  | keep; ``fail``'s retry carrying       |                           |
+|                  | waits; ``strand``                     |                           |
 +------------------+---------------------------------------+---------------------------+
-| ``chain``        | ``decide`` passing a waiting entry    | Write anything            |
-|                  | over; ``waiting`` and ``stranded``;   |                           |
-|                  | ``read_inputs``' item standings;      |                           |
-|                  | ``by_hand`` skipping a waiting entry  |                           |
+| ``chain``        | ``walk``, the one rank walk of        | Write anything            |
+|                  | ``decide``, ``successor`` and         |                           |
+|                  | ``by_hand``: passing a waiting entry  |                           |
+|                  | over, saying each skip, a dependency  |                           |
+|                  | out of rank, the ``held`` verdict;    |                           |
+|                  | ``waiting`` and ``stranded``;         |                           |
+|                  | ``read_inputs``' item standings       |                           |
 +------------------+---------------------------------------+---------------------------+
 | ``chainstep``    | ``ChainHands.strand`` for each        | Write a project's record  |
-|                  | stranded entry, one notice            |                           |
+|                  | stranded entry, one notice; one       |                           |
+|                  | notice per loop that holds the chain  |                           |
 +------------------+---------------------------------------+---------------------------+
-| ``chainview``    | each entry's unmet ``waits_on``; no   | Write anything            |
+| ``chainview``    | each entry's unmet ``waits_on`` and   | Write anything            |
+|                  | its loop; the project's loops; no     |                           |
 |                  | Remove on an entry another waits on   |                           |
 +------------------+---------------------------------------+---------------------------+
 
@@ -4688,7 +4701,11 @@ chain passes it over until each is finished
        D -->|item open| P
        D -->|item closed otherwise, or none| N3[never]
        M --> S{all met?}
-       P --> W[passed over; the next entry runs]
+       P --> L{in a loop, or waits into one?}
+       L -->|yes| H[held: nothing below it starts; one notice, a card]
+       L -->|no| O{only lower queued entries can meet it?}
+       O -->|yes| U[the first runnable of them starts out of rank, said]
+       O -->|no: outside work| W[passed over and said; the next entry runs]
        S -->|yes| G[starts like any entry, under the limits]
        N --> X[marked failed with its reason: one notice]
        N2 --> X
@@ -4713,6 +4730,27 @@ consulted. Waiting is silent: ``oracle next`` names it in its reasons and
 dependency is finished the entry is the head again and starts on the next
 tick under the usual limits.
 
+**A loop holds the chain** (:ref:`ruling 25 <adr-027-ruling-25>`,
+:ref:`ADR-038 ruling 14 <adr-038-ruling-14>`, :need:`DEC_ADR_027_D79`,
+:need:`DEC_ADR_038_D11` to :need:`DEC_ADR_038_D14`). A wait follows a done
+entry to its carriers and a failed one to its retry, so those are links of
+the dependency graph as ``waits_on`` is: "Q1 → Q2 carried by Q3 → Q1" is a
+cycle. A loop holds when two or more of its links are waits (a wait that
+comes back to its own entry through carriers alone is met). ``chain.walk``,
+the one walk in rank that ``decide``, ``successor`` and ``by_hand`` share,
+replaces "passed over" for a waiting entry with three answers. In a loop, or
+waiting into one: the verdict is ``held`` and nothing below it is chosen;
+the hand-over keeps its window as for any withheld start, the step says the
+hold in one notice per loop, and the phone shows a Needs-you card naming the
+entries, the loop and the edge to drop. It is not a pause: once the queue is
+mended the next decision chooses the head. Waiting only on lower queued
+entries: the first runnable of them starts out of rank (``core/queue.needs_of``),
+and the verdict says for whom. Waiting on outside work (a started entry, an
+open item): passed over as before. Every entry above the chosen one is said
+with why it was skipped, in the verdict's reasons and, as ``note``, at the
+end of the successor's first prompt; ``session start`` for an entry the walk
+would not choose warns.
+
 **Can never finish** (:need:`DEC_ADR_027_D78`, superseding
 :need:`DEC_ADR_027_D65`). A dependency that is failed with no retry left,
 removed, or an item closed in a state that does not deliver it, strands its
@@ -4727,6 +4765,13 @@ itself, a cycle and a dependency already stranded, writing nothing; a range
 is stored expanded and an entry whose ref is a work item as the item. An
 entry a queued entry waits on is not removed, by hand, from the phone or by
 the mirror. Ruling 9's retry carries the waits of the work it retries.
+Since :ref:`ruling 25 <adr-027-ruling-25>` (:need:`DEC_ADR_027_D80`,
+:need:`DEC_ADR_027_D81`) the cycle is ``core/queue.loop_through`` over every
+link, a ``queue add --retry-of`` whose retry closes a loop is refused too,
+and ``carrier_problems`` refuses a carrier that closes one, so ``session
+brief left --carried-by`` and the merge gate ``session.brief_accounted``
+refuse it; each refusal names the loop and the wait to drop. A loop already
+on the queue is flagged on each entry in it by ``queue list`` and the phone.
 
 Finished sessions end their own window (IDEA_064, ADR-031)
 -----------------------------------------------------------
@@ -4928,7 +4973,13 @@ lands first. Withheld: the user's pause, the weekly-usage hold
 ``oracle.chain.daily_cap``, ``chain.machine_cap`` and a closed
 ``oracle.chain.hours`` window. Any of them, or nothing runnable, keeps the
 window open with one notice and one line typed into it, and records the
-landing's outcome ``withheld``.
+landing's outcome ``withheld``. Since :ref:`ruling 14 <adr-038-ruling-14>`
+(:need:`DEC_ADR_038_D11` to :need:`DEC_ADR_038_D14`) the choice is
+``chain.walk``'s: an entry held by a loop above the would-be start makes the
+verdict ``held``, withheld the same way, its line naming the loop and the
+wait to drop; a wait only lower entries can meet starts its dependency out
+of rank; every entry skipped above the one started is said in the verdict's
+reasons (so in ``--dry-run``) and at the end of the successor's first prompt.
 
 **On the entry's model** (ADR-037 increment 7, :need:`DEC_ADR_037_D25`,
 :need:`DEC_ADR_037_D26`). The launch passes the candidate's entry to the
@@ -6019,6 +6070,125 @@ the fingerprint, which names the window and not the project, holds for it.
 The increments, their order and what each waits for are ADR-029's
 "Increments"; the screens and words are :doc:`oracle-panel.md
 </architecture/oracle-panel>`'s "Talking to sessions: the design of record".
+
+Open in Terminal (ADR-042 increment 5)
+--------------------------------------
+
+A window invariant launched runs in a detached tmux session named
+``invariant-<name>`` (ADR-042 increment 4). ``invariant oracle attach
+<session or host>`` and the page's "Open in Terminal…" put it on the Mac's
+screen (:need:`DEC_ADR_042_D4`, :need:`DEC_ADR_042_I5`); closing that window
+only detaches it.
+
+**Which windows are attachable.** The scan asks a port the oracle owns,
+``scan.WindowProbe`` (``attachable()``: each attachable window's tty to the
+name it is attached by), once per cache ``ttl`` and only when a live host
+has a tty. The CLI injects ``hosts/tmux``'s ``TmuxPanes`` as it, over the
+same ``tmux list-panes -a`` the typer and reader read, answering only the
+live panes of sessions named ``invariant-`` (ruling 4). The host's view
+gains ``attach``: that name, or ``None`` for a Terminal tab, another tmux
+session, no tty, a gone host, no tmux or a listing that fails. It is in the
+``assess`` document, so ``oracle list --json`` and the snapshot carry it.
+
+.. mermaid::
+
+   flowchart TD
+       T["oracle attach TARGET"] --> S["scan every registered project (attach.find)"]
+       S -->|"a live row's window: session id or name, host id"| W{"its host carries attach?"}
+       S -->|"two rows answer"| R1["exit 1, naming each"]
+       S -->|"no row answers"| N{"an invariant- tmux session by that name? (TmuxPanes.named)"}
+       N -->|no| R2["exit 2: nothing to attach by that name"]
+       N -->|yes| A
+       W -->|no| R3["exit 1: names the window, its project and where it runs; only invariant's own tmux sessions are attached"]
+       W -->|yes| A["tmux.attach: has-session -t =name"]
+       A -->|gone| R4["exit 1: the session ended"]
+       A -->|there| O["Terminal opens: exec env -u TMUX tmux attach-session -t =name"]
+       O --> D["closing the window detaches; Claude goes on"]
+
+**What runs.** ``tmux.attach`` refuses a name not ``invariant-``, asks
+``tmux has-session -t =<name>`` (exact), then hands the line ``exec env -u
+TMUX <tmux> attach-session -t =<name>`` to the opener the CLI gives it,
+``terminal_tabs.open_window``: one AppleScript ``do script`` of the line,
+passed as its ``on run argv`` argument, with the host markers removed from
+``osascript``'s environment. Nothing signals a process. A refused or
+unanswered Automation prompt is the command's error, with the line to run by
+hand.
+
+**On the page.** A session's detail offers it where the page may act and
+the row's current window carries ``attach``; its key is the row's key with
+``|attach`` after it, derived again on the server from a fresh read
+(``oracle/attach.derive``), its job keyed by the row (:doc:`oracle-panel.md
+</architecture/oracle-panel>`, "As built for ADR-042 increment 5").
+
+The reaper (ADR-042 increment 6)
+--------------------------------
+
+A window invariant launched runs in a detached tmux session named
+``invariant-<name>`` (ADR-042 increment 4) and is ended by its hand-over once
+its successor is bound (D2). The reaper is the backstop for the windows that
+were not: a step of the watcher, after the chain step, on every tick
+(:need:`DEC_ADR_042_D5`, :need:`DEC_ADR_042_I6`). It ends only a Claude
+running in a tmux session invariant named (ruling 4), only once its invariant
+session is torn down or abandoned: a torn-down session's window only where
+the project's own end of a window would end it, an abandoned session's
+always unless the person typed into it after the abandon (ruling 10). Every
+other ruling and doubt that keeps a window keeps it.
+
+.. mermaid::
+
+   flowchart TD
+       D["the tick's assess document"] --> C{"an orphan host row: previous_session set, not claimed elsewhere; alive, pid vouched for, start and tty; attach invariant-...; turn idle?"}
+       C -->|no| K0["not a candidate: nothing is asked"]
+       C -->|yes| P{"ReapWindows.attachable(): its tty still in the same invariant- session?"}
+       P -->|no| K1["kept"]
+       P -->|yes| R{"read_ending: the session's record"}
+       R -->|"gone, or live again"| K1
+       R -->|"a final landing names this host"| L{"exit scheduled or no_closer; outcome not users, asked, withheld, unbound or ongoing; outcome written or at + wait + 60 s passed; stamp readable and not exceeded?"}
+       R -->|"abandoned, no final landing for this host"| B{"60 s past heartbeat; prompted readable and not after heartbeat? (ruling 10: whatever end_window says)"}
+       R -->|"torn down, no final landing for this host"| W{"end_window all, or chained and a queue entry names it?"}
+       W -->|yes| B
+       L -->|no| K1
+       W -->|no| K1
+       B -->|no| K1
+       L -->|yes| E["WindowEnder.end: the same Claude (pid, start, tty), the stamp read again, SIGTERM, kill_after, SIGKILL"]
+       B -->|yes| E
+       E -->|ended| X["ReapWindows.close: tmux kill-session -t =name"]
+       E -->|"any other outcome"| A
+       X --> A["one reap line in web/actions.log; a REAP line in oracle watch"]
+
+**Which windows are kept.** A live session in any project listing the host;
+a host bound to no session the project has a record of (ruling 10: a window
+that never bound, which the hand-over keeps when it is busy, D9, looks the
+same as one whose record is gone, and both are the user's to close); a
+window in a Terminal tab or a tmux session invariant did not name; a window
+mid-turn, waiting on the person or running background work; one the person
+typed into after its session ended or was abandoned (the landing's prompt
+stamp exceeded, or, with no landing, a prompt begun after the record last
+moved, which the abandon or the teardown stamped); the landing outcomes
+``users``, ``asked``, ``withheld`` (the waiting window, ADR-038 ruling 9),
+``unbound`` (ADR-038 ruling 4) and ``ongoing``; the exits ``kept_open``,
+``off`` and ``not_chained``, and, for a torn-down session with no landing for
+the host, ``oracle.chain.end_window: off`` or ``chained`` for a session no
+queue entry names; a landing whose hand-over may still be running (no
+outcome within its ``wait`` and 60 s); and anything that cannot be read.
+
+**An abandoned session is always reaped** (ruling 10). With no final landing
+naming the host, an abandoned session's idle window is ended whether or not
+a queue entry names the session and whatever ``oracle.chain.end_window``
+says; only the person's typing after the abandon, the 60 s grace and a
+stamp that cannot be read keep it.
+
+**The end.** The hand-over's own (``cli/host_close.end_landed_window``,
+through the CLI's ``ReapEnder``): the pid must still be the Claude the scan
+saw, the attention record is read again against the stamp, then SIGTERM and,
+after the project's ``oracle.chain.kill_after`` seconds, SIGKILL. Only once
+Claude has ended is the tmux session ended, by its exact name. A window the
+reaper asked to end is not asked again for 10 minutes.
+
+**What is written.** One line per window it asked to end, in
+``web/actions.log`` (:doc:`state_model.md </architecture/state_model>`, "The
+web actions' audit log"); nothing under a project's state root, and nothing
+for a window it keeps.
 
 Known gap: a host rooted in another repository (BUG_040)
 --------------------------------------------------------

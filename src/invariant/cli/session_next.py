@@ -13,6 +13,12 @@ as needing attention. Nothing runnable, or a limit
 that withholds it, keeps the window open and says why. Nothing is ever queued
 as a triage or a retry, and nothing pauses the chain.
 
+ADR-038 ruling 14 (BUG_195, D11 to D14): the choice may answer ``held``, an
+entry above the would-be start held by a loop of waits; it is withheld as any
+other, the line typed and the notice naming the loop and the wait to drop.
+A successor started out of rank carries the choice's ``note``, which ends its
+first prompt (``oracle/chain.render_prompt``).
+
 :class:`HandOver` is the Command (``patterns.rst#gof.command``): one object
 per hand-over, run in place (``session next --wait``) or in a detached process
 of its own (:func:`main`, started by the teardown or ``session next``), whose

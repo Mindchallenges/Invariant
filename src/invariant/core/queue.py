@@ -50,10 +50,20 @@ entries and work items it waits on, and the pure judgement of each: a
 remainder to its carriers (whose form, :func:`carried_reason` and
 :func:`carriers_of`, is owned here); every queued entry's unmet dependencies
 (:func:`waiting`); the work items' standing (:func:`item_standings`), which
-the judgement is handed; ranges (:func:`expand_waits`), cycles
-(:func:`cycle`) and the entries waiting on one (:func:`waiters`). Which wait
-may be written is ``domains/queue``'s; what the chain does with one is
-``oracle/chain``'s.
+the judgement is handed; ranges (:func:`expand_waits`) and the entries waiting
+on one (:func:`waiters`). Which wait may be written is ``domains/queue``'s;
+what the chain does with one is ``oracle/chain``'s.
+
+ADR-027 ruling 25 (BUG_194, D79 to D81) and ADR-038 ruling 14 (BUG_195, D11,
+D12) add the dependency graph: a :class:`Link` is a wait, a done entry's
+carrier or a failed entry's newest retry, everything a wait follows, and a
+:class:`Loop` is one cycle of them, holding only with two waits or more
+(:data:`LOOP_WAITS`). :func:`loop_through` is the loop a write would close
+(the check ``cycle`` was, now over every link), :func:`loops` every loop
+standing, :func:`held_by` the loop an entry is in or waits into,
+:func:`drop_link` and :func:`drop_command` the wait to drop and how, and
+:func:`needs_of` the queued entries a waiting entry's waits need that wait on
+nothing. :func:`carrier_problems` refuses a carrier that closes a loop.
 
 ADR-027 ruling 23 (BUG_162, D77) adds :func:`live_retry`, the queued or
 started retry of a failed entry's work, found when it is needed rather than
@@ -475,7 +485,9 @@ def carrier_problems(queue: Queue, open_items: Container[str], carriers: Sequenc
 
     A carrier is a queue entry in ``queued`` or ``started`` other than
     ``own``, or a backlog item ``open_items`` holds. One line per carrier that
-    is neither; none at all is one line too.
+    is neither; none at all is one line too. Carriers that hold, but would
+    close a loop of waits once ``own`` is done carried by them, are one line
+    naming it and the wait to drop (ADR-027 ruling 25, D80).
     """
     if not carriers:
         return ["no carrier is named"]
@@ -492,6 +504,12 @@ def carrier_problems(queue: Queue, open_items: Container[str], carriers: Sequenc
         if carrier in open_items:
             continue
         problems.append(f"{carrier} is neither an entry on the queue nor an open work item")
+    if own is not None and not problems:
+        loop = loop_through(queue, own, [Link(own, CARRIED_BY, c)
+                                         for c in carriers if is_entry_id(c)])
+        if loop is not None:
+            problems.append(f"{own} done with the rest carried by {', '.join(carriers)} "
+                            + loop_words(queue, loop, own))
     return problems
 
 
@@ -553,27 +571,235 @@ def waiters(queue: Queue, entry_id: str) -> list[Entry]:
             if e.state == QUEUED and entry_id in (e.waits_on or ())]
 
 
-def cycle(queue: Queue, entry_id: str, deps: Sequence[str]) -> list[str] | None:
-    """The cycle ``entry_id`` waiting on ``deps`` would close, as the path of
-    ids from it back to it; ``None`` when there is none. Only entry ids are
-    edges: a work item is waited on by its status, which waits on nothing."""
-    graph = {e.id: [d for d in e.waits_on or () if is_entry_id(d)] for e in queue.entries}
-    graph[entry_id] = [d for d in deps if is_entry_id(d)]
-    seen: set[str] = set()
+# -- links and loops (ADR-027 ruling 25, BUG_194; ADR-038 ruling 14) ----------------
 
-    def walk(node: str, path: list[str]) -> list[str] | None:
-        for nxt in graph.get(node, ()):
-            if nxt == entry_id:
-                return [*path, nxt]
-            if nxt in seen:
+#: The kinds of link of the dependency graph (D79): an entry's wait, a done
+#: entry's carrier, a failed entry's newest retry. Each is what a wait follows
+#: (D64), so each is a link of a cycle.
+WAITS_ON = "waits on"
+CARRIED_BY = "carried by"
+RETRIED_AS = "retried as"
+#: The waits a cycle needs to hold: one that comes back to its own entry
+#: through carriers or retries alone is met (D64: it carries the rest itself).
+LOOP_WAITS = 2
+
+
+@dataclass(frozen=True)
+class Link:
+    """One link of the dependency graph, ``source`` ``kind`` ``target``: a value."""
+
+    source: str
+    kind: str
+    target: str
+
+
+@dataclass(frozen=True)
+class Loop:
+    """The links of one cycle, in order, told from its first link's source."""
+
+    links: tuple[Link, ...]
+
+    @property
+    def entries(self) -> list[str]:
+        """The entries of the loop, in its order."""
+        return [link.source for link in self.links]
+
+    def waits(self) -> list[Link]:
+        """The loop's waits: the links a ``queue wait-on`` can drop."""
+        return [link for link in self.links if link.kind == WAITS_ON]
+
+    def said(self) -> str:
+        """The loop in words: ``Q1 → Q2 carried by Q3 → Q1``."""
+        words = self.links[0].source
+        for link in self.links:
+            words += (f" → {link.target}" if link.kind == WAITS_ON
+                      else f" {link.kind} {link.target}")
+        return words
+
+
+@dataclass(frozen=True)
+class Needs:
+    """What a waiting entry's unmet waits need (ADR-038 D12): the queued entries
+    that wait on nothing unmet, in queue order, and the outside work met on the
+    way (a started entry, a work item still open or not read)."""
+
+    entries: tuple[str, ...] = ()
+    outside: tuple[str, ...] = ()
+
+
+def _links(entry: Entry, entries: Sequence[Entry], running: bool) -> list[Link]:
+    """The links out of ``entry``: what a wait on it follows (D64), or what it
+    waits on itself. ``running`` keeps a started entry's waits, which a requeue
+    makes live again; without it a started entry is running work, linking
+    nowhere."""
+    if entry.state == DONE:
+        return [Link(entry.id, CARRIED_BY, c) for c in carriers_of(entry) if is_entry_id(c)]
+    if entry.state == FAILED:
+        retry = _retry_of(entry, entries)
+        return [Link(entry.id, RETRIED_AS, retry.id)] if retry is not None else []
+    if entry.state == STARTED and not running:
+        return []
+    return [Link(entry.id, WAITS_ON, d) for d in entry.waits_on or () if is_entry_id(d)]
+
+
+def _graph(queue: Queue, running: bool) -> dict[str, list[Link]]:
+    return {e.id: _links(e, queue.entries, running) for e in queue.entries}
+
+
+def _loop_from(graph: Mapping[str, Sequence[Link]], start: str) -> Loop | None:
+    """A cycle through ``start`` with :data:`LOOP_WAITS` waits or more, as the
+    links from it back to it; ``None`` when there is none."""
+    back: dict[str, set[str]] = {}
+    for links in graph.values():
+        for link in links:
+            back.setdefault(link.target, set()).add(link.source)
+    reaches, todo = {start}, [start]
+    while todo:
+        for source in back.get(todo.pop(), ()):
+            if source not in reaches:
+                reaches.add(source)
+                todo.append(source)
+
+    def walk(node: str, path: tuple[Link, ...], on_path: frozenset) -> Loop | None:
+        for link in graph.get(node, ()):
+            if link.target == start:
+                closed = (*path, link)
+                if sum(x.kind == WAITS_ON for x in closed) >= LOOP_WAITS:
+                    return Loop(closed)
                 continue
-            seen.add(nxt)
-            found = walk(nxt, [*path, nxt])
-            if found:
+            if link.target in on_path or link.target not in reaches:
+                continue
+            found = walk(link.target, (*path, link), on_path | {link.target})
+            if found is not None:
                 return found
         return None
 
-    return walk(entry_id, [entry_id])
+    return walk(start, (), frozenset({start}))
+
+
+def loop_through(queue: Queue, entry_id: str,
+                 links: Sequence[Link] | None = None) -> Loop | None:
+    """The loop a write would close through entry ``entry_id`` (D79, D80).
+
+    ``links`` replaces the entry's own links: the waits ``queue wait-on``
+    would write, or the carriers a done entry would name. A started entry's
+    waits count, since a requeue makes them live again. ``None`` when no loop
+    of :data:`LOOP_WAITS` waits or more runs through it.
+    """
+    graph = _graph(queue, running=True)
+    if links is not None:
+        graph[entry_id] = list(links)
+    return _loop_from(graph, entry_id)
+
+
+def loops(queue: Queue) -> list[Loop]:
+    """Every loop standing on the queue now, each once, in the order of its
+    first entry (D81). A started entry is running work and links nowhere."""
+    graph = _graph(queue, running=False)
+    found: list[Loop] = []
+    seen: set[frozenset] = set()
+    for entry in queue.entries:
+        if entry.state != QUEUED or not graph.get(entry.id):
+            continue
+        loop = _loop_from(graph, entry.id)
+        if loop is not None and frozenset(loop.links) not in seen:
+            seen.add(frozenset(loop.links))
+            found.append(loop)
+    return found
+
+
+def held_by(queue: Queue, entry_id: str, found: Sequence[Loop] | None = None) -> Loop | None:
+    """The loop entry ``entry_id`` is in, or waits into, else ``None`` (ADR-038
+    D11). ``found`` is :func:`loops` when the caller has it already."""
+    member = {e: loop for loop in (loops(queue) if found is None else found)
+              for e in loop.entries}
+    if entry_id in member:
+        return member[entry_id]
+    graph = _graph(queue, running=False)
+    seen, todo = {entry_id}, [entry_id]
+    while todo:
+        for link in graph.get(todo.pop(), ()):
+            if link.target in member:
+                return member[link.target]
+            if link.target not in seen:
+                seen.add(link.target)
+                todo.append(link.target)
+    return None
+
+
+def drop_link(queue: Queue, loop: Loop, written: str | None = None) -> Link:
+    """The wait to drop to undo ``loop`` (D79): of its waits not ``written``
+    by the refused write, the one whose entry ranks highest, so the queue runs
+    in its own order once it is gone."""
+    place = {e.id: n for n, e in enumerate(queue.entries)}
+    waits = [w for w in loop.waits() if w.source != written] or loop.waits()
+    return min(waits, key=lambda w: place.get(w.source, len(place)))
+
+
+def drop_command(queue: Queue, link: Link) -> str:
+    """The ``queue wait-on`` that drops ``link``, keeping the entry's other waits."""
+    entry = next((e for e in queue.entries if e.id == link.source), None)
+    rest = [d for d in (entry.waits_on if entry is not None else None) or ()
+            if d != link.target]
+    return (f"invariant queue wait-on {link.source} {' '.join(rest)}" if rest
+            else f"invariant queue wait-on {link.source} --clear")
+
+
+def loop_words(queue: Queue, loop: Loop, written: str | None = None) -> str:
+    """``closes a cycle: <loop>``, then the wait to drop and the command that
+    drops it: what a refusal names (D80)."""
+    link = drop_link(queue, loop, written)
+    other = "first drop" if written is not None else "drop"
+    lead = "Leave it out, or " if written is not None else ""
+    return (f"closes a cycle: {loop.said()}. {lead}{other} {link.source}'s wait on "
+            f"{link.target} ({drop_command(queue, link)})")
+
+
+def loop_document(queue: Queue, loop: Loop) -> dict[str, Any]:
+    """A standing loop as ``queue list`` and the phone read it (D81)."""
+    link = drop_link(queue, loop)
+    return {"entries": loop.entries, "loop": loop.said(),
+            "drop": f"{link.source}'s wait on {link.target}",
+            "command": drop_command(queue, link)}
+
+
+def needs_of(queue: Queue, entry_id: str,
+          items: Mapping[str, tuple[str, str]] | None) -> Needs:
+    """What queued entry ``entry_id``'s unmet waits need, followed through
+    queued entries' own waits, done entries' carriers and failed entries'
+    retries (ADR-038 D12). A dependency that can never finish needs nothing."""
+    by_id = {e.id: e for e in queue.entries}
+    place = {e.id: n for n, e in enumerate(queue.entries)}
+    unmet = waiting(queue, items)
+    leaves: set[str] = set()
+    outside: list[str] = []
+    seen = {entry_id}
+    todo = [w.on for w in unmet.get(entry_id, ())]
+    while todo:
+        dep = todo.pop()
+        if not is_entry_id(dep):
+            if _judge(dep, by_id, items, entry_id, frozenset()).state == PENDING:
+                outside.append(dep)
+            continue
+        found = by_id.get(dep)
+        if found is None or dep in seen:
+            continue
+        seen.add(dep)
+        if found.state == STARTED:
+            outside.append(dep)
+        elif found.state == QUEUED:
+            if dep in unmet:
+                todo.extend(w.on for w in unmet[dep])
+            else:
+                leaves.add(dep)
+        elif found.state == DONE:
+            todo.extend(carriers_of(found))
+        else:
+            retry = _retry_of(found, queue.entries)
+            if retry is not None:
+                todo.append(retry.id)
+    return Needs(tuple(sorted(leaves, key=place.__getitem__)),
+                 tuple(dict.fromkeys(outside)))
 
 
 def item_standings(items: Iterable, machine_of: Callable[[str], Any],

@@ -45,6 +45,15 @@ set ``oracle.chain.hours`` window that is closed. The caps are off unless set
 (ruling 13), in :func:`decide` too; ruling 9's ``on_failure`` and the triage
 prompt are gone (ruling 5).
 
+ADR-038 ruling 14 (BUG_195, D11 to D14): :func:`walk` is the one walk of the
+queued entries in rank that :func:`decide`, :func:`successor` and
+:func:`by_hand` share. An entry held by a loop of waits (``core/queue.held_by``)
+ends it, and the verdict is :data:`HELD`: the chain stops for the user,
+nothing pauses; a wait only lower entries can meet chooses its dependency out
+of rank; every entry skipped above the one chosen is a reason, and, on the
+candidate, a ``note`` :func:`render_prompt` ends the first prompt with.
+:func:`out_of_rank_warning` words ``session start``'s warning.
+
 ADR-038 increment 2 (D7 to D10): :func:`decide` no longer answers ``paused``
 for a session's report (only the user pauses, ruling 8); the lines the
 watcher's chain step types are here, pure: :data:`HEALTH_LINE` (D9),
@@ -72,9 +81,14 @@ from ..core.queue import (
     REPRO_CLOSED,
     REPRO_OWED,
     REPRO_RED,
+    Entry,
     Queue,
     Wait,
+    held_by,
     item_standings,
+    loop_document,
+    loops,
+    needs_of,
     queue_path,
     rank_key,
     read_queue,
@@ -88,6 +102,14 @@ START = "start"
 WAIT = "wait"
 PAUSED = "paused"
 IDLE = "idle"
+#: An entry above what would start is held by a loop of waits (ADR-038
+#: ruling 14, D11): nothing below it starts, and nothing is paused.
+HELD = "held"
+#: Why the walk skipped a queued entry above the one it chose (ADR-038 D14):
+#: a proposal, a mirrored entry under ``oracle.chain.backlog``, a wait.
+SKIP_PROPOSAL = "proposal"
+SKIP_MIRRORED = "mirrored"
+SKIP_WAITS = "waits"
 
 AUTO = "auto"
 PROPOSE = "propose"
@@ -248,6 +270,9 @@ class Candidate:
     blind: int = 0
     #: A session's continuation (ADR-038 D5): the session it resumes.
     resumes: str | None = None
+    #: Why it starts anywhere but the queue's first queued entry, one line
+    #: the first prompt ends with (ADR-038 D14); ``None`` in rank.
+    note: str | None = None
 
 
 @dataclass
@@ -270,6 +295,15 @@ class Verdict:
     #: Of those, the ones of no propose mode whose wait can never finish:
     #: ``{"entry", "ref", "reason"}``, to be marked failed (D78).
     stranded: list[dict[str, Any]] = field(default_factory=list)
+    #: The loop that holds a ``held`` verdict (ADR-038 D11): ``{"entry",
+    #: "ref", "entries", "loop", "drop", "command"}``; else ``None``.
+    hold: dict[str, Any] | None = None
+    #: The queued entries skipped above the candidate, ``{"entry", "ref",
+    #: "kind", "why"}`` (ADR-038 D14).
+    skipped: list[dict[str, Any]] = field(default_factory=list)
+    #: The waiting entry a dependency is started for, out of rank (ADR-038
+    #: D12): ``{"entry", "ref"}``; else ``None``.
+    out_of_rank: dict[str, Any] | None = None
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -281,6 +315,9 @@ class Verdict:
             "proposals": [asdict(p) for p in self.proposals],
             "waiting": [dict(w) for w in self.waiting],
             "stranded": [dict(s) for s in self.stranded],
+            "hold": dict(self.hold) if self.hold else None,
+            "skipped": [dict(s) for s in self.skipped],
+            "out_of_rank": dict(self.out_of_rank) if self.out_of_rank else None,
         }
 
 
@@ -334,6 +371,10 @@ def decide(
     finished is passed over as a propose entry is, named in ``waiting`` and
     its reasons; one of no propose mode whose wait can never finish is named
     in ``stranded`` (ruling 22). Every verdict carries both.
+
+    The candidate is :func:`walk`'s (ADR-038 ruling 14): an entry held by a
+    loop above it answers :data:`HELD`, a wait only lower entries can meet
+    starts its dependency, and each entry skipped is a reason.
     """
     waits = waiting(queue, items)
     proposals = [entry_candidate(e) for e in queue.entries
@@ -349,9 +390,11 @@ def decide(
     if paused:
         return verdict(PAUSED, reasons=[f"the chain is paused: {paused}"])
 
-    candidate, mode, reasons = _candidate(queue, ready, settings, waits)
+    candidate, mode, reasons, walked = _candidate(queue, ready, settings, waits, items)
     reasons[:0] = [f"{w['entry']} waits on " + ", ".join(x["why"] for x in w["waits"])
                    for w in held]
+    if walked.hold is not None:
+        return verdict(HELD, reasons=reasons, **_walked(walked))
     if candidate is not None:
         marked = reproducing(candidate, unreproduced or {}, settings)
         if marked.reproduce:
@@ -365,32 +408,34 @@ def decide(
     startable = candidate if mode != OFF else None
     if usage_hold and startable is None and proposals:
         return verdict(WAIT, reasons=reasons + [usage_hold], limit=WEEKLY_USAGE)
+    walked_said = _walked(walked)
     if candidate is None:
-        return verdict(IDLE, reasons=reasons)
+        return verdict(IDLE, reasons=reasons, **walked_said)
     if mode == OFF:
-        return verdict(IDLE, candidate=candidate, reasons=reasons)
+        return verdict(IDLE, candidate=candidate, reasons=reasons, **walked_said)
 
     holding = _one_at_a_time(live, windows)
     if holding:
-        return verdict(WAIT, mode=mode, candidate=candidate, reasons=reasons + holding)
+        return verdict(WAIT, mode=mode, candidate=candidate, reasons=reasons + holding,
+                       **walked_said)
 
     if usage_hold:
         return verdict(WAIT, mode=mode, candidate=candidate, reasons=reasons + [usage_hold],
-                       limit=WEEKLY_USAGE)
+                       limit=WEEKLY_USAGE, **walked_said)
 
     if mode == AUTO:
         capped = _caps(settings, started_today, machine_live, machine_cap)
         if capped is not None:
             limit, why = capped
             return verdict(WAIT, mode=mode, candidate=candidate, reasons=reasons + [why],
-                           limit=limit)
+                           limit=limit, **walked_said)
 
     if mode == AUTO and not in_hours(settings.hours, now):
         start, end = settings.hours or (0, 24)
         why = f"outside oracle.chain.hours ({start}-{end}), so it waits"
         return verdict(WAIT, mode=mode, candidate=candidate, reasons=reasons + [why],
-                       limit=HOURS)
-    return verdict(START, mode=mode, candidate=candidate, reasons=reasons)
+                       limit=HOURS, **walked_said)
+    return verdict(START, mode=mode, candidate=candidate, reasons=reasons, **walked_said)
 
 
 def _caps(settings: ChainSettings, started_today: int, machine_live: int,
@@ -433,12 +478,18 @@ def successor(
     the daily and machine caps where set, and a set ``hours`` window that is
     closed, each a ``wait`` naming its limit; ``hours`` withholds rather
     than proposes. ``start`` with mode ``auto`` otherwise. Pure.
+
+    The candidate is :func:`walk`'s (ADR-038 ruling 14): an entry held by a
+    loop above it answers :data:`HELD` and nothing is handed over (D11, D13);
+    a wait only lower entries can meet starts its dependency out of rank
+    (D12); each entry skipped is a reason, and the candidate's ``note`` (D14).
     """
     waits = waiting(queue, items)
     held, stranded = _waits_said(queue, waits)
+    walked_said: dict[str, Any] = {}
 
     def verdict(kind: str, **rest) -> Verdict:
-        return Verdict(kind, waiting=held, stranded=stranded, **rest)
+        return Verdict(kind, waiting=held, stranded=stranded, **walked_said, **rest)
 
     if paused:
         return verdict(PAUSED, reasons=[f"the chain is paused: {paused}"])
@@ -446,7 +497,10 @@ def successor(
         candidate, mode = continuation, AUTO
         reasons = [f"this session continues in a new window: {continuation.ref}"]
     else:
-        candidate, mode, reasons = _candidate(queue, ready, settings, waits)
+        candidate, mode, reasons, walked = _candidate(queue, ready, settings, waits, items)
+        walked_said.update(_walked(walked))
+        if walked.hold is not None:
+            return verdict(HELD, reasons=reasons)
         if candidate is not None:
             candidate = reproducing(candidate, unreproduced or {}, settings)
     if candidate is None:
@@ -522,29 +576,142 @@ def _mirror_offer(queue: Queue, settings: ChainSettings,
     return entry_candidate(first) if first is not None else None
 
 
+@dataclass(frozen=True)
+class Walk:
+    """One walk of the queued entries in rank (ADR-038 D11, D12, D14): a value.
+
+    ``head`` is the entry chosen; ``skipped`` the queued entries above it it
+    passed, each ``{"entry", "ref", "kind", "why"}``; ``hold`` the loop that ended
+    the walk, ``{"entry", "ref", "entries", "loop", "drop", "command"}``;
+    ``serves`` the waiting entry ``head`` was chosen for, out of rank;
+    ``mirrored`` the mirrored entries passed under ``oracle.chain.backlog``.
+    """
+
+    head: Entry | None = None
+    skipped: tuple[dict[str, Any], ...] = ()
+    hold: dict[str, Any] | None = None
+    serves: Entry | None = None
+    mirrored: int = 0
+
+
+def walk(queue: Queue, settings: ChainSettings, waits: Mapping[str, Any],
+         items: Mapping[str, tuple[str, str]] | None = None, by_hand: bool = False) -> Walk:
+    """The queued entries walked in rank, to the one that runs (ADR-038 ruling 14).
+
+    A proposal, and a mirrored entry while ``oracle.chain.backlog`` is not
+    ``auto``, is skipped; ``by_hand`` (the user's start) takes both. An entry
+    ``waits`` names (its dependencies not yet finished) ends the walk when a
+    loop holds it (``core/queue.held_by``, D11); else its first runnable
+    dependency, when only lower queued entries can meet its wait, is chosen
+    out of rank (``core/queue.needs_of``, D12); else it is skipped, saying
+    what it waits on (ADR-027 D63). The first entry that waits on nothing is
+    chosen. Pure.
+    """
+    found = loops(queue) if waits else []
+    skipped: list[dict[str, Any]] = []
+    mirrored = 0
+    for entry in queue.entries:
+        if entry.state != QUEUED:
+            continue
+        if entry.mode == ENTRY_PROPOSE and not by_hand:
+            skipped.append(_skip(entry, SKIP_PROPOSAL, "a proposal, started only by hand"))
+            continue
+        if entry.added_by == BACKLOG and settings.backlog != AUTO and not by_hand:
+            mirrored += 1
+            skipped.append(_skip(entry, SKIP_MIRRORED, f"mirrored from the backlog, and "
+                                                       f"oracle.chain.backlog is "
+                                                       f"{settings.backlog}"))
+            continue
+        if entry.id not in waits:
+            return Walk(entry, tuple(skipped), mirrored=mirrored)
+        loop = held_by(queue, entry.id, found)
+        if loop is not None:
+            hold = {"entry": entry.id, "ref": entry.ref, **loop_document(queue, loop)}
+            return Walk(None, tuple(skipped), hold=hold, mirrored=mirrored)
+        dependency = dependency_of(queue, entry, settings, items, by_hand)
+        if dependency is not None:
+            return Walk(dependency, tuple(skipped), serves=entry, mirrored=mirrored)
+        skipped.append(_skip(entry, SKIP_WAITS, "it waits on "
+                             + ", ".join(w.why for w in waits[entry.id])))
+    return Walk(None, tuple(skipped), mirrored=mirrored)
+
+
+def _skip(entry: Entry, kind: str, why: str) -> dict[str, Any]:
+    return {"entry": entry.id, "ref": entry.ref, "kind": kind, "why": why}
+
+
+def dependency_of(queue: Queue, waiter: Entry, settings: ChainSettings,
+                  items: Mapping[str, tuple[str, str]] | None,
+                  by_hand: bool = False) -> Entry | None:
+    """The first runnable entry ``waiter``'s wait needs, when only queued entries
+    can meet it (ADR-038 D12); ``None`` when outside work is needed too, or none
+    of them runs without a start by hand."""
+    needed = needs_of(queue, waiter.id, items)
+    if needed.outside:
+        return None
+    for entry_id in needed.entries:
+        entry = queue.find(entry_id)
+        if by_hand or (entry.mode != ENTRY_PROPOSE
+                       and not (entry.added_by == BACKLOG and settings.backlog != AUTO)):
+            return entry
+    return None
+
+
+def hold_line(hold: Mapping[str, Any]) -> str:
+    """What a ``held`` verdict says (ADR-038 D11): the entry, the loop, the
+    wait to drop and the command that drops it."""
+    return (f"{hold['entry']} {hold['ref']} is held by a loop: {hold['loop']}; nothing "
+            f"below it starts until one wait in it is dropped: {hold['drop']} "
+            f"({hold['command']})")
+
+
+def _walked(walked: Walk) -> dict[str, Any]:
+    """What a verdict carries of ``walked``: its hold, skips and out-of-rank."""
+    serves = walked.serves
+    return {"hold": walked.hold, "skipped": [dict(s) for s in walked.skipped],
+            "out_of_rank": {"entry": serves.id, "ref": serves.ref} if serves else None}
+
+
+def _skipped_said(walked: Walk, mirrored_too: bool = True) -> list[str]:
+    """One reason per entry skipped, the mirrored ones counted in one (D14),
+    or left out without ``mirrored_too`` where a count already says them."""
+    lines = [f"{s['entry']} {s['ref']} is skipped: {s['why']}" for s in walked.skipped
+             if s["kind"] != SKIP_MIRRORED]
+    mirrored = [s for s in walked.skipped if s["kind"] == SKIP_MIRRORED and mirrored_too]
+    if mirrored:
+        named = ", ".join(s["entry"] for s in mirrored[:3])
+        more = f" and {len(mirrored) - 3} more" if len(mirrored) > 3 else ""
+        lines.append(f"{named}{more} {'is' if len(mirrored) == 1 else 'are'} skipped: "
+                     f"{mirrored[0]['why']}")
+    return lines
+
+
 def _candidate(
     queue: Queue, ready: Sequence[Ready], settings: ChainSettings,
-    waits: Mapping[str, Any] = (),
-) -> tuple[Candidate | None, str | None, list[str]]:
-    passed = 0
-    head = None
-    for e in queue.entries:
-        if e.state != QUEUED or e.mode == ENTRY_PROPOSE or e.id in waits:
-            continue
-        if e.added_by == BACKLOG and settings.backlog != AUTO:
-            passed += 1
-            continue
-        head = e
-        break
-    if head is not None and head.added_by == BACKLOG:
-        candidate = entry_candidate(head)
-        return candidate, AUTO, [
-            f"the queue's head is {head.id}, {head.ref}, mirrored from the backlog",
-            "oracle.chain.backlog is auto",
-        ]
+    waits: Mapping[str, Any] = (), items: Mapping[str, tuple[str, str]] | None = None,
+) -> tuple[Candidate | None, str | None, list[str], Walk]:
+    walked = walk(queue, settings, waits, items)
+    skips = _skipped_said(walked)
+    if walked.hold is not None:
+        return None, None, [*skips, hold_line(walked.hold)], walked
+    head = walked.head
     if head is not None:
         candidate = entry_candidate(head)
-        reasons = [f"the queue's head is {head.id}, {head.ref}"]
+        if walked.serves is not None:
+            serves = walked.serves
+            first = [(f"{head.id} {head.ref} starts out of rank: {serves.id} {serves.ref}, "
+                      f"above it, waits on it")]
+        elif skips:
+            first = [f"the first runnable entry is {head.id}, {head.ref}"]
+        else:
+            first = [f"the queue's head is {head.id}, {head.ref}"]
+        if skips or walked.serves is not None:
+            candidate = replace(candidate, note="Started out of rank: "
+                                + "; ".join([*skips, *first[:1]]) + ".")
+        if head.added_by == BACKLOG:
+            first[0] += ", mirrored from the backlog"
+            return candidate, AUTO, [*skips, *first, "oracle.chain.backlog is auto"], walked
+        reasons = [*skips, *first]
         if settings.queue == OFF:
             reasons.append(
                 "oracle.chain.queue is off: the queue is started by hand, and the "
@@ -552,32 +719,34 @@ def _candidate(
             )
         else:
             reasons.append(f"oracle.chain.queue is {settings.queue}")
-        return candidate, settings.queue, reasons
+        return candidate, settings.queue, reasons, walked
 
+    passed = walked.mirrored
     held = _held(queue)
     ranked = [item for item in rank(ready) if item.id not in held]
     noun = "entry" if passed == 1 else "entries"
     said = (f"{passed} {noun} mirrored from the backlog wait: oracle.chain.backlog is "
             f"{settings.backlog}")
     passed_over = [said] if passed else []
+    waiting_skips = _skipped_said(walked, mirrored_too=False)
     empty = "every queued entry waits" if waits else "the queue is empty"
     if not ranked:
         nothing = "every queued entry waits" if waits else "nothing is queued"
-        return None, None, [*passed_over, f"{nothing}, and no backlog item is ready to work"]
+        return None, None, [*waiting_skips, *passed_over,
+                            f"{nothing}, and no backlog item is ready to work"], walked
     item = ranked[0]
     candidate = Candidate("backlog", item.id, title=item.title)
-    reasons = passed_over + [
-        empty,
-        (
-            f"the backlog's first ready item is {item.id} ({item.status}; tier "
-            f"{_shown(item.tier)}, priority {_shown(item.priority)})"
-        ),
-    ]
+    reasons = [*waiting_skips, *passed_over,
+               empty,
+               (
+                   f"the backlog's first ready item is {item.id} ({item.status}; tier "
+                   f"{_shown(item.tier)}, priority {_shown(item.priority)})"
+               )]
     if settings.backlog == OFF:
         reasons.append("oracle.chain.backlog is off: backlog work is started by hand")
     else:
         reasons.append(f"oracle.chain.backlog is {settings.backlog}")
-    return candidate, settings.backlog, reasons
+    return candidate, settings.backlog, reasons, walked
 
 
 def _one_at_a_time(live: Sequence[Live], windows: int) -> list[str]:
@@ -614,19 +783,54 @@ def _shown(value: Any) -> str:
 
 
 def by_hand(queue: Queue, ready: Sequence[Ready],
-            waits: Mapping[str, Any] = ()) -> Candidate | None:
+            waits: Mapping[str, Any] = (),
+            items: Mapping[str, tuple[str, str]] | None = None) -> Candidate | None:
     """What ``oracle chain start`` starts with no entry named: the user's start.
 
-    The queue's first queued entry whatever its mode (a proposal is what the
-    user accepts) that ``waits`` does not name (ruling 22: the entries with a
-    dependency not yet finished), else the backlog's first ready item no
-    entry names. No setting and no limit is consulted: a start the user asks
-    for is never held (D5).
+    :func:`walk`'s entry taken by hand (a proposal is what the user accepts,
+    a mirrored entry starts whatever the setting): the first queued entry
+    that ``waits`` does not name (ruling 22), or a waiting entry's dependency
+    out of rank (ADR-038 D12), with its ``note``; else the backlog's first
+    ready item no entry names. ``None`` when a loop holds an entry above it
+    (ADR-038 D11): the chain is the user's to mend, or ``--entry`` names
+    one. No setting and no limit is consulted otherwise (D5).
     """
-    head = next((e for e in queue.entries if e.state == QUEUED and e.id not in waits), None)
-    if head is not None:
-        return entry_candidate(head)
+    walked = walk(queue, ChainSettings(), waits, items, by_hand=True)
+    if walked.hold is not None:
+        return None
+    if walked.head is not None:
+        candidate = entry_candidate(walked.head)
+        skips = _skipped_said(walked)
+        if walked.serves is not None:
+            skips.append(f"{walked.head.id} starts out of rank: {walked.serves.id} "
+                         f"{walked.serves.ref}, above it, waits on it")
+        return (replace(candidate, note="Started out of rank: " + "; ".join(skips) + ".")
+                if skips else candidate)
     return backlog_candidate(queue, ready)
+
+
+def out_of_rank_warning(queue: Queue, entry_id: str, settings: ChainSettings,
+                        items: Mapping[str, tuple[str, str]] | None = None) -> str | None:
+    """Why queued entry ``entry_id`` is not the one the hand-over would start by
+    rank, for ``session start`` to warn (ADR-038 D14); ``None`` when it is, or
+    when the entry is not queued."""
+    entry = next((e for e in queue.entries if e.id == entry_id), None)
+    if entry is None or entry.state != QUEUED:
+        return None
+    waits = waiting(queue, items)
+    walked = walk(queue, settings, waits, items)
+    if walked.head is not None and walked.head.id == entry_id:
+        return None
+    if walked.hold is not None:
+        first = hold_line(walked.hold)
+    elif walked.head is not None:
+        first = f"{walked.head.id} {walked.head.ref} is the first runnable entry by rank"
+    else:
+        first = "no queued entry is runnable by rank"
+    own = (f"; {entry_id} waits on " + ", ".join(w.why for w in waits[entry_id])
+           if entry_id in waits else "")
+    return (f"{entry_id} {entry.ref} is not the queue's next work: {first}{own}. It "
+            f"starts all the same")
 
 
 def backlog_candidate(queue: Queue, ready: Sequence[Ready],
@@ -963,22 +1167,25 @@ def render_prompt(settings: ChainSettings, candidate: Candidate) -> str:
     no title) and ``{entry}`` (``new`` for a backlog start, whose entry is
     minted at the start). A reproduce-first start takes
     ``oracle.chain.reproduce_prompt`` instead, whatever its brief (which is
-    the fix's), with ``{attempt}`` too (ruling 20).
+    the fix's), with ``{attempt}`` too (ruling 20). A candidate started out of
+    rank ends it with its ``note`` (ADR-038 D14).
     """
     if candidate.reproduce:
-        return string.Formatter().vformat(settings.reproduce_prompt, (), {
+        prompt = string.Formatter().vformat(settings.reproduce_prompt, (), {
             "ref": candidate.ref,
             "title": candidate.title or candidate.ref,
             "entry": candidate.entry or "new",
             "attempt": candidate.blind + 1,
         })
-    if candidate.brief:
-        return candidate.brief
-    return string.Formatter().vformat(settings.prompt, (), {
-        "ref": candidate.ref,
-        "title": candidate.title or candidate.ref,
-        "entry": candidate.entry or "new",
-    })
+    elif candidate.brief:
+        prompt = candidate.brief
+    else:
+        prompt = string.Formatter().vformat(settings.prompt, (), {
+            "ref": candidate.ref,
+            "title": candidate.title or candidate.ref,
+            "entry": candidate.entry or "new",
+        })
+    return f"{prompt} {candidate.note}" if candidate.note else prompt
 
 
 def label_for(candidate: Candidate) -> str:

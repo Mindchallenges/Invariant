@@ -164,7 +164,7 @@ class TestTheProof:
         pin = ruleset_pin(RuleContext(manifest=manifest, cwd=root))
         assert pin == {
             "path": "docs/guidelines/ruleset.yaml",
-            "digest": "af128d485c50",
+            "digest": "1046fd27d242",
             "error": None,
         }
 

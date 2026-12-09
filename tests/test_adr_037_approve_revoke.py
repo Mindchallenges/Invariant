@@ -600,10 +600,8 @@ def _pending(**over):
 
 @_needs_engine
 class TestTheApproveTap:
-    def _state(self, *pending):
-        state = _signing_state()
-        state["view"]["signing"]["pending"] = list(pending)
-        return state
+    def _state(self, *pending, requests=()):
+        return _signing_state(requests, pending=list(pending))
 
     @pytest.mark.parametrize("fails, answer, note, failed", [
         (None, [200, {"approved": True, "name": "owner"}], True, []),
@@ -621,7 +619,7 @@ class TestTheApproveTap:
   await settle();
   say({gets: inTheTap, posted: posted, notes: texts(screen(), "note"),
        failed: failures().map((f) => f.text)});"""
-                        .replace("FAILS", fails or "null"))
+                        .replace("FAILS", fails or "null"), settings=True)
         assert result["gets"] == [{"inTap": True}]
         approved = panel.WORDS["signing_approved"].replace("{name}", "owner")
         assert (approved in result["notes"]) is note
@@ -632,18 +630,17 @@ class TestTheApproveTap:
 
     def test_a_registration_that_is_not_approvable_offers_no_pill(self):
         result = _drive({"/api/state": [200, self._state(_pending(approvable=False))]}, r"""
-  say({pill: !!button("Approve…"), lines: texts(screen(), "row-line")});""")
+  say({pill: !!button("Approve…"), lines: texts(screen(), "row-line")});""", settings=True)
         assert result["pill"] is False
         assert panel.WORDS["signing_pending_line"].replace("{name}", "owner") in result["lines"]
 
     def test_an_approvable_one_says_both_ways(self):
         result = _drive({"/api/state": [200, self._state(_pending())]}, r"""
-  say({lines: texts(screen(), "row-line")});""")
+  say({lines: texts(screen(), "row-line")});""", settings=True)
         assert panel.WORDS["signing_approve_line"].replace("{name}", "owner") in result["lines"]
 
     def test_a_sign_card_still_signs_beside_an_approvable_registration(self):
-        state = self._state(_pending())
-        state["view"]["signing"]["requests"] = [_request()]
+        state = self._state(_pending(), requests=[_request()])
         result = _drive({"/api/state": [200, state], "/api/signing/sign": [200, {}]}, r"""
   tap(button("Sign…"));
   await settle();

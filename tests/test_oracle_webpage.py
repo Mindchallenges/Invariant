@@ -199,6 +199,8 @@ async function refresh() {
 function tickIntervals() { for (const fn of intervals) if (fn) fn(); }
 const screen = () => element("screen");
 const sheet = () => element("sheet");
+// "New session…" at the head of Projects (ADR-043 increment 2).
+const newSessionHead = () => find(screen(), (n) => n.className === "pill newsession-head");
 const say = (value) => (typeof print === "function" ? print : console.log)(JSON.stringify(value));
 """
 
@@ -596,10 +598,10 @@ def _start_job(state="done", ok=True, started=NOW - 5):
 
 
 class TestStartASession:
-    def test_the_top_bar_button_opens_the_sheet_with_the_first_project(self):
+    def test_the_projects_head_button_opens_the_sheet_with_the_first_project(self):
         result = _run({"/api/state": [200, _start_state()],
                        "/api/start/confirm": [200, _start_confirm()]}, r"""
-  const button = element("newsession");
+  const button = newSessionHead();
   const before = {hidden: button.hidden};
   button.fire("click");
   await settle();
@@ -641,7 +643,8 @@ class TestStartASession:
                        "/api/start/confirm": [200, _start_confirm(project="L")]}, r"""
   const section = find(screen(), (n) => n.className === "section projects");
   const rows = texts(section, "row-title");
-  withClass(section, "pill")[1].fire("click");
+  // The first pill is the section head's "New session…" (ADR-043 inc 2).
+  withClass(section, "pill")[2].fire("click");
   await settle();
   say({heading: texts(section, "section-label"), rows: rows,
        lines: texts(section, "row-line"), pills: texts(section, "pill"),
@@ -650,7 +653,7 @@ class TestStartASession:
         assert result["heading"] == ["Projects"]
         assert result["rows"] == ["Heap", "Lark"]
         assert result["lines"] == ["3 open sessions", "No open session"]
-        assert result["pills"] == ["New session…", "New session…"]
+        assert result["pills"] == ["New session…", "New session…", "New session…"]
         assert result["fetched"] == ["/api/start/confirm?project=L&label=&prompt="]
         assert result["project"] == "L"
 
@@ -659,7 +662,7 @@ class TestStartASession:
         result = _run({"/api/state": [200, _start_state()],
                        "/api/start/confirm": [200, _start_confirm()],
                        "/api/start": [202, {"job": _start_job(state="running")}]}, r"""
-  element("newsession").fire("click");
+  newSessionHead().fire("click");
   await settle();
   const label = find(sheet(), (n) => n.tagName === "INPUT");
   const prompt = find(sheet(), (n) => n.tagName === "TEXTAREA");
@@ -701,7 +704,7 @@ class TestStartASession:
         result = _run({"/api/state": [200, _start_state()],
                        "/api/start/confirm": [200, _start_confirm(model="configured-model")]},
                       r"""
-  element("newsession").fire("click");
+  newSessionHead().fire("click");
   await settle();
   const before = texts(sheet(), "start-model");
   const model = all(sheet()).filter((n) => n.tagName === "INPUT")[1];
@@ -728,7 +731,7 @@ class TestStartASession:
                    "refused": "a session name must contain at least one alphanumeric character"}
         result = _run({"/api/state": [200, _start_state()],
                        "/api/start/confirm": [200, _start_confirm()]}, r"""
-  element("newsession").fire("click");
+  newSessionHead().fire("click");
   await settle();
   const label = find(sheet(), (n) => n.tagName === "INPUT");
   label.value = "!!!";
@@ -748,7 +751,7 @@ class TestStartASession:
     def test_the_picker_changes_the_project_and_asks_again(self):
         result = _run({"/api/state": [200, _start_state()],
                        "/api/start/confirm": [200, _start_confirm()]}, r"""
-  element("newsession").fire("click");
+  newSessionHead().fire("click");
   await settle();
   const picker = find(sheet(), (n) => n.tagName === "SELECT");
   picker.value = "L";
@@ -761,7 +764,7 @@ class TestStartASession:
     def test_the_confirm_expires_and_looking_again_keeps_the_fields(self):
         result = _run({"/api/state": [200, _start_state()],
                        "/api/start/confirm": [200, _start_confirm()]}, r"""
-  element("newsession").fire("click");
+  newSessionHead().fire("click");
   await settle();
   find(sheet(), (n) => n.tagName === "TEXTAREA").value = "keep me";
   fakeNow += 121000;
@@ -783,12 +786,12 @@ class TestStartASession:
     def test_cancel_closes_it_and_a_confirm_that_did_not_load_says_so(self):
         result = _run({"/api/state": [200, _start_state()],
                        "/api/start/confirm": [200, _start_confirm()]}, r"""
-  element("newsession").fire("click");
+  newSessionHead().fire("click");
   await settle();
   byText(sheet(), "Cancel").fire("click");
   const closed = sheet().hidden;
   answers["/api/start/confirm"] = [503, {refused: "the machine could not be read"}];
-  element("newsession").fire("click");
+  newSessionHead().fire("click");
   await settle();
   say({closed: closed, said: texts(sheet(), "sentence")});""")
         assert result["closed"] is True
@@ -798,7 +801,7 @@ class TestStartASession:
         result = _run({"/api/state": [200, _start_state()],
                        "/api/start/confirm": [200, _start_confirm()],
                        "/api/start": [409, {"error": "the name changed; nothing ran"}]}, r"""
-  element("newsession").fire("click");
+  newSessionHead().fire("click");
   await settle();
   withClass(sheet(), "primary")[0].fire("click");
   await settle();
@@ -807,9 +810,9 @@ class TestStartASession:
 
     def test_a_read_only_page_offers_no_start(self):
         result = _run({"/api/state": [200, _state(acting=False)]}, r"""
-  say({hidden: element("newsession").hidden,
+  say({pill: !!newSessionHead(),
        projects: withClass(screen(), "projects").length});""")
-        assert result == {"hidden": True, "projects": 0}
+        assert result == {"pill": False, "projects": 0}
 
 
 class TestTheStartingCard:
@@ -875,13 +878,14 @@ class TestTheStartMarkup:
         assert (".field input, .field select, .field textarea { font: 16px/22px var(--font);"
                 in style)
         assert "min-height: 44px; width: 100%;" in style
-        assert ".newbtn { height: 44px;" in style
-        assert "#top.sub #newsession" in style
+        # "New session…" left the header for the Projects head (ADR-043 inc 2);
+        # the header's Settings button hides off the overview, as Refresh does.
+        assert ".newbtn" not in style and "#top.sub #settings" in style
         # The pairing form's code field keeps its own look; the sheet's fields do not
         # inherit its capitals.
         assert "form input {" in style
         page = webpage.page("n", panel.WORDS)
-        assert 'id="newsession"' in page and "hidden" in page.split('id="newsession"')[1][:40]
+        assert 'id="newsession"' not in page and 'id="settings"' in page
 
 
 # -- the last-message excerpt (ADR-029 increment 1, ADR-009 D17) ---------------------------
@@ -1831,12 +1835,15 @@ def _ruling(remove=None, listing=None):
 
 
 _RULES = r"""
+  // The Phone rules row is on Settings, which the header opens (ADR-043 inc 2).
+  element("settings").fire("click");
+  await settle();
   const row = () => find(screen(), (n) => n.className === "list-row tap-row");
 """
 
 
 class TestThePhoneRules:
-    def test_the_overview_row_opens_the_list(self):
+    def test_the_settings_row_opens_the_list(self):
         result = _run(_ruling(), _RULES + r"""
   const line = row().textContent;
   row().fire("click");

@@ -41,7 +41,10 @@ into it, and so on outward.
 **Host facts are injected.** Which transcripts belong to a project, and whether
 a process is the host, are Claude Code knowledge. The CLI hands them in as a
 :class:`HostProbe`, the shape ``CLI -. injects .-> CCTEL`` already has, so this
-package imports nothing from ``hosts/`` (ADR-007 D11).
+package imports nothing from ``hosts/`` (ADR-007 D11). Which live windows a
+terminal can be attached to (ADR-042 increment 5) is the launch host's
+knowledge, handed in the same way as a :class:`WindowProbe`: a live host with
+a tty it names carries ``attach``, the name it is attached by.
 
 **A session's own values are replayed, never shown** (BUG_093). A test run
 records the placeholders its discovery resolved; a session's pipeline view
@@ -235,6 +238,19 @@ class HostProbe(Protocol):
         ...
 
 
+class WindowProbe(Protocol):
+    """Which live windows a terminal can be attached to (ADR-042 increment 5).
+
+    The port the scan reads the launch host's windows through: the oracle
+    owns it, a host module adapts its own listing to it, and the CLI injects
+    it into :class:`ScanCache` (``patterns.rst#enterprise.dependency-injection``).
+    """
+
+    def attachable(self) -> Mapping[str, str]:
+        """Each attachable window's tty (``ttys012``) to the name it is attached by."""
+        ...
+
+
 def pid_exists(pid: int | None) -> bool:
     """Whether a process ``pid`` exists. Signal 0 sends nothing."""
     if not isinstance(pid, int) or pid <= 0:
@@ -327,8 +343,12 @@ class ScanCache:
         monotonic: Callable[[], float] = time.monotonic,
         pid_alive: Callable[[int | None], bool] = pid_exists,
         build: BuildWatch | None = None,
+        windows: WindowProbe | None = None,
     ) -> None:
         self.probe = probe
+        #: The attachable windows' port (ADR-042 increment 5); ``None``, and
+        #: no window is attachable.
+        self.windows = windows
         #: The installed tree this process started from: made with the cache,
         #: which a long-lived command makes when it starts (BUG_089).
         self.build = build if build is not None else BuildWatch()
@@ -431,6 +451,22 @@ class ScanCache:
         return by_host, _source_status(
             True, len(records), f"{len(records)} per-process records read"
         )
+
+    def attachable(self, tty: str | None) -> str | None:
+        """The name the window on ``tty`` is attached by, or ``None``.
+
+        The port's answer is read once per ``ttl`` for every tty. ``None``
+        without a port or a tty, and for a read that raises or answers
+        anything but a mapping: an unread listing attaches nothing.
+        """
+        if self.windows is None or not tty:
+            return None
+        try:
+            found = self._cached("windows", None, self.windows.attachable)
+        except Exception:  # noqa: BLE001 - an unread listing is no attachable window
+            return None
+        name = found.get(tty) if isinstance(found, Mapping) else None
+        return name if isinstance(name, str) and name else None
 
     def facts(self, pid: int) -> ProcessFacts | None:
         """``ps`` on a live ``pid``, kept for ``ttl``; ``None`` when it cannot say.
@@ -568,6 +604,10 @@ class HostView:
     #: (``TranscriptIndex.turn_ends``), else ``None``. What the ``stalled``
     #: signal's diagnosis reads (ADR-027 D7).
     turn_end: dict[str, Any] | None = None
+    #: For a live host with a tty: the name a terminal attaches to its window
+    #: by, when the window runs where one can (``WindowProbe``, ADR-042
+    #: increment 5), else ``None``.
+    attach: str | None = None
 
 
 @dataclass
@@ -910,7 +950,12 @@ class _ProjectReader:
         self._docs = self._docs_lock(live)
         self._debts = steps_reader.debt_summary(steps_reader.open_debts(self.store))
         session_rows = [self._session_row(s) for s in live]
-        return session_rows + self._orphans(records, live) + self._leaked(live) + errors
+        rows = session_rows + self._orphans(records, live) + self._leaked(live) + errors
+        for row in rows:
+            for host in row.hosts:
+                if host.alive is True and host.tty:
+                    host.attach = self.cache.attachable(host.tty)
+        return rows
 
     def _records(self) -> tuple[list[Session], list[Row]]:
         """Every session record, each read on its own so one bad file is one row."""

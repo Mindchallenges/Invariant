@@ -31,6 +31,10 @@ composition root reads from ``oracle.chain.kill_after``. The background
 ledger, the carrier and the turn decide nothing, and nothing here launches a
 successor. Every doubt keeps the window open.
 
+The oracle's reaper (ADR-042 D5, increment 6) ends a window the same way:
+:class:`ReapEnder` is its ``WindowEnder``, :func:`end_landed_window` behind
+a check that the pid is still the Claude the scan saw.
+
 The tab of a window invariant launched closes itself (D16): the seams carry
 ``terminal_tabs.self_closing``, which ``end_then_close_tab`` reads before the
 signal, and the tab close is Terminal.app's port's fallback close.
@@ -293,16 +297,52 @@ def _end(pid: int, seams: WindowSeams, host_id: str, prompts: int,
         return FAILED, [str(exc)]
 
 
-def window_seams(state_root: str | Path) -> WindowSeams:
-    """The real seams for ending a landed window: Claude Code's host seams and
-    the attention records under ``state_root``."""
+def attention_reader(state_root: str | Path) -> Callable[[str], dict | None]:
+    """A host's attention record under ``state_root`` as a document, ``None``
+    when there is none, raising when it cannot be read: ``WindowSeams.attention``."""
     attention = AttentionStore(JsonStore(Path(state_root)))
 
     def read_attention(host_id: str) -> dict | None:
         record = attention.read(host_id)
         return record.to_dict() if record is not None else None
 
-    return WindowSeams(host=claude_code_seams(), attention=read_attention)
+    return read_attention
+
+
+def window_seams(state_root: str | Path) -> WindowSeams:
+    """The real seams for ending a landed window: Claude Code's host seams and
+    the attention records under ``state_root``."""
+    return WindowSeams(host=claude_code_seams(), attention=attention_reader(state_root))
+
+
+class ReapEnder:
+    """The oracle reaper's ``WindowEnder`` (ADR-042 D5, increment 6).
+
+    The adapter (``patterns.rst#gof.adapter``) of :func:`end_landed_window`
+    to the reaper's port: ``ps`` is asked first that the pid is still the
+    Claude the scan saw (its start and tty), then the landed window's own
+    end runs over ``host``, the seams the CLI hands it, and the attention
+    records under the window's state root: the stamp read again, the same
+    ``claude``, SIGTERM, then SIGKILL after ``force_after`` seconds. Every
+    doubt keeps the window, as the hand-over's end keeps it.
+    """
+
+    def __init__(self, host: HostSeams,
+                 attention: Callable[[str], Callable[[str], dict | None]] = attention_reader
+                 ) -> None:
+        self.host = host
+        self.attention = attention
+
+    def end(self, window: Any, prompts: int, force_after: float) -> tuple[str, list[str]]:
+        """End ``window``'s Claude, guarded by ``prompts``: ``(outcome, lines)``."""
+        facts = self.host.facts(window.pid)
+        if (facts is None or not facts.is_host or facts.start != window.start
+                or facts.tty != window.tty):
+            return FAILED, [(f"process {window.pid} is not the Claude the scan saw; "
+                             f"nothing was ended")]
+        seams = WindowSeams(host=self.host, attention=self.attention(window.project))
+        return end_landed_window(window.pid, window.host, prompts, seams,
+                                 force_after=force_after)
 
 
 class DetachedCloser:

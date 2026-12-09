@@ -89,8 +89,11 @@ in ADR-008. In short:
   registered name by one of that name's keys (ADR-037 D12), audited with the
   device. Since increment 8 ``POST /api/signing/decline`` declines a ruling's request with an optional
   note, no passkey, audited (D30). The POSTs come from
-  the page's own origin only, and all of them need HTTPS, whose name is the
-  passkey's RP id.
+  the page's own origin only, and all but the decline need HTTPS, whose name
+  is the passkey's RP id. Since ADR-043 increment 2 the signing read is
+  handed to ``panel.view``, which places each open request first under
+  Needs you; over plain HTTP it lists the requests too and the decline is
+  taken there, behind the device token and the page's origin.
 * **A slow or greedy client is cut off**: a socket timeout per request, a cap
   on headers, and a cap on connections at once.
 * **Over HTTPS once there is a certificate** (IDEA_026, ADR-008 D19-D24).
@@ -429,7 +432,8 @@ def view(loaded: Loaded, acting: bool = False,
          talking: bool = False, sending: bool = False,
          prompts: Mapping[str, Mapping[str, Any]] | None = None,
          phone_rules: int | None = None,
-         reviews: Mapping[str, Any] | None = None) -> dict[str, Any]:
+         reviews: Mapping[str, Any] | None = None,
+         signing: Mapping[str, Any] | None = None) -> dict[str, Any]:
     """What the page draws: ``oracle/panel``'s view of the document.
 
     The groups, the strip's counts, the leftovers and each session's detail,
@@ -444,14 +448,16 @@ def view(loaded: Loaded, acting: bool = False,
     ``sending`` a Needs you card waiting for input offers "Reply…". ``prompts``
     is each waiting question's or permission prompt's read (:func:`prompts`),
     for its card's note and "Answer…". ``phone_rules`` is how many rules
-    phones added, for the overview's Phone rules row. ``reviews`` is the
+    phones added, for Settings' Phone rules row. ``reviews`` is the
     Recent reviews read (ADR-040 increment 3), or ``{"error"}`` for a read
-    that failed.
+    that failed. ``signing`` is the signing read (``SigningPage.view``), for
+    each open request's card and screen and the Settings screen's passkey
+    rows (ADR-043 increment 2).
     """
     return panel.view(loaded.document, acting=acting, jobs=jobs, starting=starting,
                       chains=chains, push=push, excerpts=excerpts, talking=talking,
                       sending=sending, prompts=prompts, phone_rules=phone_rules,
-                      reviews=reviews)
+                      reviews=reviews, signing=signing)
 
 
 def excerpts(document: Mapping[str, Any], talk: SessionTalk) -> dict[str, dict[str, Any]]:
@@ -978,12 +984,12 @@ class WebApp:
                          talking=self.talk is not None, sending=self.sender is not None,
                          prompts=asking,
                          phone_rules=self.rules.count() if self.rules is not None else None,
-                         reviews=self._read_reviews(loaded.document)),
+                         reviews=self._read_reviews(loaded.document),
+                         signing=(self.signing.view(self._rp_id())
+                                  if self.signing is not None else None)),
             "freshness": freshness_fields(loaded, self.clock()),
             "jobs": jobs,
         }
-        if self.signing is not None:
-            body["view"]["signing"] = self.signing.view(self._rp_id())
         if self.sender is not None:
             body["boot"] = self.sender.boot
         return _json(HTTPStatus.OK, body)
@@ -1030,16 +1036,32 @@ class WebApp:
     def _signing(self, request: Request, headers: Mapping[str, str], path: str,
                  device: Device) -> Response:
         """``/api/signing/register``, ``/api/signing/sign`` and
-        ``/api/signing/approve`` (ADR-037 D9, D15); ``/api/signing/decline``,
-        a ruling's (D30)."""
+        ``/api/signing/approve`` (ADR-037 D9, D15), over HTTPS only;
+        ``/api/signing/decline``, a ruling's (D30), over plain HTTP too, since
+        a decline takes no passkey (ADR-043 increment 2)."""
+        page: SigningPage = self.signing  # type: ignore[assignment]
         rp_id = self._rp_id()
+        if path == SIGNING_DECLINE_PATH:
+            sent = self._signing_sent(request, headers)
+            return sent if isinstance(sent, Response) else _json(*page.decline(sent, device))
         if rp_id is None:
             return _json(HTTPStatus.CONFLICT, {
                 "error": "signing needs the page over HTTPS; nothing was kept"})
-        page: SigningPage = self.signing  # type: ignore[assignment]
         if request.method == "GET" and path == SIGNING_REGISTER_PATH:
-            status, body = page.options(rp_id)
-            return _json(status, body)
+            return _json(*page.options(rp_id))
+        sent = self._signing_sent(request, headers)
+        if isinstance(sent, Response):
+            return sent
+        if path == SIGNING_REGISTER_PATH:
+            return _json(*page.register(sent, rp_id))
+        if path == SIGNING_APPROVE_PATH:
+            return _json(*page.approve(sent, rp_id, device))
+        return _json(*page.sign(sent, rp_id))
+
+    def _signing_sent(self, request: Request,
+                      headers: Mapping[str, str]) -> dict[str, Any] | Response:
+        """A signing POST's JSON object, or the answer refusing it: only a
+        POST, from the page's own origin, of a JSON object within the cap."""
         if request.method != "POST":
             return _json(HTTPStatus.METHOD_NOT_ALLOWED, {"error": "POST it from the page"})
         if not _origin_required(headers, self.scheme):
@@ -1051,15 +1073,7 @@ class WebApp:
             sent = None
         if not isinstance(sent, dict) or len(request.body) > SIGNING_BODY_CAP:
             return _json(HTTPStatus.BAD_REQUEST, {"error": "send it as a JSON object"})
-        if path == SIGNING_REGISTER_PATH:
-            status, body = page.register(sent, rp_id)
-        elif path == SIGNING_APPROVE_PATH:
-            status, body = page.approve(sent, rp_id, device)
-        elif path == SIGNING_DECLINE_PATH:
-            status, body = page.decline(sent, device)
-        else:
-            status, body = page.sign(sent, rp_id)
-        return _json(status, body)
+        return sent
 
     def _session(self, query: str, device: Device) -> Response:
         """``GET /api/session``: one row's conversation, read now (ADR-029 increment 2)."""

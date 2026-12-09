@@ -609,15 +609,16 @@ class TestTheDeclineButton:
     def test_decline_posts_the_note_with_no_passkey(self):
         result = _drive({"/api/state": [200, _signing_state([_request()])],
                          "/api/signing/decline": [200, {"declined": True}]}, r"""
-  const card = () => withClass(screen(), "sign-card")[0];
   tap(button("Decline…"));
-  const field = find(card(), (n) => n.tagName === "INPUT");
+  // The card's Decline… opens the request's screen with its note field
+  // (ADR-043 increment 2).
+  const field = find(screen(), (n) => n.tagName === "INPUT");
   field.fire("focus");
   field.value = "narrow it";
   field.fire("input");
   tap(button("Decline"));
   await settle();
-  say({posted: posted, gets: gets.length, notes: texts(card(), "note")});""")
+  say({posted: posted, gets: gets.length, notes: texts(screen(), "note")});""")
         assert result["posted"] == [{"request": "a1b2c3d4e5f6", "note": "narrow it"}]
         assert result["gets"] == 0
         assert panel.WORDS["signing_declined"] in result["notes"]

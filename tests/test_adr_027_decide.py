@@ -276,7 +276,7 @@ class TestTheVerdictDocument:
         assert doc["candidate"] == {
             "source": "queue", "ref": "a", "entry": "Q1", "brief": "brief of a", "title": None,
             "triage_of": None, "retry_of": None, "reproduce": False, "residue": None,
-            "blind": 0, "resumes": None,
+            "blind": 0, "resumes": None, "note": None,
         }
         assert (doc["limit"], doc["proposals"]) == (None, [])
         assert doc["reasons"]

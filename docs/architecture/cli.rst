@@ -235,6 +235,29 @@ Setup
        receipt under `local`). `--json` carries `host_install`:
        {"installed", "commands"}, the commands empty once installed.
 
+       Built (ADR-042 D6, ruling 2, increment 7; DEC_ADR_042_I7): the
+       launch host's program. Where `host.launch`, as the configuration
+       init writes resolves it, names a launch host that needs a program on
+       this machine (`tmux`, the default; `terminal` needs none) and that
+       program is not on PATH, init offers to install it. After the
+       `host:install` question, and before any write, a run that may ask
+       (`prompts.interactive`, through its own seam,
+       `_program_install_prompter`; never under `--yes`, which takes the
+       default) asks "Install tmux with Homebrew now?", default no, but only
+       where `brew` is on PATH. Yes runs `brew install tmux` after every
+       other write, the hook install included, with Homebrew's own output on
+       the terminal, and says what it did; a `brew` that fails, or finishes
+       with tmux still not on PATH, is said with the line to run by hand,
+       never a failed init. With no Homebrew nothing is asked and the manual
+       step is printed: install tmux with the system's package manager, or
+       Homebrew and then `brew install tmux`. A run that may not ask
+       (`--dry-run`, `--json`, no terminal, `--yes`) installs nothing and
+       names `brew install tmux` (or the manual step) after its report; no
+       flag answers yes. A program already on PATH is said nothing about.
+       `--json` carries `launch_program`: {"program", "launch", "found",
+       "asked", "installed", "next"}, `next` the line said or null, and
+       null where the launch host needs no program.
+
        Where the docs directory (`paths.docs`: `invariant-docs/architecture`
        for a new project, ADR-020 D8; an existing manifest's own, or
        `docs/architecture`, under `--force`) does not exist it also writes the
@@ -916,6 +939,21 @@ Setup
        overlay or an unshipped library name among them, is a defect and FAILS
        the row naming the refusal rather than stopping the diagnosis. With an empty agents.library there is no row.
        Commands and skills keep their own currency rows, which no rule reads.
+
+       Built (ADR-042 D6, ruling 2, increment 7; DEC_ADR_042_I7). Where the
+       project's `host.launch` names a launch host that needs a program, a row
+       named for it: `tmux` where it is `tmux`, the default. Found, it passes
+       naming the version and the path (`tmux 3.4 (/opt/homebrew/bin/tmux);
+       host.launch is tmux`; a version `tmux -V` does not give is said as
+       unread). Missing, it warns and never fails: `MISSING: not on PATH, and
+       host.launch is tmux, so a window invariant opens is refused; install
+       it: brew install tmux`. A missing tmux stops only the windows invariant
+       opens, which the launch refuses with the same fix, and every project
+       takes the default, so a failing row would make `doctor` red on every
+       new machine. Where `host.launch` is `terminal` there is no row:
+       Terminal is part of macOS and needs no install. A `host.launch` this
+       build does not know fails a `host.launch` row naming the launch hosts
+       it knows, as every launch would refuse it.
 
        The `effort levels` row (ADR-039 D1, D4) names the level windows run at
        (host.window_effort) and each tier's (host.tier_effort), each the host
@@ -2061,6 +2099,14 @@ Session
        names, and it was passed through to the domain only when the commands
        below landed — until then that line named a flag the CLI did not have.
 
+       WARNS, below the first line, when the name ends in a queued entry's id
+       (the chain prompt's `{ref}-{entry}`) or names a queued entry's ref, and
+       that entry is not the one the hand-over would start by rank: the line
+       names the entry the walk chooses, or the loop that holds the queue,
+       and the entries above it that were skipped and why (ADR-038 ruling 14,
+       DEC_ADR_038_D14). It is a warning: the session registers all the same,
+       and a queue that cannot be read warns nothing.
+
        Built (ADR-014 D7, increment 5a): in a store project the store is
        pulled first, as `sync` says (`store pull`, above, without --replay),
        and the outcome is printed below the binding line and carried under
@@ -2648,7 +2694,13 @@ Session
        notifier, and the hand-over goes ahead (ADR-037 ruling 31,
        DEC_ADR_037_D32).
        Torn down, it hands over to the queue's first runnable
-       entry (oracle/chain.successor). Every window it launches runs on its
+       entry (oracle/chain.successor). Since ADR-038 ruling 14
+       (DEC_ADR_038_D11 to D14) an entry held by a loop above it withholds
+       the hand-over (verdict `held`, the line naming the loop and the wait
+       to drop; nothing pauses), a wait only lower entries can meet starts
+       that dependency out of rank, and each entry skipped above the one
+       started is a reason, so --dry-run prints it, and ends the successor's
+       first prompt. Every window it launches runs on its
        entry's model, verified at the launch (DEC_ADR_037_D26). Live with no deliverable open is
        refused (exit 2): land it first; its teardown hands over. Withheld,
        writing nothing, by the user's pause, the weekly-usage hold, and,
@@ -2688,7 +2740,11 @@ Session
        ({"state", "left", "carried_by", "entry", "at"}), replacing an earlier
        account. Refused (exit 2), writing nothing: no started entry names the
        session; left with no --carried-by, or with a carrier that is not an
-       open entry other than its own or an open item; met with --carried-by.
+       open entry other than its own or an open item; met with --carried-by;
+       and a carrier that would close a loop of waits once the entry is done
+       carried by it (ADR-027 ruling 25, DEC_ADR_027_D80), the refusal naming
+       the loop and the wait to drop. `session.brief_accounted` asks the same
+       at the merge, so a teardown that would close the loop is held too.
        The line is vetted as a report note is (exit 1 on a privacy finding).
        `session.brief_accounted` holds the merge until it is recorded.
    invariant session report --outcome done|blocked|needs-user|working|stuck [--note "<line>"] [--id <id>] [--json]
@@ -3156,7 +3212,10 @@ The queue
    :need:`DEC_ADR_037_D24`) an entry names the model it runs on, ``add
    --model``, and ``model`` switches a queued entry's; an entry at or above
    the user's minimum model is written only once the user signs it on the
-   oracle page.
+   oracle page. Since ADR-027 ruling 25 (BUG_194, :need:`DEC_ADR_027_D80`,
+   :need:`DEC_ADR_027_D81`) every write that would close a loop of waits,
+   carried-by links and retries is refused naming it, and ``list`` flags a
+   loop already standing.
 
 
 ::
@@ -3260,6 +3319,11 @@ The queue
        "resumes", "model", "signed"}]}, an unset key
        left out; an entry naming an increment shows (increment REF), and a
        session's continuation (resumes <session>) (ADR-038 increment 1); an
+       entry in a loop of waits standing on the queue is marked [in a loop],
+       and the list ends with one "error: a loop holds Q1, Q2, Q3: Q1 → Q2
+       carried by Q3 → Q1; drop Q1's wait on Q2: invariant queue wait-on Q1
+       --clear" line per loop; JSON adds "loops": [{"entries", "loop",
+       "drop", "command"}] (ADR-027 ruling 25, DEC_ADR_027_D81); still exit 0; an
        entry naming a model (model MODEL), with ", signed by NAME" when it
        carries a signature (ADR-037 increment 7).
    invariant queue remove (ID | --retry-of Q<n>) [--if-queued-at N] [--json]
@@ -3323,6 +3387,10 @@ The queue
        --clear it; naming both, or neither, an entry that is not queued, and
        every refusal of --waits-on, plus the entry itself and any cycle
        through the entries' waits, is refused (exit 2) with nothing written.
+       Since ADR-027 ruling 25 (DEC_ADR_027_D79, D80) a cycle counts a done
+       entry's carriers and a failed entry's retry as links, and the refusal
+       names the loop ("Q3 → Q1 → Q2 carried by Q3") and the wait to drop;
+       `queue add --waits-on` and `--retry-of` refuse a loop the same way.
        Prints what it now waits on, each with its standing, and what the
        check said. JSON: {"entry", "told"}.
    invariant queue link ID (ITEM | --clear) [--json]
@@ -3990,6 +4058,38 @@ else; a verdict writes only the pipeline's evidence, under the state root;
        approval belongs to an external one) and an approval already covering
        exactly the declared capabilities.
 
+   invariant guidelines add <file> (--by <who> | --to <signer>) --reason <why> [--dry-run]
+       Built (ADR-043 D3, increment 1; DEC_ADR_043_I1). Record the user's
+       ruling that adds rules of the project's own. <file> (read against
+       the working directory) is YAML in the ruleset's own shape: `rules`,
+       one or more, and optionally `sections`, the new sections they name.
+       Each section is appended to the ruleset's `sections` and each rule to
+       its `rules`, the file's lines copied as written and re-indented to
+       the list's own indent, every rule given `ruled: {by, date: today,
+       reason}` as its last key (with `signed: <record id>` when signed).
+       Every other byte of the ruleset is kept; the result must read back
+       as exactly the ruleset plus the additions and validate against the
+       rule registry, or nothing is written and the entry is printed to add
+       by hand, as for `except`. It shows the ruleset, what it adds and the
+       entry written, and asks "Add these rules? [y/N]" at a terminal; with
+       no terminal, or under --json, it takes the signed route below. The
+       plan carries the entry in full and not the file's path, so the user
+       signs exactly the text that lands, and the same file over the same
+       ruleset on the same day is the same plan, found again by a rerun.
+       --dry-run prints the plan anywhere, files no request and writes
+       nothing; --json carries file, entry, written, signed (and dry_run).
+
+       Refused, exit 2, nothing written, each naming its fix: no ruleset
+       configured or one that does not load; a file that cannot be read, is
+       not a YAML mapping, holds a key other than sections and rules, or
+       names no rule; an item with no id, or an id twice in the file; a
+       rule id the ruleset holds (declared, paused or derived) or retired;
+       a section id it holds; a rule carrying ruled, origin or exceptions;
+       a sections or rules list written inline; a result that does not
+       validate. Each added rule's ruled names the signed record, so
+       guidelines.user_rules_ruled re-verifies every one at the landing, as
+       it does every signed ruling a change adds.
+
    invariant guidelines adopt [--layer <id>=<glob>]... [--update <id>]... [--to <signer>] [--dry-run]
        Built (ADR-032 D8, increment 2). Copy invariant's default guidelines
        into this project. With no ruleset configured it writes the default
@@ -4032,7 +4132,7 @@ else; a verdict writes only the pipeline's evidence, under the state root;
 
    The signed route (ADR-037 D1, increment 1)
        Every command above that confirms at a terminal (except, loosen,
-       retire, plugins essential, plugins approve, adopt) and `override`
+       retire, plugins essential, plugins approve, add, adopt) and `override`
        naming an owner: user guideline share one helper. At a terminal, and
        not under --json, it asks exactly as described. With no terminal, or
        under --json, and no signer in the user config, it refuses exactly as
@@ -4886,6 +4986,18 @@ they run from any directory.
        only), kept, ended itself, told (the waiting window's line), health
        check, health answer, reopened (a crashed window resumed) and not
        reopened.
+       After the chain step, every tick runs the reaper (ADR-042 increment
+       6, oracle.md "The reaper"): a Claude invariant launched in one of its
+       own tmux sessions (invariant-<name>) whose invariant session is torn
+       down or abandoned, idle, and kept by nothing (not typed into after
+       the end, not the waiting window, not --keep-open, and for a torn-down
+       session not oracle.chain.end_window; an abandoned session's window is
+       ended whatever end_window says, ADR-042 ruling 10; a window whose
+       session has no record is kept) is ended as the hand-over ends a window
+       (SIGTERM, then SIGKILL after oracle.chain.kill_after seconds), then its
+       tmux session. JSON adds "reaped": [{"project", "action", "detail"}],
+       an action reaped or not reaped; text mode prints each as a REAP line.
+       Each end it asks for is one line in <oracle home>/web/actions.log.
 
    invariant oracle chain status [PROJECT] [--json]
    invariant oracle chain pause PROJECT [--reason "<line>"] [--json]
@@ -4897,7 +5009,11 @@ they run from any directory.
        carries "waiting": [{"entry", "ref", "waits": [{"on", "state",
        "why"}]}] per project; a queue that cannot be read is said there. A
        bare `start` passes over a waiting entry as the chain does; --entry
-       starts one anyway and prints which waits it overrides. PROJECT is matched as `projects remove`
+       starts one anyway and prints which waits it overrides. Since ADR-038
+       ruling 14 (DEC_ADR_038_D11, D12) a bare `start` walks as the
+       hand-over does: an entry held by a loop above what it would start
+       refuses it (exit 2), naming the loop, the wait to drop and --entry;
+       a wait only lower entries can meet starts that dependency. PROJECT is matched as `projects remove`
        matches; one the index does not name, or a root that lost its
        manifest, is refused (exit 2). `status` prints each project's chain
        (every registered one, or PROJECT): paused and why, the start it
@@ -5021,6 +5137,28 @@ they run from any directory.
        first close from the launchd agent may raise macOS's Automation prompt for
        Terminal; refused or unanswered (30 s), it says so and how to allow it.
        JSON: {"host_id", "pid", "tty", "lines"}.
+
+   invariant oracle attach TARGET [--json]
+       Open a Terminal window on the Mac attached to the tmux session a
+       window invariant launched runs in (ADR-042 D4, increment 5). The step
+       the page's "Open in Terminal…" runs, with the window's host id.
+       TARGET is a live session, by its id or its name, or a Claude window,
+       by its host session id, in any registered project; the window is the
+       row's current host while the scan knows it alive. A TARGET no row
+       answers may name one of invariant's own tmux sessions itself, as
+       invariant-<name> or <name> (a failed start's paused session). Only a
+       tmux session named invariant- is attached (ruling 4): any other
+       window (a Terminal tab, another tmux session, no terminal) exits 1,
+       naming the window, its project and where it runs, and so does a
+       session with no live window or a TARGET two rows answer; a TARGET
+       nothing answers is a usage error (exit 2). Nothing opens on a
+       refusal. Otherwise tmux is asked that the session still exists, and
+       Terminal opens a window running `exec env -u TMUX <tmux>
+       attach-session -t =<name>` (exact name). Closing that window only
+       detaches it: the session and its Claude go on, and nothing is
+       signalled. A Terminal that refuses (macOS's Automation prompt, or no
+       osascript off macOS) exits 1 with the line to run by hand. JSON:
+       {"target", "name", "project", "host_id", "lines"}.
 
    invariant oracle start-session PROJECT [--prompt TEXT] [--name LABEL] [--model MODEL] [--effort LEVEL] [--dry-run] [--json]
        Open a new window, where the project's host.launch says (a detached
@@ -5270,7 +5408,8 @@ the hook's output cannot change.
 not to the oracle home. Neither does ``oracle tui`` itself; what a confirmed
 action changes is what that command changes. ``oracle watch`` writes only its two derived files and
 their lock under the oracle home (and, with web push on, each push's result in
-``web/push.json``), never under a project's state root; both derived files
+``web/push.json``, and each end its reaper asks for in ``web/actions.log``,
+ADR-042 increment 6), never under a project's state root; both derived files
 are safe to delete. ``oracle web`` writes nothing
 but ``web/devices.json`` under the oracle home, when a device pairs, and
 ``web/actions.log``, one line when an action from the page starts and one when

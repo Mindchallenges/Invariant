@@ -32,6 +32,11 @@ A host may not import the oracle, so the settle's bounds are this module's
 own, equal to the closers' (BUG_098). Every Terminal call goes through
 ``run_tab_script``, the tty and the window id as ``on run argv`` arguments,
 never as script text.
+
+**A new window running one line** (ADR-042 D4, increment 5):
+:func:`open_window`, the opener ``invariant oracle attach`` hands
+``hosts/tmux.attach``. The line is the script's one ``on run argv`` argument,
+as the tty is the tab scripts'.
 """
 
 from __future__ import annotations
@@ -44,7 +49,9 @@ import time
 from collections.abc import Callable
 from typing import Protocol
 
+from ..core.errors import InvariantError
 from .claude_code_launch import (
+    OSASCRIPT_TIMEOUT_SECONDS,
     SELF_CLOSING,
     TAB_ENV,
     TERMINAL_APP,
@@ -54,6 +61,7 @@ from .claude_code_launch import (
     parent_process,
     process_environment,
     run_tab_script,
+    without_host_markers,
 )
 
 __all__ = [
@@ -63,6 +71,7 @@ __all__ = [
     "TerminalTabs",
     "arm",
     "main",
+    "open_window",
     "self_closing",
     "settle",
 ]
@@ -129,6 +138,14 @@ TERMINAL_WINDOW_TAB_SCRIPT = """on run argv
 	return "no_tab"
 end run"""
 
+#: Opens a new Terminal window typing the line given as the one argument.
+OPEN_WINDOW_SCRIPT = """on run argv
+	tell application "Terminal"
+		activate
+		do script (item 1 of argv)
+	end tell
+end run"""
+
 _ARM, _SETTLE = "arm", "settle"
 _USAGE = "usage: terminal_tabs arm | settle <tty> <window id>"
 
@@ -188,6 +205,37 @@ def self_closing(pid: int, run=subprocess.run) -> bool:
     lines = process_environment(pid, run)
     words = environment_words(*lines) if lines is not None else None
     return words is not None and f"{TAB_ENV}={SELF_CLOSING}" in words
+
+
+def open_window(line: str, run=subprocess.run) -> None:
+    """Open a new Terminal window running ``line`` (ADR-042 D4, increment 5).
+
+    ``osascript`` runs without the host markers, so a Terminal.app it starts
+    keeps none of them, and within ``OSASCRIPT_TIMEOUT_SECONDS``: the first
+    call from an agent can raise macOS's Automation prompt. Raises
+    ``InvariantError`` with the line to run by hand when no window opened.
+    """
+    by_hand = f"\n  Run it by hand in a terminal:\n    {line}"
+    try:
+        proc = run(["osascript", "-e", OPEN_WINDOW_SCRIPT, line], capture_output=True,
+                   text=True, check=False, timeout=OSASCRIPT_TIMEOUT_SECONDS,
+                   env=without_host_markers(dict(os.environ)))
+    except subprocess.TimeoutExpired:
+        raise InvariantError(
+            f"osascript waited {OSASCRIPT_TIMEOUT_SECONDS} s for Terminal; a permission "
+            f"prompt may be waiting on the Mac, so no window was opened" + by_hand
+        ) from None
+    except OSError as exc:
+        raise InvariantError(
+            f"osascript could not be run ({exc}), so no Terminal window was opened" + by_hand
+        ) from exc
+    if proc.returncode == 0:
+        return
+    error = (proc.stderr or proc.stdout or "").strip() or f"osascript exited {proc.returncode}"
+    if "-1743" in error or "Not authori" in error:
+        error = (f"macOS does not let invariant control Terminal ({error}); allow it under "
+                 f"System Settings, Privacy & Security, Automation")
+    raise InvariantError(f"Terminal did not open a window: {error}" + by_hand)
 
 
 def _name(comm: str) -> str:
