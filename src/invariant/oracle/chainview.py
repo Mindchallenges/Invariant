@@ -39,10 +39,17 @@ This module is the one place that says what it shows and what may be done:
   project's own ``oracle.chain`` settings (the ``settings`` reader), as the
   hand-over judges it, and a hold over a chain that runs nothing is the
   status ``loop_held`` (D13).
+* **A proposal's three actions** (ADR-043 ruling 6, D9, I5): Add to queue…
+  (``accept`` on a queued entry of the ``propose`` mode, ``add_item`` on a
+  backlog proposal) and Dismiss… (``dismiss`` on a proposed entry no queued
+  entry waits on) whatever the chain does, beside D34's start; each proposal
+  carries its entry's ``mode``, so the panel can tell an entry the project's
+  own chain setting proposes, which is on the queue already.
 * **The step** (:func:`derive`): the ``invariant`` argv an offered action runs,
-  with its folder and the facts its confirm names, derived from a fresh read.
-  A move or a remove carries the position the read saw (``--if-queued-at``),
-  so the queue refuses it under its lock if the entry moved since.
+  with its folder and the facts its confirm names, derived from a fresh read,
+  each action's argv one entry of a table. A move, a remove, a dismiss and an
+  accept carry the position the read saw (``--if-queued-at``), so the queue
+  refuses it under its lock if the entry moved since.
 
 An action is named by a key, ``<project key>|chain:<action>[:<entry or item>]``,
 which no row of the scan can have; the greenlight's project is ``oracle``,
@@ -63,7 +70,7 @@ from ..core.queue import QUEUED, Queue, held_by, loop_document, loops, waiters, 
 from . import chain
 from .scan import ROW_SESSION
 from .signals import STUCK, STUCK_REPORTED
-from .usage import DEFAULT_WEEKLY_MAX, UNKNOWN, PlanUsage, hold, spent
+from .usage import DEFAULT_WEEKLY_MAX, OVER, UNKNOWN, PlanUsage, hold, spent
 
 CLI = "invariant"
 #: The subject an action key carries after the project: ``chain:<action>``.
@@ -79,7 +86,13 @@ START_ITEM = "start_item"
 PAUSE = "pause"
 RESUME = "resume"
 GREENLIGHT = "greenlight"
-_WITH_ARG = frozenset({MOVE_UP, MOVE_DOWN, REMOVE, START, START_ITEM})
+#: A proposal's Add to queue… on its entry, and on a backlog item (ADR-043 D9).
+ACCEPT = "accept"
+ADD_ITEM = "add_item"
+#: A proposal's Dismiss…: Remove…'s step, on a proposed entry (ADR-043 D9).
+DISMISS = "dismiss"
+_WITH_ARG = frozenset({MOVE_UP, MOVE_DOWN, REMOVE, START, START_ITEM, ACCEPT, ADD_ITEM,
+                       DISMISS})
 _BARE = frozenset({PAUSE, RESUME, GREENLIGHT})
 
 #: A project's chain, in one word: what the Projects row and the screen say.
@@ -92,6 +105,11 @@ LOOP_HELD = "loop_held"
 WAITING = "waiting"
 IDLE = "idle"
 UNREAD = "unread"
+
+#: The weekly usage's holds a read's ``usage.hold`` names (``oracle/usage``),
+#: for a reader that words a held chain by its hold (ADR-043 increment 6).
+HOLD_OVER = OVER
+HOLD_UNKNOWN = UNKNOWN
 
 #: Where an unreadable project's error came from.
 FROM_LEDGER = "ledger"
@@ -384,7 +402,7 @@ class ChainReader:
                           if t in proposed), None)
             if token is not None:
                 found.append({"source": "queue", "entry": entry["id"], "ref": entry["ref"],
-                              "title": None, "brief": entry["brief"],
+                              "title": None, "brief": entry["brief"], "mode": entry["mode"],
                               "since": _since(proposed[token])})
         named = {e.ref for e in queue.entries}
         for token in sorted(proposed):
@@ -392,7 +410,7 @@ class ChainReader:
             if source != "backlog" or not ref or ref in named:
                 continue
             found.append({"source": "backlog", "entry": None, "ref": ref,
-                          "title": self.titles(root, ref), "brief": None,
+                          "title": self.titles(root, ref), "brief": None, "mode": None,
                           "since": _since(proposed[token])})
         return found
 
@@ -502,6 +520,7 @@ def _offers(key: str, queued: list[dict[str, Any]], paused, current,
         if not entry.get("waited_on"):
             offered.append(_offer(key, REMOVE, entry["id"]))
     offered.append(_offer(key, RESUME if paused else PAUSE))
+    offered += _proposal_offers(key, queued, proposals)
     if not current:
         startable = {p["entry"] for p in proposals if p["entry"]}
         startable |= {e["id"] for e in queued if e["mode"] == ENTRY_PROPOSE}
@@ -514,6 +533,26 @@ def _offers(key: str, queued: list[dict[str, Any]], paused, current,
         for proposal in proposals:
             if proposal["source"] == "backlog":
                 offered.append(_offer(key, START_ITEM, proposal["ref"]))
+    return offered
+
+
+def _proposal_offers(key: str, queued: list[dict[str, Any]],
+                     proposals: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """A proposal's Add to queue… and Dismiss…, whatever the chain does (ADR-043
+    D9): ``accept`` on every queued entry of the ``propose`` mode, ``dismiss`` on
+    it and on every other proposed entry no queued entry waits on (D70), and
+    ``add_item`` on every backlog proposal. An entry the project's chain setting
+    proposes is on the queue already, so ``queue accept`` would refuse it and it
+    is not offered."""
+    proposed = {p["entry"] for p in proposals if p["entry"]}
+    offered = []
+    for entry in queued:
+        own = entry["mode"] == ENTRY_PROPOSE
+        if own:
+            offered.append(_offer(key, ACCEPT, entry["id"]))
+        if (own or entry["id"] in proposed) and not entry.get("waited_on"):
+            offered.append(_offer(key, DISMISS, entry["id"]))
+    offered += [_offer(key, ADD_ITEM, p["ref"]) for p in proposals if p["source"] == "backlog"]
     return offered
 
 
@@ -551,6 +590,63 @@ class Derived:
     facts: dict[str, Any]
 
 
+#: The actions whose argument is a queued entry: their facts name it and its position.
+_ON_ENTRY = frozenset({MOVE_UP, MOVE_DOWN, REMOVE, DISMISS, ACCEPT, START})
+#: The actions whose argument is a backlog proposal's item: their facts name its title.
+_ON_ITEM = frozenset({START_ITEM, ADD_ITEM})
+
+#: What an action's argv is built from: the project, its argument and its facts.
+Argv = Callable[[str, str | None, Mapping[str, Any]], tuple[str, ...]]
+
+
+def _move_argv(project: str, arg: str | None, facts: Mapping[str, Any]) -> tuple[str, ...]:
+    return (CLI, "queue", "move", str(arg), "--to", str(facts["other_position"]),
+            "--if-queued-at", str(facts["position"]))
+
+
+def _remove_argv(project: str, arg: str | None, facts: Mapping[str, Any]) -> tuple[str, ...]:
+    return (CLI, "queue", "remove", str(arg), "--if-queued-at", str(facts["position"]))
+
+
+def _accept_argv(project: str, arg: str | None, facts: Mapping[str, Any]) -> tuple[str, ...]:
+    return (CLI, "queue", "accept", str(arg), "--if-queued-at", str(facts["position"]))
+
+
+def _add_item_argv(project: str, arg: str | None, facts: Mapping[str, Any]) -> tuple[str, ...]:
+    return (CLI, "queue", "add", str(arg))
+
+
+def _start_argv(project: str, arg: str | None, facts: Mapping[str, Any]) -> tuple[str, ...]:
+    return (CLI, "oracle", "chain", START, project, "--entry", str(arg))
+
+
+def _start_item_argv(project: str, arg: str | None,
+                     facts: Mapping[str, Any]) -> tuple[str, ...]:
+    return (CLI, "oracle", "chain", START, project, "--item", str(arg))
+
+
+def _chain_verb(action: str) -> Argv:
+    def argv(project: str, arg: str | None, facts: Mapping[str, Any]) -> tuple[str, ...]:
+        return (CLI, "oracle", "chain", action, project)
+    return argv
+
+
+#: Each project action's argv, one entry per action (ADR-043 I5): a new action is
+#: a new entry here, not a branch in :func:`derive`.
+_ARGV: dict[str, Argv] = {
+    MOVE_UP: _move_argv,
+    MOVE_DOWN: _move_argv,
+    REMOVE: _remove_argv,
+    DISMISS: _remove_argv,
+    ACCEPT: _accept_argv,
+    ADD_ITEM: _add_item_argv,
+    START: _start_argv,
+    START_ITEM: _start_item_argv,
+    PAUSE: _chain_verb(PAUSE),
+    RESUME: _chain_verb(RESUME),
+}
+
+
 def derive(read: Mapping[str, Any], document: Mapping[str, Any], key: str,
            home: Path | str) -> Derived | str:
     """The step ``key`` runs now, from a fresh ``read``; a refusal's reason otherwise.
@@ -579,43 +675,65 @@ def derive(read: Mapping[str, Any], document: Mapping[str, Any], key: str,
         return _why_not(state, action, arg)
     facts: dict[str, Any] = {"entry": None, "ref": None, "title": None}
     entries = {e["id"]: e for e in state["entries"]}
-    if action in (MOVE_UP, MOVE_DOWN, REMOVE, START):
+    if action in _ON_ENTRY:
         entry = entries[arg]
         facts.update(entry=arg, ref=entry["ref"], position=entry["position"])
     if action in (MOVE_UP, MOVE_DOWN):
         queued = state["queued"]
         other = entries[queued[queued.index(arg) + (-1 if action == MOVE_UP else 1)]]
-        facts.update(other=other["id"], other_ref=other["ref"])
-        argv = (CLI, "queue", "move", arg, "--to", str(other["position"]),
-                "--if-queued-at", str(facts["position"]))
-    elif action == REMOVE:
-        argv = (CLI, "queue", "remove", arg, "--if-queued-at", str(facts["position"]))
-    elif action == START:
-        argv = (CLI, "oracle", "chain", START, project, "--entry", arg)
-    elif action == START_ITEM:
+        facts.update(other=other["id"], other_ref=other["ref"],
+                     other_position=other["position"])
+    if action in _ON_ITEM:
         proposal = next(p for p in state["proposals"] if p["ref"] == arg)
         facts.update(ref=arg, title=proposal["title"])
-        argv = (CLI, "oracle", "chain", START, project, "--item", arg)
-    else:
-        argv = (CLI, "oracle", "chain", action, project)
+    argv = _ARGV[action](project, arg, facts)
     return Derived(action, arg, project, state["name"], argv, state["root"], facts)
 
 
-def _why_not(state: Mapping[str, Any], action: str, arg: str | None) -> str:
-    """Why an action is not offered now, in the words a refusal shows."""
-    queued = state["queued"]
+def _why_not_queued(state: Mapping[str, Any], action: str, arg: str | None) -> str:
+    if arg not in state["queued"]:
+        return f"{arg} is not queued any more; nothing was changed"
+    if action == REMOVE:
+        return f"queued work waits on it, so {arg} is not removed"
+    if action == MOVE_UP:
+        return f"{arg} is already the first queued entry"
+    return f"{arg} is already the last queued entry"
+
+
+def _why_not_proposal(state: Mapping[str, Any], action: str, arg: str | None) -> str:
+    if arg not in state["queued"]:
+        return f"{arg} is not queued any more; nothing was changed"
+    entry = next(e for e in state["entries"] if e["id"] == arg)
+    if action == DISMISS and entry.get("waited_on"):
+        return f"queued work waits on it, so {arg} is not dismissed"
+    return f"{arg} is not a proposal: it is an ordinary queued entry"
+
+
+def _why_not_item(state: Mapping[str, Any], action: str, arg: str | None) -> str:
+    return f"{arg} is not a proposal now: an entry names it, or the chain no longer offers it"
+
+
+def _why_not_start(state: Mapping[str, Any], action: str, arg: str | None) -> str:
     current = state["current"]
-    if action in (MOVE_UP, MOVE_DOWN, REMOVE):
-        if arg not in queued:
-            return f"{arg} is not queued any more; nothing was changed"
-        if action == MOVE_UP:
-            return f"{arg} is already the first queued entry"
-        return f"{arg} is already the last queued entry"
-    if action == RESUME:
-        return "the chain is not paused"
-    if action == PAUSE:
-        return "the chain is already paused"
     if current:
         return (f"the chain already follows {current.get('entry') or current.get('ref')}; "
                 f"start this once that ends")
     return f"{arg} is not offered to start now"
+
+
+#: Why each action is not offered now, one entry per kind of action.
+_WHY_NOT: dict[str, Callable[[Mapping[str, Any], str, str | None], str]] = {
+    MOVE_UP: _why_not_queued,
+    MOVE_DOWN: _why_not_queued,
+    REMOVE: _why_not_queued,
+    ACCEPT: _why_not_proposal,
+    DISMISS: _why_not_proposal,
+    ADD_ITEM: _why_not_item,
+    RESUME: lambda state, action, arg: "the chain is not paused",
+    PAUSE: lambda state, action, arg: "the chain is already paused",
+}
+
+
+def _why_not(state: Mapping[str, Any], action: str, arg: str | None) -> str:
+    """Why an action is not offered now, in the words a refusal shows."""
+    return _WHY_NOT.get(action, _why_not_start)(state, action, arg)

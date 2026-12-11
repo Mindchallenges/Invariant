@@ -50,7 +50,27 @@ with a Reviews screen ("The redesign of record (ADR-043)" below;
 the first Needs you card and has a screen of its own, the header opens a
 Settings screen holding the passkey, alert and phone rule rows, and "New
 session…" sits at the head of Projects ("As built in ADR-043 increment 2"
-below; :need:`DEC_ADR_043_I2`). ADR-042's increment 5 adds "Open in Terminal…" to
+below; :need:`DEC_ADR_043_I2`). Its increment 3 is built too: the overview
+ends with the "Nothing here needs you" list, its Reviews and Leftovers rows;
+the Reviews tile, the Recent reviews feed, its "New" chip and the browser's
+store of opened landings are gone, from the Chain screen too; and the
+Reviews screen names the landings worth a look and counts the rest by day
+("As built in ADR-043 increment 3" below; :need:`DEC_ADR_043_I3`). Its
+increment 4 is built too: a landing has a screen of its own, in plain words,
+what did not pass first with the ruling it landed under, then what passed by
+title with "Overturn…" in an opened row ("As built in ADR-043 increment 4"
+below; :need:`DEC_ADR_043_I4`). Its
+increment 5 is built too: a proposal's card and its Chain screen row offer
+"Add to queue…", "Start now…" and "Dismiss…", ``invariant queue accept``
+turns a proposed entry into an ordinary one where it stands, and past three
+a project's proposals fold into one row ("As built in ADR-043 increment 5"
+below; :need:`DEC_ADR_043_I5`). Its increment 6 is built too: every
+remaining row and screen says what is asked and where to act, in plain
+words; a session that reported it is stuck, and one whose docs are free,
+offer Reply… on their one card; the weekly usage over its cap is no card;
+Problems, Working and Idle fold past three; the Chain screen's queue folds
+past three ("As built in ADR-043 increment 6" below; :need:`DEC_ADR_043_I6`).
+ADR-042's increment 5 adds "Open in Terminal…" to
 a session's detail, for a window that runs in a tmux session invariant
 launched ("As built for ADR-042 increment 5" below;
 :need:`DEC_ADR_042_I5`), with no new screen or component.
@@ -91,10 +111,10 @@ It imports nothing that runs anything: no ``actions``, no ``webactions``, no
            SIGNALS["signals / recommend (inc 6, shipped: orphan classes, close host)"]
            SCAN["scan (inc 6, shipped: rooted_here, claimed_elsewhere)"]
            START["startsession (IDEA_030 inc 2: Starter, find_started)"]
-           CHAINVIEW["chainview (ADR-027 inc 3: ChainReader, offers, derive; ADR-031 inc 4: kept, start counts)"]
+           CHAINVIEW["chainview (ADR-027 inc 3: ChainReader, offers, derive; ADR-031 inc 4: kept, start counts; ADR-043 inc 5: accept, add_item, dismiss)"]
            PUSH["push (ADR-027 inc 4: the key, this device's subscription)"]
            TALK["talk (ADR-029 inc 1: SessionTalk, last_message)"]
-           REVIEWS["reviews (ADR-040 inc 3: Reviews, ReviewReader, verdict_view)"]
+           REVIEWS["reviews (ADR-040 inc 3: Reviews, ReviewReader, verdict_view; ADR-043 inc 3: the standing verdict, why a landing is named, the commit not kept, each rule's title; inc 4: why a rule does not apply, apart from what it cites)"]
            REVACT["reviewactions (ADR-040 inc 4: Overturn…'s key, offers and step)"]
            ATTACH["attach (ADR-042 inc 5: Open in Terminal's key, offer and step)"]
            SIGNING["signing (ADR-037 inc 1: SigningPage)"]
@@ -120,7 +140,7 @@ It imports nothing that runs anything: no ``actions``, no ``webactions``, no
        CLI -. injects SessionTalk into .-> WEB
        CLI -. injects the ReviewReader into .-> WEB
        WEB -- "the landings and one landing's verdicts (ADR-040 inc 3)" --> REVIEWS
-       WEB -- "an opened card's overturn keys (ADR-040 inc 4)" --> REVACT
+       WEB -- "an opened landing's overturn keys (ADR-040 inc 4)" --> REVACT
        WEBACT -- "an overturn's step, derived from a fresh read (ADR-040 inc 4)" --> REVACT
        REVACT -- "the landing read again" --> REVIEWS
        REVACT -- "Derived" --> CHAINVIEW
@@ -163,7 +183,7 @@ landings through the ``Reviews`` port the CLI injects (``ReviewReader``)
 and hands the read to ``panel.view``, which words it and reads nothing
 itself, so there is no ``panel → reviews`` arrow either.
 ADR-040's increment 4 adds ``reviewactions``, Overturn…'s key, offers and
-step, with ``web → reviewactions`` (the keys an opened card offers),
+step, with ``web → reviewactions`` (the keys an opened landing offers),
 ``webactions → reviewactions`` (the step derived for a confirm and again
 for the action, from the landing read through the ``Reviews`` port the CLI
 now also hands ``RemoteActions``), ``reviewactions → reviews`` and
@@ -178,6 +198,33 @@ request's card under Needs you and returns ``view.signing`` with each
 request's screen words; it reads nothing itself, so there is still no
 ``panel → signing`` arrow, which would close a cycle with ``signing →
 panel``. No arrow is added or removed (:need:`DEC_ADR_043_I2`).
+ADR-043's increment 3 adds no arrow inside ``oracle/``: the ``Reviews``
+port's read grows by each landing's standing counts, why it is named and
+whether its commit was kept, and ``web`` hands it to ``panel.view`` as
+before. ``reviews`` gains two arrows out of ``oracle/``, both inward: to
+``core/queue`` (``queue_path``, ``read_queue``, read only), where an
+overturn's follow-up is found, and to ``domains/pipeline``
+(``LANDINGS_KEY``, the evidence key of the landing records a ruling is read
+from); it already read ``core/verdicts``. By the user's ruling of
+2026-12-11 it also reads each rule's title from the project's ruleset:
+``reviews → core/guidelines`` (``load``) and ``reviews → core/rules``
+(``all_rules``, the rule ids the ruleset is validated against, and
+``guidelines_in_store``, which tree holds it), both inward and read only.
+The read carries the title, and ``reviewactions`` passes it into
+Overturn…'s confirm with no new arrow. The panel still imports no
+``reviews`` and opens no ruleset (:need:`DEC_ADR_043_I3`).
+ADR-043's increment 4 adds no arrow: ``panel`` words each landing's screen
+from the two reads it is handed, the state's (``view.reviews.landings``, its
+head by the landing's id) and ``GET /api/review``'s (``landing_verdicts``,
+its verdicts sorted into Did not pass and Passed), and ``webpage`` draws
+them (:need:`DEC_ADR_043_I4`).
+ADR-043's increment 5 adds no arrow: ``chainview`` offers three more
+actions (``accept``, ``add_item``, ``dismiss``) and derives each one's
+``invariant queue`` argv as it derives a move's, ``panel`` words them from the
+action names it already reads, and ``webactions`` runs them through the
+keyed confirm and act it runs every chain action through. The edit itself
+is the new ``queue accept`` verb's, ``cli → domains/queue``, outside
+``oracle/``; the oracle writes nothing (:need:`DEC_ADR_043_I5`).
 
 Screens
 -------
@@ -187,6 +234,7 @@ Screens
    stateDiagram-v2
        [*] --> Overview
        Overview --> Overview: tap a count (scroll to its group)
+       Overview --> Chain: a project's "<n> more proposals from sessions" row (ADR-043 inc 5)
        Overview --> Detail: tap a card, or Details
        Overview --> Leftovers: Leftovers tile, or the leftovers card
        Overview --> Confirm: a card's primary button
@@ -208,6 +256,7 @@ Screens
        Overview --> Chain: a project's row, or a chain card's Details
        Overview --> Confirm: a chain card's button (inc 3)
        Chain --> Confirm: up, down, Remove…, Start…, Pause or Resume chain…, Continue…
+       Chain --> Confirm: a proposal's Add to queue…, Start now… or Dismiss… (ADR-043 inc 5)
        Chain --> Destructive: Retry…, Close… (a stalled chained start)
        Chain --> Confirm: Leave open… (a landed window, ruling 21)
        Chain --> Destructive: Close… (a landed window, ruling 21)
@@ -217,10 +266,17 @@ Screens
        Detail --> Overview: back
        Leftovers --> Overview: back
        Chain --> Overview: back
-       Overview --> Overview: the Reviews tile (scroll to Recent reviews); a review card opens in place (ADR-040 inc 3)
-       Chain --> Chain: a review card opens in place (ADR-040 inc 3)
-       Overview --> Confirm: a review verdict's Overturn…, with its note (ADR-040 inc 4)
-       Chain --> Confirm: a review verdict's Overturn…, with its note (ADR-040 inc 4)
+       Overview --> Reviews: the Reviews row of "Nothing here needs you" (ADR-043 inc 3)
+       Overview --> Leftovers: the Leftovers row of "Nothing here needs you" (ADR-043 inc 3)
+       Chain --> Reviews: the Reviews row (ADR-043 inc 3)
+       Reviews --> Reviews: a period opens in place; "<n> more" shows the rest
+       Reviews --> Landing: a Worth a look card, or a landing of an opened period (ADR-043 inc 4)
+       Landing --> Landing: a passed rule opens in place; "<n> more" shows the rest
+       Landing --> Confirm: an opened rule's Overturn…, with its note (ADR-040 inc 4)
+       Confirm --> Landing: Cancel (an overturn)
+       Result --> Landing: Done (an overturn)
+       Landing --> Reviews: back, to the place it was left at
+       Reviews --> Overview: back
        Overview --> Signature: a signing request's card, or its Decline… (ADR-043 inc 2)
        Overview --> Overview: a signing request's Sign… (the passkey's own sheet)
        Signature --> Signature: Sign with your passkey, or Decline… and its note
@@ -231,7 +287,8 @@ Screens
 
 The detail, leftovers and Chain screens are views inside the one page, not new
 routes: they are drawn from the state document the page already polls, so
-they refresh with it. Back returns to the scroll position the person left.
+they refresh with it. Back to the overview, and since ADR-043 increment 4 back
+to the Reviews screen, returns to the scroll position the person left.
 The confirm, destructive confirm and result are bottom sheets over the
 screen they were opened from.
 
@@ -258,19 +315,19 @@ Top to bottom, with 20 px between blocks and a 16 px side margin:
    (red), Working (blue), Leftovers (grey). Each tile is a count over a
    label. The first three are anchor links to their group, the last opens
    the Leftovers screen. A count of 0 still shows, so the strip never moves.
-   While the server reads reviews (ADR-040 increment 3), a fifth tile,
-   Reviews (grey, as Leftovers), counts the landings this browser has not
-   opened and is an anchor link to **Recent reviews**. The strip draws every
-   tile alike from what the view gives it, with no test on a tile's id: a
-   tile carrying card ids (``unseen``) counts those this browser has not
-   opened, any other shows its ``count``; a tile naming a screen (``opens``)
-   opens it in place of following its anchor.
+   ADR-040 increment 3 added a fifth tile, Reviews, counting the landings
+   this browser had not opened; ADR-043 increment 3 took it away again
+   (:need:`DEC_ADR_043_I3`). The strip draws every
+   tile alike from what the view gives it, with no test on a tile's id: it
+   shows its ``count``, and a tile naming a screen (``opens``) opens it in
+   place of following its anchor.
 3. **Groups**, in order: Needs you, Problems, Working, Idle. Each has an
    uppercase heading in its accent colour. A group with no rows is not
    drawn. Idle has no tile and uses the compact card.
 4. **Leftovers card**, last: "N leftovers to tidy", a one-line breakdown
    ("8 Claude windows with no session, 2 left-over folders") and a chevron.
-   Not drawn when there are none.
+   Not drawn when there are none. Since ADR-043 increment 3 it is the
+   Leftovers row of "Nothing here needs you" ("Overview, redrawn" below).
 
 A plain-HTTP warning, the watcher banner and a read error keep their place
 under the header (oracle.md, "What the page shows").
@@ -582,7 +639,10 @@ detail screen's spacing (18 px between blocks):
    window's line. The confirm is the Start confirm, and the step it runs is
    ``invariant oracle chain start <project> --entry Q<n>``.
 5. **Proposed**: a list of 64 px rows, the proposal's ref (or a backlog
-   item's title) over where it came from, each with a "Start…" pill.
+   item's title) over where it came from, each with a "Start…" pill. Since
+   ADR-043 increment 5 each row is the title over the proposal card's note,
+   with "Add to queue…", "Start now…" and "Dismiss…" in place of "Start…"
+   ("As built in ADR-043 increment 5").
 6. **Queue**: a list row per queued entry, in order: "Q5 · <ref>" (16 px),
    a secondary line ("Offered, never started on its own · Triage of Q3 ·
    Added by you", or, for an entry the backlog mirror wrote, "Serves IDEA_60
@@ -594,8 +654,10 @@ detail screen's spacing (18 px between blocks):
    queued entry has no up and the last no down; an entry another queued
    entry waits on has no "Remove…" (ADR-027 ruling 22). An empty queue is one row,
    "Nothing is queued."
-7. **Recent reviews** (ADR-040 increment 3): this project's review cards,
-   as on the overview, and nothing when it has none.
+7. **Reviews** (ADR-043 increment 3, where ADR-040 increment 3 drew this
+   project's review cards): one 64 px row, "Reviews" over the overview's
+   Reviews line, with a chevron, opening the Reviews screen, while the
+   reviews are read.
 8. **Recent**: this device's chain actions in this project, "<deed>:
    <result>" with the local time, as a session's Recent.
 9. **Technical details**, closed: the chained start's id, state, session
@@ -608,13 +670,17 @@ it. A refresh redraws it in place; when its project is gone from the read it
 falls back to the overview.
 
 **The cards under Needs you** are full cards (screen 1) with the kicker the
-project's name and one needs chip: "Proposed" with "Start…"; "Still stalled"
+project's name and one needs chip: "Proposed" with "Start…" (since ADR-043
+increment 5 "Proposed by a session" with Add to queue…, Start now…, Dismiss…
+and Details in a two-column grid, three per project, "As built in ADR-043
+increment 5"); "Still stalled"
 or "Not nudged" with "Continue…", "Retry…" and "Close…" and Details in a
 two-column grid; "Window open" with "Close…" and "Leave open…" (a landed
 window the oracle could not settle, ruling 21); "Chain paused" with "Resume
 chain…"; and one card for every
 project, kicker "Every project", "Held" with "Go ahead…" while the weekly
-reading is unknown, and no button when it is over the cap. A chain card's
+reading is unknown (over the cap it was a card with no button until
+ADR-043 increment 6, ruling 14: now the held projects' chain lines say it). A chain card's
 Details opens its project's Chain screen; the usage card's opens a detail
 view with the reading under Technical details.
 
@@ -664,8 +730,10 @@ Components
 |                    | radius 10, 15 px semibold; hit area |             |
 |                    | padded to 44 (ADR-009 D12)          |             |
 +--------------------+-------------------------------------+-------------+
-| List row           | min height 56 (actions) or 64       | 2, 6        |
-|                    | (leftovers), padding 0 or 10 × 16,  |             |
+| List row           | min height 56 (actions, a landing's | 2, 6, 12,   |
+|                    | passed rules) or 64 (leftovers, a   | 13          |
+|                    | period's landings),                 |             |
+|                    | padding 0 or 10 × 16,               |             |
 |                    | 1 px ``border`` between rows        |             |
 +--------------------+-------------------------------------+-------------+
 | Disclosure         | ``<details>``, summary min height   | 2, 3, 4, 5  |
@@ -763,7 +831,8 @@ Colour
 |                        |                      | ``#B9D8FF``)         |
 +------------------------+----------------------+----------------------+
 | ``live``               | ``#4ADE80``          | the freshness dot    |
-|                        |                      | when fresh           |
+|                        |                      | when fresh, a passed |
+|                        |                      | rule's "Pass"        |
 +------------------------+----------------------+----------------------+
 | ``accent-needs``       | ``#FFC266`` on       | Need you             |
 |                        | ``tile-needs``       |                      |
@@ -870,14 +939,17 @@ Groups and tiles
 |           |           |            | question, input); ``finished``  |
 |           |           |            | (reviewed, ready);              |
 |           |           |            | ``docs_granted`` (ADR-014 D5,   |
-|           |           |            | increment 4b)                   |
+|           |           |            | increment 4b); ``stuck`` with   |
+|           |           |            | cause ``reported`` (ADR-043     |
+|           |           |            | increment 6)                    |
 +-----------+-----------+------------+---------------------------------+
 | problems  | Problems  | Problems   | the oracle itself when it is    |
 |           |           |            | older than the installed        |
 |           |           |            | invariant (one card, first,     |
 |           |           |            | BUG_089); ``error`` (tests,     |
 |           |           |            | degraded, scan);                |
-|           |           |            | ``gate_blocked``; ``stuck``;    |
+|           |           |            | ``gate_blocked``; ``stuck``     |
+|           |           |            | but a report;                   |
 |           |           |            | ``host_gone``; ``stranded``     |
 +-----------+-----------+------------+---------------------------------+
 | working   | Working   | Working    | the row's ``turn_state`` is     |
@@ -2265,7 +2337,8 @@ and components. Where the build decided what the rulings left open:
 |                                  | the ledger's ``proposed``, its entry still queued or  |
 |                                  | its item named by no entry. Every queued propose      |
 |                                  | entry is on the Chain screen with Start… whether or   |
-|                                  | not the step has reached it                           |
+|                                  | not the step has reached it. Since ADR-043 increment  |
+|                                  | 5, less a proposal with nothing to press              |
 +----------------------------------+-------------------------------------------------------+
 | A stall's card                   | Only once the nudge did not clear it ("Still          |
 |                                  | stalled") or could not be made ("Not nudged"); the    |
@@ -2537,6 +2610,13 @@ quote it.
 As built for ADR-040 increment 3: Recent reviews
 ------------------------------------------------
 
+**Replaced by ADR-043 increment 3** (:need:`DEC_ADR_043_I3`): the section,
+its tile, its "New" chip and the browser's store below are gone, and the
+landings are on the Reviews screen ("As built in ADR-043 increment 3"
+below). What follows records the feed as it was built. Its opened card and
+its verdicts' insets went too, with ADR-043 increment 4, which gives a
+landing its own screen ("As built in ADR-043 increment 4" below).
+
 The Recent reviews feed (ADR-040 ruling 7, :need:`DEC_ADR_040_D8`,
 :need:`DEC_ADR_040_I3`), drawn from this page's tokens and components with
 no mockup round, reusing the verdict card's inset (ADR-037 D18). Read-only:
@@ -2613,7 +2693,11 @@ A recorded verdict overturned from the feed (ADR-040 ruling 6,
 tokens and components with no mockup round: Reject…'s inline field and the
 confirm sheet a Chain screen action opens. The feed itself stays as
 increment 3 built it; this is its one action, and it runs a CLI step on the
-Mac, as the queue's actions do. The oracle writes nothing itself.
+Mac, as the queue's actions do. The oracle writes nothing itself. Since
+ADR-043 increment 4 the action sits in an opened row of a landing's Passed
+list, its field drawn at once, with no pill to open it first ("As built in
+ADR-043 increment 4" below); which verdict offers it, the key, the confirm,
+the step and the result are as here.
 
 +----------------------------------+-------------------------------------------------------+
 | Question                         | As built                                              |
@@ -2874,8 +2958,9 @@ Every word below is ``panel``'s.
 |                                  | problem chip "Stuck", its sentence "It       |
 |                                  | reported that it is stuck: <note>" (without  |
 |                                  | a note, "It reported that it is stuck."),    |
-|                                  | under Needs you as every alerting problem    |
-|                                  | is                                           |
+|                                  | under Problems as built here; since ADR-043  |
+|                                  | increment 6 under Needs you, its one card    |
+|                                  | with Reply… (ruling 12)                      |
 +----------------------------------+----------------------------------------------+
 | Needs-you chain card             | One per stuck session of a project the       |
 |                                  | chain reads: kicker the project's name,      |
@@ -2885,7 +2970,9 @@ Every word below is ``panel``'s.
 |                                  | nothing is paused." (without a note, the     |
 |                                  | first sentence ends at the outcome). No      |
 |                                  | button: the answer is in the session. Ranked |
-|                                  | first, as a stall was                        |
+|                                  | first, as a stall was. Withdrawn by ADR-043  |
+|                                  | increment 6: the session's own card is the   |
+|                                  | one card (ruling 12)                         |
 +----------------------------------+----------------------------------------------+
 | Projects row, the chain line     | " · a window waits for work" after the       |
 |                                  | counts while the project has a waiting       |
@@ -3740,9 +3827,13 @@ are listed under its "As built" section above.
 The redesign of record (ADR-043)
 --------------------------------
 
-**Approved 2026-12-09; increment 2 built** (items 1, 3's signing request
-and 5 of "Overview, redrawn", screens 11 and 14, and "As built in ADR-043
-increment 2" at the end of this section). The user approved a mockup of five
+**Approved 2026-12-09; increments 2 to 6 built** (items 1, 3's signing
+request and 5 of "Overview, redrawn", screens 11 and 14, and "As built in
+ADR-043 increment 2"; items 2 and 6, screen 12, the Reviews row of "8 ·
+Chain, changed", and "As built in ADR-043 increment 3"; screen 13, and "As
+built in ADR-043 increment 4"; item 3's proposal,
+the Proposed rows of "8 · Chain, changed", and "As built in ADR-043
+increment 5", at the end of this section). The user approved a mockup of five
 screens (ADR-043 :ref:`ruling 9 <adr-043-ruling-9>`) and accepted the
 record (:ref:`ruling 10 <adr-043-ruling-10>`); this section copies
 what the build needs from it, and wins where the two disagree. It changes
@@ -3803,8 +3894,8 @@ Top to bottom, the spacing of screen 1:
    Settings screen; its icon is new, two slider lines with a knob on each,
    20 px, stroke 2), then Refresh. "New session…" is no longer in the
    header (item 5).
-2. **Summary strip.** Four tiles: Need you, Problems, Working, Leftovers.
-   No Reviews tile (:need:`DEC_ADR_043_D5`).
+2. **Summary strip** (built, increment 3). Four tiles: Need you,
+   Problems, Working, Leftovers. No Reviews tile (:need:`DEC_ADR_043_D5`).
 3. **Needs you.** Full cards, in this order: signing requests, then the
    rest by severity and age as today.
 
@@ -3817,10 +3908,13 @@ Top to bottom, the spacing of screen 1:
      without passkeys) the card has no "Sign…": its note says why, and
      "Decline…" stays. A request already signed asks nothing more and is
      not drawn or counted here (guideline 1).
-   - *A proposal* (:need:`DEC_ADR_043_D9`): the project and its age; the
+   - *A proposal* (:need:`DEC_ADR_043_D9`; built, increment 5): the project and its age; the
      entry's title; the chip "Proposed by a session"; the note "Not on the
      queue. It runs only if you take it."; the card button grid: "Add to
-     queue…" (primary), "Start now…", "Dismiss…", Details. Past three
+     queue…" (primary), "Start now…", "Dismiss…", Details. A proposal the
+     chain's own setting makes says so in its chip and note, and one with
+     nothing to press is not a card ("As built in ADR-043 increment 5").
+     Past three
      proposals in a project, one list row, "<n> more proposals from
      sessions", with a chevron, opening that project's Chain screen.
    - Every other Needs you card is as today.
@@ -3830,7 +3924,7 @@ Top to bottom, the spacing of screen 1:
    "New session…" now a pill in its section head: it opens the sheet of screen 7 with the first project
    chosen, as the header's button did. A project's row keeps its own pill
    (:need:`DEC_ADR_027_D36`); the mockup does not draw it.
-6. **Nothing here needs you.** A group heading in ``text-secondary`` and a
+6. **Nothing here needs you** (built, increment 3). A group heading in ``text-secondary`` and a
    quiet list (``surface-quiet``, 1 px ``border``, radius 18) of 64 px
    rows, each a title over one secondary line, with a chevron:
 
@@ -3873,8 +3967,8 @@ buttons, the note field of today's card ("ADR-037 increment 8" above). A
 failure is the problem-coloured inset of "As built for ADR-037 increment
 1".
 
-12 · Reviews
-~~~~~~~~~~~~
+12 · Reviews (built, increment 3)
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
 .. ui:: Panel screen: Reviews
    :id: UI_PANEL_REVIEWS
@@ -3888,8 +3982,10 @@ failure is the problem-coloured inset of "As built for ADR-037 increment
 
 Top to bottom: the back link; the kicker "Nothing here needs you"; the
 title "Reviews"; the sentence "What the agents judged on work that has
-already landed. You sign none of it. If a judgement looks wrong, overturn
-it and the work reopens."; the group **Worth a look · <k>** (heading in
+already landed. Nothing here waits for you, and you sign none of it. If a
+judgement looks wrong, overturn it and the work reopens." (its middle
+sentence, which board 3 does not draw, is the user's ruling of 2026-12-11:
+it says nothing is asked, so nothing follows doing nothing); the group **Worth a look · <k>** (heading in
 ``accent-problem``), one full card per named landing: the project and age,
 the landing's title with a chevron, one chip in the problem tone saying why
 ("Landed with 1 fail", "Landed under your ruling", "You overturned 1
@@ -3903,8 +3999,8 @@ are kept here for <days> days." A group with nothing in it is not drawn;
 with no landing at all the screen says "No landings in the last <days>
 days."
 
-13 · One landing
-~~~~~~~~~~~~~~~~
+13 · One landing (built, increment 4)
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
 .. ui:: Panel screen: One landing
    :id: UI_PANEL_LANDING
@@ -3916,19 +4012,24 @@ days."
    it (:need:`DEC_ADR_043_D8`).
 
 Top to bottom: the back link "‹ Reviews"; the kicker "<project> · landed
-<age> ago"; the landing's title; chips "<k> fail" (problem tone, when any)
-and "<n> pass" (idle tone); the line "<n> rules judged · commit <7
-characters>"; the group **Did not pass**, one card per standing fail: the
-rule's title, the chip "Fail", the judge's note, the cited lines in an
-inset block, in ``accent-needs`` the ruling it landed under where there is
+<age> ago"; the landing's title; chips "<k> fail" (problem tone, when any),
+"<n> pass" and "<m> not applicable" (idle tone, when any); the line "<n>
+rules judged" (board 4 of the mockup adds the commit's short form, which
+guideline 5 keeps under Technical details, :need:`DEC_ADR_043_I4`); the line
+"Nothing is asked of you here. The work has landed, and nothing changes if
+you do nothing." (guideline 6; the board does not draw it); the group **Did
+not pass** (heading in ``accent-problem``), one card per standing fail: the
+rule's title, the chip "Fail", the judge's note, the cited lines in an inset
+block, in ``accent-needs`` the ruling the work landed under where there is
 one, and the note "A fail cannot be overturned: it already stands against
-the work."; the group **Passed · <n>**, a list of 56 px rows, the rule's
-title with "Pass" (or "Not applicable") and a chevron; an opened row is a
-card with the judge's note, the cited lines, "Judged by <agent>", the
-label "Disagree? Say why, for the session" over its field, and
-"Overturn…", which opens the confirm of "As built for ADR-040 increment
-4"; a quiet card, "Overturning files a follow-up with your note and puts
-it first on <project>'s queue. Nothing else changes."; "Technical
+the work."; past three, a row "<n> more"; the group **Passed · <n>**, a list
+of 56 px rows, the rule's title with "Pass" in ``live`` (or "Not applicable"
+in ``text-secondary``) and a chevron; an opened row is a card with the
+judge's note, the cited lines, "Judged by <agent>", the label "Disagree? Say
+why, for the session" over its field (placeholder "1 to 280 characters"),
+and "Overturn…" (secondary, 44 px), which opens the confirm of "As built for
+ADR-040 increment 4"; a quiet card, "Overturning files a follow-up with your
+note and puts it first on <project>'s queue. Nothing else changes."; "Technical
 details", closed: the rule ids, the session's id, the full commit, and
 "Not stamped" for a verdict with no stamp. A landing with no kept commit
 or no verdicts says so here in :need:`DEC_ADR_043_D7`'s words.
@@ -3961,20 +4062,22 @@ it).
 Two blocks of screen 8 change; the rest of it stays. **Proposed**: each
 row offers "Add to queue…", "Start now…" and "Dismiss…" in place of its
 one "Start…" pill, each under the rule its card's button follows
-(:need:`DEC_ADR_043_D9`). **Recent reviews** gives way to one 64 px list
+(:need:`DEC_ADR_043_D9`; built, increment 5). **Recent reviews** gives way to one 64 px list
 row, "Reviews", with a chevron, opening the Reviews screen
-(:need:`DEC_ADR_043_D5`).
+(:need:`DEC_ADR_043_D5`; built, increment 3).
 
 Words
 ~~~~~
 
-These join ``panel.WORDS`` as each increment builds its part (increment
-2's are built; "As built in ADR-043 increment 2" below lists them): "Nothing here
+These join ``panel.WORDS`` as each increment builds its part (increments
+2's to 5's are built; "As built in ADR-043 increment 2" to "increment 5"
+below list them): "Nothing here
 needs you", "Waiting for your signature", "Sign with your
 passkey", "What it does", "Who asks, and why", "What you sign", "Sign a
-ruling", "Proposed by a session", "Not on the queue. It runs only if you
+ruling", "Proposed by a session", "Proposed from the queue", "Proposed from
+the backlog", "Not on the queue. It runs only if you
 take it.", "Add to queue…", "Start now…", "Dismiss…", "{n} more proposals
-from sessions", "{n} landings in {days} days", "{k} worth a look", "Worth
+from sessions", "{n} more proposals", "{n} landings in {days} days", "{k} worth a look", "Worth
 a look", "All clear", "Landed with {n} fail", "Landed under your ruling",
 "You overturned {n} verdict", "Did not pass", "Passed", "A fail cannot be
 overturned: it already stands against the work.", "Disagree? Say why, for
@@ -4106,6 +4209,522 @@ tile and the Recent reviews feed (increment 3).
 Owed on a phone: signing a request and declining one from its Needs you
 card and from its screen, with Face ID, over HTTPS; and declining one over
 plain HTTP.
+
+As built in ADR-043 increment 3
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+The "Nothing here needs you" list, screen 12 and the Chain screen's Reviews
+row (:need:`DEC_ADR_043_I3`), drawn from this page's tokens and components
+and the approved mockup's boards 1 and 3. Where the build decided what the
+design left open:
+
++----------------------------------+-------------------------------------------------------+
+| Question                         | As built                                              |
++==================================+=======================================================+
+| The standing verdict             | The last verdict on each rule in the session. A       |
+|                                  | landing counts its rules judged and their standing    |
+|                                  | pass, fail and n/a; a superseded verdict is marked    |
+|                                  | and counted nowhere, and reads as judged again        |
+|                                  | (increment 4 below)                                   |
++----------------------------------+-------------------------------------------------------+
+| Why a landing is named           | ``ReviewReader`` gives ``why``, in order:             |
+|                                  | overturned, fail, ruling. The chip is the first; the  |
+|                                  | note is the ruling's sentence where there is one,     |
+|                                  | else the first reason's                               |
++----------------------------------+-------------------------------------------------------+
+| The user's ruling                | Read from the session's own records: an ``excepted``  |
+|                                  | mechanical finding (exception), a ``spent`` or        |
+|                                  | ``one_shot`` grant, a forced advance (override). The  |
+|                                  | signed rulings' log is not read: it names no session  |
++----------------------------------+-------------------------------------------------------+
+| An overturn's follow-up          | The project's queue entry whose brief begins with the |
+|                                  | follow-up's title; named until the entry is ``done``  |
++----------------------------------+-------------------------------------------------------+
+| The commit not kept              | ``COMMIT_KEPT_SINCE`` (2026-12-08) beside the reader; |
+|                                  | before it, "Landed before 8 December 2026, when       |
+|                                  | invariant began keeping the landed commit"; on or     |
+|                                  | after it, "The landed commit could not be kept"       |
++----------------------------------+-------------------------------------------------------+
+| The list                         | After Projects: "Nothing here needs you" over a quiet |
+|                                  | list of 64 px rows with a chevron, each opening the   |
+|                                  | screen it names (``opens``). Reviews while the        |
+|                                  | reviews are read; Leftovers while there are any. No   |
+|                                  | row, no list                                          |
++----------------------------------+-------------------------------------------------------+
+| The Reviews row's line           | "<n> landings in <days> days · <k> worth a look"; the |
+|                                  | second part absent at none; "No landings in the last  |
+|                                  | <days> days." at none; "The reviews cannot be read:   |
+|                                  | …" when the read fails                                |
++----------------------------------+-------------------------------------------------------+
+| The screen's first lines         | "What the agents judged on work that has already      |
+|                                  | landed. Nothing here waits for you, and you sign none |
+|                                  | of it. If a judgement looks wrong, overturn it and    |
+|                                  | the work reopens." The middle sentence, which board 3 |
+|                                  | does not draw, is the user's ruling of 2026-12-11     |
+|                                  | (guideline 6), and screen 12 above now says it        |
++----------------------------------+-------------------------------------------------------+
+| Worth a look                     | Newest first; three cards, then "<n> more", which     |
+|                                  | shows the rest in place                               |
++----------------------------------+-------------------------------------------------------+
+| All clear's periods              | The Mac's local days: "Today", "Yesterday", "Earlier  |
+|                                  | this week" (from Monday), "Last week", then "Week of  |
+|                                  | <d Month>". A row's line: "<n> landings · every one a |
+|                                  | pass", or "· <m> with no rule to judge". A row opens  |
+|                                  | in place to its landings                              |
++----------------------------------+-------------------------------------------------------+
+| A landing                        | A disclosure here; since increment 4 a card or a list |
+|                                  | row opening the landing's own screen. Its commit, its |
+|                                  | session's id and each rule's id stay under Technical  |
+|                                  | details, which no line shows                          |
++----------------------------------+-------------------------------------------------------+
+| A landing's title                | The user's ruling of 2026-12-11: the session's name   |
+|                                  | without its id; with no name, its last pipeline's     |
+|                                  | task, else "Unnamed session", as a session's card     |
+|                                  | (``panel.session_title``, the one function both       |
+|                                  | call); never the session's id                         |
++----------------------------------+-------------------------------------------------------+
+| A rule's title                   | The user's ruling of 2026-12-11, bringing             |
+|                                  | :need:`DEC_ADR_043_D8`'s last point forward:          |
+|                                  | ``project_settings`` loads the project's ruleset      |
+|                                  | (``core/guidelines.load``, its store's under          |
+|                                  | ``records.guidelines: store``) once a minute, and     |
+|                                  | ``ReviewReader.verdicts`` gives each verdict          |
+|                                  | ``title``, the rule's where the ruleset holds it,     |
+|                                  | else its id (retired). No ruleset named: no failure,  |
+|                                  | every title is the id. A named ruleset that does not  |
+|                                  | load is the project's failed read, as its queue's is: |
+|                                  | ``ruleset_error`` on the settings, an ``errors``      |
+|                                  | entry with ``part`` ``ruleset``, and the screen's     |
+|                                  | line "<project>: the rules' titles cannot be read, so |
+|                                  | each rule goes by its id: <why>"; the last titles are |
+|                                  | not kept. A verdict goes by its rule's title and      |
+|                                  | "Pass", "Fail" or "Not applicable"; each rule's id is |
+|                                  | a Technical line, "<title>: rule <id>"; Overturn…'s   |
+|                                  | confirm asks                                          |
+|                                  | "Overturn the verdict on <title>?"                    |
++----------------------------------+-------------------------------------------------------+
+| The quiet card                   | Under All clear, while any: "<n> landings had no rule |
+|                                  | to judge.", "<n> landed before 8 December 2026, when  |
+|                                  | invariant began keeping the landed commit.", "<n>     |
+|                                  | landed without their commit kept."                    |
++----------------------------------+-------------------------------------------------------+
+| A failed read                    | The row's line and the screen say it; one project's,  |
+|                                  | its queue's and its ruleset's included, is a line     |
+|                                  | above the groups                                      |
++----------------------------------+-------------------------------------------------------+
+| What went                        | The Recent reviews section, the Reviews tile and the  |
+|                                  | strip's five-tile layout, the "New" chip, the         |
+|                                  | browser's ``invariant-oracle-reviews-seen`` store and |
+|                                  | the tiles' ``unseen``; the Leftovers card. No alert   |
+|                                  | or push is sent for a landing or a verdict            |
++----------------------------------+-------------------------------------------------------+
+
+The words that joined ``panel.WORDS``: "Nothing here needs you", "Reviews"
+(the screen and its row), the screen's sentence, "{n} landings in {days}
+days", "{k} worth a look", "Worth a look · {k}", "All clear · {n}", "{n}
+more", the periods, "{n} landings · every one a pass", "{m} with no rule to
+judge", the three chips and their notes, the ruling's sentence and its
+three parts, the quiet card's three sentences, "Landings are kept here for
+{days} days.", "{n} rules judged", "judged again", "No rule applied to this
+change", "Session {session}", the two commit sentences, the status words
+"Pass", "Fail" and "Not applicable", and a rule id's Technical lines "Rule
+{rule}" and "{title}: rule {rule}"; "Commit {commit}" now names the whole
+commit, under Technical details, and Overturn…'s confirm names the rule by
+its title. They left it: the Reviews tile's
+"Reviews", "Recent reviews", "New", "Commit not recorded", "No verdicts
+recorded", "{n} verdicts" and the Leftovers card's "N leftovers to tidy".
+Built here of :need:`DEC_ADR_043_D8` (screen 13), by the user's ruling of
+2026-12-11: each rule by its title, read by the ``Reviews`` port's reader,
+and rule ids only under Technical details. Increment 4 built the rest ("As
+built in ADR-043 increment 4" below).
+
+Owed on a phone: the list, the Reviews screen with a named landing and a
+period opened, and an overturn from it.
+
+As built in ADR-043 increment 4
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+Screen 13, and what opens it (:need:`DEC_ADR_043_I4`), drawn from this
+page's tokens and components and the approved mockup's board 4. Where the
+build decided what the design left open:
+
++----------------------------------+-------------------------------------------------------+
+| Question                         | As built                                              |
++==================================+=======================================================+
+| What opens it                    | A Worth a look card, one button (project and age, the |
+|                                  | title with a chevron, chip, note); a landing of an    |
+|                                  | opened period, a 64 px row: its title over "<project> |
+|                                  | · landed <age> ago · <n> rules judged" ("No rule      |
+|                                  | applied to this change" with none)                    |
++----------------------------------+-------------------------------------------------------+
+| The way back                     | "‹ Reviews", to the place the user left: the opened   |
+|                                  | periods, the unfolded "<n> more" and the scroll       |
+|                                  | position                                              |
++----------------------------------+-------------------------------------------------------+
+| What is asked                    | Under the count: "Nothing is asked of you here. The   |
+|                                  | work has landed, and nothing changes if you do        |
+|                                  | nothing." (guideline 6; not on board 4)               |
++----------------------------------+-------------------------------------------------------+
+| The commit                       | Whole, under Technical details only. Board 4 writes   |
+|                                  | its short form beside the count; guideline 5 keeps    |
+|                                  | any commit off the surface                            |
++----------------------------------+-------------------------------------------------------+
+| The kicker                       | "<project> · landed <age> ago"; "landed just now"     |
+|                                  | under a minute                                        |
++----------------------------------+-------------------------------------------------------+
+| The chips                        | "<k> fail", "<n> pass", "<m> not applicable", each    |
+|                                  | only when it counts something: together, the rules    |
+|                                  | judged                                                |
++----------------------------------+-------------------------------------------------------+
+| The ruling it landed under       | "The work landed under your ruling: an exception to a |
+|                                  | rule." (the wordings of increment 3) on each Did not  |
+|                                  | pass card, or in the header when nothing failed. No   |
+|                                  | time and no rule is claimed for it: a ruling is       |
+|                                  | recorded per landing, with neither                    |
++----------------------------------+-------------------------------------------------------+
+| A verdict you overturned         | In the header while it names the landing: "You        |
+|                                  | overturned 1 verdict. Its follow-up is on the queue   |
+|                                  | and has not landed yet."                              |
++----------------------------------+-------------------------------------------------------+
+| Did not pass                     | One card per standing fail, in the order recorded;    |
+|                                  | three, then "<n> more", which shows the rest in       |
+|                                  | place, as Worth a look. The user's own fail adds      |
+|                                  | "Overturned by the user"                              |
++----------------------------------+-------------------------------------------------------+
+| Passed                           | Passes, then what does not apply: "Passed · <n>",     |
+|                                  | "Passed · <n>, not applicable · <m>", or "Not         |
+|                                  | applicable · <m>". Closed rows share a list; an       |
+|                                  | opened row is a card in its place, and stays open     |
+|                                  | across a refresh                                      |
++----------------------------------+-------------------------------------------------------+
+| Why a rule does not apply        | "Does not apply: no executable change.", the          |
+|                                  | condition the rule declares, in words; the read       |
+|                                  | carries it apart from the cited lines (``na``)        |
++----------------------------------+-------------------------------------------------------+
+| A rule judged again              | On its standing card or opened row: "An earlier       |
+|                                  | verdict, judged again since: Fail. <its note>", one   |
+|                                  | line each. It has no row of its own and stands on no  |
+|                                  | count                                                 |
++----------------------------------+-------------------------------------------------------+
+| A rule that goes by its id       | Where the project's ruleset does not load, the header |
+|                                  | of a landing with rules judged says the Reviews       |
+|                                  | screen's sentence, "<project>: the rules' titles      |
+|                                  | cannot be read, so each rule goes by its id: <why>":  |
+|                                  | an id shows only while the screen says why            |
++----------------------------------+-------------------------------------------------------+
+| Overturn…                        | In an opened row the read offers it on: the field and |
+|                                  | the button at once. The quiet card about overturning  |
+|                                  | is drawn only where a verdict can be overturned       |
++----------------------------------+-------------------------------------------------------+
+| Technical details                | The whole commit (none where none was kept), the      |
+|                                  | session's id, then one line per verdict: "<title>:    |
+|                                  | rule <id>", "judged again since", and who judged it   |
+|                                  | on which model, or "Not stamped"; a superseded        |
+|                                  | verdict's line ends with what it cited                |
++----------------------------------+-------------------------------------------------------+
+| The read                         | The head is in the state view                         |
+|                                  | (``view.reviews.landings``, by the landing's id), so  |
+|                                  | it draws at once, over "Reading…" until ``GET         |
+|                                  | /api/review`` answers ``failed``, ``passed``,         |
+|                                  | ``offered`` and ``technical``. A failure is the       |
+|                                  | problem inset; the next opening reads again           |
++----------------------------------+-------------------------------------------------------+
+| A landing that leaves the read   | The screen stays, with the back link, why the read    |
+|                                  | failed where it did, "This landing cannot be shown    |
+|                                  | now. Nothing here waits for you." and how long        |
+|                                  | landings are kept; the next read that has it draws it |
+|                                  | again. With no reader, the overview                   |
++----------------------------------+-------------------------------------------------------+
+| A note being typed               | While the field has focus a refresh draws nothing,    |
+|                                  | and the draft survives a redraw. Going to another     |
+|                                  | screen, the phone's back gesture included, ends the   |
+|                                  | hold                                                  |
++----------------------------------+-------------------------------------------------------+
+
+The words that joined ``panel.WORDS``: the kicker's two forms, the period
+row's line, "{n} pass", "{n} not applicable", the line saying nothing is asked,
+the landing's ruling sentence, "Did not pass", the three Passed headings, "A
+fail cannot be overturned: it already stands against the work.", "Does not
+apply: {why}.", the two earlier-verdict sentences, "judged again since", "1 to
+280 characters", the overturning sentence and "This landing cannot be shown
+now. Nothing here waits for you." "Why, for the session" is now "Disagree? Say why,
+for the session". They left it: "judged again" as the end of a head, and the
+second "Overturn…" (one button now).
+
+Owed on a phone: a landing opened from a Worth a look card and from a period,
+the way back to the same place, and an overturn from an opened row.
+
+As built in ADR-043 increment 5
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+A proposal's card, its fold row and the Chain screen's Proposed rows
+(:need:`DEC_ADR_043_I5`), drawn from this page's tokens and components and
+the approved mockup's board 1: the card's button grid is the stall card's
+two-column grid, the fold row is the 64 px list row with a chevron, and the
+rows' pills wrap as a queue row's controls do. Where the build decided what
+the design left open:
+
++----------------------------------+-------------------------------------------------------+
+| Question                         | As built                                              |
++==================================+=======================================================+
+| The queue's new verb             | ``invariant queue accept Q<n> [--if-queued-at N]``:   |
+|                                  | a queued entry of the ``propose`` mode loses its mode |
+|                                  | where it stands; nothing else of it changes. Refused, |
+|                                  | writing nothing, for an entry that is not queued, not |
+|                                  | a proposal, or no longer at the position the confirm  |
+|                                  | saw                                                   |
++----------------------------------+-------------------------------------------------------+
+| What a proposed entry runs       | Add to queue…: ``queue accept Q<n> --if-queued-at     |
+|                                  | <position>``. Start now…: ``oracle chain start        |
+|                                  | <project> --entry Q<n>``. Dismiss…: ``queue remove    |
+|                                  | Q<n> --if-queued-at <position>``, Remove…'s command   |
++----------------------------------+-------------------------------------------------------+
+| A backlog proposal (no entry)    | Add to queue…: ``queue add <item>``, the user's add,  |
+|                                  | at the end of the queue. Start now…: ``--item``.      |
+|                                  | Dismiss… is not offered: no entry to take off, and    |
+|                                  | the item stays open on the backlog as it would        |
++----------------------------------+-------------------------------------------------------+
+| A proposal the chain setting     | Under ``oracle.chain.queue`` or ``oracle.chain.       |
+| makes                            | backlog`` ``propose``, an ordinary or mirrored entry: |
+|                                  | on the queue already, so no Add to queue… (``accept`` |
+|                                  | refuses it), where D9 reads that every proposal has   |
+|                                  | it; its note is "It is on the queue, but <project>    |
+|                                  | starts it only when you do."                          |
++----------------------------------+-------------------------------------------------------+
+| A proposal with nothing to press | One case: the chain setting proposes the entry,       |
+|                                  | another queued entry waits on it, and the chain       |
+|                                  | follows a start. No card, and not in the fold row's   |
+|                                  | count or the Need you tile: it is dropped before the  |
+|                                  | first three are taken. Its Chain screen row stays and |
+|                                  | says when: "You can start it here once that work      |
+|                                  | ends."                                                |
++----------------------------------+-------------------------------------------------------+
+| When each is offered             | Add to queue… and Dismiss… whatever the chain does;   |
+|                                  | Start now… only while the chain follows no start;     |
+|                                  | Dismiss… not on an entry a queued entry waits on      |
++----------------------------------+-------------------------------------------------------+
+| The card                         | The project and age, the ref or the item's title, the |
+|                                  | chip (needs tone), the note, and the grid "Add to     |
+|                                  | queue…" (primary), "Start now…", "Dismiss…", Details. |
+|                                  | The chip is "Proposed by a session" on an entry of    |
+|                                  | the ``propose`` mode; on what the chain setting       |
+|                                  | offers, "Proposed from the queue" for an entry and    |
+|                                  | "Proposed from the backlog" for an item               |
++----------------------------------+-------------------------------------------------------+
+| The note                         | "Not on the queue. It runs only if you take it.";     |
+|                                  | while the chain follows a start, then "It cannot      |
+|                                  | start now: <project> is running other work."          |
++----------------------------------+-------------------------------------------------------+
+| Folding                          | A project's first three proposals with an action, the |
+|                                  | queue's order then the backlog's, are cards; the rest |
+|                                  | of those one row,                                     |
+|                                  | "<n> more proposals from sessions" ("1 more proposal  |
+|                                  | from a session") over the project's name, with a      |
+|                                  | chevron, opening its Chain screen; counted once in    |
+|                                  | the Need you tile and the title. "from sessions" is   |
+|                                  | left out ("<n> more proposals", "1 more proposal")    |
+|                                  | when the chain setting made any of them               |
++----------------------------------+-------------------------------------------------------+
+| How the page picks a drawing     | A table by the card's ``kind``: ``signing``, ``fold`` |
+|                                  | and ``start`` are entries; any other card is the full |
+|                                  | card, or the compact one in a compact group           |
++----------------------------------+-------------------------------------------------------+
+| The Chain screen's rows          | The title over the card's note, then the pills "Add   |
+|                                  | to queue…", "Start now…", "Dismiss…" where offered,   |
+|                                  | wrapping under the text; every queued proposed entry, |
+|                                  | not folded                                            |
++----------------------------------+-------------------------------------------------------+
+| The sheets                       | "Add Q<n> to the queue?" ("Add <item> to the          |
+|                                  | queue?"), button "Add to queue"; "Dismiss Q<n>?",     |
+|                                  | button "Remove from queue", Remove…'s deed, since it  |
+|                                  | runs Remove…'s command; Start now… opens Start's      |
+|                                  | sheet                                                 |
++----------------------------------+-------------------------------------------------------+
+
+The words that joined ``panel.WORDS``: "Proposed by a session", "Proposed
+from the queue", "Proposed from the backlog", "Not on the
+queue. It runs only if you take it.", "It is on the queue, but {project}
+starts it only when you do.", "It cannot start now: {project} is running
+other work.", "You can start it here once that work ends.", "Add to queue…",
+"Start now…", "Dismiss…", "{n} more proposals from sessions", "1 more
+proposal from a session", "{n} more proposals" and "1 more proposal". They left the
+chain's table: the chip "Proposed", and the Proposed rows' lines "From the
+queue: it starts only when you start it." and "The backlog's first ready
+item, offered because nothing is queued.". The Proposed rows' "Start…" pill
+went; "Start…" stays on the Now card.
+
+Owed on a phone: Add to queue…, Start now… and Dismiss… from a card and from
+the Chain screen, and the fold row opening the Chain screen.
+
+As built in ADR-043 increment 6
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+Every remaining row and screen read against the seven guidelines
+(:need:`DEC_ADR_043_I6`, rulings 12 to 15 of ADR-043). No section, screen,
+component or kind of row is new: each fix is a sentence, the "<n> more" fold
+row of Worth a look, the "Show <n> more" row of Leftovers, or a closed
+Technical details disclosure.
+
++----------------------------------+-------------------------------------------------------+
+| Question                         | As built                                              |
++==================================+=======================================================+
+| A session that reported it is    | One card, its own, under Needs you (``Group.causes``  |
+| stuck (ruling 12)                | takes ``stuck`` with cause ``reported`` before        |
+|                                  | Problems): the chip "Stuck", the note "It reported    |
+|                                  | that it needs you: <note>" ("…that it is blocked",    |
+|                                  | "…that it is stuck"), and Reply… with Details where   |
+|                                  | the page sends to its window. No step button on the   |
+|                                  | card, with Reply… or without: the step stays the      |
+|                                  | detail's Suggested next step. Without Reply… the note |
+|                                  | ends "Answer it in its own window on the Mac." The    |
+|                                  | chain's stuck card is gone; the chain line keeps " ·  |
+|                                  | 1 stuck"                                              |
++----------------------------------+-------------------------------------------------------+
+| What a card asks                 | One table keyed by signal kind and cause (``_ASKS``): |
+|                                  | each entry's note words, whether it offers Reply…,    |
+|                                  | whether its step is withheld from the card, and where |
+|                                  | to act without an action. A question or permission    |
+|                                  | prompt read but not answerable here ends "Answer it   |
+|                                  | in its own window on the Mac."                        |
++----------------------------------+-------------------------------------------------------+
+| Docs free (ruling 13)            | Reply… where the page sends, the note "Tell Claude to |
+|                                  | go on."; without an action, "Tell Claude to go on, in |
+|                                  | its own window on the Mac."                           |
++----------------------------------+-------------------------------------------------------+
+| The usage over its cap (ruling   | No card. A held project's chain line reads "Chain:    |
+| 14)                              | held until the week's usage falls", or "Chain: held   |
+|                                  | until the week's usage can be read", whose card stays |
+|                                  | with Go ahead…. Each status, and each hold of a held  |
+|                                  | chain, is one entry keyed by (status, hold)           |
+|                                  | (``_CHAIN_WORDS``): its line's word, its Chain        |
+|                                  | screen's first line and Start suffix, and whether the |
+|                                  | hold is a card                                        |
++----------------------------------+-------------------------------------------------------+
+| Folding (ruling 15)              | Problems, Working and Idle show three cards, then     |
+|                                  | "<n> more", which shows the rest in place and stays   |
+|                                  | shown across a refresh and the way back. Needs you is |
+|                                  | not folded beyond its proposals and loops. The tiles  |
+|                                  | count every card                                      |
++----------------------------------+-------------------------------------------------------+
+| A card with nothing to press     | Its note ends with one sentence, by the first that    |
+| (guideline 1)                    | holds: "Write it in its own window on the Mac."       |
+|                                  | (waiting for input); "This page cannot re-run these   |
+|                                  | tests. Run them from the session's own window on the  |
+|                                  | Mac."; "Fix it on the Mac: Technical details, under   |
+|                                  | Details, says what stops the read."; "This page       |
+|                                  | cannot run it. Details has the command to run on the  |
+|                                  | Mac."; "Go on with it in its own window on the Mac."  |
++----------------------------------+-------------------------------------------------------+
+| One unreadable record            | "Cannot read this record", "invariant cannot read     |
+|                                  | this session's record.", by the ``error`` signal's    |
+|                                  | cause ``record``, which ``oracle/signals`` gives a    |
+|                                  | row that names a session                              |
++----------------------------------+-------------------------------------------------------+
+| The oracle out of date           | "It restarts itself within a minute. If this is still |
+|                                  | here after that, restart it on the Mac: Details has   |
+|                                  | the command." or "Restart it on the Mac: Details has  |
+|                                  | the command.", then "Not read: <names>."              |
++----------------------------------+-------------------------------------------------------+
+| A screen's first line            | Under the chips of a session's detail and its         |
+| (guideline 6)                    | Conversation: "Claude waits for you. Nothing more     |
+|                                  | happens here until you answer." (waiting, or a stuck  |
+|                                  | report); "It waits for you to merge it. Until you do, |
+|                                  | its work stays off the main branch."; "It waits for   |
+|                                  | you to run the review. …"; "It waits for you to say   |
+|                                  | go on. Until you do, it keeps the docs from other     |
+|                                  | sessions."; "Nothing is asked of you while Claude     |
+|                                  | works on it. If you do nothing, it goes on." (tests   |
+|                                  | or a check failed while it works); "It needs you to   |
+|                                  | look. If you do nothing, Claude may go on by itself   |
+|                                  | or stay stuck." (no progress); "It needs you to look. |
+|                                  | If you do nothing, it stays as it is."; "Nothing      |
+|                                  | happens here until you resume it. If you leave it, it |
+|                                  | stays as it is." (paused); "Nothing is asked of you.  |
+|                                  | If you leave it, its folder and branch stay."         |
+|                                  | (merged); "Nothing is asked of you. It takes its turn |
+|                                  | when the docs are free."; "Nothing is asked of you.   |
+|                                  | Claude goes on by itself." (working); else "Nothing   |
+|                                  | is asked of you, and nothing happens here until you   |
+|                                  | write to Claude." The Chain screen's, by status:      |
+|                                  | "Nothing is asked of you. Leave it and the chain goes |
+|                                  | on by itself." (running, starting); "Nothing is asked |
+|                                  | of you. If you do nothing, the queued work waits for  |
+|                                  | a session here to finish." with " You can start it    |
+|                                  | yourself below." where Start… is drawn (waiting);     |
+|                                  | "Nothing is asked of you. Nothing starts until work   |
+|                                  | is queued." (idle); "It waits for you to resume it.   |
+|                                  | Until you do, no finished session hands over."        |
+|                                  | (paused); "It waits for you to drop one wait in the   |
+|                                  | loop. Until you do, nothing here starts on its own."; |
+|                                  | "If you do nothing, the chain waits for a fresh       |
+|                                  | reading." (held, unknown); "Nothing is asked of you.  |
+|                                  | The chain goes on when the week's figure falls."      |
+|                                  | (held, over); "Nothing can be done here until         |
+|                                  | invariant can read it. Technical details says why."   |
++----------------------------------+-------------------------------------------------------+
+| Sheets                           | The expiry line: "Nothing happens unless you confirm  |
+|                                  | it. This expires in M:SS". The phone rule's removal:  |
+|                                  | "If you cancel, the rule stays and Claude goes on     |
+|                                  | using it."                                            |
++----------------------------------+-------------------------------------------------------+
+| Plain words on sheets            | The place "In <project> › this session's folder";     |
+| (guideline 5)                    | "The folder of <title>", "The branch of <title>";     |
+|                                  | "The Claude window in <project>, idle <age>". The     |
+|                                  | folder, branch, window and process by name sit in the |
+|                                  | closed "Exact command" toggle                         |
++----------------------------------+-------------------------------------------------------+
+| Leftovers                        | Intro ends "Left alone, they stay as they are.";      |
+|                                  | "Nothing is left over." when empty. A window's line   |
+|                                  | is its state ("Cannot tell whether it is still open", |
+|                                  | "Two processes claim it" in place of "Process id not  |
+|                                  | recorded" and "Its process ids disagree"), and a      |
+|                                  | folder is "<project> · left-over folder" over "No     |
+|                                  | session uses it. Technical details has its name." A   |
+|                                  | closed Technical details ends the screen: "<project>  |
+|                                  | · window <id>" and "<project> · folder <name> ·       |
+|                                  | branch <branch>"                                      |
++----------------------------------+-------------------------------------------------------+
+| The Chain screen's queue         | Its first three entries and every entry in a loop,    |
+| (guideline 4)                    | then "Show <n> more". The waiting window's line "It   |
+|                                  | starts the next queued work by itself when there is   |
+|                                  | some.", its name under Technical details. The loop    |
+|                                  | fold card's note ends "The Chain screen marks each    |
+|                                  | entry in a loop; its Technical details has the        |
+|                                  | command for each."                                    |
++----------------------------------+-------------------------------------------------------+
+| The header's notices             | The watcher's banner: "The oracle on the Mac is not   |
+|                                  | keeping this page up to date, so the page reads the   |
+|                                  | Mac itself. To fix it, run on the Mac: invariant      |
+|                                  | oracle install." Plain HTTP: "This page is not over   |
+|                                  | HTTPS, so signing and alerts are off. The Mac has no  |
+|                                  | certificate from Tailscale yet. To see why, run on    |
+|                                  | the Mac: invariant oracle status." An unpaired        |
+|                                  | device: "This device is not paired any more, so       |
+|                                  | nothing here is up to date. On the Mac, run invariant |
+|                                  | oracle web pair and open the link it prints."         |
++----------------------------------+-------------------------------------------------------+
+| Phone rules                      | Intro ends "Nothing here waits for you: left alone,   |
+|                                  | each rule stays."; back link "Settings"; a failed     |
+|                                  | read "The phone rules cannot be read: <why>", with no |
+|                                  | claim that there are none                             |
++----------------------------------+-------------------------------------------------------+
+| Conversation                     | "Send from here works for Terminal windows only.      |
+|                                  | Write to this one where it runs."; an unconfirmed     |
+|                                  | "always" adds its reason ("Several rules appeared in  |
+|                                  | the Mac's settings; each is under Phone rules.")      |
++----------------------------------+-------------------------------------------------------+
+| Pairing pages                    | "Until you do, this device sees nothing."             |
++----------------------------------+-------------------------------------------------------+
+| An overturn refused              | Names the rule by its title                           |
++----------------------------------+-------------------------------------------------------+
+
+Not changed, by reading: a wait or a signing request is never folded
+(guideline 2); the overview's first line is the strip; "invariant said: …"
+quotes a command's own line; queue numbers and work item ids are not among
+guideline 5's kinds.
+
+Owed on a phone: Reply… on a stuck session's card and on a docs-free card, a
+folded Idle group opened, and the Chain screen's queue unfolded.
 
 Increment plan
 --------------

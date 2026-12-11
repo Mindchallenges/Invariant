@@ -8062,6 +8062,21 @@ def cmd_queue_remove(args) -> int:
     )
 
 
+def cmd_queue_accept(args) -> int:
+    """Turn a queued proposal into an ordinary entry where it stands: the oracle
+    page's Add to queue… (ADR-043 ruling 6, D9, I5). ``--if-queued-at N`` refuses,
+    writing nothing, unless it is still queued at position N."""
+    domain = _queue_domain(Context())
+    accepted = domain.accept(args.entry, expect_at=args.if_queued_at)
+    _page_notes(domain)
+    queue = domain.list()
+    position = next(n for n, e in enumerate(queue.entries, start=1) if e.id == accepted.id)
+    document = {"accepted": accepted.to_dict(), **_queue_document(domain, queue)}
+    head = (f"accepted {accepted.id}: {accepted.ref}, an ordinary entry at position "
+            f"{position}; the chain runs it in its turn")
+    return emit(args, document, "\n".join([head, *_queue_lines(queue)]))
+
+
 def cmd_queue_done(args) -> int:
     """Close a queued or started entry as done by the user's ruling (ADR-027 D76).
 
@@ -12083,6 +12098,7 @@ def cmd_oracle_web(args) -> int:
     from ..oracle import push
     from ..oracle.dashboard import load
     from ..oracle.devices import DeviceStore
+    from ..oracle.panel import WORDS as panel_words
     from ..oracle.phonerules import PhoneRuleDesk, PhoneRules
     from ..oracle.talkdrift import NotingTalk, TalkDrift
     from ..oracle.tls import Certificates
@@ -12127,7 +12143,8 @@ def cmd_oracle_web(args) -> int:
     def listener(bound: list[str], served=None):
         insecure = None
         if served is None and bound != [LOOPBACK]:
-            insecure = _plain_http_warning(certificates.error)
+            # The page says it in the panel's words; the terminal keeps the cause.
+            insecure = panel_words["insecure"]
         app = WebApp(devices, lambda: load(index.home, time.time(), scan), bound,
                      remote=remote, served=served, insecure=insecure, push=book,
                      push_why=None if book is not None else "extra", talk=talk,
@@ -13506,6 +13523,12 @@ def build_parser(without: Collection[str] = ()) -> argparse.ArgumentParser:
                             "(ADR-027 ruling 23)")
     q.add_argument("--if-queued-at", type=int, default=None, metavar="N", help=guard)
     q.set_defaults(func=cmd_queue_remove)
+    q = queue.add_parser(
+        "accept", help="turn a queued proposal into an ordinary entry where it stands, so "
+                       "the chain runs it in its turn (ADR-043 ruling 6)")
+    q.add_argument("entry", help="the proposed entry's id, Q<n>")
+    q.add_argument("--if-queued-at", type=int, default=None, metavar="N", help=guard)
+    q.set_defaults(func=cmd_queue_accept)
     q = queue.add_parser(
         "done", help="close a queued or started entry as done by the user's ruling: no "
                      "failure, no triage, no retry (ADR-027 ruling 23)")

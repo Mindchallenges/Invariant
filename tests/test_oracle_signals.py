@@ -326,7 +326,10 @@ class TestError:
 
     def test_a_session_error_row_names_the_session(self):
         row = Row(kind=ROW_ERROR, project=PROJECT, session_id="s9", error="bad json")
-        assert only(classify(row, NOW), sig.ERROR).key == f"{PROJECT}|s9|error|scan"
+        signal = only(classify(row, NOW), sig.ERROR)
+        assert signal.key == f"{PROJECT}|s9|error|scan"
+        # One record, not the project (ADR-043 increment 6); the key is as before.
+        assert signal.cause == sig.ERROR_RECORD == "record"
 
 
 # -- markers -------------------------------------------------------------------

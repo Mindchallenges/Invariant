@@ -189,7 +189,7 @@ Where the host denies the agent its `verdicts submit`, the agent stops and
 hands you the exact submit line to run. There is no command left to file
 verdicts for your signature: `invariant guidelines verdicts propose` and its
 "Verdicts to sign" card were retired. You see every recorded verdict
-afterwards in the oracle page's Recent reviews, and may overturn any. A forced advance is never the agent's either: where a run cannot
+afterwards on the oracle page's Reviews screen, and may overturn any. A forced advance is never the agent's either: where a run cannot
 land without one, it hands you the exact line to run.
 
 ## Queue entries on a costly model

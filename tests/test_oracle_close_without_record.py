@@ -395,13 +395,13 @@ class TestThePanelSaysWhy:
     def test_the_card_names_what_could_not_be_verified(self, alpha):
         shown = self.shown(alpha, cwd={})
         [card] = shown["leftovers"]["sections"][0]["rows"]
-        assert card["line"] == (f"Still open on the Mac · window {HOST[:8]} · "
+        assert card["line"] == ("Still open on the Mac · "
                                 "cannot close from here: invariant could not read its folder")
         assert card["button"] is None
 
     def test_a_closeable_card_is_unchanged(self, alpha):
         [card] = self.shown(alpha)["leftovers"]["sections"][0]["rows"]
-        assert card["line"] == f"Still open on the Mac · window {HOST[:8]}"
+        assert card["line"] == "Still open on the Mac"
         assert card["button"] == {"text": "Close…"}
 
     def test_every_reason_has_words(self):

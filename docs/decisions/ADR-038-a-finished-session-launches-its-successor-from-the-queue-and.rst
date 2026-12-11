@@ -681,7 +681,10 @@ Increments
      session in one at a time's reason and never answers ``paused`` for a
      report. ``chainview`` lists each project's stuck sessions from the
      rows' signals; ``panel`` draws one Needs-you card per stuck session,
-     with no button.
+     with no button. *Amended by* :need:`DEC_ADR_043_I6` (ADR-043 ruling 12,
+     2026-12-15): the session's own card is that card, under Needs you, with
+     Reply… where the page sends to its window; the chain draws no second
+     card, and its line still counts the stuck sessions.
    - **Let go, not failed** (D7). The step fails no start on a timer. A start
      no launcher owns any more is let go: a ``launching`` reservation older
      than 120 s or whose launcher's process is gone, and an unbound window

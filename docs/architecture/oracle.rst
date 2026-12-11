@@ -101,7 +101,7 @@ Where it sits
            USAGE["usage (ADR-027 inc 2b, ruling 10): plan_usage, hold"]
            PUSH["push (ADR-027 inc 4, ruling 17): web push"]
            TALK["talk (ADR-029 inc 1): SessionTalk, last_message"]
-           REVIEWS["reviews (ADR-040 inc 3): Reviews, ReviewReader, verdict_view"]
+           REVIEWS["reviews (ADR-040 inc 3): Reviews, ReviewReader, verdict_view; ADR-043 inc 3: why a landing is named, each rule's title"]
        end
 
        subgraph core["core/"]
@@ -111,6 +111,7 @@ Where it sits
            RULES[rules]
            PRIVACY[privacy]
            QUEUE["queue (ADR-027 D2)"]
+           GUIDE["guidelines (ADR-012 D3)"]
        end
 
        DOMAINS["domains/ (session, pipeline)"]
@@ -244,6 +245,10 @@ Where it sits
        WEB -- "Reviews.read, Reviews.verdicts (ADR-040 inc 3)" --> REVIEWS
        REVIEWS -- "InertStore: each project's sessions/ and pipelines/" --> STORE
        REVIEWS -- "the state root, oracle.reviews.days" --> MANIFEST
+       REVIEWS -- "queue_path, read_queue: an overturn's follow-up, read only (ADR-043 inc 3)" --> QUEUE
+       REVIEWS -- "pipeline.LANDINGS_KEY: the landing records a ruling is read from (ADR-043 inc 3)" --> DOMAINS
+       REVIEWS -- "load: each rule's title, read only (ADR-043 inc 3)" --> GUIDE
+       REVIEWS -- "all_rules, guidelines_in_store: the ids a ruleset is validated against, and its tree (ADR-043 inc 3)" --> RULES
 
 **The dependency rule.** ``oracle/`` is a layer above ``domains/`` and below the
 CLI. Nothing in ``core/``, ``domains/`` or ``adapters/`` imports it, and a test scans
@@ -2421,17 +2426,17 @@ are served.
        DOC["assess document"] --> PV["panel.view"]
        JOBS["device's jobs"] --> PV
        CHAINS["ChainReader.read: ledger, queues, usage hold (ADR-027 inc 3)"] --> PV
-       REV["Reviews.read: the landings, newest first (ADR-040 inc 3)"] --> PV
+       REV["Reviews.read: the landings, newest first (ADR-040 inc 3); each one's standing counts, why it is named, its commit kept (ADR-043 inc 3)"] --> PV
        PV --> STATE["/api/state: view"]
        WORDS["panel.WORDS"] --> PAGE["GET /: the page, WORDS embedded"]
-       STATE --> SCRIPT["ORACLE.screen: overview, detail, leftovers or chain"]
+       STATE --> SCRIPT["ORACLE.screen: overview, detail, leftovers, chain, reviews (ADR-043 inc 3), a landing (inc 4) or another screen"]
        PAGE --> SCRIPT
 
 **The page holds no vocabulary** (ADR-009 D3). The fixed strings are
 ``panel.WORDS``, embedded in the script as JSON when ``GET /`` is served (with
 ``<``, ``>`` and ``&`` escaped, so no word can end the script). Every other word,
 the chips, sentences, button labels, ages and the leftovers' lines, arrives
-in ``view``. The default view, the strip, the cards and the leftovers card,
+in ``view``. The default view, the strip, the cards and the "Nothing here needs you" list,
 holds no path, argv, pid, host id or engine state name, which a test checks
 against the machine fixture. Those live in a detail's "Technical details".
 
@@ -2441,8 +2446,9 @@ and the actions ``on``, so the suite runs it, and the whole script against a
 fake document, under ``node`` or macOS's ``jsc`` (``tests/test_oracle_webpage.py``).
 The detail and leftovers screens are views inside the page, not routes, and
 ``history.pushState`` makes the phone's back gesture return to the overview at
-the scroll position it left. A detail whose session has gone falls back to
-the overview.
+the scroll position it left; a landing's returns to the Reviews screen as it
+was left (ADR-043 increment 4). A detail whose session has gone falls back to
+the overview; a landing that left the read says so where it was.
 
 **Refresh.** The script fetches ``/api/state`` on a timer at the snapshot's
 interval, with no meta refresh. After a failure it waits the interval
@@ -2458,13 +2464,21 @@ composes ``oracle/reviews.ReviewReader`` and hands it to ``WebApp`` as its
 with the document: each registered project's landings (sessions whose
 history reached ``merged``) inside its ``oracle.reviews.days``, read from
 its state root through an ``InertStore``, with no verdicts. ``panel.view``
-words them as ``view.reviews``: the cards, and the Reviews tile, which
-carries the cards' ids for the page to count the unopened ones. A read that
-raises becomes ``view.reviews.error`` and the rest of the view is as before.
+words them as ``view.reviews``: since ADR-043 increment 3
+(:need:`DEC_ADR_043_I3`), the Reviews row of "Nothing here needs you" and
+the Reviews screen, where the Reviews tile, its cards and the browser's
+count of unopened ones were. A read that raises becomes
+``view.reviews.error`` and the rest of the view is as before.
 ``GET /api/review?id=<landing>`` answers one landing's verdicts, worded by
-``panel.review_verdicts``, or 404 when the landing is not in the window; the
-page asks it when a card is opened. Which cards this device opened is the
-browser's own (its storage), so the Mac writes nothing for the feed. The
+``panel.landing_verdicts``, or 404 when the landing is not in the window; the
+page asks it when a landing's screen is opened. Since ADR-043 increment 4
+(:need:`DEC_ADR_043_I4`) the answer is that screen's: ``failed`` (Did not
+pass), ``passed`` (Passed and not applicable), ``offered`` (whether any can
+be overturned) and ``technical``, while the screen's head comes with the
+state, in ``view.reviews.landings`` by the landing's id. Each verdict comes
+with its rule's title, which the reader read from the project's ruleset, so
+the screen names the rule by title and its id is a line of the landing's
+Technical details (the user's ruling of 2026-12-11). The Mac writes nothing for the feed. The
 words, screens and tokens are :doc:`oracle-panel.md
 </architecture/oracle-panel>`'s.
 

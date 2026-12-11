@@ -603,7 +603,7 @@ class TestThePhone:
             ledger=(lambda h: ledger) if ledger is not None else chainview._read_ledger)
         return reader.read(_doc(rows))["projects"][KEY]
 
-    def test_a_stuck_session_is_in_the_read_and_on_a_card(self, home):
+    def test_a_stuck_session_is_in_the_read_and_its_own_card_is_the_only_one(self, home):
         row = _row("s5", name="long-work",
                    report={"outcome": "blocked", "note": "needs a key", "at": NOON})
         row["signals"] = [{"kind": signals.STUCK, "cause": signals.STUCK_REPORTED,
@@ -614,10 +614,11 @@ class TestThePhone:
                                    "outcome": "blocked", "note": "needs a key"}]
         chains = {"error": None, "usage": {"hold": None}, "offered": [],
                   "projects": {KEY: state}}
+        # The chain draws no card of its own: the session's row is the one card,
+        # under Needs you (ADR-043 ruling 12); the chain line still counts it.
         cards = [card for _rank, _began, card in panel._chain_cards(chains, NOON, False)]
-        stuck = [c for c in cards if c["row"].endswith("card:stuck:s5")]
-        assert stuck and "needs a key" in stuck[0]["note"]
-        assert not stuck[0].get("actions")
+        assert not [c for c in cards if "card:stuck" in c["row"]]
+        assert panel.chain_line(state).endswith(" · 1 stuck")
 
     def test_the_waiting_window_is_in_the_read(self, home):
         ledger = {"projects": {KEY: {"kept": [

@@ -547,7 +547,9 @@ class TestTheProjectsRow:
         _ledger(home, {KEY: {"proposed": {"entry:Q2": {"since": "t"}}}},
                 usage={"held": {"kind": "unknown"}, "greenlight": None})
         view = _view(home, queue, reading=_usage(read_at=NOW - 7200))
-        assert view["projects"][0]["chain"] == "Chain: held · 2 queued · 1 proposed"
+        # A held chain says why (ADR-043 ruling 14).
+        assert view["projects"][0]["chain"] == (
+            "Chain: held until the week's usage can be read · 2 queued · 1 proposed")
 
     def test_without_a_chain_read_there_is_no_line_and_no_chain(self, home):
         view = panel.view(_doc(), acting=True, starting=True)
@@ -556,22 +558,24 @@ class TestTheProjectsRow:
 
 class TestTheNeedsYouCards:
     def test_a_proposal_is_a_card_with_start(self, home):
+        """Since ADR-043 increment 5 its Start is "Start now…", beside Add to queue…
+        and Dismiss… (tests/test_adr_043_inc5.py)."""
         queue = _entries(("fix it", {"mode": "propose"}))
         view = _view(home, queue, ledger={KEY: {"proposed": {
             "entry:Q1": {"since": "2026-11-18T08:00:00+00:00"}}}})
         card = _needs(view)[0]
         assert card["project"] == "Heap" and card["title"] == "fix it"
-        assert card["chips"] == [{"text": "Proposed", "tone": "needs"}]
-        assert card["button"] == {"text": "Start…", "row": "K|chain:start:Q1"}
-        assert card["chain"] == KEY and card["actions"] == []
+        assert card["chips"] == [{"text": "Proposed by a session", "tone": "needs"}]
+        assert card["button"] is None
+        assert {"text": "Start now…", "row": "K|chain:start:Q1"} in card["actions"]
+        assert card["chain"] == KEY
         assert view["summary"]["needs"] == 1 and view["doc_title"] == "(1) Sessions"
 
     def test_a_backlog_proposal_is_worded_by_its_title(self, home):
         view = _view(home, ledger={KEY: {"proposed": {"backlog:IDEA_9": {"since": "t"}}}})
         card = _needs(view)[0]
         assert card["title"] == "Title of IDEA_9"
-        assert card["button"]["row"] == "K|chain:start_item:IDEA_9"
-        assert "backlog" in card["note"]
+        assert "K|chain:start_item:IDEA_9" in [a["row"] for a in card["actions"]]
 
     def test_a_stall_still_waiting_for_its_nudge_is_no_card(self, home):
         stall = {"since_epoch": NOW - 3 * 3600, "cause": "limit", "nudge": None,
@@ -600,12 +604,15 @@ class TestTheNeedsYouCards:
         detail = view["details"]["oracle|chain:card:usage"]
         assert detail["going_on"] and detail["technical"]["lines"]
 
-    def test_the_over_hold_is_shown_without_a_greenlight(self, home):
+    def test_the_over_hold_is_no_card_and_the_line_says_why(self, home):
+        # Nobody waits on the user over the cap (ADR-043 ruling 14).
         view = _view(home, _entries(("a", {})), reading=_usage(weekly=97.0),
                      usage_ledger={"held": {"kind": "over"}, "greenlight": None})
-        card = next(c for c in _needs(view) if c["row"] == "oracle|chain:card:usage")
-        assert card["title"] == "The weekly usage is over the cap"
-        assert card["button"] is None and "97%" in card["note"] and "95%" in card["note"]
+        assert not [c for c in _needs(view) if c["row"] == "oracle|chain:card:usage"]
+        assert view["projects"][0]["chain"].startswith(
+            "Chain: held until the week's usage falls")
+        screen = view["chain"]["projects"][KEY]
+        assert "97%" in screen["going_on"][0] and "95%" in screen["going_on"][0]
 
     def test_a_hold_the_step_never_said_is_no_card(self, home):
         view = _view(home, reading=_usage(read_at=NOW - 7200))
@@ -660,7 +667,7 @@ class TestTheChainScreen:
         assert rows[2]["down"] is None
         assert rows[1]["remove"] == {"text": "Remove…", "row": "K|chain:remove:Q3"}
         assert [p["title"] for p in screen["proposed"]] == ["b"]
-        assert screen["proposed"][0]["button"] == {"text": "Start…", "row": "K|chain:start:Q3"}
+        assert {"text": "Start now…", "row": "K|chain:start:Q3"} in screen["proposed"][0]["actions"]
         assert screen["empty"] is None
 
     def test_an_empty_queue_says_so(self, home):

@@ -1125,6 +1125,8 @@ this project's landings: a whole number of at least 1, refused at load
 otherwise, naming the key. It resolves through the levels as ``oracle.chain``
 does (the user's ``defaults:``, the store, the repository), so each project's
 window is its own; any other key under ``oracle.reviews`` is refused.
+Since ADR-043 increment 3 (:need:`DEC_ADR_043_I3`) the feed is the Reviews
+screen, and the window is how far back it counts.
 
 Agents: the library, the project's own, and overlays
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~

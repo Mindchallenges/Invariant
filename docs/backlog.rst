@@ -12467,7 +12467,7 @@ is a decision need, linked by id.
 
 .. bug:: Oracle Needs-you proposal cards show with no action, and the chain keeps following a start whose host ended
    :id: BUG_160
-   :status: filed
+   :status: fixed
    :severity: medium
    :priority: high
    :area: oracle/chain
@@ -12493,10 +12493,20 @@ is a decision need, linked by id.
         now: COMP_ORACLE_CHAINVIEW,COMP_ORACLE_PANEL,COMP_ORACLE_CHAINSTEP
         reason: link the components the bug names (chainview, panel, chainstep) so docs.needs_traceable holds
         date: '2026-11-23'
+      - from: filed
+        to: reproduced
+        reason: 'red run first in tests/test_adr_043_inc5.py: a proposal card under Needs you offered no action'
+        forced: false
+        evidence: 504274f3a8b531927ca2fec26ad04c9d80181e38
+      - from: reproduced
+        to: fixed
+        reason: '(a) every proposal card now offers actions or says why, DEC_ADR_043_D9, 504274f; (b) covered by ADR-038 DEC_ADR_038_D7/D10 (23f5217), chainstep _follow/_let_go/_crashed, tests/test_adr_038_inc2.py green: an unbound start whose host ended is let go and its entry requeued; for a bound session the chain reopens the window once and then notifies, rather than dropping the start'
+        forced: false
+        evidence: 504274f3a8b531927ca2fec26ad04c9d80181e38
 
 .. bug:: Oracle queue proposals have no Approve or Approve-and-run action, so they can only be run by hand
    :id: BUG_171
-   :status: filed
+   :status: fixed
    :severity: medium
    :priority: high
    :area: oracle/queue
@@ -12515,6 +12525,18 @@ is a decision need, linked by id.
    **Fix sketch / next step:** bug-reproducer first: a red test that a propose entry is offered Approve and Approve-and-run on the panel, and that approving changes its mode so the chain treats it as a queue entry. The wider proposal flow (defer, send to backlog bottom, position on a proposal, retries not inheriting propose mode) is IDEA_066 and the design belongs to its ADR; this item is the missing approve actions the user hit.
 
    **Related:** IDEA_066 (proposal flow: accept, defer, backlog bottom, overlaps on accept), BUG_160 (proposal cards with no action), ADR-027.
+
+   .. invariant-history:
+      - from: filed
+        to: reproduced
+        reason: 'red run first: 46 of 55 tests in tests/test_adr_043_inc5.py failed before the code'
+        forced: false
+        evidence: 504274f3a8b531927ca2fec26ad04c9d80181e38
+      - from: reproduced
+        to: fixed
+        reason: a proposal offers Add to queue, Start now and Dismiss on panel and web page, and the queue verb promotes it in place; accepted record DEC_ADR_043_D9
+        forced: false
+        evidence: 504274f3a8b531927ca2fec26ad04c9d80181e38
 
 .. bug:: Abandoning a registered chained session counts as a failure: triage and retry are queued, and no yield path exists
    :id: BUG_162
@@ -13510,7 +13532,7 @@ is a decision need, linked by id.
 
 .. bug:: A dependency cycle through a carried-by link is never refused or reported, so a queue's head can be held for good
    :id: BUG_194
-   :status: reproduced
+   :status: fixed
    :severity: critical
    :priority: high
    :area: core/queue
@@ -13535,10 +13557,15 @@ is a decision need, linked by id.
         now: COMP_CORE_QUEUE, COMP_CMD_QUEUE, COMP_DOMAINS_QUEUE
         reason: link owning components for docs.needs_traceable
         date: '2026-12-10'
+      - from: reproduced
+        to: fixed
+        reason: carried-by cycles refused and flagged; fixed with BUG_195 in session 5cd5258f
+        forced: false
+        evidence: 904c02c7f42f20b6ab5f035a4b1ee97e0af8c791
 
 .. bug:: With the queue's head deadlocked, the hand-over silently starts a low-ranked entry instead of stopping for the user
    :id: BUG_195
-   :status: reproduced
+   :status: fixed
    :severity: critical
    :priority: high
    :area: oracle/chain
@@ -13563,6 +13590,97 @@ is a decision need, linked by id.
         reason: 'red: tests/test_adr_038_inc1.py::test_BUG_195_a_deadlocked_head_is_not_passed_over_for_a_lower_entry, chain.successor answers start Q4 over a head held by a carried-by cycle, naming no held entry'
         forced: false
         evidence: 4b972ecda8117ce4612fe222b721cdfadfd79c00
+      - from: reproduced
+        to: fixed
+        reason: hand-over stops for a held head; skip reasons shown; fixed in session 5cd5258f
+        forced: false
+        evidence: 904c02c7f42f20b6ab5f035a4b1ee97e0af8c791
+
+.. bug:: The hand-over picks the next entry before it settles its own, so entries waiting on the finishing one are skipped for a lower entry
+   :id: BUG_196
+   :status: filed
+   :severity: high
+   :priority: high
+   :area: oracle/chain
+   :affects: COMP_ORACLE_CHAIN, COMP_ORACLE_CHAINSTEP, COMP_CLI_SESSION_NEXT
+
+   **Symptom:** A finished session's hand-over (``session next``) started an unrelated backlog idea at position 85 of a consuming project's queue, though the next ranked entry, a release blocker at position 5, waited only on the entry that had just finished. The successor's prompt says why it was passed over: "waits on Q215 (started)". Q215 was the finishing session's own entry; its work was merged and its session torn down. About 15 seconds later the queue showed Q215 done and ``oracle next`` named the release blocker. The successor window did no work, but it held the chain until the user ruled on it.
+
+   **Cause (read in the code):** ``CliHandOverHands.choose`` (``cli/session_next.py``) judges the waits over the queue as it stands. The finished session's entry is marked done only afterwards, in ``claim``, when ``ChainStep.session_start`` (``oracle/chainstep.py``) follows the current start to its end. So ``oracle/chain.successor`` sees the finishing entry as ``started`` and holds every entry that waits on it. The guards of BUG_195 do not catch it: they act on a loop and on a wait only lower entries can meet, and a started entry counts as outside work.
+
+   **Expected:** The hand-over settles the finishing session's own entry, by the same rules as today (done, partial, failed, yielded), before it chooses, or chooses over the queue as it will be once that entry is settled. An entry that waits only on the finishing entry is runnable for that hand-over. If the finishing entry ends partial or failed, its waits are judged by that outcome. ``session next --dry-run`` gives the same answer and writes nothing.
+
+   **Reproduce:** A queue of Q1 (started, the finishing session's entry, brief met, session torn down), Q2 waiting on Q1, and Q3 waiting on nothing. Run the hand-over for Q1's session. It starts Q3; it should start Q2.
+
+   **Found:** 2026-12-13, in a consuming project. The user asked on 2026-12-14 for a fix so that it does not happen again.
+
+   **Related:** BUG_195 (a deadlocked head passed over for a lower entry), ADR-038 ruling 14.
+
+.. bug:: The queue ignores an item's requires field, so the backlog mirror queues a blocked idea as runnable
+   :id: BUG_197
+   :status: filed
+   :severity: medium
+   :priority: medium
+   :area: oracle/chain
+   :affects: COMP_ORACLE_CHAIN
+
+   **Symptom:** A consuming project's idea carries ``:requires:`` naming an open question its backlog text calls a blocker. The backlog mirror put the idea on the queue with no ``waits_on`` and no word of the requirement, so the queue showed it as runnable and the hand-over started it. The session found the blocker only by reading the item.
+
+   **Cause (read in the code):** ``QueueDomain.mirror`` (``domains/queue.py``) adds an entry by the item's status and rank only, and neither ``domains/queue.py`` nor ``core/queue.py`` reads ``requires``. ``queue wait-on`` takes only queue entries and work items, so an open question or another need cannot be named as a wait by hand either.
+
+   **Expected:** An entry whose item has an unmet ``requires`` is not started silently. The queue shows the unmet requirement, and the chain skips the entry with that reason, or stops for the user if nothing else is runnable. When the requirement is met (the question closed, the required item delivered) the entry becomes runnable with no edit by hand. How a requirement that is not a work item is judged met, and whether a person can overrule it, is for the design.
+
+   **Reproduce:** An open idea with ``:requires:`` naming an open issue need, mirrored onto an otherwise empty queue. ``oracle next`` names it as the first runnable entry.
+
+   **Found:** 2026-12-13, in a consuming project, together with the hand-over bug that chose the idea out of turn. The user asked on 2026-12-14 for a fix so that it does not happen again.
+
+.. bug:: The oracle health check types into a window that holds an open question for the user, and repeats while the session already waits on the user
+   :id: BUG_198
+   :status: filed
+   :severity: high
+   :priority: high
+   :area: oracle/chain
+   :affects: COMP_ORACLE_CHAIN,COMP_ORACLE_TALK
+
+   **Symptom:** The oracle's health check types its line into a session's window even when the window shows a question for the user. In one long session the window showed Claude Code's multiple-choice dialog (four design questions), and the typed health line landed in that dialog and was submitted as the answer to all four questions, twice, on two different days. Later the check kept firing every few hours although the session's own latest report already said needs-user and then stuck, for the same reason (waiting on the user): seven times over three days.
+
+   **Expected:** The check never types into a window that has an open prompt or question for the user; it waits, or notifies the user, instead. It does not re-ask a session whose latest report is needs-user or stuck for the user and has not changed since.
+
+   **Repro:** Run a session past the health interval (``HEALTH_AFTER``, 14400 s) while its window shows an open multiple-choice question. The oracle types ``HEALTH_LINE`` (``oracle/chain.py``) into the window and it is taken as the user's answer. Then let the session report needs-user and stuck; the check keeps firing every interval.
+
+   **Suspected cause:** ADR-038 D9 fires on elapsed time alone. It reads neither the window's state (an open prompt) nor the session's latest report before typing.
+
+   **Affected:** COMP_ORACLE_CHAIN, COMP_ORACLE_TALK (the typer into windows, ADR-029 and the tmux typer of ADR-042).
+
+   **Fix sketch / next step:** Reproduce first with a test where the window's screen shows an open question and a test where the latest report is needs-user or stuck with no change; the check must send nothing in both. A machine-typed line passing for a user ruling is what the oversight model forbids, so the prompt guard must be a hard refusal, not a best effort.
+
+   **Found:** 2026-12-12 and 2026-12-13, by an audit of a long session. The user agreed on 2026-12-15 to file it.
+
+   **Related:** ADR-038 D9, ADR-029, ADR-042.
+
+.. bug:: Oracle page texts say a new Terminal window opens although launched sessions run in a background tmux session
+   :id: BUG_199
+   :status: filed
+   :severity: low
+   :priority: medium
+   :area: oracle/panel
+   :affects: COMP_ORACLE_PANEL,COMP_ORACLE_WEBACTIONS
+
+   **Symptom:** Oracle page texts still say a "new Terminal window" opens when a session is launched, but launched sessions now run in a background tmux session (ADR-042 D3, ``host.launch`` default tmux). The wording is in the New session sheet sentence (``oracle/panel.py``, two places), the launch preview (``oracle/actions.py``, "opens a new Terminal window running:") and the TUI start text (``oracle/tui.py``).
+
+   **Expected:** The words follow the configured launcher and name no particular host application: a tmux launch says a background session starts, a terminal-app launch says a window opens.
+
+   **Repro:** With ``host.launch`` at its default, open the oracle page's New session sheet, or preview a launch in the TUI. The text promises a Terminal window that does not appear.
+
+   **Suspected cause:** The sentences were written before ADR-042 and were never tied to the launcher setting.
+
+   **Affected:** COMP_ORACLE_PANEL, COMP_ORACLE_WEBACTIONS.
+
+   **Fix sketch / next step:** Derive the sentence from the configured launcher in one place and have the four sites use it; a test per launcher value that the text matches and says no Terminal for tmux.
+
+   **Found:** 2026-12-15, by an audit during ADR-043 increment 6.
+
+   **Related:** ADR-042 D3.
 
 .. idea:: The links pattern's TLD-like suffix rule drops a punycode IDN top-level domain
    :id: IDEA_001

@@ -46,9 +46,11 @@ project's row under "Projects" carries its chain line and opens its Chain
 screen, a view inside the page like the detail: what the chain is doing, with
 Pause or Resume; the chained start it follows, or the window waiting for work
 (ADR-038 increment 2, which withdrew the stall's Continue, Retry and Close);
-the proposals with Start; and the queue, each entry with
+the proposals, each with Add to queue…, Start now… and Dismiss… as the read
+offers them (ADR-043 increment 5); and the queue, each entry with
 move up, move down and Remove. The chain's cards under Needs you carry their
-actions. Every one of them opens the same confirm sheet as a row's step, by
+actions; past three a project's proposals are one row that opens its Chain
+screen. Every one of them opens the same confirm sheet as a row's step, by
 the action's key (ruling 14).
 
 **It lets this device opt in to web push** (ADR-027 increment 4, ruling
@@ -81,15 +83,23 @@ sheet is the confirm. A decline (ADR-037 increment 8, D30) is an optional
 note, then "Decline", no passkey. Increment 5's verdict card was retired by ADR-040 increment 5 (D10):
 every request is a ruling's.
 
-**It shows the Recent reviews** (ADR-040 increment 3, D8). After Projects,
-and on each project's Chain screen for its own, one card per landing: the
-project, its age, the session, the commit and the verdicts' count. A card is
-a disclosure; opened, it reads ``/api/review`` and draws each verdict in its
-inset (``verdictInset``) with who judged it. The Reviews
-tile counts the cards this browser has not opened, which it keeps in its own
-storage: nothing is posted, acknowledged or held. Since increment 4 (D9) an
-offered verdict carries "Overturn…": a note field, then the confirm sheet
-``/api/confirm`` answers for the key and the note, and the action as any.
+**It shows what needs nothing** (ADR-043 increment 3, D1, D5). After
+Projects, the "Nothing here needs you" list: each row a title over a line,
+opening the screen it names (the Reviews screen, the Leftovers screen). The
+Reviews screen names the landings worth a look, three cards then "<n> more",
+and counts the rest by period, each period opening in place to its
+landings; the Chain screen carries the same Reviews row. Nothing is kept in
+the browser, posted, acknowledged or held.
+
+**A landing has a screen of its own** (ADR-043 increment 4), opened from a
+Worth a look card or a period's row: that nothing is asked, what did not pass
+first with the ruling it landed under, then what passed by title, read from
+``/api/review`` when it opens. A passed rule opens in place to its note, what
+it cites and, where the read offers it (ADR-040 D9), "Overturn…" with its
+note field: the confirm sheet ``/api/confirm`` answers for the key and the
+note, and the action as any. Ids, the commit and the stamps sit under
+Technical details. Back returns to the Reviews screen as it was left; a
+landing that leaves the read says so where it was.
 
 **It opens a window in Terminal** (ADR-042 D4, increment 5). A detail whose
 view carries ``attach`` draws "Open in Terminal…" under "Open conversation";
@@ -234,17 +244,32 @@ h1, h2, p { margin: 0; }
 .tile-problems { background: var(--tile-problem); color: var(--accent-problem); }
 .tile-working { background: var(--tile-working); color: var(--accent-working); }
 .tile-leftovers { background: var(--tile-idle); color: var(--accent-idle); }
-.strip.five { grid-template-columns: repeat(5, minmax(0, 1fr)); }
-.strip.five .tile { padding: 10px 6px; }
-.strip.five .tile .label { white-space: nowrap; }
-.tile-reviews { background: var(--tile-idle); color: var(--accent-idle); }
-.section.reviews { display: flex; flex-direction: column; gap: 10px; scroll-margin-top: 16px; }
-details.review-card summary.review-summary { display: flex; flex-direction: column;
-                                             align-items: stretch; gap: 8px; min-height: 44px;
-                                             font-size: inherit; font-weight: inherit;
-                                             color: inherit; }
-.review-body { display: flex; flex-direction: column; gap: 10px; }
-.review-body:empty { display: none; }
+.reviews-group { display: flex; flex-direction: column; gap: 10px; }
+.list.quiet-list { background: var(--surface-quiet); border: 1px solid var(--border); }
+.group-worth .section-label { color: var(--accent-problem); }
+.group-failed .section-label { color: var(--accent-problem); }
+details.period > summary { min-height: 64px; padding: 10px 16px; font-size: inherit;
+                           font-weight: inherit; color: inherit; justify-content: space-between;
+                           gap: 12px; }
+details.period { border-bottom: 1px solid var(--border); }
+details.period:last-child { border-bottom: 0; }
+.period-body { display: flex; flex-direction: column; border-top: 1px solid var(--border); }
+.period-body .list-row { padding-left: 28px; }
+.titled { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+details.verdict-row > summary { min-height: 56px; padding: 10px 16px; font-size: inherit;
+                                font-weight: inherit; color: inherit;
+                                justify-content: space-between; gap: 12px; }
+.list > details.verdict-row { border-bottom: 1px solid var(--border); }
+.list > details.verdict-row:last-child { border-bottom: 0; }
+details.card.verdict-row > summary { min-height: 44px; padding: 0; }
+.verdict-body { display: flex; flex-direction: column; gap: 8px; }
+.verdict-state { display: flex; align-items: center; gap: 8px; font-size: 14px;
+                 font-weight: 600; flex-shrink: 0; }
+.state-live { color: var(--live); }
+.state-idle { color: var(--text-secondary); }
+.note.said-needs { color: var(--accent-needs); }
+.inset.cited { line-height: 19px; gap: 2px; }
+.overturn-label { font-size: 14px; line-height: 20px; font-weight: 600; }
 .group { display: flex; flex-direction: column; gap: 10px; scroll-margin-top: 16px; }
 .heading, .section-label { font-size: 13px; font-weight: 600; letter-spacing: 0.6px;
                            text-transform: uppercase; color: var(--text-secondary); }
@@ -256,7 +281,7 @@ details.review-card summary.review-summary { display: flex; flex-direction: colu
         display: flex; flex-direction: column; gap: 8px; text-align: left; width: 100%; }
 .card.tap { cursor: pointer; }
 .quiet-card { background: var(--surface-quiet); border: 1px solid var(--border); }
-.compact, .leftovers-card { flex-direction: row; justify-content: space-between;
+.compact { flex-direction: row; justify-content: space-between;
                             align-items: center; gap: 12px; min-height: 44px; }
 .compact-text { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 .meta { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
@@ -434,6 +459,7 @@ main.talking .new-pill { bottom: calc(96px + env(safe-area-inset-bottom)); }
 .rule-text { font-size: 15px; }
 .tap-row { width: 100%; text-align: left; background: none; border: 0; color: inherit;
   font: inherit; cursor: pointer; }
+.list-row.tap-row:not(:last-child) { border-bottom: 1px solid var(--border); }
 .question { display: flex; flex-direction: column; gap: 8px; }
 .question-text { margin: 0; font-size: 17px; line-height: 22px; font-weight: 600;
                  white-space: pre-wrap; overflow-wrap: break-word; }
@@ -470,9 +496,6 @@ const DEFAULT_INTERVAL = __INTERVAL__;
 const TALK_INTERVAL = __TALK_INTERVAL__;
 const DROP_AFTER = __DROP_AFTER__;
 const WORDS = __WORDS__;
-// Where the page keeps the review cards it opened, and how many (ADR-040 inc 3).
-const SEEN_KEY = "invariant-oracle-reviews-seen";
-const SEEN_KEPT = 500;
 
 const ORACLE = (function () {
   function retryDelay(interval, failures) {
@@ -598,7 +621,7 @@ const ORACLE = (function () {
   // A card of a row, or of the chain (ADR-027 increment 3): a chain card's
   // Details opens its project's Chain screen, and its buttons name the
   // chain action they confirm.
-  function fullCard(h, on, card) {
+  function fullCard(h, ui, on, card) {
     const open = () => card.chain ? on.chain(card.chain) : on.open(card.row);
     const parts = [
       h("div", {cls: "meta"}, [h("span", {cls: "project", text: card.project}),
@@ -636,7 +659,16 @@ const ORACLE = (function () {
     parts.push(h("div", {cls: actions.length ? "buttons grid" : "buttons"}, buttons));
     return h("div", {cls: card.kind === "chain" ? "card chain-card" : "card"}, parts);
   }
-  function compactCard(h, on, card) {
+  // The row a project's further proposals fold into (ADR-043 increment 5): a
+  // 64 px list row, its title over the project's name, opening its Chain screen.
+  function foldRow(h, ui, on, card) {
+    return h("div", {cls: "list"}, [h("button", {cls: "list-row tap-row fold-row",
+                                                 on: {click: () => on.chain(card.chain)}}, [
+      h("span", {cls: "row-text"}, [h("span", {cls: "row-title", text: card.title}),
+                                    h("span", {cls: "row-line", text: card.line})]),
+      icon(h, "right", 18, "2", "chevron")])]);
+  }
+  function compactCard(h, ui, on, card) {
     return h("button", {cls: "card compact", on: {click: () => on.open(card.row)}}, [
       h("span", {cls: "compact-text"}, [
         h("span", {cls: "project", text: card.project}),
@@ -669,7 +701,7 @@ const ORACLE = (function () {
     return nodes;
   }
   // A start of this device: "Starting…" until its window appears, or why it did not.
-  function startCard(h, on, card) {
+  function startCard(h, ui, on, card) {
     const parts = [h("span", {cls: "project", text: card.project}),
                    h("span", {cls: "card-title", text: card.title})];
     if (card.chips.length) parts.push(chips(h, card.chips));
@@ -704,40 +736,57 @@ const ORACLE = (function () {
         [h("span", {cls: "section-label", text: WORDS.projects}), start]),
       h("div", {cls: "list"}, rows)]);
   }
-  // A summary tile, drawn from what it carries and never from its id: the
-  // card ids it counts the unopened ones of (``unseen``), else its count; the
-  // screen it opens (``opens``) in place of following its anchor.
-  function tileNode(h, ui, on, tile) {
-    const count = tile.unseen ? tile.unseen.filter((id) => !seenHere(ui, id)).length : tile.count;
+  // A summary tile, drawn from what it carries and never from its id: its
+  // count, and the screen it opens (``opens``) in place of following its anchor.
+  function tileNode(h, on, tile) {
     return h("a", {
       cls: "tile tile-" + tile.id, attrs: {href: tile.href},
       on: tile.opens ? {click: (event) => on.screen(tile.opens, event)} : null,
-    }, [h("span", {cls: "count", text: count}), h("span", {cls: "label", text: tile.label})]);
+    }, [h("span", {cls: "count", text: tile.count}), h("span", {cls: "label", text: tile.label})]);
+  }
+  // A row of "Nothing here needs you" (ADR-043 increment 3): a title over a
+  // line and a chevron, opening the screen it names (``opens``), never its id.
+  function infoRow(h, on, row) {
+    return h("button", {cls: "list-row tap-row info-row",
+                        on: {click: (event) => on.screen(row.opens, event)}}, [
+      h("span", {cls: "row-text"}, [h("span", {cls: "row-title", text: row.title}),
+                                    h("span", {cls: "row-line", text: row.line})]),
+      icon(h, "right", 18, "2", "chevron")]);
+  }
+  function information(h, on, info) {
+    return h("section", {cls: "group information"}, [
+      h("h2", {cls: "heading info-heading", text: info.heading}),
+      h("div", {cls: "list quiet-list"}, info.rows.map((row) => infoRow(h, on, row)))]);
+  }
+  // How a card of each kind is drawn (ADR-043 increment 5): a kind named here
+  // has its own drawing, any other is the full card, or the compact one in a
+  // compact group. A new kind is a new entry, not a branch.
+  const CARDS = {signing: signingCard, fold: foldRow, start: startCard};
+  function groupCard(h, ui, on, group, card) {
+    const draw = CARDS[card.kind] || (group.compact ? compactCard : fullCard);
+    return draw(h, ui, on, card);
   }
   function overview(view, ui, h, on) {
-    const strip = view.tiles.length > 4 ? "strip five" : "strip";
-    const nodes = [h("nav", {cls: strip}, view.tiles.map((tile) => tileNode(h, ui, on, tile)))];
+    const nodes = [h("nav", {cls: "strip"}, view.tiles.map((tile) => tileNode(h, on, tile)))];
+    // A group past its three folds into "<n> more", which shows the rest in
+    // place (ADR-043 ruling 15); the tiles count every card.
     for (const group of view.groups) {
-      nodes.push(h("section", {cls: "group group-" + group.id, attrs: {id: group.id}}, [
-        h("h2", {cls: "heading", text: group.heading}),
-        ...group.cards.map((card) => card.start ? startCard(h, on, card)
-                                   : card.kind === "signing" ? signingCard(h, ui, on, card)
-                                   : group.compact ? compactCard(h, on, card)
-                                   : fullCard(h, on, card))]));
+      const id = "group:" + group.id;
+      const all = !!ui.more[id] || !group.more;
+      const shown = all ? group.cards : group.cards.slice(0, group.shown);
+      const parts = [h("h2", {cls: "heading", text: group.heading}),
+                     ...shown.map((card) => groupCard(h, ui, on, group, card))];
+      if (!all) {
+        parts.push(h("button", {cls: "more", on: {click: () => on.more(id)}},
+                     [h("span", {text: group.more}), icon(h, "down", 18)]));
+      }
+      nodes.push(h("section", {cls: "group group-" + group.id, attrs: {id: group.id}}, parts));
     }
     if (view.empty) nodes.push(h("p", {cls: "quiet", text: view.empty}));
-    const left = view.leftovers_card;
-    if (left) {
-      nodes.push(h("button", {cls: "card quiet-card leftovers-card",
-                              on: {click: (event) => on.leftovers(event)}}, [
-        h("span", {cls: "compact-text"}, [h("span", {cls: "row-title", text: left.title}),
-                                          h("span", {cls: "note", text: left.line})]),
-        icon(h, "right", 18, "2", "chevron")]));
-    }
     if ((view.start || view.chain) && view.projects && view.projects.length) {
       nodes.push(projects(h, on, view));
     }
-    if (view.reviews) nodes.push(reviewsSection(h, ui, on, view.reviews, view.reviews.cards));
+    if (view.information) nodes.push(information(h, on, view.information));
     return nodes;
   }
   // Screen 14 · Settings (ADR-043 increment 2): this device's own settings,
@@ -775,12 +824,13 @@ const ORACLE = (function () {
   // read from /api/rules when the screen opens.
   function rulesScreen(view, ui, h, on) {
     const data = ui.rules || {};
-    const nodes = [back(h, on), h("div", {cls: "detail-head"}, [
+    const nodes = [back(h, on, WORDS.settings), h("div", {cls: "detail-head"}, [
       h("h1", {cls: "detail-title", text: WORDS.phone_rules}),
       h("p", {cls: "note", text: WORDS.phone_rules_intro})])];
     if (data.said) nodes.push(h("p", {cls: "note rules-said", text: data.said}));
     if (!data.rules) {
-      nodes.push(h("p", {cls: "quiet", text: data.error || WORDS.reading_again}));
+      nodes.push(h("p", {cls: "quiet", text: data.error
+        ? fill(WORDS.phone_rules_unreadable, {error: data.error}) : WORDS.reading_again}));
       return nodes;
     }
     const rows = data.rules.map((r) => h("div", {cls: "list-row rule-row"}, [
@@ -790,9 +840,15 @@ const ORACLE = (function () {
           project: r.project, device: r.device_name, date: String(r.at || "").slice(0, 10)})})]),
       h("button", {cls: "pill row-pill", on: {click: () => on.removeRule(r.id)}},
         [h("span", {text: WORDS.remove})])]));
-    if (!rows.length) rows.push(h("div", {cls: "list-row"}, [h("span", {cls: "quiet",
-                                                                     text: WORDS.no_phone_rules})]));
-    if (data.error) nodes.push(h("p", {cls: "quiet", text: data.error}));
+    // A read that failed says so and claims nothing about what is there.
+    if (data.error) {
+      nodes.push(h("p", {cls: "quiet", text: fill(WORDS.phone_rules_unreadable,
+                                                   {error: data.error})}));
+    } else if (!rows.length) {
+      rows.push(h("div", {cls: "list-row"}, [h("span", {cls: "quiet",
+                                                       text: WORDS.no_phone_rules})]));
+    }
+    if (!rows.length) return nodes;
     nodes.push(h("div", {cls: "list"}, rows));
     return nodes;
   }
@@ -954,89 +1010,199 @@ const ORACLE = (function () {
     if (signing.available && local.error) nodes.push(signingFailure(h, local.error));
     return h("div", {cls: "section signing"}, nodes);
   }
-  // One verdict's inset (ADR-037 D18): a review card's since ADR-040
-  // increment 3, and its only one since increment 5 retired the verdict
-  // card. Its head with any controls, the evidence lines in monospace, the
-  // note, then the lines it is given.
-  function verdictInset(h, title, controls, v, lines) {
-    const body = [h("div", {cls: "inset-head"},
-                    [h("span", {cls: "row-title", text: title}), ...controls])];
-    if ((v.evidence || []).length) {
-      body.push(h("div", {cls: "mono scroll"}, v.evidence.map((line) => h("div", {text: line}))));
-    }
-    if (v.note) body.push(h("p", {cls: "note", text: v.note}));
-    for (const line of lines) if (line) body.push(line);
-    return h("div", {cls: "inset"}, body);
+  // A landing worth a look (ADR-043 increment 3): one button, the project and
+  // age, the title, the chip and note saying why it is named, opening the
+  // landing's screen (increment 4).
+  function reviewCard(h, on, card) {
+    return h("button", {cls: "card review-card", on: {click: () => on.landing(card.id)}}, [
+      h("span", {cls: "meta"}, [h("span", {cls: "project", text: card.project}),
+                                h("span", {cls: "age", text: card.age})]),
+      h("span", {cls: "titled"}, [h("span", {cls: "card-title review-title", text: card.title}),
+                                  icon(h, "right", 18, "2", "chevron")]),
+      h("span", {cls: "chips"}, [h("span", {cls: "chip tone-problem review-chip",
+                                            text: card.chip})]),
+      h("span", {cls: "note review-line", text: card.note})]);
   }
-  // The Recent reviews feed (ADR-040 increment 3): one card per landing, a
-  // disclosure that reads its verdicts when opened. ``ui.seen`` is the
-  // landings this browser opened, ``ui.reviews`` each opened card's read.
-  function seenHere(ui, id) { return !!(ui.seen && ui.seen.has(id)); }
-  function reviewCard(h, ui, on, card) {
-    const open = !!ui.open["review:" + card.id];
-    const head = [h("div", {cls: "meta"}, [h("span", {cls: "project", text: card.project}),
-                                           h("span", {cls: "age", text: card.age})]),
-                  h("span", {cls: "card-title review-title", text: card.title})];
-    if (!seenHere(ui, card.id)) {
-      head.push(h("div", {cls: "chips"}, [h("span", {cls: "chip tone-working review-new",
-                                                     text: WORDS.review_new})]));
+  // A group of like cards, past what it shows folded into its "<n> more" row
+  // (guideline 4), which shows the rest in place.
+  function foldedGroup(h, ui, on, id, group, draw) {
+    const all = !!ui.more[id];
+    const nodes = [h("div", {cls: "section-head"},
+                     [h("span", {cls: "section-label", text: group.heading})]),
+                   ...(all ? group.cards : group.cards.slice(0, group.shown)).map(draw)];
+    if (group.more && !all) {
+      nodes.push(h("button", {cls: "more", on: {click: () => on.more(id)}},
+                   [h("span", {text: group.more}), icon(h, "right", 18, "2", "chevron")]));
     }
-    head.push(h("span", {cls: "note review-line", text: card.line}));
-    const body = [];
-    const read = (ui.reviews || {})[card.id];
-    if (open && (!read || read.busy)) {
-      body.push(h("p", {cls: "quiet", text: WORDS.review_reading}));
-    } else if (open && read.error) {
-      body.push(h("div", {cls: "inset failed", attrs: {role: "alert"}},
-                  [h("p", {text: fill(WORDS.review_failed, {error: read.error})})]));
-    } else if (open) {
-      for (const v of read.verdicts) {
-        body.push(verdictInset(h, v.head, overturnPill(h, on, v), v, [
-          v.read ? h("p", {cls: "note", text: v.read}) : null,
-          h("p", {cls: "note review-judged", text: v.judged}),
-          ...overturnField(h, ui, on, v)]));
+    return h("div", {cls: "section reviews-group group-" + id}, nodes);
+  }
+  // What a verdict says under its title: the judge's note, what it cites, then
+  // its lines as the panel worded them.
+  function verdictBody(h, v) {
+    const nodes = [];
+    if (v.note) nodes.push(h("p", {cls: "body", text: v.note}));
+    if (v.evidence.length) {
+      nodes.push(h("div", {cls: "inset cited mono scroll"},
+                   v.evidence.map((line) => h("div", {text: line}))));
+    }
+    for (const line of v.lines) nodes.push(h("p", {cls: "note", text: line}));
+    return nodes;
+  }
+  function failCard(h, landing, v) {
+    return h("div", {cls: "card fail-card"}, [
+      h("span", {cls: "card-title", text: v.title}),
+      chips(h, [{tone: "problem", text: v.status}]),
+      ...verdictBody(h, v),
+      landing.ruling ? h("p", {cls: "note said-needs", text: landing.ruling}) : null,
+      h("p", {cls: "note", text: WORDS.fail_stands})]);
+  }
+  // A rule that passed, or does not apply: a 56 px row that opens in place to
+  // a card, ``id`` the key its open state is kept by.
+  function verdictRow(h, ui, on, id, v) {
+    const open = !!ui.open[id];
+    const body = open ? [...verdictBody(h, v), ...overturnField(h, ui, on, v)] : [];
+    return h("details", {cls: (open ? "card " : "") + "verdict-row", open: open,
+                         on: {toggle: (event, node) => on.unfold(id, node.open)}}, [
+      h("summary", {cls: "verdict-summary"}, [
+        h("span", {cls: open ? "card-title" : "row-title", text: v.title}),
+        h("span", {cls: "verdict-state state-" + v.tone},
+          [h("span", {text: v.status}), icon(h, open ? "down" : "right", 18, "2", "chevron")])]),
+      h("div", {cls: "verdict-body"}, body)]);
+  }
+  // Passed: the closed rows between two opened ones share a list card.
+  function passedGroup(h, ui, on, landing, group) {
+    const nodes = [h("div", {cls: "section-head"},
+                     [h("span", {cls: "section-label", text: group.heading})])];
+    let list = null;
+    for (const v of group.rows) {
+      const id = "verdict:" + landing + ":" + v.id;
+      const row = verdictRow(h, ui, on, id, v);
+      if (ui.open[id]) {
+        nodes.push(row);
+        list = null;
+        continue;
       }
+      if (!list) {
+        list = h("div", {cls: "list"});
+        nodes.push(list);
+      }
+      list.appendChild(row);
     }
-    return h("details", {cls: "card review-card", open: open,
-                         on: {toggle: (event, node) => on.review(card.id, node.open)}},
-             [h("summary", {cls: "review-summary"}, head), h("div", {cls: "review-body"}, body)]);
+    return h("div", {cls: "section reviews-group group-passed"}, nodes);
   }
-  // Overturn… on a review verdict (ADR-040 increment 4): the pill where the
-  // view offers it (``v.overturn``, the action's key), then a note field and
-  // the pill that opens the confirm sheet with the note. The Mac derives and
-  // runs the step; the page sends the key and the note only.
-  function overturnPill(h, on, v) {
-    if (!v.overturn) return [];
-    return [h("button", {cls: "pill row-pill overturn-open",
-                         on: {click: () => on.overturnOpen(v.overturn)}},
-              [h("span", {text: WORDS.review_overturn})])];
-  }
+  // Overturn… on a verdict the read offers it on (ADR-040 increment 4;
+  // ``v.overturn``, the action's key): a note field and the button that opens
+  // the confirm sheet with the note. The Mac derives and runs the step; the
+  // page sends the key and the note only.
   function overturnField(h, ui, on, v) {
-    const notes = ui.overturn.notes;
-    if (!v.overturn || notes[v.overturn] === undefined) return [];
-    const field = h("input", {cls: "overturn-note-input", value: notes[v.overturn], attrs: {
-      type: "text", maxlength: "280", "aria-label": WORDS.review_overturn_note},
+    if (!v.overturn) return [];
+    const field = h("input", {cls: "overturn-note-input",
+      value: ui.overturn.notes[v.overturn] || "", attrs: {
+        type: "text", maxlength: "280", "aria-label": WORDS.review_overturn_note,
+        placeholder: WORDS.review_overturn_hint},
       on: {input: (event, node) => on.overturnNote(v.overturn, node.value),
            focus: () => on.overturnTyping(true), blur: () => on.overturnTyping(false)}});
-    const nodes = [h("div", {cls: "list-row signing-name"}, [
-      h("label", {cls: "field"}, [h("span", {cls: "label", text: WORDS.review_overturn_note}),
-                                  field]),
-      h("button", {cls: "pill row-pill overturn-send",
-                   on: {click: () => on.overturnSend(v.overturn)}},
-        [h("span", {text: WORDS.review_overturn_send})])])];
+    const nodes = [
+      h("label", {cls: "field"}, [
+        h("span", {cls: "overturn-label", text: WORDS.review_overturn_note}), field])];
     if (ui.overturn.empty[v.overturn]) {
       nodes.push(h("p", {cls: "note overturn-empty", text: WORDS.review_overturn_empty}));
     }
+    nodes.push(h("div", {cls: "buttons"}, [
+      h("button", {cls: "btn secondary overturn-send", text: WORDS.review_overturn,
+                   on: {click: () => on.overturnSend(v.overturn)}})]));
     return nodes;
   }
-  function reviewsSection(h, ui, on, reviews, cards) {
-    const nodes = [h("div", {cls: "section-head"},
-                     [h("span", {cls: "section-label", text: reviews.heading})])];
-    const said = [reviews.error, ...(reviews.notes || []),
-                  cards.length ? null : reviews.empty];
-    for (const text of said) if (text) nodes.push(h("p", {cls: "quiet reviews-said", text: text}));
-    for (const card of cards) nodes.push(reviewCard(h, ui, on, card));
-    return h("div", {cls: "section reviews", attrs: {id: "reviews"}}, nodes);
+  // Screen 13 · One landing (ADR-043 increment 4): its head from the state
+  // view, that nothing is asked, then its verdicts, ``ui.reviews`` holding
+  // each opened landing's read: what did not pass, what passed, what an
+  // overturn does where one is offered, and Technical details.
+  function landingScreen(view, ui, h, on) {
+    const id = ui.key;
+    const s = view.reviews.landings[id];
+    if (!s) return landingGone(h, on, view.reviews);
+    const read = ui.reviews[id] || {busy: true};
+    const head = [h("span", {cls: "kicker", text: s.kicker}),
+                  h("h1", {cls: "detail-title", text: s.title})];
+    if (s.chips.length) head.push(chips(h, s.chips));
+    head.push(h("p", {cls: "note landing-line", text: s.line}),
+              h("p", {cls: "note landing-asked", text: WORDS.landing_asked}),
+              ...s.notes.map((n) => h("p", {cls: "note said-" + n.tone, text: n.text})));
+    const nodes = [back(h, on, WORDS.reviews_title), h("div", {cls: "detail-head"}, head)];
+    if (read.busy) nodes.push(h("p", {cls: "quiet", text: WORDS.review_reading}));
+    if (read.error) {
+      nodes.push(h("div", {cls: "inset failed", attrs: {role: "alert"}},
+                   [h("p", {text: fill(WORDS.review_failed, {error: read.error})})]));
+    }
+    if (read.failed) {
+      nodes.push(foldedGroup(h, ui, on, "failed", read.failed, (v) => failCard(h, s, v)));
+    }
+    if (read.passed) nodes.push(passedGroup(h, ui, on, id, read.passed));
+    if (read.offered) {
+      nodes.push(h("div", {cls: "card quiet-card"},
+                   [h("p", {cls: "note landing-overturning", text: s.overturning})]));
+    }
+    const technical = [...s.technical, ...(read.technical || [])];
+    nodes.push(disclosure(h, ui, on, "technical:review:" + id, WORDS.technical,
+                          technical.map((line) => h("div", {cls: "mono scroll", text: line}))));
+    return nodes;
+  }
+  // The open landing left the read: why the read failed where it did, and
+  // that nothing waits. The screen stays, so Back still goes to Reviews and
+  // the next read that has the landing draws it again.
+  function landingGone(h, on, r) {
+    const said = [r.error, ...r.notes, WORDS.landing_gone, r.kept];
+    return [back(h, on, WORDS.reviews_title),
+            ...said.filter((text) => text).map((text) => h("p", {cls: "quiet", text: text}))];
+  }
+  // Screen 12 · Reviews (ADR-043 increment 3): what is asked first, then
+  // Worth a look, folded past what it shows into "<n> more", then All clear
+  // by period, each period opening in place to its landings, then what the
+  // count includes and how long landings are kept.
+  function reviewsScreen(view, ui, h, on) {
+    const r = view.reviews;
+    const nodes = [back(h, on), h("div", {cls: "detail-head"}, [
+      h("span", {cls: "kicker", text: r.kicker}),
+      h("h1", {cls: "detail-title", text: r.title}),
+      h("p", {cls: "note reviews-intro", text: r.intro})])];
+    for (const text of [r.error, ...(r.notes || []), r.empty]) {
+      if (text) nodes.push(h("p", {cls: "quiet reviews-said", text: text}));
+    }
+    if (r.worth) {
+      nodes.push(foldedGroup(h, ui, on, "worth", r.worth, (card) => reviewCard(h, on, card)));
+    }
+    if (r.clear) {
+      nodes.push(h("div", {cls: "section reviews-group"}, [
+        h("div", {cls: "section-head"},
+          [h("span", {cls: "section-label", text: r.clear.heading})]),
+        h("div", {cls: "list"}, r.clear.periods.map((period) => periodRow(h, ui, on, period)))]));
+    }
+    if (r.quiet && r.quiet.length) {
+      nodes.push(h("div", {cls: "card quiet-card"},
+                   r.quiet.map((text) => h("p", {cls: "note reviews-quiet", text: text}))));
+    }
+    if (r.kept) nodes.push(h("p", {cls: "quiet reviews-kept", text: r.kept}));
+    return nodes;
+  }
+  // A period of All clear: a 64 px row that opens in place to its landings.
+  function periodRow(h, ui, on, period) {
+    const id = "period:" + period.id;
+    const open = !!ui.open[id];
+    return h("details", {cls: "period", open: open,
+                         on: {toggle: (event, node) => on.unfold(id, node.open)}}, [
+      h("summary", {cls: "period-summary"}, [
+        h("span", {cls: "row-text"}, [h("span", {cls: "row-title", text: period.title}),
+                                      h("span", {cls: "row-line", text: period.line})]),
+        icon(h, "right", 18, "2", "chevron")]),
+      h("div", {cls: "period-body"},
+        open ? period.landings.map((row) => landingRow(h, on, row)) : [])]);
+  }
+  function landingRow(h, on, row) {
+    return h("button", {cls: "list-row tap-row landing-row",
+                        on: {click: () => on.landing(row.id)}}, [
+      h("span", {cls: "row-text"}, [h("span", {cls: "row-title", text: row.title}),
+                                    h("span", {cls: "row-line", text: row.line})]),
+      icon(h, "right", 18, "2", "chevron")]);
   }
   // This device's web push (ADR-027 increment 4): what the Mac offers, what
   // this browser can do (``local``, which only the browser knows), and the one
@@ -1098,6 +1264,8 @@ const ORACLE = (function () {
     const head = [h("span", {cls: "kicker", text: d.kicker}),
                   h("h1", {cls: "detail-title", text: d.title})];
     if (d.chips.length) head.push(chips(h, d.chips));
+    // What is asked, and what doing nothing means (guideline 6).
+    if (d.lead) head.push(h("p", {cls: "note lead", text: d.lead}));
     nodes.push(h("div", {cls: "detail-head"}, head));
     if (d.going_on.length) {
       nodes.push(h("div", {cls: "card"}, [h("span", {cls: "label", text: WORDS.going_on}),
@@ -1147,6 +1315,7 @@ const ORACLE = (function () {
     const nodes = [back(h, on), h("div", {cls: "detail-head"}, [
       h("h1", {cls: "detail-title", text: screen.title}),
       h("p", {cls: "note", text: screen.intro})])];
+    if (screen.empty) nodes.push(h("p", {cls: "quiet", text: screen.empty}));
     for (const section of screen.sections) {
       if (!section.count) continue;
       const all = ui.more[section.id];
@@ -1167,6 +1336,12 @@ const ORACLE = (function () {
                                          h("span", {cls: "quiet", text: section.count})]),
         h("div", {cls: "list"}, rows)]));
     }
+    // The windows' ids and the folders' names, which the rows no longer say.
+    if ((screen.technical || []).length) {
+      nodes.push(disclosure(h, ui, on, "technical:leftovers", WORDS.technical,
+                            screen.technical.map((line) => h("div", {cls: "mono scroll",
+                                                                     text: line}))));
+    }
     return nodes;
   }
   function listSection(h, label, rows) {
@@ -1183,7 +1358,7 @@ const ORACLE = (function () {
     const c = view.chain.projects[ui.key];
     const nodes = [back(h, on), h("div", {cls: "detail-head"}, [
       h("span", {cls: "kicker", text: c.kicker}), h("h1", {cls: "detail-title", text: c.title}),
-      chips(h, c.chips)])];
+      chips(h, c.chips), c.lead ? h("p", {cls: "note lead", text: c.lead}) : null])];
     const going = [h("span", {cls: "label", text: WORDS.going_on}),
                    h("p", {cls: "body", text: c.going_on.join(" ")})];
     if (c.control) {
@@ -1203,15 +1378,23 @@ const ORACLE = (function () {
       }
       nodes.push(h("div", {cls: "card"}, parts));
     }
+    // A proposal's row (ADR-043 increment 5): its note, and a pill per action
+    // the read offers, wrapping under the text as a queue row's controls do.
     if (c.proposed.length) {
       nodes.push(listSection(h, WORDS.chain_proposed, c.proposed.map((p) =>
-        h("div", {cls: "list-row"}, [
+        h("div", {cls: "list-row entry-row proposal-row"}, [
           h("span", {cls: "row-text"}, [h("span", {cls: "row-title", text: p.title}),
                                         h("span", {cls: "row-line", text: p.line})]),
-          p.button ? h("button", {cls: "pill row-pill", on: {click: () => on.confirm(p.button.row)}},
-                       [h("span", {text: p.button.text})]) : null]))));
+          p.actions.length ? h("div", {cls: "entry-actions"}, p.actions.map((action) =>
+            h("button", {cls: "pill row-pill", on: {click: () => on.confirm(action.row)}},
+              [h("span", {text: action.text})]))) : null]))));
     }
-    const rows = c.queue.map((row) => {
+    // Past its first three, the queue shows only the entries in a loop until
+    // "Show <n> more" (guideline 4).
+    const whole = !!ui.more["queue:" + ui.key] || !c.queue_more;
+    const queue = whole ? c.queue
+                        : c.queue.filter((row, n) => n < c.queue_shown || row.named);
+    const rows = queue.map((row) => {
       const text = [h("span", {cls: "row-title", text: row.title}),
                     h("span", {cls: "row-line", text: row.line})];
       if (row.brief) text.push(h("span", {cls: "row-line row-brief", text: row.brief}));
@@ -1232,11 +1415,13 @@ const ORACLE = (function () {
     if (!rows.length && c.empty) {
       rows.push(h("div", {cls: "list-row"}, [h("span", {cls: "quiet", text: c.empty})]));
     }
+    if (!whole) {
+      rows.push(h("button", {cls: "more", on: {click: () => on.more("queue:" + ui.key)}},
+                  [h("span", {text: c.queue_more}), icon(h, "down", 18)]));
+    }
     if (rows.length) nodes.push(listSection(h, WORDS.chain_queue, rows));
-    const reviews = view.reviews;
-    const mine = reviews ? reviews.cards.filter((card) => card.project_key === ui.key) : [];
-    if (mine.length) {
-      nodes.push(reviewsSection(h, ui, on, {heading: reviews.heading, notes: []}, mine));
+    if (view.reviews) {
+      nodes.push(h("div", {cls: "list quiet-list"}, [infoRow(h, on, view.reviews.row)]));
     }
     if (c.recent.length) {
       nodes.push(h("span", {cls: "section-label", text: WORDS.recent}));
@@ -1269,6 +1454,7 @@ const ORACLE = (function () {
     const more = what ? WORDS["changed_" + what] : "";
     return more ? said + " " + more : said;
   }
+  const NOT_CONFIRMED_WHY = ["no_rule", "rules", "other_rule"];
   function sendLine(s, restarted) {
     if (restarted) return {text: WORDS.talk_dropped_boot, tone: "problem"};
     switch (s.state) {
@@ -1279,7 +1465,10 @@ const ORACLE = (function () {
       case "queued": return {text: WORDS.talk_queued, tone: "working", action: WORDS.cancel};
       case "typed": return {text: WORDS.talk_typed, tone: "idle"};
       case "delivered": return {text: WORDS.talk_delivered, tone: "idle"};
-      case "not_confirmed": return {text: WORDS.talk_not_confirmed, tone: "problem"};
+      // An "always" not confirmed says why where the reason tells where to look.
+      case "not_confirmed": return {text: WORDS.talk_not_confirmed + (
+        NOT_CONFIRMED_WHY.includes(s.reason) ? ". " + WORDS["talk_why_" + s.reason] : ""),
+        tone: "problem"};
       case "dropped":
         return {text: s.reason === "ring" ? WORDS.talk_dropped_ring
                       : s.reason === "revoked" ? fill(WORDS.talk_refused,
@@ -1322,6 +1511,7 @@ const ORACLE = (function () {
       const parts = [h("span", {cls: "kicker", text: head.kicker}),
                      h("h1", {cls: "talk-title", text: head.title})];
       if (head.chips.length) parts.push(chips(h, head.chips));
+      if (head.lead) parts.push(h("p", {cls: "note lead", text: head.lead}));
       nodes.push(h("div", {cls: "detail-head"}, parts));
     }
     if (!data) {
@@ -1449,6 +1639,8 @@ const ORACLE = (function () {
     if (ui.screen === "leftovers") return leftovers(view, ui, h, on);
     if (ui.screen === "rules") return rulesScreen(view, ui, h, on);
     if (ui.screen === "settings") return settingsScreen(view, ui, h, on);
+    if (ui.screen === "reviews" && view.reviews) return reviewsScreen(view, ui, h, on);
+    if (ui.screen === "landing" && view.reviews) return landingScreen(view, ui, h, on);
     if (ui.screen === "signature" && signingRequest(view, ui.key)) {
       return signatureScreen(view, ui, h, on);
     }
@@ -1490,6 +1682,8 @@ const ORACLE = (function () {
     const exact = [];
     if (w.cwd) exact.push(h("div", {cls: "mono scroll", text: w.cwd}));
     for (const line of w.env) exact.push(h("div", {cls: "mono scroll", text: line}));
+    // What a removal or a close names, by name, behind the toggle (guideline 5).
+    for (const line of w.names || []) exact.push(h("div", {cls: "mono scroll", text: line}));
     if (w.launch) exact.push(h("div", {cls: "mono scroll", text: w.launch}));
     exact.push(h("div", {text: WORDS.runs_as}));
     const nodes = [grabber(h), h("div", {cls: "sheet-head"}, [
@@ -1565,7 +1759,8 @@ const ORACLE = (function () {
                                on.removeRuleNow(rule.id);
                              }}});
     return {nodes: [grabber(h), h("div", {cls: "sheet-head"}, [
-      h("h2", {cls: "sheet-title", text: WORDS.remove_rule_title})]),
+      h("h2", {cls: "sheet-title", text: WORDS.remove_rule_title}),
+      h("p", {cls: "sentence", text: WORDS.remove_rule_cancel})]),
       h("div", {cls: "inset deletes"}, [h("span", {cls: "label", text: WORDS.this_deletes}),
         h("div", {text: fill(WORDS.remove_rule_deletes, {rule: rule.rule,
                                                          project: rule.project})})]),
@@ -1701,14 +1896,15 @@ if (typeof document !== "undefined") {
   let serverBoot = null;
   const compose = {box: null, input: null, button: null, stop: null, error: null,
                    busy: false, focus: false};
-  const ui = {screen: "overview", key: null, open: {}, more: {}, scroll: {}, talk: talk,
+  const ui = {screen: "overview", key: null, open: {}, more: {}, scroll: {}, unfolded: {},
+              talk: talk,
               push: {supported: false, homeScreen: false, subscribed: false, busy: false,
                      error: "", blocked: false},
               signing: {supported: !!(typeof window !== "undefined" && window.isSecureContext
                                       && window.PublicKeyCredential && navigator.credentials),
                         busy: false, error: "", hint: "", said: {}, name: "", typing: false,
                         options: null, fetching: false, declining: {}, declined: {}},
-              seen: loadSeen(), reviews: {},
+              reviews: {},
               overturn: {notes: {}, empty: {}, typing: false}};
   let current = null;
   // Every session's text dropped after a while in the background (ADR-009 D17).
@@ -1742,33 +1938,11 @@ if (typeof document !== "undefined") {
     return node;
   }
 
-  // The landings this browser opened (ADR-040 increment 3): its own storage,
-  // never the Mac's; without storage, the page's life. The newest 500 are kept.
-  function loadSeen() {
-    try {
-      const stored = JSON.parse(globalThis.localStorage.getItem(SEEN_KEY) || "[]");
-      return new Set(Array.isArray(stored) ? stored.map(String) : []);
-    } catch (e) {
-      return new Set();
-    }
-  }
-  function markSeen(id) {
-    if (ui.seen.has(id)) return;
-    const kept = [...ui.seen, id].slice(-SEEN_KEPT);
-    ui.seen = new Set(kept);
-    try { globalThis.localStorage.setItem(SEEN_KEY, JSON.stringify(kept)); } catch (e) {}
-  }
-  // A review card opened: marked seen, its verdicts read unless held. A
-  // redraw that opens it again changes nothing, so it draws nothing.
-  function openReview(id, open) {
-    const key = "review:" + id;
-    if (!!ui.open[key] === open) return;
-    ui.open[key] = open;
-    if (!open) return;
-    markSeen(id);
+  // The landing opened: its verdicts read unless held or on their way; a
+  // read that failed is made again.
+  function openReview(id) {
     const read = ui.reviews[id];
     if (!read || read.error) readReview(id);
-    else draw();
   }
   async function readReview(id) {
     ui.reviews[id] = {busy: true};
@@ -1779,7 +1953,7 @@ if (typeof document !== "undefined") {
                                    {cache: "no-store", credentials: "same-origin"});
       let body = {};
       try { body = await response.json(); } catch (e) {}
-      read = response.ok ? {verdicts: body.verdicts || []}
+      read = response.ok ? body
                          : {error: body.error || ("HTTP " + response.status)};
     } catch (err) {
       read = {error: String((err && err.message) || err)};
@@ -1800,8 +1974,8 @@ if (typeof document !== "undefined") {
     // Leaving the field draws nothing at once, so the tap that left it still
     // finds its pill; moving to another screen ends the hold (go).
     if (ui.signing.typing && (ui.screen === "settings" || ui.screen === "signature")) return;
-    // The person is writing an overturn's note (ADR-040 increment 4), on the
-    // overview or a Chain screen: the next refresh draws it, as above.
+    // The person is writing an overturn's note (ADR-040 increment 4) on a
+    // landing's screen: the next refresh draws it, as above.
     if (ui.overturn.typing) return;
     if (dropped) {
       byId("screen").replaceChildren(h("p", {cls: "quiet", text: WORDS.reading_again}));
@@ -2132,7 +2306,7 @@ if (typeof document !== "undefined") {
       const response = await fetch("/api/rules", {cache: "no-store", credentials: "same-origin"});
       ui.rules = Object.assign({said: said}, await response.json());
     } catch (err) {
-      ui.rules = {said: said, error: ORACLE.fill(WORDS.confirm_failed, {error: err.message})};
+      ui.rules = {said: said, error: err.message};
     }
     if (ui.screen === "rules") draw();
   }
@@ -2160,18 +2334,25 @@ if (typeof document !== "undefined") {
     loop.wake();
   }
 
+  // The screens a step back finds as they were left: the scroll position and
+  // what "<n> more" had shown.
+  const KEEPS_PLACE = ["overview", "reviews"];
   function go(screen, key, push) {
     ui.scroll[ui.screen] = window.scrollY;
+    ui.unfolded[ui.screen] = ui.more;
     ui.signing.typing = false;
+    ui.overturn.typing = false;
+    const returned = !push && KEEPS_PLACE.includes(screen);
     ui.screen = screen;
     ui.key = key || null;
-    ui.more = {};
+    ui.more = (returned && ui.unfolded[screen]) || {};
     if (push) history.pushState({screen: screen, key: ui.key}, "");
     if (screen !== "conversation") stopTalk();
     else if (talk.key !== ui.key) openTalk(ui.key);
     if (screen === "rules") readRules();
+    if (screen === "landing") openReview(ui.key);
     draw();
-    window.scrollTo(0, screen === "overview" ? (ui.scroll.overview || 0) : 0);
+    window.scrollTo(0, returned ? (ui.scroll[screen] || 0) : 0);
     if (screen === "conversation" && talk.timer === null && !talk.reading) readTalk();
   }
 
@@ -2809,7 +2990,6 @@ if (typeof document !== "undefined") {
       else go("overview", null, false);
     },
     screen: openScreen,
-    leftovers: (event) => openScreen("leftovers", event),
     chain: (key) => go("chain", key, true),
     conversation: (key) => go("conversation", key, true),
     reply: (key) => { compose.focus = true; go("conversation", key, true); },
@@ -2846,7 +3026,14 @@ if (typeof document !== "undefined") {
     undo: (id) => undoSend(id),
     toBottom: toBottom,
     toggle: (id, open) => { ui.open[id] = open; },
-    review: (id, open) => openReview(id, open),
+    // A period of All clear or a passed rule opened or closed: what it holds is
+    // drawn only while it is open. A redraw that opens it again draws nothing.
+    unfold: (id, open) => {
+      if (!!ui.open[id] === open) return;
+      ui.open[id] = open;
+      draw();
+    },
+    landing: (id) => go("landing", id, true),
     more: (id) => { ui.more[id] = true; draw(); },
     confirm: (row) => openConfirm(row),
     act: (row, nonce) => confirmAct(row, nonce),
@@ -2883,10 +3070,6 @@ if (typeof document !== "undefined") {
     signingTyping: (typing) => {
       ui.signing.typing = typing;
       if (typing) prepareRegistration();
-    },
-    overturnOpen: (key) => {
-      if (ui.overturn.notes[key] === undefined) ui.overturn.notes[key] = "";
-      draw();
     },
     overturnNote: (key, value) => {
       ui.overturn.notes[key] = value;
@@ -2930,7 +3113,11 @@ if (typeof document !== "undefined") {
         location.reload();
         throw new Error(WORDS.moved);
       }
-      if (response.status === 401) throw new Error(WORDS.not_paired_any_more);
+      if (response.status === 401) {
+        const unpaired = new Error(WORDS.not_paired_any_more);
+        unpaired.unpaired = true;
+        throw unpaired;
+      }
       if (!response.ok) {
         let error = "HTTP " + response.status;
         try { error = (await response.json()).error || error; } catch (e) {}
@@ -2942,7 +3129,9 @@ if (typeof document !== "undefined") {
     cancel: (handle) => clearTimeout(handle),
     onData: (data) => { lastError = ""; render(data); showAge(); },
     onError: (err, failures) => {
-      lastError = ORACLE.fill(WORDS.refresh_failed, {count: failures, error: err.message});
+      // An unpaired device is told what to run, not that a retry follows.
+      lastError = err.unpaired ? WORDS.unpaired
+        : ORACLE.fill(WORDS.refresh_failed, {count: failures, error: err.message});
       showAge();
     },
   });
@@ -3234,7 +3423,8 @@ def not_paired(nonce: str) -> str:
         "<h1>not paired</h1>"
         "<p>This device is not paired with the oracle. On the Mac, run "
         "'invariant oracle web pair' and open the link it prints here, or "
-        "type the code it prints into the pairing form.</p>"
+        "type the code it prints into the pairing form. Until you do, this device sees "
+        "nothing.</p>"
         '<p><a class="link" href="/pair">Enter a pairing code</a></p>'
     )
     return _document(nonce, "not paired", body)
@@ -3246,7 +3436,7 @@ def pair_form(nonce: str, code: str, warning: str | None = None) -> str:
         "<h1>Pair this device</h1>"
         f"{_warning(warning)}"
         "<p>The code was printed by 'invariant oracle web pair' on the Mac. "
-        "It works once, for a few minutes.</p>"
+        "It works once, for a few minutes. Until you do, this device sees nothing.</p>"
         '<form method="post" action="/pair">'
         '<label>Pairing code <input name="code" required autocomplete="one-time-code" '
         f'autocapitalize="characters" value="{escape(code, quote=True)}"></label>'

@@ -1,11 +1,12 @@
-"""The Recent reviews feed's read (ADR-040 increment 3, D8).
+"""The reviews' read (ADR-040 increment 3, D8; ADR-043 increment 3, D5 to D7).
 
 Every verdict an agent records is shown to the user after the landing
-(ADR-040 ruling 7): one card per landing on the oracle page, read from the
-landed pipelines' evidence. This module is that read and nothing else:
+(ADR-040 ruling 7): the oracle page's Reviews screen names the landings worth
+a look and counts the rest, read from the landed pipelines' evidence. This
+module is that read and nothing else:
 
 * **The port** (:class:`Reviews`): what the page reads through, the landings
-  for every state read and one landing's verdicts when its card is opened.
+  for every state read and one landing's verdicts when its screen is opened.
   ``oracle/web`` depends on it alone; the CLI composes the implementation and
   hands it the page, as it hands the chain's reader.
 * **The implementation** (:class:`ReviewReader`): each registered project's
@@ -16,9 +17,23 @@ landed pipelines' evidence. This module is that read and nothing else:
   Only a session file written inside the project's ``oracle.reviews.days`` is
   opened, each parsed once per change, and a project's state root and window
   are found again once a minute.
-* **One verdict** (:func:`verdict_view`): as an inset shows it, the one
-  wording of a verdict on the page (the verdict card that shared it was
-  retired by ADR-040 increment 5).
+* **One verdict** (:func:`verdict_view`): as the landing's screen shows it.
+* **Why a landing is worth a look** (ADR-043 D6, increment 3): its standing
+  verdicts, the last on each rule (an earlier one is ``superseded``); a
+  standing fail; the user's ruling it landed under, read from the session's
+  and its pipelines' own records (:func:`rulings_of`); and an overturn whose
+  follow-up, found in the project's queue by the title
+  ``core/verdicts.followup_title`` gave it, has not landed. Each landing
+  carries them as ``why``, and whether its commit was kept as ``no_commit``
+  (ADR-043 D7, against :data:`COMMIT_KEPT_SINCE`).
+* **Each rule's title** (ADR-043 D8's last point, brought forward to
+  increment 3 by the user's ruling of 2026-12-11): read from the project's
+  ruleset with its state root (:func:`rule_titles`), and carried with each
+  verdict ``verdicts`` reads as ``title``, the rule's id where the ruleset no
+  longer holds the rule. A named ruleset that does not load is the project's
+  failed read, as its queue's is: the read's ``errors`` say it (``part``
+  ``ruleset``), so the id never shows with nothing to say why. The panel
+  opens no ruleset.
 
 A pipeline record outlives ``session teardown`` in every records mode: it is
 runtime state under the state root, which no ``records.*`` location moves, and
@@ -32,11 +47,17 @@ from __future__ import annotations
 import time
 from collections.abc import Callable, Iterator, Mapping
 from dataclasses import dataclass, field
+from datetime import datetime
 from pathlib import Path
-from typing import Any, Protocol
+from typing import TYPE_CHECKING, Any, Protocol
 
 from ..core.errors import InvariantError
-from ..core.verdicts import OVERTURNED_KEY, evidence_lines
+from ..core.queue import DONE, Queue, queue_path, read_queue
+from ..core.verdicts import OVERTURNED_KEY, evidence_lines, followup_title
+from ..domains.pipeline import LANDINGS_KEY
+
+if TYPE_CHECKING:
+    from ..core.manifest import Manifest
 
 #: Seconds in a day, the window's unit.
 DAY = 86_400.0
@@ -52,6 +73,32 @@ LANDED_KEY = "landed"
 #: The verdict statuses a card counts, in the order its line names them.
 STATUSES = ("pass", "fail", "na")
 
+#: The day ``session merge`` began stamping the landed commit
+#: (DEC_ADR_040_I3): a landing before it kept none (ADR-043 D7). The panel
+#: words it from the read's ``kept_since``.
+COMMIT_KEPT_SINCE = "2026-12-08"
+#: A landing with no kept commit: landed before that day, or on or after it.
+NO_COMMIT_BEFORE = "before"
+NO_COMMIT_AFTER = "after"
+
+#: Why a landing is worth a look (ADR-043 D6), in the order its card names them.
+OVERTURNED = "overturned"
+FAIL = "fail"
+RULING = "ruling"
+#: The user's rulings a landing may land under, in the order its note names them.
+EXCEPTION = "exception"
+GRANT = "grant"
+OVERRIDE = "override"
+RULINGS = (EXCEPTION, GRANT, OVERRIDE)
+#: The part of a project's read an error names, where it is not the whole
+#: read: its ruleset, whose rules' titles could not be read.
+RULESET = "ruleset"
+#: A finding the user's path exception set aside (``core/findings``), and a
+#: grant a landing relied on (``core/rules.GrantOutcome.record``), as the
+#: landing record keeps them.
+EXCEPTED = "excepted"
+SPENT = "spent"
+
 
 class Reviews(Protocol):
     """The read-only port the page reads landings through (an
@@ -62,29 +109,79 @@ class Reviews(Protocol):
         first, without its verdicts: ``{now, days, landings, errors}``."""
 
     def verdicts(self, document: Mapping[str, Any], landing: str) -> list[dict[str, Any]] | None:
-        """One landing's verdicts, each a :func:`verdict_view`; ``None`` when
-        it is not a landing inside its project's window."""
+        """One landing's verdicts, each a :func:`verdict_view` with its rule's
+        ``title``; ``None`` when it is not a landing inside its project's window."""
 
 
 @dataclass(frozen=True)
 class ProjectSettings:
-    """Where a project's state lives, and how far back its feed reaches."""
+    """Where a project's state lives, how far back its reviews reach, its
+    queue, where an overturn's follow-up is found (``None``: none here), each
+    rule's title by its id, from the project's ruleset, and why that ruleset
+    did not load (``None``: it loaded, or the project names none)."""
 
     state_root: Path
     days: int
+    queue: Path | None = None
+    titles: Mapping[str, str] = field(default_factory=dict)
+    ruleset_error: str | None = None
 
 
 def project_settings(root: str) -> ProjectSettings:
-    """The project at ``root``: its state root and its ``oracle.reviews.days``."""
+    """The project at ``root``: its state root, its ``oracle.reviews.days``,
+    its queue's path, ``None`` where the queue cannot be found here, and its
+    rules' titles (:func:`rule_titles`), none with why where its ruleset does
+    not load."""
+    from ..core import guidelines
     from ..core.manifest import Manifest
 
     manifest = Manifest.locate(Path(root))
+    try:
+        queue: Path | None = queue_path(manifest)
+    except InvariantError:
+        queue = None
+    try:
+        titles, error = rule_titles(manifest), None
+    except guidelines.RulesetError as exc:
+        titles, error = {}, str(exc)
     return ProjectSettings(manifest.state_root,
-                           int(manifest.get("oracle.reviews.days") or DEFAULT_DAYS))
+                           int(manifest.get("oracle.reviews.days") or DEFAULT_DAYS), queue,
+                           titles, error)
+
+
+def _ruleset_place(manifest: Manifest) -> tuple[Path, Path] | None:
+    """The project's ruleset and the tree it is read in: its store's where
+    ``records.guidelines`` is ``store``, else the project's own; ``None``
+    where ``guidelines.ruleset`` names none."""
+    from ..core.rules import guidelines_in_store
+
+    configured = manifest.get("guidelines.ruleset")
+    if not configured:
+        return None
+    tree = Path(manifest.store.root) if guidelines_in_store(manifest) else Path(manifest.root)
+    return tree / configured, tree
+
+
+def rule_titles(manifest: Manifest) -> dict[str, str]:
+    """Each rule's title by its id, active or paused, from the project's
+    ruleset as ``core/guidelines.load`` validates it against the engine's rule
+    ids. Empty where the project names no ruleset: it then has no judgement
+    rule, and a verdict recorded before goes by its id, as a retired rule's
+    does. A named ruleset that cannot be read or does not validate raises
+    ``RulesetError``."""
+    from ..core import guidelines
+    from ..core.rules import all_rules
+
+    place = _ruleset_place(manifest)
+    if place is None:
+        return {}
+    path, tree = place
+    ruleset = guidelines.load(path, registered=[spec.id for spec in all_rules()], root=tree)
+    return {rule.id: rule.title for rule in (*ruleset.rules, *ruleset.paused)}
 
 
 def landing_id(project: str, session: str) -> str:
-    """The id a landing's card and its verdict read go by."""
+    """The id a landing's card, its screen and its verdict read go by."""
     return f"{project}|{session}"
 
 
@@ -97,15 +194,17 @@ def _text(value: Any) -> str | None:
 
 
 def verdict_view(verdict: Mapping[str, Any]) -> dict[str, Any]:
-    """One verdict as its inset shows it: the rule, its status, the evidence
-    lines (``core/verdicts.evidence_lines``: citations, tests, the N/A
-    condition), the note, what was read, the host's stamp of the agent and
-    model that judged it, and ``by``: ``user`` for the user's overturn
-    (ADR-040 increment 4), else ``None``."""
+    """One verdict as the landing's screen shows it: the rule, its status, the
+    evidence lines (``core/verdicts.evidence_lines``: citations and tests),
+    ``na``, the condition one that does not apply met, apart from them so the
+    panel can word it (ADR-043 increment 4), the note, what was read, the
+    host's stamp of the agent and model that judged it, and ``by``: ``user``
+    for the user's overturn (ADR-040 increment 4), else ``None``."""
     return {
         "rule": verdict.get("rule"),
         "status": verdict.get("status"),
-        "evidence": evidence_lines(verdict),
+        "evidence": evidence_lines({**verdict, "na_condition": None}),
+        "na": _text(verdict.get("na_condition")),
         "note": verdict.get("note"),
         "read": [str(item) for item in _listed(verdict.get("read"))],
         "agent": _text(verdict.get("agent")),
@@ -139,6 +238,60 @@ def _number(value: Any) -> float | None:
     return float(value) if isinstance(value, (int, float)) and not isinstance(value, bool) else None
 
 
+def _mappings(value: Any) -> list[Mapping[str, Any]]:
+    return [item for item in _listed(value) if isinstance(item, Mapping)]
+
+
+def _forced(entry: Mapping[str, Any]) -> bool:
+    """A forced advance's record: it passed a gate that blocked, or a
+    structural one (``domains/pipeline``, ``domains/session``)."""
+    return bool(_listed(entry.get("gates"))) or bool(entry.get("structural"))
+
+
+def rulings_of(session: Mapping[str, Any], runs: list[Mapping[str, Any]]) -> list[str]:
+    """The user's rulings the landing went through, in :data:`RULINGS` order,
+    read from the session's and its pipelines' own records (ADR-043 D6):
+
+    * an *exception*: a finding a landing record (``guidelines_landings``)
+      kept as ``excepted``;
+    * a *grant* (``invariant override <rule>``): one a landing record kept
+      as ``spent``, or one the session spent (``one_shot``);
+    * an *override*: a forced advance, which only the user makes, in a
+      pipeline's or the session's ``overrides``, or a landing record
+      ``forced``.
+    """
+    found: set[str] = set()
+    for run in runs:
+        for landing in _mappings(_evidence(run).get(LANDINGS_KEY)):
+            if landing.get("forced"):
+                found.add(OVERRIDE)
+            if any(g.get("outcome") == SPENT for g in _mappings(landing.get("grants"))):
+                found.add(GRANT)
+            if any(f.get("status") == EXCEPTED for gate in _mappings(landing.get("gates"))
+                   for f in _mappings(gate.get("findings"))):
+                found.add(EXCEPTION)
+        if any(_forced(entry) for entry in _mappings(run.get("overrides"))):
+            found.add(OVERRIDE)
+    for entry in _mappings(session.get("overrides")):
+        if entry.get("one_shot"):
+            found.add(GRANT)
+        elif _forced(entry):
+            found.add(OVERRIDE)
+    return [kind for kind in RULINGS if kind in found]
+
+
+def _kept_since() -> float:
+    """The local midnight :data:`COMMIT_KEPT_SINCE` begins at."""
+    return datetime.fromisoformat(COMMIT_KEPT_SINCE).timestamp()
+
+
+def _standing(verdicts: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Each verdict marked ``superseded`` where a later one on its rule was
+    recorded: the standing verdict is the last on each rule (ADR-043 D6)."""
+    latest = {v.get("rule"): n for n, v in enumerate(verdicts)}
+    return [{**v, "superseded": latest[v.get("rule")] != n} for n, v in enumerate(verdicts)]
+
+
 def landing_of(project: str, session: Mapping[str, Any],
                record: Mapping[str, Any] | None) -> dict[str, Any] | None:
     """The landing ``session`` made, with its pipeline ``record``; ``None``
@@ -147,7 +300,12 @@ def landing_of(project: str, session: Mapping[str, Any],
     The commit is the one ``session merge`` stamped on a pipeline, else a
     store project's ``landing.repo``, else ``None`` (a landing made before the
     stamp). Its time is the stamp's, else the last pipeline's ``finished``,
-    else the session's heartbeat.
+    else the session's heartbeat. Each verdict says whether a later one on its
+    rule superseded it, ``rulings`` are :func:`rulings_of`, and ``no_commit``
+    says, for a landing with none, whether it landed before
+    :data:`COMMIT_KEPT_SINCE` or not. ``name`` is the session's, ``None`` for
+    one with none, and ``task`` the last pipeline's that names one: what the
+    panel titles a landing by, never its id.
     """
     sid = _text(session.get("id"))
     if sid is None or not landed(session):
@@ -161,24 +319,58 @@ def landing_of(project: str, session: Mapping[str, Any],
           or _number(session.get("heartbeat")) or 0.0)
     verdicts = [verdict_view(v) for run in runs
                 for v in _listed(_evidence(run).get("verdicts")) if isinstance(v, Mapping)]
+    commit = _text(stamp.get("commit")) or _text(store_landing.get("repo"))
+    tasks = [task for task in (_text(run.get("task")) for run in runs) if task]
     return {
         "id": landing_id(project, sid),
         "session": sid,
-        "name": _text(session.get("name")) or sid,
-        "commit": _text(stamp.get("commit")) or _text(store_landing.get("repo")),
+        "name": _text(session.get("name")),
+        "task": tasks[-1] if tasks else None,
+        "commit": commit,
         "at": at,
-        "verdicts": verdicts,
+        "no_commit": None if commit else (NO_COMMIT_BEFORE if at < _kept_since()
+                                          else NO_COMMIT_AFTER),
+        "rulings": rulings_of(session, runs),
+        "verdicts": _standing(verdicts),
     }
 
 
-def header(landing: Mapping[str, Any]) -> dict[str, Any]:
-    """A landing without its verdicts, with their count by status."""
+def header(landing: Mapping[str, Any], overturned: int = 0) -> dict[str, Any]:
+    """A landing without its verdicts: its standing verdicts' count by status
+    over the rules judged (``total``), and ``why`` it is worth a look, in the
+    order its card names them (ADR-043 D6): ``overturned`` follow-ups not yet
+    landed, standing ``fail`` s, the user's ``ruling``. Empty: all clear."""
     counts = {status: 0 for status in STATUSES}
-    for verdict in landing["verdicts"]:
+    standing = [v for v in landing["verdicts"] if not v.get("superseded")]
+    for verdict in standing:
         if verdict.get("status") in counts:
             counts[verdict["status"]] += 1
-    counts["total"] = len(landing["verdicts"])
-    return {**{k: v for k, v in landing.items() if k != "verdicts"}, "counts": counts}
+    counts["total"] = len(standing)
+    why: list[dict[str, Any]] = []
+    if overturned:
+        why.append({"kind": OVERTURNED, "n": overturned})
+    if counts[FAIL]:
+        why.append({"kind": FAIL, "n": counts[FAIL]})
+    if landing.get("rulings"):
+        why.append({"kind": RULING, "rulings": list(landing["rulings"])})
+    return {**{k: v for k, v in landing.items() if k not in ("verdicts", "rulings")},
+            "counts": counts, "why": why}
+
+
+def follow_ups(queue: Queue) -> list[str]:
+    """The briefs of the queue's entries not yet done: where an overturn's
+    follow-up that has not landed is found (ADR-043 D6)."""
+    return [entry.brief for entry in queue.entries if entry.state != DONE and entry.brief]
+
+
+def overturns(landing: Mapping[str, Any], briefs: list[str]) -> int:
+    """How many of ``landing``'s rules have a follow-up among ``briefs``: an
+    entry whose brief begins with the title the overturn gave it
+    (``core/verdicts.followup_title``, the function that wrote it)."""
+    rules = {v.get("rule") for v in landing["verdicts"] if isinstance(v.get("rule"), str)}
+    titles = [followup_title(rule, landing.get("commit"), landing["session"]) + ":"
+              for rule in sorted(rules)]
+    return sum(1 for title in titles if any(brief.startswith(title) for brief in briefs))
 
 
 def _read_json(path: Path) -> Any:
@@ -211,6 +403,7 @@ class ReviewReader:
     _found: dict[str, tuple[ProjectSettings, float]] = field(default_factory=dict, repr=False)
     _parsed: dict[str, tuple[tuple[float, float | None], dict[str, Any] | None]] = field(
         default_factory=dict, repr=False)
+    _queues: dict[str, tuple[float, list[str]]] = field(default_factory=dict, repr=False)
 
     def read(self, document: Mapping[str, Any]) -> dict[str, Any]:
         now = self.clock()
@@ -225,11 +418,30 @@ class ReviewReader:
                 errors.append({"project": name, "error": str(exc)})
                 continue
             windows.append(settings.days)
-            landings += [{**header(landing), "project": name, "project_key": key}
-                         for landing in found]
+            if found and settings.ruleset_error:
+                errors.append({"project": name, "part": RULESET, "error": settings.ruleset_error})
+            try:
+                briefs = self._follow_ups(settings.queue) if found else []
+            except (InvariantError, OSError, ValueError) as exc:
+                errors.append({"project": name, "error": str(exc)})
+                briefs = []
+            landings += [{**header(landing, overturns(landing, briefs)), "project": name,
+                          "project_key": key} for landing in found]
         landings.sort(key=lambda landing: -landing["at"])
         return {"now": now, "days": max(windows, default=DEFAULT_DAYS),
-                "landings": landings, "errors": errors}
+                "kept_since": COMMIT_KEPT_SINCE, "landings": landings, "errors": errors}
+
+    def _follow_ups(self, path: Path | None) -> list[str]:
+        """The open entries' briefs of the queue at ``path``, parsed once per
+        change; none without a queue."""
+        written = _mtime(path) if path is not None else None
+        if path is None or written is None:
+            return []
+        cached = self._queues.get(str(path))
+        if cached is None or cached[0] != written:
+            cached = (written, follow_ups(read_queue(path)))
+            self._queues[str(path)] = cached
+        return cached[1]
 
     def verdicts(self, document: Mapping[str, Any], landing: str) -> list[dict[str, Any]] | None:
         key, sep, sid = landing.rpartition("|")
@@ -242,7 +454,10 @@ class ReviewReader:
             settings = self._settings(root, now)
             found = self._landing(key, settings.state_root / "sessions" / f"{sid}.json",
                                   _since(settings, now))
-            return list(found["verdicts"]) if found is not None else None
+            if found is None:
+                return None
+            return [{**v, "title": settings.titles.get(v.get("rule")) or v.get("rule")}
+                    for v in found["verdicts"]]
         return None
 
     def _settings(self, root: str, now: float) -> ProjectSettings:

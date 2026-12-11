@@ -45,6 +45,10 @@ GATE_BLOCKED = "gate_blocked"
 STUCK = "stuck"
 FINISHED = "finished"
 ERROR = "error"
+#: An ``error`` signal's cause for a row the scan could not read: the whole
+#: project, or one session's record (ADR-043 increment 6).
+ERROR_SCAN = "scan"
+ERROR_RECORD = "record"
 #: A live session with no activity for its project's ``stall_after`` while
 #: not waiting on the person (ADR-027 ruling 11, D7). Its cause is the
 #: diagnosis: :data:`STALL_LIMIT`, :data:`STALL_ERROR` or :data:`STALL_UNKNOWN`.
@@ -181,7 +185,11 @@ def classify(row: Row, now: float, thresholds: Thresholds | None = None) -> list
         found.append(Signal(kind, severity, alert, detail, signal_key(row, kind, disc), cause))
 
     if row.kind == ROW_ERROR:
-        add(ERROR, HIGH, True, f"cannot be read: {row.error}", "scan", "scan")
+        # A row naming a session is one record the scan could not read; one
+        # with none is the whole project (ADR-043 increment 6). The key's
+        # discriminator stays ``scan``, so an alert is said once as before.
+        add(ERROR, HIGH, True, f"cannot be read: {row.error}", "scan",
+            ERROR_RECORD if row.session_id else ERROR_SCAN)
     elif row.kind == ROW_WORKTREE:
         add(LEAKED_WORKTREE, INFO, False, f"no live session owns {row.path}")
     else:

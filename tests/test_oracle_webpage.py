@@ -234,18 +234,18 @@ class TestTheOverview:
     waitingButtons: withClass(waiting, "btn").length,
     waitingRole: waiting.attrs.role,
     primary: texts(screen(), "primary"),
-    leftovers: texts(screen(), "leftovers-card"),
+    leftovers: texts(screen(), "info-row"),
     title: document.title,
     fresh: element("freshtext").textContent,
     freshClass: element("fresh").className,
   });""")
         assert result["tiles"] == ["1Need you", "1Problems", "0Working", "5Leftovers"]
-        assert result["headings"] == ["Needs you", "Problems", "Idle"]
+        assert result["headings"] == ["Needs you", "Problems", "Idle", "Nothing here needs you"]
         assert result["hrefs"] == ["#needs", "#problems", "#working", "#leftovers"]
         assert result["waitingButtons"] == 0 and result["waitingRole"] == "button"
         assert result["primary"] == ["Re-run tests…"]
         assert result["leftovers"] == [
-            "5 leftovers to tidy4 Claude windows with no session, 1 left-over folder"]
+            "Leftovers4 Claude windows with no session, 1 left-over folder"]
         assert result["title"] == "(2) Sessions"
         assert result["fresh"] == "Live · updated 1 s ago"
         assert result["freshClass"] == "fresh"
@@ -295,7 +295,8 @@ class TestTheRefreshKeepsThePlace:
   await refresh();
   say({headings: texts(screen(), "heading"), detail: texts(screen(), "detail-title")});
 """.replace("GONE", json.dumps(gone)))
-        assert result == {"headings": ["Needs you", "Idle"], "detail": []}
+        assert result == {"headings": ["Needs you", "Idle", "Nothing here needs you"],
+                          "detail": []}
 
     def test_back_returns_to_the_overview_where_it_was(self):
         result = _run({"/api/state": [200, _state()]}, r"""
@@ -306,7 +307,8 @@ class TestTheRefreshKeepsThePlace:
   say({top: top, scroll: window.scrollY, headings: texts(screen(), "heading"),
        state: history.state});""")
         assert result == {"top": 0, "scroll": 120,
-                          "headings": ["Needs you", "Problems", "Idle"], "state": None}
+                          "headings": ["Needs you", "Problems", "Idle", "Nothing here needs you"],
+                          "state": None}
 
     def test_a_waiting_card_opens_its_detail_and_a_stale_read_says_so(self):
         result = _run({"/api/state": [200, _state(age=40.0)]}, r"""
@@ -351,8 +353,8 @@ class TestTheConfirmSheet:
         assert shown["buttons"] == ["Run tests", "Cancel"]
         assert shown["focused"] == "Cancel"
         assert shown["command"] == ["INVARIANT_SESSION_ID=t1 invariant pipeline test"]
-        assert "In Heap › session folder t1" in shown["place"]
-        assert shown["expiry"] == ["This confirm expires in 2:00"]
+        assert "In Heap › this session's folder" in shown["place"]
+        assert shown["expiry"] == ["Nothing happens unless you confirm it. This expires in 2:00"]
         assert result["kept"] == {"hidden": False, "title": ["Re-run the tests?"]}
         assert result["expired"] == ["This confirm expired.Look again"]
         assert result["disabled"] is True
@@ -535,8 +537,7 @@ class TestCloseFromTheLeftovers:
         assert result["pill"] == "Close…"
         shown = result["sheet"]
         assert shown["title"] == ["Close this Claude window?"]
-        assert shown["ends"] == [("This endsClaude in Heap · window 27885f4eProcess 41001 · "
-                                  "idle 2 days")]
+        assert shown["ends"] == ["This endsThe Claude window in Heap, idle 2 days"]
         assert shown["checked"] == [("Checked just nowNo invariant session is using this "
                                      "Claude windowChecked again the moment you press Close "
                                      "window")]
@@ -635,7 +636,7 @@ class TestStartASession:
         assert result["buttons"] == ["Start session", "Cancel"]
         assert result["disabled"] is False
         assert result["focused"] == "Cancel"
-        assert result["expiry"] == ["This confirm expires in 2:00"]
+        assert result["expiry"] == ["Nothing happens unless you confirm it. This expires in 2:00"]
         assert result["posted"] == []
 
     def test_a_projects_shortcut_opens_the_sheet_with_it_chosen(self):
@@ -1253,7 +1254,8 @@ class TestSending:
         assert result == {"hidden": True}
 
     @pytest.mark.parametrize(("why", "said"), [
-        ("no_tab", "Send from here works for Terminal windows only."),
+        ("no_tab", ("Send from here works for Terminal windows only. Write to this one "
+                    "where it runs.")),
         ("no_claude", "Claude is not running in this window."),
         ("unreadable", None), ("gone", None)])
     def test_send_off_says_why_in_its_place(self, why, said):
@@ -1903,6 +1905,6 @@ class TestThePhoneRules:
   await settle();
   find(screen(), (n) => n.className === "list-row tap-row").fire("click");
   await settle();
-  say({empty: empty, said: everything().includes("Could not load the confirm: offline")});
+  say({empty: empty, said: everything().includes("The phone rules cannot be read: offline")});
 """.replace("everything()", "all(screen()).map((n) => n.own).join('|')"))
         assert result == {"empty": True, "said": True}

@@ -467,7 +467,7 @@ class TestView:
         assert shown["summary"]["leftovers"] >= 2
         hosts, folders = shown["leftovers"]["sections"]
         assert hosts["count"] >= 1 and folders["count"] == 1
-        assert "1 left-over folder" in shown["leftovers_card"]["line"]
+        assert "1 left-over folder" in shown["information"]["rows"][0]["line"]
         shown_rows = [c["row"] for g in shown["groups"] for c in g["cards"]]
         assert not [r for r in shown_rows if "|worktree:" in r or "|host:" in r]
 
@@ -488,7 +488,7 @@ class TestView:
                                             "recommendation": None}]}]}
         shown = view(_loaded(document))
         assert shown["summary"]["needs"] == 1 and shown["summary"]["leftovers"] == 0
-        assert shown["leftovers_card"] is None
+        assert shown["information"] is None
 
     def test_freshness_follows_the_snapshot_rule(self):
         fresh = web.freshness_fields(_loaded({"projects": []}, age=2.0), served_at=10.0)
@@ -1738,7 +1738,8 @@ class TestTheCommandsOverTls:
         assert code == 0
         (server,) = oracle_web.servers
         assert server.served is None
-        assert "no certificate in the test suite" in server.app.insecure
+        # The page says it in the panel's words; the terminal keeps the cause.
+        assert server.app.insecure == panel.WORDS["insecure"]
         assert f"http://{TS4}:7341/" in out
         assert "PLAIN HTTP" in out and "no certificate in the test suite" in out
 

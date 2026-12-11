@@ -1,11 +1,13 @@
-"""ADR-040 increment 3, D8: the Recent reviews feed, read-only.
+"""ADR-040 increment 3, D8: the reviews' read, read-only.
 
 The read (``oracle/reviews``): a landing is a session whose history reached
 ``merged`` inside its project's ``oracle.reviews.days``, read through an inert
 store, with every pipeline's verdicts and the landed commit. The window
 (``core/manifest``). The landed commit (``domains/pipeline.record_landed``,
 written by ``session merge``). The words (``oracle/panel``). The routes and a
-failed read (``oracle/web``). The page's half is in ``test_adr_040_reviews_page``.
+failed read (``oracle/web``). Since ADR-043 increment 3 the feed is the Reviews
+screen: its words and its page are in ``test_adr_043_reviews`` and
+``test_adr_043_reviews_page``.
 """
 
 from __future__ import annotations
@@ -107,22 +109,24 @@ def _reader(roots: dict[str, tuple[Path, int]], clock=None, asked=None) -> revie
 # -- the pure parts ------------------------------------------------------------------------
 
 
-class TestAVerdictAsItsInsetShowsIt:
+class TestAVerdictAsItsScreenShowsIt:
     def test_the_evidence_lines_and_the_stamp(self):
         assert reviews.verdict_view(_VERDICTS[0]) == {
             "rule": "solid.open-closed", "status": "pass", "note": "a new strategy",
-            "evidence": ["src/a.py 3-9", "test tests/test_a.py::t"], "read": [],
+            "evidence": ["src/a.py 3-9", "test tests/test_a.py::t"], "na": None, "read": [],
             "agent": "guideline-judge", "model": "model-x", "by": None}
 
     def test_an_na_condition_and_what_was_read(self):
-        assert reviews.verdict_view(_VERDICTS[2])["evidence"] == ["n/a no_executable_change"]
+        assert reviews.verdict_view(_VERDICTS[2])["na"] == "no_executable_change"
+        assert reviews.verdict_view(_VERDICTS[2])["evidence"] == []
+        assert reviews.verdict_view(_VERDICTS[0])["na"] is None
         assert reviews.verdict_view(_VERDICTS[1])["read"] == ["docs/a.rst"]
         assert reviews.verdict_view(_VERDICTS[2])["agent"] is None
 
     def test_a_malformed_record_reads_as_empty(self):
         assert reviews.verdict_view({"rule": "r", "citations": "x", "tests": None}) == {
-            "rule": "r", "status": None, "note": None, "evidence": [], "read": [],
-            "agent": None, "model": None, "by": None}
+            "rule": "r", "status": None, "note": None, "evidence": [], "na": None,
+            "read": [], "agent": None, "model": None, "by": None}
 
 
 class TestALanding:
@@ -404,69 +408,24 @@ def _read(landings=(), errors=(), days=14, error=None):
 def _header(sid="s1", commit="0123456789abcdef", counts=None, at=NOW - 7200, project="Heap",
             key="K"):
     return {"id": f"{key}|{sid}", "session": sid, "name": f"ship-{sid}", "commit": commit,
-            "at": at, "counts": counts or {"pass": 2, "fail": 1, "na": 0, "total": 3},
-            "project": project, "project_key": key}
+            "at": at, "counts": counts or {"pass": 3, "fail": 0, "na": 0, "total": 3},
+            "no_commit": None, "why": [], "project": project, "project_key": key}
 
 
 class TestTheWords:
-    def test_a_card_per_landing(self):
-        words = panel.reviews_view(_read([_header()]))
-        assert words["heading"] == "Recent reviews" and words["error"] is None
-        assert words["empty"] is None and words["notes"] == []
-        assert words["cards"] == [{
-            "id": "K|s1", "project": "Heap", "project_key": "K", "title": "ship-s1",
-            "age": "2 h", "line": "Commit 0123456789ab · 3 verdicts · 1 fail"}]
-
-    def test_no_commit_no_verdicts_and_no_fail(self):
-        none = panel.reviews_view(_read([_header(commit=None, counts={"total": 0})]))
-        assert none["cards"][0]["line"] == "Commit not recorded · No verdicts recorded"
-        one = panel.reviews_view(_read([_header(counts={"pass": 1, "total": 1})]))
-        assert one["cards"][0]["line"] == "Commit 0123456789ab · 1 verdict"
-
-    def test_an_empty_window_and_an_unreadable_project(self):
-        words = panel.reviews_view(_read(errors=[{"project": "Heap", "error": "boom"}], days=7))
-        assert words["empty"] == "No landings in the last 7 days."
-        assert words["notes"] == ["Heap: the reviews cannot be read: boom"]
-
-    def test_a_failed_read(self):
-        words = panel.reviews_view(_read(error="OSError: gone"))
-        assert words["error"] == "The reviews cannot be read: OSError: gone"
-        assert words["cards"] == [] and words["empty"] is None
-
-    def test_no_reader_no_words(self):
-        assert panel.reviews_view(None) is None
-
     def test_a_verdict_and_who_judged_it(self):
-        listed = panel.review_verdicts([reviews.verdict_view(v) for v in _VERDICTS])
-        assert [v["head"] for v in listed] == [
-            "solid.open-closed · pass", "docs.design-before-code · fail",
-            "solid.liskov-substitution · na"]
-        assert [v["judged"] for v in listed] == [
+        shown = panel.landing_verdicts([reviews.verdict_view(v) for v in _VERDICTS])
+        failed, (passed, na) = shown["failed"]["cards"], shown["passed"]["rows"]
+        assert [(v["title"], v["status"]) for v in (passed, *failed, na)] == [
+            ("solid.open-closed", "Pass"), ("docs.design-before-code", "Fail"),
+            ("solid.liskov-substitution", "Not applicable")]
+        assert [line.split(" · ")[-1] for line in shown["technical"]] == [
             "Judged by guideline-judge on model-x", "Judged by guideline-judge", "Not stamped"]
-        assert listed[1]["read"] == "Read: docs/a.rst" and listed[0]["read"] is None
-        assert listed[0]["evidence"] == ["src/a.py 3-9", "test tests/test_a.py::t"]
-
-    def test_the_view_gains_the_reviews_tile_only_with_a_reader(self):
-        document = {"now": NOW, "projects": []}
-        without = panel.view(document)
-        assert [t["id"] for t in without["tiles"]] == ["needs", "problems", "working",
-                                                       "leftovers"]
-        assert without["reviews"] is None
-        with_reviews = panel.view(document, reviews=_read([_header(), _header("s2")]))
-        tile = with_reviews["tiles"][-1]
-        assert tile == {"id": "reviews", "label": "Reviews", "count": 2, "href": "#reviews",
-                        "unseen": ["K|s1", "K|s2"]}
-        assert [c["id"] for c in with_reviews["reviews"]["cards"]] == ["K|s1", "K|s2"]
-
-    def test_the_tiles_carry_what_the_strip_draws_so_it_tests_no_id(self):
-        tiles = {t["id"]: t for t in panel.view({"now": NOW, "projects": []},
-                                                reviews=_read([_header()]))["tiles"]}
-        assert tiles["leftovers"]["opens"] == "leftovers"
-        assert [i for i, t in tiles.items() if "opens" in t] == ["leftovers"]
-        assert [i for i, t in tiles.items() if "unseen" in t] == ["reviews"]
+        assert failed[0]["evidence"] == ["Read: docs/a.rst"]
+        assert passed["evidence"] == ["src/a.py 3-9", "test tests/test_a.py::t"]
 
     def test_the_page_words(self):
-        for key in ("review_new", "review_reading", "review_failed"):
+        for key in ("review_reading", "review_failed"):
             assert key in panel.WORDS
 
 
@@ -507,11 +466,13 @@ def _get(app, path, token):
 
 
 class TestTheRoutes:
-    def test_the_state_carries_the_cards(self, tmp_path):
+    def test_the_state_carries_the_landings(self, tmp_path):
         app, token = _app(tmp_path, RecordingReviews())
         body = json.loads(_get(app, "/api/state", token).body)
-        assert [c["id"] for c in body["view"]["reviews"]["cards"]] == ["K|s1"]
-        assert body["view"]["tiles"][-1]["id"] == "reviews"
+        periods = body["view"]["reviews"]["clear"]["periods"]
+        assert [c["id"] for p in periods for c in p["landings"]] == ["K|s1"]
+        assert [t["id"] for t in body["view"]["tiles"]] == ["needs", "problems", "working",
+                                                            "leftovers"]
 
     def test_a_failed_read_is_said_and_the_page_still_draws(self, tmp_path):
         app, token = _app(tmp_path, RecordingReviews(fail=OSError("the disk")))
@@ -519,10 +480,11 @@ class TestTheRoutes:
         assert response.status == 200
         body = json.loads(response.body)
         assert body["view"]["reviews"]["error"] == "The reviews cannot be read: OSError: the disk"
-        assert body["view"]["tiles"][-1]["count"] == 0
+        assert body["view"]["information"]["rows"][0]["line"] == body["view"]["reviews"]["error"]
 
     def test_one_landings_verdicts(self, tmp_path):
-        found = [reviews.verdict_view(v) for v in _VERDICTS]
+        found = [{**reviews.verdict_view(v), "title": "Rule " + v["rule"].upper()}
+                 for v in _VERDICTS]
         recording = RecordingReviews(verdicts=found)
         app, token = _app(tmp_path, recording)
         response = _get(app, "/api/review?id=K%7Cs1", token)
@@ -530,7 +492,9 @@ class TestTheRoutes:
         body = json.loads(response.body)
         assert recording.asked == ["K|s1"]
         assert body["id"] == "K|s1"
-        assert body["verdicts"][0]["head"] == "solid.open-closed · pass"
+        assert body["passed"]["rows"][0]["title"] == "Rule SOLID.OPEN-CLOSED"
+        assert body["offered"] is False
+        assert body["technical"][0].startswith("Rule SOLID.OPEN-CLOSED: rule solid.open-closed")
 
     def test_a_landing_not_there_is_not_found(self, tmp_path):
         app, token = _app(tmp_path, RecordingReviews(verdicts=None))

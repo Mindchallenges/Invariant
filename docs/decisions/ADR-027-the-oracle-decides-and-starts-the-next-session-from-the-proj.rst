@@ -1460,6 +1460,9 @@ Decisions made building increment 3
      the step has said it (the ledger's ``usage.held``) and it still holds:
      ``unknown`` with Go ahead…, ``over`` with no button and the percentages.
      Its Details is a detail view with the reading under Technical details.
+     *Amended by* :need:`DEC_ADR_043_I6` (ADR-043 ruling 14, 2026-12-15):
+     ``over`` is no card; each held project's chain line says why it is
+     held, and the notice sent when the hold begins stays.
    - Within Needs you a stall ranks with medium severity, the pause and the
      hold low, a proposal last; each card's age is when its condition began.
 

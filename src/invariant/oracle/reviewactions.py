@@ -1,4 +1,4 @@
-"""Overturn…, the Recent reviews feed's one action (ADR-040 D9, increment 4).
+"""Overturn…, the one action on a landing's verdict (ADR-040 D9, increment 4).
 
 The user may overturn any verdict an agent recorded (ruling 6). The page does
 it as the Chain screen's queue actions are done: it names the action by a key
@@ -15,7 +15,9 @@ writes nothing itself.
   (it only tightens), nor the user's own overturn.
 * **The step** (:func:`derive`): from a fresh read of the landing through the
   ``Reviews`` port, ``invariant guidelines verdicts overturn <session> <rule>
-  --note <text>`` in the project's root, as a ``chainview.Derived``.
+  --note <text>`` in the project's root, as a ``chainview.Derived``, its facts
+  carrying the rule's title the read gave, which the confirm names it by
+  (ADR-043 increment 3).
 
 The note is checked here only for what the confirm can refuse at once (one
 line, 1 to 280 characters); the command checks it again, privacy included.
@@ -91,13 +93,15 @@ def derive(reviews: Reviews, document: Mapping[str, Any], key: str,
     found = reviews.verdicts(document, landing_id(project, session))
     if found is None:
         return "that landing is not in the window any more; nothing is offered"
+    # The rule goes by its title, as the landing's screen names it (guideline 5).
+    title = next((v.get("title") for v in reversed(found) if v.get("rule") == rule), None)
     if key not in offers(project, session, found):
-        return (f"the latest verdict on {rule} in that landing is not one to overturn: a "
-                f"fail already, or superseded since; nothing is offered")
+        return (f"the latest verdict on {title or rule} in that landing is not one to "
+                f"overturn: a fail already, or superseded since; nothing is offered")
     name, root = place
     argv = (CLI, "guidelines", "verdicts", OVERTURN, session, rule, "--note", text)
     return Derived(OVERTURN, rule, project, name, argv, root,
-                   {"rule": rule, "session": session, "note": text})
+                   {"rule": rule, "title": title or rule, "session": session, "note": text})
 
 
 def _project(document: Mapping[str, Any], key: str) -> tuple[str, str] | None:

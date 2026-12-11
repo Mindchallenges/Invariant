@@ -1154,8 +1154,10 @@ class TestThePageScript:
                              check=True)
         result = json.loads(out.stdout)
         assert result["body"] == {"row": "K|s1", "nonce": "n0"}
-        assert result["full"] == {"text": "This confirm expires in 2:00", "expired": False}
-        assert result["later"] == {"text": "This confirm expires in 1:06", "expired": False}
+        assert result["full"] == {"text": "Nothing happens unless you confirm it. This expires "
+                                          "in 2:00", "expired": False}
+        assert result["later"] == {"text": "Nothing happens unless you confirm it. This expires "
+                                           "in 1:06", "expired": False}
         assert result["gone"] == {"text": "This confirm expired.", "expired": True}
         assert result["filled"] == "1 and {b}"
 
@@ -1351,8 +1353,8 @@ class TestCloseHostFromThePage:
         words = body["words"]
         assert body["nonce"]
         assert words["destructive"] is True
-        assert words["deletes"] == ["Claude in p · window 27885f4e",
-                                    "Process 41001 · idle 2 h"]
+        assert words["deletes"] == ["The Claude window in p, idle 2 h"]
+        assert words["names"][0].startswith("Window 27885f4e") and "41001" in words["names"][0]
         assert words["checked"][0] == "No invariant session is using this Claude window"
 
     def test_a_close_that_ran_says_what_happened(self, world):

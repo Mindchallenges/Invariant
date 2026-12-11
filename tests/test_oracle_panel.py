@@ -186,12 +186,13 @@ class TestGroups:
         assert cards(shown, "needs")[0]["title"] == "A Claude window with no session"
 
     def test_an_unreadable_record_is_a_problem(self):
-        row = session("bad", signals=[sig("error", "scan")])
+        row = session("bad", signals=[sig("error", "record")])
         row["kind"] = "error"
         shown = panel.view(doc(row))
         card = cards(shown, "problems")[0]
         assert card["title"] == "A record invariant cannot read"
-        assert [c["text"] for c in card["chips"]] == ["Cannot read this project"]
+        # One session's record, not the project (ADR-043 increment 6).
+        assert [c["text"] for c in card["chips"]] == ["Cannot read this record"]
 
     def test_within_a_group_severity_then_the_oldest_condition_first(self):
         rows = [
@@ -217,7 +218,7 @@ class TestGroups:
         assert shown["groups"] == []
         assert shown["summary"] == {"needs": 0, "problems": 0, "working": 0, "leftovers": 0}
         assert shown["empty"] == "Nothing needs you."
-        assert shown["leftovers_card"] is None
+        assert shown["information"] is None
         assert panel.view(doc(session("n")))["empty"] is None
 
     def test_the_strip_has_four_tiles_and_a_zero_still_shows(self):
@@ -288,7 +289,9 @@ class TestCards:
         row = session("t", signals=[sig("error", "tests"), sig("parked", alert=False)],
                       pipeline=pipeline("bugfix", "fixing", failed=52), host_ended=True)
         card = cards(panel.view(doc(row)), "problems")[0]
-        assert card["note"] == "Its Claude window closed. Fixing a bug."
+        # Nothing to press: the note ends with where to act (ADR-043 increment 6).
+        assert card["note"] == ("Its Claude window closed. Fixing a bug. Go on with it in its "
+                                "own window on the Mac.")
         assert [c["text"] for c in card["chips"]] == ["52 tests failing", "Paused"]
         assert [c["tone"] for c in card["chips"]] == ["problem", "idle"]
 
@@ -390,7 +393,8 @@ class TestWording:
             assert panel.WORDS[key], key
         assert panel.WORDS["live"].format(age=6) == "Live · updated 6 s ago"
         assert panel.WORDS["stale"].format(age=60) == "Stale · updated 60 s ago"
-        assert panel.WORDS["expires"].format(time="1:54") == "This confirm expires in 1:54"
+        assert panel.WORDS["expires"].format(time="1:54") == (
+            "Nothing happens unless you confirm it. This expires in 1:54")
 
 
 # -- the detail view ------------------------------------------------------------------------
@@ -513,16 +517,17 @@ class TestDetail:
 
 
 class TestLeftovers:
-    def test_the_card_counts_and_the_screen_lists(self):
+    def test_the_row_counts_and_the_screen_lists(self):
         rows = [orphan(f"{n:08x}-0000", last_activity=NOW - 2 * 86400) for n in range(4)]
         rows[1]["hosts"][0]["alive"] = False
         rows[2]["hosts"][0]["alive"] = None
         rows.append(leaked())
         shown = panel.view(doc(*rows))
-        assert shown["leftovers_card"] == {
-            "title": "5 leftovers to tidy",
+        assert shown["information"]["rows"] == [{
+            "title": "Leftovers",
             "line": "4 Claude windows with no session, 1 left-over folder",
-        }
+            "opens": "leftovers",
+        }]
         screen = shown["leftovers"]
         assert screen["title"] == "Leftovers"
         assert screen["intro"].startswith("Things that outlived their session.")
@@ -531,28 +536,32 @@ class TestLeftovers:
             "Claude windows with no session", 4, 3)
         assert hosts["more"] == "Show 1 more"
         assert [r["title"] for r in hosts["rows"]] == ["Heap · idle 2 days"] * 4
+        # No window id on a row: the ids are under Technical details (ADR-043
+        # increment 6, guideline 5).
         assert [r["line"] for r in hosts["rows"]] == [
-            "Still open on the Mac · window 00000000",
-            "Already closed · record only · window 00000001",
-            "Process id not recorded · window 00000002",
-            "Still open on the Mac · window 00000003",
+            "Still open on the Mac",
+            "Already closed · record only",
+            "Cannot tell whether it is still open",
+            "Still open on the Mac",
         ]
         assert (folders["heading"], folders["count"], folders["more"]) == (
             "Left-over folders", 1, None)
-        assert folders["rows"] == [{"title": "Heap · p-wt-0c269de4",
-                                    "line": "On branch session/0c269de4"}]
+        assert folders["rows"] == [{"title": "Heap · left-over folder",
+                                    "line": "No session uses it. Technical details has its name."}]
+        assert screen["technical"][-1] == ("Heap · folder p-wt-0c269de4 · branch "
+                                           "session/0c269de4")
 
-    def test_one_of_each_is_singular_and_none_is_no_card(self):
+    def test_one_of_each_is_singular_and_none_is_no_row(self):
         shown = panel.view(doc(orphan()))
-        assert shown["leftovers_card"]["line"] == "1 Claude window with no session"
-        assert shown["leftovers_card"]["title"] == "1 leftover to tidy"
+        assert shown["information"]["rows"][0]["line"] == "1 Claude window with no session"
+        assert shown["information"]["rows"][0]["title"] == "Leftovers"
         bare = leaked()
         bare["branch"] = None
-        folder = panel.view(doc(bare))["leftovers"]["sections"][1]["rows"][0]
-        assert folder["line"] == "Not on a branch"
-        assert panel.view(doc(session("n")))["leftovers_card"] is None
+        technical = panel.view(doc(bare))["leftovers"]["technical"]
+        assert technical == ["Heap · folder p-wt-0c269de4 · not on a branch"]
+        assert panel.view(doc(session("n")))["information"] is None
         assert orphan()["hosts"][0]["host_session_id"] not in json.dumps(
-            panel.view(doc(orphan()))["leftovers_card"])
+            panel.view(doc(orphan()))["information"])
 
 
 # -- the confirm and the result ------------------------------------------------------------
@@ -571,13 +580,14 @@ class TestConfirmWords:
                         "changed or deleted.",
             "button": "Run tests",
             "command": "invariant pipeline test --id 4b7b00c1",
-            "place": "In Heap › session folder 4b7b00c1",
+            "place": "In Heap › this session's folder",
             "cwd": "/r/.claude/worktrees/p-wt-s1",
             "env": [],
             "launch": None,
             "destructive": False,
             "deletes_heading": "This deletes",
             "deletes": [],
+            "names": [],
             "checked": [],
         }
 
@@ -604,7 +614,9 @@ class TestConfirmWords:
                                     ("invariant", "session", "teardown", "--id", "s1"),
                                     "run", "/r", {}, launch=None)
         assert words["destructive"] is True
-        assert words["deletes"] == ["The session folder p-wt-s1", "The branch session/s1"]
+        assert words["deletes"] == ["The folder of Suggestion band height",
+                                    "The branch of Suggestion band height"]
+        assert words["names"] == ["Folder p-wt-s1", "Branch session/s1"]
         assert words["sentence"].endswith("This cannot be undone.")
         assert words["button"] == "Remove folder and branch"
 
@@ -803,10 +815,10 @@ class TestCloseHostWords:
         assert words["button"] == "Close window"
         assert words["destructive"] is True
         assert words["deletes_heading"] == "This ends"
-        assert words["deletes"] == [
-            "Claude in Heap · window 27885f4e",
-            "Process 41001 · idle 2 days",
-        ]
+        # By its project and idle time; the window and process by name behind the
+        # toggle (ADR-043 increment 6, guideline 5).
+        assert words["deletes"] == ["The Claude window in Heap, idle 2 days"]
+        assert words["names"] == [f"Window {HOST_ID} · process 41001"]
         assert words["checked"] == [
             "No invariant session is using this Claude window",
             "Checked again the moment you press Close window",
@@ -818,7 +830,7 @@ class TestCloseHostWords:
         row = leftover_row()
         row["last_activity"] = None
         words = panel.confirm_words(row, "Heap", CLOSE, "run", "/r", {}, launch=None, now=NOW)
-        assert words["deletes"][1] == "Process 41001"
+        assert words["deletes"] == ["The Claude window in Heap"]
 
     def test_the_clean_up_keeps_its_own_heading_and_checks_nothing_yet(self):
         words = panel.confirm_words(session("s1"), "Heap",
@@ -846,19 +858,19 @@ class TestLeftoverClasses:
         ("unmanaged", True, "Open, never had a session"),
         ("active", True, "Active, no session"),
         ("gone", False, "Already closed · record only"),
-        ("unknown", None, "Process id not recorded"),
+        ("unknown", None, "Cannot tell whether it is still open"),
         ("unknown", True, "Still open on the Mac"),
     ])
     def test_each_class_has_its_line(self, cause, alive, line):
         [row] = host_rows(leftover_row(cause, alive=alive, recommendation=None))
-        assert row["line"] == f"{line} · window 27885f4e"
+        assert row["line"] == line
 
     def test_a_conflict_says_its_process_ids_disagree(self):
         conflict = [{"source": "attention", "pid": 3, "alive": False},
                     {"source": "record", "pid": 4, "alive": True}]
         [row] = host_rows(leftover_row("unknown", alive=None, pid=None, conflict=conflict,
                                        recommendation=None))
-        assert row["line"] == "Its process ids disagree · window 27885f4e"
+        assert row["line"] == "Two processes claim it"
         assert row["button"] is None
 
     def test_a_closable_row_has_a_close_pill_by_its_key(self):
@@ -927,7 +939,7 @@ class TestStartCards:
     def test_a_running_start_is_a_starting_card_under_working(self):
         shown = started(jobs=[start_job(state="running")])
         assert cards(shown, "working") == [{
-            "start": "j1", "state": "starting", "project": "Heap", "title": NAME,
+            "kind": "start", "start": "j1", "state": "starting", "project": "Heap", "title": NAME,
             "line": "Starting…", "chips": [], "result": None}]
         assert shown["summary"]["working"] == 1
         assert [g["id"] for g in shown["groups"]] == ["working"]
@@ -964,7 +976,7 @@ class TestStartCards:
         [card] = cards(shown, "working")
         key = f"K|host:{NEW_HOST}"
         assert card["row"] == key and card["title"] == NAME and "start" not in card
-        assert shown["summary"]["leftovers"] == 0 and shown["leftovers_card"] is None
+        assert shown["summary"]["leftovers"] == 0 and shown["information"] is None
         detail = shown["details"][key]
         assert detail["title"] == NAME
         assert detail["going_on"][-1] == ("Claude is running in a new window on the Mac. Pick "
@@ -1105,7 +1117,7 @@ class TestAnOlderOracle:
         assert card["title"] == "The oracle is out of date"
         assert card["project"] == "Session Oracle"
         assert card["chips"] == [{"text": "Restart needed", "tone": "problem"}]
-        assert card["note"] == "Not read: Heap"
+        assert card["note"] == "Restart it on the Mac: Details has the command. Not read: Heap."
         assert card["button"] is None and card["tap"] is False
         assert shown["summary"][panel.PROBLEMS] == 1
         assert "Cannot read this project" not in json.dumps(shown)
@@ -1143,11 +1155,12 @@ class TestAnOlderOracle:
         ]
         assert not any(line.startswith("Rules") for line in detail["technical"]["lines"])
 
-    def test_with_every_project_read_there_is_no_note(self):
+    def test_with_every_project_read_the_note_says_only_where_to_act(self):
         shown = skewed(reasons=("changed",), unread=(), rules=())
         del shown["projects"][0]["unread"]
         [card] = cards(panel.view(shown), panel.PROBLEMS)
-        assert card["note"] is None
+        assert card["note"] == ("It restarts itself within a minute. If this is still here "
+                                "after that, restart it on the Mac: Details has the command.")
         assert len(panel.view(shown)["details"][panel.ORACLE_ROW]["going_on"]) == 1
 
     @pytest.mark.parametrize("oracle", [None, {"skew": None, "unread": []}, {"skew": "x"}])
@@ -1168,7 +1181,8 @@ class TestAnOlderOracle:
         snapshots = scan_all(ProjectIndex(oracle_home()), clock=lambda: NOW, cache=ScanCache())
         shown = panel.view(assess(snapshots, NOW))
         [card] = cards(shown, panel.PROBLEMS)
-        assert card["row"] == panel.ORACLE_ROW and card["note"] == "Not read: one, two"
+        assert card["row"] == panel.ORACLE_ROW
+        assert card["note"].endswith("Not read: one, two.")
 
 
 # -- background work (BUG_094) ----------------------------------------------------------
@@ -1339,7 +1353,7 @@ class TestTheConversation:
         head = panel.conversation_head(doc(row), "K|w")
         detail = panel.view(doc(row))["details"]["K|w"]
         assert head == {"kicker": "Heap · Conversation", "title": detail["title"],
-                        "chips": detail["chips"]}
+                        "chips": detail["chips"], "lead": detail["lead"]}
 
     def test_an_orphan_windows_head_has_its_title(self):
         head = panel.conversation_head(doc(orphan(ORPHAN)), f"K|host:{ORPHAN}")
@@ -1387,7 +1401,7 @@ class TestReply:
             "Not confirmed — check the session on the Mac")
         assert panel.WORDS["talk_why_typing"] == "Someone is typing on the Mac."
         assert panel.WORDS["talk_why_no_tab"] == (
-            "Send from here works for Terminal windows only.")
+            "Send from here works for Terminal windows only. Write to this one where it runs.")
         assert panel.WORDS["talk_why_no_claude"] == "Claude is not running in this window."
         from invariant.oracle import talk
 

@@ -3215,7 +3215,9 @@ The queue
    oracle page. Since ADR-027 ruling 25 (BUG_194, :need:`DEC_ADR_027_D80`,
    :need:`DEC_ADR_027_D81`) every write that would close a loop of waits,
    carried-by links and retries is refused naming it, and ``list`` flags a
-   loop already standing.
+   loop already standing. Since ADR-043 increment 5 (:need:`DEC_ADR_043_I5`)
+   ``accept`` turns a proposed entry into an ordinary one where it stands:
+   the oracle page's Add to queue….
 
 
 ::
@@ -3339,6 +3341,18 @@ The queue
        queued entry waits on is refused (exit 2), naming the waiters
        (DEC_ADR_027_D67): clear their waits with `queue wait-on` first.
        JSON: {"removed", "path", "next", "entries"}.
+   invariant queue accept ID [--if-queued-at N] [--json]
+       Built (ADR-043 increment 5, ruling 6, DEC_ADR_043_D9,
+       DEC_ADR_043_I5). Turn queued entry ID, of the propose mode (add
+       --propose), into an ordinary entry where it stands: its mode is
+       cleared, and its position, brief, waits, serves, model and the model's
+       signature are kept. The chain then runs it in its turn. Refused (exit
+       2), writing nothing: an entry the queue does not hold, one that is not
+       queued, one of no propose mode ("ID is not a proposal"), and with
+       --if-queued-at N one no longer queued at position N, checked under the
+       queue's lock: the phone's confirmed Add to queue…. The plan page is
+       rendered again and the write committed as every edit's. JSON:
+       {"accepted", "path", "next", "entries"}.
    invariant queue prune --triage [--project <name|key|root>] [--json]
        Built (ADR-038 increment 1, ruling 5, DEC_ADR_038_D3). The user's
        one-time cleanup of the triage entries ruling 9 queued: every entry
@@ -4344,7 +4358,7 @@ else; a verdict writes only the pipeline's evidence, under the state root;
        route since ruling 15 (DEC_ADR_037_D21); no template had run it since
        ADR-040 increment 1 (DEC_ADR_040_D5). Verdicts are recorded with
        `verdicts submit` above, and the user oversees them after the fact on
-       the oracle page's Recent reviews (DEC_ADR_040_D8), overturning any
+       the oracle page's Reviews screen (DEC_ADR_040_D8, DEC_ADR_043_D5), overturning any
        with `verdicts overturn` (DEC_ADR_040_D9). Its retirement closed
        BUG_183: no command left carries the shared --id without resolving a
        session.

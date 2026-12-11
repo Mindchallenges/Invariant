@@ -93,6 +93,12 @@ entry (ruling 20), and :meth:`QueueDomain.add_continuation` takes the
 session's model and asks its own signature (ruling 23). With no port injected
 an entry naming a model is refused and the launch answers none: the gate fails
 closed.
+
+ADR-043 increment 5 (ruling 6, D9, I5): :meth:`QueueDomain.accept` turns a
+queued entry of the ``propose`` mode into an ordinary entry where it stands,
+the oracle page's Add to queue…; with ``expect_at`` it is refused, writing
+nothing, unless the entry is still queued there, as ``move`` and ``remove``
+are.
 """
 
 from __future__ import annotations
@@ -124,6 +130,7 @@ from ..core.queue import (
     NEVER,
     OPEN_STATES,
     PRIORITIES,
+    PROPOSE,
     QUEUED,
     RANK,
     REPRO_BLIND,
@@ -927,6 +934,29 @@ class QueueDomain:
                 self._expect(queue, entry_id, expect_at, "removed")
             self._refuse_waited_on(queue, entry_id)
             return queue.remove(entry_id)
+
+    def accept(self, entry_id: str, expect_at: int | None = None) -> Entry:
+        """Make queued proposal ``entry_id`` an ordinary entry where it stands.
+
+        Its ``propose`` mode is cleared and nothing else of it changes, so the
+        chain runs it in its turn (ADR-043 ruling 6, D9, I5). With
+        ``expect_at`` it is refused unless still queued at that position,
+        checked under the lock as the phone's move and remove are. An entry
+        that is not queued, or not a proposal, is refused; a refusal writes
+        nothing.
+        """
+        with self._editing("accept", entry_id) as queue:
+            entry = queue.find(entry_id)
+            if expect_at is not None:
+                self._expect(queue, entry_id, expect_at, "changed")
+            if entry.state != QUEUED:
+                raise UsageError(f"{entry_id} is {entry.state}; only a queued proposal is "
+                                 f"added to the queue, so nothing was changed")
+            if entry.mode != PROPOSE:
+                raise UsageError(f"{entry_id} is not a proposal: it is an ordinary queued "
+                                 f"entry already, so nothing was changed")
+            entry.mode = None
+            return entry
 
     @staticmethod
     def _refuse_waited_on(queue: Queue, entry_id: str) -> None:

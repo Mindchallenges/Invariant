@@ -129,7 +129,7 @@ group into its home is backlog work, paid down by the Boy-Scout rule.
            OPHONE["phonerules: web/phone-rules.json, every allow-always given from a phone (ADR-029 inc 6)"]
            OTDRIFT["talkdrift: NotingTalk, the seam's decorator; TalkDrift, what the page could not read (ADR-029 inc 7)"]
            OSIGN["signing: SigningPage, the Signatures section's reads and posts, a further key's approval (ADR-037 D9, D12)"]
-           OREVIEWS["reviews: Reviews, the read-only port; ReviewReader, the landings and their verdicts (ADR-040 inc 3)"]
+           OREVIEWS["reviews: Reviews, the read-only port; ReviewReader, the landings and their verdicts (ADR-040 inc 3); why a landing is named (ADR-043 inc 3)"]
            OREVACT["reviewactions: Overturn… on a feed verdict, its key, offers and step (ADR-040 inc 4)"]
            OATTACH["attach: Open in Terminal, its key, offer and step, and oracle attach's lookup (ADR-042 D4, inc 5)"]
            OREAPER["reaper: ends invariant's own launched Claude once its session ended; the ReapWindows and WindowEnder ports (ADR-042 D5, inc 6)"]
@@ -433,10 +433,14 @@ group into its home is backlog work, paid down by the Boy-Scout rule.
        OWEB -- "Reviews: the read for /api/state and GET /api/review (ADR-040 inc 3)" --> OREVIEWS
        OREVIEWS -- "InertStore: sessions/ and pipelines/ under each project's state root, read only" --> STORE
        OREVIEWS -- "Manifest.locate: the state root and oracle.reviews.days" --> MANIFEST
+       OREVIEWS -- "queue_path, read_queue: an overturn's follow-up, read only (ADR-043 inc 3)" --> CQUEUE
+       OREVIEWS -- "LANDINGS_KEY: the landing records a ruling is read from (ADR-043 inc 3)" --> PIPELINE
+       OREVIEWS -- "load: each rule's title, read only (ADR-043 inc 3)" --> CGUIDE
+       OREVIEWS -- "all_rules, guidelines_in_store: the ids a ruleset is validated against, and its tree (ADR-043 inc 3)" --> RULES
        OWACT -- "an overturn's step: parse_key, derive, from a fresh read (ADR-040 inc 4)" --> OREVACT
        OREVACT -- "Reviews.verdicts, landing_id: the landing read again (ADR-040 inc 4)" --> OREVIEWS
        OREVACT -- "Derived, the step's shape" --> OCHAINVIEW
-       OWEB -- "offers: the overturn keys of an opened card (ADR-040 inc 4)" --> OREVACT
+       OWEB -- "offers: the overturn keys of an opened landing (ADR-040 inc 4)" --> OREVACT
        OPANEL -- "offer: a detail's Open in Terminal key (ADR-042 inc 5)" --> OATTACH
        OWACT -- "an attach's step: parse_key, derive, job_row, from a fresh read (ADR-042 inc 5)" --> OATTACH
        OATTACH -- "row_key: the row the key names" --> OSCAN
@@ -4243,6 +4247,11 @@ advance it. They are the only place where "what a session is" is encoded.
    entry with ``triage_of`` (``queue prune --triage``), keeping and naming
    one a queued entry waits on; ``add_continuation`` puts a session's
    continuation at the head, ``resumes`` naming it (:need:`DEC_ADR_038_D5`).
+   ADR-043 increment 5 (:need:`DEC_ADR_043_D9`, :need:`DEC_ADR_043_I5`):
+   ``accept`` turns a queued entry of the ``propose`` mode into an ordinary
+   one where it stands, its mode cleared and nothing else changed, under the
+   lock and with ``expect_at`` checked as ``move`` and ``remove`` check it;
+   an entry that is not queued or not a proposal is refused, writing nothing.
    ADR-035 increment 2 (:need:`DEC_ADR_035_D6`, :need:`DEC_ADR_035_D7`,
    :need:`DEC_ADR_035_I2`): the ``RecordCommitter`` protocol (one
    operation, ``commit(paths, message)``, answering a note when it could not
@@ -4708,7 +4717,9 @@ over Tailscale (IDEA_023) is shipping in increments; see
    (:need:`DEC_ADR_029_D21`). Since ADR-040 increment 3, the landings read
    through the injected ``Reviews`` on every state read, a failed read
    handed to the panel as an error, and ``GET /api/review``: one landing's
-   verdicts (:need:`DEC_ADR_040_I3`); since increment 4, each verdict's
+   verdicts (:need:`DEC_ADR_040_I3`), sorted and worded by the panel as that
+   landing's screen since ADR-043 increment 4 (:need:`DEC_ADR_043_I4`); since
+   ADR-040 increment 4, each verdict's
    overturn key where the page may act, and ``/api/confirm``'s ``note``
    handed on with an overturn's key (:need:`DEC_ADR_040_I4`)
 
@@ -4841,7 +4852,25 @@ over Tailscale (IDEA_023) is shipping in increments; see
    while it has focus, as the signing fields are) and the confirm sheet it
    opens with the note. Since ADR-042 increment 5 (:need:`DEC_ADR_042_I5`),
    a detail's "Open in Terminal…", a secondary button under "Open
-   conversation" that opens the confirm sheet for the key the view gives
+   conversation" that opens the confirm sheet for the key the view gives.
+   Since ADR-043 increment 3 (:need:`DEC_ADR_043_I3`): the overview's
+   "Nothing here needs you" list, each row opening the screen it names, the
+   Reviews screen (Worth a look's cards, All clear's periods, each landing
+   a disclosure read as the feed's card was) and the Chain screen's Reviews
+   row, in place of the Recent reviews section, the Reviews tile, its
+   unseen count and the browser's store of opened landings, which went.
+   Since ADR-043 increment 4 (:need:`DEC_ADR_043_I4`): a landing's own
+   screen, opened by a Worth a look card or a period's row in place of the
+   disclosure and the verdict inset: Did not pass, Passed with each rule
+   opening in place to its note, cited lines and Overturn…'s field, and
+   Technical details; the way back to the Reviews screen as it was left; and
+   the note field's hold ended by going to another screen.
+   Since ADR-043 increment 5 (:need:`DEC_ADR_043_I5`): a proposal card's
+   actions in the chain card's two-column grid, the fold row of a project's
+   further proposals (a 64 px list row with a chevron opening its Chain
+   screen), and the Chain screen's Proposed rows with one pill per offered
+   action, wrapping as a queue row's controls do; an overview card's drawing
+   is picked from a table by the card's kind, the full card the default
 
    **Never does:** Load anything from another origin; turn a row's text, or a
    session's, into markup; ask, fetch or wait before a tap's credential call
@@ -4960,8 +4989,38 @@ over Tailscale (IDEA_023) is shipping in increments; see
    entry's line; the chain's status "held by a loop" on the Projects row and
    the Chain screen, whose first sentence names the loop and the wait to
    drop, or " · a loop holds it" after another status.
+   Since ADR-043 increment 3 (:need:`DEC_ADR_043_I3`): the "Nothing here
+   needs you" list's Reviews and Leftovers rows (``information``), the
+   Reviews screen's words (``reviews_screen``: Worth a look, All clear by
+   period, the quiet card, the kept line) from the read's ``why``,
+   ``counts`` and ``no_commit``, and a superseded verdict's "judged
+   again", in place of the Recent reviews words, the Reviews tile and the
+   Leftovers card. By the user's ruling of 2026-12-11: a landing's title
+   and a session card's through one function (``session_title``: the name
+   without its id, else the task, else "Unnamed session", never the id); a
+   verdict's head by its rule's title, as the read carries it, with its
+   status in words; each rule's id a line of the landing's Technical
+   details; Overturn…'s confirm by the rule's title.
+   Since ADR-043 increment 4 (:need:`DEC_ADR_043_I4`): each landing's screen
+   head by its id (``reviews_screen``'s ``landings``: the kicker, the title,
+   the chips, the line, the ruling it landed under, the commit and session
+   for Technical details) and its verdicts as that screen draws them
+   (``landing_verdicts``, in place of ``review_verdicts``: the standing fails
+   as cards, the passes and the not applicable as rows, a superseded verdict
+   as a line of its rule's, the Technical lines).
+   Since ADR-043 increment 5 (:need:`DEC_ADR_043_I5`): a proposal card's
+   chip "Proposed by a session" (where the project's chain setting makes
+   the proposal, from the queue or the backlog), its note (with why Start
+   now… is not
+   offered while the chain follows a start, and the held sentence for an
+   entry the project's chain setting proposes), its Add to queue…, Start
+   now… and Dismiss… as the read offers them, no card for a proposal with
+   none of them, past three in a project one
+   fold row opening the Chain screen; the Proposed rows' same note and
+   actions, saying when it can start where there is no action; the sheets of
+   ``accept``, ``add_item`` and ``dismiss``
 
-   **Never does:** read a project, run a step, read a transcript, or render
+   **Never does:** read a project, open a ruleset, run a step, read a transcript, or render
    HTML (``oracle/webpage`` does).
 
 .. comp:: ``oracle/reviews``
@@ -4973,14 +5032,32 @@ over Tailscale (IDEA_023) is shipping in increments; see
    implementation over each registered project's state root through an
    ``InertStore``: the sessions whose history reached ``merged`` inside the
    project's ``oracle.reviews.days``, each with every pipeline's verdicts and
-   its landed commit; and ``verdict_view``, one verdict as an inset shows it,
-   which ``oracle/signing`` shares. ``Reviews`` is a port of the Repository
+   its landed commit; and ``verdict_view``, one verdict as the landing's
+   screen shows it. ``Reviews`` is a port of the Repository
    pattern (``patterns.rst#enterprise.repository``), implemented by
    ``ReviewReader`` and injected by the CLI, the composition root
 
    Since ADR-040 increment 4 (:need:`DEC_ADR_040_I4`): ``verdict_view``
    carries ``by``, ``user`` for the user's overturn (a record carrying
    ``overturned``), else ``None``
+
+   Since ADR-043 increment 3 (:need:`DEC_ADR_043_I3`): each landing's
+   standing verdicts (the last on each rule; an earlier one marked
+   ``superseded``) and their counts; why it is worth a look (``why``: an
+   overturn whose follow-up, found in the project's queue, has not landed;
+   a standing fail; the user's ruling, read from the session's and its
+   pipelines' records); and whether its commit was kept (``no_commit``
+   against ``COMMIT_KEPT_SINCE``). By the user's ruling of 2026-12-11
+   (:need:`DEC_ADR_043_D8`'s last point, brought forward): each rule's
+   title, read from the project's ruleset with its state root
+   (``ProjectSettings.titles``, through ``core/guidelines.load``), carried
+   by ``verdicts`` as each verdict's ``title``, the id where the ruleset no
+   longer holds the rule; and a landing's ``name`` (``None`` for a session
+   with none) beside its last pipeline's ``task``
+
+   Since ADR-043 increment 4 (:need:`DEC_ADR_043_I4`): ``verdict_view``
+   carries the condition a not applicable verdict met as ``na``, apart from
+   the lines it cites, so the panel can word it
 
    **Never does:** Write anything; import ``hosts/``; word what the panel
    says; decide what a verdict means
@@ -4996,7 +5073,9 @@ over Tailscale (IDEA_023) is shipping in increments; see
    (``derive``): from a fresh read of the landing through the ``Reviews``
    port, ``invariant guidelines verdicts overturn <session> <rule> --note
    <text>`` in the project's root, as a ``chainview.Derived``, or why not.
-   Pure but for the port's read
+   Pure but for the port's read. Since ADR-043 increment 3, the step's
+   facts carry the verdict's rule ``title`` from that read, for the
+   confirm's words (:need:`DEC_ADR_043_I3`)
 
    **Never does:** Run or write anything; import ``hosts/``; word what the
    panel says; check the note beyond its length (the command does)
@@ -5251,7 +5330,14 @@ over Tailscale (IDEA_023) is shipping in increments; see
    (``chain.read_settings``, read again once a minute while an entry
    waits); the status ``loop_held`` while a loop holds a chain that runs
    nothing; and ``first_runnable`` stopping at an entry held by a loop and
-   offering a waiting entry's dependency.
+   offering a waiting entry's dependency. Since ADR-043 increment 5
+   (:need:`DEC_ADR_043_D9`, :need:`DEC_ADR_043_I5`): a proposal's three
+   actions whatever the chain does, ``accept`` on a queued entry of the
+   ``propose`` mode (``queue accept --if-queued-at``), ``dismiss`` on a
+   proposed entry no queued entry waits on (``queue remove --if-queued-at``)
+   and ``add_item`` on a backlog proposal (``queue add``), each proposal
+   carrying its entry's ``mode``; ``derive`` builds each action's argv from a
+   table, one entry per action.
 
    **Never does:** write anything; run or launch anything; import ``hosts/``;
    offer an action D29's or D25's verbs would refuse.

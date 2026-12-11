@@ -32,15 +32,20 @@ browser:
 
 * **The chain needs you on cards, and has a screen per project** (ADR-027
   increment 3, rulings 14 to 16). Given the chain's read
-  (``oracle/chainview.ChainReader``), a proposal the step made, a session
-  that reported it is stuck, a loop of waits on a queue (ADR-027 ruling 25,
-  ADR-038 ruling 14), a paused chain and the weekly-usage hold the step
-  said are cards under Needs you; each project's row under Projects carries a
+  (``oracle/chainview.ChainReader``), a proposal the step made, a loop of
+  waits on a queue (ADR-027 ruling 25, ADR-038 ruling 14), a paused chain and
+  a weekly-usage reading that cannot be read are cards under Needs you (a
+  session that reported it is stuck is its own row's card, and the usage over
+  its cap is said on the held projects' lines: ADR-043 rulings 12 and 14); each project's row under Projects carries a
   chain line and opens its Chain screen: the queue with up, down and remove,
   the proposals with Start, Pause or Resume, and the current chained start or
   the window waiting for work (ADR-038 increment 2, which withdrew the stall's
   and the landed window's buttons). A button is drawn only for an action the
-  read offers, and every word is spelled here.
+  read offers, and every word is spelled here. A proposal's card offers Add to
+  queue…, Start now… and Dismiss… as the read offers them, says why Start now…
+  is missing while the chain follows a start, and past three in a project the
+  rest fold into one row opening its Chain screen. One with nothing to press
+  is no card: its Chain screen row says when it can start (ADR-043 increment 5).
 
 * **A live window's last message** (ADR-029 increment 1, ADR-009 D17).
   :func:`excerpt_hosts` names the window each row's excerpt is read from;
@@ -76,6 +81,13 @@ browser:
   the passkey's rows pass through for the Settings screen, beside the
   Notifications and Phone rules rows and "Kept for" (:func:`kept_row`).
 
+* **Every row acts or explains, every screen says what is asked** (ADR-043
+  increment 6). A Needs you or Problems card with nothing to press ends its
+  note with where to act (:data:`_ASKS`, :data:`_WHERE_BY_REASON`); a detail, a
+  Conversation and a
+  Chain screen carry a first line (:func:`lead`, :func:`_chain_lead`);
+  Problems, Working and Idle fold past three cards (``Group.folds``).
+
 * **Open in Terminal** (ADR-042 increment 5). A detail whose window runs where
   a terminal can attach to it offers "Open in Terminal…" with its key
   (``oracle/attach.offer``); :func:`attach_confirm_words` words its sheet.
@@ -91,12 +103,13 @@ import math
 import os
 import re
 import shlex
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Any
 
 from ..core.queue import BLIND_RUNS
+from ..core.queue import PROPOSE as ENTRY_PROPOSE
 from . import attach as at
 from . import chainview as cv
 from .recommend import (
@@ -119,6 +132,7 @@ from .signals import (
     DOCS_GRANTED,
     DOCS_QUEUED,
     ERROR,
+    ERROR_RECORD,
     FINISHED,
     GATE_BLOCKED,
     HIGH,
@@ -172,15 +186,23 @@ class Group:
     compact: bool
     #: The signal kinds that put a row here.
     kinds: frozenset[str] = frozenset()
+    #: The (kind, cause) pairs that put a row here, ahead of a later group's
+    #: kinds: a session that reported it is stuck waits on the user (ADR-043
+    #: ruling 12), though ``stuck`` is otherwise a problem.
+    causes: frozenset[tuple[str, str]] = frozenset()
+    #: Whether past :data:`CARDS_SHOWN` cards the rest fold into "<n> more"
+    #: (ADR-043 ruling 15). Needs you does not: what holds an agent is a card
+    #: with its action (guideline 2).
+    folds: bool = False
 
 
 GROUPS = (
     Group(NEEDS, "Needs you", "Need you", False,
-          frozenset({WAITING, FINISHED, DOCS_GRANTED})),
+          frozenset({WAITING, FINISHED, DOCS_GRANTED}), frozenset({(STUCK, STUCK_REPORTED)})),
     Group(PROBLEMS, "Problems", "Problems", False,
-          frozenset({ERROR, GATE_BLOCKED, STUCK, STALLED, HOST_GONE, STRANDED})),
-    Group(WORKING, "Working", "Working", True),
-    Group(IDLE, "Idle", None, True),
+          frozenset({ERROR, GATE_BLOCKED, STUCK, STALLED, HOST_GONE, STRANDED}), folds=True),
+    Group(WORKING, "Working", "Working", True, folds=True),
+    Group(IDLE, "Idle", None, True, folds=True),
 )
 
 #: The fixed strings: labels, headings and templates. ``{name}`` is filled in.
@@ -211,7 +233,7 @@ WORDS: dict[str, str] = {
     "masked_env": "  (masked; the session's recorded value is used when it runs)",
     "masked_copy": "# Not runnable as shown, {names} masked: ",
     "cancel": "Cancel",
-    "expires": "This confirm expires in {time}",
+    "expires": "Nothing happens unless you confirm it. This expires in {time}",
     "expired": "This confirm expired.",
     "look_again": "Look again",
     "this_deletes": "This deletes",
@@ -231,6 +253,14 @@ WORDS: dict[str, str] = {
     "unreached": "The action may not have reached the Mac: {error}",
     "refresh_failed": "Refresh failed {count} times in a row ({error}). Retrying.",
     "not_paired_any_more": "This device is not paired any more.",
+    # The header's notices in the panel's words (ADR-043 increment 6).
+    "unpaired": ("This device is not paired any more, so nothing here is up to date. On the "
+                 "Mac, run invariant oracle web pair and open the link it prints."),
+    "watcher_off": ("The oracle on the Mac is not keeping this page up to date, so the page "
+                    "reads the Mac itself. To fix it, run on the Mac: invariant oracle install."),
+    "insecure": ("This page is not over HTTPS, so signing and alerts are off. The Mac has no "
+                 "certificate from Tailscale yet. To see why, run on the Mac: invariant oracle "
+                 "status."),
     "moved": "The page moved to HTTPS. Opening it there.",
     "lost": ("The server restarted and no longer knows this action's result. The Mac's "
              "audit log has it: web/actions.log in the oracle home."),
@@ -332,6 +362,21 @@ WORDS: dict[str, str] = {
     "chain_now": "Now",
     "chain_proposed": "Proposed",
     "chain_queue": "Queue",
+    # A proposal's card, its fold row and its Chain screen row (ADR-043 ruling 6, D9, I5).
+    "proposal_chip": "Proposed by a session",
+    "proposal_chip_queue": "Proposed from the queue",
+    "proposal_chip_backlog": "Proposed from the backlog",
+    "proposal_note": "Not on the queue. It runs only if you take it.",
+    "proposal_held": "It is on the queue, but {project} starts it only when you do.",
+    "proposal_no_start": "It cannot start now: {project} is running other work.",
+    "proposal_later": "You can start it here once that work ends.",
+    "proposal_add": "Add to queue…",
+    "proposal_start": "Start now…",
+    "proposal_dismiss": "Dismiss…",
+    "proposal_more": "{n} more proposals from sessions",
+    "proposal_more_one": "1 more proposal from a session",
+    "proposal_more_mixed": "{n} more proposals",
+    "proposal_more_mixed_one": "1 more proposal",
     # A session's last message (ADR-029 increment 1): its labels, never its text.
     "claude": "Claude",
     "you": "You",
@@ -367,7 +412,8 @@ WORDS: dict[str, str] = {
     "talk_why_typing": "Someone is typing on the Mac.",
     "talk_why_changed": "The session changed since you looked.",
     "talk_why_gone": "The Claude window is gone.",
-    "talk_why_no_tab": "Send from here works for Terminal windows only.",
+    "talk_why_no_tab": ("Send from here works for Terminal windows only. Write to this one "
+                        "where it runs."),
     "talk_why_no_claude": "Claude is not running in this window.",
     "talk_why_unreadable": "Can't read this session here — use the Mac.",
     "talk_why_not_allowed": "The Mac did not let the oracle type into Terminal.",
@@ -417,7 +463,10 @@ WORDS: dict[str, str] = {
     "phone_rules_one": "1 rule added from phones",
     "phone_rules_many": "{n} rules added from phones",
     "phone_rules_intro": ("Every 'always allow' given from a phone. Rules added at the Mac "
-                          "are not listed here."),
+                          "are not listed here. Nothing here waits for you: left alone, each "
+                          "rule stays."),
+    "phone_rules_unreadable": "The phone rules cannot be read: {error}",
+    "remove_rule_cancel": "If you cancel, the rule stays and Claude goes on using it.",
     "phone_rule_line": "{project} · from {device} · {date}",
     "remove": "Remove…",
     "remove_rule_title": "Remove this rule?",
@@ -431,19 +480,88 @@ WORDS: dict[str, str] = {
     "changed_process": "Claude restarted in it.",
     "changed_terminal": "It moved to another terminal.",
     "changed_turn": "A new turn began.",
-    # The Recent reviews feed (ADR-040 increment 3, DEC_ADR_040_I3).
-    "reviews_tile": "Reviews",
-    "recent_reviews": "Recent reviews",
-    "review_new": "New",
+    # The reviews (ADR-040 increment 3, DEC_ADR_040_I3; ADR-043 increment 3,
+    # DEC_ADR_043_I3): the "Nothing here needs you" list and the Reviews screen.
+    "nothing_needs_you": "Nothing here needs you",
+    "leftovers_row": "Leftovers",
+    "reviews_title": "Reviews",
+    "reviews_intro": ("What the agents judged on work that has already landed. Nothing here "
+                      "waits for you, and you sign none of it. If a judgement looks wrong, "
+                      "overturn it and the work reopens."),
+    "reviews_count": "{n} landings in {days} days",
+    "reviews_count_one": "1 landing in {days} days",
+    "reviews_worth": "{k} worth a look",
+    "worth_heading": "Worth a look · {k}",
+    "clear_heading": "All clear · {n}",
+    "cards_more": "{n} more",  # past three like cards (guideline 4)
+    "reviews_kept_here": "Landings are kept here for {days} days.",
+    "period_today": "Today",
+    "period_yesterday": "Yesterday",
+    "period_this_week": "Earlier this week",
+    "period_last_week": "Last week",
+    "period_week": "Week of {day}",
+    "period_line": "{n} landings · every one a pass",
+    "period_line_one": "1 landing · it passed",
+    "period_line_unjudged": "{n} landings · {m} with no rule to judge",
+    "period_line_one_unjudged": "1 landing · no rule to judge",
+    "why_overturned": "You overturned 1 verdict",
+    "why_overturned_many": "You overturned {n} verdicts",
+    "why_fail": "Landed with {n} fail",
+    "why_ruling": "Landed under your ruling",
+    "note_overturned": "Its follow-up is on the queue and has not landed yet.",
+    "note_fail": "A rule did not pass, and the work landed.",
+    "note_fail_many": "{n} rules did not pass, and the work landed.",
+    "note_ruling": "It landed under your ruling: {rulings}.",
+    "ruling_exception": "an exception to a rule",
+    "ruling_grant": "an exception for this session",
+    "ruling_override": "a step you forced past a check",
+    "quiet_unjudged": "{n} landings had no rule to judge.",
+    "quiet_unjudged_one": "1 landing had no rule to judge.",
+    "quiet_before": ("{n} landed before {day}, when invariant began keeping the landed "
+                     "commit."),
+    "quiet_after": "{n} landed without their commit kept.",
+    "quiet_after_one": "1 landed without its commit kept.",
     "review_commit": "Commit {commit}",
-    "review_no_commit": "Commit not recorded",
-    "review_verdict": "{n} verdict",
-    "review_verdicts": "{n} verdicts",
-    "review_fails": "{n} fail",
-    "review_no_verdicts": "No verdicts recorded",
+    "review_session": "Session {session}",
+    "commit_before_kept": "Landed before {day}, when invariant began keeping the landed commit",
+    "commit_not_kept": "The landed commit could not be kept",
+    "review_rule": "1 rule judged",
+    "review_rules": "{n} rules judged",
+    "no_rule_applied": "No rule applied to this change",
+    # A landing's own screen (ADR-043 increment 4, DEC_ADR_043_I4).
+    "landing_kicker": "{project} · landed {age} ago",
+    "landing_kicker_now": "{project} · landed just now",
+    "landing_row": "{kicker} · {judged}",
+    "landing_fails": "{n} fail",
+    "landing_passes": "{n} pass",
+    "landing_na": "{n} not applicable",
+    "landing_asked": ("Nothing is asked of you here. The work has landed, and nothing changes "
+                      "if you do nothing."),
+    "landing_ruling": "The work landed under your ruling: {rulings}.",
+    "landing_overturned": "{chip}. {note}",
+    "landing_gone": "This landing cannot be shown now. Nothing here waits for you.",
+    "landing_overturning": ("Overturning files a follow-up with your note and puts it first on "
+                            "{project}'s queue. Nothing else changes."),
+    "failed_heading": "Did not pass",
+    "fail_stands": "A fail cannot be overturned: it already stands against the work.",
+    "passed_heading": "Passed · {n}",
+    "passed_na_heading": "Passed · {n}, not applicable · {m}",
+    "na_heading": "Not applicable · {m}",
+    "verdict_na_because": "Does not apply: {why}.",
+    "verdict_earlier": "An earlier verdict, judged again since: {status}.",
+    "verdict_earlier_note": "An earlier verdict, judged again since: {status}. {note}",
+    "judged_again_since": "judged again since",
+    # A verdict's status and its rule's id (the user's ruling of 2026-12-11).
+    "verdict_pass": "Pass",
+    "verdict_fail": "Fail",
+    "verdict_na": "Not applicable",
+    "review_rule_id": "Rule {rule}",
+    "review_rule_titled": "{title}: rule {rule}",
     "reviews_empty": "No landings in the last {days} days.",
     "reviews_unreadable": "The reviews cannot be read: {error}",
     "reviews_project_unreadable": "{project}: the reviews cannot be read: {error}",
+    "reviews_ruleset_unreadable": ("{project}: the rules' titles cannot be read, so each rule "
+                                   "goes by its id: {error}"),
     "review_judged": "Judged by {agent} on {model}",
     "review_judged_agent": "Judged by {agent}",
     "review_not_stamped": "Not stamped",
@@ -452,10 +570,50 @@ WORDS: dict[str, str] = {
     "review_failed": "Could not read the verdicts: {error}",
     # Overturn… on a review verdict (ADR-040 increment 4, DEC_ADR_040_I4).
     "review_overturn": "Overturn…",
-    "review_overturn_note": "Why, for the session",
+    "review_overturn_note": "Disagree? Say why, for the session",
+    "review_overturn_hint": "1 to 280 characters",
     "review_overturn_empty": "Write why, so the session can act on it.",
-    "review_overturn_send": "Overturn…",
     "review_overturned_by": "Overturned by the user",
+    # What a session reported, in words (ADR-043 ruling 12).
+    "reported_stuck": "It reported that it is stuck",
+    "reported_blocked": "It reported that it is blocked",
+    "reported_needs": "It reported that it needs you",
+    # A session whose docs are free (ADR-043 ruling 13).
+    "docs_free": "Tell Claude to go on.",
+    "docs_free_mac": "Tell Claude to go on, in its own window on the Mac.",
+    # Where to act, ending the note of a card with nothing to press (guideline 1).
+    "where_input": "Write it in its own window on the Mac.",
+    "where_answer": "Answer it in its own window on the Mac.",
+    "where_tests": ("This page cannot re-run these tests. Run them from the session's own "
+                    "window on the Mac."),
+    "where_unread": ("Fix it on the Mac: Technical details, under Details, says what stops the "
+                     "read."),
+    "where_step": "This page cannot run it. Details has the command to run on the Mac.",
+    "where_else": "Go on with it in its own window on the Mac.",
+    # A screen's first line: what is asked, and what doing nothing means (guideline 6).
+    "lead_waiting": "Claude waits for you. Nothing more happens here until you answer.",
+    "lead_merge": ("It waits for you to merge it. Until you do, its work stays off the main "
+                   "branch."),
+    "lead_review": ("It waits for you to run the review. Until you do, its work stays off the "
+                    "main branch."),
+    "lead_docs_free": ("It waits for you to say go on. Until you do, it keeps the docs from "
+                       "other sessions."),
+    "lead_problem_working": ("Nothing is asked of you while Claude works on it. If you do "
+                             "nothing, it goes on."),
+    "lead_no_progress": ("It needs you to look. If you do nothing, Claude may go on by itself "
+                         "or stay stuck."),
+    "lead_problem": "It needs you to look. If you do nothing, it stays as it is.",
+    "lead_paused": "Nothing happens here until you resume it. If you leave it, it stays as it is.",
+    "lead_merged": "Nothing is asked of you. If you leave it, its folder and branch stay.",
+    "lead_docs_queued": "Nothing is asked of you. It takes its turn when the docs are free.",
+    "lead_working": "Nothing is asked of you. Claude goes on by itself.",
+    "lead_idle": ("Nothing is asked of you, and nothing happens here until you write to "
+                  "Claude."),
+    "lead_oracle_restarting": "Nothing is asked of you. It restarts itself.",
+    "lead_oracle_restart": ("It waits for you to restart it on the Mac. Until you do, it stays "
+                            "out of date."),
+    "lead_usage": ("If you do nothing, the chain waits for a fresh reading. Go ahead…, on its "
+                   "card, lets it go on."),
 }
 
 #: The most of a session's last text a card carries; the page shows three
@@ -499,10 +657,9 @@ _FACTS: dict[tuple[str, str], tuple[str, str, str, str]] = {
         "No progress for {age}", TONE_PROBLEM,
         "Claude has been working for {age} with no sign of progress.",
         "Claude has been working with no sign of progress."),
-    (STUCK, STUCK_REPORTED): (
-        "Stuck", TONE_PROBLEM,
-        "It reported that it is stuck: {note}",
-        "It reported that it is stuck."),
+    # Its sentence is what it reported, in words (:func:`_reported`); its card
+    # is under Needs you (ADR-043 ruling 12).
+    (STUCK, STUCK_REPORTED): ("Stuck", TONE_NEEDS, "", ""),
     (STUCK, STUCK_BACKGROUND): (
         "No progress for {age}", TONE_PROBLEM,
         "Its background work has shown no sign of progress for {age}.",
@@ -526,6 +683,11 @@ _FACTS: dict[tuple[str, str], tuple[str, str, str, str]] = {
     (ERROR, "scan"): (
         "Cannot read this project", TONE_PROBLEM,
         "invariant cannot read this project's settings.", ""),
+    # One session's record the scan could not read, in a project it did read
+    # (ADR-043 increment 6).
+    (ERROR, ERROR_RECORD): (
+        "Cannot read this record", TONE_PROBLEM,
+        "invariant cannot read this session's record.", ""),
     (HOST_GONE, ""): (
         "Paused", TONE_IDLE,
         ("Its Claude window closed without saying so, so nothing is happening until you "
@@ -631,7 +793,10 @@ _ORACLE = {
               "Restarting it fixes this; Technical details has the command."),
     "unread_one": "Until then it cannot read 1 project: {names}.",
     "unread": "Until then it cannot read {n} projects: {names}.",
-    "note": "Not read: {names}",
+    "note": "Not read: {names}.",
+    "restarts_note": ("It restarts itself within a minute. If this is still here after that, "
+                      "restart it on the Mac: Details has the command."),
+    "restart_note": "Restart it on the Mac: Details has the command.",
     "started": "Started from {started}, installed {installed}",
     "lacks": "Rules this build lacks: {rules}",
     "error": "{project}: {error}",
@@ -757,11 +922,25 @@ _CHAIN_STEPS = {
         "which judges again.", "Go ahead"),
 }
 _CHAIN_STEPS[cv.START_ITEM] = _CHAIN_STEPS[cv.START]
+# A proposal's Add to queue… and Dismiss… (ADR-043 ruling 6, D9, I5). Dismiss…
+# runs Remove…'s command, so its deed is Remove…'s, as its result names it.
+_CHAIN_STEPS[cv.ACCEPT] = StepWords(
+    WORDS["proposal_add"], "Add {entry} to the queue?",
+    "Makes {entry}, {ref}, an ordinary entry where it stands in {project}'s queue, so the "
+    "chain runs it in its turn. Nothing starts now.", "Add to queue")
+_CHAIN_STEPS[cv.ADD_ITEM] = StepWords(
+    WORDS["proposal_add"], "Add {ref} to the queue?",
+    "Puts {about} at the end of {project}'s queue, so the chain runs it in its turn. "
+    "Nothing starts now.", "Add to queue")
+_CHAIN_STEPS[cv.DISMISS] = StepWords(
+    WORDS["proposal_dismiss"], "Dismiss {entry}?",
+    "Takes {entry}, {ref}, off {project}'s queue, so it never runs. A work item it came "
+    "from stays open on the backlog.", _CHAIN_STEPS[cv.REMOVE].run)
 
 #: Overturn… on a review verdict (ADR-040 D9, increment 4): its confirm and deed.
 _OVERTURN_STEP = StepWords(
-    "Overturn…", "Overturn {rule}?",
-    "Files a follow-up for {rule} in {project} with your note and the verdict's citations, "
+    "Overturn…", "Overturn the verdict on {title}?",
+    "Files a follow-up for {title} in {project} with your note and the verdict's citations, "
     "and queues it at the head, to run on its own. Nothing else changes.", "Overturn")
 _STEPS["overturn"] = _OVERTURN_STEP
 
@@ -790,17 +969,24 @@ _COMMANDS = (
 )
 
 _PLACE = {
-    "worktree": "In {project} › session folder {session}",
+    "worktree": "In {project} › this session's folder",
     "main": "In {project} › main checkout",
     "other": "In {project}",
     "machine": "On the Mac, for every project",
 }
+#: What a destructive step deletes or ends, by the session's title or the
+#: window's project; the exact names are behind the sheet's toggle, as
+#: ``names`` (guideline 5).
 _DELETES = {
-    "folder": "The session folder {name}",
-    "branch": "The branch {name}",
-    "claude": "Claude in {project} · window {id}",
-    "process": "Process {pid}",
-    "process_idle": "Process {pid} · idle {age}",
+    "folder": "The folder of {title}",
+    "branch": "The branch of {title}",
+    "claude": "The Claude window in {project}",
+    "claude_idle": "The Claude window in {project}, idle {age}",
+}
+_NAMES = {
+    "folder": "Folder {name}",
+    "branch": "Branch {name}",
+    "window": "Window {id} · process {pid}",
 }
 
 #: What a close's "Checked just now" says it verified, and that it will again.
@@ -933,12 +1119,11 @@ _LIVENESS = {True: "alive", False: "gone", None: "unknown"}
 _LEFTOVER = {
     "title": "Leftovers",
     "intro": ("Things that outlived their session. None of them needs you; tidy them "
-              "when you like."),
+              "when you like. Left alone, they stay as they are."),
+    "empty": "Nothing is left over.",
     "hosts": "Claude windows with no session",
     "folders": "Left-over folders",
     "more": "Show {n} more",
-    "card": "{n} leftovers to tidy",
-    "card_one": "1 leftover to tidy",
     "card_hosts": "{n} Claude windows with no session",
     "card_hosts_one": "1 Claude window with no session",
     "card_folders": "{n} left-over folders",
@@ -947,16 +1132,19 @@ _LEFTOVER = {
     "host_title_now": "{project}",
     "alive": "Still open on the Mac",
     "gone": "Already closed · record only",
-    "unknown": "Process id not recorded",
-    "conflict": "Its process ids disagree",
+    "unknown": "Cannot tell whether it is still open",
+    "conflict": "Two processes claim it",
     "unmanaged": "Open, never had a session",
     "active": "Active, no session",
-    "window": "{state} · window {id}",
-    "no_close": "{state} · window {id} · cannot close from here: {why}",
+    "no_close": "{state} · cannot close from here: {why}",
     "inherited": " · Terminal.app needs a restart: quit it fully and relaunch it from the Dock",
-    "folder_title": "{project} · {name}",
-    "branch": "On branch {branch}",
-    "no_branch": "Not on a branch",
+    "folder_title": "{project} · left-over folder",
+    "folder_line": "No session uses it. Technical details has its name.",
+    # Technical details, the screen's last block: what a row names no more
+    # (guideline 5).
+    "tech_window": "{project} · window {id}",
+    "tech_folder": "{project} · folder {name} · branch {branch}",
+    "tech_folder_detached": "{project} · folder {name} · not on a branch",
 }
 
 
@@ -1064,6 +1252,21 @@ def _fact(signal: dict[str, Any]) -> tuple[str, str, str, str] | None:
     return _FACTS.get((kind, cause)) or _FACTS.get((kind, ""))
 
 
+#: What a session reported, by its report's outcome (ADR-038 D9), in words:
+#: never the outcome's own name (guideline 5).
+_REPORTED = {"stuck": "reported_stuck", "blocked": "reported_blocked",
+             "needs-user": "reported_needs"}
+
+
+def _reported(row: Mapping[str, Any]) -> str:
+    """What a session that reported it is stuck said: "It reported that it
+    needs you: <note>", or the first part and a full stop without a note."""
+    report = row.get("report") if isinstance(row.get("report"), Mapping) else {}
+    said = WORDS[_REPORTED.get(str(report.get("outcome") or ""), "reported_stuck")]
+    note = report.get("note")
+    return f"{said}: {note}" if isinstance(note, str) and note else f"{said}."
+
+
 def _alerting(row: dict[str, Any]) -> bool:
     return any(s.get("alert") for s in _signals(row))
 
@@ -1076,8 +1279,9 @@ def group_of(row: dict[str, Any]) -> str:
     if row.get("kind") in (ROW_HOST, ROW_WORKTREE) and not _alerting(row):
         return LEFTOVERS
     kinds = {s.get("kind") for s in _signals(row)}
+    pairs = {(s.get("kind"), s.get("cause") or "") for s in _signals(row)}
     for group in GROUPS:
-        if kinds & group.kinds:
+        if kinds & group.kinds or pairs & group.causes:
             return group.id
     if row.get("kind") == ROW_ERROR:
         return PROBLEMS
@@ -1085,9 +1289,13 @@ def group_of(row: dict[str, Any]) -> str:
 
 
 def _rank(row: dict[str, Any], group: str) -> int:
-    kinds = next((g.kinds for g in GROUPS if g.id == group), frozenset())
+    found = next((g for g in GROUPS if g.id == group), None)
+    kinds = found.kinds if found else frozenset()
+    causes = found.causes if found else frozenset()
     ranks = [_SEVERITY.get(s.get("severity"), len(_SEVERITY))
-             for s in _signals(row) if not kinds or s.get("kind") in kinds]
+             for s in _signals(row)
+             if not kinds or s.get("kind") in kinds
+             or (s.get("kind"), s.get("cause") or "") in causes]
     return min(ranks, default=len(_SEVERITY))
 
 
@@ -1112,18 +1320,28 @@ def _since(row: dict[str, Any], now: float) -> float | None:
 # -- words for one row -----------------------------------------------------------------
 
 
+def plain_name(name: str, sid: str) -> str:
+    """A session's name as a title: without its trailing id, its dashes and
+    underscores spaces, its first letter upper case; empty for no name."""
+    if name and sid and name.endswith(sid):
+        name = name[: -len(sid)]
+    name = re.sub(r"[-_\s]+", " ", name).strip()
+    return name[0].upper() + name[1:] if name else ""
+
+
+def session_title(name: str | None, sid: str, task: str | None) -> str:
+    """A session's title, on its card and on its landing alike: its name
+    without its id, else its pipeline's task, else "Unnamed session"; never
+    its id (guideline 5)."""
+    return plain_name(name or "", sid) or (task or "").strip() or _UNNAMED
+
+
 def _title(row: dict[str, Any]) -> str:
     kind = row.get("kind")
     if kind in _TITLES:
         return _TITLES[kind]
-    name, sid = row.get("name") or "", row.get("session_id") or ""
-    if name and sid and name.endswith(sid):
-        name = name[: -len(sid)]
-    name = re.sub(r"[-_\s]+", " ", name).strip()
-    if name:
-        return name[0].upper() + name[1:]
-    task = ((row.get("pipeline") or {}).get("task") or "").strip()
-    return task or _UNNAMED
+    return session_title(row.get("name"), row.get("session_id") or "",
+                         (row.get("pipeline") or {}).get("task"))
 
 
 def _phase(row: dict[str, Any]) -> str | None:
@@ -1156,14 +1374,15 @@ def _fill(signal: dict[str, Any], row: dict[str, Any], now: float, which: int) -
     if fact is None:
         return None
     kind = signal.get("kind")
+    ask = _ASKS.get((kind, signal.get("cause") or ""))
+    if which == 2 and ask is not None and ask.sentence is not None:
+        return ask.sentence(row)
     values: dict[str, Any] = {}
     if kind == ERROR and signal.get("cause") == "tests":
         values["n"] = _tests_failed(row)
     elif kind == GATE_BLOCKED:
         rules = _known_rules(row)
         values["rules"] = ", ".join(rules) if rules else None
-    elif kind == STUCK and signal.get("cause") == STUCK_REPORTED:
-        values["note"] = (row.get("report") or {}).get("note")
     elif kind in (STUCK, STALLED):
         values["age"] = _stuck_age(row, now)
     elif kind == WAITING:
@@ -1252,11 +1471,11 @@ _PROMPT_CAUSES = ("question", "permission")
 
 
 def _note(row: dict[str, Any], prompt: Mapping[str, Any] | None = None) -> str | None:
-    if _waiting(row):
-        if _waiting_prompt(row) and prompt is not None:
-            text = prompt.get("text")
-            return text if isinstance(text, str) and text else WORDS["cant_read_prompt"]
-        return _INPUT_NOTE if _waiting_input(row) else _WAITING_NOTE
+    """A card's note: its ask's words (:data:`_ASKS`), else that its window
+    closed and its phase."""
+    ask = _ask(row)
+    if ask is not None:
+        return ask.note(row, prompt)
     parts = []
     kinds = {s.get("kind") for s in _signals(row)}
     if kinds & _PAUSED:
@@ -1265,6 +1484,91 @@ def _note(row: dict[str, Any], prompt: Mapping[str, Any] | None = None) -> str |
     if phase:
         parts.append(f"{phase}.")
     return " ".join(parts) or None
+
+
+def _has(row: Mapping[str, Any], kind: str, cause: str | None = None) -> bool:
+    """Whether ``row`` carries the signal ``kind``, of ``cause`` when one is named."""
+    return any(s.get("kind") == kind and (cause is None or (s.get("cause") or "") == cause)
+               for s in _signals(dict(row)))
+
+
+def _prompt_note(row: Mapping[str, Any], prompt: Mapping[str, Any] | None) -> str:
+    """A waiting prompt's note: its first line as the page read it, that it
+    cannot be read, or, unread, where to answer it (ADR-029 D45)."""
+    if prompt is None:
+        return _WAITING_NOTE
+    text = prompt.get("text")
+    return text if isinstance(text, str) and text else WORDS["cant_read_prompt"]
+
+
+@dataclass(frozen=True)
+class Ask:
+    """What a card asks of the user, for one signal: its note's words, whether
+    it offers Reply…, whether its step is withheld from the card (the step
+    stays the detail's), and, with nothing to press, where to act (``where``,
+    appended to the note) or the sentence that replaces the note (``alone``)."""
+
+    note: Callable[[Mapping[str, Any], Mapping[str, Any] | None], str]
+    reply: bool = False
+    withhold_step: bool = False
+    where: str | None = None
+    alone: str | None = None
+    #: The sentence its detail says under "What is going on", where the facts
+    #: table's own would not say it (a stuck report's words); ``None`` keeps it.
+    sentence: Callable[[Mapping[str, Any]], str] | None = None
+
+
+#: Each signal that waits on the user's word, by kind and cause, in the order
+#: a card takes the first its row carries (ADR-029 D10, D45; ADR-043 rulings
+#: 12 and 13). A new kind of ask is a new entry here, never a branch.
+_ASKS: dict[tuple[str, str], Ask] = {
+    (WAITING, "permission"): Ask(_prompt_note, where="where_answer"),
+    (WAITING, "question"): Ask(_prompt_note, where="where_answer"),
+    (WAITING, WAITING_INPUT): Ask(lambda row, prompt: _INPUT_NOTE, reply=True,
+                                  where="where_input"),
+    (WAITING, ""): Ask(lambda row, prompt: _WAITING_NOTE),
+    (STUCK, STUCK_REPORTED): Ask(lambda row, prompt: _reported(row), reply=True,
+                                 withhold_step=True, where="where_answer",
+                                 sentence=_reported),
+    (DOCS_GRANTED, ""): Ask(lambda row, prompt: WORDS["docs_free"], reply=True,
+                            alone="docs_free_mac"),
+}
+
+
+def _ask(row: Mapping[str, Any]) -> Ask | None:
+    """The first ask of :data:`_ASKS` the row's signals carry; ``None`` for none."""
+    return next((ask for (kind, cause), ask in _ASKS.items() if _has(row, kind, cause)),
+                None)
+
+
+#: Notes that already say where to act: a prompt that cannot be read, and one
+#: the page did not read.
+_SAYS_WHERE = frozenset({_WAITING_NOTE, WORDS["cant_read_prompt"]})
+
+#: Where to act, for a card with nothing to press and no ask of its own to
+#: say it, its words appended to the note (guideline 1): by why its step offers
+#: nothing to run, then by the kind of row; else a step the page may not run,
+#: else its own window.
+_WHERE_BY_REASON = {RERUN_UNSCOPED: "where_tests", RERUN_UNRECORDED: "where_tests"}
+_WHERE_BY_ROW = {ROW_ERROR: "where_unread"}
+_WHERE_STEP = ("where_else", "where_step")
+
+
+def _where(row: dict[str, Any], note: str | None, words: StepWords | None,
+           ask: Ask | None) -> str | None:
+    """A card's note with where to act said last, when it has nothing to press:
+    its ask's sentence in place of the note, or its ask's where, or the words
+    :data:`_WHERE_BY_REASON`, :data:`_WHERE_BY_ROW` and :data:`_WHERE_STEP`
+    give. A note that already says where is kept."""
+    if ask is not None and ask.alone:
+        return WORDS[ask.alone]
+    if note in _SAYS_WHERE:
+        return note
+    key = ((ask.where if ask is not None else None)
+           or _WHERE_BY_REASON.get((row.get("recommendation") or {}).get("reason") or "")
+           or _WHERE_BY_ROW.get(row.get("kind") or "")
+           or _WHERE_STEP[words is not None])
+    return " ".join(part for part in (note, WORDS[key]) if part)
 
 
 def _card(row: dict[str, Any], project: str, group: str, now: float,
@@ -1289,18 +1593,60 @@ def _card(row: dict[str, Any], project: str, group: str, now: float,
             line = phase or active or ""
             card["line"] = line[:1].upper() + line[1:]
         return card
-    card["note"] = _note(row, prompt)
-    card["button"] = {"text": words.button} if acting and words else None
-    # A row waiting for input offers "Reply…", and one waiting on a question
-    # or a permission prompt the page read offers "Answer…"; each opens its
-    # conversation (ADR-029 D10). One waiting on a prompt that cannot be
-    # read has no buttons (ADR-009 D8): the card opens.
-    card["reply"] = {"text": WORDS["reply"]} if reply and _waiting_input(row) else None
+    # A row waiting for the user's word (input, a stuck report, docs free)
+    # offers "Reply…", and one waiting on a question or a permission prompt
+    # the page read offers "Answer…"; each opens its conversation (ADR-029
+    # D10, ADR-043 rulings 12 and 13). One waiting on a prompt that cannot be
+    # read has no buttons (ADR-009 D8): the card opens. Which offers Reply…,
+    # and whose step stays in the detail, is its ask's (:data:`_ASKS`).
+    ask = _ask(row)
+    card["reply"] = ({"text": WORDS["reply"]}
+                     if reply and ask is not None and ask.reply else None)
     readable = prompt is not None and isinstance(prompt.get("text"), str) and prompt["text"]
     card["answer"] = ({"text": WORDS["answer"]}
                       if reply and readable and _waiting_prompt(row) else None)
+    if card["reply"] is not None or (ask is not None and ask.withhold_step):
+        words = None
+    card["button"] = {"text": words.button} if acting and words else None
     card["tap"] = _waiting(row) and card["reply"] is None and card["answer"] is None
+    card["note"] = _note(row, prompt)
+    if card["button"] is None and card["reply"] is None and card["answer"] is None:
+        card["note"] = _where(row, card["note"], words, ask)
     return card
+
+
+# -- a screen's first line (ADR-043 increment 6, guideline 6) ----------------------------
+
+#: A detail's first line, by the first signal that holds: its kind, its cause
+#: (``None`` for any), and the words while Claude works on it and while it does
+#: not. A row with none of these is working or idle.
+_LEADS: tuple[tuple[str, str | None, str, str], ...] = (
+    (WAITING, None, "lead_waiting", "lead_waiting"),
+    (STUCK, STUCK_REPORTED, "lead_waiting", "lead_waiting"),
+    (FINISHED, "reviewed", "lead_merge", "lead_merge"),
+    (FINISHED, "ready", "lead_review", "lead_review"),
+    (DOCS_GRANTED, None, "lead_docs_free", "lead_docs_free"),
+    (ERROR, "tests", "lead_problem_working", "lead_problem"),
+    (GATE_BLOCKED, None, "lead_problem_working", "lead_problem"),
+    (STUCK, None, "lead_no_progress", "lead_no_progress"),
+    (STALLED, None, "lead_no_progress", "lead_no_progress"),
+    (HOST_GONE, None, "lead_paused", "lead_paused"),
+    (ERROR, None, "lead_problem", "lead_problem"),
+    (STRANDED, None, "lead_problem", "lead_problem"),
+    (TEARDOWN_PENDING, None, "lead_merged", "lead_merged"),
+    (PARKED, None, "lead_paused", "lead_paused"),
+    (DOCS_QUEUED, None, "lead_docs_queued", "lead_docs_queued"),
+)
+
+
+def lead(row: dict[str, Any]) -> str:
+    """The first line of a row's detail and its Conversation: whether anything
+    is asked of the user, and what follows doing nothing (guideline 6)."""
+    running = _running(row)
+    for kind, cause, busy, still in _LEADS:
+        if _has(row, kind, cause):
+            return WORDS[busy if running else still]
+    return WORDS["lead_working" if running else "lead_idle"]
 
 
 # -- a live window's last message (ADR-029 increment 1) ---------------------------------
@@ -1360,7 +1706,7 @@ def conversation_head(document: Mapping[str, Any], key: str) -> dict[str, Any] |
         for row in project.get("rows", []):
             if row_key(row) == key:
                 return {"kicker": f"{name} · {WORDS['conversation']}", "title": _title(row),
-                        "chips": _chips(row, now, aged=True)}
+                        "chips": _chips(row, now, aged=True), "lead": lead(row)}
     return None
 
 
@@ -1536,6 +1882,7 @@ def _detail(row: dict[str, Any], project: str, now: float, acting: bool,
         "kicker": f"{project} · {lane}" if lane else project,
         "title": started or _title(row),
         "chips": _chips(row, now, aged=True),
+        "lead": lead(row),
         "going_on": going_on,
         "last": _last_message(excerpt),
         "conversation": conversation,
@@ -1577,26 +1924,29 @@ def _host_leftover(row: dict[str, Any], project: str, now: float,
         title = _LEFTOVER["host_title"].format(project=project, age=age_text(now - last))
     else:
         title = _LEFTOVER["host_title_now"].format(project=project)
-    window = str(host.get("host_session_id") or "")[:8]
     words = _runnable(row)
     why = _NO_CLOSE.get((row.get("recommendation") or {}).get("reason") or "")
-    line = (_LEFTOVER["no_close"].format(state=_host_state(row, host), id=window, why=why)
-            if why else _LEFTOVER["window"].format(state=_host_state(row, host), id=window))
+    state = _host_state(row, host)
+    line = _LEFTOVER["no_close"].format(state=state, why=why) if why else state
     if any(s.get("kind") == INHERITED_ENV for s in _signals(row)):
         line += _LEFTOVER["inherited"]
     return {"row": row_key(row), "title": title, "line": line,
             "excerpt": _card_excerpt(excerpt),
-            "button": {"text": words.button} if acting and words else None}
+            "button": {"text": words.button} if acting and words else None,
+            "technical": _LEFTOVER["tech_window"].format(
+                project=project, id=host.get("host_session_id") or "")}
 
 
 def _folder_leftover(row: dict[str, Any], project: str) -> dict[str, str]:
+    """A left-over folder: its project, and that nothing uses it; its folder's
+    and branch's names, which carry a session's id, under Technical details."""
     name = os.path.basename(str(row.get("path") or "").rstrip("/"))
     branch = row.get("branch")
-    return {
-        "title": _LEFTOVER["folder_title"].format(project=project, name=name),
-        "line": (_LEFTOVER["branch"].format(branch=branch) if branch
-                 else _LEFTOVER["no_branch"]),
-    }
+    technical = (_LEFTOVER["tech_folder"].format(project=project, name=name, branch=branch)
+                 if branch else
+                 _LEFTOVER["tech_folder_detached"].format(project=project, name=name))
+    return {"title": _LEFTOVER["folder_title"].format(project=project),
+            "line": _LEFTOVER["folder_line"], "technical": technical}
 
 
 def _section(section_id: str, heading: str, rows: list[dict[str, Any]]) -> dict[str, Any]:
@@ -1609,22 +1959,26 @@ def _section(section_id: str, heading: str, rows: list[dict[str, Any]]) -> dict[
 
 
 def _leftovers(hosts: list[dict[str, Any]], folders: list[dict[str, str]]):
+    """The Leftovers screen, its rows' names under its Technical details, and its
+    row of "Nothing here needs you", ``None`` with nothing left over."""
+    technical = [row.pop("technical") for row in [*hosts, *folders]]
     screen = {
         "title": _LEFTOVER["title"],
         "intro": _LEFTOVER["intro"],
         "sections": [_section("hosts", _LEFTOVER["hosts"], hosts),
                      _section("folders", _LEFTOVER["folders"], folders)],
+        "empty": None if hosts or folders else _LEFTOVER["empty"],
+        "technical": technical,
     }
-    total = len(hosts) + len(folders)
-    if not total:
+    if not hosts and not folders:
         return screen, None
     parts = []
     if hosts:
         parts.append(_plural(len(hosts), "card_hosts_one", "card_hosts"))
     if folders:
         parts.append(_plural(len(folders), "card_folders_one", "card_folders"))
-    card = {"title": _plural(total, "card_one", "card"), "line": ", ".join(parts)}
-    return screen, card
+    row = {"title": WORDS["leftovers_row"], "line": ", ".join(parts), "opens": LEFTOVERS}
+    return screen, row
 
 
 # -- the oracle's own condition (BUG_089) ------------------------------------------------
@@ -1660,12 +2014,16 @@ def _oracle_card(document: Mapping[str, Any]) -> tuple[dict[str, Any], dict[str,
             lines.append(_ORACLE["error"].format(
                 project=(project.get("project") or {}).get("name", ""), error=project["unread"]))
     lines.append(_ORACLE["by_hand"])
+    # Nothing to press: the note says where to act (guideline 1).
+    note = _ORACLE["restarts_note" if restarts else "restart_note"]
+    if unread:
+        note = f"{note} {_ORACLE['note'].format(names=names)}"
     card = {"row": ORACLE_ROW, "project": _ORACLE["kicker"], "title": _ORACLE["title"],
-            "chips": chips, "age": "",
-            "note": _ORACLE["note"].format(names=names) if unread else None,
-            "button": None, "tap": False}
+            "chips": chips, "age": "", "note": note, "button": None, "tap": False}
     detail = {"row": ORACLE_ROW, "kicker": _ORACLE["kicker"], "title": _ORACLE["title"],
-              "chips": chips, "going_on": going_on, "step": None, "recent": [],
+              "chips": chips,
+              "lead": WORDS["lead_oracle_restarting" if restarts else "lead_oracle_restart"],
+              "going_on": going_on, "step": None, "recent": [],
               "technical": {"lines": lines, "path": None}}
     return card, detail
 
@@ -1705,8 +2063,9 @@ def view(document: Mapping[str, Any], acting: bool = False,
     (``text``, its first line, or ``unreadable``): the card's note, and with
     ``sending`` its "Answer…" (increments 5 and 6). ``phone_rules`` is how
     many rules phones added: Settings' Phone rules row while there are
-    any (increment 6). ``reviews`` is the Recent reviews read (ADR-040
-    increment 3): its cards, the Reviews tile while there is a read, and
+    any (increment 6). ``reviews`` is the reviews' read (ADR-040 increment
+    3): the Reviews screen and its row in the "Nothing here needs you" list
+    (:func:`reviews_screen`, :func:`information`, ADR-043 increment 3), and
     Settings' "Kept for" row (:func:`kept_row`). ``signing`` is
     ``oracle/signing.SigningPage.view``'s read (ADR-043 increment 2): each
     open request is a card first under Needs you, and ``signing`` returns
@@ -1766,22 +2125,20 @@ def view(document: Mapping[str, Any], acting: bool = False,
     for group in GROUPS:
         cards = [card for *_, card in sorted(placed[group.id], key=lambda p: p[:3])]
         if cards:
+            shown = min(len(cards), CARDS_SHOWN) if group.folds else len(cards)
             groups.append({"id": group.id, "heading": group.heading,
-                           "compact": group.compact, "cards": cards})
+                           "compact": group.compact, "cards": cards, "shown": shown,
+                           "more": (WORDS["cards_more"].format(n=len(cards) - shown)
+                                    if len(cards) > shown else None)})
     summary = {g.id: len(placed[g.id]) for g in GROUPS if g.tile}
     summary[LEFTOVERS] = len(hosts) + len(folders)
     tiles = [{"id": g.id, "label": g.tile, "count": summary[g.id], "href": f"#{g.id}"}
              for g in GROUPS if g.tile]
-    # A tile carries what the strip draws: the screen it opens in place of its
-    # anchor, or the card ids the page counts the unopened ones of.
+    # A tile carries what the strip draws: the screen it opens in place of its anchor.
     tiles.append({"id": LEFTOVERS, "label": WORDS["leftovers_tile"],
                   "count": summary[LEFTOVERS], "href": f"#{LEFTOVERS}", "opens": LEFTOVERS})
-    recent = reviews_view(reviews)
-    if recent is not None:
-        tiles.append({"id": REVIEWS, "label": WORDS["reviews_tile"],
-                      "count": len(recent["cards"]), "href": f"#{REVIEWS}",
-                      "unseen": [card["id"] for card in recent["cards"]]})
-    screen, card = _leftovers(hosts, folders)
+    reviewed = reviews_screen(reviews)
+    screen, leftovers_row = _leftovers(hosts, folders)
     attention = summary[NEEDS] + summary[PROBLEMS]
     return {
         "title": WORDS["title"],
@@ -1791,7 +2148,7 @@ def view(document: Mapping[str, Any], acting: bool = False,
         "tiles": tiles,
         "groups": groups,
         "empty": None if groups else WORDS["empty"],
-        "leftovers_card": card,
+        "information": information((reviewed or {}).get("row"), leftovers_row),
         "leftovers": screen,
         "details": details,
         "start": _start_projects(document) if acting and starting else None,
@@ -1799,7 +2156,7 @@ def view(document: Mapping[str, Any], acting: bool = False,
         "chain": _chain_view(chains, now, acting, jobs),
         "push": push_view(push),
         "phone_rules": phone_rules_row(phone_rules),
-        "reviews": recent,
+        "reviews": reviewed,
         "kept": kept_row(reviews),
         "signing": worded,
     }
@@ -1935,55 +2292,318 @@ def kept_row(read: Mapping[str, Any] | None) -> dict[str, str] | None:
             "line": WORDS["reviews_kept_line"]}
 
 
-# -- the Recent reviews feed (ADR-040 increment 3) ---------------------------------------
+# -- the reviews: the list's row and the Reviews screen (ADR-043 increment 3) ---------------
 
-#: The Reviews tile's id and the overview section it scrolls to.
+#: The screen the Reviews row opens.
 REVIEWS = "reviews"
-#: The characters of a commit a card shows.
-COMMIT_SHOWN = 12
+#: Worth a look's and Did not pass's cards shown before "<n> more" (guideline 4).
+CARDS_SHOWN = 3
+#: The months, as the page words a day ("8 December 2026").
+_MONTHS = ("January", "February", "March", "April", "May", "June", "July", "August",
+           "September", "October", "November", "December")
+#: Each reason a landing is worth a look (the read's ``why``) to its chip, its
+#: chip for more than one, its note and its note for more than one.
+_NAMED = {
+    "overturned": ("why_overturned", "why_overturned_many", "note_overturned",
+                   "note_overturned"),
+    "fail": ("why_fail", "why_fail", "note_fail", "note_fail_many"),
+    "ruling": ("why_ruling", "why_ruling", "note_ruling", "note_ruling"),
+}
+#: Each of the user's rulings (the read's ``rulings``) to its words.
+_RULING_WORDS = {"exception": "ruling_exception", "grant": "ruling_grant",
+                 "override": "ruling_override"}
 
 
-def _review_line(landing: Mapping[str, Any]) -> str:
-    commit = landing.get("commit")
-    parts = [WORDS["review_commit"].format(commit=str(commit)[:COMMIT_SHOWN]) if commit
-             else WORDS["review_no_commit"]]
-    counts = landing.get("counts") or {}
-    total = int(counts.get("total") or 0)
+def _day_words(day: datetime) -> str:
+    return f"{day.day} {_MONTHS[day.month - 1]} {day.year}"
+
+
+def _kept_since(read: Mapping[str, Any]) -> str:
+    text = read.get("kept_since")
+    try:
+        return _day_words(datetime.fromisoformat(str(text)))
+    except ValueError:
+        return str(text or "")
+
+
+def _count(landing: Mapping[str, Any], status: str) -> int:
+    return int((landing.get("counts") or {}).get(status) or 0)
+
+
+def _judged_line(landing: Mapping[str, Any]) -> str:
+    """How many rules were judged, or that none applied (ADR-043 D7)."""
+    total = _count(landing, "total")
     if not total:
-        parts.append(WORDS["review_no_verdicts"])
+        return WORDS["no_rule_applied"]
+    return WORDS["review_rule"] if total == 1 else WORDS["review_rules"].format(n=total)
+
+
+def _landing_line(landing: Mapping[str, Any], kept_since: str) -> str:
+    """A landing's line: why it kept no commit, where it kept none (ADR-043
+    D7), then its rules judged. The commit itself is under Technical details
+    (guideline 5)."""
+    judged = _judged_line(landing)
+    if landing.get("commit"):
+        return judged
+    kept = (WORDS["commit_before_kept"].format(day=kept_since)
+            if landing.get("no_commit") == "before" else WORDS["commit_not_kept"])
+    return f"{kept} · {judged}"
+
+
+def _joined(parts: list[str]) -> str:
+    return parts[0] if len(parts) == 1 else ", ".join(parts[:-1]) + " and " + parts[-1]
+
+
+def _why_words(why: list[Mapping[str, Any]]) -> tuple[str | None, str | None]:
+    """A named landing's chip, its first reason, and its note: the ruling's
+    sentence where it landed under one, else the first reason's (ADR-043 D6)."""
+    if not why:
+        return None, None
+    first = why[0]
+    n = int(first.get("n") or 1)
+    one, many, note_one, note_many = _NAMED[str(first.get("kind"))]
+    chip = WORDS[one if n == 1 else many].format(n=n)
+    ruling = _ruling_words(why, "note_ruling")
+    if ruling is not None:
+        return chip, ruling
+    return chip, WORDS[note_one if n == 1 else note_many].format(n=n)
+
+
+def _ruling_words(why: list[Mapping[str, Any]], sentence: str) -> str | None:
+    """The user's ruling a landing went through, in ``sentence``; ``None``
+    without one. The records tie it to the landing, never to one rule, and
+    hold no time for it (ADR-043 increment 3)."""
+    ruling = next((reason for reason in why if reason.get("kind") == "ruling"), None)
+    if ruling is None:
+        return None
+    return WORDS[sentence].format(rulings=_joined(
+        [WORDS[_RULING_WORDS[kind]] for kind in ruling.get("rulings") or []
+         if kind in _RULING_WORDS]))
+
+
+def _local_day(epoch: float):
+    """The Mac's local calendar day ``epoch`` falls on."""
+    return datetime.fromtimestamp(epoch, tz=timezone.utc).astimezone().date()
+
+
+def _period(at: float, now: float) -> tuple[str, str]:
+    """The period of All clear a landing at ``at`` falls in, on the Mac's local
+    calendar, as ``(id, title)``: today, yesterday, earlier this week (from
+    Monday), last week, then the week by its Monday."""
+    today = _local_day(now)
+    day = _local_day(at)
+    monday = today - timedelta(days=today.weekday())
+    if day >= today:
+        return "today", WORDS["period_today"]
+    if day == today - timedelta(days=1):
+        return "yesterday", WORDS["period_yesterday"]
+    if day >= monday:
+        return "this-week", WORDS["period_this_week"]
+    if day >= monday - timedelta(days=7):
+        return "last-week", WORDS["period_last_week"]
+    start = day - timedelta(days=day.weekday())
+    return f"week-{start.isoformat()}", WORDS["period_week"].format(
+        day=f"{start.day} {_MONTHS[start.month - 1]}")
+
+
+def _period_line(landings: list[Mapping[str, Any]]) -> str:
+    unjudged = sum(1 for x in landings if not _count(x, "total"))
+    n = len(landings)
+    if n == 1:
+        return WORDS["period_line_one_unjudged" if unjudged else "period_line_one"]
+    if unjudged:
+        return WORDS["period_line_unjudged"].format(n=n, m=unjudged)
+    return WORDS["period_line"].format(n=n)
+
+
+def _quiet(landings: list[Mapping[str, Any]], kept_since: str) -> list[str]:
+    """The quiet card under All clear (ADR-043 D7): how many counted landings
+    had no rule to judge, landed before the commit was kept, or after it
+    without their commit kept; nothing while there are none."""
+    unjudged = sum(1 for x in landings if not _count(x, "total"))
+    before = sum(1 for x in landings if x.get("no_commit") == "before")
+    after = sum(1 for x in landings if x.get("no_commit") == "after")
+    said = []
+    if unjudged:
+        said.append(WORDS["quiet_unjudged_one"] if unjudged == 1
+                    else WORDS["quiet_unjudged"].format(n=unjudged))
+    if before:
+        said.append(WORDS["quiet_before"].format(n=before, day=kept_since))
+    if after:
+        said.append(WORDS["quiet_after_one"] if after == 1
+                    else WORDS["quiet_after"].format(n=after))
+    return said
+
+
+def _landing_age(landing: Mapping[str, Any], now: float) -> float:
+    return max(0.0, now - float(landing.get("at") or 0.0))
+
+
+def _landing_title(landing: Mapping[str, Any]) -> str:
+    """A landing's title, as a session's card has it, never its id."""
+    return session_title(landing.get("name"), str(landing.get("session") or ""),
+                         landing.get("task"))
+
+
+def _landing_kicker(landing: Mapping[str, Any], now: float) -> str:
+    project, seconds = landing.get("project", ""), _landing_age(landing, now)
+    if seconds < 60:
+        return WORDS["landing_kicker_now"].format(project=project)
+    return WORDS["landing_kicker"].format(project=project, age=age_text(seconds))
+
+
+def _landing_card(landing: Mapping[str, Any], now: float) -> dict[str, Any]:
+    """A landing worth a look as its card draws it: the project and age, its
+    title, and the chip and note saying why it is named."""
+    chip, note = _why_words(list(landing.get("why") or []))
+    return {"id": landing["id"], "project": landing.get("project", ""),
+            "title": _landing_title(landing), "age": age_text(_landing_age(landing, now)),
+            "chip": chip, "note": note}
+
+
+def _landing_row(landing: Mapping[str, Any], now: float) -> dict[str, str]:
+    """A landing of an opened period as its row draws it: its title over the
+    project, the age and the rules judged."""
+    return {"id": landing["id"], "title": _landing_title(landing),
+            "line": WORDS["landing_row"].format(kicker=_landing_kicker(landing, now),
+                                                judged=_judged_line(landing))}
+
+
+#: A landing's chips: each standing status counted, its words and its tone.
+_LANDING_CHIPS = (("fail", "landing_fails", TONE_PROBLEM), ("pass", "landing_passes", TONE_IDLE),
+                  ("na", "landing_na", TONE_IDLE))
+
+
+def _landing_screen(landing: Mapping[str, Any], now: float, kept_since: str,
+                    errors: Iterable[Mapping[str, Any]]) -> dict[str, Any]:
+    """A landing's screen (screen 13) but for its verdicts, which
+    :func:`landing_verdicts` words when it is opened: the kicker, the title, a
+    chip per status that counts something, the line, what else names it, the
+    ruling it landed under, what an overturn does, and its commit and session
+    for Technical details alone. The ruling goes on each Did not pass card
+    (``ruling``); with no standing fail it is one of the header's notes, as is
+    why its rules go by their ids, from the read's ``errors``."""
+    why = list(landing.get("why") or [])
+    ruling = _ruling_words(why, "landing_ruling")
+    notes = []
+    if any(reason.get("kind") == "overturned" for reason in why):
+        chip, note = _why_words([r for r in why if r.get("kind") == "overturned"])
+        notes.append({"tone": TONE_IDLE,
+                      "text": WORDS["landing_overturned"].format(chip=chip, note=note)})
+    if ruling and not _count(landing, "fail"):
+        notes.append({"tone": TONE_NEEDS, "text": ruling})
+        ruling = None
+    if _count(landing, "total"):
+        notes += [{"tone": TONE_IDLE, "text": _unreadable(e)} for e in errors
+                  if e.get("part") in _UNREADABLE and e.get("project") == landing.get("project")]
+    commit = landing.get("commit")
+    return {
+        "kicker": _landing_kicker(landing, now),
+        "title": _landing_title(landing),
+        "chips": [{"tone": tone, "text": WORDS[words].format(n=_count(landing, status))}
+                  for status, words, tone in _LANDING_CHIPS if _count(landing, status)],
+        "line": _landing_line(landing, kept_since),
+        "notes": notes,
+        "ruling": ruling,
+        "overturning": WORDS["landing_overturning"].format(project=landing.get("project", "")),
+        "technical": ([WORDS["review_commit"].format(commit=commit)] if commit else [])
+        + [WORDS["review_session"].format(session=landing.get("session") or "")],
+    }
+
+
+def _folded(heading: str, cards: list[dict[str, Any]]) -> dict[str, Any] | None:
+    """A group of like cards past :data:`CARDS_SHOWN` folded into "<n> more"
+    (guideline 4); ``None`` with no card."""
+    if not cards:
+        return None
+    return {"heading": heading, "cards": cards, "shown": min(len(cards), CARDS_SHOWN),
+            "more": (WORDS["cards_more"].format(n=len(cards) - CARDS_SHOWN)
+                     if len(cards) > CARDS_SHOWN else None)}
+
+
+#: The sentence for one project's failed read by the part it names
+#: (``oracle/reviews``' ``part``): its ruleset's, whose rules then go by their
+#: ids; any other is the project's reviews'.
+_UNREADABLE = {"ruleset": "reviews_ruleset_unreadable"}
+
+
+def _unreadable(error: Mapping[str, Any]) -> str:
+    """One project's failed read, in the sentence its part has."""
+    return WORDS[_UNREADABLE.get(error.get("part"), "reviews_project_unreadable")].format(
+        project=error.get("project", ""), error=error.get("error", ""))
+
+
+def _reviews_row(read: Mapping[str, Any], named: int) -> dict[str, str]:
+    """The Reviews row of "Nothing here needs you": the count and the
+    exceptions, or that there are none, or that the read failed."""
+    if read.get("error"):
+        line = WORDS["reviews_unreadable"].format(error=read["error"])
+    elif not read.get("landings"):
+        line = WORDS["reviews_empty"].format(days=read.get("days"))
     else:
-        parts.append(WORDS["review_verdict" if total == 1 else "review_verdicts"].format(n=total))
-        fails = int(counts.get("fail") or 0)
-        if fails:
-            parts.append(WORDS["review_fails"].format(n=fails))
-    return " · ".join(parts)
+        n = len(read["landings"])
+        line = (WORDS["reviews_count_one"] if n == 1 else WORDS["reviews_count"]).format(
+            n=n, days=read.get("days"))
+        if named:
+            line += " · " + WORDS["reviews_worth"].format(k=named)
+    return {"title": WORDS["reviews_title"], "line": line, "opens": REVIEWS}
 
 
-def reviews_view(read: Mapping[str, Any] | None) -> dict[str, Any] | None:
-    """The Recent reviews section: one card per landing, newest first, the
-    projects that could not be read, and an empty window said; ``None``
-    without a reader. A read that failed (``{"error"}``) is said and draws no
-    card."""
+def reviews_screen(read: Mapping[str, Any] | None) -> dict[str, Any] | None:
+    """The Reviews screen (screen 12) and its row, from the ``Reviews`` port's
+    read; ``None`` without a reader. Worth a look names each landing the read
+    gives a ``why``, newest first, three shown; All clear counts the rest by
+    period; the quiet card says what the count includes; ``landings`` holds
+    each landing's own screen by its id (:func:`_landing_screen`). A read that
+    failed (``{"error"}``) is said on the row and the screen and draws no
+    group."""
     if read is None:
         return None
+    head = {"kicker": WORDS["nothing_needs_you"], "title": WORDS["reviews_title"],
+            "intro": WORDS["reviews_intro"]}
     if read.get("error"):
-        return {"heading": WORDS["recent_reviews"], "cards": [], "notes": [], "empty": None,
-                "error": WORDS["reviews_unreadable"].format(error=read["error"])}
+        error = WORDS["reviews_unreadable"].format(error=read["error"])
+        return {**head, "row": _reviews_row(read, 0), "error": error, "notes": [],
+                "worth": None, "clear": None, "quiet": [], "kept": None, "empty": None,
+                "landings": {}}
     now = float(read.get("now") or 0.0)
-    cards = [{
-        "id": landing["id"],
-        "project": landing.get("project", ""),
-        "project_key": landing.get("project_key", ""),
-        "title": landing.get("name") or landing.get("session", ""),
-        "age": age_text(max(0.0, now - float(landing.get("at") or 0.0))),
-        "line": _review_line(landing),
-    } for landing in read.get("landings") or []]
-    notes = [WORDS["reviews_project_unreadable"].format(project=e.get("project", ""),
-                                                        error=e.get("error", ""))
-             for e in read.get("errors") or []]
-    return {"heading": WORDS["recent_reviews"], "cards": cards, "notes": notes,
-            "empty": None if cards else WORDS["reviews_empty"].format(days=read.get("days")),
-            "error": None}
+    kept_since = _kept_since(read)
+    landings = list(read.get("landings") or [])
+    named = [_landing_card(x, now) for x in landings if x.get("why")]
+    periods: dict[str, dict[str, Any]] = {}
+    for landing in landings:
+        if landing.get("why"):
+            continue
+        pid, title = _period(float(landing.get("at") or 0.0), now)
+        period = periods.setdefault(pid, {"id": pid, "title": title, "landings": [],
+                                          "read": []})
+        period["read"].append(landing)
+        period["landings"].append(_landing_row(landing, now))
+    clear = [{"id": p["id"], "title": p["title"], "line": _period_line(p["read"]),
+              "landings": p["landings"]} for p in periods.values()]
+    errors = list(read.get("errors") or [])
+    return {
+        **head,
+        "row": _reviews_row(read, len(named)),
+        "error": None,
+        "notes": [_unreadable(error) for error in errors],
+        "worth": _folded(WORDS["worth_heading"].format(k=len(named)), named),
+        "clear": {"heading": WORDS["clear_heading"].format(n=sum(len(p["landings"])
+                                                                for p in clear)),
+                  "periods": clear} if clear else None,
+        "quiet": _quiet(landings, kept_since),
+        "kept": WORDS["reviews_kept_here"].format(days=read.get("days")),
+        "empty": None if landings else WORDS["reviews_empty"].format(days=read.get("days")),
+        "landings": {x["id"]: _landing_screen(x, now, kept_since, errors) for x in landings},
+    }
+
+
+def information(*rows: Mapping[str, Any] | None) -> dict[str, Any] | None:
+    """The overview's "Nothing here needs you" list (ADR-043 D1): each row
+    given, in order, that is there; ``None`` with none. A row carries the
+    screen it ``opens``, so the page tests no row's id."""
+    present = [dict(row) for row in rows if row]
+    return {"heading": WORDS["nothing_needs_you"], "rows": present} if present else None
 
 
 def _judged(verdict: Mapping[str, Any]) -> str:
@@ -1995,25 +2615,114 @@ def _judged(verdict: Mapping[str, Any]) -> str:
     return WORDS["review_not_stamped"]
 
 
-def review_verdicts(verdicts: Iterable[Mapping[str, Any]],
-                    offers: Sequence[str | None] | None = None) -> list[dict[str, Any]]:
-    """One landing's verdicts as its card draws them, each from
-    ``oracle/reviews.verdict_view``: the head, the evidence lines, the note,
-    what was read and who judged it ("Overturned by the user" for the user's
-    overturn); and, where the page may act, each verdict's overturn key from
-    ``oracle/reviewactions.offers`` (ADR-040 increment 4), else ``None``."""
+def landing_verdicts(verdicts: Iterable[Mapping[str, Any]],
+                     offers: Sequence[str | None] | None = None) -> dict[str, Any]:
+    """One landing's verdicts as its screen draws them (screen 13), each from
+    ``oracle/reviews.verdict_view`` with the rule's title the read carries:
+    ``failed``, Did not pass, a card per standing fail in the order recorded,
+    folded as Worth a look is; ``passed``, a row per standing pass, then per
+    rule that does not apply; ``offered``, whether any can be overturned; and
+    ``technical``, a line per verdict. A superseded verdict has no card or row
+    of its own: it is a line of its rule's (ADR-043 D6). ``offers`` are
+    ``oracle/reviewactions.offers``'s keys, where the page may act. A verdict
+    read without a title goes by its id, as a retired rule does."""
     found = list(verdicts)
     keys = list(offers) if offers is not None else [None] * len(found)
-    return [{
-        "rule": v.get("rule"),
-        "status": v.get("status"),
-        "head": f"{v.get('rule')} · {v.get('status')}",
-        "evidence": list(v.get("evidence") or []),
-        "note": v.get("note"),
-        "read": WORDS["review_read"].format(what=", ".join(v["read"])) if v.get("read") else None,
-        "judged": WORDS["review_overturned_by"] if v.get("by") == "user" else _judged(v),
+    earlier: dict[Any, list[str]] = {}
+    for verdict in found:
+        if verdict.get("superseded"):
+            earlier.setdefault(verdict.get("rule"), []).append(_earlier_line(verdict))
+    standing: dict[Any, list[dict[str, Any]]] = {}
+    for verdict, key in zip(found, keys, strict=True):
+        if not verdict.get("superseded"):
+            standing.setdefault(verdict.get("status"), []).append(
+                _landing_verdict(verdict, key, earlier.get(verdict.get("rule"), [])))
+    fails, passes = standing.pop("fail", []), standing.pop("pass", [])
+    others = [view for views in standing.values() for view in views]
+    return {
+        "failed": _folded(WORDS["failed_heading"], fails),
+        "passed": ({"heading": _passed_heading(len(passes), len(others)),
+                    "rows": passes + others} if passes or others else None),
+        "offered": any(key is not None for key in keys),
+        "technical": [_technical_line(verdict) for verdict in found],
+    }
+
+
+def _passed_heading(passes: int, others: int) -> str:
+    """Passed's heading: how many passed and how many do not apply, each said
+    only when there are any."""
+    if not others:
+        return WORDS["passed_heading"].format(n=passes)
+    return WORDS["passed_na_heading" if passes else "na_heading"].format(n=passes, m=others)
+
+
+def _landing_verdict(verdict: Mapping[str, Any], key: str | None,
+                     earlier: list[str]) -> dict[str, Any]:
+    """One standing verdict: its rule's title and its status in words, the
+    judge's note, what it cites, the lines after it (why it does not apply,
+    who judged it, each earlier verdict on the rule) and its overturn key."""
+    status = verdict.get("status")
+    lines = []
+    if verdict.get("na"):
+        lines.append(WORDS["verdict_na_because"].format(
+            why=str(verdict["na"]).replace("_", " ")))
+    if verdict.get("by") == "user":
+        lines.append(WORDS["review_overturned_by"])
+    elif verdict.get("agent") and status != "fail":
+        lines.append(WORDS["review_judged_agent"].format(agent=verdict["agent"]))
+    return {
+        "id": verdict.get("rule"),
+        "title": _rule_title(verdict),
+        "status": _verdict_status(status),
+        "tone": "live" if status == "pass" else TONE_IDLE,
+        "note": verdict.get("note"),
+        "evidence": _cited(verdict),
+        "lines": lines + earlier,
         "overturn": key,
-    } for v, key in zip(found, keys, strict=True)]
+    }
+
+
+def _cited(verdict: Mapping[str, Any]) -> list[str]:
+    """What a verdict cites: its evidence lines, then what the judge read."""
+    read = verdict.get("read")
+    return list(verdict.get("evidence") or []) + (
+        [WORDS["review_read"].format(what=", ".join(read))] if read else [])
+
+
+def _earlier_line(verdict: Mapping[str, Any]) -> str:
+    """A superseded verdict, as a line of its rule's standing one."""
+    words = "verdict_earlier_note" if verdict.get("note") else "verdict_earlier"
+    return WORDS[words].format(status=_verdict_status(verdict.get("status")),
+                               note=verdict.get("note"))
+
+
+def _technical_line(verdict: Mapping[str, Any]) -> str:
+    """A verdict's line under Technical details: its rule's id, who judged it
+    on which model or that it was not stamped, and, where a later verdict
+    superseded it, that and what it cited, which no card shows."""
+    superseded = bool(verdict.get("superseded"))
+    judged = WORDS["review_overturned_by"] if verdict.get("by") == "user" else _judged(verdict)
+    return " · ".join([_rule_line(verdict),
+                       *([WORDS["judged_again_since"]] if superseded else []), judged,
+                       *(_cited(verdict) if superseded else [])])
+
+
+def _rule_title(verdict: Mapping[str, Any]) -> str:
+    return str(verdict.get("title") or verdict.get("rule") or "")
+
+
+def _verdict_status(status: Any) -> str:
+    """A verdict's status in words: Pass, Fail or Not applicable."""
+    return WORDS.get(f"verdict_{status}", str(status))
+
+
+def _rule_line(verdict: Mapping[str, Any]) -> str:
+    """The rule's id as its Technical line: beside its title, or alone where
+    the title is the id."""
+    title, rule = _rule_title(verdict), str(verdict.get("rule") or "")
+    if title == rule:
+        return WORDS["review_rule_id"].format(rule=rule)
+    return WORDS["review_rule_titled"].format(title=title, rule=rule)
 
 
 # -- a permission prompt answered from the phone (ADR-029 increment 6) -------------------
@@ -2129,7 +2838,7 @@ def _starts(document: Mapping[str, Any], jobs: list[Mapping[str, Any]],
                 line = _START["timeout"]
                 result = {"headline": _RESULT["failed"], "line": _START["button"],
                           "tone": "failed", "why": line, "outcome": ""}
-        pending.append({"start": job.get("id"), "state": state,
+        pending.append({"kind": "start", "start": job.get("id"), "state": state,
                         "project": job.get("subject") or "", "title": name, "line": line,
                         "chips": chips, "result": result})
     return pending, named
@@ -2200,7 +2909,7 @@ def start_words(prepared: Mapping[str, Any], project: str) -> dict[str, Any]:
 
 def _place(row: Mapping[str, Any], project: str, cwd: str | None) -> str:
     if cwd and cwd == row.get("worktree"):
-        return _PLACE["worktree"].format(project=project, session=row.get("session_id"))
+        return _PLACE["worktree"].format(project=project)
     if cwd and cwd in (row.get("root"), row.get("origin")):
         return _PLACE["main"].format(project=project)
     return _PLACE["other"].format(project=project)
@@ -2224,17 +2933,21 @@ def confirm_words(row: Mapping[str, Any], project: str, argv: Iterable[str], kin
         return None
     sentence = words.sentence.format(project=project)
     deletes: list[str] = []
+    names: list[str] = []
     checked: list[str] = []
     if words.ends:
-        deletes = _ends(row, project, now)
+        deletes, names = _ends(row, project, now)
         checked = [line.format(deed=words.run) for line in _CHECKED_CLOSE]
     elif words.destructive:
         sentence = f"{sentence} {WORDS['cannot_undo']}"
+        title = _title(dict(row))
         if row.get("worktree"):
             folder = os.path.basename(str(row["worktree"]).rstrip("/"))
-            deletes.append(_DELETES["folder"].format(name=folder))
+            deletes.append(_DELETES["folder"].format(title=title))
+            names.append(_NAMES["folder"].format(name=folder))
         if row.get("branch"):
-            deletes.append(_DELETES["branch"].format(name=row["branch"]))
+            deletes.append(_DELETES["branch"].format(title=title))
+            names.append(_NAMES["branch"].format(name=row["branch"]))
     return {
         "title": words.title,
         "sentence": sentence,
@@ -2248,22 +2961,23 @@ def confirm_words(row: Mapping[str, Any], project: str, argv: Iterable[str], kin
         "destructive": words.destructive,
         "deletes_heading": WORDS["this_ends" if words.ends else "this_deletes"],
         "deletes": deletes,
+        "names": names,
         "checked": checked,
     }
 
 
-def _ends(row: Mapping[str, Any], project: str, now: float | None) -> list[str]:
-    """What a close ends: the window, by project and id, and its process and idle time."""
+def _ends(row: Mapping[str, Any], project: str,
+          now: float | None) -> tuple[list[str], list[str]]:
+    """What a close ends, by its project and idle time; and the window and its
+    process by name, for the sheet's toggle (guideline 5)."""
     host = _current_host(dict(row)) or {}
-    window = str(host.get("host_session_id") or "")[:8]
-    lines = [_DELETES["claude"].format(project=project, id=window)]
     last = row.get("last_activity")
     if isinstance(last, (int, float)) and now is not None and now - last >= 60:
-        lines.append(_DELETES["process_idle"].format(pid=host.get("pid"),
-                                                     age=age_text(now - last)))
+        line = _DELETES["claude_idle"].format(project=project, age=age_text(now - last))
     else:
-        lines.append(_DELETES["process"].format(pid=host.get("pid")))
-    return lines
+        line = _DELETES["claude"].format(project=project)
+    return [line], [_NAMES["window"].format(id=host.get("host_session_id") or "",
+                                            pid=host.get("pid"))]
 
 
 def outcome_words(argv: Iterable[str], ok: bool | None, last: str | None) -> str:
@@ -2293,9 +3007,6 @@ _CHAIN = {
     "waiting_window": " · a window waits for work",
     "stuck_one": " · 1 stuck",
     "stuck_many": " · {n} stuck",
-    "stuck_chip": "Stuck",
-    "stuck_note": "It reported {outcome}: {note}. The chain waits on it; nothing is paused.",
-    "stuck_note_bare": "It reported {outcome}. The chain waits on it; nothing is paused.",
     "waiting_title": "A window waits for work",
     # ADR-027 ruling 25, ADR-038 ruling 14: a loop of waits on the queue
     "loop_holds": " · a loop holds it",
@@ -2309,7 +3020,8 @@ _CHAIN = {
     "loop_more_one": "1 more loop holds queued work",
     "loop_more": "{n} more loops hold queued work",
     "loop_more_note": ("None of their entries can start until one wait in each loop is dropped. "
-                       "The Chain screen names each loop and the wait to drop."),
+                       "The Chain screen marks each entry in a loop; its Technical details has "
+                       "the command for each."),
     # the Chain screen under a loop's hold (ADR-038 D13)
     "going_loop_held": ("A loop holds {entry}, {ref}: {loop}. Until one wait in it is dropped, "
                         "nothing in {project}'s queue starts on its own. To drop {drop}, run "
@@ -2317,8 +3029,25 @@ _CHAIN = {
     # ADR-042 D11 (BUG_191): an idle chain is started from the page
     "idle_title": "Nothing is running",
     "idle_line": "No session runs in {project}; the queued work starts when you start it.",
-    "waiting_line": ("{name} runs invariant session next when the oracle tells it the queue "
-                     "has work"),
+    "waiting_line": "It starts the next queued work by itself when there is some.",
+    "tech_waiting": "Waiting window {name}",
+    # a held project's line says why (ADR-043 ruling 14)
+    "held_over": "held until the week's usage falls",
+    "held_unknown": "held until the week's usage can be read",
+    # the Chain screen's first line, by status (guideline 6)
+    "lead_running": "Nothing is asked of you. Leave it and the chain goes on by itself.",
+    "lead_waiting": ("Nothing is asked of you. If you do nothing, the queued work waits for a "
+                     "session here to finish."),
+    "lead_start": " You can start it yourself below.",
+    "lead_idle": "Nothing is asked of you. Nothing starts until work is queued.",
+    "lead_paused": "It waits for you to resume it. Until you do, no finished session hands over.",
+    "lead_loop": ("It waits for you to drop one wait in the loop. Until you do, nothing here "
+                  "starts on its own."),
+    "lead_held_unknown": "If you do nothing, the chain waits for a fresh reading.",
+    "lead_held_over": "Nothing is asked of you. The chain goes on when the week's figure falls.",
+    "lead_unread": ("Nothing can be done here until invariant can read it. Technical details "
+                    "says why."),
+    "queue_more": "Show {n} more",
     # what is going on: the day's starts (ADR-031 D12, D13)
     "started": "{n} started today ({m} chained).",
     "started_chained": "{m} chained started today; the others cannot be counted.",
@@ -2362,8 +3091,6 @@ _CHAIN = {
     "blind": "Reproduction saw nothing ({n} of {runs} runs)",
     "up": "Move {entry} up…",
     "down": "Move {entry} down…",
-    "from_queue": "From the queue: it starts only when you start it.",
-    "from_backlog": "The backlog's first ready item, offered because nothing is queued.",
     "now_running": "Running in a window on the Mac",
     "now_reproducing": "Reproducing in a window on the Mac",
     "now_starting": "Opening its window on the Mac",
@@ -2375,12 +3102,10 @@ _CHAIN = {
     },
     "landed_other": "Landed",
     # the cards
-    "proposed_chip": "Proposed",
     "paused_title": "The chain is paused",
     "paused_chip": "Chain paused",
     "usage_project": "Every project",
     "usage_unknown_title": "The weekly usage cannot be read",
-    "usage_over_title": "The weekly usage is over the cap",
     "usage_chip": "Held",
     "usage_missing": "No reading yet: the status line that records it is not installed.",
     "usage_no_weekly": "The last reading has no weekly figure.",
@@ -2413,8 +3138,70 @@ CHAIN_ENDED_SHOWN = 5
 #: The loop cards a project shows before the rest fold into one (ADR-043 guideline 4).
 LOOP_CARDS_SHOWN = 3
 
+#: The proposal cards a project shows before the rest fold into one row (ADR-043 D9).
+PROPOSAL_CARDS_SHOWN = 3
+
+
+@dataclass(frozen=True)
+class ProposalWords:
+    """What a proposal says and may offer: its chip, its note, and its actions
+    in the order its card draws them, each with its button's word."""
+
+    chip: str
+    note: str
+    actions: tuple[tuple[str, str], ...]
+
+
+#: A proposal's words by who made it (ADR-043 D9, I5): a session, with an entry
+#: of the ``propose`` mode, or the project's own chain setting, from an entry on
+#: the queue already (nothing to add) or a backlog item (no entry to dismiss).
+_SESSION = "session"
+_PROPOSALS = {
+    _SESSION: ProposalWords("proposal_chip", "proposal_note", (
+        (cv.ACCEPT, "proposal_add"), (cv.START, "proposal_start"),
+        (cv.DISMISS, "proposal_dismiss"))),
+    "queue": ProposalWords("proposal_chip_queue", "proposal_held", (
+        (cv.START, "proposal_start"), (cv.DISMISS, "proposal_dismiss"))),
+    "backlog": ProposalWords("proposal_chip_backlog", "proposal_note", (
+        (cv.ADD_ITEM, "proposal_add"), (cv.START_ITEM, "proposal_start"))),
+}
+
 #: Where a chain card's condition ranks among the Needs-you cards.
-_CHAIN_RANK = {"stuck": 1, "loop": 1, "paused": 2, "usage": 2, "proposal": 3}
+_CHAIN_RANK = {"loop": 1, "paused": 2, "usage": 2, "proposal": 3}
+
+
+
+@dataclass(frozen=True)
+class ChainWords:
+    """What a chain in one status says: its Projects line's word (``{entry}``
+    filled), its Chain screen's first line (a key of ``_CHAIN``), the suffix
+    that line takes where Start… is drawn, and whether the hold is a card
+    under Needs you (ADR-043 increment 6, ruling 14, guideline 6)."""
+
+    line: str
+    lead: str
+    start: str | None = None
+    card: bool = False
+
+
+#: Each chain status, and for a held chain each kind of the usage's hold, to
+#: its words: a new status or hold is a new entry, never a branch. A held
+#: chain over the cap is no card: nobody waits on the user (ruling 14).
+_CHAIN_WORDS: dict[tuple[str, str | None], ChainWords] = {
+    (cv.RUNNING, None): ChainWords(_CHAIN[cv.RUNNING][0], "lead_running"),
+    (cv.STARTING, None): ChainWords(_CHAIN[cv.STARTING][0], "lead_running"),
+    (cv.PAUSED, None): ChainWords(_CHAIN[cv.PAUSED][0], "lead_paused"),
+    (cv.LOOP_HELD, None): ChainWords(_CHAIN[cv.LOOP_HELD][0], "lead_loop"),
+    (cv.WAITING, None): ChainWords(_CHAIN[cv.WAITING][0], "lead_waiting", start="lead_start"),
+    (cv.IDLE, None): ChainWords(_CHAIN[cv.IDLE][0], "lead_idle"),
+    (cv.UNREAD, None): ChainWords(_CHAIN[cv.UNREAD][0], "lead_unread"),
+    (cv.HELD, None): ChainWords(_CHAIN["held_unknown"], "lead_held_unknown", card=True),
+    (cv.HELD, cv.HOLD_UNKNOWN): ChainWords(_CHAIN["held_unknown"], "lead_held_unknown", card=True),
+    (cv.HELD, cv.HOLD_OVER): ChainWords(_CHAIN["held_over"], "lead_held_over"),
+}
+
+#: The queue rows the Chain screen shows before "Show <n> more" (guideline 4).
+QUEUE_SHOWN = 3
 
 #: The chain's own cards: their row keys, which no scan row can have.
 CHAIN_USAGE_ROW = f"{cv.MACHINE}|{cv.SUBJECT}:card:usage"
@@ -2445,11 +3232,28 @@ def _chain_button(state: Mapping[str, Any], action: str, arg: str | None,
     return {"text": _CHAIN_STEPS[action].button, "row": key}
 
 
-def chain_line(state: Mapping[str, Any]) -> str:
-    """The Projects row's line: "Chain: running Q4 · 3 queued"."""
+def _chain_words(status: str, usage: Mapping[str, Any] | None) -> ChainWords:
+    """The words of a chain's ``status``, by the usage's hold where one is
+    keyed for it (a held chain), else the status's own (:data:`_CHAIN_WORDS`)."""
+    hold = (usage or {}).get("hold")
+    return _CHAIN_WORDS.get((status, hold)) or _CHAIN_WORDS[(status, None)]
+
+
+def _chain_lead(status: str, usage: Mapping[str, Any] | None, start: bool) -> str:
+    """The Chain screen's first line: whether anything is asked, and what follows
+    doing nothing (guideline 6); ``start`` where its Start… is drawn, which adds
+    the entry's suffix where it has one."""
+    words = _chain_words(status, usage)
+    return _CHAIN[words.lead] + (_CHAIN[words.start] if start and words.start else "")
+
+
+def chain_line(state: Mapping[str, Any], usage: Mapping[str, Any] | None = None) -> str:
+    """The Projects row's line: "Chain: running Q4 · 3 queued"; a chain the
+    week's usage holds says why (ADR-043 ruling 14)."""
     status = state["status"]
     current = state.get("current") or {}
-    text = _CHAIN["line"].format(status=_CHAIN[status][0].format(entry=current.get("entry")))
+    said = _chain_words(status, usage).line.format(entry=current.get("entry"))
+    text = _CHAIN["line"].format(status=said)
     if status == cv.UNREAD:
         return text
     if state["queued"]:
@@ -2507,13 +3311,6 @@ def _landed_line(landed: Mapping[str, Any]) -> str:
     return _CHAIN["landed"].get(landed.get("state") or "", _CHAIN["landed_other"])
 
 
-def _stuck_note(stuck: Mapping[str, Any]) -> str:
-    """A stuck session's card note: what it reported, and that nothing paused."""
-    if stuck.get("note"):
-        return _CHAIN["stuck_note"].format(outcome=stuck.get("outcome"), note=stuck["note"])
-    return _CHAIN["stuck_note_bare"].format(outcome=stuck.get("outcome"))
-
-
 def _chain_card(row: str, project: str, title: str, chip: str, note: str,
                 button: dict[str, str] | None, chain: str | None,
                 actions: list[dict[str, str]] | None = None, age: str = "") -> dict[str, Any]:
@@ -2531,11 +3328,15 @@ def _age_since(epoch: float | None, now: float) -> tuple[str, float]:
 
 def _chain_cards(chains: Mapping[str, Any], now: float,
                  acting: bool) -> list[tuple[int, float, dict[str, Any]]]:
-    """The chain's Needs-you cards, each with its rank and when its condition began."""
+    """The chain's Needs-you cards, each with its rank and when its condition began.
+    The usage over its cap is no card: nobody waits on the user, and each held
+    project's line says it (ADR-043 ruling 14). A stuck session's card is its
+    own row's (ruling 12)."""
     cards: list[tuple[int, float, dict[str, Any]]] = []
     usage = chains.get("usage") or {}
-    if usage.get("hold") and usage.get("held") and not chains.get("error"):
-        title = _CHAIN["usage_over_title" if usage["hold"] == "over" else "usage_unknown_title"]
+    if (usage.get("hold") and _chain_words(cv.HELD, usage).card and usage.get("held")
+            and not chains.get("error")):
+        title = _CHAIN["usage_unknown_title"]
         offer = next((o for o in chains.get("offered") or []
                       if o["action"] == cv.GREENLIGHT), None)
         button = ({"text": _CHAIN_STEPS[cv.GREENLIGHT].button, "row": offer["key"]}
@@ -2545,11 +3346,6 @@ def _chain_cards(chains: Mapping[str, Any], now: float,
             _usage_sentence(usage), button, None)))
     for key, state in (chains.get("projects") or {}).items():
         name = state["name"]
-        for stuck in state.get("stuck") or []:
-            cards.append((_CHAIN_RANK["stuck"], math.inf, _chain_card(
-                f"{key}|{cv.SUBJECT}:card:stuck:{stuck.get('session')}", name,
-                stuck.get("name") or stuck.get("session") or "", _CHAIN["stuck_chip"],
-                _stuck_note(stuck), None, key)))
         cards.extend(_loop_cards(key, state))
         if state.get("paused"):
             age, began = _age_since(_epoch(state["paused"].get("since")), now)
@@ -2557,17 +3353,83 @@ def _chain_cards(chains: Mapping[str, Any], now: float,
                 f"{key}|{cv.SUBJECT}:card:paused", name, _CHAIN["paused_title"],
                 _CHAIN["paused_chip"], _paused_why(state["paused"]),
                 _chain_button(state, cv.RESUME, None, acting), key, age=age)))
-        for proposal in state.get("proposals") or []:
-            age, began = _age_since(_epoch(proposal.get("since")), now)
-            backlog = proposal["source"] == "backlog"
-            action, arg = ((cv.START_ITEM, proposal["ref"]) if backlog
-                           else (cv.START, proposal["entry"]))
-            cards.append((_CHAIN_RANK["proposal"], began, _chain_card(
-                f"{key}|{cv.SUBJECT}:card:proposal:{arg}", name,
-                proposal.get("title") or proposal["ref"], _CHAIN["proposed_chip"],
-                _CHAIN["from_backlog" if backlog else "from_queue"],
-                _chain_button(state, action, arg, acting), key, age=age)))
+        cards.extend(_proposal_cards(key, state, now, acting))
     return cards
+
+
+def _proposal_origin(proposal: Mapping[str, Any]) -> str:
+    """Who made a proposal, a key of :data:`_PROPOSALS`: a session's entry is of
+    the ``propose`` mode; anything else the chain's setting offers (I5)."""
+    return _SESSION if proposal.get("mode") == ENTRY_PROPOSE else proposal["source"]
+
+
+def _proposal_actions(state: Mapping[str, Any], proposal: Mapping[str, Any],
+                      acting: bool) -> list[dict[str, str]]:
+    """A proposal's Add to queue…, Start now… and Dismiss…, each where the read
+    offers it and the page may act (ADR-043 D9)."""
+    if not acting:
+        return []
+    arg = proposal["entry"] or proposal["ref"]
+    offered = _offered(state)
+    return [{"text": WORDS[word], "row": offered[(action, arg)]}
+            for action, word in _PROPOSALS[_proposal_origin(proposal)].actions
+            if (action, arg) in offered]
+
+
+def _proposal_note(state: Mapping[str, Any], proposal: Mapping[str, Any],
+                   acting: bool) -> str:
+    """What a proposal is, and, while the chain follows a start, why Start now… is
+    not drawn (ADR-043 D9) and, with nothing else to press, when it will be (I5)."""
+    said = [_PROPOSALS[_proposal_origin(proposal)].note]
+    if acting and state.get("current"):
+        said.append("proposal_no_start")
+        if not _proposal_actions(state, proposal, acting):
+            said.append("proposal_later")
+    return " ".join(WORDS[word].format(project=state["name"]) for word in said)
+
+
+def _more_proposals(folded: list[Mapping[str, Any]]) -> str:
+    """The fold row's title: "from sessions" only when a session made each one (I5)."""
+    word = ("proposal_more" if all(_proposal_origin(p) == _SESSION for p in folded)
+            else "proposal_more_mixed")
+    return WORDS[word + ("_one" if len(folded) == 1 else "")].format(n=len(folded))
+
+
+def _proposal_cards(key: str, state: Mapping[str, Any], now: float,
+                    acting: bool) -> list[tuple[int, float, dict[str, Any]]]:
+    """A project's proposal cards (ADR-043 D9): the first
+    :data:`PROPOSAL_CARDS_SHOWN` in the read's order, then one fold row for the
+    rest, opening the project's Chain screen (guideline 4). A proposal with
+    nothing to press is neither drawn nor counted (guideline 1, I5)."""
+    name = state["name"]
+    found = [(proposal, actions) for proposal in state.get("proposals") or []
+             if (actions := _proposal_actions(state, proposal, acting))]
+    cards = []
+    for proposal, actions in found[:PROPOSAL_CARDS_SHOWN]:
+        age, began = _age_since(_epoch(proposal.get("since")), now)
+        arg = proposal["entry"] or proposal["ref"]
+        cards.append((_CHAIN_RANK["proposal"], began, _chain_card(
+            f"{key}|{cv.SUBJECT}:card:proposal:{arg}", name,
+            proposal.get("title") or proposal["ref"],
+            WORDS[_PROPOSALS[_proposal_origin(proposal)].chip],
+            _proposal_note(state, proposal, acting), None, key, actions, age=age)))
+    folded = [proposal for proposal, _ in found[PROPOSAL_CARDS_SHOWN:]]
+    if folded:
+        cards.append((_CHAIN_RANK["proposal"], math.inf, {
+            "row": f"{key}|{cv.SUBJECT}:card:proposals", "project": name,
+            "title": _more_proposals(folded), "line": name, "chips": [], "age": "",
+            "note": None, "button": None, "tap": False, "chain": key, "actions": [],
+            "kind": "fold"}))
+    return cards
+
+
+def _proposal_row(state: Mapping[str, Any], proposal: Mapping[str, Any],
+                  acting: bool) -> dict[str, Any]:
+    """A Proposed row of the Chain screen: the card's title, note and actions. Every
+    proposal has one, with a card or not."""
+    return {"title": proposal.get("title") or proposal["ref"],
+            "line": _proposal_note(state, proposal, acting),
+            "actions": _proposal_actions(state, proposal, acting)}
 
 
 def _loop_cards(key: str, state: Mapping[str, Any]) -> list[tuple[int, float, dict[str, Any]]]:
@@ -2606,7 +3468,8 @@ def _usage_detail(usage: Mapping[str, Any], card: Mapping[str, Any]) -> dict[str
     if usage.get("greenlight"):
         lines.append(_CHAIN["tech_greenlight"].format(at=usage["greenlight"]))
     return {"row": card["row"], "kicker": _CHAIN["kicker"], "title": card["title"],
-            "chips": card["chips"], "going_on": [card["note"]], "step": None, "recent": [],
+            "chips": card["chips"], "lead": WORDS["lead_usage"], "going_on": [card["note"]],
+            "step": None, "recent": [],
             "technical": {"lines": lines, "path": None}}
 
 
@@ -2655,6 +3518,9 @@ def _chain_technical(state: Mapping[str, Any]) -> dict[str, Any]:
                                                   reason=paused.get("reason")))
     for loop in state.get("loops") or []:
         lines.append(_CHAIN["tech_loop"].format(**loop))
+    waiting = state.get("waiting_window")
+    if waiting:
+        lines.append(_CHAIN["tech_waiting"].format(name=waiting.get("name")))
     ended = [e for e in state.get("entries") or [] if e["state"] in ("done", "failed")]
     for entry in ended[-CHAIN_ENDED_SHOWN:]:
         line = _CHAIN["tech_entry"].format(entry=entry["id"], ref=entry["ref"],
@@ -2720,8 +3586,7 @@ def _chain_screen(state: Mapping[str, Any], usage: Mapping[str, Any], now: float
                                                           ref=landed.get("ref")),
                     "line": _landed_line(landed), "actions": []}
     elif waiting:
-        now_card = {"title": _CHAIN["waiting_title"],
-                    "line": _CHAIN["waiting_line"].format(name=waiting.get("name")),
+        now_card = {"title": _CHAIN["waiting_title"], "line": _CHAIN["waiting_line"],
                     "actions": []}
     start = _idle_start(state, acting) if not current else None
     if start is not None:
@@ -2729,27 +3594,24 @@ def _chain_screen(state: Mapping[str, Any], usage: Mapping[str, Any], now: float
                                 "line": _CHAIN["idle_line"].format(project=state["name"]),
                                 "actions": []}
         now_card["actions"].append(start)
-    proposed = []
-    seen: set[str] = set()
-    for proposal in state.get("proposals") or []:
-        backlog = proposal["source"] == "backlog"
-        action, arg = (cv.START_ITEM, proposal["ref"]) if backlog else (cv.START,
-                                                                          proposal["entry"])
-        seen.add(arg)
-        proposed.append({"title": proposal.get("title") or proposal["ref"],
-                         "line": _CHAIN["from_backlog" if backlog else "from_queue"],
-                         "button": _chain_button(state, action, arg, acting)})
+    proposals = state.get("proposals") or []
+    proposed = [_proposal_row(state, proposal, acting) for proposal in proposals]
+    seen = {proposal["entry"] for proposal in proposals if proposal["entry"]}
     rows = []
     for entry in state.get("entries") or []:
         if entry["state"] != "queued":
             continue
-        if entry.get("mode") == "propose" and entry["id"] not in seen:
-            proposed.append({"title": entry["ref"], "line": _CHAIN["from_queue"],
-                             "button": _chain_button(state, cv.START, entry["id"], acting)})
+        if entry.get("mode") == ENTRY_PROPOSE and entry["id"] not in seen:
+            proposed.append(_proposal_row(state, {
+                "source": "queue", "entry": entry["id"], "ref": entry["ref"], "title": None,
+                "mode": ENTRY_PROPOSE}, acting))
         offered = _offered(state)
         up, down = (offered.get((a, entry["id"])) for a in (cv.MOVE_UP, cv.MOVE_DOWN))
         rows.append({
             "id": entry["id"],
+            # An entry in a loop differs from the rest: it is shown when the queue
+            # folds (guideline 4).
+            "named": bool(entry.get("loop")),
             "title": _CHAIN["entry_title"].format(entry=entry["id"], ref=entry["ref"]),
             "line": _entry_line(entry),
             "brief": entry.get("brief"),
@@ -2765,17 +3627,21 @@ def _chain_screen(state: Mapping[str, Any], usage: Mapping[str, Any], now: float
               for job in jobs
               if job.get("row") == f"{key}|{cv.SUBJECT}"
               and isinstance(job.get("started"), (int, float))]
+    hidden = sum(1 for n, row in enumerate(rows) if n >= QUEUE_SHOWN and not row["named"])
     return {
         "key": key,
         "kicker": _CHAIN["kicker"],
         "title": state["name"],
         "chips": [{"text": chip[1].format(entry=(current or {}).get("entry")),
                    "tone": chip[2]}],
+        "lead": _chain_lead(status, usage, start is not None),
         "going_on": _chain_going_on(state, usage),
         "control": control,
         "now": now_card,
         "proposed": proposed,
         "queue": rows,
+        "queue_shown": QUEUE_SHOWN,
+        "queue_more": _CHAIN["queue_more"].format(n=hidden) if hidden else None,
         "empty": None if rows or status == cv.UNREAD else _CHAIN["empty"],
         "recent": sorted(recent, key=lambda e: -e["at"]),
         "technical": _chain_technical(state),
@@ -2795,7 +3661,8 @@ def _project_rows(document: Mapping[str, Any],
                   chains: Mapping[str, Any] | None) -> list[dict[str, Any]]:
     """The Projects section's rows: the start picker's, each with its chain line."""
     states = (chains or {}).get("projects") or {}
-    return [{**project, "chain": chain_line(states[project["id"]])
+    usage = (chains or {}).get("usage")
+    return [{**project, "chain": chain_line(states[project["id"]], usage)
              if project["id"] in states else None}
             for project in _start_projects(document)["projects"]]
 
@@ -2821,7 +3688,8 @@ def overturn_confirm_words(project: str, facts: Mapping[str, Any], argv: Iterabl
                            cwd: str | None, now: float | None = None) -> dict[str, Any]:
     """What the confirm sheet says for Overturn… (ADR-040 D9), shaped as
     :func:`chain_confirm_words`: ``facts`` are ``oracle/reviewactions.derive``'s,
-    the rule, the session and the note."""
+    the rule and its title, the session and the note; the rule goes by its
+    title, and only the command names its id."""
     return _sheet_words(_OVERTURN_STEP, {**facts, "project": project}, argv, cwd,
                         _PLACE["main"].format(project=project))
 
@@ -2852,8 +3720,19 @@ def _sheet_words(words: StepWords, values: Mapping[str, Any], argv: Iterable[str
         "destructive": words.destructive,
         "deletes_heading": WORDS["this_deletes"],
         "deletes": [],
+        "names": [],
         "checked": [],
     }
+
+
+#: The queue edits the page runs, by their command's words: whether the page's
+#: step carries the confirm's guard, and the chain action whose deed it is. The
+#: user's add of a backlog item has no position to guard (ADR-043 I5).
+_QUEUE_DEEDS = (
+    (("queue", "remove"), True, cv.REMOVE),
+    (("queue", "accept"), True, cv.ACCEPT),
+    (("queue", "add"), False, cv.ADD_ITEM),
+)
 
 
 def _chain_step_words(rest: tuple[str, ...]) -> StepWords | None:
@@ -2865,8 +3744,9 @@ def _chain_step_words(rest: tuple[str, ...]) -> StepWords | None:
         except (IndexError, ValueError):
             return None
         return _CHAIN_STEPS[cv.MOVE_UP if to < at else cv.MOVE_DOWN]
-    if rest[:2] == ("queue", "remove") and "--if-queued-at" in rest:
-        return _CHAIN_STEPS[cv.REMOVE]
+    for words, guarded, action in _QUEUE_DEEDS:
+        if rest[:2] == words and (not guarded or "--if-queued-at" in rest):
+            return _CHAIN_STEPS[action]
     if rest[:2] == ("oracle", "chain") and len(rest) > 2:
         return _CHAIN_STEPS.get(rest[2]) if rest[2] != cv.START_ITEM else None
     return None

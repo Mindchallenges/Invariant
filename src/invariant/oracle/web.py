@@ -210,7 +210,7 @@ TALK_CONFIRM_PATH = "/api/talk/confirm"
 RULES_PATH = "/api/rules"
 RULES_REMOVE_PATH = "/api/rules/remove"
 
-#: Where the page reads one landing's verdicts when its review card is opened
+#: Where the page reads one landing's verdicts when its screen is opened
 #: (ADR-040 increment 3).
 REVIEW_PATH = "/api/review"
 
@@ -449,10 +449,11 @@ def view(loaded: Loaded, acting: bool = False,
     is each waiting question's or permission prompt's read (:func:`prompts`),
     for its card's note and "Answer…". ``phone_rules`` is how many rules
     phones added, for Settings' Phone rules row. ``reviews`` is the
-    Recent reviews read (ADR-040 increment 3), or ``{"error"}`` for a read
-    that failed. ``signing`` is the signing read (``SigningPage.view``), for
-    each open request's card and screen and the Settings screen's passkey
-    rows (ADR-043 increment 2).
+    reviews' read (ADR-040 increment 3), for the Reviews screen and its row
+    (ADR-043 increment 3), or ``{"error"}`` for a read that failed.
+    ``signing`` is the signing read (``SigningPage.view``), for each open
+    request's card and screen and the Settings screen's passkey rows
+    (ADR-043 increment 2).
     """
     return panel.view(loaded.document, acting=acting, jobs=jobs, starting=starting,
                       chains=chains, push=push, excerpts=excerpts, talking=talking,
@@ -630,7 +631,9 @@ def freshness_fields(loaded: Loaded, served_at: float) -> dict[str, Any]:
         "stale": stale,
         "text": text,
         "served_at": served_at,
-        "banner": loaded.banner,
+        # The watcher's own reason is ``oracle status``'s; the page says it in
+        # the panel's words, with what to run (ADR-043 increment 6).
+        "banner": panel.WORDS["watcher_off"] if loaded.banner else "",
     }
 
 
@@ -856,9 +859,9 @@ class WebApp:
         #: Signed rulings (ADR-037 increment 1): with one, the page shows the
         #: open requests and registers and signs over HTTPS.
         self.signing = signing
-        #: The Recent reviews feed's read-only port (ADR-040 increment 3):
-        #: with one, the view carries the landings and ``/api/review`` answers
-        #: one landing's verdicts.
+        #: The reviews' read-only port (ADR-040 increment 3): with one, the
+        #: view carries the Reviews screen and its row (ADR-043 increment 3)
+        #: and ``/api/review`` answers one landing's verdicts.
         self.reviews = reviews
         self.scheme = "https" if served is not None else "http"
         # One read at a time: a phone and a laptop open at once share it.
@@ -1005,7 +1008,8 @@ class WebApp:
             return {"error": f"{type(exc).__name__}: {exc}"}
 
     def _review(self, query: str) -> Response:
-        """``GET /api/review?id=<landing>``: one landing's verdicts, worded."""
+        """``GET /api/review?id=<landing>``: one landing's verdicts, as its
+        screen draws them (ADR-043 increment 4)."""
         landing = (parse_qs(query).get("id") or [""])[0]
         if not landing:
             return _json(HTTPStatus.BAD_REQUEST, {"error": "name a landing: ?id=<landing>"})
@@ -1017,9 +1021,8 @@ class WebApp:
             return _json(HTTPStatus.SERVICE_UNAVAILABLE, {"error": f"{type(exc).__name__}: {exc}"})
         if found is None:
             return _json(HTTPStatus.NOT_FOUND, {"error": "that landing is not in the window"})
-        return _json(HTTPStatus.OK, {"id": landing,
-                                     "verdicts": panel.review_verdicts(found, self._offers(
-                                         landing, found))})
+        return _json(HTTPStatus.OK, {"id": landing, **panel.landing_verdicts(
+            found, self._offers(landing, found))})
 
     def _offers(self, landing: str, found: list[dict[str, Any]]) -> list[str | None] | None:
         """Each verdict's overturn key where the page may act on the reviews

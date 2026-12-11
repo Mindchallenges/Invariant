@@ -1,4 +1,4 @@
-"""ADR-040 increment 4, D9 (ruling 6): Overturn… on the Recent reviews feed.
+"""ADR-040 increment 4, D9 (ruling 6): Overturn… on a landing (the Reviews screen since ADR-043 inc 3).
 
 The page's half. Its key, which verdicts offer it and the step
 (``oracle/reviewactions``); the confirm and the action over the landing read
@@ -17,7 +17,7 @@ import subprocess
 import urllib.parse
 
 import pytest
-from test_adr_040_reviews_page import _OPEN_FIRST, _READ, _STORAGE, _state
+from test_adr_043_reviews_page import _OPEN_REVIEWS, _READ, _STORAGE, _state
 from test_oracle_web import ENGINE, TS4, Clock, _loaded, _script
 from test_oracle_web_actions import ORIGIN, PHONE, TABLET
 from test_oracle_webpage import _HELPERS, _PRELUDE
@@ -104,7 +104,19 @@ class TestTheStep:
         assert derived.argv == ("invariant", "guidelines", "verdicts", "overturn", "s1",
                                 "solid.open-closed", "--note", NOTE)
         assert derived.cwd == "/r" and derived.name == "Heap"
-        assert derived.facts == {"rule": "solid.open-closed", "session": "s1", "note": NOTE}
+        assert derived.facts == {"rule": "solid.open-closed", "title": "solid.open-closed",
+                                 "session": "s1", "note": NOTE}
+
+    def test_its_facts_carry_the_rules_title_the_read_gave(self):
+        titled = [{**v, "title": "Open/closed"} if v["rule"] == "solid.open-closed" else v
+                  for v in VIEWS]
+        derived = _ra().derive(FakeReviews(titled), _doc(), KEY, NOTE)
+        assert derived.facts["title"] == "Open/closed"
+        words = panel.overturn_confirm_words(derived.name, derived.facts, derived.argv,
+                                             derived.cwd, now=NOW)
+        assert words["title"] == "Overturn the verdict on Open/closed?"
+        assert "solid.open-closed" not in words["title"] + words["sentence"]
+        assert "solid.open-closed" in words["command"]
 
     @pytest.mark.parametrize(("note", "why"), [
         ("", "write why, so the session can act on it"),
@@ -134,13 +146,17 @@ class TestTheStep:
 
 class TestTheWords:
     def test_each_verdict_carries_its_offer_and_an_overturn_its_byline(self):
-        worded = panel.review_verdicts(VIEWS, _ra().offers("K", "s1", VIEWS))
-        assert [v["overturn"] for v in worded] == _ra().offers("K", "s1", VIEWS)
-        assert worded[-1]["judged"] == "Overturned by the user"
-        assert worded[0]["judged"] == "Judged by guideline-judge on model-x"
+        shown = panel.landing_verdicts(VIEWS, _ra().offers("K", "s1", VIEWS))
+        offered = [v["overturn"] for v in shown["passed"]["rows"] if v["overturn"]]
+        assert offered == [KEY, "K|review:overturn:s1:solid.liskov-substitution"]
+        assert all(v["overturn"] is None for v in shown["failed"]["cards"])
+        assert shown["failed"]["cards"][-1]["lines"] == ["Overturned by the user"]
+        assert shown["passed"]["rows"][0]["lines"] == ["Judged by guideline-judge"]
 
     def test_without_offers_nothing_is_offered(self):
-        assert all(v["overturn"] is None for v in panel.review_verdicts(VIEWS))
+        shown = panel.landing_verdicts(VIEWS)
+        assert shown["offered"] is False
+        assert all(v["overturn"] is None for v in shown["passed"]["rows"])
 
     def test_the_verdict_view_says_who_overturned(self):
         assert VIEWS[-1]["by"] == "user" and VIEWS[0]["by"] is None
@@ -149,7 +165,7 @@ class TestTheWords:
         derived = _ra().derive(FakeReviews(), _doc(), KEY, NOTE)
         words = panel.overturn_confirm_words(derived.name, derived.facts, derived.argv,
                                              derived.cwd, now=NOW)
-        assert words["title"] == "Overturn solid.open-closed?"
+        assert words["title"] == "Overturn the verdict on solid.open-closed?"
         assert words["sentence"] == (
             "Files a follow-up for solid.open-closed in Heap with your note and the "
             "verdict's citations, and queues it at the head, to run on its own. Nothing "
@@ -170,7 +186,7 @@ class TestTheWords:
 
     def test_the_page_words(self):
         for key in ("review_overturn", "review_overturn_note", "review_overturn_empty",
-                    "review_overturn_send", "review_overturned_by"):
+                    "review_overturn_hint", "review_overturned_by"):
             assert panel.WORDS[key]
 
 
@@ -209,7 +225,7 @@ class TestTheAction:
     def test_the_confirm_binds_the_note_and_the_act_runs_the_command(self, world):
         shown = world.remote.confirm(PHONE, KEY, NOTE)
         assert shown.status == 200, shown.body
-        assert shown.body["words"]["title"] == "Overturn solid.open-closed?"
+        assert shown.body["words"]["title"] == "Overturn the verdict on solid.open-closed?"
         assert shown.body["subject"] == "Heap"
         answer = world.remote.act(PHONE, KEY, shown.body["nonce"])
         assert answer.status == 202, answer.body
@@ -295,7 +311,8 @@ class TestOverHttp:
     def test_an_opened_card_offers_and_the_page_overturns(self, world, tmp_path):
         app, token = self._app(world, tmp_path)
         read = json.loads(_get(app, "/api/review?id=K%7Cs1", token).body)
-        key = read["verdicts"][0]["overturn"]
+        assert read["offered"] is True
+        key = read["passed"]["rows"][0]["overturn"]
         assert key == KEY
         query = "/api/confirm?row=" + urllib.parse.quote(key) + "&note=" + urllib.parse.quote(NOTE)
         shown = json.loads(_get(app, query, token).body)
@@ -307,7 +324,8 @@ class TestOverHttp:
     def test_a_read_only_page_offers_nothing(self, world, tmp_path):
         app, token = self._app(world, tmp_path, remote=False)
         read = json.loads(_get(app, "/api/review?id=K%7Cs1", token).body)
-        assert all(v["overturn"] is None for v in read["verdicts"])
+        assert read["offered"] is False
+        assert all(v["overturn"] is None for v in read["passed"]["rows"])
 
     def test_oracle_web_hands_remote_actions_the_review_reader(self, monkeypatch, tmp_path):
         from types import SimpleNamespace
@@ -340,11 +358,21 @@ def _run(answers: dict, case: str) -> dict:
     return result
 
 
-_ANSWER = {"id": "K|s1", "verdicts": panel.review_verdicts(
-    VIEWS, [KEY, None, None, None, None])}
+_ANSWER = {"id": "K|s1", **panel.landing_verdicts(VIEWS, [KEY, None, None, None, None])}
+#: A Worth a look card, then each of its passed rules opened in place.
+_OPEN_FIRST = _OPEN_REVIEWS + r"""
+  withClass(screen(), "review-card")[0].fire("click");
+  await settle();
+  for (let n = 0; n < withClass(screen(), "verdict-row").length; n += 1) {
+    const row = withClass(screen(), "verdict-row")[n];
+    row.open = true;
+    row.fire("toggle");
+    await settle();
+  }
+"""
 _CONFIRM = {"row": KEY, "nonce": "N1", "refused": None, "lines": ["run x"], "kind": "run",
             "subject": "Heap", "expires_in": 120,
-            "words": {"title": "Overturn solid.open-closed?", "sentence": "Files…",
+            "words": {"title": "Overturn the verdict on Open/closed?", "sentence": "Files…",
                       "button": "Overturn", "command": "invariant guidelines …",
                       "place": "In Heap", "cwd": "/r", "env": [], "launch": None,
                       "destructive": False, "deletes_heading": "", "deletes": [],
@@ -353,19 +381,16 @@ _CONFIRM = {"row": KEY, "nonce": "N1", "refused": None, "lines": ["run x"], "kin
 
 @pytestmark_page
 class TestThePage:
-    def test_an_offered_verdict_carries_the_pill_and_the_others_none(self):
+    def test_an_offered_verdict_carries_the_button_and_the_others_none(self):
         result = _run({"/api/state": [200, _state(_READ)], "/api/review": [200, _ANSWER]},
                       _OPEN_FIRST + r"""
-  say({pills: texts(screen(), "overturn-open"),
-       judged: texts(screen(), "review-judged")});""")
-        assert result["pills"] == ["Overturn…"]
-        assert result["judged"][-1] == "Overturned by the user"
+  say({buttons: texts(screen(), "overturn-send"), fails: texts(screen(), "fail-card")});""")
+        assert result["buttons"] == ["Overturn…"]
+        assert "Overturned by the user" in result["fails"][-1]
 
     def test_the_note_opens_the_confirm_with_it(self):
         result = _run({"/api/state": [200, _state(_READ)], "/api/review": [200, _ANSWER],
                        "/api/confirm": [200, _CONFIRM]}, _OPEN_FIRST + r"""
-  withClass(screen(), "overturn-open")[0].fire("click");
-  await settle();
   const field = withClass(screen(), "overturn-note-input")[0];
   field.value = "  two handles stay open  ";
   field.fire("focus");
@@ -387,8 +412,6 @@ class TestThePage:
     def test_an_empty_note_asks_for_one_and_sends_nothing(self):
         result = _run({"/api/state": [200, _state(_READ)], "/api/review": [200, _ANSWER]},
                       _OPEN_FIRST + r"""
-  withClass(screen(), "overturn-open")[0].fire("click");
-  await settle();
   withClass(screen(), "overturn-send")[0].fire("click");
   await settle();
   say({said: texts(screen(), "overturn-empty"),

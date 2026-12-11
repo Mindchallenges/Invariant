@@ -626,8 +626,8 @@ class TestThePhone:
         assert folded["title"] == "2 more loops hold queued work"
         assert folded["chips"][0]["text"] == "Loop"
         assert folded["note"] == ("None of their entries can start until one wait in each "
-                                  "loop is dropped. The Chain screen names each loop and the "
-                                  "wait to drop.")
+                                  "loop is dropped. The Chain screen marks each entry in a "
+                                  "loop; its Technical details has the command for each.")
         assert folded["button"] is None and folded["chain"] == KEY
 
     def test_four_loops_fold_one_and_three_fold_none(self, tmp_path):
