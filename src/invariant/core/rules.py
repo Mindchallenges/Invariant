@@ -5059,6 +5059,7 @@ def _guidelines_mechanical_clean(ctx: RuleContext) -> Verdict:
         registries=ruleset.registries,
         fitness=_fitness_reads(ctx, tree),
         sdk_base=_sdk_base_reads(ctx, tree, changed.base),
+        set_aside=_marker_set_aside(ctx, adapters),
     )
     ratcheted = findings_reader.ratchet(
         evaluation.findings, _active_entries(ruleset, baseline or ()),
@@ -5358,7 +5359,30 @@ def _finding_reads(ctx: RuleContext, tree: Path, adapters: list[Adapter]) -> dic
         "mask": lambda rel, text, keep: _lexical_mask(adapters, Path(rel), text, keep),
         "references": lambda rel: _references(adapters, tree / rel, Path(rel), tree),
         "tree_files": lambda: _tree_files(ctx, tree),
+        "markers": lambda rel, text: _markers(adapters, Path(rel), text),
     }
+
+
+def _marker_set_aside(ctx: RuleContext, adapters: list[Adapter]) -> findings_reader.SetAside:
+    """Why a markers rule sets a file aside, or ``None`` (ADR-041 D7, ruling
+    11): under ``coverage_exclude`` or ``non_source``, named by the glob as the
+    project wrote it, or written by an ecosystem's generator, by the first
+    adapter whose header convention says so (``is_generated``)."""
+    excluded = [
+        (key, _declared_in_project(ctx, ctx.manifest.get(f"methodology.gates.{key}") or []))
+        for key in ("coverage_exclude", "non_source")
+    ]
+
+    def why(rel: str, text: str) -> str | None:
+        for key, patterns in excluded:
+            matched = _first_matching_glob(rel, patterns)
+            if matched is not None:
+                return f"{key} {matched!r}"
+        if any(adapter.is_generated(Path(rel), text) for adapter in adapters):
+            return "generated: its header says it is not written by hand"
+        return None
+
+    return why
 
 
 def _changed_in_tree(
@@ -5495,6 +5519,11 @@ def _mechanical_detail(
         parts.append(
             "not UTF-8 text, so no pattern applies: " + ", ".join(evaluation.not_text)
         )
+    if evaluation.set_aside:
+        parts.append(
+            "set aside from the marker rules (ruling 11): "
+            + ", ".join(f"{rel} ({why})" for rel, why in evaluation.set_aside)
+        )
     return ". ".join(parts)
 
 
@@ -5528,6 +5557,17 @@ def _mechanical_fixes(blocking: list[findings_reader.Finding]) -> tuple[str, ...
 #: The kinds advised at an edit: a finding about one file's lines. A cochange
 #: describes the whole change, so it is judged only at the landing.
 ADVISED_KINDS = ("pattern", "boundary")
+
+
+def _advised_at_edit(rule: guidelines_reader.Guideline) -> bool:
+    """Is ``rule`` advised at an edit: a kind of :data:`ADVISED_KINDS` whose
+    engine says one edit alone can be judged by it (``Engine.advised_at_edit``,
+    DEC_ADR_041_I6); a ``markers`` pattern cannot, since, like a cochange, it
+    describes the change against its base (ADR-041 D7)."""
+    return (
+        rule.check.kind in ADVISED_KINDS
+        and guidelines_reader.engine_of(rule.check.kind, rule.check.engine).advised_at_edit
+    )
 
 #: How much of a matched line an advised finding quotes.
 ADVISED_LINE_CHARS = 160
@@ -5577,8 +5617,7 @@ def _edit_advisory(ctx: RuleContext, target: Path) -> guidelines_reader.EditAdvi
         return guidelines_reader.EditAdvisory(path=rel, problem=_unloaded_at_edit(rel, failure))
     advised = [
         rule for rule in ruleset.rules
-        if rule.check.kind in ADVISED_KINDS
-        and guidelines_reader.covers(rule, rel)
+        if _advised_at_edit(rule) and guidelines_reader.covers(rule, rel)
     ]
     if not advised or not (tree / rel).is_file():
         return None
@@ -6042,8 +6081,9 @@ def _checklist_relpath(ctx: RuleContext, source: str | None) -> str | None:
 def _baselined_rules(
     ruleset: guidelines_reader.Ruleset, names: tuple[str, ...]
 ) -> list[guidelines_reader.Guideline]:
-    """The rules a record scans: every pattern and ``imports`` boundary rule,
-    or those named. A fitness boundary is never baselined (ADR-032 D3)."""
+    """The rules a record scans: every rule ``baselined`` holds, or those
+    named, each refused with its engine's reason where none can (a
+    ``fitness`` boundary, ADR-032 D3; a ``markers`` pattern, ADR-041 D7)."""
     if not names:
         return [r for r in ruleset.rules if guidelines_reader.baselined(r)]
     chosen: list[guidelines_reader.Guideline] = []
@@ -6066,10 +6106,11 @@ def _baselined_rules(
                 f"{reason}",
                 "name a pattern, boundary, exists or listed rule in --rule",
             )
-        if not guidelines_reader.baselined(rule):
+        reason = guidelines_reader.unbaselined(rule)
+        if reason is not None:
             raise BaselineRefused(
-                f"{name} is a {guidelines_reader.FITNESS_NOT_BASELINED}",
-                "name a pattern or imports boundary rule in --rule",
+                f"{name} is a {reason}",
+                "name a regex pattern or imports boundary rule in --rule",
             )
         chosen.append(rule)
     return chosen
@@ -6208,7 +6249,7 @@ def _prune_baseline(
     files, gone = _changed_in_tree(ctx, changed, tree)
     touched = set(files) | set(gone)
     entries, changes = _follow_renames(ctx, tree, changed.base, entries)
-    rules = [r for r in ruleset.rules if r.check.kind in guidelines_reader.BASELINE_KINDS]
+    rules = [r for r in ruleset.rules if guidelines_reader.baselined(r)]
     evaluation = findings_reader.evaluate(
         rules, files, **_finding_reads(ctx, tree, _ecosystem_adapters(ctx))
     )
@@ -6385,7 +6426,7 @@ def _guidelines_baseline_only_shrinks(ctx: RuleContext) -> Verdict:
                 admitted.append(f"{item.describe()}: {why}")
 
     files, gone = _changed_in_tree(ctx, changed, tree)
-    rules = [r for r in ruleset.rules if r.check.kind in guidelines_reader.BASELINE_KINDS]
+    rules = [r for r in ruleset.rules if guidelines_reader.baselined(r)]
     evaluation = findings_reader.evaluate(
         rules, files, **_finding_reads(ctx, tree, _ecosystem_adapters(ctx))
     )
@@ -10788,6 +10829,19 @@ def _executable_text(
     return None
 
 
+def _markers(
+    adapters: list[Adapter], relative: Path, text: str
+) -> list[findings_reader.MarkerLike] | None:
+    """The stacking rule for the ``markers`` engine (ADR-041 D7): the first
+    adapter with an answer reads the file's markers; ``None`` when none can,
+    which leaves a markers rule unanswerable for it rather than passed."""
+    for adapter in adapters:
+        found = adapter.markers(relative, text)
+        if found is not None:
+            return found
+    return None
+
+
 def _lexical_mask(
     adapters: list[Adapter], relative: Path, text: str, keep: str
 ) -> str | None:
@@ -10811,15 +10865,19 @@ def _references(
     """The stacking rule for the ``imports`` engine: the first answer wins.
 
     An adapter answers only for its own ecosystem's files, so the first
-    answer is the owning adapter's. ``None`` when no declared adapter can
-    answer, which leaves a boundary rule unanswerable for the file rather
-    than passing it (ADR-012 D4).
+    answer is the owning adapter's. When none answers, a file whose kind
+    cannot import has no references, an empty list (BUG_188,
+    DEC_ADR_012_B188). Any other is ``None``, which leaves a boundary rule
+    unanswerable for the file rather than passing it (ADR-012 D4). One
+    adapter that says the kind can import settles it, so a source file its
+    owner could not read is never excused.
     """
     for adapter in adapters:
         answer = adapter.references(path, relative, root)
         if answer is not None:
             return answer
-    return None
+    kinds = {adapter.can_import(relative) for adapter in adapters}
+    return [] if False in kinds and True not in kinds else None
 
 
 def _offered_engines(adapters: list[Adapter]) -> frozenset[str]:

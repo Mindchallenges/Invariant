@@ -13,6 +13,7 @@ might not be.
 
 from __future__ import annotations
 
+import fnmatch
 import os
 import re
 import shlex
@@ -46,12 +47,27 @@ class Hazard:
     #: without thought inherits "annotate" and goes quiet.
     can_overstate: bool | None = None
 
+    #: An optional regex over the RESOLVED command the run ran (ADR-041 D6).
+    #: Some hazards are facts about the command, not its output: a run that
+    #: rewrites what it compares against prints nothing to say so.
+    command: str | None = None
+
     @property
     def may_overstate(self) -> bool:
         return self.can_overstate is not False
 
-    def matches(self, text: str) -> bool:
-        return bool(self.detect) and re.search(self.detect, text) is not None
+    def matches(self, output: str | None, command: str | None = None) -> bool:
+        """Does the run's ``output`` or its resolved ``command`` carry this
+        hazard? Either side ``None`` is not read."""
+        on_output = (
+            output is not None and bool(self.detect)
+            and re.search(self.detect, output) is not None
+        )
+        on_command = (
+            command is not None and bool(self.command)
+            and re.search(self.command, command) is not None
+        )
+        return on_output or on_command
 
 
 @dataclass
@@ -110,6 +126,51 @@ class TestResult:
 
 
 @dataclass(frozen=True)
+class CommandReading:
+    """What an adapter read from a run's resolved command (ADR-041 D6).
+
+    A value object (``patterns.rst#domain.value-object``): the live
+    ``hazards`` the command carries, and the ``notes`` its reader wrote, such
+    as "cannot tell whether a device is named" for a command it cannot read.
+    A note is never a hazard: it says what could not be told.
+    """
+
+    hazards: tuple[Hazard, ...] = ()
+    notes: tuple[str, ...] = ()
+
+    @property
+    def note(self) -> str:
+        """The notes as one run note, joined as a run's notes are."""
+        return "; ".join(self.notes)
+
+    def applied(self, result: TestResult) -> TestResult:
+        """``result`` with this reading's hazards added, each once by id, and
+        its notes joined to the result's note; ``result`` itself when there
+        is nothing to add."""
+        if not self.hazards and not self.notes:
+            return result
+        held = {hazard.id for hazard in result.hazards}
+        added = [hazard for hazard in self.hazards if hazard.id not in held]
+        note = "; ".join(part for part in (result.note, self.note) if part)
+        return replace(result, hazards=[*result.hazards, *added], note=note)
+
+
+@dataclass(frozen=True)
+class Marker:
+    """One marker a file holds (ADR-041 D7, the ``markers`` engine).
+
+    A value object (``patterns.rst#domain.value-object``): its ``kind``
+    (``suppression``, ``coverage_ignore`` or ``update_goldens``), its
+    ``name`` (the lint it silences, the ignore's form, the setting) and the
+    1-based ``line`` it sits on, where a finding about it is placed.
+    """
+
+    kind: str
+    name: str
+    line: int
+
+
+@dataclass(frozen=True)
 class Reference:
     """One project file a source file references (ADR-012 D4, ``imports``).
 
@@ -136,6 +197,30 @@ class Reference:
     def external(cls, package: str, line: int, text: str) -> Reference:
         """An import of ``package`` from outside the project, on ``line``."""
         return cls("", line, text, package)
+
+
+#: The kinds of file no ecosystem's code imports through, as globs over a file's
+#: name (BUG_188, DEC_ADR_012_B188): JSON, which has no include, and the bytes a
+#: player or a renderer decodes. A kind that can bring in another file is not
+#: here: YAML, SVG, CSS, HTML, Markdown, shell.
+IMPORTLESS_FILES: frozenset[str] = frozenset({
+    "*.json",
+    # images
+    "*.avif", "*.bmp", "*.gif", "*.heic", "*.ico", "*.jpeg", "*.jpg", "*.png",
+    "*.tif", "*.tiff", "*.webp",
+    # audio
+    "*.aac", "*.aif", "*.aiff", "*.flac", "*.m4a", "*.mid", "*.mp3", "*.oga",
+    "*.ogg", "*.opus", "*.wav",
+    # video
+    "*.m4v", "*.mov", "*.mp4", "*.webm",
+    # fonts
+    "*.otf", "*.ttc", "*.ttf", "*.woff", "*.woff2",
+})
+
+
+def _named_by(name: str, globs: Iterable[str]) -> bool:
+    """Whether a file's name matches one of ``globs``, whatever its case."""
+    return any(fnmatch.fnmatchcase(name.lower(), glob.lower()) for glob in globs)
 
 
 @dataclass(frozen=True)
@@ -558,8 +643,8 @@ class Adapter:
         return None
 
     #: The guideline engines this adapter answers for (ADR-012 D4), a subset
-    #: of ``mask`` (:meth:`lexical_mask`) and ``imports`` (the import graph a
-    #: ``boundary`` rule reads). ``guidelines.ruleset_valid`` refuses a rule
+    #: of ``mask`` (:meth:`lexical_mask`), ``imports`` (the import graph a
+    #: ``boundary`` rule reads) and ``markers`` (:meth:`markers`, ADR-041 D7). ``guidelines.ruleset_valid`` refuses a rule
     #: that needs an engine no configured adapter offers, so a rule is never
     #: evaluated over raw text in place of the masked text it asked for. The
     #: base offers none.
@@ -601,12 +686,46 @@ class Adapter:
         (DN-A2). An empty list is a file that imports nothing of the
         project's. ``None`` is a file this adapter cannot answer for: one
         outside its ecosystem, one it cannot read or parse, or one whose
-        project import does not resolve. A boundary rule then fails as
-        unanswerable, never passes, for the reason a pattern rule without a
-        mask does. The base answers ``None``; an adapter that answers lists
-        ``imports`` in :attr:`guideline_engines`.
+        project import does not resolve. When no adapter answers, a boundary
+        rule fails as unanswerable, never passes, for the reason a pattern
+        rule without a mask does, unless :meth:`can_import` says the file's
+        kind cannot import. The base answers ``None``; an adapter that answers
+        lists ``imports`` in :attr:`guideline_engines`.
         """
         return None
+
+    #: The kinds of file that cannot bring in another file's code, as globs
+    #: over the file's name. An adapter adds its ecosystem's to the shared ones
+    #: (BUG_188, DEC_ADR_012_B188). A kind left out stays unanswerable, so one
+    #: is added only on a fact about its format.
+    importless_files: ClassVar[frozenset[str]] = IMPORTLESS_FILES
+
+    #: The kinds beside :attr:`source_suffixes` that this ecosystem's tools
+    #: bring in code or settings through, as globs over the file's name. They
+    #: win over :attr:`importless_files`, any adapter's.
+    importing_files: ClassVar[frozenset[str]] = frozenset()
+
+    def can_import(self, relative: Path) -> bool | None:
+        """Can a file of this kind bring in another file's code?
+
+        Asked when no adapter answered :meth:`references`, to tell a file
+        that has no references from one whose references nobody could read
+        (BUG_188, DEC_ADR_012_B188). ``True`` for a source file of this
+        ecosystem and for a kind in :attr:`importing_files`, ``False`` for one
+        in :attr:`importless_files`, ``None`` for a kind this adapter does not
+        know. The kind is read from the name; the file is not opened.
+
+        The two wrong answers are not symmetrical: a kind wrongly left out
+        costs a visible failure, and one wrongly called importless passes an
+        import nobody read. So ``None`` relaxes nothing, and among stacked
+        adapters one ``True`` outvotes every ``False``.
+        """
+        relative = Path(relative)
+        if relative.suffix in self.source_suffixes or _named_by(
+            relative.name, self.importing_files
+        ):
+            return True
+        return False if _named_by(relative.name, self.importless_files) else None
 
     def executable_text(self, relative: Path, source: str) -> str | None:
         """This source with everything a coverage tool ignores removed.
@@ -766,6 +885,53 @@ class Adapter:
 
     def hazards(self) -> list[Hazard]:
         return []
+
+    def command_hazards(self, command: str, *, device_named: bool = False) -> CommandReading:
+        """What this ecosystem reads from a run's resolved ``command`` that a
+        regex cannot (ADR-041 D6): a question about its arguments, such as
+        whether one names a device. Asked through :meth:`command_reading`.
+
+        ``device_named`` says the run's template carries its target's
+        declared device, so whether one is named is already held and is not
+        asked. The base answer claims nothing.
+        """
+        return CommandReading()
+
+    def command_reading(self, command: str, *, device_named: bool = False) -> CommandReading:
+        """The one reading of a run's resolved command every run site asks
+        (ADR-041 D6, ``patterns.rst#gof.template-method``): the hazards whose
+        :attr:`Hazard.command` matches it, then :meth:`command_hazards`'
+        answer, each hazard once by id. Not overridden: an adapter answers
+        through its hazards and :meth:`command_hazards`.
+        """
+        live = [hazard for hazard in self.hazards() if hazard.matches(None, command)]
+        answer = self.command_hazards(command, device_named=device_named)
+        held = {hazard.id for hazard in live}
+        live += [hazard for hazard in answer.hazards if hazard.id not in held]
+        return CommandReading(hazards=tuple(live), notes=answer.notes)
+
+    def markers(self, relative: Path, text: str) -> list[Marker] | None:
+        """Every marker the file ``relative`` holds, for the ``markers``
+        guideline engine (ADR-041 D7): its suppressions, coverage ignores and
+        golden rewrites, each a :class:`Marker`.
+
+        Read through the adapter's own comment and string reader, so a
+        marker's text inside a string never counts. ``None`` for a file
+        outside this ecosystem and for one it cannot read: a markers rule
+        then fails as unanswerable, never passes. An adapter that answers
+        lists ``markers`` in :attr:`guideline_engines`. The base answers
+        ``None``.
+        """
+        return None
+
+    def is_generated(self, relative: Path, text: str) -> bool:
+        """Did this ecosystem's generator write the file ``relative``, by the
+        header its convention puts there (ADR-041 D7, ruling 11)? Such a file
+        is set aside from the marker rules and named. Setting aside relaxes,
+        so only positive evidence answers ``True``; the base answers
+        ``False``.
+        """
+        return False
 
     def lint_findings(
         self, stdout: str, stderr: str, root: Path

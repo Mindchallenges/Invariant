@@ -122,7 +122,6 @@ from ..core.modelline import ModelLine
 from ..core.privacy import PrivacyScanner
 from ..core.queue import (
     BACKLOG,
-    BLIND_RUNS,
     DONE,
     FAILED,
     LAST,
@@ -133,11 +132,6 @@ from ..core.queue import (
     PROPOSE,
     QUEUED,
     RANK,
-    REPRO_BLIND,
-    REPRO_CLOSED,
-    REPRO_OUTCOMES,
-    REPRO_OWED,
-    REPRO_RED,
     STARTED,
     USER,
     Entry,
@@ -881,11 +875,7 @@ class QueueDomain:
         ``retry_of``, ``triage_of`` and ``waits_on`` as they were.
         """
         with self._editing("requeue", entry_id) as queue:
-            entry = queue.mark(entry_id, QUEUED)
-            entry.session = None
-            if to is not None:
-                queue.move(entry_id, to)
-            return entry
+            return queue.requeue(entry_id, to)
 
     def done(self, entry_id: str, reason: str) -> Entry:
         """Close a queued or started entry as done by the user's ruling (ADR-027 D76).
@@ -1114,49 +1104,11 @@ class QueueDomain:
                              haystack)}
 
     def after_reproduce(self, entry_id: str, outcome: str) -> Entry:
-        """Route a reproduce-first session's verdict (ADR-027 ruling 20), in one edit.
-
-        ``red``: the same entry back at the head, ``queued`` with no session,
-        so the fix starts on the next tick. ``closed``: the verdict closed the
-        item, so the entry is ``done``. ``owed``: a live-environment leg is
-        owed, so the entry leaves the queue and the bug stays on the backlog
-        with its residue (ADR-027 ruling 24, D78). ``blind``: nothing was
-        recorded, so it runs once more at the head; a second such run takes it
-        off the queue the same way. Neither pauses the chain.
-        """
-        if outcome not in REPRO_OUTCOMES:
-            raise UsageError(
-                f"a reproduction's outcome is one of {', '.join(REPRO_OUTCOMES)}, "
-                f"not {outcome!r}"
-            )
+        """Route a reproduce-first session's verdict (ADR-027 ruling 20), in one
+        locked edit: ``core/queue.Queue.after_reproduce`` says what each outcome
+        does to the entry (ADR-038 D16). None of them pauses the chain."""
         with self._editing("reproduced", entry_id) as queue:
-            if outcome == REPRO_CLOSED:
-                return queue.mark(entry_id, DONE)
-            if outcome == REPRO_OWED or (
-                    outcome == REPRO_BLIND
-                    and (queue.find(entry_id).blind or 0) + 1 >= BLIND_RUNS):
-                return self._to_backlog(queue, entry_id)
-            entry = queue.mark(entry_id, QUEUED)
-            entry.session = None
-            if outcome == REPRO_RED:
-                entry.mode = None
-            else:
-                entry.blind = (entry.blind or 0) + 1
-            queue.move(entry_id, 1)
-            return entry
-
-    @staticmethod
-    def _to_backlog(queue: Queue, entry_id: str) -> Entry:
-        """Take ``entry_id`` off the queue, its bug left on the backlog (D78).
-
-        The bug is remembered as mirrored in its open spell, so the backlog
-        mirror does not put it straight back, as with an entry the user
-        removed.
-        """
-        entry = queue.remove(entry_id)
-        if entry.ref not in queue.mirrored:
-            queue.mirrored.append(entry.ref)
-        return entry
+            return queue.after_reproduce(entry_id, outcome)
 
     # -- the plan page (ADR-032 increment 6) -------------------------------
 

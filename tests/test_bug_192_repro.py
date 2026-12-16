@@ -127,6 +127,9 @@ class _Step:
         self.calls.append(("start", pid))
         return {"name": f"demo-IDEA_1-{pid}", "pid": pid}
 
+    def settled_inputs(self, key, name, root, session, now):
+        return chain.read_inputs(root)
+
     def session_start(self, key, name, root, candidate, settings, session_id, now):
         return {"id": "C1", "entry": candidate.entry, "reserved": True}
 

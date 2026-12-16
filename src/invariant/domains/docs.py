@@ -786,11 +786,58 @@ def default_catalogue() -> str:
     return (DATA_DIR / "scaffold" / "guidelines" / STARTER_CATALOGUE).read_text(encoding="utf-8")
 
 
+#: The ecosystem sets the scaffold ships beside the default set (ADR-041 D7,
+#: DEC_ADR_041_I6): one file each, naming the ecosystems it serves.
+SETS_DIR = DATA_DIR / "scaffold" / "guidelines" / "sets"
+
+
+@dataclass(frozen=True)
+class EcosystemSet:
+    """One shipped ecosystem set, read as data (no pattern: a lookup of text).
+
+    ``sections`` and ``rules`` are its list entries as written, each line
+    ending in a newline, for the default set's text to take in place.
+    """
+
+    name: str
+    ecosystems: tuple[str, ...]
+    sections: str
+    rules: str
+    rule_ids: tuple[str, ...]
+
+
+def ecosystem_sets(ecosystems: Sequence[str]) -> tuple[EcosystemSet, ...]:
+    """The shipped sets serving any of ``ecosystems``, by file name."""
+    wanted = set(ecosystems)
+    found = []
+    for path in sorted(SETS_DIR.glob("*.yaml")):
+        text = path.read_text(encoding="utf-8")
+        data = yaml.safe_load(text)
+        served = tuple(data["ecosystems"])
+        if not wanted & set(served):
+            continue
+        head, rules = text.split("\nrules:\n", 1)
+        sections = head.split("\nsections:\n", 1)[1] + "\n"
+        found.append(EcosystemSet(
+            name=path.stem, ecosystems=served, sections=sections, rules=rules,
+            rule_ids=tuple(str(rule["id"]) for rule in data["rules"]),
+        ))
+    return tuple(found)
+
+
+def ecosystem_set_rules(ecosystems: Sequence[str]) -> tuple[str, ...]:
+    """The rule ids of every shipped set serving any of ``ecosystems``: the
+    rules a project declaring them is offered, and not judged without a
+    ruleset (ADR-041 D7)."""
+    return tuple(rule for found in ecosystem_sets(ecosystems) for rule in found.rule_ids)
+
+
 def default_ruleset(manifest: Manifest, backlog: str) -> str:
     """The default set's text (ADR-032 D8): the shipped template filled with
     the configured ecosystems' source globs, their test globs (the plugins
-    block's kit, ADR-033 D6) and the backlog page's path, its ``origin``
-    digests not yet stamped.
+    block's kit, ADR-033 D6), the backlog page's path and the sections and
+    rules of each ecosystem set they bring (ADR-041 D7,
+    :func:`ecosystem_sets`), its ``origin`` digests not yet stamped.
 
     The one fill: the starter writes from it, and it is the text the
     defaults merge is handed (``domains/guidelines``' ``merge_defaults``,
@@ -800,9 +847,12 @@ def default_ruleset(manifest: Manifest, backlog: str) -> str:
         f"      - {json.dumps(glob)}" for glob in default_source_globs(manifest.ecosystems)
     )
     tests = json.dumps(list(default_test_globs(manifest.ecosystems)))
+    sets = ecosystem_sets(manifest.ecosystems)
     return _template(
         "../guidelines/ruleset.yaml",
-        {"items": f"      - {backlog}", "sources": sources, "tests": tests},
+        {"items": f"      - {backlog}", "sources": sources, "tests": tests,
+         "set_sections": "".join(found.sections for found in sets),
+         "set_rules": "".join(found.rules for found in sets)},
     )
 
 

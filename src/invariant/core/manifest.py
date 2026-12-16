@@ -168,6 +168,14 @@ class Target:
         """The legs this target declares, build first."""
         return tuple(leg for leg in TARGET_LEGS if self.template(leg) is not None)
 
+    def names_device(self, leg: str) -> bool:
+        """Does ``leg``'s template carry the target's declared device (ADR-041
+        D6, :need:`DEC_ADR_041_I6`)? Such a leg names its device by
+        construction, so its adapter is not asked whether one is named; any
+        other leg falls back to the adapter's reading."""
+        template = self.template(leg)
+        return self.device is not None and template is not None and self.device in template
+
 
 class Level(str, Enum):
     """How a rule's verdict is delivered. Not a property of the rule's logic.
@@ -1544,8 +1552,8 @@ class Manifest:
     def _validate_targets(self) -> None:
         """Refuse a ``targets`` block that would load as something else (ADR-041
         D3, :need:`DEC_ADR_041_I3`), so a typo is never a silent nothing
-        (BUG_050). ``device`` is loaded as a string or null; checking that the
-        templates use it is ADR-041 increment 6."""
+        (BUG_050). A ``device`` is one placeholder that a leg template carries
+        (ADR-041 D6, :need:`DEC_ADR_041_I6`)."""
         raw = self.data.get("targets")
         if raw is None:
             return
@@ -1583,11 +1591,7 @@ class Manifest:
                     f"{where}.ecosystem is {ecosystem!r}, which project.ecosystems does "
                     f"not declare ({', '.join(declared)}), so no adapter would read it"
                 )
-            device = body.get("device")
-            if device is not None and not isinstance(device, str):
-                raise ManifestError(
-                    f"{where}.device must be a placeholder string or null, got {device!r}"
-                )
+            self._validate_device(where, body)
             _validate_owed_exit(f"{where}.owed_exit", body.get("owed_exit"))
             timeout = body.get("timeout")
             if timeout is not None and (
@@ -1597,6 +1601,35 @@ class Manifest:
                     f"{where}.timeout is {timeout!r}; it is null or a positive number of seconds"
                 )
 
+    def _validate_device(self, where: str, body: Mapping[str, Any]) -> None:
+        """A target's ``device`` is null, or exactly one ``{name}`` placeholder
+        that ``vars`` or ``discover`` fills, carried by at least one of its
+        leg templates (ADR-041 D6, ruling 15). A declared device no command
+        uses would silence the adapter's reading of a run that names none;
+        the check reads the templates, so it holds through a script too."""
+        device = body.get("device")
+        if device is None:
+            return
+        try:
+            named = _placeholders(device) if isinstance(device, str) else []
+        except ValueError:  # a brace the format reader cannot close
+            named = []
+        if (
+            len(named) != 1 or device != "{" + named[0] + "}"
+            or named[0] == RESULT_BUNDLE or self._unfilled(device)
+        ):
+            raise ManifestError(
+                f"{where}.device must be one placeholder that vars or discover fills, "
+                f'such as "{{macos_device}}", got {device!r}'
+            )
+        templates = [body.get(leg) for leg in TARGET_LEGS]
+        if not any(isinstance(t, str) and device in t for t in templates):
+            raise ManifestError(
+                f"{where}.device is {device}, which neither its build nor its "
+                f"integration template carries; put {device} in the command that "
+                f"runs on the device, or remove device"
+            )
+
     def _validate_leg(self, where: str, template: Any) -> None:
         """A leg is null or a non-empty command whose placeholders ``vars``,
         ``discover`` or the sweep's ``result_bundle`` fill, as a step's is."""
@@ -1604,7 +1637,12 @@ class Manifest:
             return
         if not isinstance(template, str) or not template.strip():
             raise ManifestError(f"{where} must be a non-empty command or null, got {template!r}")
-        unfilled = [p for p in self._unfilled(template) if p != RESULT_BUNDLE]
+        try:
+            unfilled = [p for p in self._unfilled(template) if p != RESULT_BUNDLE]
+        except ValueError as exc:  # a lone brace: the command could never be filled
+            raise ManifestError(
+                f"{where} cannot be filled ({exc}); write a literal brace as {{{{ or }}}}"
+            ) from None
         if unfilled:
             raise ManifestError(
                 f"{where} needs {', '.join('{' + p + '}' for p in unfilled)}, which "

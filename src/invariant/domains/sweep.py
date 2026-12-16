@@ -47,8 +47,8 @@ from .pipeline import (
     joined_selectors,
     last_line,
     measure_coverage,
-    output_hazards,
     run_command,
+    run_hazards,
 )
 from .workitem import WorkItemDomain
 
@@ -263,7 +263,7 @@ class SweepDomain:
             else None
         )
         matrix = self._run_matrix(notes)
-        builds, why = self._run_targets()
+        builds, why = self._run_targets(notes)
         found = core.diff(
             previous,
             passed=outcome.passed,
@@ -368,10 +368,10 @@ class SweepDomain:
             )
             return run.outcome, run.stdout, run.stderr, run.measured, bundle
         proc = self.runner(command, self.root)
-        outcome = self.adapter.annotate(
+        outcome = self.adapter.command_reading(command).applied(self.adapter.annotate(
             self.adapter.read_run(proc.stdout, proc.stderr, proc.returncode, bundle=bundle),
             self.root,
-        )
+        ))
         if outcome.total == 0:
             raise UsageError(
                 "the sweep's test run executed no tests, so it describes nothing.\n"
@@ -388,7 +388,8 @@ class SweepDomain:
         (``selector_for``, ADR-041 D9): ``None`` there, or a template that
         cannot be filled, is a red that cannot be run alone. A re-run that
         executed nothing is not proof of green: the selector may simply have
-        matched nothing, so it is read as red.
+        matched nothing, so it is read as red. Nor is one carrying a hazard,
+        on its output or its command (ADR-041 D6).
         """
         selector = self.adapter.selector_for(test_id, self.manifest.command_template("test_one"))
         if selector is None:
@@ -401,9 +402,7 @@ class SweepDomain:
             )
         except (ManifestError, UsageError):
             return None
-        proc = self.runner(command, self.root)
-        result = self.adapter.read_run(proc.stdout, proc.stderr, proc.returncode, bundle=bundle)
-        return not (result.passed and result.total != 0)
+        return not self._read_alone(command, bundle).trustworthy
 
     def _run_matrix(self, notes: list[str]) -> list[dict] | None:
         """The removal matrix, each filled run alone (DEC_ADR_033_I4).
@@ -438,7 +437,8 @@ class SweepDomain:
 
     def _removal_alone(self, selector: str) -> bool | None:
         """Whether one filled removal run passes, spawned as ``invariant
-        pipeline test --selector`` spawns it; ``None`` if it cannot be run."""
+        pipeline test --selector`` spawns it, with no hazard on its output or
+        its command and tests executed; ``None`` if it cannot be run."""
         bundle = self._bundle("removal")
         try:
             command = self.manifest.command_for(
@@ -447,17 +447,25 @@ class SweepDomain:
             )
         except (ManifestError, UsageError):
             return None
-        proc = self.runner(command, self.root)
-        result = self.adapter.read_run(proc.stdout, proc.stderr, proc.returncode, bundle=bundle)
-        return bool(result.passed and result.total != 0)
+        return self._read_alone(command, bundle).trustworthy
 
-    def _run_targets(self) -> tuple[list[dict] | None, dict[str, str]]:
+    def _read_alone(self, command: str, bundle: Path):
+        """One run of ``test_one`` alone, read by the adapter from its output
+        and its resolved command (ADR-041 D6)."""
+        proc = self.runner(command, self.root)
+        return self.adapter.command_reading(command).applied(
+            self.adapter.read_run(proc.stdout, proc.stderr, proc.returncode, bundle=bundle)
+        )
+
+    def _run_targets(self, notes: list[str]) -> tuple[list[dict] | None, dict[str, str]]:
         """The target matrix (ADR-041 D3, D4): each declared target's build, then
         its integration leg, each alone; ``None`` where no target is declared.
 
         Returns the record's entries and, by leg key, why each leg that did
         not pass read as it did, for the items it files. A red or owed build
         leaves its integration leg ``unfilled``, not run. No leg is re-run.
+        What the adapter's reading of a leg's command notes joins ``notes``,
+        since a leg's entry has none (ADR-041 D6).
         """
         targets = self.manifest.targets
         if not targets:
@@ -472,7 +480,7 @@ class SweepDomain:
                     outcome, failing = "unfilled", None
                     why[key] = "not run: the target's build was red or owed"
                 else:
-                    outcome, failing, why[key] = self._leg(target, leg)
+                    outcome, failing, why[key] = self._leg(target, leg, notes)
                 if leg == "build":
                     built = outcome == "pass"
                 entries.append({
@@ -481,10 +489,14 @@ class SweepDomain:
                 })
         return entries, why
 
-    def _leg(self, target, leg: str) -> tuple[str, list[str] | None, str]:
+    def _leg(
+        self, target, leg: str, notes: list[str]
+    ) -> tuple[str, list[str] | None, str]:
         """One leg run alone through the shared seam, bounded by the target's
         timeout: its outcome, an integration leg's failing tests where it
-        failed, and why it read as it did."""
+        failed, and why it read as it did. Its resolved command is read by its
+        adapter, which is not asked about a device the leg's template carries
+        (ADR-041 D6); what that reading notes joins ``notes``."""
         adapter = self._adapter_of(target.ecosystem)
         bundle = self._bundle(f"{target.id}-{leg}")
         try:
@@ -499,8 +511,10 @@ class SweepDomain:
         except OSError as exc:
             return "fail", None, f"it could not be started: {exc}"
         code, stdout, stderr = proc.returncode, proc.stdout or "", proc.stderr or ""
+        command_read = adapter.command_reading(command, device_named=target.names_device(leg))
+        notes += [f"target {target.id}'s {leg} leg: {note}" for note in command_read.notes]
         trusted, reading, failing = _LEG_READINGS[leg](
-            adapter, code, stdout, stderr, bundle, self.root
+            adapter, code, stdout, stderr, bundle, self.root, command_read
         )
         outcome = core.leg_outcome(code, owed_exit=target.owed_exit, trusted=trusted)
         return (
@@ -647,21 +661,26 @@ _UNBASELINED = {
 _UNBASELINED["integration"] = _UNBASELINED["build"]
 
 
-def _read_build(adapter, code: int, stdout: str, stderr: str, bundle: Path, root: Path):
-    """A build leg's reading (ADR-041 D3): trusted without an output hazard of
-    its ecosystem, as the per-change build is read (D1); it names no tests."""
-    hazards = output_hazards(adapter, stdout, stderr)
+def _read_build(
+    adapter, code: int, stdout: str, stderr: str, bundle: Path, root: Path,
+    command: Any,
+):
+    """A build leg's reading (ADR-041 D3): trusted without a hazard of its
+    ecosystem, on its output or its ``command`` (D6), as the per-change build
+    is read (D1); it names no tests."""
+    hazards = run_hazards(adapter, stdout, stderr, command)
     return not hazards, _hazard_text(hazards), None
 
 
 def _read_integration(
-    adapter, code: int, stdout: str, stderr: str, bundle: Path, root: Path
+    adapter, code: int, stdout: str, stderr: str, bundle: Path, root: Path,
+    command: Any,
 ):
     """An integration leg's reading (ADR-041 D3): its ecosystem's adapter reads
-    the run, trusted only when it passed with no hazard and executed tests
-    (``TestResult.trustworthy``), and names the failing tests of a red one,
-    placed against the project ``root`` (D9)."""
-    result = adapter.read_run(stdout, stderr, code, bundle=bundle)
+    the run and its ``command`` (D6), trusted only when it passed with no
+    hazard and executed tests (``TestResult.trustworthy``), and names the
+    failing tests of a red one, placed against the project ``root`` (D9)."""
+    result = command.applied(adapter.read_run(stdout, stderr, code, bundle=bundle))
     reading = _hazard_text([h.id for h in result.hazards])
     if not reading and result.total == 0:
         reading = "it executed no tests"

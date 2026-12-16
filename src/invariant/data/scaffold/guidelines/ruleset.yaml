@@ -20,7 +20,7 @@ sections:
     title: Plug-ins
   - id: docs
     title: Design records
-layers:
+{{set_sections}}layers:
   # Innermost first. Map each layer's folders or globs in paths; an inner
   # layer never imports an outer one, and one rule per layer is derived from
   # this map. A layer with no paths derives nothing yet.
@@ -331,3 +331,4 @@ rules:
       the declared ones at the landing; a decision nobody declared is
       visible only to this review.
     origin: {set: defaults, version: 1, digest: "000000000000"}
+{{set_rules}}

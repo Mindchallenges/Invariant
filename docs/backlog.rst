@@ -13357,7 +13357,7 @@ is a decision need, linked by id.
 
 .. bug:: Boundary import rules call a file that cannot import 'unanswerable' and block on it
    :id: BUG_188
-   :status: filed
+   :status: fixed
    :affects: COMP_CORE_FINDINGS
 
    Symptom. In a Flutter project (ecosystems: [flutter]) a change that edits a plug-in's ARB word files (``packages/plugins/<id>/lib/l10n/*.arb``) fails guidelines.mechanical_clean with blocker findings 'unanswerable (no configured adapter can answer this file's references)' on plugins.<id>.imports-declared and on a layer rule (layers.interface-adapters-depends-inward). The same happens for pubspec.yaml, l10n.yaml, test fixtures (.json) and audio assets (.ogg) under a plug-in's paths (a baseline --record dry-run lists 74 such findings), and the baseline refuses to record them ('a record of part of the tree is no record'). The only routes left are a signed exception or a map exclude per file type.
@@ -13368,12 +13368,24 @@ is a decision need, linked by id.
 
    Workaround used in the consuming project (2026-12-08): each plug-in's map entry excludes its ``lib/l10n/*.arb``, and a signed exception sets the plug-ins' ARB files aside from the layer rule, as one had for the SDK's ARB files on 2026-12-04.
 
+   **Repro proof:** ``tests/test_bug_188_repro.py::test_BUG_188_a_new_packages_files_that_cannot_import_are_not_unanswerable``, under a strict xfail that expects only a failed assertion. In a pub workspace on the flutter adapter a branch adds one plug-in package whose Dart imports are all declared; the test asserts that ``guidelines.mechanical_clean`` reports none of its files as unanswerable and does not block. Today it blocks with five such findings: ``pubspec.yaml``, ``l10n.yaml``, an ARB file, a JSON asset and a PNG. A new package is not the condition: editing ``l10n.yaml`` in a package already on the base gives the same finding. Checked beside it, and to stay as it is: a ``.kt`` and a ``.py`` file in the package are unanswerable. Not asserted: the layer rule, ``.ogg`` files, and the baseline's refusal, which this entry names too.
+
    .. invariant-history:
       - field: affects
         was: null
         now: COMP_CORE_FINDINGS
         reason: link to the findings evaluator component so docs.needs_traceable passes
         date: '2026-12-08'
+      - from: filed
+        to: reproduced
+        reason: 'red: tests/test_bug_188_repro.py::test_BUG_188_a_new_packages_files_that_cannot_import_are_not_unanswerable, the gate reports a new package''s pubspec.yaml, l10n.yaml, ARB, JSON and PNG as unanswerable'
+        forced: false
+        evidence: be734a659ff68bd22fe25df4b9d083caa5cf3e84
+      - from: reproduced
+        to: fixed
+        reason: a file of a kind that cannot import has no references (DEC_ADR_012_B188); fixed in session 010a1082
+        forced: false
+        evidence: 4058ea214facb1b3df79e4f50ae760543afb7595
 
 .. bug:: A finished chained or launched Claude never exits: the ADR-038 hand-over does not end it, so Terminal windows pile up
    :id: BUG_189
@@ -13598,7 +13610,7 @@ is a decision need, linked by id.
 
 .. bug:: The hand-over picks the next entry before it settles its own, so entries waiting on the finishing one are skipped for a lower entry
    :id: BUG_196
-   :status: filed
+   :status: fixed
    :severity: high
    :priority: high
    :area: oracle/chain
@@ -13615,6 +13627,20 @@ is a decision need, linked by id.
    **Found:** 2026-12-13, in a consuming project. The user asked on 2026-12-14 for a fix so that it does not happen again.
 
    **Related:** BUG_195 (a deadlocked head passed over for a lower entry), ADR-038 ruling 14.
+
+   **Repro proof:** ``tests/test_bug_196_repro.py::test_BUG_196_hand_over_starts_the_entry_waiting_only_on_the_finishing_one``, under a strict xfail. Through the real CLI, ``invariant session next --dry-run --json``, over a real project (only the limits seam replaced: no pause, hold or cap): Q1 started by a landed session whose brief is met and which is torn down, the oracle ledger's ``current`` start being Q1's by that session; Q2 waiting on Q1; Q3 waiting on nothing. It asserts the hand-over would start Q2. Today it answers ``start Q3`` with reasons "Q2 the work that waits on it is skipped: it waits on Q1 (started)" and "the first runnable entry is Q3, unrelated lower work". Two throwaway checks on the same fixture, not committed: with Q1 marked done before the dry run the same harness answers Q2, so the assertion can go green; and the real ``ChainStep.session_start`` (what ``claim`` calls) for that session marks Q1 done, but only after the choice, with Q3 already started. Not asserted: how the fix settles the entry, the partial and failed outcomes, or that the dry run writes nothing; the expected behaviour names all of those too.
+
+   .. invariant-history:
+      - from: filed
+        to: reproduced
+        reason: 'red: tests/test_bug_196_repro.py::test_BUG_196_hand_over_starts_the_entry_waiting_only_on_the_finishing_one, session next --dry-run for Q1''s finished session answers start Q3 over Q2, which waits only on Q1 (started)'
+        forced: false
+        evidence: 07260b27d70c016a697fc35a31ba5a2aa2663d2d
+      - from: reproduced
+        to: fixed
+        reason: the hand-over chooses over the queue as its own entry, settled, leaves it (DEC_ADR_038_D15, D16); fixed in session 08c97cd9
+        forced: false
+        evidence: ffea3954d3801079bc5a03ce9752a678f42b8f4f
 
 .. bug:: The queue ignores an item's requires field, so the backlog mirror queues a blocked idea as runnable
    :id: BUG_197
@@ -13681,6 +13707,26 @@ is a decision need, linked by id.
    **Found:** 2026-12-15, by an audit during ADR-043 increment 6.
 
    **Related:** ADR-042 D3.
+
+.. bug:: A multi-selector test run tests only the first selector when the project's test command takes one target
+   :id: BUG_200
+   :status: filed
+   :severity: medium
+   :priority: medium
+   :area: adapters/dart
+   :affects: COMP_ADAPTERS_DART
+
+   **Symptom:** A recorded multi-selector test run executes only the first selector in a consumer project whose per-target test command takes one target. Seen in the Dang project on 2026-12-20 (session e64393c3, Dang BUG_048): the red-phase run ``invariant pipeline test --phase red`` with 7 selectors recorded "7 run, 7 failed", but only the first selector (a repro test) really ran. The other six reached the project's per-target script (its configured ``commands.test_one``) as extra paths, were load errors, and were counted as failures.
+
+   **Expected:** A multi-selector run runs every selector, for example one invocation per selector when the command template takes a single ``{selector}``, or a joining mode the project declares in its config. A selector that fails to load is reported as a load error, not counted as a failing test.
+
+   **Repro:** In a project whose ``commands.test_one`` wraps a script that accepts exactly one target and forwards the rest to the runner as paths, run ``invariant pipeline test --phase red --selector A --selector B ...`` with several selectors. Only the first runs; the record claims every selector failed first.
+
+   **Suspected cause:** The dart adapter's ``join_selectors`` joins all selectors with spaces into one command line, assuming the template's ``{selector}`` slot takes a space-separated list of paths. A project that rewrote the template to a single-target script breaks that assumption, and the run's failure count does not distinguish a load error from a failing test. It is the same trap as BUG_031 on the consumer side (the template's shape is guessed, not known), and it is related to IDEA_033 (swift_xcode declines to join for the same reason).
+
+   **Affected:** COMP_ADAPTERS_DART (``join_selectors``), COMP_ADAPTERS_BASE (the join contract), COMP_PIPELINE (the pipeline commands; the recorded run counts and the red/green evidence).
+
+   **Fix sketch / next step:** Reproduce with a stub single-target command and a dart-adapter run over two selectors, asserting both ran. Decide the general shape: a declared joining mode in the config (join, or one run per selector) rather than a guess per adapter. Keep BUG_031's finding in mind: separate per-selector runs must still be recorded so ``test.all_pass``, which reads the last run, cannot read green from a passing last leg after a failing one. Add a load-error outcome distinct from a test failure so an unloadable selector never counts as red or green evidence. Design generally for any user's configured pipeline.
 
 .. idea:: The links pattern's TLD-like suffix rule drops a punycode IDN top-level domain
    :id: IDEA_001
@@ -18961,3 +19007,32 @@ is a decision need, linked by id.
         to: accepted
         reason: ADR-043 accepted by the user on 2026-12-09 (DEC_ADR_043, ruling 10); its six increments are queued; stays accepted until they land
         forced: false
+
+.. idea:: A blocked decision shows the user every route to clear it, with what each does, records and costs
+   :id: IDEA_096
+   :status: proposed
+   :priority: high
+   :effort: M
+   :tier: T2
+
+   **Need:** When a gate or a guideline verdict blocks, the user is offered several ways to clear it, and nothing tells them which is the right call. The routes are: refuse and fix the cause; a path or line exception; a one-advance override; a forced advance; a loosened or retired rule. They differ in scope (one change, one advance, a path, the whole project), in what is skipped, in where the decision is recorded (the ruleset with the user's ruling, or only the session record), and in whether it can be undone. They also interact with the rule: a rule counted against the merge base turns an override into a permanent pass in effect. The user (2026-12-22) was shown a table of the routes with their record, pros and cons, found it useful, and wants invariant to present that analysis itself whenever a decision is put to them, so they choose with open eyes.
+
+   **Shape:** One declared description of each route, held with the engine and not copied into each surface: what it clears, how far it reaches, what it skips, where it is recorded, who may run it (user only, signed, or agent), how it is undone, and the pros and cons in plain words. Each rule or gate may add the consequence specific to it, for example that its count is taken against the merge base, or that it refuses an override outright, and the routes it does not allow are left out with the reason. The same description is rendered wherever a decision is put to the user: the CLI line that names the fix when a gate blocks, the signing request, and the cards on the oracle page, per gate and per rule. The wording follows the oracle page guidelines: plain words, each screen says what is asked, no unactionable rows.
+
+   **Acceptance:**
+
+   * A blocked gate or verdict names the routes open for that rule, each with its reach, what it skips, where it is recorded and its main cost, and names none the rule refuses.
+   * A signing request and the oracle page's card for the same decision show the same analysis as the CLI.
+   * A rule that declares a specific consequence (merge-base counting, a refused override) shows it on every route it affects.
+   * Adding a route or changing a rule's allowed routes changes the shown analysis without editing any surface.
+   * The text is plain words and names no route by internal jargon alone.
+
+   **Risks / open questions:**
+
+   * Where per-rule consequences live: in the rule's declaration in the ruleset, or derived from the rule's check kind.
+   * Keeping the analysis short enough for a phone card without hiding the permanent routes' cost.
+   * Which route, if any, is marked as the recommended one, and by what test.
+
+   **Related:** ADR-012 ruling 4 (override), ADR-032 D7 (except, loosen, retire), ADR-037 (signed rulings), ADR-043 (oracle page guidelines), ADR-041 ruling 21 (marker rules refuse the override), IDEA_086.
+
+   **Why now / why this tier:** The user asked for it directly and wants it built; it makes every blocking decision understandable, so high value at medium effort.

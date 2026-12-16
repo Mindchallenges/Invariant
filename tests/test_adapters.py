@@ -552,17 +552,12 @@ class TestNodeAdapter:
 
 
 def test_every_shipped_adapter_declares_unique_hazard_ids():
-    """One hazard id per family: an alias or a subclass sharing ``hazards`` repeats them."""
-    seen: set[str] = set()
-    families: set[object] = set()
+    """One hazard per id: an alias, or a subclass extending its base's hazards
+    (flutter's, ADR-041 D6), repeats the same hazard, never another under it."""
+    seen: dict[str, Hazard] = {}
     for name in available():
-        family = type(get_adapter(name)).hazards
-        if family in families:
-            continue
-        families.add(family)
         for hazard in get_adapter(name).hazards():
-            assert hazard.id not in seen
-            seen.add(hazard.id)
+            assert seen.setdefault(hazard.id, hazard) == hazard, hazard.id
 
 
 
@@ -2177,3 +2172,82 @@ class TestFailingTestIds:
         bundle = tmp_path / "run.xcresult"
         bundle.mkdir()
         assert get_adapter("swift").failing_test_ids("", "", bundle) is None
+
+
+# -- a hazard read from the command (ADR-041 D6, DEC_ADR_041_I6) ----------------
+
+
+class TestAHazardOnTheCommand:
+    ON_COMMAND = Hazard(id="c", summary="s", detail="d", command=r"--rewrite\b")
+    ON_OUTPUT = Hazard(id="o", summary="s", detail="d", detect=r"(?m)^broke$")
+
+    def test_a_command_hazard_reads_the_command_not_the_output(self):
+        assert self.ON_COMMAND.matches("", "run --rewrite")
+        assert not self.ON_COMMAND.matches("run --rewrite")
+        assert not self.ON_COMMAND.matches("x", "run")
+
+    def test_an_output_hazard_reads_the_output_not_the_command(self):
+        assert self.ON_OUTPUT.matches("broke")
+        assert not self.ON_OUTPUT.matches(None, "broke")
+        assert self.ON_OUTPUT.matches("broke", "run")
+
+    def test_a_hazard_with_neither_matches_nothing(self):
+        assert not Hazard(id="n", summary="s", detail="d").matches("x", "y")
+
+
+class Commanded(Adapter):
+    """Both seams: a regex hazard on the command, and a strategy's answer."""
+
+    id = "commanded"
+
+    def hazards(self):
+        return [TestAHazardOnTheCommand.ON_COMMAND, TestAHazardOnTheCommand.ON_OUTPUT]
+
+    def command_hazards(self, command, *, device_named=False):
+        from invariant.adapters.base import CommandReading
+
+        if device_named:
+            return CommandReading()
+        return CommandReading(
+            hazards=(TestAHazardOnTheCommand.ON_COMMAND, Hazard("t", "s", "d")),
+            notes=("cannot tell",),
+        )
+
+
+class TestTheCommandReading:
+    def test_the_base_claims_nothing(self):
+        from invariant.adapters.base import CommandReading
+
+        assert Adapter().command_hazards("anything") == CommandReading()
+        assert Adapter().command_reading("anything --rewrite") == CommandReading()
+
+    def test_the_regex_and_the_strategy_each_hazard_once(self):
+        reading = Commanded().command_reading("run --rewrite")
+        assert [h.id for h in reading.hazards] == ["c", "t"]
+        assert reading.notes == ("cannot tell",)
+
+    def test_device_named_reaches_the_strategy(self):
+        reading = Commanded().command_reading("run", device_named=True)
+        assert reading.hazards == () and reading.notes == ()
+
+    def test_applied_adds_the_hazards_and_joins_the_notes(self):
+        from invariant.adapters.base import CommandReading
+
+        held = Hazard("held", "s", "d")
+        result = TestResult(passed=True, exit_code=0, total=2, hazards=[held], note="read")
+        reading = CommandReading(hazards=(held, Hazard("new", "s", "d")), notes=("a", "b"))
+        applied = reading.applied(result)
+        assert [h.id for h in applied.hazards] == ["held", "new"]
+        assert applied.note == "read; a; b"
+        assert not applied.trustworthy and result.hazards == [held]
+
+    def test_an_empty_reading_hands_the_result_back(self):
+        from invariant.adapters.base import CommandReading
+
+        result = TestResult(passed=True, exit_code=0)
+        assert CommandReading().applied(result) is result
+        assert CommandReading(notes=("n",)).note == "n"
+
+    def test_the_base_reads_no_markers_and_generates_nothing(self):
+        assert Adapter().markers(Path("a.dart"), "// ignore: a") is None
+        assert Adapter().is_generated(Path("a.dart"), "GENERATED CODE") is False

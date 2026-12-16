@@ -296,7 +296,7 @@ group into its home is backlog work, paid down by the Boy-Scout rule.
        OTLS --> OHOME
        CLI -- close-host and the handoff closer --> OCLOSE
        CLI -- "session next: successor, the hand-over's choice and limits (ADR-038 inc 1)" --> OCHAIN
-       CLI -- "session next: session_start, session_launched, session_bound, session_failed under locks/chain.lock (ADR-038 inc 1)" --> OCHAINSTEP
+       CLI -- "session next: settled_inputs, the queue as its own start leaves it, no lock and no write (ADR-038 D15); session_start, session_launched, session_bound, session_failed under locks/chain.lock (ADR-038 inc 1)" --> OCHAINSTEP
        CLI -- "session next: typist, one line into the finished window (ADR-038 inc 1)" --> OTALK
        CLI -- "session next: add_continuation, begin, mark; queue prune --triage (ADR-038 inc 1)" --> QUEUED
        OCLOSE --> OSCAN
@@ -359,6 +359,7 @@ group into its home is backlog work, paid down by the Boy-Scout rule.
        CLI -- "_oracle_reaper: TmuxSessions (ADR-042 inc 6)" --> CCTMUX
        OCHAINSTEP -- "decide, follow's answers, stuck, the health, waiting and crash lines (ADR-038 inc 2)" --> OCHAIN
        OCHAINSTEP -- "HomeStore: oracle/chain.json under locks/chain.lock" --> OINDEX
+       OCHAINSTEP -- "carried_reason; mark, requeue, after_reproduce on a queue in memory (ADR-038 D15)" --> CQUEUE
        OCHAINSTEP -- "chain notices" --> ONOTIFY
        CLI -- "fans the notifier out to the Mac and push; revoke drops a device's subscriptions" --> OPUSH
        CLI -. "injects the POST (urllib_post) into" .-> OPUSH
@@ -1602,7 +1603,9 @@ change leaves the registry, at the outcome the entry's class maps to and with
 that class's fix. A cochange finding describes the change and not the tree,
 so it has no line and no fingerprint, and no baseline can hold it (DN-4). A
 file no adapter can mask, answer references for or reduce to executable text,
-and a fact git cannot give, is a failing finding, never a pass; a file that
+and a fact git cannot give, is a failing finding, never a pass (a file of a
+kind that cannot import has no references, which is an answer, BUG_188,
+:need:`DEC_ADR_012_B188`); a file that
 is not UTF-8 is not text, so no pattern or ``when.match`` applies, and the
 verdict names it. The rule fails on a new or unanswerable finding of a
 blocker guideline, or of a registry class mapped to blocker, and reports a
@@ -2414,6 +2417,9 @@ Component responsibilities
    (``Manifest.targets``, each a ``Target`` value object) and a leg's
    template filled as a command is (``Manifest.target_command``), and the
    refusal of a scheduled ``build.passes`` that no target's ``build`` holds;
+   a target's ``device``, one placeholder ``vars`` or ``discover`` fills,
+   refused at load when no leg template carries it, and which legs carry it
+   (``Target.names_device``, ADR-041 D6, :need:`DEC_ADR_041_I6`);
    the ``steps`` section's refusals, asked of ``core/steps`` at load, a
    ``step.<name>`` id known once its step is declared, a step's level from
    its declaration below ``enforcement.rules`` (``rule_level``,
@@ -3178,6 +3184,12 @@ Component responsibilities
    the ``verify`` it is handed), or ``None``; the plan page's status cell
    names the model and whether it is signed.
 
+   Since BUG_196 (:need:`DEC_ADR_038_D16`): ``Queue.requeue`` (an entry
+   ``queued`` again with no session, where it stands or at a position) and
+   ``Queue.after_reproduce`` (a reproduce-first verdict's edit), pure as
+   ``mark`` is, which ``domains/queue`` makes under the lock and the
+   hand-over's projection makes in memory.
+
    **Never does:** Decide which ``ref`` may go on it or vet a ``brief``
    (``domains/queue`` does); write a clock time; decide what runs next;
    write the plan page, read the docs project's needs or a session
@@ -3356,6 +3368,24 @@ Component responsibilities
    ``unruled_changes``; and the ``judge`` state role among
    ``ROLE_PHASES``, seeing what ``review`` sees
 
+   Since ADR-041 increment 6 (:need:`DEC_ADR_041_D7`,
+   :need:`DEC_ADR_041_I6`): the ``pattern`` kind's ``markers`` engine
+   (``MARKERS``), a check's keys read by its engine (``regex``: ``in`` and
+   ``match``; ``markers``: ``markers``, a list from ``MARKER_KINDS``,
+   ``suppression``, ``coverage_ignore`` and ``update_goldens``), refused
+   where no configured adapter offers ``markers``, never baselined
+   (``baselined``) and never advised at an edit; the engine seam the user
+   ruled on 2026-12-15 (:need:`DEC_ADR_041_I6`): ``Engine``, one engine of
+   a ``pattern`` or ``boundary`` check as a strategy
+   (``patterns.rst#gof.strategy``) carrying its keys, its ``read``, the
+   adapter question it ``needs`` and its ``unoffered`` refusal, its
+   ``summary``, ``unbaselined`` and ``advised_at_edit``; ``ENGINES``, the
+   table of them (``regex``, ``markers``, ``imports``, ``fitness``; a table
+   is data, so no catalogue pattern), ``engine_of`` and ``engines_of``.
+   The reader's ``engine_check``, ``_check_summary``, ``baselined`` and
+   ``baseline_rule_problems`` ask the descriptor and branch on no engine's
+   name, so a new engine is one entry in that table.
+
    **Never does:** Import ``core/rules`` (the registered ids are a parameter);
    evaluate a check; write a file (``domains/guidelines`` does), or decide
    where one goes (``core/rules``' render plan does); decide where the ruleset
@@ -3402,7 +3432,27 @@ Component responsibilities
    compat test answered as a fitness test is and, on a red run, the base's
    version asked of the injected ``SdkBase`` (``BaseVersion``): clean when
    the major version rose; and ``touches``, a baseline entry's path (a file, or the folder an ``exists``
-   finding sits at) touched by the change
+   finding sits at) touched by the change; the ``markers`` engine
+   (ADR-041 D7, :need:`DEC_ADR_041_I6`, ``patterns.rst#domain.specification``):
+   a changed file's markers, through the injected ``Markers`` callable,
+   counted per kind and name in the tree and at the merge base through
+   ``History``, each rise a finding on the line of a marker new by
+   fingerprint (rule, kind, name and line), a file the injected
+   ``SetAside`` callable names set aside and named, and either side
+   unreadable an unanswerable finding. ``MarkerLike`` is the structural view
+   of the adapter's ``Marker`` value object (``patterns.rst#domain.value-object``),
+   ``Markers`` a port ``core/rules`` adapts the adapters to
+   (``patterns.rst#gof.adapter``) and ``SetAside`` a predicate naming its
+   reason (``patterns.rst#domain.specification``), both injected
+   (``patterns.rst#enterprise.dependency-injection``). Since the engine
+   seam (:need:`DEC_ADR_041_I6`), ``evaluate`` dispatches through tables
+   beside ``_TREE_EVALUATORS``, keyed by the rule's strategy (its engine's
+   name for ``pattern`` and ``boundary``, else its kind):
+   ``_FILE_EVALUATORS`` per changed file (``regex``, ``markers``,
+   ``imports``, ``cochange``) and ``_TEST_EVALUATORS`` once over the files
+   a rule covers from a recorded run (``fitness``, ``semver``), each naming
+   the inputs it needs; each entry a strategy (``patterns.rst#gof.strategy``)
+   over one shared ``_Inputs``, so no engine's name is branched on
 
    **Never does:** Read a file, list the tree, call ``git``, or ask an adapter
    directly: the bytes, the file list, the mask, the references and the
@@ -3728,7 +3778,8 @@ Component responsibilities
    run of an ecosystem over the tree in hand, ``pass``, ``fail`` or
    ``missing``, the findings that block because their file is touched and
    the ones only reported, or the exit status where none were read), and
-   the fix line it names (``LINT_FIX``).
+   the fix line it names (``LINT_FIX``); a run's ``hazards``, its command's
+   (:need:`DEC_ADR_041_I6`), which fail it as they fail a build.
 
    **Never does:** run a command, read a tool's output or import an
    adapter; the adapter reads the findings, the domain runs and records,
@@ -4028,6 +4079,11 @@ advance it. They are the only place where "what a session is" is encoded.
    the tree on both sides of each and appends ``core/builds.build_record``'s
    entry to ``evidence["build_runs"]`` (``_record_build_run``, under the
    record's lock), the adapter's output hazards read as a test run's are.
+   Every run it records, a test, a coverage, a build and a lint run, also
+   takes its adapter's reading of the resolved command
+   (``Adapter.command_reading``, ADR-041 D6, :need:`DEC_ADR_041_I6`): its
+   hazards mark the run as an output hazard does, a lint run's included in
+   the ``hazards`` its record gains, and its notes join the run's note.
    ``run_lints`` (:need:`DEC_ADR_041_I2`) runs each armed lint the same way,
    with no bound, asks the ecosystem's adapter for its findings
    (``lint_findings``) and appends ``core/lints.lint_record``'s entry to
@@ -4090,7 +4146,12 @@ advance it. They are the only place where "what a session is" is encoded.
    injects beside the runner; recorded in the
    record's ``builds``, a red leg filed as ``build:<target>`` or
    ``integration:<target>`` with its reason and failing tests, an owed one
-   named in ``sweep run``'s output and never filed.
+   named in ``sweep run``'s output and never filed. Every run it makes, the
+   suite, a re-run, a removal run and a leg, takes the adapter's reading of
+   its resolved command (ADR-041 D6, :need:`DEC_ADR_041_I6`): a hazard there
+   fails a leg and leaves a re-run or a removal run untrusted, a leg whose
+   template carries the target's device is not asked whether one is named,
+   and the reading's notes join the sweep's notes.
 
 .. comp:: ``domains/workitem``
    :id: COMP_DOMAINS_WORKITEM
@@ -4291,7 +4352,9 @@ advance it. They are the only place where "what a session is" is encoded.
    ``add_continuation`` catches ``core/signing.SigningDeclined`` and queues
    the continuation with no model, its reason and a ``told`` line saying the
    model was declined; ``add`` and ``set_model`` let the decline through,
-   writing nothing.
+   writing nothing. BUG_196 (:need:`DEC_ADR_038_D16`): ``requeue`` and
+   ``after_reproduce`` make ``core/queue``'s edits of those names under the
+   lock, rendered and committed as before.
 
 .. comp:: ``domains/guidelines``
    :id: COMP_DOMAINS_GUIDELINES
@@ -4458,7 +4521,11 @@ advance it. They are the only place where "what a session is" is encoded.
    and the backlog's path and not yet stamped, is ``default_ruleset``: the
    one fill the starter writes from and the defaults merge
    (``domains/guidelines``' ``merge_defaults``) is handed
-   (:need:`DEC_ADR_032_I1B`). Over a ``conf.py`` already
+   (:need:`DEC_ADR_032_I1B`); it takes in the sections and rules of each
+   ecosystem set a configured ecosystem brings (``ecosystem_sets``, the
+   sets ``data/scaffold`` ships, read as data, :need:`DEC_ADR_041_I6`), and
+   ``ecosystem_set_rules`` names those rules, which ``doctor`` says are not
+   judged without a ruleset. Over a ``conf.py`` already
    there it writes nothing, and where that ``conf.py`` loads
    ``sphinx_needs`` its refusal is the adoption note of a hand-built docs
    project (BUG_128, :need:`DEC_ADR_018_B128`): adopted as it stands with
@@ -5176,7 +5243,9 @@ over Tailscale (IDEA_023) is shipping in increments; see
    out of rank (``core/queue.needs_of``), carried as ``out_of_rank``; each skip
    is a reason and, on the candidate, a ``note`` that ``render_prompt`` ends
    the first prompt with; ``out_of_rank_warning`` words ``session start``'s
-   warning.
+   warning. Since BUG_196 (:need:`DEC_ADR_038_D15`) ``read_inputs`` reads
+   the work items' standing when an open entry waits, a started one
+   included: settled, it may be queued again with its waits.
 
    **Never does:** start anything, write the queue or the backlog, or import
    ``hosts/``; ``oracle/chainstep`` acts on its verdict.
@@ -5263,6 +5332,12 @@ over Tailscale (IDEA_023) is shipping in increments; see
    remembered in the project's ``loop_said`` until no loop holds the chain;
    the done reason a carried landing writes is ``core/queue.carried_reason``'s
    (:need:`DEC_ADR_027_D80`).
+
+   Since BUG_196 (:need:`DEC_ADR_038_D15`): ``settled_inputs``, what the
+   hand-over chooses over: the project's inputs, its queue as it will be
+   once the finished session's own start is followed to its end by the rules
+   ``session_start`` applies in the claim, run over a copy of the ledger and
+   a queue in memory. It writes nothing, takes no lock and owes no notice.
 
    **Never does:** write a project's record (the CLI's ``ChainHands`` do,
    through ``domains/queue``); open a window itself; type into or close one
@@ -5444,15 +5519,53 @@ a third-party package is reported in ``Reference``'s external form, its
 ``package`` named and its ``target`` empty (ADR-033 D20,
 :need:`DEC_ADR_033_I2`); it is outside the ``boundary`` kind except for a
 derived plug-in rule whose check names that package. ``None`` means the
-file cannot be answered for, and a boundary rule then fails as unanswerable
-rather than passing. The base answers ``None``, and stacking is the same rule
-again: the first adapter with an answer wins (``core/rules._references``, which
-``guidelines.mechanical_clean`` hands to ``core/findings``).
+adapter cannot answer for the file. The base answers ``None``, and stacking is
+the same rule again: the first adapter with an answer wins
+(``core/rules._references``, which ``guidelines.mechanical_clean`` and the
+baseline's writer hand to ``core/findings``).
+
+``can_import(relative)`` is what the stack asks when no adapter answered
+(BUG_188, :need:`DEC_ADR_012_B188`): can a file of this kind bring in another
+file's code? ``True`` for a source file of the adapter's (``source_suffixes``)
+and for a kind it names in ``importing_files``; ``False`` for a kind named in
+``importless_files``, which cannot; ``None`` for a kind it does not know. One
+``True`` settles it: the file could carry a reference nobody read, so it is
+unanswerable and a boundary rule fails rather than passes. A source file its
+own adapter cannot read or resolve is therefore never excused. With no
+``True``, one ``False`` means the file has no references, an empty answer, and
+a boundary rule passes it. A kind nobody knows stays unanswerable.
+
+The kinds are file-name globs, matched whatever their case, and each is named:
+
++-------------------+--------------------------------+---------------------------------+
+| Adapter           | ``importless_files``           | ``importing_files``             |
++===================+================================+=================================+
+| every adapter     | JSON (``*.json``), raster      | none                            |
+| (the base)        | images, audio, video and fonts |                                 |
+|                   | (``IMPORTLESS_FILES``)         |                                 |
++-------------------+--------------------------------+---------------------------------+
+| ``dart``,         | the base's, and ``*.arb``,     | none                            |
+| ``flutter``       | ``pubspec.yaml``,              |                                 |
+|                   | ``l10n.yaml``, ``README.md``,  |                                 |
+|                   | ``CHANGELOG.md``, ``LICENSE``  |                                 |
++-------------------+--------------------------------+---------------------------------+
+| ``node``          | the base's                     | the JSON its tools load code    |
+|                   |                                | through: ``package.json``,      |
+|                   |                                | ``tsconfig*.json``,             |
+|                   |                                | ``jsconfig*.json``,             |
+|                   |                                | ``*.config.json``,              |
+|                   |                                | ``.*rc.json``                   |
++-------------------+--------------------------------+---------------------------------+
+
+YAML, SVG, CSS, HTML, Markdown and shell are on no list as kinds, because each
+can bring in another file; :need:`DEC_ADR_012_B188` gives the reason for each.
 
 ``guideline_engines`` is what an adapter offers the guidelines domain, a subset
-of ``mask`` and ``imports``. ``guidelines.ruleset_valid`` refuses a pattern rule
-reading anything but ``any`` unless a configured adapter offers ``mask``, and an
-``imports`` ``boundary`` rule unless one offers ``imports`` (DN-A14), so a ruleset
+of ``mask``, ``imports`` and ``markers``. ``guidelines.ruleset_valid`` refuses a pattern rule
+reading anything but ``any`` unless a configured adapter offers ``mask``, an
+``imports`` ``boundary`` rule unless one offers ``imports`` (DN-A14), and a
+``pattern`` rule on the ``markers`` engine unless one offers ``markers``
+(ADR-041 D7, :need:`DEC_ADR_041_I6`), so a ruleset
 cannot ask for a reading the project's adapters cannot give. The refusal names
 the alternatives: judgement, or the ``fitness`` boundary engine (ADR-032 D3,
 :need:`DEC_ADR_032_I5`), which no adapter answers: it reads the pipeline's
@@ -5537,8 +5650,8 @@ Which adapters mask and read imports, and how:
 | ``sphinx``      |                       | ``conf.py`` only for its    |                          |
 |                 |                       | own settings.               |                          |
 +-----------------+-----------------------+-----------------------------+--------------------------+
-| ``dart``,       | ``mask``, ``imports`` | One region reader           | Through                  |
-| ``flutter``     |                       | (``_dart_regions``) for     | ``adapters/dart_imports``|
+| ``dart``,       | ``mask``, ``imports``,| One region reader           | Through                  |
+| ``flutter``     | ``markers``           | (``_dart_regions``) for     | ``adapters/dart_imports``|
 |                 |                       | ``.dart``, consumed by the  | for ``.dart``: the       |
 |                 |                       | mask, ``executable_text``   | ``import``, ``export``   |
 |                 |                       | and the declaration reader  | and ``part`` directives  |
@@ -5554,10 +5667,11 @@ Which adapters mask and read imports, and how:
 |                 |                       | cannot finish answers       | ``dart:`` and other      |
 |                 |                       | ``None``                    | packages are outside the |
 |                 |                       | (:need:`DEC_ADR_041_I4`).   | project; a project       |
-|                 |                       |                             | target that is no file   |
-|                 |                       |                             | makes the file           |
-|                 |                       |                             | unanswerable             |
-|                 |                       |                             | (:need:`DEC_ADR_032_I5`).|
+|                 |                       | ``markers`` reads the       | target that is no file   |
+|                 |                       | masks, and an               | makes the file           |
+|                 |                       | ``analysis_options.yaml``   | unanswerable             |
+|                 |                       | as YAML                     | (:need:`DEC_ADR_032_I5`).|
+|                 |                       | (:need:`DEC_ADR_041_I6`).   |                          |
 +-----------------+-----------------------+-----------------------------+--------------------------+
 
 Both questions take text, and text is what decodes as UTF-8. A file that does
@@ -5621,7 +5735,8 @@ Elements
 
    **Owns:** the adapter interface every ecosystem implements (detection,
    default commands, ``read_run``, ``parse_coverage``, ``hazards``,
-   ``source_areas``, ``mask``, ``references``, ``claims``, ``annotate``,
+   ``source_areas``, ``mask``, ``references``, ``can_import``, ``claims``,
+   ``annotate``,
    ``init_settings``; ``holds`` and ``yields_to``, how an ecosystem detected
    only by a packaging file gives way to another ecosystem's content tree that
    holds all its source, asked by the registry's ``detect``,
@@ -5632,7 +5747,11 @@ Elements
    convention names, which fill the plugins block's kit ``tests`` part,
    ADR-033 D6, :need:`DEC_ADR_033_I1`; ``Reference`` and its external form,
    ``Reference.external``, a package the file imports from outside the
-   project, ADR-033 D20, :need:`DEC_ADR_033_I2`; ``lint_findings``, the
+   project, ADR-033 D20, :need:`DEC_ADR_033_I2`; whether a kind of file can
+   import at all (``can_import``), read from two lists of file-name globs an
+   adapter extends as data, ``importless_files``, which starts from the kinds
+   no ecosystem's code imports through (``IMPORTLESS_FILES``), and
+   ``importing_files``, BUG_188, :need:`DEC_ADR_012_B188`; ``lint_findings``, the
    findings a lint run printed, each a ``LintFinding`` value object ``{path,
    line, code, message}``, ``None`` where the adapter cannot read them, and
    ``placed_findings``, the one placing of a printed path against the
@@ -5641,7 +5760,16 @@ Elements
    ``selector_for``, the ``{selector}`` that re-runs one failing-test identity
    through a ``commands.test_one`` template, the identity quoted as one shell
    word unless an adapter knows its runner better, ADR-041 D9,
-   :need:`DEC_ADR_041_I5`), and ``generic``,
+   :need:`DEC_ADR_041_I5`; ``Hazard.command``, a regex over the resolved
+   command beside ``detect`` over the output, and ``command_reading``, the
+   one reading of a run's resolved command every run site asks: the hazards
+   whose ``command`` matches and ``command_hazards``, a ``CommandReading``
+   value object of live hazards and notes, the base claiming nothing,
+   ADR-041 D6, :need:`DEC_ADR_041_I6`; ``markers``, the suppressions,
+   coverage ignores and golden rewrites a file holds, each a ``Marker``
+   value object ``{kind, name, line}``, ``None`` where the adapter cannot read
+   them, and ``is_generated``, a file its ecosystem's generator wrote, ADR-041
+   D7, :need:`DEC_ADR_041_I6`), and ``generic``,
    the always-present fallback that
    executes the manifest's literal commands and parses nothing.
 
@@ -5685,7 +5813,9 @@ Elements
    and resolves them through relative paths and the nearest
    ``tsconfig.json``'s ``paths`` and ``baseUrl``; a bare specifier nothing
    resolves is an external reference to its package (``@scope/name`` for a
-   scoped one), never a Node builtin (:need:`DEC_ADR_033_I2`).
+   scoped one), never a Node builtin (:need:`DEC_ADR_033_I2`); and which JSON
+   its tools load code through, so that it is not taken for data
+   (``importing_files``, :need:`DEC_ADR_012_B188`).
 
    **Never does:** mask (IDEA_038); read ``node_modules`` or a package's
    ``exports``: a specifier that resolves only there is outside the project.
@@ -5725,7 +5855,9 @@ Elements
    directives and resolves ``package:`` URIs through the project's own
    ``pubspec.yaml`` names into their ``lib/``, and relative URIs from the
    file; any other ``package:`` name is an external reference to that
-   package (:need:`DEC_ADR_033_I2`); and the findings ``dart analyze`` and
+   package (:need:`DEC_ADR_033_I2`); the package files that cannot import
+   (``importless_files``: ARB, ``pubspec.yaml``, ``l10n.yaml`` and pub's
+   documents, :need:`DEC_ADR_012_B188`); and the findings ``dart analyze`` and
    ``flutter analyze`` print, either format read by both adapters
    (``lint_findings``: ``adapters/dart_lint`` reads every line the analyzer
    prints on the standard output, :need:`DEC_ADR_041_I2`); the one reader of
@@ -5740,7 +5872,18 @@ Elements
    anchored, escaped ``--name`` selector built only for a ``test_one`` led by
    ``dart test`` or ``flutter test``, and a ``dart test`` run's scope read from
    its narrowing and non-narrowing arguments (ADR-041 D9,
-   :need:`DEC_ADR_041_I5`).
+   :need:`DEC_ADR_041_I5`); the ``markers`` engine for ``.dart`` and
+   ``analysis_options.yaml`` (``adapters/dart_markers``, ADR-041 D7,
+   :need:`DEC_ADR_041_I6`): ``// ignore:`` and ``// ignore_for_file:`` names,
+   ``coverage:ignore-*`` comments and ``autoUpdateGoldenFiles = true`` read
+   through the region reader's masks, an options file's silenced lints and
+   analyzer excludes read as YAML, and a build_runner header naming a
+   generated file; and, for ``flutter`` only, the hazards read from a
+   resolved command (ADR-041 D6, :need:`DEC_ADR_041_I6`):
+   ``flutter_test.update_goldens``, a regex over the command, and
+   ``flutter.no_explicit_device`` from its shell words (``command_hazards``),
+   a command led by neither ``flutter`` nor ``dart`` noted "cannot tell
+   whether a device is named".
 
    **Never does:** answer a mask, an executable text or a reduction for a file
    that is not ``.dart`` or that its reader cannot finish (``None``, which
@@ -6725,6 +6868,10 @@ agent is told to call it.
    its notice and line naming the loop and the wait to drop; the successor's
    first prompt ends with the candidate's ``note`` when it was started out
    of rank.
+   Since BUG_196 (:need:`DEC_ADR_038_D15`): ``choose`` reads its inputs
+   through ``ChainStep.settled_inputs``, so the real run and ``--dry-run``
+   both choose over the queue as this session's own entry, settled, leaves
+   it.
 
    **Never does:** decide what runs next (``oracle/chain.successor`` does);
    write the queue but through ``domains/queue``; end a window before its
@@ -6890,7 +7037,12 @@ The state machines under ``data/machines`` are the elements of :doc:`state_model
    filled per ecosystem, each with its ``origin``, :need:`DEC_ADR_033_I1`) and the pattern
    catalogue (``guidelines/patterns.yaml``, version 1, 32 entries written for
    it). The index template's toctree names the generated plan page
-   (``plan``, ADR-032 increment 6).
+   (``plan``, ADR-032 increment 6). The ecosystem sets
+   (``guidelines/sets/<set>.yaml``, :need:`DEC_ADR_041_I6`): each names the
+   ecosystems it serves and holds its sections and rules, which the default
+   set takes in for a project declaring one; ``dart.yaml``, for ``dart``
+   and ``flutter``, holds ADR-041 D7's three marker rules at ``blocker``,
+   ``owner: user``, each ``origin: {set: dart, version: 3}``.
 
 .. comp:: ``data/conformance``
    :id: COMP_DATA_CONFORMANCE

@@ -1,0 +1,66 @@
+# The Dart and Flutter set (ADR-041 D7): the three marker rules, added to the
+# default set of a project declaring dart or flutter, and offered by
+# `invariant guidelines adopt`. A change that adds an analyzer suppression, a
+# coverage ignore or a golden rewrite blocks at the landing; only removing the
+# marker or the user's exception for its fingerprint clears it.
+ecosystems: [dart, flutter]
+sections:
+  - id: dart
+    title: Dart and Flutter
+rules:
+  - id: dart.suppression_added
+    section: dart
+    title: A change adds no analyzer suppression
+    statement: |
+      A change adds no `// ignore:` or `// ignore_for_file:` name to a Dart
+      file, and silences no lint in an analysis_options.yaml: no `errors:
+      <name>: ignore`, no lint rule set to false, no new analyzer exclude.
+
+      Fix: fix what the analyzer reports and remove the suppression, or ask
+      the user for an exception for its fingerprint.
+    severity: blocker
+    owner: user
+    phases: [review, landing]
+    applies_to: ["*.dart", "analysis_options.yaml", "**/analysis_options.yaml"]
+    check: {kind: pattern, engine: markers, markers: [suppression]}
+    rationale: >
+      A suppression turns the analyzer's finding into silence, so the lint
+      gate passes on code it would have failed. Counted per file and per
+      suppressed name against the merge base: a moved line adds nothing.
+    origin: {set: dart, version: 3, digest: "000000000000"}
+  - id: dart.coverage_ignore_added
+    section: dart
+    title: A change adds no coverage ignore
+    statement: |
+      A change adds no `coverage:ignore-line`, `ignore-start`, `ignore-end` or
+      `ignore-file` comment to a Dart file.
+
+      Fix: cover the code with a test and remove the ignore, or ask the user
+      for an exception for its fingerprint.
+    severity: blocker
+    owner: user
+    phases: [review, landing]
+    applies_to: ["*.dart"]
+    check: {kind: pattern, engine: markers, markers: [coverage_ignore]}
+    rationale: >
+      A coverage ignore takes lines out of the measurement, so the coverage
+      floor passes on code no test runs.
+    origin: {set: dart, version: 3, digest: "000000000000"}
+  - id: flutter_test.update_goldens
+    section: dart
+    title: A change does not rewrite its goldens
+    statement: |
+      A change adds no `autoUpdateGoldenFiles = true` to a Dart file.
+
+      Fix: remove the setting and update the goldens deliberately, or ask the
+      user for an exception for its fingerprint.
+    severity: blocker
+    owner: user
+    phases: [review, landing]
+    applies_to: ["*.dart"]
+    check: {kind: pattern, engine: markers, markers: [update_goldens]}
+    rationale: >
+      A golden test that rewrites its expected images passes whatever it
+      renders. The same defect in a run, `flutter test --update-goldens`, is
+      the hazard of that name.
+    origin: {set: dart, version: 3, digest: "000000000000"}

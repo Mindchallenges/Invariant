@@ -38,6 +38,13 @@ class NodeAdapter(Adapter):
     #: The import graph (ADR-032 D3, DEC_ADR_032_I5). No mask yet (IDEA_038).
     guideline_engines: ClassVar[frozenset[str]] = frozenset({"imports"})
 
+    #: The JSON Node's tools load code or settings through (an import map, an
+    #: ``extends``, a preset or a setup file), so it is not data (BUG_188,
+    #: DEC_ADR_012_B188).
+    importing_files: ClassVar[frozenset[str]] = frozenset({
+        "package.json", "tsconfig*.json", "jsconfig*.json", "*.config.json", ".*rc.json",
+    })
+
     def references(self, path: Path, relative: Path, root: Path) -> list[Reference] | None:
         """The project files a TypeScript or JavaScript file imports.
 

@@ -55,8 +55,11 @@ def lint_record(
     findings: Iterable[Mapping[str, Any]] | None,
     note: str,
     tree: Mapping[str, Any] | None,
+    hazards: Iterable[str] = (),
 ) -> dict[str, Any]:
-    """One ``lint_runs`` entry (ADR-041 D5).
+    """One ``lint_runs`` entry (ADR-041 D5), with the ``hazards`` the
+    adapter's reading of its resolved command found (D6,
+    :need:`DEC_ADR_041_I6`).
 
     ``findings`` is what the adapter read, ``None`` where it could not. An
     empty list from a run that exited non-zero, or never started, is
@@ -74,6 +77,7 @@ def lint_record(
         "findings": rows,
         "tree": dict(tree) if tree else None,
         "note": note,
+        "hazards": list(hazards),
     }
 
 
@@ -88,8 +92,9 @@ def lint_answer(
     ``signature`` is the tree's ``(commit, digest)``, ``None`` when git could
     not say; ``touched`` the project-relative paths the change touches. With
     findings read, a finding in a touched file fails and every other one is
-    reported; with none read, exit 0 passes and anything else fails. No run
-    over this tree is ``missing``.
+    reported; with none read, exit 0 passes and anything else fails. A run
+    carrying a hazard fails, as a build does (D6). No run over this tree is
+    ``missing``; a record older than ``hazards`` reads as carrying none.
     """
     mine = [
         run for run in runs
@@ -111,6 +116,13 @@ def lint_answer(
             )
         return LintAnswer("missing", f"no lint of {ecosystem} is recorded")
     run = over[-1]
+    hazards = [str(hazard) for hazard in run.get("hazards") or ()]
+    if hazards:
+        return LintAnswer(
+            "fail",
+            f"{ecosystem}'s lint carried hazard(s) {', '.join(hazards)}, so what it "
+            f"found cannot be trusted",
+        )
     findings = run.get("findings")
     if not isinstance(findings, list):
         return _by_exit(ecosystem, run)

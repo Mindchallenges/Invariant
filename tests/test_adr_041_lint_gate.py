@@ -325,7 +325,8 @@ class TestDartAndFlutter:
 class TestTheRecord:
     def test_the_entry_carries_the_fields_d5_fixes(self):
         record = a_lint(exit_code=1, findings=[finding()], note="Found 1 error.")
-        assert set(record) == {"ecosystem", "command", "exit_code", "findings", "tree", "note"}
+        assert set(record) == {"ecosystem", "command", "exit_code", "findings", "tree", "note",
+                               "hazards"}
         assert record["findings"] == [finding()]
 
     def test_findings_are_kept_as_plain_mappings(self):

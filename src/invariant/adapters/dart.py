@@ -19,9 +19,12 @@ from typing import Any, ClassVar
 import yaml
 
 from .base import (
+    IMPORTLESS_FILES,
     Adapter,
+    CommandReading,
     Hazard,
     LintFinding,
+    Marker,
     Reference,
     TestResult,
     masked,
@@ -29,6 +32,7 @@ from .base import (
 )
 from .dart_imports import dart_references
 from .dart_lint import analyzer_findings
+from .dart_markers import OPTIONS_FILE, options_markers, source_markers
 
 #: `docs` defaults shared by both runners, as every shipped adapter gives.
 _DOCS = {"format": "markdown", "diagrams": "mermaid"}
@@ -79,9 +83,18 @@ class DartAdapter(Adapter):
     source_suffixes: ClassVar[frozenset[str]] = frozenset({".dart"})
 
     #: The lexical mask (ADR-041 D8, DEC_ADR_041_I4) and the import graph
-    #: (ADR-032 D3, DEC_ADR_032_I5), each for ``.dart`` only. ``markers``
-    #: joins with its engine and its answer (ADR-041 D7, increment 6).
-    guideline_engines: ClassVar[frozenset[str]] = frozenset({"mask", "imports"})
+    #: (ADR-032 D3, DEC_ADR_032_I5), each for ``.dart`` only, and the markers
+    #: of ``.dart`` and ``analysis_options.yaml`` (ADR-041 D7, DEC_ADR_041_I6).
+    guideline_engines: ClassVar[frozenset[str]] = frozenset({"mask", "imports", "markers"})
+
+    #: A package's files that cannot import (BUG_188, DEC_ADR_012_B188): ARB
+    #: words, the pubspec, which names packages and no library, the
+    #: localisation generator's settings, and the documents pub's layout names.
+    #: ``analysis_options.yaml`` (``include:``) and ``build.yaml`` (``import:``)
+    #: bring in other files, so they are not here.
+    importless_files: ClassVar[frozenset[str]] = IMPORTLESS_FILES | {
+        "*.arb", "pubspec.yaml", "l10n.yaml", "README.md", "CHANGELOG.md", "LICENSE",
+    }
 
     def lexical_mask(self, relative: Path, text: str, keep: str) -> str | None:
         """Dart's comments and strings, read by :func:`_dart_regions`.
@@ -94,6 +107,28 @@ class DartAdapter(Adapter):
             return None
         regions, finished = _dart_regions(text)
         return masked(text, regions, keep) if finished else None
+
+    def markers(self, relative: Path, text: str) -> list[Marker] | None:
+        """A ``.dart`` file's markers, through its comments-only and code-only
+        masks, and an ``analysis_options.yaml``'s, read as YAML
+        (``adapters/dart_markers``, ADR-041 D7). ``None`` for any other file
+        and for one neither reader can finish."""
+        relative = Path(relative)
+        if relative.name == OPTIONS_FILE:
+            return options_markers(text)
+        comments = self.lexical_mask(relative, text, "comments")
+        code = self.lexical_mask(relative, text, "code")
+        if comments is None or code is None:
+            return None
+        return source_markers(comments, code)
+
+    def is_generated(self, relative: Path, text: str) -> bool:
+        """A ``.dart`` file whose first non-blank line carries build_runner's
+        header (ADR-041 D7, ruling 11)."""
+        if Path(relative).suffix != ".dart":
+            return False
+        first = next((line for line in text.splitlines() if line.strip()), "")
+        return _GENERATED in first
 
     def executable_text(self, relative: Path, source: str) -> str | None:
         """For ``.dart`` only: comments and layout dropped, strings kept
@@ -413,6 +448,106 @@ class FlutterAdapter(DartAdapter):
 
     def detect(self, root: Path) -> bool:
         return (root / "pubspec.yaml").is_file() and _uses_flutter(root)
+
+    def hazards(self) -> list[Hazard]:
+        """Dart's, and the two read from a resolved command (ADR-041 D6)."""
+        return [*super().hazards(), UPDATE_GOLDENS, NO_EXPLICIT_DEVICE]
+
+    def command_hazards(self, command: str, *, device_named: bool = False) -> CommandReading:
+        """Whether a run that chooses a device names one (ADR-041 D6,
+        ``flutter.no_explicit_device``), read from the command's shell words.
+
+        A command led by ``dart`` runs on the host and chooses no device. One
+        led by anything but ``flutter``, or that does not read as shell
+        words, is noted "cannot tell" and raises nothing. ``device_named``
+        (the run's template carries its target's device) asks nothing.
+        """
+        if device_named:
+            return CommandReading()
+        try:
+            words = shlex.split(command)
+        except ValueError:
+            return CommandReading(notes=(CANNOT_TELL,))
+        lead = posixpath.basename(words[0]) if words else ""
+        if lead == "dart":
+            return CommandReading()
+        if lead != "flutter":
+            return CommandReading(notes=(CANNOT_TELL,))
+        if _chooses_a_device(words[1:]):
+            return CommandReading(hazards=(NO_EXPLICIT_DEVICE,))
+        return CommandReading()
+
+
+#: What a command no reader can read is noted with (ADR-041 ruling 15).
+CANNOT_TELL = "cannot tell whether a device is named"
+
+#: ``flutter test --update-goldens`` (ADR-041 D6 (a)): the token after
+#: ``flutter test`` in one simple command, ``flutter`` named by a path too.
+UPDATE_GOLDENS = Hazard(
+    id="flutter_test.update_goldens",
+    summary="a golden test run with --update-goldens passes by rewriting its images",
+    detail=(
+        "`flutter test --update-goldens` writes each golden it compares against "
+        "from the widget it renders, so a test that no longer matches passes, "
+        "and nothing in the output says an image was rewritten."
+    ),
+    command=(
+        r"(?:^|(?<=[\s;&|(/]))flutter\s+test\b[^;&|\n]*?(?<=\s)--update-goldens(?![\w-])"
+    ),
+    can_overstate=True,
+)
+
+#: A device run naming no device (ADR-041 D6 (d)): answered from the command's
+#: words by :meth:`FlutterAdapter.command_hazards`, so it carries no regex.
+#: ``can_overstate`` is left unset, the safe default.
+NO_EXPLICIT_DEVICE = Hazard(
+    id="flutter.no_explicit_device",
+    summary="an integration test, drive or run with no -d picks whatever device is attached",
+    detail=(
+        "With no -d or --device-id, `flutter test integration_test`, `flutter drive` "
+        "and `flutter run` choose a device themselves and the output does not name "
+        "it, so the run may describe something other than the target under test."
+    ),
+)
+
+#: The subcommands that run on a device: ``test`` only for a path under
+#: ``integration_test/``.
+_DEVICE_SUBCOMMANDS = frozenset({"drive", "run"})
+_DEVICE_OPTIONS = ("-d", "--device-id")
+
+
+def _chooses_a_device(words: Sequence[str]) -> bool:
+    """Whether the words after ``flutter`` run on a device naming none."""
+    subcommand: str | None = None
+    positional: list[str] = []
+    named = False
+    skip = False
+    for word in words:
+        if skip:
+            skip = False
+            continue
+        if word in _DEVICE_OPTIONS:
+            named = skip = True
+        elif word.startswith("--device-id=") or (
+            word.startswith("-d") and not word.startswith("--")
+        ):
+            named = True
+        elif word.startswith("-"):
+            continue
+        elif subcommand is None:
+            subcommand = word
+        else:
+            positional.append(word)
+    if named:
+        return False
+    if subcommand in _DEVICE_SUBCOMMANDS:
+        return True
+    return subcommand == "test" and any(_integration_path(word) for word in positional)
+
+
+def _integration_path(word: str) -> bool:
+    parts = posixpath.normpath(word).split("/")
+    return parts[0] == "integration_test"
 
 
 #: A dependency on the Flutter SDK, `sdk: flutter`, under any dependency key.
@@ -852,6 +987,9 @@ def _dart_executable_text(source: str) -> str | None:
 
 #: `// coverage:ignore-file`, as `package:coverage` honours it.
 _IGNORE_FILE = re.compile(r"^//\s*coverage:ignore-file\b")
+
+#: build_runner's header, which a generated file opens with (ADR-041 ruling 11).
+_GENERATED = "GENERATED CODE - DO NOT MODIFY BY HAND"
 
 
 def _dart_code(text: str) -> tuple[str, bool] | None:

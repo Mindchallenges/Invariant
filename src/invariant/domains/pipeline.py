@@ -203,6 +203,16 @@ def output_hazards(adapter, stdout: str, stderr: str) -> list[str]:
     return [hazard.id for hazard in adapter.hazards() if hazard.matches(combined)]
 
 
+def run_hazards(adapter, stdout: str, stderr: str, reading) -> list[str]:
+    """The hazards a run no reader parses carries, by id, each once: its
+    output's (:func:`output_hazards`), then those ``reading``, the adapter's
+    reading of its resolved command, found (ADR-041 D6). A build and a sweep's
+    build leg read the same answer."""
+    return list(dict.fromkeys(
+        output_hazards(adapter, stdout, stderr) + [hazard.id for hazard in reading.hazards]
+    ))
+
+
 #: How much of a red build's last line its record keeps.
 LAST_LINE_CHARS = 200
 
@@ -340,8 +350,12 @@ def measure_coverage(
     # The suite's own status, read from the command that RAN the suite.
     # When a report leg follows, this is the whole point of the split: the
     # exit code here is the compiler's and the test runner's, and nothing
-    # a reporting tool does afterwards can overwrite it.
-    outcome = adapter.read_run(proc.stdout, proc.stderr, proc.returncode, bundle=bundle)
+    # a reporting tool does afterwards can overwrite it. The command itself
+    # is read too (ADR-041 D6): a run that rewrites what it compares against
+    # says nothing about it in its output.
+    outcome = adapter.command_reading(command).applied(
+        adapter.read_run(proc.stdout, proc.stderr, proc.returncode, bundle=bundle)
+    )
 
     if report_command is None:
         measured = adapter.parse_coverage(f"{proc.stdout}\n{proc.stderr}")
@@ -1631,10 +1645,10 @@ class PipelineDomain:
         before = git.tree_signature(root)
         proc = run_command(command, root)
         after = git.tree_signature(root)
-        result = adapter.annotate(
+        result = adapter.command_reading(command).applied(adapter.annotate(
             adapter.read_run(proc.stdout, proc.stderr, proc.returncode, bundle=bundle),
             Path(cwd or self.manifest.root),
-        )
+        ))
         phase = phase or pipeline.state
         result, read_as_red = self._read_red_phase_run(
             pipeline, phase, adapter, result, selectors, cwd or self.manifest.root
@@ -1720,10 +1734,13 @@ class PipelineDomain:
         except OSError as exc:
             note = f"the build could not be started: {exc}"
         after = git.tree_signature(root)
+        adapter = get_adapter(ecosystem)
+        reading = adapter.command_reading(command)
         record = builds.build_record(
             ecosystem, command, exit_code=exit_code, timed_out=timed_out,
-            hazards=output_hazards(get_adapter(ecosystem), stdout, stderr),
-            note=note, tree=_signed_tree(root, before, after),
+            hazards=run_hazards(adapter, stdout, stderr, reading),
+            note=_joined(note, reading.note) if reading.note else note,
+            tree=_signed_tree(root, before, after),
         )
         self._record_build_run(session_id, record)
         return record
@@ -1771,10 +1788,14 @@ class PipelineDomain:
         except OSError as exc:
             note = f"the lint could not be started: {exc}"
         after = git.tree_signature(root)
+        # A lint's output is not read for hazards (D5); its command is (D6).
+        reading = get_adapter(ecosystem).command_reading(command)
         record = lints.lint_record(
             ecosystem, command, exit_code=exit_code,
             findings=None if found is None else [vars(finding) for finding in found],
-            note=note, tree=_signed_tree(root, before, after),
+            note=_joined(note, reading.note) if reading.note else note,
+            tree=_signed_tree(root, before, after),
+            hazards=[hazard.id for hazard in reading.hazards],
         )
         self._record_lint_run(session_id, record)
         return record

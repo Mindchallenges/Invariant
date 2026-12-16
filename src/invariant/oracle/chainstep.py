@@ -58,6 +58,12 @@ and records the start here, under the same lock, so one at a time holds:
 start to its end first, then reserves the successor with ``by: session``;
 :meth:`ChainStep.session_launched`, :meth:`ChainStep.session_bound` and
 :meth:`ChainStep.session_failed` record the rest.
+
+**BUG_196 (ADR-038 D15).** The hand-over chooses before it claims, so what it
+chooses over is :meth:`ChainStep.settled_inputs`: the project's inputs with
+the queue as the finished session's own start, followed to its end, leaves it.
+The rules are the claim's own, run over a copy of the ledger and the queue in
+memory (:func:`_in_memory`); nothing is written.
 """
 
 from __future__ import annotations
@@ -72,7 +78,7 @@ from pathlib import Path
 from typing import Any, ClassVar
 
 from ..core.errors import InvariantError, StateError
-from ..core.queue import carried_reason
+from ..core.queue import FAILED, STARTED, Queue, carried_reason
 from . import chain
 from .chain import AUTO, PROPOSE, START, Candidate, ChainSettings
 from .index import HomeStore
@@ -349,6 +355,30 @@ def kept_hosts(state: dict[str, Any]) -> list[str]:
     """The host session ids of the windows a project's ledger keeps (ADR-031 D7)."""
     return [k["host"] for k in state.get("kept") or []
             if isinstance(k, dict) and isinstance(k.get("host"), str) and k["host"]]
+
+
+def _own_start(state: dict[str, Any], session: str) -> dict[str, Any] | None:
+    """The start the ledger follows when it is ``session``'s own, else ``None``."""
+    current = state["current"]
+    return current if current and current.get("session") == session else None
+
+
+def _in_memory(hands: ChainHands, queue: Queue) -> ChainHands:
+    """``hands`` whose writes on a settled entry are made on ``queue`` alone
+    (ADR-038 D15): the queue record's own edits, no file, no window ended. A
+    hand ``hands`` was built without stays missing, so an entry settles as it
+    would for real."""
+    return replace(
+        hands,
+        mark=lambda _key, entry, state, session=None, reason=None: queue.mark(
+            entry, state, session=session, reason=reason),
+        fail=lambda _key, entry, reason: queue.mark(entry, FAILED, reason=reason),
+        requeue=(None if hands.requeue is None
+                 else lambda _key, entry, to: queue.requeue(entry, to)),
+        reproduced=(None if hands.reproduced is None
+                    else lambda _key, entry, outcome: queue.after_reproduce(entry, outcome)),
+        close=None,
+    )
 
 
 def _release(state: dict[str, Any], current: dict[str, Any]) -> None:
@@ -936,6 +966,35 @@ class ChainStep:
 
     # -- a finished session's hand-over (ADR-038 increment 1) ---------------
 
+    def settled_inputs(self, key: str, name: str, root: str, session: str,
+                       now: float) -> Any:
+        """What ``session``'s hand-over chooses over (ADR-038 D15): the inputs
+        ``reader`` reads, the queue as it will be once ``session``'s own start is
+        settled.
+
+        That start, when the ledger follows it, is followed to its end by the
+        rules :meth:`session_start` applies in the claim, on the ledger and the
+        queue just read, in memory: nothing is written, no lock is taken and no
+        notice is owed. A live session settles nothing, nor does a ledger that
+        cannot be read, which :func:`limits` reads as a pause.
+
+        The ledger is read before the queue. A start is settled on the queue
+        before it leaves the ledger, so an entry no longer ``started`` was
+        settled between the two reads, and is not settled again.
+        """
+        try:
+            ledger = _read(self.store)
+        except LedgerError:
+            return self.reader(root)
+        inputs = self.reader(root)
+        state = _project(ledger, key)
+        own = _own_start(state, session)
+        if own is not None and any(e.id == own.get("entry") and e.state == STARTED
+                                   for e in inputs.queue.entries):
+            settling = replace(self, hands=_in_memory(self.hands, inputs.queue), notifier=None)
+            settling._session_ended(name, key, ledger, state, own, root, now, [])
+        return inputs
+
     def session_start(self, key: str, name: str, root: str, candidate: Candidate,
                       settings: ChainSettings, session: str, now: float) -> dict[str, Any]:
         """Claim the project's one start for ``session``'s successor (ADR-038 D1, D4).
@@ -957,14 +1016,13 @@ class ChainStep:
         with self.store.lock(LEDGER_FILE):
             ledger = _read(self.store)
             state = _project(ledger, key)
-            current = state["current"]
-            own = bool(current) and current.get("session") == session
-            if own and candidate.resumes == session:
+            own = _own_start(state, session)
+            if own is not None and candidate.resumes == session:
                 claim = self._continued(key, ledger, state, candidate, now)
                 self.store.write(LEDGER_FILE, ledger)
                 return claim
-            if own:
-                self._session_ended(name, key, ledger, state, current, root, now, actions)
+            if own is not None:
+                self._session_ended(name, key, ledger, state, own, root, now, actions)
             if state["current"]:
                 busy = state["current"]
                 raise _Busy(f"{name} already has a chained start, "

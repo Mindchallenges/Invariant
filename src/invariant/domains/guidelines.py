@@ -1054,7 +1054,7 @@ class GuidelinesDomain:
         added = set(merge.rules)
         recorded = tuple(
             rule.id for rule in parsed.rules
-            if rule.check.kind in guidelines.BASELINE_KINDS
+            if guidelines.baselined(rule)
             and (rule.id in added or (merge.layers and rule.layer is not None))
         )
         settings: dict[str, Any] = {}

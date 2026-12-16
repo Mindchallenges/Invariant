@@ -145,7 +145,16 @@ SEVERITY_RANK = {"blocker": 2, "warn": 1, OFF: 0}
 PATTERN_SCOPES = ("code", "comments", "strings", "any")
 #: The scopes only an adapter's mask can answer; ``any`` reads the text whole.
 MASKED_SCOPES = ("code", "comments", "strings")
-PATTERN_ENGINES = ("regex",)
+#: A pattern's engines: ``regex`` over a file's (masked) lines, and ``markers``
+#: (ADR-041 D7), the markers an adapter reads, counted against the merge base.
+#: Each is one :class:`Engine` in :data:`ENGINES` (DEC_ADR_041_I6).
+REGEX = "regex"
+MARKERS = "markers"
+#: The kinds of marker a ``markers`` check may name: a closed vocabulary, so a
+#: misspelt kind is refused rather than loading as a rule that never fires.
+MARKER_KINDS = ("suppression", "coverage_ignore", "update_goldens")
+#: The adapters that offer ``markers``, named where a refusal says who would.
+MARKERS_ADAPTERS = "dart or flutter"
 #: Engines v1 refuses everywhere (ruling 3).
 DEFERRED_ENGINES = ("syntax", "symbols")
 #: A boundary is the import graph in v1 (ruling 3, DN-A14), stated as a
@@ -155,10 +164,7 @@ DEFERRED_ENGINES = ("syntax", "symbols")
 #: runs and so by no adapter.
 IMPORTS = "imports"
 FITNESS = "fitness"
-BOUNDARY_ENGINES = (IMPORTS, FITNESS)
 BOUNDARY_LISTS = ("forbid", "only")
-#: The boundary engines a configured adapter must offer (DN-A14).
-ADAPTER_ENGINES = (IMPORTS,)
 #: The adapters that offer ``imports``, named where a refusal says who would.
 IMPORTS_ADAPTERS = "python, dart, flutter or node"
 
@@ -347,7 +353,7 @@ _AMENDED_OPTIONAL = frozenset({"adr"})
 #: keys of its form once the form is known (DN-A4).
 _CHECK_KEYS: dict[str, tuple[tuple[str, ...], frozenset[str]]] = {
     "engine": (("kind", "rule"), frozenset()),
-    "pattern": (("kind", "engine", "in", "match"), frozenset()),
+    "pattern": (("kind", "engine"), frozenset()),
     "boundary": (("kind", "engine"), frozenset(BOUNDARY_LISTS)),
     "cochange": (("kind", "form"), frozenset()),
     "judgement": (("kind", "evidence", "scope"), frozenset({"not_applicable_when"})),
@@ -469,6 +475,52 @@ class Check:
     #: not is the finding. Only a namespace rule derived from the plugins map
     #: sets it (ADR-033 D14, DEC_ADR_033_I3).
     key_prefix: str | None = None
+    #: The marker kinds a ``markers`` pattern counts (ADR-041 D7).
+    markers: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
+class Engine:
+    """One engine of a ``pattern`` or ``boundary`` check: everything the
+    engine-blind sites ask of it, in one place (the user's ruling of
+    2026-12-15, DEC_ADR_041_I6; ``patterns.rst#gof.strategy``).
+
+    The reader adds ``required`` and ``optional`` to its kind's keys and
+    builds the check through ``read``; where ``needs`` names an adapter
+    question no configured adapter offers, ``unoffered`` is the refusal.
+    ``summary`` is the check's line on the checklist, ``unbaselined`` why no
+    baseline holds the engine's findings (``None`` where one can), and
+    ``advised_at_edit`` whether one edit alone can be judged by it. A new
+    engine is one entry in :data:`ENGINES` and one evaluator in
+    ``core/findings``; no site names it.
+    """
+
+    name: str
+    kind: str
+    read: Callable[[_Reader, str, Mapping, tuple[str, ...]], Check]
+    summary: Callable[[Check, Callable[[str], str]], str]
+    required: tuple[str, ...] = ()
+    optional: frozenset[str] = frozenset()
+    needs: str | None = None
+    unoffered: str = ""
+    unbaselined: str | None = None
+    advised_at_edit: bool = True
+
+
+def engines_of(kind: str) -> tuple[str, ...]:
+    """The engines of ``kind`` this build reads, in :data:`ENGINES`' order."""
+    return tuple(name for name, engine in ENGINES.items() if engine.kind == kind)
+
+
+def engine_of(kind: str, name: str | None) -> Engine:
+    """The :class:`Engine` a ``kind`` check on ``name`` reads as: its own, or,
+    for a name :data:`ENGINES` lacks or holds for another kind, the kind's
+    first engine, as an unknown engine has always been read once its refusal
+    is recorded."""
+    engine = ENGINES.get(name or "")
+    if engine is not None and engine.kind == kind:
+        return engine
+    return ENGINES[engines_of(kind)[0]]
 
 
 @dataclass(frozen=True)
@@ -3537,6 +3589,9 @@ class _Reader:
         required, optional = _CHECK_KEYS[kind]
         if kind == "boundary":
             optional = self.allowed(optional, optional | {"test"}, optional | {"test", "except"})
+        if kind in ENGINE_KINDS:
+            engine = engine_of(kind, raw.get("engine"))
+            required, optional = required + engine.required, optional | engine.optional
         form = raw.get("form")
         if kind == "cochange" and form in _FORM_KEYS:
             form_required, form_optional = _FORM_KEYS[form]
@@ -3548,10 +3603,8 @@ class _Reader:
             return Check(kind=str(kind))
         if kind == "engine":
             return Check(kind="engine", rule=self.registered_rule(where, raw["rule"]))
-        if kind == "pattern":
-            return self.pattern(where, raw)
-        if kind == "boundary":
-            return self.boundary(where, raw, applies_to)
+        if kind in ENGINE_KINDS:
+            return self.engine_check(kind, where, raw, applies_to)
         if kind == "cochange":
             return self.cochange(where, raw, severity)
         if kind == "exists":
@@ -3570,8 +3623,25 @@ class _Reader:
             self.problem(f"{where}: rule {raw!r} names no registered rule{hint}")
         return raw
 
-    def pattern(self, where: str, raw: Mapping) -> Check:
-        engine = self.engine(where, raw["engine"], PATTERN_ENGINES, "pattern")
+    def engine_check(
+        self, kind: str, where: str, raw: Mapping, applies_to: tuple[str, ...]
+    ) -> Check:
+        """A ``pattern`` or ``boundary`` check, read by its :class:`Engine`
+        (DEC_ADR_041_I6). The adapter question is asked only of an engine the
+        table names, so an unknown or deferred one is refused as that and
+        never as unoffered."""
+        name = self.engine(where, raw["engine"], engines_of(kind), kind)
+        engine = engine_of(kind, name)
+        check = engine.read(self, where, raw, applies_to)
+        if (
+            engine.name == name and engine.needs is not None
+            and self.engines is not None and engine.needs not in self.engines
+        ):
+            self.problem(f"{where}: {engine.unoffered}")
+        return check
+
+    def regex_pattern(self, where: str, raw: Mapping, applies_to: tuple[str, ...]) -> Check:
+        """A ``regex`` pattern: ``in``, the lexical scope, and ``match``."""
         scope = self.lexical_scope(where, "in", raw["in"])
         if scope in MASKED_SCOPES and self.engines is not None and "mask" not in self.engines:
             self.problem(
@@ -3580,7 +3650,28 @@ class _Reader:
                 f"ecosystem whose adapter masks these files"
             )
         match = self.regex(where, "match", raw["match"])
-        return Check(kind="pattern", engine=engine, scope=scope, match=match)
+        return Check(kind="pattern", engine=REGEX, scope=scope, match=match)
+
+    def markers(self, where: str, raw: Mapping, applies_to: tuple[str, ...]) -> Check:
+        """A ``markers`` pattern (ADR-041 D7): ``markers``, a non-empty list of
+        :data:`MARKER_KINDS`."""
+        kinds = raw["markers"]
+        if (
+            isinstance(kinds, str) or not isinstance(kinds, list) or not kinds
+            or not all(isinstance(k, str) and k for k in kinds)
+        ):
+            self.problem(
+                f"{where}: markers must be a non-empty list of marker kinds, of "
+                f"{', '.join(MARKER_KINDS)}"
+            )
+            kinds = []
+        unknown = [k for k in kinds if k not in MARKER_KINDS]
+        if unknown:
+            self.problem(
+                f"{where}: marker kind(s) {', '.join(map(repr, unknown))} are not among "
+                f"{', '.join(MARKER_KINDS)}"
+            )
+        return Check(kind="pattern", engine=MARKERS, markers=tuple(kinds))
 
     # -- the tree kinds (ADR-033 D5, D6; DEC_ADR_033_I3) ---------------------------
 
@@ -3624,22 +3715,12 @@ class _Reader:
 
     # -- boundary (DN-A1 to DN-A3, DN-A14) ---------------------------------------
 
-    def boundary(self, where: str, raw: Mapping, applies_to: tuple[str, ...]) -> Check:
-        engine = self.engine(where, raw["engine"], BOUNDARY_ENGINES, "boundary")
-        if engine == FITNESS:
-            return self.fitness(where, raw)
+    def imports(self, where: str, raw: Mapping, applies_to: tuple[str, ...]) -> Check:
+        """An ``imports`` boundary: exactly one of ``forbid`` and ``only``."""
         if "test" in raw:
             self.problem(
                 f"{where}: test belongs to engine fitness; an imports boundary "
                 f"names forbid or only"
-            )
-        if engine in ADAPTER_ENGINES and self.engines is not None and engine not in self.engines:
-            self.problem(
-                f"{where}: engine {engine!r} needs an adapter that reads the import "
-                f"graph, and no configured ecosystem's adapter offers one; declare "
-                f"an ecosystem whose adapter does ({IMPORTS_ADAPTERS}), write the rule "
-                f"as judgement, or name the project's own test with engine fitness "
-                f"and test: <selector>"
             )
         given = [key for key in BOUNDARY_LISTS if key in raw]
         if len(given) != 1:
@@ -3647,7 +3728,7 @@ class _Reader:
                 f"{where}: give exactly one of forbid and only "
                 f"(a deny-list or an allow-only list; except takes globs back out of it)"
             )
-            return Check(kind="boundary", engine=engine)
+            return Check(kind="boundary", engine=IMPORTS)
         (key,) = given
         targets = self.project_globs(where, key, raw[key])
         taken_back = self.taken_back(where, key, targets, raw)
@@ -3661,8 +3742,8 @@ class _Reader:
                         f"{where}: forbid repeats applies_to glob {glob!r}, "
                         f"so every file would forbid itself"
                     )
-            return Check(kind="boundary", engine=engine, forbid=targets, except_=taken_back)
-        return Check(kind="boundary", engine=engine, only=targets, except_=taken_back)
+            return Check(kind="boundary", engine=IMPORTS, forbid=targets, except_=taken_back)
+        return Check(kind="boundary", engine=IMPORTS, only=targets, except_=taken_back)
 
     def taken_back(
         self, where: str, key: str, targets: tuple[str, ...], raw: Mapping
@@ -3680,7 +3761,7 @@ class _Reader:
                 )
         return globs
 
-    def fitness(self, where: str, raw: Mapping) -> Check:
+    def fitness(self, where: str, raw: Mapping, applies_to: tuple[str, ...]) -> Check:
         """A project's own test as the boundary's evidence (ADR-032 D3)."""
         if self.version == 1:
             self.problem(
@@ -5546,36 +5627,104 @@ def _paragraphs(text: str) -> list[str]:
     return [" ".join(p.split()) for p in re.split(r"\n\s*\n", text) if p.strip()]
 
 
-def _check_summary(check: Check, code) -> str:
-    def codes(values: Iterable[str]) -> str:
-        return ", ".join(code(v) for v in values)
+def _codes(code: Callable[[str], str], values: Iterable[str]) -> str:
+    return ", ".join(code(v) for v in values)
 
-    if check.kind == "engine":
-        return f"engine: the gate {code(check.rule or '')}"
-    if check.kind == "pattern" and check.key_prefix is not None:
+
+def _regex_summary(check: Check, code: Callable[[str], str]) -> str:
+    if check.key_prefix is not None:
         return (
             f"pattern ({check.engine}, in {check.scope}): every key the expression's "
             f"group {code('key')} finds starts with {code(check.key_prefix)}: "
             f"{code(check.match or '')}"
         )
-    if check.kind == "pattern":
-        return f"pattern ({check.engine}, in {check.scope}): {code(check.match or '')}"
-    if check.kind == "boundary":
-        if check.engine == FITNESS:
-            return (
-                f"boundary (fitness): the test {code(check.test or '')} passes on a run "
-                f"recorded over the change"
-            )
-        parts = []
-        if check.forbid:
-            parts.append(f"may not reference {codes(check.forbid)}")
-        elif check.only:
-            parts.append(f"may reference only {codes(check.only)}")
-        if parts and check.except_:
-            parts[0] += f", except {codes(check.except_)}"
-        if check.packages:
-            parts.append(f"may not import the packages {codes(check.packages)}")
-        return f"boundary ({check.engine}): {'; '.join(parts)}"
+    return f"pattern ({check.engine}, in {check.scope}): {code(check.match or '')}"
+
+
+def _markers_summary(check: Check, code: Callable[[str], str]) -> str:
+    return (
+        f"pattern (markers): each {_codes(code, check.markers)} marker a change adds to "
+        f"a file, counted per kind and name against the merge base"
+    )
+
+
+def _imports_summary(check: Check, code: Callable[[str], str]) -> str:
+    parts = []
+    if check.forbid:
+        parts.append(f"may not reference {_codes(code, check.forbid)}")
+    elif check.only:
+        parts.append(f"may reference only {_codes(code, check.only)}")
+    if parts and check.except_:
+        parts[0] += f", except {_codes(code, check.except_)}"
+    if check.packages:
+        parts.append(f"may not import the packages {_codes(code, check.packages)}")
+    return f"boundary ({check.engine}): {'; '.join(parts)}"
+
+
+def _fitness_summary(check: Check, code: Callable[[str], str]) -> str:
+    return (
+        f"boundary (fitness): the test {code(check.test or '')} passes on a run "
+        f"recorded over the change"
+    )
+
+
+#: Every engine this build reads, one :class:`Engine` each, in the order a
+#: refusal names them (DEC_ADR_041_I6): ``regex`` and ``markers`` (ADR-041
+#: D7) for a pattern, ``imports`` (DN-A14) and ``fitness`` (ADR-032 D3) for a
+#: boundary. A kind's first engine is what an unknown name reads as.
+ENGINES: dict[str, Engine] = {
+    engine.name: engine
+    for engine in (
+        Engine(
+            name=REGEX, kind="pattern", required=("in", "match"),
+            read=_Reader.regex_pattern, summary=_regex_summary,
+        ),
+        Engine(
+            name=MARKERS, kind="pattern", required=("markers",),
+            read=_Reader.markers, summary=_markers_summary,
+            needs=MARKERS,
+            unoffered=(
+                f"engine {MARKERS!r} needs an adapter that reads a file's markers, and "
+                f"no configured ecosystem's adapter offers it; declare an ecosystem "
+                f"whose adapter does ({MARKERS_ADAPTERS}), or write the rule as judgement"
+            ),
+            unbaselined=(
+                "markers pattern rule, which no baseline holds: its finding describes "
+                "the change against its base (ADR-041 D7)"
+            ),
+            advised_at_edit=False,
+        ),
+        Engine(
+            name=IMPORTS, kind="boundary", read=_Reader.imports, summary=_imports_summary,
+            needs=IMPORTS,
+            unoffered=(
+                f"engine {IMPORTS!r} needs an adapter that reads the import graph, and no "
+                f"configured ecosystem's adapter offers one; declare an ecosystem whose "
+                f"adapter does ({IMPORTS_ADAPTERS}), write the rule as judgement, or name "
+                f"the project's own test with engine fitness and test: <selector>"
+            ),
+        ),
+        Engine(
+            name=FITNESS, kind="boundary", read=_Reader.fitness, summary=_fitness_summary,
+            unbaselined=(
+                "fitness boundary rule, which invariant does not baseline: its finding "
+                "has no fingerprint, and the test keeps its own ratchet (ADR-032 D3)"
+            ),
+        ),
+    )
+}
+#: The check kinds read, summarised, baselined and evaluated by their engine.
+ENGINE_KINDS = ("pattern", "boundary")
+
+
+def _check_summary(check: Check, code) -> str:
+    def codes(values: Iterable[str]) -> str:
+        return _codes(code, values)
+
+    if check.kind == "engine":
+        return f"engine: the gate {code(check.rule or '')}"
+    if check.kind in ENGINE_KINDS:
+        return engine_of(check.kind, check.engine).summary(check, code)
     if check.kind == "cochange" and check.form == "registry":
         outcomes = ", ".join(f"{cls}: {outcome}" for cls, outcome in check.outcomes)
         fixes = "".join(f"; fix for {cls}: {fix}" for cls, fix in check.fixes)
@@ -6597,21 +6746,24 @@ def _guidance_parts(guidance: EditGuidelines) -> list[tuple[str, str | None]]:
 #: registered rule's and a judgement rule is answered by a verdict, so neither
 #: has a finding of its own to record.
 BASELINE_KINDS = ("pattern", "boundary", *TREE_KINDS, *DERIVED_TREE_KINDS)
-#: Why a fitness boundary is never baselined (ADR-032 D3), said wherever an
-#: entry or a scan names one.
-FITNESS_NOT_BASELINED = (
-    "fitness boundary rule, which invariant does not baseline: its finding has "
-    "no fingerprint, and the test keeps its own ratchet (ADR-032 D3)"
-)
-
-
 def baselined(rule: Guideline) -> bool:
-    """Can a baseline hold this rule's findings: a pattern, an ``imports``
-    boundary, a tree kind (``exists``, ``listed``, DEC_ADR_033_I3) or a
-    derived one judging the map (``declared``, DEC_ADR_033_I4; ``ranged`` and
-    ``approved``, DEC_ADR_033_I5), never a ``fitness`` boundary or the derived
-    ``semver``, nor a cochange or a judgement?"""
-    return rule.check.kind in BASELINE_KINDS and rule.check.engine != FITNESS
+    """Can a baseline hold this rule's findings: a tree kind (``exists``,
+    ``listed``, DEC_ADR_033_I3), a derived one judging the map (``declared``,
+    DEC_ADR_033_I4; ``ranged`` and ``approved``, DEC_ADR_033_I5), or a pattern
+    or boundary whose :class:`Engine` says one can (``regex``, ``imports``;
+    never ``fitness`` or ``markers``), never the derived ``semver``, a
+    cochange or a judgement?"""
+    return rule.check.kind in BASELINE_KINDS and unbaselined(rule) is None
+
+
+def unbaselined(rule: Guideline) -> str | None:
+    """Why no baseline holds a pattern or boundary rule's findings, as its
+    :class:`Engine` says, or ``None``; ``None`` for every other kind, whose
+    reason is its kind's (:data:`BASELINE_KINDS`)."""
+    if rule.check.kind not in ENGINE_KINDS:
+        return None
+    return engine_of(rule.check.kind, rule.check.engine).unbaselined
+
 
 #: The one comment the writer puts first. It carries no managed marker: the
 #: baseline is the ratchet's record, not a rendering of the ruleset.
@@ -6716,8 +6868,8 @@ def baseline_rule_problems(
         rule = ruleset.any_rule(entry.rule)
         if rule is None:
             problems.append(f"{where}: the ruleset has no rule {entry.rule!r}")
-        elif rule.check.kind == "boundary" and not baselined(rule):
-            problems.append(f"{where}: {entry.rule} is a {FITNESS_NOT_BASELINED}")
+        elif (reason := unbaselined(rule)) is not None:
+            problems.append(f"{where}: {entry.rule} is a {reason}")
         elif rule.check.kind not in BASELINE_KINDS:
             reason = (
                 "a cochange finding has no fingerprint, so no baseline can hold it (DN-4)"
@@ -6753,6 +6905,7 @@ def definition_of(rule: Guideline) -> tuple[Any, ...]:
         globs=tuple(sorted(rule.check.globs)),
         ids=tuple(sorted(rule.check.ids)),
         packages=tuple(sorted(rule.check.packages)),
+        markers=tuple(sorted(rule.check.markers)),
         outcomes=tuple(sorted(rule.check.outcomes)),
         fixes=tuple(sorted(rule.check.fixes)),
         then=(

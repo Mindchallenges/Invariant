@@ -19,6 +19,10 @@ other, the line typed and the notice naming the loop and the wait to drop.
 A successor started out of rank carries the choice's ``note``, which ends its
 first prompt (``oracle/chain.render_prompt``).
 
+ADR-038 D15 (BUG_196): the choice is made over the queue as the finished
+session's own entry, settled, leaves it (``ChainStep.settled_inputs``), so an
+entry waiting only on that one is runnable; the claim then settles it for real.
+
 :class:`HandOver` is the Command (``patterns.rst#gof.command``): one object
 per hand-over, run in place (``session next --wait``) or in a detached process
 of its own (:func:`main`, started by the teardown or ``session next``), whose
@@ -449,7 +453,8 @@ class HandOverParts:
     project's ``QueueDomain``; ``step`` the chain step (its ledger);
     ``limits`` the pause, the usage hold and the caps as
     ``{"paused", "usage", "started_today", "machine_live", "machine_cap"}``;
-    ``inputs`` the project's ``chain.read_inputs``; ``start`` opens a
+    ``inputs`` the project's inputs as the finished session's own entry,
+    settled, leaves them (``ChainStep.settled_inputs``); ``start`` opens a
     window, ``(key, label, prompt, entry) -> {"name", "pid"}``, on the
     entry's model (ADR-037 D26); ``host_of`` the host
     session id a process runs, from the host's per-process records; ``alive``

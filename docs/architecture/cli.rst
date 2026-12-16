@@ -892,6 +892,10 @@ Setup
        is configured but missing, outside the project or invalid FAILS, naming
        every problem (ADR-012 D3). It asks the rule directly, so a level or a
        stand-down holding the gate does not change what the diagnosis reports.
+       With no ruleset, in a project whose declared ecosystems bring an
+       ecosystem set (dart or flutter, ADR-041 D7, DEC_ADR_041_I6), the row
+       WARNS that the set's rules are not judged, naming each and the fix,
+       `invariant guidelines adopt`.
 
        The `guidelines generated` row is `guidelines.generated_current`'s
        verdict, asked the same way: "no guidelines ruleset configured" passes,
@@ -2694,7 +2698,11 @@ Session
        notifier, and the hand-over goes ahead (ADR-037 ruling 31,
        DEC_ADR_037_D32).
        Torn down, it hands over to the queue's first runnable
-       entry (oracle/chain.successor). Since ADR-038 ruling 14
+       entry (oracle/chain.successor), the queue taken as it will be once
+       this session's own entry is settled (done, partial, failed or
+       yielded; DEC_ADR_038_D15), so an entry waiting only on it is
+       runnable; the entry itself is settled when the start is claimed.
+       Since ADR-038 ruling 14
        (DEC_ADR_038_D11 to D14) an entry held by a loop above it withholds
        the hand-over (verdict `held`, the line naming the loop and the wait
        to drop; nothing pauses), a wait only lower entries can meet starts
@@ -2728,7 +2736,8 @@ Session
        the host kind's landing closer names (Claude Code: CLAUDE_PID, only
        for this session's own host); with none, the successor still
        launches and nothing is ended. --dry-run prints the choice and why,
-       and changes nothing. Never prints `session <id> (`. JSON:
+       the one the real run makes, and changes nothing: not the queue, not
+       the ledger, no notice. Never prints `session <id> (`. JSON:
        {"session", "verdict", "candidate", "reasons", "order", "started",
        "outcome"}.
    invariant session brief (met | left "<line>" --carried-by <id> [<id>...]) [--id <id>] [--json]
@@ -3019,7 +3028,9 @@ Pipeline
          "passed  python  uv build"
          "FAILED  python  make  (exit 2)"   with "  note: <its last line>"
          "TIMED OUT  python  make"           with the note naming the bound
-       and "  hazards: <ids>" where the output matched one. With nothing
+       and "  hazards: <ids>" where the output matched one or the adapter's
+       reading of the resolved command found one (ADR-041 D6,
+       DEC_ADR_041_I6), whose notes join the run's note. With nothing
        armed it runs and records nothing and says why, naming each declared
        ecosystem's command and where it comes from, exit 0. Exits 1 when a
        build it recorded is red. build.passes reads the runs at the landing.
@@ -3029,7 +3040,9 @@ Pipeline
        Built (ADR-041 D5, increment 2, DEC_ADR_041_I2). Runs each armed
        lint, one after another, in the session's tree, and records each in
        evidence["lint_runs"]: {ecosystem, command, exit_code, findings,
-       tree, note}. A lint is armed for a declared ecosystem when its
+       tree, note, hazards}; hazards are what the adapter's reading of the
+       resolved command found (DEC_ADR_041_I6), which lint.clean fails as
+       build.passes does. A lint is armed for a declared ecosystem when its
        commands.lint (commands.<eco>.lint for a further one) is set at the
        repository, store or user level; an adapter default arms nothing.
        --ecosystem runs that one alone, refused (exit 2, nothing run) when
@@ -3678,6 +3691,13 @@ person runs it; the engine judges the evidence it leaves, not what started it.
        previous matrix"). One line counts the legs by outcome, and every
        owed leg is named on its own line ("owed  build:<target>") on every
        sweep that records it; an owed leg files nothing. No leg is re-run.
+       Each run's resolved command is read by its adapter (ADR-041 D6,
+       DEC_ADR_041_I6): a hazard there fails a leg, and a re-run or a
+       removal run carrying a hazard is not read as green; a leg whose
+       template carries its target's device is not asked whether one is
+       named. What the reading notes is printed as a note,
+       "  note: target <t>'s <leg> leg: cannot tell whether a device is
+       named" for a script runner, and kept nowhere.
 
        --dry-run runs and diffs, and writes no record, files nothing and
        commits nothing; it says what it would file.
@@ -4135,6 +4155,16 @@ else; a verdict writes only the pipeline's evidence, under the state root;
        plugins block added" and that its map names no plug-in yet. The
        block is listed as `plugins` (current while untouched, diverged once
        filled) and never replaced. --json's added carries plugins.
+
+       ADR-041 increment 6 (DEC_ADR_041_I6): the default set takes in the
+       ecosystem sets of the project's declared ecosystems. A project
+       declaring dart or flutter gets the dart set: a section `dart` and
+       the three marker rules, dart.suppression_added,
+       dart.coverage_ignore_added and flutter_test.update_goldens, each
+       blocker, owner: user, phases [review, landing], on the pattern
+       kind's markers engine, origin {set: dart, version: 3}. adopt adds
+       them as it adds any absent default and renders them; no baseline is
+       recorded for them, since a marker finding describes the change.
 
        A run that would add and update nothing writes nothing and says
        "nothing to adopt", exit 0. Otherwise it prints the plan and asks

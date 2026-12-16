@@ -436,8 +436,13 @@ class TestExecutableCode:
         assert DART.carries_executable_code(path) is None
 
 
-def test_the_family_shares_its_hazards():
-    assert [h.id for h in DART.hazards()] == [h.id for h in FLUTTER.hazards()]
+def test_the_family_shares_its_output_hazards():
+    """Flutter adds the two read from a command (ADR-041 D6); a pure Dart
+    project has no flutter_test and no device."""
+    dart = [h.id for h in DART.hazards()]
+    flutter = [h.id for h in FLUTTER.hazards()]
+    assert flutter[: len(dart)] == dart
+    assert flutter[len(dart):] == ["flutter_test.update_goldens", "flutter.no_explicit_device"]
 
 
 class TestThroughThePipeline:
@@ -640,9 +645,9 @@ class TestMask:
     LIB = Path("lib/src/view.dart")
 
     @pytest.mark.parametrize("adapter", [DART, FLUTTER])
-    def test_both_offer_mask_and_imports(self, adapter):
-        """``markers`` joins with its engine in increment 6 (DEC_ADR_041_I4)."""
-        assert adapter.guideline_engines == frozenset({"mask", "imports"})
+    def test_both_offer_mask_imports_and_markers(self, adapter):
+        """``markers`` joined with its engine in increment 6 (DEC_ADR_041_I6)."""
+        assert adapter.guideline_engines == frozenset({"mask", "imports", "markers"})
 
     def mask(self, keep, text=DART_SOURCE, path=LIB):
         return DART.lexical_mask(path, text, keep)
@@ -883,3 +888,217 @@ class TestSourceAreas:
         (tmp_path / "lib").mkdir()
         (tmp_path / "lib" / "p.dart").write_text("", encoding="utf-8")
         assert areas(DART, tmp_path) == ["lib"]
+
+
+# -- the hazards read from a command (ADR-041 D6, DEC_ADR_041_I6) ----------------
+
+CANNOT_TELL = "cannot tell whether a device is named"
+
+
+def read_command(command, adapter=FLUTTER, **kwargs):
+    reading = adapter.command_reading(command, **kwargs)
+    return [h.id for h in reading.hazards], list(reading.notes)
+
+
+class TestUpdateGoldens:
+    @pytest.mark.parametrize("command", [
+        "flutter test --update-goldens",
+        "flutter test test/golden_test.dart --update-goldens --coverage",
+        "/opt/flutter/bin/flutter test --update-goldens",
+        "cd app && flutter test --update-goldens",
+    ])
+    def test_the_token_in_a_flutter_test_is_the_hazard(self, command):
+        assert "flutter_test.update_goldens" in read_command(command)[0]
+
+    @pytest.mark.parametrize("command", [
+        "flutter test", "flutter test --update-goldens-later", "dart test --update-goldens",
+        "flutter build macos --update-goldens", "flutter test; echo --update-goldens",
+    ])
+    def test_anything_else_is_not(self, command):
+        assert "flutter_test.update_goldens" not in read_command(command)[0]
+
+    def test_it_can_overstate(self):
+        (hazard,) = [h for h in FLUTTER.hazards() if h.id == "flutter_test.update_goldens"]
+        assert hazard.can_overstate is True and hazard.command
+
+    def test_a_pure_dart_project_does_not_read_it(self):
+        assert read_command("flutter test --update-goldens", DART) == ([], [])
+
+
+class TestNoExplicitDevice:
+    HAZARD = "flutter.no_explicit_device"
+
+    @pytest.mark.parametrize("command", [
+        "flutter test integration_test",
+        "flutter test integration_test/app_test.dart",
+        "flutter test ./integration_test/app_test.dart --coverage",
+        "flutter drive --target=test_driver/app.dart",
+        "flutter run",
+        "/opt/flutter/bin/flutter run --release",
+    ])
+    def test_a_device_run_naming_none_is_the_hazard(self, command):
+        assert read_command(command) == ([self.HAZARD], [])
+
+    @pytest.mark.parametrize("command", [
+        "flutter test integration_test -d macos",
+        "flutter test integration_test -dmacos",
+        "flutter test integration_test --device-id macos",
+        "flutter test integration_test --device-id=macos",
+        "flutter -d macos run",
+        "flutter drive -d emulator-5554 --target=test_driver/app.dart",
+    ])
+    def test_a_named_device_is_not(self, command):
+        assert read_command(command) == ([], [])
+
+    @pytest.mark.parametrize("command", [
+        "flutter build macos", "flutter build apk --release", "flutter test",
+        "flutter test test/widget_test.dart", "flutter analyze", "flutter pub get", "flutter",
+    ])
+    def test_a_build_or_a_host_run_never_is(self, command):
+        assert read_command(command) == ([], [])
+
+    @pytest.mark.parametrize("command", ["dart test", "dart analyze", "/usr/bin/dart run x"])
+    def test_a_dart_command_chooses_no_device_and_is_not_noted(self, command):
+        assert read_command(command) == ([], [])
+
+    @pytest.mark.parametrize("command", [
+        "tool/vm_windows.sh integration", "fvm flutter run", "FOO=1 flutter run",
+        "make it", "flutter test 'integration_test",
+    ])
+    def test_a_command_it_cannot_read_is_noted_and_raises_nothing(self, command):
+        assert read_command(command) == ([], [CANNOT_TELL])
+
+    def test_a_declared_device_skips_the_question(self):
+        assert read_command("tool/vm.sh it", device_named=True) == ([], [])
+        assert read_command("flutter run", device_named=True) == ([], [])
+
+    def test_its_safe_default_holds(self):
+        (hazard,) = [h for h in FLUTTER.hazards() if h.id == self.HAZARD]
+        assert hazard.can_overstate is None and hazard.may_overstate
+
+    def test_the_hazard_reaches_a_recorded_result(self):
+        reading = FLUTTER.command_reading("flutter run")
+        result = reading.applied(FLUTTER.read_run("00:01 +1: All tests passed!", "", 0))
+        assert [h.id for h in result.hazards] == [self.HAZARD] and not result.trustworthy
+
+
+# -- the markers (ADR-041 D7, DEC_ADR_041_I6) --------------------------------------
+
+
+def markers(text, rel="lib/a.dart", adapter=DART):
+    found = adapter.markers(Path(rel), text)
+    return None if found is None else [(m.kind, m.name, m.line) for m in found]
+
+
+class TestSourceMarkers:
+    def test_ignore_names_one_marker_each(self):
+        text = "f(); // ignore: unused_element, dead_code\n//ignore:a\n"
+        assert markers(text) == [
+            ("suppression", "unused_element", 1), ("suppression", "dead_code", 1),
+            ("suppression", "a", 2),
+        ]
+
+    def test_ignore_for_file_likewise(self):
+        assert markers("// ignore_for_file: type=lint, avoid_print\n") == [
+            ("suppression", "type=lint", 1), ("suppression", "avoid_print", 1),
+        ]
+
+    def test_a_reason_after_a_name_is_not_a_name(self):
+        assert markers("// ignore: a because it is fine\n") == [("suppression", "a", 1)]
+
+    def test_a_doc_comment_is_read_as_the_analyzer_reads_it(self):
+        assert markers("/// ignore: a\n") == [("suppression", "a", 1)]
+
+    def test_ignore_in_a_string_or_in_code_is_not_a_marker(self):
+        assert markers("final s = '// ignore: a';\nfinal ignore = 1;\n") == []
+
+    def test_coverage_ignores_each_a_name(self):
+        text = (
+            "// coverage:ignore-file\n"
+            "f(); // coverage:ignore-line\n"
+            "/* coverage:ignore-start */\n"
+            "// coverage:ignore-end\n"
+            "final s = '// coverage:ignore-line';\n"
+        )
+        assert markers(text) == [
+            ("coverage_ignore", "ignore-file", 1), ("coverage_ignore", "ignore-line", 2),
+            ("coverage_ignore", "ignore-start", 3), ("coverage_ignore", "ignore-end", 4),
+        ]
+
+    def test_auto_update_golden_files_set_in_code(self):
+        text = (
+            "void main() {\n  autoUpdateGoldenFiles = true;\n"
+            "  // autoUpdateGoldenFiles = true;\n"
+            "  final s = 'autoUpdateGoldenFiles = true';\n"
+            "  autoUpdateGoldenFiles = false;\n}\n"
+        )
+        assert markers(text) == [("update_goldens", "autoUpdateGoldenFiles", 2)]
+
+    def test_a_file_the_reader_cannot_finish_is_unreadable(self):
+        assert markers("// ignore: a\nfinal s = 'open;\n") is None
+
+    def test_another_language_is_none(self):
+        assert markers("# noqa", rel="a.py") is None
+
+    def test_flutter_reads_them_too(self):
+        assert markers("// ignore: a\n", adapter=FLUTTER) == [("suppression", "a", 1)]
+
+    def test_markers_is_offered(self):
+        assert "markers" in DART.guideline_engines and "markers" in FLUTTER.guideline_engines
+
+
+OPTIONS = "analysis_options.yaml"
+
+
+class TestTheOptionsFile:
+    def test_each_silenced_lint_and_exclude_is_a_suppression(self):
+        text = (
+            "include: package:flutter_lints/flutter.yaml\n"
+            "analyzer:\n"
+            "  exclude:\n"
+            "    - lib/gen/**\n"
+            "    - '**/*.g.dart'\n"
+            "  errors:\n"
+            "    dead_code: ignore\n"
+            "    todo: info\n"
+            "linter:\n"
+            "  rules:\n"
+            "    avoid_print: false\n"
+            "    prefer_const: true\n"
+        )
+        assert markers(text, OPTIONS) == [
+            ("suppression", "lib/gen/**", 4), ("suppression", "**/*.g.dart", 5),
+            ("suppression", "dead_code", 7), ("suppression", "avoid_print", 11),
+        ]
+
+    def test_a_nested_options_file_is_read(self):
+        assert markers("linter:\n  rules:\n    a: false\n", "pkg/analysis_options.yaml") == [
+            ("suppression", "a", 3)]
+
+    @pytest.mark.parametrize("text", [
+        "", "linter:\n  rules: [a, b]\n", "analyzer: null\n", "- a\n",
+        "analyzer:\n  errors: [a]\n  exclude: lib\n", "linter:\n  rules:\n    7: false\n",
+        "linter:\n  rules:\n    a: {b: false}\n", "linter:\n  rules:\n    a: !odd false\n",
+    ])
+    def test_another_shape_holds_no_marker(self, text):
+        assert markers(text, OPTIONS) == []
+
+    def test_text_that_is_not_yaml_is_unreadable(self):
+        assert markers("analyzer: [\n", OPTIONS) is None
+
+    def test_another_yaml_file_is_none(self):
+        assert markers("a: 1\n", "pubspec.yaml") is None
+
+
+class TestGenerated:
+    HEADER = "// GENERATED CODE - DO NOT MODIFY BY HAND"
+
+    def test_the_build_runner_header_on_the_first_non_blank_line(self):
+        assert DART.is_generated(Path("lib/a.g.dart"), f"\n\n{self.HEADER}\n\npart of 'a.dart';\n")
+
+    def test_the_header_later_is_not(self):
+        assert not DART.is_generated(Path("lib/a.dart"), f"import 'x';\n{self.HEADER}\n")
+
+    def test_another_file_never_is(self):
+        assert not DART.is_generated(Path("a.py"), self.HEADER)
+        assert not DART.is_generated(Path("lib/a.dart"), "")

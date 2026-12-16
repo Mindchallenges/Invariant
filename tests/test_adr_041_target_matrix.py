@@ -66,13 +66,13 @@ class TestTheBlock:
 
     def test_each_target_is_a_value_in_its_written_order(self, tmp_path):
         m = loaded(tmp_path, {
-            "macos": {"build": "make mac", "integration": "make it-mac", "device": "{dev}"},
+            "macos": {"build": "make mac", "integration": "make it-mac {dev}", "device": "{dev}"},
             "windows": {"integration": "tool/vm.sh it", "owed_exit": 75, "timeout": 5400,
                         "ecosystem": "python"},
         }, discover={"dev": "echo d1"})
         target = core_manifest.Target
         assert m.targets == (
-            target("macos", "python", build="make mac", integration="make it-mac",
+            target("macos", "python", build="make mac", integration="make it-mac {dev}",
                    device="{dev}"),
             target("windows", "python", integration="tool/vm.sh it", owed_exit=75,
                    timeout=5400),

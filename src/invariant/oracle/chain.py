@@ -33,7 +33,7 @@ against which a turn the user typed since is told.
 
 Ruling 22 (IDEA_082): a queued entry with a dependency not yet finished is
 passed over, judged by ``core/queue.waiting`` against the work items' standing
-:func:`read_inputs` reads (only when some entry waits); the verdict names each
+:func:`read_inputs` reads (only when some open entry waits); the verdict names each
 as ``waiting``, and each whose wait can never finish as ``stranded``, which the
 step has the hands mark failed (ruling 24, D78). :func:`by_hand` skips a waiting
 entry too.
@@ -923,7 +923,9 @@ def read_inputs(root: str | Path) -> Inputs:
     What ``oracle next`` and the watcher's chain step both decide over: the
     queue from the main checkout (or the store, D10), the backlog through
     ``domains/workitem`` with each type's ``ready`` states, ``oracle.chain``
-    from the manifest at ``root``.
+    from the manifest at ``root``. The work items' standing is read when an
+    open entry waits: a started one brings its waits back when it is queued
+    again (ADR-038 D15).
     """
     from ..core.manifest import Manifest
     from ..domains.workitem import WorkItemDomain
@@ -933,7 +935,7 @@ def read_inputs(root: str | Path) -> Inputs:
     listed = items.list(open_only=True)
     settings = ChainSettings.from_manifest(manifest)
     queue = read_queue(queue_path(manifest))
-    waits = any(e.waits_on for e in queue.entries if e.state == QUEUED)
+    waits = any(e.waits_on for e in queue.entries if e.state in OPEN_STATES)
     return Inputs(
         queue=queue,
         ready=ready_items(items, listed),
@@ -970,7 +972,7 @@ class Inputs:
     settings: ChainSettings
     #: The bugs reproduced first, with the residue each owes (ruling 20).
     unreproduced: dict[str, int] = field(default_factory=dict)
-    #: Each work item's ``(standing, status)``, read only when an entry waits
+    #: Each work item's ``(standing, status)``, read only when an open entry waits
     #: (ruling 22); ``None`` otherwise.
     items: dict[str, tuple[str, str]] | None = None
 

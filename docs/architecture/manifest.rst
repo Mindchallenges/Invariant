@@ -1572,22 +1572,31 @@ twice.
   be null, not both. ``ecosystem`` names a declared ecosystem, the primary by
   default, and picks the adapter that reads the integration leg.
   ``owed_exit`` is an exit code from 1 to 255, never 126 or 127, and
-  ``timeout`` a positive number of seconds or null. ``device`` is loaded as a
-  string or null; what checks it is ADR-041 increment 6.
+  ``timeout`` a positive number of seconds or null. ``device`` is one
+  placeholder, ``"{name}"``, that ``vars`` or ``discover`` fills, so a device
+  is discovered rather than written down, and at least one of the target's
+  leg templates must carry it (ADR-041 D6, :need:`DEC_ADR_041_I6`). A leg whose
+  template carries it is not read for a device; a leg without it, and a
+  target with no ``device``, falls back to its adapter's reading of the
+  resolved command.
 - **Refused at load**, each naming the key: a ``targets`` or target body that
   is not a mapping, an unknown key, a bad id, both legs null, a leg that is
   neither a non-empty string nor null, an ecosystem the project does not
   declare, an ``owed_exit`` of 0, 126, 127, outside 1 to 255 or not a whole
   number, a timeout that is not a positive number, and a placeholder neither
-  ``vars``, ``discover`` nor ``result_bundle`` fills. So a typo cannot load as
-  a silent nothing (BUG_050's shape). ``targets: {}`` declares no matrix.
+  ``vars``, ``discover`` nor ``result_bundle`` fills, a leg with a lone brace
+  that could never be filled (``{{`` writes a literal one), and a ``device``
+  that is not one such placeholder or that no leg template carries. So a typo cannot
+  load as a silent nothing (BUG_050's shape). ``targets: {}`` declares no
+  matrix.
 - **Run on every sweep.** After the suite and the removal matrix, ``sweep
   run`` runs each target's ``build`` and then its ``integration``, each alone,
   through the shared seam, bounded by the target's ``timeout``. Exit 0 is
   ``pass``; the target's ``owed_exit`` is ``owed``; any other exit, a
   timeout, or a command that cannot be formed or started is ``fail``. A build
-  passes only without an output hazard; an integration leg only when its
-  ecosystem's adapter reads it passed, with no hazard and not zero tests. A
+  passes only without a hazard, on its output or its command; an integration
+  leg only when its ecosystem's adapter reads it passed, with no hazard and
+  not zero tests. A
   red or owed build leaves its integration leg ``unfilled``; a target with no
   build runs its integration leg directly. Legs get no flaky re-runs, and the
   cadence does not choose which legs run (``state_model.rst``, the sweep
@@ -3400,6 +3409,12 @@ An adapter is a Python class exposing ecosystem knowledge:
        def failing_test_ids(self, stdout: str, stderr: str, bundle, *, root) -> list[str] | None: ...
        def selector_for(self, test_id: str, template: str | None) -> str | None: ...   # ADR-041 D9
        def hazards(self) -> list[Hazard]: ...
+       def command_hazards(self, command: str, *, device_named: bool = False) -> CommandReading: ...  # ADR-041 D6
+       def command_reading(self, command: str, *, device_named: bool = False) -> CommandReading: ...  # asked by every run
+       def references(self, path: Path, relative: Path, root: Path) -> list[Reference] | None: ...  # ADR-012 D4
+       def can_import(self, relative: Path) -> bool | None: ...  # DEC_ADR_012_B188
+       def markers(self, relative: Path, text: str) -> list[Marker] | None: ...  # ADR-041 D7
+       def is_generated(self, relative: Path, text: str) -> bool: ...
        coverage_applicable: bool                                   # ADR-015 D1
        coverage_reason: str
        def claims(self, relative: Path, root: Path) -> bool: ...
@@ -3465,6 +3480,27 @@ A hazard is not a rule. Rules gate transitions; hazards annotate results so
 that a green is not mistaken for proof. ``parse_test_output`` returning
 ``passed=True`` alongside a hazard flag is how the library says "this looks
 green, and here is the specific reason that might be a lie."
+
+A hazard may be a fact about the command rather than its output (ADR-041 D6,
+:need:`DEC_ADR_041_I6`). ``Hazard.command`` is a regex over the resolved
+command beside ``detect`` over the output, and ``command_hazards`` answers
+what a regex cannot read, such as whether an argument names a device. Every
+run invariant records, a test, a coverage, a build and a lint run and every
+sweep run, asks ``command_reading`` of its resolved command: the hazards it
+finds mark the run as an output hazard does, so a test run carrying one fails
+``test.all_pass``, a build ``build.passes``, a lint ``lint.clean`` and a sweep
+leg reads ``fail``; its notes, such as "cannot tell whether a device is
+named" for a command an adapter cannot read, are written on the run.
+``device_named`` is set for a sweep leg whose template carries its target's
+declared ``device``, so the adapter is not asked whether one is named. The
+base claims nothing.
+
+``markers`` is the ``markers`` guideline engine's question (ADR-041 D7): the
+suppressions, coverage ignores and golden rewrites a file holds, each
+``{kind, name, line}``, read through the adapter's own masks so a marker's
+text inside a string never counts, ``None`` where the adapter cannot read the
+file. ``is_generated`` says a file is its ecosystem's generator's, which sets
+it aside from the marker rules. The base answers ``None`` and ``False``.
 
 ``default_commands`` has a quieter failure, and it is the one that costs most
 because nothing reports it. A default names a tool; it does not guarantee the
@@ -3563,6 +3599,26 @@ positional path, ``--name``/``-n``, ``--plain-name``/``-N``, ``--tags``/``-t`` a
 ``--exclude-tags``/``-x`` as narrowing, ``--reporter``/``-r``, ``--coverage``,
 ``--coverage-path``, ``--concurrency``/``-j`` and ``--no-pub`` as leaving the run
 full, and anything else as doubt (ADR-041 D9, :need:`DEC_ADR_041_I5`).
+``flutter`` reads two hazards from a run's resolved command (ADR-041 D6,
+:need:`DEC_ADR_041_I6`): ``flutter_test.update_goldens``, a ``flutter test``
+carrying ``--update-goldens``, which passes by rewriting what it compares
+against; and ``flutter.no_explicit_device``, a ``flutter test`` of a path under
+``integration_test/``, a ``flutter drive`` or a ``flutter run`` with no ``-d``
+or ``--device-id``. ``flutter build`` names its target in its subcommand and is
+never the second. A command led by neither ``flutter`` nor ``dart`` (a script,
+a container or VM runner) is noted "cannot tell whether a device is named"
+and raises nothing; a target holds its device through a declared ``device``
+instead. Both adapters offer the ``markers`` engine (ADR-041 D7): ``//
+ignore:`` and ``// ignore_for_file:`` names, ``coverage:ignore-line``,
+``-start``, ``-end`` and ``-file``, and ``autoUpdateGoldenFiles = true`` in code,
+each read through the same comments-and-strings reader, and an
+``analysis_options.yaml``'s ``analyzer: errors: <name>: ignore``, ``linter:
+rules: <name>: false`` and ``analyzer: exclude`` globs, read as YAML. A
+``.dart`` file whose first non-blank line holds ``GENERATED CODE - DO NOT
+MODIFY BY HAND`` is generated. A Dart or Flutter project's default guidelines
+include the three marker rules (``dart.suppression_added``,
+``dart.coverage_ignore_added``, ``flutter_test.update_goldens``), which
+``invariant guidelines adopt`` adds to a project's ruleset.
 
 **Sphinx (:need:`ADR-015 <DEC_ADR_015>` D1, built in :need:`ADR-018 <DEC_ADR_018>` increment 2).**
 ``sphinx``, also selected as ``docs``, is for a project whose own content is a

@@ -2204,7 +2204,12 @@ nothing:
 
   ``passed`` is the exit status, 0, within the bound. ``tree`` is the tree
   signed before and after the run (ADR-026 D1's shape, as on ``test_runs``).
-  ``hazards`` are the adapter's output hazards the run's output matched.
+  ``hazards`` are the adapter's output hazards the run's output matched,
+  then the hazards its reading of the resolved command found
+  (``Adapter.command_reading``, ADR-041 D6, :need:`DEC_ADR_041_I6`), whose
+  notes join ``note``. A ``test_runs`` entry and the ``coverage_run`` take the
+  same reading of their command into their ``hazards`` and ``note``, so a
+  command hazard fails ``test.all_pass`` as an output hazard does.
   ``exit_code`` is null for a run stopped at the bound or one that could not
   be started, whose reason is the note. A red run's note is the last line it
   printed. The key is additive under the round-trip contract: a record older
@@ -2267,7 +2272,8 @@ run of each ecosystem whose ``commands.lint`` the project's configuration sets
                      "message": "`os` imported but unused"}],
        "tree": {"root": "...", "commit": "...", "before": "...",
                 "commit_after": "...", "after": "..."},
-       "note": "Found 1 error."
+       "note": "Found 1 error.",
+       "hazards": []
      }
 
   ``findings`` is null where they could not be read: an adapter with no
@@ -2276,7 +2282,10 @@ run of each ecosystem whose ``commands.lint`` the project's configuration sets
   that could not be started, whose reason is the note; a run that exited
   non-zero notes its last line. ``tree`` is the tree signed before and after
   the run, as on ``build_runs``. The key is additive under the round-trip
-  contract.
+  contract. ``hazards`` (:need:`DEC_ADR_041_I6`) holds the hazards the
+  adapter's reading of the resolved command found, whose notes join
+  ``note``; a lint's output is not read for hazards. It is additive too: a
+  record older than it reads as none.
 - **The gate, entering the landing.** ``lint.clean`` is injected beside
   ``build.passes`` (``core/machines.LINT_GATES``, the lanes
   ``lands_code`` names), and takes its N/A by the same code: nothing armed,
@@ -2284,7 +2293,8 @@ run of each ecosystem whose ``commands.lint`` the project's configuration sets
   ecosystem is answered from its latest lint run over the tree in hand. With
   findings read, each finding whose path is a file the change touches fails,
   named by path, line and code, and the rest are reported in the verdict's
-  detail. With findings null, exit 0 is clean and anything else fails. None,
+  detail. With findings null, exit 0 is clean and anything else fails. A run
+  carrying a hazard fails, as a build does. None,
   or one only before the last edit, fails as missing with the fix
   ``invariant pipeline lint``. It blocks in ``standard`` and ``strict`` and
   warns in ``loose``.
@@ -2296,7 +2306,7 @@ run of each ecosystem whose ``commands.lint`` the project's configuration sets
        ARM -- "nothing armed" --> NONE["runs nothing, says why"]
        ARM --> RUN["run_command per armed ecosystem"]
        RUN --> READ["adapter.lint_findings: path, line, code, message; or None"]
-       READ --> REC["evidence.lint_runs: ecosystem, command, exit_code, findings, tree, note"]
+       READ --> REC["evidence.lint_runs: ecosystem, command, exit_code, findings, tree, note, hazards"]
        LAND["landing entry of a lane that lands code"] --> GATE["lint.clean"]
        GATE --> A{"armed, and a touched file is code?"}
        A -- "no" --> NA["N/A, naming why"]
@@ -2304,6 +2314,7 @@ run of each ecosystem whose ``commands.lint`` the project's configuration sets
        REC --> ANS
        ANS -- "findings read, none in a touched file" --> OK["clean, the rest reported"]
        ANS -- "a finding in a touched file" --> RED["fail: path, line, code"]
+       ANS -- "a hazard on its command" --> RED
        ANS -- "findings null" --> EXIT{"exit 0?"}
        EXIT -- "yes" --> OK
        EXIT -- "no" --> RED2["fail: the exit status"]
@@ -3659,10 +3670,12 @@ last sweep.
 +----------------------------------+----------------------------------+
 | A flake is not a new red         | Each new red is re-run alone;    |
 |                                  | green alone is ``flaky:<id>``; a |
-|                                  | re-run that executed nothing is  |
-|                                  | not proof of green, and a red    |
-|                                  | the adapter builds no selector   |
-|                                  | for is kept red                  |
+|                                  | re-run that executed nothing, or |
+|                                  | one carrying a hazard on its     |
+|                                  | output or its command, is not    |
+|                                  | proof of green, and a red the    |
+|                                  | adapter builds no selector for   |
+|                                  | is kept red                      |
 +----------------------------------+----------------------------------+
 | A systemic red is one item       | More than 20 new reds files one  |
 |                                  | ``suite:red`` and no per-test    |
@@ -3748,6 +3761,16 @@ today, warns, naming the target, the leg and the date of its last ``pass``,
 or "never passed". The leg's next ``pass`` ends the run. Nothing is stored
 outside the records. Every reason is joined into one ``warn`` verdict.
 
+Every run a sweep makes, the suite, a re-run of a new red, a removal run and a
+target leg, takes its adapter's reading of the resolved command (ADR-041 D6,
+:need:`DEC_ADR_041_I6`). A hazard there fails a leg, and a re-run or a removal
+run is read as trusted only when it passed with no hazard and executed tests.
+A leg whose template carries its target's declared ``device`` is not asked
+whether a device is named. A leg's entry in ``builds`` has no note, so the
+reading's notes ("cannot tell whether a device is named" for a script runner)
+are the sweep's notes, printed by ``sweep run`` as ``target <t>'s <leg> leg:
+<note>`` and kept nowhere.
+
 The record
 ~~~~~~~~~~
 
@@ -3772,7 +3795,7 @@ written before it reads as ``null``. ``builds`` (ADR-041 D3,
 manifest declares no target, else one entry per declared leg, in the targets'
 order, each build before its integration, ``{target, leg, ecosystem, outcome,
 failing}``. ``leg`` is ``build`` or ``integration``; ``outcome`` is ``pass``,
-``fail`` (red, timed out, not started, a hazard, or an integration leg that
+``fail`` (red, timed out, not started, a hazard on its output or its command, or an integration leg that
 executed nothing), ``owed`` (the target's ``owed_exit``) or ``unfilled`` (an
 integration leg after a red or owed build, not run); ``failing`` is the
 adapter's failing test identities for an integration leg recorded ``fail``,

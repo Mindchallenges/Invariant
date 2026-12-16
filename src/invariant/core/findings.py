@@ -50,6 +50,17 @@ path, and nothing else of the engine's.
   as its target; no such run is one unanswerable finding. Neither has a
   fingerprint, so no baseline holds it: the test keeps its own ratchet.
   Without the callable a fitness rule is not evaluated.
+- **markers** (ADR-041 D7, :need:`DEC_ADR_041_I6`), a ``pattern`` on the
+  ``markers`` engine: a predicate over a change compared with its base
+  (``patterns.rst#domain.specification``). Each changed file present in the
+  tree has its markers read now and at the merge base, through the
+  ``Markers`` callable and ``History``; a file new to the change is compared
+  with nothing, and a deleted one is never asked. Each ``(kind, name)`` whose
+  count rises by *n* is *n* findings, on the lines of the markers new by
+  fingerprint (rule, kind, name and the line collapsed), so a move within a
+  file adds nothing and an exception's fingerprint names a real line. A file
+  the ``SetAside`` callable names is set aside and named in the evaluation;
+  either side unreadable is one unanswerable finding. No baseline holds one.
 - **cochange** (DN-A4 to DN-A9). A ``pair`` triggers on a changed file under
   ``applies_to`` (``any``, ``added`` or ``executable``, narrowed by an added
   line matching ``when.match``), and is one finding when what ``then`` names
@@ -91,6 +102,7 @@ from __future__ import annotations
 import hashlib
 import posixpath
 import re
+from collections import Counter
 from collections.abc import Callable, Collection, Container, Iterable, Mapping
 from dataclasses import dataclass, replace
 from typing import Any, Protocol
@@ -98,11 +110,14 @@ from typing import Any, Protocol
 from .guidelines import (
     DECLARED_IMPORTS_RULE,
     DERIVED_KINDS,
-    DERIVED_TREE_KINDS,
     DIGEST_LENGTH,
+    ENGINE_KINDS,
     FITNESS,
     HOST_IMPORTS_RULE,
+    IMPORTS,
+    MARKERS,
     PRESENCE_RULE,
+    REGEX,
     ROOT_IMPORTS_RULE,
     SEMVER_KIND,
     TIER_RULE,
@@ -117,6 +132,7 @@ from .guidelines import (
     SemVer,
     Trigger,
     covers,
+    engine_of,
     exists_glob,
     matches,
     meets,
@@ -130,9 +146,6 @@ from .manifest import project_relative
 #: The kinds this module evaluates: every mechanical kind (D4). ``engine`` is
 #: its registered rule's, and ``judgement`` is a verdict's (A4).
 EVALUATED_KINDS = ("pattern", "boundary", "cochange", *TREE_KINDS, *DERIVED_KINDS)
-#: The kinds asked once per rule, over the tree a change leaves: the written
-#: tree kinds and the derived ones judging the map (DEC_ADR_033_I3, I4, I5).
-_ASKED_ONCE = (*TREE_KINDS, *DERIVED_TREE_KINDS)
 
 #: What a finding can be. ``new`` and ``unanswerable`` count against the
 #: rule's severity; ``excepted`` is a reasoned exception that applied, named
@@ -159,6 +172,15 @@ class ReferenceLike(Protocol):
     package: str | None
 
 
+class MarkerLike(Protocol):
+    """What an adapter's ``markers`` answer carries for one marker (ADR-041
+    D7): its kind, its name and the 1-based line it sits on."""
+
+    kind: str
+    name: str
+    line: int
+
+
 #: ``read(rel)``: the file's bytes, or ``None`` when it could not be read.
 Read = Callable[[str], "bytes | None"]
 #: ``mask(rel, text, keep)``: the text with every region outside ``keep``
@@ -167,6 +189,12 @@ Mask = Callable[[str, str, str], "str | None"]
 #: ``references(rel)``: every project file the file imports, or ``None``
 #: when no adapter can answer for it.
 References = Callable[[str], "Iterable[ReferenceLike] | None"]
+#: ``markers(rel, text)``: every marker the text holds, or ``None`` when no
+#: adapter can read the file's markers (ADR-041 D7).
+Markers = Callable[[str, str], "Iterable[MarkerLike] | None"]
+#: ``set_aside(rel, text)``: why a markers rule sets the file aside (ruling 11:
+#: excluded from the floor, not source, generated), or ``None``.
+SetAside = Callable[[str, str], "str | None"]
 #: ``tree_files()``: every file of the tree in hand, project-relative, or ``None``
 #: when it cannot be listed; what an ``exists`` check reads (DEC_ADR_033_I3).
 Files = Callable[[], "Iterable[str] | None"]
@@ -312,6 +340,8 @@ class Evaluation:
     scanned: int = 0
     #: Rules of an evaluated kind.
     rules: int = 0
+    #: Changed files a markers rule set aside, each once, with why (ruling 11).
+    set_aside: tuple[tuple[str, str], ...] = ()
 
 
 @dataclass(frozen=True)
@@ -366,6 +396,8 @@ def evaluate(
     fitness: Fitness | None = None,
     tree_files: Files | None = None,
     sdk_base: SdkBase | None = None,
+    markers: Markers | None = None,
+    set_aside: SetAside | None = None,
 ) -> Evaluation:
     """Every finding of the mechanical rules in the change.
 
@@ -381,67 +413,79 @@ def evaluate(
     at most once; without it, such a rule is unanswerable. ``sdk_base`` is the
     base branch's SDK version, which a ``semver`` rule asks on a red compat
     run (DEC_ADR_033_I5); without it, or without ``fitness``, such a rule is
-    not evaluated, as a fitness rule is not.
+    not evaluated, as a fitness rule is not. ``markers`` reads a file's
+    markers for a ``markers`` pattern, through ``history`` at the base too,
+    and ``set_aside`` names a file such a rule sets aside (ADR-041 D7);
+    without ``markers`` or ``history`` the rule is unanswerable for each
+    file, never passed.
+
+    Each rule is asked through the table its strategy is in (its engine's
+    name for a pattern or boundary, its kind otherwise; DEC_ADR_041_I6):
+    ``_TEST_EVALUATORS`` once over the files it covers, ``_TREE_EVALUATORS``
+    once over the tree when the change touches a file it covers, and
+    ``_FILE_EVALUATORS`` per covered file after a path exception. Nothing
+    here names an engine.
 
     Rules are taken in declared order and files in sorted order, so the same
     change gives the same findings in the same order. Each file is read once.
     """
-    listing = _Listing(tree_files)
     files = sorted(set(changed))
     present = set(files)
     everything = sorted(present | set(gone))
+    texts = _Texts(read)
+    inputs = _Inputs(
+        texts=texts, mask=mask, references=references, present=present,
+        pairs=_Pairs(history, texts, mask, everything),
+        counts=_MarkerCounts(history, texts, markers, set_aside),
+        by_path={registry.path: registry for registry in registries or ()},
+        fitness=fitness, sdk_base=sdk_base,
+    )
+    listing = _Listing(tree_files)
     evaluated = [
         rule for rule in rules
-        if rule.check.kind in EVALUATED_KINDS
-        and (fitness is not None or not _is_fitness(rule))
-        and (rule.check.kind != SEMVER_KIND or (fitness is not None and sdk_base is not None))
+        if rule.check.kind in EVALUATED_KINDS and inputs.answers(_strategy(rule))
     ]
-    texts = _Texts(read)
-    pairs = _Pairs(history, texts, mask, everything)
-    by_path = {registry.path: registry for registry in registries or ()}
     found: list[Finding] = []
     covered: set[str] = set()
     for rule in evaluated:
-        if _is_fitness(rule):
-            assert fitness is not None  # filtered above
+        strategy = _strategy(rule)
+        if strategy in _TEST_EVALUATORS:
             held = [rel for rel in files if covers(rule, rel)]
             covered.update(held)
-            found.extend(_fitness(rule, held, fitness))
+            found.extend(_TEST_EVALUATORS[strategy].run(rule, held, inputs))
             continue
-        if rule.check.kind == SEMVER_KIND:
-            assert fitness is not None and sdk_base is not None  # filtered above
-            held = [rel for rel in files if covers(rule, rel)]
-            covered.update(held)
-            found.extend(_semver(rule, held, fitness, sdk_base))
-            continue
-        if rule.check.kind in _ASKED_ONCE:
+        if strategy in _TREE_EVALUATORS:
             held = [rel for rel in everything if covers(rule, rel)]
             covered.update(held)
             if held:
-                found.extend(_TREE_EVALUATORS[rule.check.kind](rule, texts, listing))
+                found.extend(_TREE_EVALUATORS[strategy](rule, texts, listing))
             continue
-        for rel in everything if rule.check.kind == "cochange" else files:
+        asked = _FILE_EVALUATORS[strategy]
+        for rel in everything if asked.gone else files:
             if not covers(rule, rel):
                 continue
             covered.add(rel)
             exempt = path_exception(rule, rel)
             if exempt is not None:
                 found.append(_finding(rule, rel, "excepted", note=exempt.reason))
-            elif rule.check.kind == "pattern":
-                doubled = _doubled(rule, rel)
-                found.extend([doubled] if doubled else _pattern(rule, rel, texts, mask))
-            elif rule.check.kind == "boundary":
-                found.extend(_boundary(rule, rel, references))
-            elif rule.check.form == "registry":
-                found.extend(_registry(rule, rel, by_path.get(rule.check.registry or "")))
             else:
-                found.extend(pairs.evaluate(rule, rel, present=rel in present))
+                found.extend(asked.run(rule, rel, inputs))
     return Evaluation(
         findings=tuple(found),
         not_text=tuple(sorted(texts.not_text)),
         scanned=len(covered),
         rules=len(evaluated),
+        set_aside=tuple(sorted(inputs.counts.set_aside.items())),
     )
+
+
+def _strategy(rule: Guideline) -> str:
+    """The key a rule is evaluated by (DEC_ADR_041_I6): its engine's name for
+    a ``pattern`` or ``boundary`` (an unknown one read as its kind's first,
+    as the ruleset reads it), its kind otherwise."""
+    if rule.check.kind in ENGINE_KINDS:
+        return engine_of(rule.check.kind, rule.check.engine).name
+    return rule.check.kind
 
 
 class _Texts:
@@ -505,6 +549,114 @@ def _pattern(rule: Guideline, rel: str, texts: _Texts, mask: Mask) -> list[Findi
         )
         if hit:
             found.append(_matched(rule, rel, number, fingerprint(rule.id, collapse(raw))))
+    return found
+
+
+class _MarkerCounts:
+    """The ``markers`` engine (ADR-041 D7, ruling 10): a changed file's
+    markers counted per kind and name against the merge base.
+
+    Each file's markers are read once on each side, whatever the number of
+    rules that count them; the files set aside are kept, each once.
+    """
+
+    _NOTHING: tuple[MarkerLike, ...] = ()
+
+    def __init__(
+        self,
+        history: History | None,
+        texts: _Texts,
+        markers: Markers | None,
+        set_aside: SetAside | None,
+    ) -> None:
+        self._history = history
+        self._texts = texts
+        self._markers = markers
+        self._set_aside = set_aside
+        self._read: dict[tuple[str, str], Any] = {}
+        self.set_aside: dict[str, str] = {}
+
+    def evaluate(self, rule: Guideline, rel: str) -> list[Finding]:
+        text = self._texts.get(rel)
+        if text is _Texts._UNREAD:
+            return [_finding(rule, rel, "unanswerable", note="the file could not be read")]
+        if text is None:
+            return []
+        why = self._set_aside(rel, text) if self._set_aside is not None else None
+        if why is not None:
+            self.set_aside[rel] = why
+            return []
+        try:
+            now = self._side(rel, "now", text)
+            base = self._base(rel)
+        except _Unanswerable as exc:
+            return [_finding(rule, rel, "unanswerable", note=str(exc))]
+        kinds = set(rule.check.markers)
+        return _added(
+            rule, rel,
+            [m for m in now[0] if m.kind in kinds], now[1],
+            [m for m in base[0] if m.kind in kinds], base[1],
+        )
+
+    def _base(self, rel: str) -> tuple[tuple[MarkerLike, ...], list[str]]:
+        if self._history is None:
+            raise _Unanswerable("what git knows about this change was not read")
+        existed = self._history.existed(rel)
+        if existed is None:
+            raise _Unanswerable(
+                "whether the file existed where the branch left its base could not be read"
+            )
+        if not existed:
+            return self._NOTHING, []
+        data = self._history.before(rel)
+        if data is None:
+            raise _Unanswerable("the file could not be read at the merge base")
+        try:
+            text = data.decode("utf-8")
+        except UnicodeDecodeError:
+            raise _Unanswerable("the file is not UTF-8 text at the merge base") from None
+        return self._side(rel, "base", text)
+
+    def _side(self, rel: str, side: str, text: str) -> tuple[tuple[MarkerLike, ...], list[str]]:
+        key = (rel, side)
+        if key not in self._read:
+            found = self._markers(rel, text) if self._markers is not None else None
+            self._read[key] = None if found is None else tuple(found)
+        found = self._read[key]
+        if found is None:
+            where = "" if side == "now" else " at the merge base"
+            raise _Unanswerable(f"no configured adapter can read this file's markers{where}")
+        return found, text.split("\n")
+
+
+def _added(
+    rule: Guideline,
+    rel: str,
+    now: list[MarkerLike],
+    now_lines: list[str],
+    base: list[MarkerLike],
+    base_lines: list[str],
+) -> list[Finding]:
+    """Each rise in a ``(kind, name)`` count, one finding per added marker, on
+    the lines of the markers new by fingerprint, in line order (ruling 10)."""
+
+    def stamp(marker: MarkerLike, lines: list[str]) -> str:
+        raw = lines[marker.line - 1] if 0 < marker.line <= len(lines) else ""
+        return fingerprint(rule.id, marker.kind, marker.name, collapse(raw))
+
+    rises = Counter((m.kind, m.name) for m in now)
+    rises.subtract((m.kind, m.name) for m in base)
+    held = Counter(stamp(m, base_lines) for m in base)
+    found: list[Finding] = []
+    for marker in sorted(now, key=lambda m: m.line):
+        mark = stamp(marker, now_lines)
+        if held[mark] > 0:
+            held[mark] -= 1
+            continue
+        key = (marker.kind, marker.name)
+        if rises[key] > 0:
+            rises[key] -= 1
+            found.append(_matched(rule, rel, marker.line, mark))
     return found
 
 
@@ -741,10 +893,6 @@ def _boundary(rule: Guideline, rel: str, references: References) -> list[Finding
     return found
 
 
-def _is_fitness(rule: Guideline) -> bool:
-    return rule.check.kind == "boundary" and rule.check.engine == FITNESS
-
-
 def _set_aside(rule: Guideline, files: list[str]) -> tuple[list[Finding], list[str]]:
     """A test-answered rule's files: the findings of those it sets aside (an
     excepted file, a file the map places twice) and those it asks about."""
@@ -827,6 +975,102 @@ def _semver(
             f"{selector}"
         ),
     )]
+
+
+# -- the evaluators' tables (the user's ruling of 2026-12-15, DEC_ADR_041_I6) -----------------
+
+
+@dataclass(frozen=True)
+class _Inputs:
+    """What ``evaluate`` was handed and what it reads once, shared by every
+    evaluator: the one context each strategy below is asked with."""
+
+    texts: _Texts
+    mask: Mask
+    references: References
+    present: set[str]
+    pairs: _Pairs
+    counts: _MarkerCounts
+    by_path: dict[str, Registry]
+    fitness: Fitness | None
+    sdk_base: SdkBase | None
+
+    def answers(self, strategy: str) -> bool:
+        """Can rules of ``strategy`` be evaluated here: every one but a
+        test-answered strategy whose inputs were not handed in."""
+        tested = _TEST_EVALUATORS.get(strategy)
+        return tested is None or tested.ready(self)
+
+
+@dataclass(frozen=True)
+class _PerFile:
+    """How a strategy is asked of each changed file a rule covers, once a
+    path exception has had its say (``patterns.rst#gof.strategy``); ``gone``
+    asks the change's deleted paths too."""
+
+    run: Callable[[Guideline, str, _Inputs], list[Finding]]
+    gone: bool = False
+
+
+@dataclass(frozen=True)
+class _Tested:
+    """How a test-answered strategy is asked once over the changed files a
+    rule covers (``patterns.rst#gof.strategy``), and whether the inputs it
+    reads were handed in; without them its rules are not evaluated, since
+    nothing here runs a test."""
+
+    run: Callable[[Guideline, list[str], _Inputs], list[Finding]]
+    ready: Callable[[_Inputs], bool]
+
+
+def _regex(rule: Guideline, rel: str, inputs: _Inputs) -> list[Finding]:
+    doubled = _doubled(rule, rel)
+    return [doubled] if doubled else _pattern(rule, rel, inputs.texts, inputs.mask)
+
+
+def _counted_markers(rule: Guideline, rel: str, inputs: _Inputs) -> list[Finding]:
+    return inputs.counts.evaluate(rule, rel)
+
+
+def _imports(rule: Guideline, rel: str, inputs: _Inputs) -> list[Finding]:
+    return _boundary(rule, rel, inputs.references)
+
+
+def _cochange(rule: Guideline, rel: str, inputs: _Inputs) -> list[Finding]:
+    if rule.check.form == "registry":
+        return _registry(rule, rel, inputs.by_path.get(rule.check.registry or ""))
+    return inputs.pairs.evaluate(rule, rel, present=rel in inputs.present)
+
+
+def _tested_fitness(rule: Guideline, held: list[str], inputs: _Inputs) -> list[Finding]:
+    assert inputs.fitness is not None  # ready
+    return _fitness(rule, held, inputs.fitness)
+
+
+def _tested_semver(rule: Guideline, held: list[str], inputs: _Inputs) -> list[Finding]:
+    assert inputs.fitness is not None and inputs.sdk_base is not None  # ready
+    return _semver(rule, held, inputs.fitness, inputs.sdk_base)
+
+
+#: The strategies asked per changed file, keyed as ``_strategy`` keys a rule:
+#: each pattern and boundary engine by its name, and ``cochange`` by its kind.
+#: A new engine adds its entry here and its ``Engine`` in ``core/guidelines``.
+_FILE_EVALUATORS: dict[str, _PerFile] = {
+    REGEX: _PerFile(_regex),
+    MARKERS: _PerFile(_counted_markers),
+    IMPORTS: _PerFile(_imports),
+    "cochange": _PerFile(_cochange, gone=True),
+}
+#: The strategies answered from a recorded test run, asked once per rule: a
+#: ``fitness`` boundary (ADR-032 D3) and the derived ``semver`` kind, which
+#: needs the base's SDK version too (DEC_ADR_033_I5).
+_TEST_EVALUATORS: dict[str, _Tested] = {
+    FITNESS: _Tested(_tested_fitness, ready=lambda inputs: inputs.fitness is not None),
+    SEMVER_KIND: _Tested(
+        _tested_semver,
+        ready=lambda inputs: inputs.fitness is not None and inputs.sdk_base is not None,
+    ),
+}
 
 
 def fitness_answer(

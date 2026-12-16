@@ -4912,8 +4912,11 @@ step starts nothing at all.
 |                             | the first runnable entry, and what    |                           |
 |                             | withholds it                          |                           |
 +-----------------------------+---------------------------------------+---------------------------+
-| ``oracle/chainstep``        | ``session_start``,                    | Launch the successor;     |
-|                             | ``session_launched``,                 | import ``hosts/``         |
+| ``oracle/chainstep``        | ``settled_inputs``: the inputs over   | Launch the successor;     |
+|                             | the queue as this session's own       | import ``hosts/``         |
+|                             | start, settled, leaves it, writing    |                           |
+|                             | nothing (D15); ``session_start``,     |                           |
+|                             | ``session_launched``,                 |                           |
 |                             | ``session_bound``,                    |                           |
 |                             | ``session_failed`` under              |                           |
 |                             | ``locks/chain.lock``                  |                           |
@@ -4944,6 +4947,7 @@ step starts nothing at all.
        participant P as the host's per-process records
        participant K as cli/host_close
        T->>N: HandOverOrder (root, session, pid, host, prompts, end, final)
+       N->>L: settled_inputs: the ledger, then the queue, read; this session's own start settled on them in memory, nothing written (D15)
        N->>C: successor(queue, ready, settings, pause, usage hold, caps, hours, continuation?)
        Note over N: withheld or nothing runnable: one notice, one line typed into this window; it stays (rulings 7, 9)
        N->>Q: a continuation: add_continuation at the head (resumes), on the session's model, its own signing request waited for where the line asks one (ADR-037 D25); declined, on the default model (D32)
@@ -4981,7 +4985,14 @@ whose prompt runs ``invariant session resume`` and carries on the plan in
 the same worktree. A landed session hands over to the first runnable entry,
 chosen as ``oracle next`` chooses one (queued, not waiting, not a proposal,
 the mirror's entries under ``oracle.chain.backlog``), reproduce-first for a
-filed bug. A live session with no deliverable open is refused (exit 2): it
+filed bug. The queue it chooses over is the one its own entry, settled,
+leaves (BUG_196, :need:`DEC_ADR_038_D15`): ``ChainStep.settled_inputs``
+follows the finished session's start to its end in memory, by the rules the
+claim then applies, so an entry waiting only on the finished one is
+runnable, and one whose wait a partial or failed landing broke is skipped
+and said. ``--dry-run`` chooses from the same answer; a hand-over that
+starts nothing writes nothing, and the step's next tick settles the entry. A
+live session with no deliverable open is refused (exit 2): it
 lands first. Withheld: the user's pause, the weekly-usage hold
 (``chain.weekly_usage_max``, ``oracle chain greenlight``), and, only where set,
 ``oracle.chain.daily_cap``, ``chain.machine_cap`` and a closed
@@ -5057,7 +5068,8 @@ the attention ledger holds that agent (:need:`DEC_ADR_042_D1`).
 the finished session's own chained start, if it is the project's
 ``current``, is followed to its end by the tick's own rules first (done,
 partial, failed or yielded, the reproduce-first verdict routed), so its entry
-is marked as the step would have marked it; another start in the project
+is marked as the step would have marked it, and as the choice took it to be
+(``settled_inputs``, above); another start in the project
 withholds the hand-over. The successor is reserved as the step reserves one,
 its start recorded with ``by: session``; a continuation renews the window of
 the start it continues and adds a ``starts`` row. ``session_launched``,

@@ -2643,13 +2643,17 @@ def cmd_doctor(args) -> int:
         # directly rather than through `evaluate`, because a diagnosis reports
         # the ruleset as it is whatever level or stand-down holds the gate.
         ruleset = get_rule("guidelines.ruleset_valid").fn(ctx.rule_context())
+        unjudged = _unjudged_sets_note(ctx.manifest)
         checks.append(
             (
                 "guidelines ruleset",
                 ruleset.ok,
-                ruleset.message + (f": {ruleset.detail}" if not ruleset.ok else ""),
+                ruleset.message + (f": {ruleset.detail}" if not ruleset.ok else "")
+                + (f"; {unjudged}" if unjudged else ""),
             )
         )
+        if unjudged:
+            warned.add("guidelines ruleset")
         # Drift between the ruleset and what render wrote from it (ADR-012
         # D3). The row warns, as the gate does, and never fails the diagnosis:
         # drift alone is not a broken installation (user ruling, A2 increment
@@ -6357,7 +6361,9 @@ def _hand_over_hands(order):
         machine=sessions.machine, sessions=lambda: sessions,
         queue=lambda: _queue_of(manifest), step=step,
         limits=lambda: _hand_over_limits(manifest, order.session_id),
-        inputs=lambda: chain.read_inputs(order.root), start=step.hands.start,
+        inputs=lambda: step.settled_inputs(key, entry.name, order.root, order.session_id,
+                                           time.time()),
+        start=step.hands.start,
         host_of=_hand_over_probe(), alive=pid_exists, end_process=end_process,
         end_window=lambda o: host_close.end_landed_window(
             o.pid, o.host, o.prompts, host_close.WindowSeams(host=seams, attention=attention),
@@ -9647,6 +9653,23 @@ def cmd_guidelines_adopt(args) -> int:
         + ["  baseline recorded and rendered. Review and commit it."]
     ))
     return EXIT_OK
+
+
+def _unjudged_sets_note(manifest) -> str | None:
+    """What ``doctor``'s ``guidelines ruleset`` row adds for a project with no
+    ruleset whose declared ecosystems bring an ecosystem set (ADR-041 D7,
+    DEC_ADR_041_I6): those rules are not judged. ``None`` otherwise."""
+    from ..domains import docs as docs_domain
+
+    if manifest.get("guidelines.ruleset"):
+        return None
+    rules = docs_domain.ecosystem_set_rules(manifest.ecosystems)
+    if not rules:
+        return None
+    return (
+        f"so {', '.join(rules)} are not judged in this "
+        f"{'/'.join(manifest.ecosystems)} project; invariant guidelines adopt adds them"
+    )
 
 
 def _guidelines_defaults_row(ctx: Context) -> tuple[str, bool] | None:

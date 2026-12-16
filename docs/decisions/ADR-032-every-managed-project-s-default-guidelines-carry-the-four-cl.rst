@@ -22,6 +22,9 @@ ADR-032 — Every managed project's default guidelines carry the four clean-arch
    - **Amended 2026-12-04 for BUG_173** by :need:`DEC_ADR_032_B173`: the
      landing of a whole ``store migrate`` move renders no plan page; the
      move carries the page as it stands.
+   - **Amended 2026-12-22 for BUG_188** by :need:`DEC_ADR_012_B188`: a file of
+     a kind that cannot import (ARB, ``pubspec.yaml``, JSON, an image) has no
+     references, so a derived layer rule passes it.
    - **Date:** 2026-11-22
    - **Backlog:** IDEA_065. The factual baseline is
      :doc:`/audits/default-guidelines-gap-2026-11`.
@@ -326,7 +329,9 @@ Decisions
      ``tsconfig.json``'s ``baseUrl``/``paths`` and relative specifiers for
      TypeScript. An import that resolves outside the project is outside the
      kind (DN-A2); one that cannot be resolved makes the file unanswerable,
-     never clean. Each lists ``imports`` in ``guideline_engines``.
+     never clean. Each lists ``imports`` in ``guideline_engines``. A file of
+     a kind that cannot import has none, and is clean
+     (:need:`DEC_ADR_012_B188`).
    - **``fitness``, a project's own test.** A new boundary engine,
      ``engine: fitness``, with a ``test`` selector in place of ``forbid``.
      It needs no adapter: it reads the pipeline's recorded runs
@@ -1259,7 +1264,9 @@ As built
      ``adapters/node_imports`` read and resolve; ``DartAdapter.references``
      (``FlutterAdapter`` inherits it) and ``NodeAdapter.references`` ask them,
      each for its own suffixes only, and both list ``imports`` in
-     ``guideline_engines``. Each module reads only what its language says, so
+     ``guideline_engines``. For a file no adapter answers,
+     ``Adapter.can_import`` tells one that cannot import from one that is
+     unanswerable (:need:`DEC_ADR_012_B188`). Each module reads only what its language says, so
      the mask half of IDEA_038 and IDEA_047 can later share the lexers.
    - **Dart directives.** Read from the top of the file to the first
      declaration, since Dart allows directives nowhere else: ``library``,

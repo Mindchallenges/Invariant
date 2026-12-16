@@ -134,7 +134,7 @@ USER = "user"
 RANK = "rank"
 
 #: What a reproduce-first session's end says of its bug (ruling 20), read from
-#: the item by the oracle and routed by ``domains/queue.after_reproduce``:
+#: the item by the oracle and routed by :meth:`Queue.after_reproduce`:
 #: proven red (the fix runs next), closed by the verdict, a live-environment
 #: leg owed (offered to the user), or nothing recorded (run once more).
 REPRO_RED = "red"
@@ -362,6 +362,56 @@ class Queue:
             entry.reason = reason
         elif state != FAILED:
             entry.reason = None
+        return entry
+
+    def requeue(self, entry_id: str, to: int | None = None) -> Entry:
+        """Put an entry back ``queued`` with no session, at ``to``, or where it
+        stands when ``to`` is ``None`` (ADR-027 D75); its waits stay as they were."""
+        entry = self.mark(entry_id, QUEUED)
+        entry.session = None
+        if to is not None:
+            self.move(entry_id, to)
+        return entry
+
+    def after_reproduce(self, entry_id: str, outcome: str) -> Entry:
+        """Route a reproduce-first session's verdict (ADR-027 ruling 20).
+
+        ``red``: the same entry back at the head, ``queued`` with no session,
+        so the fix starts next. ``closed``: the verdict closed the item, so the
+        entry is ``done``. ``owed``: a live-environment leg is owed, so the
+        entry leaves the queue and the bug stays on the backlog with its
+        residue (ADR-027 ruling 24, D78). ``blind``: nothing was recorded, so
+        it runs once more at the head; a second such run takes it off the
+        queue the same way.
+        """
+        if outcome not in REPRO_OUTCOMES:
+            raise UsageError(
+                f"a reproduction's outcome is one of {', '.join(REPRO_OUTCOMES)}, "
+                f"not {outcome!r}"
+            )
+        if outcome == REPRO_CLOSED:
+            return self.mark(entry_id, DONE)
+        if outcome == REPRO_OWED or (
+                outcome == REPRO_BLIND
+                and (self.find(entry_id).blind or 0) + 1 >= BLIND_RUNS):
+            return self._to_backlog(entry_id)
+        entry = self.requeue(entry_id, 1)
+        if outcome == REPRO_RED:
+            entry.mode = None
+        else:
+            entry.blind = (entry.blind or 0) + 1
+        return entry
+
+    def _to_backlog(self, entry_id: str) -> Entry:
+        """Take ``entry_id`` off the queue, its bug left on the backlog (D78).
+
+        The bug is remembered as mirrored in its open spell, so the backlog
+        mirror does not put it straight back, as with an entry the user
+        removed.
+        """
+        entry = self.remove(entry_id)
+        if entry.ref not in self.mirrored:
+            self.mirrored.append(entry.ref)
         return entry
 
     def move(self, entry_id: str, to: int) -> Entry:

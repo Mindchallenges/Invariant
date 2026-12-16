@@ -35,6 +35,9 @@ ADR-038 — A finished session launches its successor from the queue and the ora
      :need:`DEC_ADR_038_D14`): an entry held by a loop above the one the
      hand-over would start stops the chain for the user; a wait only lower
      entries can meet starts that dependency out of rank; every skip is said.
+   - **Amended 2026-12-22 for BUG_196** by :need:`DEC_ADR_038_D15` and
+     :need:`DEC_ADR_038_D16`: the hand-over chooses over the queue as it
+     will be once the finished session's own entry is settled.
 
 Context
 -------
@@ -322,6 +325,10 @@ user may overrule any of them.
    line typed into it saying why (ruling 9). Every start is still recorded
    in the chain ledger's ``starts`` (by whom: ``session`` or ``user``).
 
+   *Amended by* :need:`DEC_ADR_038_D15` (BUG_196, 2026-12-22): the entry is
+   the first runnable one of the queue as the finished session's own start,
+   settled, leaves it.
+
 .. dec:: A session with open deliverables hands over to its own continuation
    :id: DEC_ADR_038_D5
    :status: accepted
@@ -544,6 +551,83 @@ Decisions made fixing BUG_195 (ruling 14)
      prompt's ``{ref}-{entry}``), or names a queued entry's ref, warns below
      its first line when that entry is not the one the walk would choose,
      naming the one that is, or the hold. It never refuses.
+
+Decisions made fixing BUG_196
+-----------------------------
+
+A hand-over judged the waits over the queue as it stood, in which the
+finished session's own entry was still ``started``; the entry was settled
+only in the claim, after the choice. An entry that waited only on the one
+just finished was skipped ("it waits on Q1 (started)") and a lower one
+started in its place.
+
+.. dec:: The hand-over chooses over the queue as its own start, settled, leaves it
+   :id: DEC_ADR_038_D15
+   :status: accepted
+   :part_of: DEC_ADR_038
+   :amends: DEC_ADR_038_D4
+   :affects: COMP_ORACLE_CHAINSTEP, COMP_ORACLE_CHAIN, COMP_CLI_SESSION_NEXT, COMP_CMD_SESSION
+
+   *Design reading* of ruling 2: a session that has landed takes the top
+   runnable entry, and its own entry is part of what has landed.
+
+   - ``ChainStep.settled_inputs`` answers the project's inputs with the
+     queue as it will be once the finished session's own chained start, the
+     ledger's ``current``, is followed to its end. It runs the claim's own
+     ``_session_ended`` (done, partial, failed, yielded, the
+     reproduce-first verdict) over a copy of the ledger and a queue in
+     memory. There is one set of rules, and the claim still applies it for
+     real.
+   - It is a projection: nothing is written, not the queue, not the ledger,
+     no lock file, and no notice is owed. ``session next --dry-run`` and the
+     real run both choose from it, so they give one answer by construction.
+   - A hand-over that starts nothing (paused, held, nothing runnable, or
+     refused because another start holds the project) leaves the ledger and
+     the queue as they were, as before: the step's next tick follows the
+     finished start to its end, and tells the waiting window (D8).
+   - The entry's outcome is judged by the wait rules as they stand (ADR-027
+     D63, D64). Done, an entry waiting only on it is runnable. Done with the
+     rest carried, the wait follows the carriers. Partial or failed, the wait
+     can never be met without a retry, so the waiter is skipped and said
+     (D14), and the step strands it later. Yielded, or reproduced red, the
+     finished entry is queued again and is itself the choice when it is the
+     first runnable one, as the step would choose it.
+   - Nothing is projected for a session that is still live (a continuation:
+     its start is kept, D5), or that is not the ledger's ``current`` start,
+     or when the ledger cannot be read (which withholds the hand-over as a
+     pause).
+   - The ledger is read before the queue, and both writers (the step and the
+     claim) settle the entry before they drop the start from the ledger. So
+     an entry the queue no longer has ``started`` was settled between the two
+     reads, and the queue is taken as it stands. No lock is needed.
+   - An entry that is queued again brings its own waits back, so
+     ``chain.read_inputs`` reads the work items' standing when an *open*
+     entry waits, not only a queued one.
+   - *Rejected:* settling for real before the choice. The dry run may write
+     nothing, so it would need a projection as well and the two could
+     disagree, and a hold or a pause would no longer leave the queue
+     untouched (D13).
+   - ``oracle chain start`` is refused while the ledger follows a start, and
+     the step follows before it decides, so neither chooses over an
+     unsettled start. ``oracle next``, the phone's Chain screen and
+     ``session start``'s warning read the queue as it stands and may name
+     the lower entry until the step's next tick; they start nothing and are
+     left as they are.
+
+.. dec:: What a settled entry becomes is the queue record's own edit
+   :id: DEC_ADR_038_D16
+   :status: accepted
+   :part_of: DEC_ADR_038
+   :affects: COMP_CORE_QUEUE, COMP_DOMAINS_QUEUE, COMP_ORACLE_CHAINSTEP
+
+   ``Queue.requeue`` and ``Queue.after_reproduce`` (with the second blind
+   run's way off the queue) move from ``domains/queue`` to ``core/queue``,
+   beside ``mark``: pure edits of the record. ``QueueDomain.requeue`` and
+   ``QueueDomain.after_reproduce`` keep the lock, the render and the commit,
+   and call them; the projection (D15) calls the same edits on a queue in
+   memory. No new abstraction: the projection is the existing ``ChainHands``
+   port with its queue writes made on that queue and its window's end left
+   out.
 
 Increments
 ----------
