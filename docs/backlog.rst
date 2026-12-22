@@ -10957,7 +10957,7 @@ is a decision need, linked by id.
 
 .. bug:: Parallel writers lose session record writes: SessionDomain._save writes back a stale whole record
    :id: BUG_108
-   :status: filed
+   :status: reproduced
    :severity: medium
    :priority: medium
    :area: domains/session, core/store
@@ -10993,6 +10993,19 @@ is a decision need, linked by id.
    **Related:** BUG_107 (the pipeline-record sibling). IDEA_031 (found by the feature-architect while fixing BUG_107, increment A7.3b, session 5cb38a2f, 2026-11-02). BUG_082 (filed) and BUG_040 (fixed) are about which session a write is credited to, not about writes being lost, and do not overlap. Unbatched: no open batch shares this mechanism, and BUG_107, the only other instance, is being fixed separately, so the two will not be fixed together.
 
    **Scheduling:** Not scheduled. The user will decide when to take it.
+
+   **Repro proof:** ``tests/test_bug_108_repro.py::test_BUG_108_what_two_processes_write_at_once_is_all_on_the_record``, under a strict xfail that expects only a failed assertion. Two processes change one session's record through the public methods; the second one's change is made at the moment the first, which has loaded the record, is about to save it. The test asserts that the record holds both changes. Today the second one's is gone, and both writers have returned without an error, in each of the three cases: a declared file (``add_files``), a plan entry (``plan_add``) and a binding (``adopt_host_session``). Checked with throwaway copies of the source: the test passes unchanged once those three methods hold a lock across their load and their save, and stays red with a lock taken only inside ``_save``.
+
+   **What a lost binding does (observed 2026-12-23, not asserted):** the window's session is no longer found by its host session, only guessed from where it was registered, which is not proof of who is writing; another host session can then bind the session without ``force``, and the first is refused after that. Observed for a session whose id is not derived from the host's; from the source, one whose id is would still be found by that short form, and a later edit inside the worktree binds an unbound session again.
+
+   **Not covered by the proof:** the other methods that save the record, among them ``resume``, ``end_host_session``, the overrides and the state transitions; a first writer other than ``add_files``; the lock name a session's record and a pipeline's share, confirmed on 2026-12-23 by holding one and timing out on the other.
+
+   .. invariant-history:
+      - from: filed
+        to: reproduced
+        reason: tests/test_bug_108_repro.py fails on 927c8cc under a strict xfail, for a file, a plan entry and a binding
+        forced: false
+        evidence: 48cce07f6a1cee8dfba1856a9a2586ffe12651ed
 
 .. bug:: The privacy scan reads image scale suffixes, a portrait aspect ratio, the 24:00 bound and a manifest's own allow values as findings
    :id: BUG_110
@@ -12259,6 +12272,33 @@ is a decision need, linked by id.
    **Related:** :need:`BUG_105 <BUG_105>` (its Expected covers only the guidelines gates, so this is filed separately), :need:`BUG_126 <BUG_126>`.
 
    **Next step:** run ``bug-reproducer`` first.
+
+.. bug:: Drawings in the architecture pages do not parse, and nothing notices
+   :id: BUG_208
+   :status: filed
+   :severity: low
+   :priority: medium
+   :area: docs
+   :batch: inert-instruments
+   :affects: COMP_DOMAINS_DOCS,COMP_CORE_RULES
+
+   **Symptom:** Mermaid drawings in the architecture pages do not parse, so a reader sees an error where the drawing should be. The strict docs build passes all the same, and no gate reports it.
+
+   **Expected:** Every drawing in the documents parses, and the docs build or a gate says so when one does not.
+
+   **Repro:** Parse each ``.. mermaid::`` block under ``docs/architecture/`` with the Mermaid library, or build the documents and open the pages. ``invariant docs build`` succeeds over the same blocks.
+
+   **Observed:** 23 drawings fail: ``oracle.rst`` 17, and 2 each in ``overview.rst``, ``state_model.rst`` and ``oracle-panel.rst``. These counts come from one agent's run with the Mermaid library and have not been repeated. A text scan at filing, which parses nothing, found 20 sequence diagrams with a semicolon in them (``oracle.rst`` 16, ``state_model.rst`` 2, ``overview.rst`` 1, ``oracle-panel.rst`` 1), in line with that count.
+
+   **Suspected cause:** Two parts. In the failing drawings looked at, the cause is mostly a semicolon inside a sequence diagram's message, which Mermaid reads as the end of the statement; the other failures are not diagnosed. Nothing notices because the Sphinx build passes a drawing's text through without parsing it.
+
+   **Affected:** :need:`COMP_DOMAINS_DOCS` (``invariant docs build``), :need:`COMP_CORE_RULES` (``docs.builds_strict``); the broken drawings are in the architecture pages.
+
+   **Fix sketch / next step:** ``bug-reproducer`` first: parse the drawings and record which fail and why. Then repair them and add a check that fails on a drawing that does not parse. Which gate or build step does the check is left to the fix's design.
+
+   **Batch:** inert-instruments — a check that reads as a pass over input it never looked at.
+
+   **Found:** 2026-12-23, while parsing the drawings of a new record.
 
 .. bug:: The sphinx adapter claims no file under a vars.srcdir outside its known homes, so coverage.meets_floor refuses instead of N/A
    :id: BUG_153
@@ -13727,6 +13767,267 @@ is a decision need, linked by id.
    **Affected:** COMP_ADAPTERS_DART (``join_selectors``), COMP_ADAPTERS_BASE (the join contract), COMP_PIPELINE (the pipeline commands; the recorded run counts and the red/green evidence).
 
    **Fix sketch / next step:** Reproduce with a stub single-target command and a dart-adapter run over two selectors, asserting both ran. Decide the general shape: a declared joining mode in the config (join, or one run per selector) rather than a guess per adapter. Keep BUG_031's finding in mind: separate per-selector runs must still be recorded so ``test.all_pass``, which reads the last run, cannot read green from a passing last leg after a failing one. Add a load-error outcome distinct from a test failure so an unloadable selector never counts as red or green evidence. Design generally for any user's configured pipeline.
+
+.. bug:: An override passes a verdict the user overturned on a project-owned rule, with no signature
+   :id: BUG_203
+   :status: fixed
+   :severity: high
+   :priority: high
+   :area: core/verdicts,cli/main
+   :affects: COMP_CORE_VERDICTS,COMP_CORE_RULES,COMP_CLI_MAIN
+   :decided_by: DEC_ADR_040_D9
+
+   **Symptom:** The user overturns a recorded verdict on a guideline the project owns (``owner: project``). The session then grants itself ``invariant override <rule>`` over that overturned standing, with no signature, and can land the work.
+
+   **Expected:** An overturn reopens the work. Until the session has reworked and been judged again, an override of an overturned standing is refused, or needs the user's signature. User ruling 2026-12-22: file it, fix it first.
+
+   **Repro:** (1) In an open session, record a pass on an ``owner: project`` blocker judgement rule. (2) The user overturns it. (3) Run ``invariant override <rule> --reason x``. (4) The pipeline advance that ``guidelines.verdicts_complete`` should stop goes through. Not yet reproduced by a test.
+
+   **Suspected cause:** Read in the code, not run. ``standing_of`` in ``core/verdicts.py`` applies a live grant to every failing standing, the ``overturned`` one included, and ``invariant override`` asks for the user only on an ``owner: user`` rule (``user_owned_guideline`` in ``core/rules.py``).
+
+   **Affected:** :need:`COMP_CORE_VERDICTS`, :need:`COMP_CORE_RULES`, :need:`COMP_CLI_MAIN`; ADR-040 D9 (:need:`DEC_ADR_040_D9`), ADR-012 ruling 4.
+
+   **Next step:** Run bug-reproducer first: a failing test for the repro above. Found while designing IDEA_096. Related: IDEA_096, BUG_182 (another override that needs no signature).
+
+   **Repro proof:** ``tests/test_bug_203_repro.py::test_BUG_203_an_unsigned_override_does_not_land_a_verdict_the_user_overturned``, under a strict xfail that expects only a failed assertion. It replays the shipped ``judgement-fail`` scenario (strict profile, no registered signer) through the real CLI: a cited pass on the blocker rule ``app.answer-is-stable``, the user's ``guidelines verdicts overturn`` from the main checkout, ``invariant override``, then ``pipeline advance committed``. It asserts that the pipeline does not reach ``committed``. Today it does, exit 0, and the session's record holds the spent override with neither ``by`` nor ``signed``. Controls in the test: with the pass alone no landing gate blocks, and after the overturn the same advance is refused by ``guidelines.blocking_verdicts`` and ``guidelines.verdicts_complete`` and by nothing else. Throwaway checks, not committed: without the override the pipeline stays in ``reviewing``; with the rule made ``owner: user`` the override is refused ("no terminal") and the landing stays held, so the assertion can go green; the hole is the same under the default profile and on a ``warn`` rule. **Also seen:** an override granted *before* the overturn, while the pass still held, lands the change too, straight after the overturn, so refusing only the command's grant would leave that way open. Not asserted: that order, the form or words of the refusal, or the suspected cause.
+
+   **Written design to change with the fix:** :need:`DEC_ADR_040_I4` says "A live grant passes it as it passes any failure", a design reading and not a ruling, and ``tests/test_adr_040_overturn.py::TestTheOverturnedStanding::test_a_grant_passes_it_as_any_failure`` holds it. :ref:`ADR-044 ruling 10 <adr-044-ruling-10>`, the user's and later, calls it a hole to be fixed.
+
+   .. invariant-history:
+      - from: filed
+        to: reproduced
+        reason: strict xfail tests/test_bug_203_repro.py fails on the symptom
+        forced: false
+        evidence: c3d240dce8ebe4d912a13c273cc4e8fe5dcab8a5
+      - from: reproduced
+        to: fixed
+        reason: null
+        forced: false
+        evidence: 41097827f38e07313ae4a1da1b1561dc744d7e53
+
+.. bug:: A forced session merge takes no reason and records 'ff-merge verified' as one
+   :id: BUG_204
+   :status: filed
+   :severity: medium
+   :priority: medium
+   :area: cli/main
+   :affects: COMP_CLI_MAIN,COMP_DOMAINS_SESSION
+
+   **Symptom:** ``invariant session merge --force`` takes no reason from the user and records the fixed text "ff-merge verified" as the reason, so the record of a forced merge says something untrue.
+
+   **Expected:** A forced merge requires a reason from whoever runs it and records that reason, as ``invariant pipeline advance --force`` does.
+
+   **Repro:** (1) Have a session whose merge a gate refuses. (2) Run ``invariant session merge --force``: no reason is asked for or accepted. (3) Read the session record: the reason on the forced move to ``merged`` is "ff-merge verified". Not yet reproduced.
+
+   **Suspected cause:** Read in the code, not run. ``_land_repo`` in ``cli/main.py`` passes that fixed text to the ``merged`` transition whether or not the merge is forced, and ``session merge`` defines no ``--reason``.
+
+   **Affected:** :need:`COMP_CLI_MAIN`, :need:`COMP_DOMAINS_SESSION`.
+
+   **Next step:** Run bug-reproducer first. Found while designing IDEA_096. BUG_063 notes the missing ``--reason`` as a related observation; this item now holds it. Related: IDEA_086, IDEA_096, BUG_063.
+
+.. bug:: session review and merge read no verdict gate, so a rebase that changes judged code lands without a new judgement
+   :id: BUG_205
+   :status: filed
+   :severity: medium
+   :priority: medium
+   :area: core/rules,domains/session
+   :affects: COMP_CORE_RULES,COMP_CORE_VERDICTS,COMP_DOMAINS_SESSION
+
+   **Symptom:** ``invariant session review`` and ``invariant session merge`` read no verdict gate. After a rebase that follows the pipeline's ``committed`` state, a verdict that no longer holds does not stop the landing, so a rebase that changed judged code would land it without a new judgement.
+
+   **Expected:** A landing whose rebase changed what was judged is held until the rule is judged again. A rebase that left the change and every cited line as they were still lands with no new judgement.
+
+   **Repro:** (1) Take a session's pipeline to ``committed`` with every owed verdict passing. (2) Let the base branch edit a file a verdict cites, then rebase the session's branch onto it. (3) ``invariant guidelines verdicts show`` reads the verdict stale and ``invariant check guidelines.blocking_verdicts`` blocks. (4) ``invariant session review``, then ``invariant session merge``: both go through.
+
+   **Evidence:** Seen when BUG_203 landed (4109782, session 548ea7bc): on the rebased tree ``guidelines.blocking_verdicts`` blocked on two stale blocker verdicts, and review and merge both succeeded. That landing was sound: the patch-id was equal before and after the rebase and every cited line was unchanged. Nothing in the engine checked that. Not yet reproduced by a test.
+
+   **Suspected cause:** The entry gates of ``reviewed`` and ``merged`` in ``data/machines/session.yaml`` name no verdict gate, and the pipeline's ``committed`` state is terminal, so it takes no new verdict either.
+
+   **Fix sketch / next step:** Run bug-reproducer first. The fix needs a design: a verdict goes stale when its file's blob changes, although the cited lines did not, so adding the gate as it stands would stop sound landings; and a blocked landing needs a legal way back to a state that takes verdicts.
+
+   **Affected:** :need:`COMP_CORE_RULES`, :need:`COMP_CORE_VERDICTS`, :need:`COMP_DOMAINS_SESSION`. Related: BUG_203, BUG_204.
+
+.. bug:: The judge and reviewer briefs and the overview lag behind the overturn fix
+   :id: BUG_206
+   :status: filed
+   :severity: low
+   :priority: low
+   :area: data/agents,docs
+   :affects: COMP_DATA_AGENTS,COMP_DOMAINS_SESSION
+
+   **Symptom:** Two texts lag behind the BUG_203 fix (:need:`DEC_ADR_040_B203`). (a) The ``guideline-judge`` and ``compliance-reviewer`` templates do not say that an overturn which recorded no ``change`` (made by an older invariant, or while git could not read the change) is cleared only once the user overturns the verdict again. An agent following the template alone could go round between judge and lander; the engine's own fix line does name the ask. (b) ``docs/architecture/overview.rst``, under domains/session, says the override refusal is answered "over the running pipeline", while the code also reads the session's earlier pipelines.
+
+   **Expected:** Each template says, in one sentence, to stop and ask the user to overturn again in that case. The overview says the refusal reads the session's pipelines, the earlier ones included.
+
+   **Repro:** Read the ``overturned`` passages of the two files under ``src/invariant/data/agents``, and the domains/session entry of the overview, against ``grant_override`` in ``domains/session.py``.
+
+   **Suspected cause:** Both were noted by the guideline judge in session 548ea7bc and left, since neither failed a rule.
+
+   **Affected:** :need:`COMP_DATA_AGENTS`, :need:`COMP_DOMAINS_SESSION`.
+
+   **Next step:** Edit the two templates and the overview, then ``invariant agents install``. Related: BUG_203.
+
+.. bug:: The chain never retrieves an unfinished job whose window ended, and keeps saying it is running
+   :id: BUG_201
+   :status: fixed
+   :severity: critical
+   :priority: critical
+   :area: oracle/chain
+   :affects: COMP_ORACLE_CHAINSTEP,COMP_ORACLE_SCAN,COMP_CMD_ORACLE
+   :decided_by: DEC_ADR_038_D7,DEC_ADR_038_D17,DEC_ADR_038_D18,DEC_ADR_038_D19,DEC_ADR_038_D20,DEC_ADR_038_D21,DEC_ADR_038_D22,DEC_ADR_042_D9
+
+   **Symptom:** On 2026-12-22 the windows of the followed starts of two projects ended (here Q308, session f99d7a6d, start C302, host d36cda9a; and one in a second project). For about 100 minutes, until the user noticed, ``oracle chain status`` said running and following Q308, nothing was started, no alert was raised, and the row was only ``parked`` (INFO, no notification). The watcher log holds no "reopened" or "not reopened" line at all, for any project.
+
+   **Expected:** On an unpaused chain, a job whose window is gone, however it ended, is reopened on its own conversation within about a minute. Where that cannot be done the user is alerted, and the status says it is stuck, never running. An unpaused chain with nothing running and work it could start does not stay idle. The chain does not pause itself, and no busy or live window is ended. Decided by :need:`DEC_ADR_038_D7`, :need:`DEC_ADR_038_D17`, :need:`DEC_ADR_038_D18`, :need:`DEC_ADR_038_D19`, :need:`DEC_ADR_038_D20`, :need:`DEC_ADR_038_D21`, :need:`DEC_ADR_038_D22` and :need:`DEC_ADR_042_D9`.
+
+   **Repro:** A bound chained start whose only host carries ``alive: None`` with the attention record ``ended: true``, stepped past ``GONE_SECONDS``: no resume is issued.
+
+   **Suspected cause:** Read in the code. ``_crashed`` in ``oracle/chainstep.py`` (:need:`DEC_ADR_038_D10`) needs every host to be ``alive is False``. A window that ends by SIGHUP, SIGTERM or a normal exit runs its session-end hook, which records ``ended: true`` and ``pid: null`` in the attention ledger, and its per-process record is gone, so ``_liveness`` in ``oracle/scan.py`` leaves ``alive: None`` for good. Only a window killed too hard to run its hook is seen dead. ``tests/test_adr_038_inc2.py`` covers only ``alive=False``.
+
+   **Further gaps in the same guarantee** (for the fix's design to settle):
+
+   * ``_crashed`` is also withheld while any other Claude window is open in the project, even one that has nothing to do with the job.
+   * After one reopen per host session it only notifies, and the job stays stranded.
+   * Queue entries can stay ``started`` with a torn-down session and nobody following them: here Q277 (session 452ea31a) and one in a second project, found 2026-12-22.
+   * ``chain status`` and the oracle page say running for a start whose window is gone.
+   * An unpaused chain following nothing, with runnable entries and no live session, is caught by nobody.
+
+   **Affected:** :need:`COMP_ORACLE_CHAINSTEP`, :need:`COMP_ORACLE_SCAN`, :need:`COMP_CMD_ORACLE`.
+
+   **Fix sketch / next step:** A failing test beside ``tests/test_adr_038_inc2.py`` for the ended-record host (``alive: None``, ``ended: true``), then design the further gaps against the expected behaviour above.
+
+   **Related:** BUG_160 (fixed; its closing note counts a followed start whose host ended as covered by :need:`DEC_ADR_038_D7` and :need:`DEC_ADR_038_D10`, which holds only for ``alive=False``), BUG_191, BUG_195, BUG_198, ADR-038 D4, D7 and D10, ADR-042. The stray kill that ended these windows is filed separately.
+
+   **Repro proof:** ``tests/test_bug_201_repro.py::test_BUG_201_an_unfinished_job_whose_window_ended_is_reopened``, under a strict xfail that expects only a failed assertion. A chained start is bound to its session, then its window ends through the real session-end hook and its per-process record goes; the real scan and chain step then judge it, unpaused and with no other window. The test asserts that the job's conversation is reopened once within ``GONE_SECONDS``. Today nothing is reopened, the host reads ``alive: None``, ``pid: None``, ``ended: true``, and the start is still followed as running. Control: with the scan made to read an ended host as not alive, the same test passes. Not asserted: how the host's liveness is settled, and the further gaps listed above.
+
+   .. invariant-history:
+      - from: filed
+        to: reproduced
+        reason: strict xfail tests/test_bug_201_repro.py fails on the symptom
+        forced: false
+        evidence: 18ce7c534bd3c8d26d6f283b754a43a07f21d025
+      - field: decided_by
+        was: null
+        now: DEC_ADR_038_D7,DEC_ADR_038_D17,DEC_ADR_038_D18,DEC_ADR_038_D19,DEC_ADR_038_D20,DEC_ADR_038_D21,DEC_ADR_038_D22,DEC_ADR_042_D9
+        reason: link the decisions its expected behaviour rests on, in place of rulings told as prose
+        date: '2026-12-22'
+      - from: reproduced
+        to: fixed
+        reason: the oracle reopens, reports and settles a job whose window ended (DEC_ADR_038_D17 to DEC_ADR_038_D22); fixed in session adacd5f9
+        forced: false
+        evidence: 0883ed5b93882bf5520d48402af6cd3c7c41a46e
+
+.. bug:: A stray pkill from any agent can end every window invariant launched
+   :id: BUG_202
+   :status: fixed
+   :severity: high
+   :priority: high
+   :area: hosts/launch
+   :affects: COMP_HOSTS_CLAUDE_CODE_LAUNCH,COMP_HOSTS_CLAUDE_CODE,COMP_CORE_RULES
+
+   **Symptom:** On 2026-12-22 an agent in one window ran ``pkill -f 'cat$' -U $(id -u)``, and the windows of other sessions, in this project and in a second project, ended. BSD pkill takes options placed after the pattern as further patterns, so it matched every command line containing the user id. The window that ran it survived because pkill excludes its own ancestors.
+
+   **Expected:** The launch path carries no user id, or other string a common pattern hits. invariant's pre-tool hook refuses a machine-wide kill by command line (``pkill -f``, ``killall``) in managed projects and points at killing by recorded pid. The guard is a new rule, so its scope and wording are for the design.
+
+   **Repro:** With a launched window open, list the matches of the same arguments with ``pgrep`` in place of ``pkill``: the launch shells of the other windows are listed.
+
+   **Suspected cause:** invariant launches each window through a shell script under a temporary folder named ``invariant-handoff-<uid>`` (``launch_dir`` in ``hosts/claude_code_launch.py``), and that shell stays the parent of ``claude``. All such command lines therefore contain the user id; SIGTERM on the shell closed the tmux pane and hung up ``claude``. No rule in the pre-tool hook looks at kill commands.
+
+   **Affected:** :need:`COMP_HOSTS_CLAUDE_CODE_LAUNCH` (the launch path), :need:`COMP_HOSTS_CLAUDE_CODE` (the pre-tool hook's protocol), :need:`COMP_CORE_RULES` (the rules it runs).
+
+   **Fix sketch / next step:** A failing test that the launch file's path holds no user id; then design the guard rule's scope and wording.
+
+   **Related:** The chain's failure to retrieve the jobs whose windows this ended is filed separately. ADR-042.
+
+   **Repro proof:** ``tests/test_bug_202_repro.py::test_BUG_202_a_pkill_meant_for_a_stray_cat_matches_no_launched_window``, under a strict xfail that expects only a failed assertion. It plans a launch through ``plan_launch`` and ``TmuxLauncher`` with a recorded runner, reads the reported arguments as BSD pkill does, and asserts that they match no command line the window leaves running. Today they match two, each only through the user id in the launch folder's name: the launch shell's and the tmux server's, which keeps the first launch's typed line as its own command line. Controls: the intended form, with the option before the pattern, matches neither line, and neither matches with the id taken out; with a launch folder that holds no id the same test passes. A read-only ``pgrep`` with the reported arguments on 2026-12-23 listed the launch shells of six windows. Nothing was signalled, so that a match ends the window rests on the report, not on the test.
+
+   **Not covered by the proof:** the pre-tool hook's rule on machine-wide kills, whose scope and wording are undesigned; it needs its own failing test once designed. Other strings in the launch path or the tmux server's line that a common pattern hits (``invariant``, ``handoff``, ``claude``, the checkout's path). A server already running keeps its old command line until it ends. ``tests/test_handoff.py::TestTheLaunchFile::test_the_default_place_is_the_users_temp_dir_not_the_tree`` asserts today that the folder's name holds the user id, so the fix changes it.
+
+   .. invariant-history:
+      - from: filed
+        to: reproduced
+        reason: tests/test_bug_202_repro.py fails on b2802dc under a strict xfail
+        forced: false
+        evidence: a76d4e1dc0a15d7c8bee72ad032bf2945768fdc4
+      - from: reproduced
+        to: fixed
+        reason: launch names hold no user id or word, earlier folder still swept (DEC_ADR_042_D12); pre-tool rule session.no_machine_wide_kill refuses a kill by name or command line (DEC_ADR_042_D13)
+        forced: false
+        evidence: 60bdbcbe8afacd7bcff005fc95e3bd1923cd71ee
+
+.. bug:: The machine-wide kill guard misses some forms and refuses one bounded one
+   :id: BUG_207
+   :status: filed
+   :severity: low
+   :priority: low
+   :area: core/kills
+   :affects: COMP_CORE_KILLS,COMP_CORE_RULES
+
+   **Symptom:** ``session.no_machine_wide_kill`` (:need:`DEC_ADR_042_D13`) answers some command texts wrongly. It refuses ``kill $(ps -o ppid= $$)``, although a bare pid operand bounds that ``ps``. It lets through text piped to a shell (``echo pkill node | sh``), pids held in a variable (``pids=$(pgrep x); kill $pids``), a loop over ``$(pgrep x)``, and ``tmux kill-server``, which ends every launched window.
+
+   **Expected:** A listing bounded by a bare pid operand passes. The forms the guard cannot see are either refused or listed in the decision record, which today omits text piped to a shell. :need:`DEC_ADR_044_D3`, the table of rules, lists this one.
+
+   **Repro:** Give each command text above to ``machine_wide`` in ``core/kills``, which reads the text only; nothing is run or signalled. The first answers a refusal, the others answer none.
+
+   **Suspected cause:** ``_ps`` in ``core/kills.py`` accepts only ``-p``, ``--pid`` and ``--ppid`` as bounds. Nothing reads a shell's standard input or follows a variable or a loop, and ``tmux kill-server`` has no entry. ADR-044 D3's table was written before the rule.
+
+   **Affected:** :need:`COMP_CORE_KILLS`, :need:`COMP_CORE_RULES`. Related: BUG_202.
+
+.. bug:: Chain screen's first line says nothing is asked although something is
+   :id: BUG_209
+   :status: filed
+   :severity: medium
+   :priority: medium
+   :area: oracle/panel
+   :affects: COMP_ORACLE_PANEL
+
+   **Symptom:** With one task in a project, the first line of the oracle page's Chain screen says nothing is asked although something is.
+
+   * The task's session asks the user something, or has stopped (for example at a usage limit): the line reads "Nothing is asked of you. Leave it and the chain goes on by itself."
+   * A loop of waits holds the queue: the same first line, while the text below asks the user to drop one wait. From increment 4 of :need:`DEC_ADR_046` on, several tasks that are all running, or all reopening, inherit this.
+   * A paused chain whose task lost its window: until the next tick the text can still say that the chain reopens it by itself.
+
+   **Expected:** The first line says what is asked, as the rule ``oracle.screen-says-what-is-asked`` wants, and as it does for several tasks from increment 4 of :need:`DEC_ADR_046` on.
+
+   **Repro:** Open the Chain screen of a project whose one followed task is in one of the three states above.
+
+   **Suspected cause:** ``_chain_lead`` in ``src/invariant/oracle/panel.py`` chooses the first line by the chain's status (and by a usage hold or limit), not by what the task's session row or a loop's hold says. ``_chain_status_sentence`` writes the text below it. Increment 4 files a running task by ``group_of`` (``panel._task_kind``) only when several run.
+
+   **Affected:** :need:`COMP_ORACLE_PANEL`.
+
+   **Fix sketch / next step:** bug-reproducer: a red test on the screen's first line for each of the three states.
+
+   **Found:** 2026-12-23, by guideline-judge in session 40889492; read from the code and an in-memory script, not seen on a phone.
+
+.. bug:: Several running tasks: the pause button goes and words disagree
+   :id: BUG_210
+   :status: filed
+   :severity: medium
+   :priority: medium
+   :area: oracle/panel
+   :affects: COMP_ORACLE_PANEL,COMP_ORACLE_CHAINVIEW
+
+   **Arises with** increment 4 of :need:`DEC_ADR_046` (:need:`IDEA_098 <IDEA_098>`), which lands on 2026-12-23 from session 40889492. It can only be seen once several tasks run, which is increment 8 (queue entry Q354). **It should be fixed before or with increment 8.**
+
+   **Symptom:** With several tasks running, the Chain screen takes the pause button away or says things that disagree with what the page knows.
+
+   #. (First in weight.) One task whose window nothing reopens takes the pause button away while others run: "Resume chain…" stands where "Pause chain…" was. With another task reopening, the text even says "pause the chain to keep it closed", which cannot be pressed.
+   #. A task whose last test run failed while Claude still works reads "may need a look: it may have stopped", although the page knows that Claude is working.
+   #. A window open under ten minutes without a session counts as "starting" in the first line, while its card says "Running in a window on the Mac".
+   #. ``docs/architecture/oracle-panel.rst`` says that a signal added later "may need a look"; in the code that holds only while Claude is not working.
+   #. Test gap: ``TestGroups`` in ``tests/test_oracle_panel.py`` checks the page's filing by hand, but its first case lists neither ``stalled``, ``docs_granted`` nor a reported ``stuck``. The table test of ADR-046 takes that filing as the truth, so a wrong filing would pass.
+
+   **Expected:** The user can pause while any task runs, and the words agree with the cards.
+
+   **Repro:** Once several tasks can run (increment 8), open the Chain screen with tasks in the states listed above.
+
+   **Suspected cause:** unknown, needs investigation. The places to start are ``src/invariant/oracle/panel.py`` and ``src/invariant/oracle/chainview.py``.
+
+   **Affected:** :need:`COMP_ORACLE_PANEL`, :need:`COMP_ORACLE_CHAINVIEW`.
+
+   **Fix sketch / next step:** bug-reproducer on the increment 4 code once it is on main: a red test that the pause button stays while any task runs comes first.
+
+   **Related:** :need:`IDEA_098 <IDEA_098>`, :need:`DEC_ADR_046`.
 
 .. idea:: The links pattern's TLD-like suffix rule drops a punycode IDN top-level domain
    :id: IDEA_001
@@ -18733,12 +19034,12 @@ is a decision need, linked by id.
 
 .. idea:: A forced pipeline advance has a signed route, so a blocked run waits for the user's signature
    :id: IDEA_086
-   :status: proposed
+   :status: accepted
    :priority: medium
    :effort: M
    :tier: T2
    :affects: COMP_CLI_SIGNED_VERDICTS,COMP_DATA_AGENTS
-   :decided_by: DEC_ADR_037_D21
+   :decided_by: DEC_ADR_037_D21, DEC_ADR_044_D10
 
    **Need:** pipeline advance --force is the user's alone (an agent never forces a gate), and no command offers it a signed route, so a run that cannot land without a forced advance always ends in a hand-back with a line for the user to type at the Mac (ADR-037 D21: "a signed route for it would be the request's next use"). The user's intent for signing (2026-12-05) is that such a run files a signing request, the user signs on the oracle page or phone, and the run then goes on.
 
@@ -18751,6 +19052,17 @@ is a decision need, linked by id.
    * The signed force is recorded on the session with the signer and the request id.
 
    **Related:** BUG_182, IDEA_084, IDEA_085, ADR-037 (D21, DEC_ADR_037_D21), ADR-032 D7.
+
+   .. invariant-history:
+      - from: proposed
+        to: accepted
+        reason: 'user, 2026-12-22: ADR-044 accepted, all six increments queued, IDEA_086 folded into increment 6'
+        forced: false
+      - field: decided_by
+        was: DEC_ADR_037_D21
+        now: DEC_ADR_037_D21, DEC_ADR_044_D10
+        reason: 'user, 2026-12-22: ADR-044 accepted, all six increments queued, IDEA_086 folded into increment 6'
+        date: '2026-12-22'
 
 .. idea:: A queue entry on a model at or above the minimum model is added only once the user signs it
    :id: IDEA_087
@@ -19010,10 +19322,11 @@ is a decision need, linked by id.
 
 .. idea:: A blocked decision shows the user every route to clear it, with what each does, records and costs
    :id: IDEA_096
-   :status: proposed
+   :status: accepted
    :priority: high
    :effort: M
    :tier: T2
+   :decided_by: DEC_ADR_044
 
    **Need:** When a gate or a guideline verdict blocks, the user is offered several ways to clear it, and nothing tells them which is the right call. The routes are: refuse and fix the cause; a path or line exception; a one-advance override; a forced advance; a loosened or retired rule. They differ in scope (one change, one advance, a path, the whole project), in what is skipped, in where the decision is recorded (the ruleset with the user's ruling, or only the session record), and in whether it can be undone. They also interact with the rule: a rule counted against the merge base turns an override into a permanent pass in effect. The user (2026-12-22) was shown a table of the routes with their record, pros and cons, found it useful, and wants invariant to present that analysis itself whenever a decision is put to them, so they choose with open eyes.
 
@@ -19036,3 +19349,285 @@ is a decision need, linked by id.
    **Related:** ADR-012 ruling 4 (override), ADR-032 D7 (except, loosen, retire), ADR-037 (signed rulings), ADR-043 (oracle page guidelines), ADR-041 ruling 21 (marker rules refuse the override), IDEA_086.
 
    **Why now / why this tier:** The user asked for it directly and wants it built; it makes every blocking decision understandable, so high value at medium effort.
+
+   .. invariant-history:
+      - from: proposed
+        to: accepted
+        reason: 'user, 2026-12-22: ADR-044 accepted, all six increments queued, IDEA_086 folded into increment 6'
+        forced: false
+      - field: decided_by
+        was: null
+        now: DEC_ADR_044
+        reason: 'user, 2026-12-22: ADR-044 accepted, all six increments queued, IDEA_086 folded into increment 6'
+        date: '2026-12-22'
+
+.. idea:: Oracle becomes a Next.js app: queue lines, all settings, all docs
+   :id: IDEA_097
+   :status: accepted
+   :priority: high
+   :effort: XL
+   :tier: T3
+   :area: oracle
+   :decided_by: DEC_ADR_045
+
+   **Need:** The oracle page does not show the work well and cannot configure invariant. In the user's words (2026-12-22): "I need another Claude window to work on invariants, Oracle, visual redesign. It's not informative and cannot represent the data properly, and it does not show and able to configure invariant properly. Oracle should be more useful." Later the same day: "we need to consider to include Sphinx document styles adapting to the new design ... I also want to have access to Sphinx document as a web app in Oracle, so I can easily read documents of each application and use Crypto.js for improving diagrams. all of this must be implemented as an Next.js application. Following all the guidelines and principles from invariant." The user then chose, from a question, the reading of "Crypto.js" as Cytoscape.js.
+
+   **Measured 2026-12-22 on the live page, five registered projects:**
+
+   * The page draws no picture, progress or timeline, and on a desktop it is a stretched phone layout.
+   * It shows and changes none of a project's configuration (manifest, check levels, chain settings, agents and models, ruleset).
+   * It calls a chain running from the ledger without checking that a window exists.
+   * The engine knows of queued tasks that can never start and of projects held up by forgotten open windows (``invariant oracle next``), and the page says neither.
+   * Queue entries' model and signer, the plan's progress and the plan usage are not shown.
+   * It has no route to read a project's documents.
+   * Time and token records exist only for invariant, and they stop on 2026-11-22.
+
+   **Shape (the user's rulings, 2026-12-22; the design goes to ADR-045):**
+
+   * Style "line map": each project is a line and each task a stop, scrolled back to finished work.
+   * Every setting is changeable from the page.
+   * A setting that gets looser requires a passkey signature, kept with the change.
+   * Each project's Sphinx documents are readable in the oracle in its style: read as a book, search all projects, go from a task to its design, see what changed.
+   * A note on a document section becomes a backlog item or goes to the running session.
+   * Documents show landed text by default, with drafts one tap away.
+   * Light and dark follow the device.
+   * Structure diagrams are drawn with Cytoscape.js from the documents' own data first; sequence and state drawings are only recoloured.
+   * A Next.js app draws every screen; the Python engine stays the only part that reads and changes projects.
+   * The app lives in invariant's own repository.
+   * Agents' questions are filed to the oracle with everything needed to decide; an incomplete question is refused.
+   * A question is answered by tapping, in the user's own words, by asking back, with a photo or drawing, later, or by speaking.
+   * An agent never decides such a question on its own.
+   * Build order: queues, then settings, then documents.
+   * The current page keeps running until the new one can do all it does.
+   * Two signed oracle page guidelines get one exception, for the lines only; the user signs the wording.
+
+   The user approved the mockup on 2026-12-22.
+
+   **Acceptance:**
+
+   * Each registered project's queue is drawn as a line with its current, coming and finished tasks, and scrolls back to the finished ones.
+   * A task that can never start, a project held up by an open window, and a chain with no window are each said as such on the page.
+   * Every setting of a project can be read and changed from the page; a change that loosens one does not apply until the passkey signature verifies.
+   * The documents of each project can be read, searched across projects, reached from a task, and compared for what changed.
+   * A note left on a section reaches a backlog item or the running session.
+   * A question an agent files without everything needed to decide is refused.
+   * A filed question can be answered by tapping, own words, asking back, photo or drawing, later, or speaking, and the agent goes on only with the user's answer.
+   * Every action the current page offers works in the new one before the current page stops.
+
+   **Risks / open questions:**
+
+   * The exception to the two signed page guidelines is not in force until the user signs its wording; until then the lines break those rules.
+   * Reading documents and changing settings from the phone widens what a stolen paired device can see and do.
+   * A second language and toolchain enters invariant's repository and must meet its gates.
+   * Time and token records are incomplete, so no screen can rely on them yet.
+   * ADR-044's fourth and fifth increments touch the same signing and stuck screens; their order against this redesign needs settling.
+
+   **Amended 2026-12-23:** the user's ruling adds agents' questions to the oracle to this entry's shape and acceptance, and records that ADR-045 is accepted and follows the parallel mode.
+
+   **Accepted design and order:** ADR-045 was accepted by the user on 2026-12-23 with all 27 increments to be queued, after the parallel mode of :need:`IDEA_098 <IDEA_098>`.
+
+   **Related (none is dropped or folded in by this entry):**
+
+   * :need:`IDEA_098 <IDEA_098>` (the parallel mode, built first) and :need:`IDEA_099 <IDEA_099>` (the ringing call, after the question and speaking screens).
+   * :need:`IDEA_095 <IDEA_095>` (ADR-043, the last redesign, which this amends) and :need:`IDEA_027 <IDEA_027>` (ADR-009, the phone control panel).
+   * :need:`IDEA_096 <IDEA_096>` (ADR-044, the routes on the signing and stuck screens) and :need:`IDEA_060 <IDEA_060>` (ADR-029, talking to sessions).
+   * :need:`IDEA_089 <IDEA_089>` (model and signer on queue rows) and :need:`IDEA_083 <IDEA_083>` (yield and Done from the phone) overlap the new queue screens and stay open.
+   * :need:`IDEA_015 <IDEA_015>` (hosted website) and :need:`IDEA_016 <IDEA_016>` (Claude artifact dashboard) are other ways to show the oracle and stay open.
+   * :need:`IDEA_058 <IDEA_058>` and :need:`IDEA_094 <IDEA_094>` touch how configuration is shown and set outside the page.
+   * ADR-018 (Sphinx documents), ADR-033 (features are plug-ins), ADR-037 (signed rulings).
+   * BUG_201 as filed on another session's branch (a lost window).
+   * No older entry asks for reading documents in the oracle or for changing configuration from the page.
+
+   **Why now / why this tier:**
+
+   The user asked for it directly and approved the mockup; the page is their daily view of every project and their only surface for signing from the phone. Value highest, effort XL (a new web application, settings changes with signatures, a documents reader), so tier 3 at high priority.
+
+   .. invariant-history:
+      - from: proposed
+        to: accepted
+        reason: 'user, 2026-12-22: mockup approved; the design record ADR-045 is being written next'
+        forced: false
+      - field: decided_by
+        was: null
+        now: DEC_ADR_045
+        reason: 'the design record is written: ADR-045, proposed'
+        date: '2026-12-22'
+
+.. idea:: A project's queue can run tasks in parallel for a batch, when safe
+   :id: IDEA_098
+   :status: accepted
+   :priority: high
+   :effort: L
+   :tier: T1
+   :area: oracle
+   :decided_by: DEC_ADR_046
+
+   **Need:** invariant runs one task at a time in each project and has no way to run more when the user wants to go faster. It does not exist today: "one at a time" is a fixed hold per project (ADR-027 D5, ADR-038), and any live window or session holds the project. In the user's words (2026-12-23): "I want orchestrator to be able to understand if tasks can be run in parallel and manage the queue to be run in parallel whenever I need. So basically the normal way is stay as one task at a time, but sometimes ... I want to do something faster. I don't care about the usage or costs, so I unleash the parallelism and tasks run in parallel without making a mess. This feature, if it's not there, has to be implemented as soon as possible. Even before your redesign work starts, because it can speed up everything."
+
+   **Decided:** the user's rulings of 2026-12-23 are in :need:`DEC_ADR_046`, with the design that carries them out. The user accepted it on 2026-12-23. None of its 8 increments is built; the eighth finishes this item.
+
+   **Observed:**
+
+   * Three hand-started sessions of a registered project on 2026-12-22 gave two pairs of bugs the same numbers.
+   * On a 16-core, 32 GB Mac the load average stood between 81 and 223 that night.
+
+   **Acceptance:**
+
+   * With nothing switched on, a project runs one task at a time, as today.
+   * A project switched to parallel for a batch runs entries together only when their declared parts do not overlap and none waits for another; no entry changes a file beside a working one before it is known what it changes, and saying nothing costs an entry no place.
+   * When the batch is done the project is back at one at a time without the user doing anything.
+   * A change the orchestrator makes to the order or priority of queued entries is visible to the user with its reason.
+   * The number running never passes the user's upper limit, and heavy test runs do not overlap.
+   * Entries running together produce no duplicate item numbers and lose no writes to shared files or records.
+   * While one entry is stuck or asks the user something, the others continue and what depends on it waits.
+
+   **Answered by the design:** what switching it on asks for (:need:`DEC_ADR_046_D10`), only the user pausing and one Claude session per task (:need:`DEC_ADR_046_D6`, :need:`DEC_ADR_046_D7`), shared records and the docs lock (:need:`DEC_ADR_046_D12`), the order of landing (:need:`DEC_ADR_046_D16`), the parts of entries already queued (:need:`DEC_ADR_046_D2`), and entries that say nothing or came from the backlog (:need:`DEC_ADR_046_D22`).
+
+   **Related:** :need:`IDEA_057 <IDEA_057>` (ADR-027, the oracle starts the next session), ADR-038 (a finished session launches its successor), ADR-042 (detached sessions), ADR-014 (the docs lock), :need:`IDEA_097 <IDEA_097>` (waits for this), :need:`BUG_108 <BUG_108>` (parallel writers lose session record writes), :need:`BUG_156 <BUG_156>`, :need:`BUG_107 <BUG_107>` (fixed), BUG_201 as filed on another session's branch.
+
+   **Why now / why this tier:** The user asked for it at the highest priority, to be built before the work of :need:`IDEA_097 <IDEA_097>` starts, because it can speed up everything after it.
+
+   .. invariant-history:
+      - from: proposed
+        to: accepted
+        reason: 'user, 2026-12-23: highest priority, to be built before IDEA_097''s work starts'
+        forced: false
+      - field: decided_by
+        was: null
+        now: DEC_ADR_046
+        reason: the user's rulings of 2026-12-23 are recorded there
+        date: '2026-12-23'
+
+.. idea:: Agents' questions can reach the user as a ringing phone call
+   :id: IDEA_099
+   :status: proposed
+   :priority: medium
+   :effort: M
+   :tier: T5
+   :area: oracle
+   :decided_by: DEC_ADR_045_D23
+
+   **Need:** An agent's question waits until the user looks. A ringing phone call to the user would be a further channel for answering agents' questions, through a German internet-phone provider.
+
+   **Decided:** when it comes and what it keeps is in :need:`DEC_ADR_045_D23` (ADR-045 ruling 25).
+
+   **Acceptance:**
+
+   * With the channel off, no call is made.
+   * With it on, an agent's question can reach the user as a ringing call and be answered by speaking.
+   * The answer is read back and counts only after the user says yes.
+   * Nothing that needs a signature is settled by a call.
+
+   **Risks / open questions:**
+
+   * Privacy: the provider hears the question, so project content leaves the user's own network.
+   * Which provider, and at what price.
+
+   **Related:** :need:`IDEA_097 <IDEA_097>` (questions and speaking), ADR-037 (signed rulings).
+
+   **Why now / why this tier:** Later: it builds on screens that do not exist yet.
+
+   .. invariant-history:
+      - field: decided_by
+        was: null
+        now: DEC_ADR_045_D23
+        reason: the user's rulings of 2026-12-23 are recorded there
+        date: '2026-12-23'
+
+.. idea:: An agent calls other people for the user, each call approved first
+   :id: IDEA_100
+   :status: proposed
+   :priority: low
+   :effort: L
+   :tier: T3
+   :area: oracle
+   :decided_by: DEC_ADR_045_D25
+
+   **Need:** The user wants an agent to be able to call other people for them. This is separate from calling the user (the ringing call as an answer channel).
+
+   **Decided:** who approves a call and who decides is in :need:`DEC_ADR_045_D25` (ADR-045 ruling 25).
+
+   **Legal limits the feature has to keep:**
+
+   * It says at the start that it is an AI (EU AI Act article 50, applies since 2026-08-02).
+   * No recording without permission (section 201 of the German criminal code).
+   * Only a number the user has the right to use may be shown (section 120 TKG).
+
+   **Acceptance:**
+
+   * No call to another person starts without the user's approval of that call.
+   * Every call says at its start that the caller is an AI.
+   * No call is recorded without permission.
+   * The number shown is one the user has the right to use.
+   * What the called person says does not decide what the agent does.
+
+   **Risks / open questions:**
+
+   * What kinds of calls it is for, and what comes back to the user afterwards.
+   * The called person's words and data reach the provider.
+
+   **Related:** the ringing call to the user as an answer channel, filed beside this entry; :need:`IDEA_097 <IDEA_097>`.
+
+   **Why now / why this tier:** Later, an idea of its own; a new outward-facing reach with legal duties.
+
+   .. invariant-history:
+      - field: decided_by
+        was: null
+        now: DEC_ADR_045_D25
+        reason: the user's rulings of 2026-12-23 are recorded there
+        date: '2026-12-23'
+
+.. idea:: Architecture documentation is organized by level, with no giant pages
+   :id: IDEA_101
+   :status: proposed
+   :priority: high
+   :effort: L
+   :tier: 1
+   :area: docs
+   :affects: COMP_DOMAINS_DOCS,COMP_CORE_NEEDS,COMP_CORE_RULES,COMP_CORE_AGENTS
+
+   **Asked by the user, 2026-12-23:** "High prio, start now. Invariant generate architecture documentation that is not well organized, you must break docs to functions domains system subsystem component interfaces hardware, etc. And you must avoid creating giant files. You also must apply this to old docs you already created."
+
+   **Problem:** the architecture documentation invariant has projects write is not organized by level, and its pages grow without bound. A reader cannot go from the system down to a part of it, and has to search pages of thousands of lines. Measured on main at 92b63fe: ``docs/architecture`` holds six pages and no index page of its own (``overview.rst`` 7635 lines, ``oracle.rst`` 6508, ``cli.rst`` 5772, ``oracle-panel.rst`` 5702, ``state_model.rst`` 5255, ``manifest.rst`` 4093); ``docs/backlog.rst`` is one file of 19522 lines; the longest decision record, ADR-012, has 5770. A new project starts in the same shape, since the Sphinx starter ships a single ``architecture/overview.rst``. No rule in invariant's ruleset limits a page's size or asks for a structure by level.
+
+   **Want:**
+
+   * The architecture documentation is organized by level (system, subsystem, domain, component, function, interface, hardware and the like), each on pages of its own, with an index that leads from one level to the next. A level that does not apply to a project is left out.
+   * A page has a size limit, and something checks it, so pages cannot grow back.
+   * It applies to what invariant generates (the starter, the agent templates that write documents, the rules) and to the documents that already exist, which are split and moved without losing content, ids or working links.
+
+   **Acceptance:**
+
+   * A project initialised with the defaults gets architecture documentation laid out by level, with an index that reaches every level it has, and no page for a level it does not have.
+   * A page over the size limit is reported by a check, without a reader having to notice it.
+   * Documents written by the agents land on the page of their level and stay within the limit.
+   * The existing documents in scope are within the limit, and no content is lost.
+   * Every need id and page anchor that resolved before still resolves, and the strict Sphinx build stays green.
+   * The gates and commands that read these documents (docs-first, needs traceability, the item backend) behave as before on the new layout.
+
+   **Constraints:**
+
+   * The engine reads some of these paths (the docs-first gates, needs traceability, the item backend's backlog path), so moving pages changes code or configuration too.
+   * Each step is a session of its own.
+   * Likely ADR-worthy.
+
+   **Open questions** (its session interviews the user):
+
+   * The exact levels, and which are optional.
+   * The size limit, and whether it blocks or warns.
+   * Whether the backlog and the long decision records are split too, or only the architecture pages.
+   * Whether "old docs" means this repository or every registered project.
+   * The order against the increments of :need:`IDEA_098 <IDEA_098>` (ADR-046), which all edit the architecture pages.
+
+   **Related:**
+
+   * :need:`IDEA_045 <IDEA_045>` (:need:`DEC_ADR_018`): made the architecture a strict-building Sphinx-needs project; this sets its layout.
+   * :need:`IDEA_043 <IDEA_043>`: the docs assessment (sections, areas, links) and the offers to reuse, move or write docs; it has no check of level or size.
+   * :need:`IDEA_065 <IDEA_065>`: the default guidelines, including docs-first, that every managed project gets.
+   * :need:`IDEA_097 <IDEA_097>`: the oracle's app shows these documents, so their layout is what its reader walks.
+   * :need:`IDEA_061 <IDEA_061>`: requirements documented and linked, in the same documents.
+   * :need:`BUG_208 <BUG_208>` (drawings that do not parse) and :need:`BUG_120 <BUG_120>` (a page listed twice in the toctrees): both touch pages this would move.
+
+   **Why now / why this tier:**
+
+   The user asked for it at high priority, and it affects the documentation of every managed project.

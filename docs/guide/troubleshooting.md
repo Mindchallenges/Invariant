@@ -166,6 +166,26 @@ If the change touches a `schedule.held_paths` glob the full run is owed and
 the rule answers clean; for any other deliberate full run, `invariant override
 sweep.no_full_run --reason '<why>'` lets one through.
 
+### `[BLOCK] session.no_machine_wide_kill`
+
+A shell command picked the processes to signal by name or command line
+(`pkill node`, `killall node`, `kill $(pgrep -f server)`). On a machine where
+several sessions run, that reaches their processes too, and can end their
+windows. End your own by pid instead:
+
+```bash
+<command> & echo $! > <file>     # record the pid when you start it
+kill "$(cat <file>)"             # later, end that one
+pkill -P <pid>                   # or what that process started
+pgrep -fl <pattern>              # only lists what a pattern matches
+```
+
+Options go before the pattern: macOS reads every word after the first pattern
+as one more pattern, so `pkill -f server -P 123` also matches `123`. When only
+a name can reach the process, `invariant override session.no_machine_wide_kill
+--reason '<why>'` lets one call through; an agent asks you first. The rule
+reads the command's text, so it does not see a kill inside a script.
+
 ### `[BLOCK] privacy.clean` — findings in a document or commit message
 
 The scanner found a home path, an email, an IP, a token, a clock time or a

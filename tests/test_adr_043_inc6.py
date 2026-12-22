@@ -20,6 +20,7 @@ Pure where it can be; the page cases run the real script on a fake DOM.
 from __future__ import annotations
 
 import pytest
+from chain_shape import now_card
 from test_adr_027_inc3 import KEY, _entries, _page_state, _usage, _view, needs_js
 from test_oracle_panel import (
     NOW,
@@ -413,7 +414,7 @@ class TestPlainWords:
         _ledger(tmp_path, {KEY: {"kept": [{"why": "withheld", "name": "heap-wait-9",
                                            "session": "s9"}]}})
         screen = _view(tmp_path)["chain"]["projects"][KEY]
-        assert screen["now"]["line"] == ("It starts the next queued work by itself when "
+        assert now_card(screen)["line"] == ("It starts the next queued work by itself when "
                                          "there is some.")
         assert "Waiting window heap-wait-9" in screen["technical"]["lines"]
 

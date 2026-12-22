@@ -17,6 +17,7 @@ import time
 from pathlib import Path
 
 import pytest
+from chain_shape import as_one, only
 
 from invariant.cli import main as cli_main
 from invariant.cli.main import main
@@ -246,7 +247,7 @@ class TestTheYield:
         assert "back on the queue at its place" in actions[0]["detail"]
         assert ("requeue", KEY, "Q1", None) in hands.calls
         assert "fail" not in hands.kinds()
-        state = _ledger(home)["projects"][KEY]
+        state = as_one(_ledger(home)["projects"][KEY])
         assert state["current"] is None and state["paused"] is None
         assert state["released"] == ["s9"]
         assert (state["starts"][-1]["outcome"], state["starts"][-1]["detail"]) == (
@@ -308,7 +309,7 @@ class TestYieldStart:
         assert "at position 3" in actions[0]["detail"]
         assert ("close", 4242) in hands.calls
         assert ("requeue", KEY, "Q1", 3) in hands.calls
-        state = _ledger(home)["projects"][KEY]
+        state = as_one(_ledger(home)["projects"][KEY])
         assert state["current"] is None and state["released"] == ["s9"]
         assert state["starts"][-1]["detail"] == chainstep.YIELDED_BY_USER
 
@@ -347,7 +348,7 @@ class TestYieldStart:
 
         def close(host):
             ledger = _ledger(home)
-            ledger["projects"][KEY]["current"]["id"] = "C99"
+            ledger["projects"][KEY]["current"][0]["id"] = "C99"
             (home / "oracle" / "chain.json").write_text(json.dumps(ledger))
             return ["closed it"]
 
@@ -367,7 +368,7 @@ class TestDropDone:
         step = _bound(home, Hands(), end="live")
         dropped = step.drop_done(KEY, "Q1", "done by the user's ruling: no repro")
         assert dropped == {"entry": "Q1", "ref": "work", "session": "s9"}
-        state = _ledger(home)["projects"][KEY]
+        state = as_one(_ledger(home)["projects"][KEY])
         assert state["current"] is None and state["released"] == ["s9"]
         assert (state["starts"][-1]["outcome"], state["starts"][-1]["detail"]) == (
             "done", "done by the user's ruling: no repro")
@@ -375,7 +376,7 @@ class TestDropDone:
     def test_another_entry_is_left_alone(self, home):
         step = _bound(home, Hands(), end="live")
         assert step.drop_done(KEY, "Q2", "x") is None
-        assert _ledger(home)["projects"][KEY]["current"]["entry"] == "Q1"
+        assert only(_ledger(home)["projects"][KEY]["current"])["entry"] == "Q1"
 
 
 # -- the queue: done, the retry's link (D76, D77) -----------------------------------
@@ -534,7 +535,7 @@ class TestTheCli:
         out = _json(capsys)
         assert out["done"]["state"] == "done"
         assert out["dropped"]["session"] == "s9"
-        state = _ledger(home)["projects"][key]
+        state = as_one(_ledger(home)["projects"][key])
         assert state["current"] is None and state["released"] == ["s9"]
         assert main(["queue", "done", "Q1", "--reason", "again"]) == 2
         assert "already" in capsys.readouterr().err
@@ -600,7 +601,7 @@ class TestTheCli:
         assert [e.id for e in entries] == ["Q2", "Q1"]
         assert entries[0].state == "queued"
         assert cli_main.Context().sessions.get(sid).state == "abandoned"
-        assert _ledger(home)["projects"][key]["current"] is None
+        assert only(_ledger(home)["projects"][key]["current"]) is None
 
     def test_chain_yield_refusals(self, project, capsys, monkeypatch):
         assert main(["oracle", "chain", "yield", "demo"]) == 2

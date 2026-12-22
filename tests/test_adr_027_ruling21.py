@@ -21,6 +21,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 import pytest
+from chain_shape import as_one
 
 from invariant.cli import main as cli_main
 from invariant.cli.main import main
@@ -158,7 +159,7 @@ def _ledger(home):
 
 
 def _state(home):
-    return _ledger(home)["projects"][KEY]
+    return as_one(_ledger(home)["projects"][KEY])
 
 
 #: The final landing's record a scheduled exit leaves (ADR-031 D2).

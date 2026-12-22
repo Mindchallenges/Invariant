@@ -397,6 +397,7 @@ class TestWhereItRuns:
 
 
 class _Record:
+    session_id = "s1"
     state = "designing"
 
     def to_dict(self):

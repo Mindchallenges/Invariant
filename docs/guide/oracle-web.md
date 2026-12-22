@@ -470,7 +470,7 @@ questions and refuse the same things.
 **The chain.** When the oracle starts each project's next session itself
 (ADR-027), the phone shows that chain and lets you steer it. Under
 **Projects** each project's row has a line such as "Chain: running Q4 · 3
-queued" (or paused, held, waiting, idle). Tap the row for its **Chain**
+queued" (or paused, held, waiting, idle, starting soon, reopening, stuck, not running). Tap the row for its **Chain**
 screen:
 
 - **What is going on**, in a sentence, with "Pause chain…" (nothing more
@@ -480,6 +480,16 @@ screen:
   closes its window and starts the same work afresh, and "Close…" closes its
   window and marks the work failed. The stalled session itself stays, for
   you to land or abandon.
+- **When its window is gone**: the Mac reopens the window of unfinished work
+  by itself, three times at most, further apart each time ("Reopening Q4"). To
+  keep a window closed, pause the chain. When three tries did not hold it says
+  "Stuck on Q4", and "Resume chain…" has it tried again.
+- **When nothing is running** and work is queued, the next work starts by
+  itself after ten quiet minutes ("Starting soon"), unless the chain is
+  paused. A Claude window you have open in the project holds it, and the
+  screen names that window; hours or a cap you set hold it too, and it says
+  which. When two entries in a row did not start it says
+  "Not running", and "Start…" starts one by hand.
 - **Proposed**: work the chain offers rather than starting on its own, each
   with "Start…".
 - **Queue**: the work waiting, in order, each entry with an up and a down

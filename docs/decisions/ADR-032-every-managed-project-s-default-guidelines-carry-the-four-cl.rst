@@ -501,6 +501,11 @@ Decisions
    :amends: DEC_ADR_012_D5, DEC_ADR_021_I3
    :affects: COMP_CORE_GUIDELINES, COMP_DOMAINS_GUIDELINES, COMP_CMD_GUIDELINES, COMP_CORE_VERDICTS, COMP_CORE_RULES, COMP_HOSTS_CLAUDE_CODE, COMP_DATA_PROFILES
 
+   *Amended 2026-12-22 by* :need:`DEC_ADR_044_D6` (IDEA_096; its increment
+   1, not built): the three routes past a finding stay as they are, and
+   every surface words them, with what each records and costs, from one
+   description.
+
    Ruling :ref:`10 <adr-032-ruling-10>`. The ruling's record has the shape
    ADR-021 D6 already gives a loosening (``by``, ``date``, ``reason``),
    recorded by the user at a terminal as ADR-021 D7 records one.
@@ -544,6 +549,9 @@ Decisions
      - *A waiver by grant.* ``invariant override <rule-id>`` naming an
        ``owner: user`` guideline needs a terminal confirmation with
        ``--by``, as ``rules loosen`` does, and is refused without one.
+       *Amended 2026-12-22 for BUG_203 by* :need:`DEC_ADR_040_B203`: where
+       the user overturned the rule's verdict, what the user confirms names
+       that overturn, and only a grant given over it passes it.
      - *A waiver by edit.* ``config.rulings_by_user`` (ADR-021 I3) extends
        its reach to the configured ruleset and catalogue: it refuses an
        agent's Edit, Write or MultiEdit that adds or changes a ``ruled``

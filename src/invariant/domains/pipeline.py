@@ -48,6 +48,7 @@ from ..core.manifest import Level
 from ..core.rules import (
     AUDIT_KEY,
     DESIGN_SNAPSHOTS,
+    LANDINGS_KEY,
     MECHANICAL_GATE,
     VERDICTS_GATE,
     AgentCopy,
@@ -60,9 +61,12 @@ from ..core.rules import (
     grant_outcomes,
     rule_spec,
     ruleset_pin,
+    session_change,
+    user_overturn,
 )
 from ..core.stats import Usage, WatermarkSource
 from ..core.store import LOCK_TIMEOUT_SECONDS, JsonStore, PreservesUnknownKeys
+from ..core.verdicts import Overturn
 
 
 def _refuse_chained_coverage(coverage: str, report: str, bundle: str) -> None:
@@ -855,10 +859,28 @@ class PipelineDomain:
             cwd=Path(cwd or Path.cwd()),
             session=session,
             pipeline=pipeline.to_dict(),
+            earlier_pipelines=self.history(pipeline.session_id),
             host_instruction_files=self.host_instruction_files,
             host_agent_plan=self.host_agent_plan,
             forbidden_models=self.forbidden_models,
         )
+
+    # -- the user's overturn (DEC_ADR_040_B203) ------------------------
+
+    def change_of(self, session: dict) -> str | None:
+        """The digest of ``session``'s change now, or ``None``: what an
+        overturn records as the change it was made over."""
+        return session_change(self._session_context(session))
+
+    def overturn_of(self, session: dict, rule: str) -> Overturn | None:
+        """The user's overturn standing on ``rule`` in ``session``, else ``None``."""
+        return user_overturn(self._session_context(session), rule)
+
+    def _session_context(self, session: dict) -> RuleContext:
+        """What :func:`_rule_context` reads, asked from outside the session's
+        tree: the overturn command runs in the project's main checkout."""
+        where = session.get("worktree") or self.manifest.root
+        return self._rule_context(self.require(str(session["id"])), session, Path(where))
 
     def evaluate_gates_by_destination(
         self,
@@ -2070,9 +2092,6 @@ def unchecked_agents(evidence: Mapping[str, Any]) -> list[str]:
     return unknown
 
 
-#: The evidence key each landing's guidelines record is appended to
-#: (ADR-012 DN-7, A4.6).
-LANDINGS_KEY = "guidelines_landings"
 #: Every gate of the guidelines family is named under this prefix.
 GUIDELINES_FAMILY = "guidelines."
 
@@ -2126,7 +2145,10 @@ def _landing_gate(evaluated: Evaluated) -> dict[str, Any]:
 #: (ADR-012 ruling 4; the verdict gate since A4 increment 5).
 _GUIDELINE_GRANT_PASSES = {
     MECHANICAL_GATE: "that guideline's new findings",
-    VERDICTS_GATE: "that guideline's missing, stale or failing verdict",
+    VERDICTS_GATE: (
+        "that guideline's missing, stale or failing verdict (a verdict the user "
+        "overturned is reworked and judged again first)"
+    ),
 }
 
 

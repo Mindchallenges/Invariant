@@ -2174,7 +2174,8 @@ class TestTheLaunchFile:
 
         where = _REAL_LAUNCH_DIR()
         assert where.parent == Path(tempfile.gettempdir())
-        assert str(os.getuid()) in where.name
+        assert where.name == launch.user_folder(os.getuid())
+        assert not any(char.isdigit() for char in where.name)
         assert not where.resolve().is_relative_to(Path.cwd().resolve())
 
     def test_the_note_is_in_the_file_not_on_the_typed_line(self):
@@ -2235,8 +2236,8 @@ class TestTheLaunchFile:
         self, _launch_files_here
     ):
         _launch_files_here.mkdir()
-        old = _launch_files_here / "handoff-old.sh"
-        young = _launch_files_here / "handoff-young.sh"
+        old = _launch_files_here / "BCDFGJKL"
+        young = _launch_files_here / "LKJGFDCB"
         other = _launch_files_here / "keep.txt"
         for path in (old, young, other):
             path.write_text("x", encoding="utf-8")
@@ -2252,9 +2253,9 @@ class TestTheLaunchFile:
     def test_a_file_that_vanishes_mid_sweep_is_not_an_error(
         self, tmp_path, monkeypatch
     ):
-        ghost = tmp_path / "handoff-ghost.sh"
+        ghost = tmp_path / "BCDFGJKL"
         ghost.write_text("x", encoding="utf-8")
-        monkeypatch.setattr(Path, "glob", lambda self, pattern: iter([ghost]))
+        monkeypatch.setattr(Path, "iterdir", lambda self: iter([ghost]))
         ghost.unlink()
         assert launch.sweep_launch_files(tmp_path) == []
 

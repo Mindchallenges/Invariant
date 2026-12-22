@@ -46,6 +46,7 @@ import json
 import time
 from dataclasses import replace
 
+from chain_shape import only
 from test_adr_038_inc1 import (  # noqa: F401 - fixture
     Facts,
     FixedCloser,
@@ -216,7 +217,7 @@ def test_BUG_191_the_oracle_page_offers_a_start_for_an_idle_chain(tmp_path):
 
     read = reader.read(document)
     state = read["projects"][key]
-    assert state["error"] is None and state["current"] is None and not state["paused"]
+    assert state["error"] is None and only(state["current"]) is None and not state["paused"]
     assert state["queued"] == ["Q2"], f"the precondition did not hold: {state['queued']!r}"
 
     starts = []

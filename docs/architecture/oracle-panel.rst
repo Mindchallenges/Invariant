@@ -42,7 +42,9 @@ the chain goes on beside a kept window ("As built for ADR-031 increment 4"
 below), with no new screen, component or action. ADR-038's increment 2
 withdraws the stall and landed-window buttons and shows a stuck session and
 the waiting window ("As built for ADR-038 increment 2" below;
-:need:`DEC_ADR_038_D7`). ADR-043 (IDEA_095, accepted 2026-12-09, mockup
+:need:`DEC_ADR_038_D7`); its ruling 15 says a job whose window is gone is
+stuck, and its ruling 16 what an idle chain waits for ("As built for ADR-038 ruling 15" below; :need:`DEC_ADR_038_D22`).
+ADR-043 (IDEA_095, accepted 2026-12-09, mockup
 approved) redraws the overview, moves the Signatures, Notifications and
 Phone rules blocks to a Settings screen and replaces the Recent reviews feed
 with a Reviews screen ("The redesign of record (ADR-043)" below;
@@ -74,6 +76,18 @@ ADR-042's increment 5 adds "Open in Terminal…" to
 a session's detail, for a window that runs in a tmux session invariant
 launched ("As built for ADR-042 increment 5" below;
 :need:`DEC_ADR_042_I5`), with no new screen or component.
+
+ADR-044 (IDEA_096, accepted 2026-12-22, mockup approved) adds the other ways
+to settle a blocked decision to the signature screen and to a stuck
+session's detail, and names on its card what stops it ("Every way to settle
+it: the design of record (ADR-044)" below; :need:`DEC_ADR_044_D8`,
+:need:`DEC_ADR_044_D9`). None of it is built.
+
+ADR-045 (IDEA_097, accepted 2026-12-23, mockup approved) replaces this page by
+a Next.js app that draws every project as a line, changes every setting and
+reads every project's documents ("The line map: the design of record
+(ADR-045)" below; :need:`DEC_ADR_045`). None of it is built, and this page is
+served until the app can do everything it does (:need:`DEC_ADR_045_D17`).
 
 **Visual reference.** The approved mockup is a private claude.ai artifact of
 six 390-pixel-wide phone screens. The scratch files it was drawn from did not
@@ -2997,6 +3011,185 @@ Every word below is ``panel``'s.
 |                                  | lines                                        |
 +----------------------------------+----------------------------------------------+
 
+As built for ADR-038 ruling 15: a job whose window is gone
+----------------------------------------------------------
+
+BUG_201 (:need:`DEC_ADR_038_D21`, :need:`DEC_ADR_038_D22`). The page said
+"running Q1" of a job with no window. It now says that the chain is reopening
+it, or that it is stuck and why; and, since ruling 16, what an idle chain
+waits for before it starts its next work itself. No section, screen,
+component or kind of row is new: a session's existing card carries one more
+cause of an existing signal, and the chain line and the Chain screen carry six more statuses of
+the kind they have, so no mockup is owed (guideline 7). Nothing here is a
+second alert: the step's notice is the one (guideline 3). Every word is
+``panel``'s; the reasons are one table, ``_LOST``, keyed by the chain's own.
+
++----------------------------------+----------------------------------------------+
+| Where                            | As built                                     |
++==================================+==============================================+
+| A session's row and card         | The ``stuck`` signal with cause ``window``,  |
+|                                  | on the session of a followed job that        |
+|                                  | nothing reopens on its own: under Problems,  |
+|                                  | the first chip "Window gone", and its        |
+|                                  | reason's sentence, which ends in where to    |
+|                                  | act (guideline 1). It has no button; the     |
+|                                  | detail's first line is the paused one. A job |
+|                                  | whose next try is due keeps its "Paused"     |
+|                                  | card: nobody is asked for anything           |
++----------------------------------+----------------------------------------------+
+| The reasons                      | Tries spent: "Its Claude window closed, and  |
+|                                  | three tries to reopen it did not hold.       |
+|                                  | Resume the chain on its Chain screen to have |
+|                                  | it tried again."                             |
+|                                  | No conversation, no way to open a window, or |
+|                                  | its work was started again: "Its Claude      |
+|                                  | window closed, and …. On the Mac, resume the |
+|                                  | session in a new window."                    |
+|                                  | Beside: "Its window is on another            |
+|                                  | conversation, or another window is open in   |
+|                                  | its folder. On the Mac, go on in that window |
+|                                  | or close it."                                |
+|                                  | Unknown: "invariant cannot tell whether its  |
+|                                  | window is still open. Look on the Mac: if it |
+|                                  | is closed, resume the session in a new       |
+|                                  | window."                                     |
++----------------------------------+----------------------------------------------+
+| Projects row, the chain line     | "Chain: reopening <entry>" while a try is    |
+|                                  | due and "Chain: stuck on <entry>" once none  |
+|                                  | is.                                          |
+|                                  | An idle chain (ruling 16): "Chain: starting  |
+|                                  | soon" while its ten minutes run, "Chain:     |
+|                                  | waiting for a window to close" while an open |
+|                                  | window holds it, "Chain: not running" once   |
+|                                  | its starts did not come up. The counts       |
+|                                  | follow as before                             |
++----------------------------------+----------------------------------------------+
+| Chain screen, chip               | "Reopening <entry>" and "Stuck on <entry>"   |
+|                                  | (problem tone); "Starting soon" and "Waiting |
+|                                  | for a window" (idle tone); "Not running"     |
+|                                  | (needs tone)                                 |
++----------------------------------+----------------------------------------------+
+| Chain screen, first line         | Reopening: "Nothing is asked of you. The     |
+|                                  | chain reopens the window by itself."         |
+|                                  | Stuck: "It waits for you. Until its window   |
+|                                  | is back, this work does not go on and no     |
+|                                  | other starts."                               |
+|                                  | Starting soon: "Nothing is asked of you. The |
+|                                  | next work starts by itself after ten quiet   |
+|                                  | minutes."                                    |
+|                                  | Waiting for a window: "Nothing is asked of   |
+|                                  | you. If you leave that window open, the      |
+|                                  | queued work waits."                          |
+|                                  | Both add " You can start it yourself below." |
+|                                  | where Start… is drawn.                       |
+|                                  | Not running: "It waits for you to start it.  |
+|                                  | Until you do, nothing here runs."            |
++----------------------------------+----------------------------------------------+
+| Chain screen, going on           | The reason's sentence; a try due: "Its       |
+|                                  | Claude window closed before the work was     |
+|                                  | done. The chain reopens it by itself in a    |
+|                                  | few minutes; pause the chain to keep it      |
+|                                  | closed."                                     |
+|                                  | Starting soon: "Nothing is running in        |
+|                                  | <project>, so the next work in its queue     |
+|                                  | starts by itself. Pause the chain to keep it |
+|                                  | from starting."                              |
+|                                  | A window: "The window <name> is open in      |
+|                                  | <project>, so the queued work waits. It      |
+|                                  | starts by itself ten minutes after that      |
+|                                  | window closes." Its name is the session's,   |
+|                                  | without its id, or the one it was launched   |
+|                                  | with; without one, "A Claude window".        |
+|                                  | Not running: "Nothing is running in          |
+|                                  | <project>. <n> entries in a row did not      |
+|                                  | start, so nothing more starts by itself      |
+|                                  | until you start one."                        |
++----------------------------------+----------------------------------------------+
+| A limit the user set holds it    | An idle chain that ``oracle.chain.hours``,   |
+|                                  | ``oracle.chain.daily_cap`` or                |
+|                                  | ``chain.machine_cap`` holds. The chip        |
+|                                  | "Waiting for a limit" (idle tone), and by    |
+|                                  | the limit:                                   |
+|                                  | Hours: the line "Chain: waiting for its      |
+|                                  | hours"; the first line "Nothing is asked of  |
+|                                  | you. The queued work waits for the hours     |
+|                                  | work may start in here, then starts by       |
+|                                  | itself."                                     |
+|                                  | Daily cap: "Chain: done starting for today"; |
+|                                  | "Nothing is asked of you. This project has   |
+|                                  | had its starts for today; the queued work    |
+|                                  | starts by itself tomorrow."                  |
+|                                  | Machine cap: "Chain: waiting for a session   |
+|                                  | to end"; "Nothing is asked of you. As many   |
+|                                  | sessions run on the Mac as you allow; the    |
+|                                  | queued work starts by itself once one ends." |
+|                                  | Each adds " You can start it yourself        |
+|                                  | below." where Start… is drawn. Going on:     |
+|                                  | "Nothing is running in <project>. A limit    |
+|                                  | you set holds its queued work; Technical     |
+|                                  | details names it." Technical details has the |
+|                                  | setting and its figures. The weekly usage    |
+|                                  | keeps its own words ("held …")               |
++----------------------------------+----------------------------------------------+
+| Chain screen, Now card           | The entry's title as today, its line "It has |
+|                                  | no window on the Mac"; an idle chain keeps   |
+|                                  | its "Nothing is running" card with Start…,   |
+|                                  | its line now "No session runs in <project>.  |
+|                                  | You can start the queued work now."          |
++----------------------------------+----------------------------------------------+
+| Several running tasks            | The Now card once per task, as one task's    |
+| (:need:`DEC_ADR_046_D21`)        | looks today. Each task is filed as this page |
+|                                  | files its session's row (``GROUPS``). It     |
+|                                  | waits for the user: filed under Needs you,   |
+|                                  | or its window is gone and nothing reopens    |
+|                                  | it. It is reopening, or starting for its     |
+|                                  | first ten minutes, or running: filed under   |
+|                                  | Working. Any other, a silence, no row or a   |
+|                                  | signal added later, may need a look: doubt   |
+|                                  | is never called progress. The cards come in  |
+|                                  | that order, waits, look, the rest; past      |
+|                                  | three that are alike the rest are "Show <n>  |
+|                                  | more", in place (guideline 4). The line and  |
+|                                  | the chip count them: "Chain: 3 tasks         |
+|                                  | running", "Chain: 1 task waits for you, 1    |
+|                                  | may need a look, 2 running". The first line  |
+|                                  | says the same: "1 task waits for you. It may |
+|                                  | not go on until you see to it. The others go |
+|                                  | on.", the last only where every other one is |
+|                                  | running or reopening. Nobody waits: "No task |
+|                                  | asks you anything. 1 task may need a look:   |
+|                                  | it may have stopped." Going on: "The chain   |
+|                                  | follows 3 tasks, each until its session      |
+|                                  | ends.", then each reason a window is gone,   |
+|                                  | once, after the titles it holds for.         |
+|                                  | One task reads as above                      |
++----------------------------------+----------------------------------------------+
+| Chain screen, the control        | Resume chain… in Pause chain…'s place once   |
+|                                  | the job's three tries are spent, and only    |
+|                                  | then (``renew``). Its sheet: "Reopen the     |
+|                                  | window of <entry>?", "The chain tries three  |
+|                                  | times more to reopen it, on its own          |
+|                                  | conversation. Nothing that failed is         |
+|                                  | retried." For two jobs: "Reopen the windows  |
+|                                  | of <entry>, <entry>?" and "to reopen each of |
+|                                  | them". It runs invariant oracle chain        |
+|                                  | resume <project>.                            |
+|                                  | For every other reason Pause chain… stays:   |
+|                                  | resuming would open nothing, so the page     |
+|                                  | does not offer it                            |
++----------------------------------+----------------------------------------------+
+| Paused with its window gone      | The paused words as today, then "Its Claude  |
+|                                  | window closed before the work was done. It   |
+|                                  | is reopened once you resume the chain."      |
++----------------------------------+----------------------------------------------+
+| Technical details                | One line: since when the window is gone, the |
+|                                  | ledger's own word for why, the tries made    |
+|                                  | and when the next one is                     |
++----------------------------------+----------------------------------------------+
+
+Owed on a phone: a stuck job's card and Chain screen, Resume chain… from it,
+and an idle chain's lines, a limit's among them.
+
 As built for ADR-027 ruling 25 and ADR-038 ruling 14: a loop on the queue
 -------------------------------------------------------------------------
 
@@ -4725,6 +4918,720 @@ guideline 5's kinds.
 
 Owed on a phone: Reply… on a stuck session's card and on a docs-free card, a
 folded Idle group opened, and the Chain screen's queue unfolded.
+
+Every way to settle it: the design of record (ADR-044)
+------------------------------------------------------
+
+**Approved 2026-12-22, not built** (ADR-044 :ref:`ruling 7
+<adr-044-ruling-7>`). ADR-044's increment 4 builds the signature screen's
+part and its increment 5 the stuck session's; until then the sections above
+describe what the page serves. This section copies what the build needs from
+the approved mockup, and wins where the two disagree. It changes screen 11
+and screen 2 and one sentence of a card. No screen and no token is new. Two
+kinds of block are new and approved with it: the block that says what
+follows, and the row of a way that opens in place.
+
+.. invariant: allow-privacy
+
+Mockup: https://claude.ai/artifact/DMvgaeWmaDMYUtNVnP8AuM (boards: 1 the
+cards under Needs you; 2 a signature, nothing opened; 3 one other way
+opened; 3b after asking; 4 a permanent case; 6 a stuck session; 6b no window
+to write to; and the alternative to board 2, the ways before the buttons,
+which the user did not choose).
+
+.. mermaid::
+
+   stateDiagram-v2
+       Overview --> Signature: a signing request's card
+       Signature --> Signature: a way opens in place
+       Signature --> Asked: Ask for this instead (declines this request, naming the way)
+       Asked --> Overview: back; the agent files a new request, or fixes the cause
+       Overview --> Detail: a stuck session's card, Details
+       Detail --> Detail: a way opens in place
+       Detail --> Conversation: Tell the session to do this (one message, with Undo)
+
+**The words** of every way (its title, its sentence, its fields, its reason
+when it is not possible) come with the data the page is handed, from
+``core/routes`` (:need:`DEC_ADR_044_D1`, :need:`DEC_ADR_044_D2`). Those are
+plain words only: none holds a command, an option or an id, so the page
+draws them as they are (guideline 5). A way's command is a field of its own,
+drawn only as a line to copy in an inset monospace block. The line that
+takes a way back and the check's own fix lines are the terminal's and are
+not drawn.
+``panel.WORDS`` gains only the labels and buttons below. One piece of
+``oracle/webpage`` draws the list for both screens.
+
+What follows
+~~~~~~~~~~~~
+
+One block, on both screens and in every opened way but the fix, never behind
+a tap of its own. It holds the sentence of :need:`DEC_ADR_044_D3` for this
+case, whole. A permanent one is an inset block in the attention colour
+(``accent-needs`` text on ``tile-needs``, radius 14, padding 12 × 14, 15 px)
+and begins "Permanent." One that comes back is the same block on
+``surface-inset`` in ``text-tertiary`` and begins "It comes back."; the
+mockup draws only permanent cases, so this pairing is a *design reading*. A
+rule's own sentence stands under it as "This rule adds: …"
+(:need:`DEC_ADR_044_D5`). No chip stands in for it.
+
+11 · A signature, with the other ways (approved, not built)
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+The card keeps its place, chip, note and buttons; its title names the rule
+by its title: "Let “Open/closed” through once". The screen, top to bottom;
+what is new is marked:
+
+1. The back link, the kicker, the question as the title ("Let “Open/closed”
+   through once?"), the chip, and the first line, as today.
+2. The card "What it does": the way's own sentence with how far it reaches;
+   *new*, what follows; *new*, a note line saying where it is recorded. For
+   an exception under a permanent answer the block ends "You can take the
+   exception out later, but not this effect."
+3. *New:* a closed row in a card of its own, "More about this choice",
+   opening to "When it is right", "How far it reaches", "What is not
+   checked", "How it is undone", "For" and "Against". For "Let it through
+   once", "How it is undone" reads "Before the landing it can be taken back.
+   After it, only a new change repairs the work."
+4. "Who asks, and why" and "What you sign", as today.
+5. "Sign with your passkey" and "Decline…", as today.
+6. *New:* the group **Other ways to settle this**, after the buttons
+   (ruling 7).
+7. The three sentences and Technical details, as today.
+
+**The list** is one grouped list of rows (min height 64), the fix first. A
+closed row has the title and one 13 px line under it, with a chevron. The fix
+carries the chip "Recommended" (working tone) and the line "The session fixes
+it. You sign nothing."; every other row's line is its "Right when …". A way
+that can be taken only at the Mac carries the chip "Only at the Mac" (idle
+tone). The list is never folded: these are the alternatives of one choice,
+not like items (guideline 4). The last row is "Not possible here" over "What
+you might look for and will not find, and why."; it opens to each way that is
+not offered, its title over its reason.
+
+**An opened way**, in place:
+
+- what it does, in one sentence;
+- what follows, for that way, in the block above;
+- six labels, each over its plain text: "How far it reaches", "What is not
+  checked", "Where it is recorded", "How it is undone", "For", "Against";
+- a note, where the way has one ("If other files of this change fall under
+  the rule, it is judged again over those."; "A rule can also be switched
+  off and kept. To have that instead, say so when you ask.");
+- the field "Say more to the agent (optional)", at most 280 characters, as
+  Decline…'s, and "Ask for this instead" (secondary, 52 px);
+- under it, "This declines the request above. The agent then asks you to
+  sign this one."; for the fix, "This declines the request above. The
+  session then fixes it, and asks you for nothing.";
+- a way only at the Mac has, in place of the field and the button, "Run
+  this line at the Mac:" over the line in an inset block.
+
+**After asking**, the opened way holds an inset note in place of its field
+and button: "Asked for “Allow this file” instead. The agent will send you a
+new request."; for the fix, "Asked for “Fix the cause” instead. The session
+fixes it now." Sign and Decline… go, since the request is declined, and the
+screen leaves with the request. A failure is the problem-coloured inset,
+"Not asked: {error}". A refresh does not redraw the screen while the field
+has focus, and an opened way stays open across one.
+
+Over plain HTTP the list and its button work, as Decline… does; only signing
+needs HTTPS. A request that carries no ways (one about no blocked check, or
+one filed by an older invariant) is drawn as today.
+
+2 · Session detail, of a session a check stopped (approved, not built)
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+**The card** of a session that reported it is stuck gains one sentence at
+the end of its note: "Stopped by “Open/closed”.", or "Stopped by
+“Open/closed” and 2 more." Its chip, Reply… and Details are unchanged.
+
+**The detail** gains, after its first line ("Claude waits for you. Nothing
+more happens here until you answer."):
+
+1. The card **What stops it**: the rule or check by its title, what was
+   found in one or two plain sentences (the judge's note, or the sentence
+   for what stands against it), then what follows, begun "If it lands
+   without a fix: permanent. …". The check's own message, with its ids, is
+   under Technical details. One card per rule; past three, "<n> more".
+2. The group **Ways to settle this**: the same list, the fix first. A
+   session stopped by several rules has one list under each card.
+3. "Reply…" (secondary, 52 px), for an answer that is none of them.
+
+An opened way has the field "Say more to the session (optional)" and the
+button "Tell the session to do this" (secondary, 52 px); under it "A choice
+that needs your signature comes back here for you to sign.", or for the fix
+"The session goes on and fixes it. You sign nothing." The tap sends one
+message and opens the Conversation, where the send is shown with its Undo.
+The message is the user's turn there, so it names the rule and the way by
+their titles and holds no rule id (guideline 5): "About “Open/closed”: I
+choose “Allow this file”. Do it now. If it needs my signature, file the
+request and wait. Take no other way past this rule.", then what the field
+holds. The agent finds both by title in what the command printed
+(:need:`DEC_ADR_044_D9`).
+
+**With no window to write to**, there is no field, no button and no Reply…:
+an opened way has "Answer it in its own window on the Mac, with this line:"
+over its line in an inset block (for the fix, the sentence to type, "Fix
+what stops the landing."), and after the list stands "This page cannot write to the
+session's window. Answer it in its own window on the Mac."
+
+Not drawn by the mockup (*design readings*): the detail's "More actions",
+"Recent" and Technical details stay after these parts, and its "Suggested
+next step" goes where it only names what is owed; a session whose request is
+open says "It waits for your signature.", opening that request, and shows no
+list; and when what was found cannot be read, the card says "What it found
+cannot be read now." and still lists the ways.
+
+Corrected on purpose
+~~~~~~~~~~~~~~~~~~~~
+
+Where the build does not follow the board to the letter:
+
+- "A choice that needs your signature comes back here for you to sign.",
+  where the first drawing said "A route": the page never says "route".
+- The chip "Stuck" keeps the needs tone the page serves
+  (:ref:`ADR-043 ruling 12 <adr-043-ruling-12>`: such a session waits on
+  the user); the boards draw it in the problem tone.
+- A line to copy carries every option its command needs, the name of who
+  rules included. The boards shorten it.
+- "Let everything through, this once" loses its chip and its line and gains
+  the button once increment 6 is built (:need:`DEC_ADR_044_D10`).
+
+Words
+~~~~~
+
+These join ``panel.WORDS`` as increments 4 and 5 build their parts: "Other
+ways to settle this", "Ways to settle this", "Recommended", "Only at the
+Mac", "More about this choice", "When it is right", "Not possible here",
+"What you might look for and will not find, and why.", the six labels of an
+opened way, "This rule adds: {sentence}", "If it lands without a fix:
+{follows}", "Say more to the agent (optional)", "Say more to the session
+(optional)", "Ask for this instead", "Tell the session to do this", the
+sentences under each button, "Asked for “{way}” instead." with its two
+endings, "Not asked: {error}", "Run this line at the Mac:", "Answer it in
+its own window on the Mac, with this line:", "This page cannot write to the
+session's window. Answer it in its own window on the Mac.", "What stops
+it", "Stopped by “{rule}”.", "Stopped by “{rule}” and {n} more.", "It waits
+for your signature.", "What it found cannot be read now." The entries of
+``_RULINGS`` for ``guidelines except``, ``loosen``, ``retire``, ``override``
+and the two plug-in rulings leave it. The titles ``_RULES`` holds for a few
+checks give way to each check's own ``title`` (increment 2).
+
+
+The line map: the design of record (ADR-045)
+--------------------------------------------
+
+**Mockup approved 2026-12-22, record accepted 2026-12-23, not built** (ADR-045
+:ref:`ruling 15 <adr-045-ruling-15>`). The oracle becomes a Next.js app; its
+decisions and increments are :need:`DEC_ADR_045`'s. This section describes each
+board of the approved canvas in full, because the canvas is not in the
+repository, and wins where the two disagree. One part is held elsewhere until the
+user has signed for it: what a project's line draws, in :need:`DEC_ADR_045_D24`
+("The line itself" below). Until an increment lands, the
+sections above describe what the page serves. The boards were drawn with the
+user's own projects; this page uses made-up ones ("Billing", "Website").
+
+.. invariant: allow-privacy
+
+Mockup: https://claude.ai/artifact/A77jp7GKt8FjrhXQ4CwZS7 (the canvas "Oracle
+redesign: styles", page "The design"; its page "Three styles" holds the three
+styles the user chose from).
+
+.. mermaid::
+
+   stateDiagram-v2
+       [*] --> Queues
+       Queues --> Stop: tap a stop, or a card's button
+       Queues --> Project: tap a line's name, or a count at its end
+       Project --> Stop: tap a stop
+       Project --> Settings: Settings
+       Stop --> Page: Read its design
+       Stop --> Conversation: Open the conversation (second round)
+       Queues --> Documents: the header
+       Documents --> Search: type
+       Documents --> Page: a book, or something new
+       Search --> Page: a hit
+       Page --> Draft: Show the draft
+       Draft --> Page: Show what has landed
+       Page --> Note: Leave a note
+       Page --> Queues: Show it on the line
+       Queues --> Settings: the header
+       Settings --> Setting: tap a row
+       Setting --> Saved: Save (free, or safer)
+       Setting --> Passkey: Sign and save (looser)
+       Passkey --> Saved: Use my passkey
+       Passkey --> Setting: Go back
+
+Tokens of the line map
+~~~~~~~~~~~~~~~~~~~~~~
+
+Every colour has a dark and a light value; the device chooses
+(ADR-045 :ref:`ruling 10 <adr-045-ruling-10>`).
+
+.. list-table::
+   :header-rows: 1
+   :widths: 18 16 16 50
+
+   * - Name
+     - Dark
+     - Light
+     - Used for
+   * - ``bg``
+     - ``#0F2A43``
+     - ``#FFFFFF``
+     - the page
+   * - ``panel``
+     - ``#17395A``
+     - ``#EDF3F8``
+     - cards, groups, the header's tabs, a chosen chapter
+   * - ``sheet``
+     - ``#1D466D``
+     - ``#FFFFFF``
+     - a sheet over the page
+   * - ``rule``
+     - ``#3A5F84``
+     - ``#C5D3DF``
+     - a line between rows
+   * - ``ink``
+     - ``#FFFFFF``
+     - ``#0F2A43``
+     - text; the chosen tab's ground
+   * - ``dim``
+     - ``#B9CAD9``
+     - ``#4A6177``
+     - second lines, counts, idle and offered stops
+   * - ``edge``
+     - ``#7FA0BC``
+     - ``#6C869D``
+     - the outline of a second button or a field
+   * - ``warn``
+     - ``#FFE14D``
+     - ``#7A5B00``
+     - the lock, "asks you" as text
+   * - ``pick``
+     - ``#FFE14D``
+     - ``#C79A00``
+     - the chosen choice, the tapped part of a diagram
+   * - ``bad``
+     - ``#FFB4AD``
+     - ``#A8261C``
+     - text of what failed or cannot start
+   * - ``stop``
+     - ``#FF8A80``
+     - ``#D9483B``
+     - the mark of what failed or cannot start
+   * - ``add``
+     - ``#1C5A4A``
+     - ``#D8F3E6``
+     - new text in a draft
+   * - ``group-1`` to ``-3``
+     - ``#7FA8FF``, ``#5FD0C2``, ``#C3A3FF``
+     - ``#2459D6``, ``#0C7F72``, ``#7340D3``
+     - the layers in a diagram: Archviz's primary, secondary and tertiary
+       roles
+
+- **The main button** is ``#FFE14D`` with ``#0F2A43`` text in both palettes:
+  one per screen or sheet. Other buttons are outlined in ``edge``. Both are 48
+  px high, fully rounded, 16 px bold.
+- **A project's colour** is one of five, in the order the projects are
+  registered, and starts again after the fifth. Dark: ``#4FC3F7``,
+  ``#FFB74D``, ``#F48FB1``, ``#AED581``, ``#CE93D8``. Light: ``#0277A8``,
+  ``#A85B00``, ``#B8326B``, ``#4C7A1D``, ``#7B3FA0``. It never says a state.
+- **Type** is Overpass at 400, 700 and 800, shipped with the app, with the
+  system's font behind it. The title "Oracle" is 27 px on a phone and 36 on a
+  Mac; a line's name 21; reading text 18 over 29; rows 16 or 17; second lines
+  13 to 15.
+- **Space.** Side margin 18 px on a phone, 44 on a Mac. Cards and groups have
+  a radius of 14, a phone's sheet 22 at its top. Every target is at least 44
+  px.
+- **Sheets.** On a phone a sheet rises from the bottom, at most 92 % of the
+  height, over a dark veil. On a Mac it is a panel of 440 px at the right, with
+  no veil.
+
+The header, on every screen
+~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+"Oracle" at the left; at the right, on a phone under it, one rounded bar with
+Queues, Documents and Settings. The current one is filled with ``ink``.
+
+Boards 1 and 2 · All queues, and scrolled back
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+Top to bottom:
+
+1. **What waits,** two cards beside each other on a Mac: the project's name in
+   bold, what is asked or wrong, what stands still, and one button,
+   or, where nothing can be done from here, one sentence saying where to act
+   (guideline 1), as a lost window's card does today ("On the Mac, resume the session
+   in a new window."). "**Billing asks:**
+   the import is built, but its last test run was stopped from outside. Run it
+   again? Nothing else starts in Billing until you answer." with the main button
+   "Answer", which opens the question; "**Website:** 7 trials can never start,
+   because the task before them failed. They wait until you decide; the rest goes
+   on." with the outlined "Choose what to do", which opens the sheet.
+
+   **What folds** (guideline 4, as ADR-043 :ref:`ruling 15 <adr-043-ruling-15>`
+   applies it):
+
+   - *Never folded:* a card somebody waits on, one each however many there are: a
+     question, put off or not, a permission, an input, a signature, a stuck
+     session, a finished session, free docs, and a lost window that is stuck, which
+     holds its project until the user acts. Each is a different thing to decide.
+   - *Folded past three of one project:* proposals, into one row "<n> more
+     proposals", as today (:need:`DEC_ADR_043_I5`).
+   - *Folded past three over all projects,* into one row "<n> more" that opens them
+     in place: loops of waits, as today; and, each kind by itself, tasks that can never
+     start, and checks or hooks that failed. The rest of the project goes on beside
+     them. One that holds its project is a card of the first kind.
+   - *No card at all:* a window the chain is reopening by itself, and a project held
+     up by open windows. Nothing is asked of the user there; the line says it.
+   - Tasks that share one cause are one card from the start ("7 trials").
+
+2. **One line per project.** Its head: the name in its colour (a button to the
+   project's own screen), the line's sentence, then in ``dim`` how much is to do
+   and finished ("37 to do, 36 finished"), and at the right "Now". What the line
+   under it draws is **not on this page yet**: see "The line itself" below.
+3. **The counts,** in ``dim``: "118 landings in 14 days, 4 worth a look", "15
+   % of this week's allowance used". The second is text and opens nothing yet
+   ("Not drawn yet" below).
+
+The line itself: held in ADR-045
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+**Builders: read** :need:`DEC_ADR_045_D24` **for boards 1, 2 and 4.** It holds the
+whole description of the line and of one project's screen: the rail, each kind of
+stop and its mark, how far the line scrolls, and several running tasks.
+
+It is not here because two of this page's guidelines, as they are in force, say
+that information is counted and that only exceptions are named
+(``oracle.information-is-counted``, ``oracle.only-exceptions-are-named``). The user
+ruled one exception, for a project's line (ADR-045 :ref:`ruling 14
+<adr-045-ruling-14>`), and signs its exact words in increment 1
+(:need:`DEC_ADR_045_D4`). Until then this page may not describe the stops one by
+one, and nothing draws them. ADR-045's increment 6 moves that description here,
+before its code. Everything else on this page is counted.
+
+Board 3 · A stop, tapped
+~~~~~~~~~~~~~~~~~~~~~~~~
+
+A sheet: the project in its colour, the title (24 px), Close; how it stands in
+bold; one or two sentences saying what that means and what happens if the user
+does nothing; then its actions, the first as the main button. The sentences:
+
+- *Finished:* "It landed and every check on it passed."
+- *Failed:* "It stopped before it was finished. A later task took the work
+  over."
+- *Running:* "It is working in its own window on the Mac. The next ready task
+  starts by itself when it is done."
+- *Asks you:* the session's own question.
+- *Ready:* "Nothing holds it. It starts when its turn comes."
+- *Waits:* "It starts by itself once the task it waits for has landed."
+- *Can never start:* what it waits for and why that will not come, "so they
+  will wait for ever unless you decide."
+- *Held up:* "Two Claude windows are open in Website, and only one may work at
+  a time. Close them and this task starts by itself."
+- *Quiet:* "Nothing has happened in this window for days, and it keeps the
+  project's next task from starting."
+- *Offer:* "It was suggested, not decided. It never starts unless you take it."
+
+The actions of each kind, first to last: *finished* Read its design, See what
+changed; *failed* See why it failed, Try it again; *running* Open the
+conversation, Read its design, Pause after this task; *asks you* Open the
+question; *ready* Start it next, Read its design, Move it, Change model or
+effort, Take it off; *waits* Stop waiting, Move it, Take it off; *can
+never start* Try the failed task again, Start without it, Take these off; *held
+up* Show the windows, Close the windows; *quiet* Open the conversation, Close
+the window; *offer* Add it to the queue, Dismiss. An action that destroys or
+starts something still opens its confirm (:need:`DEC_ADR_009_D6`,
+:need:`DEC_ADR_009_D7`). One the engine would refuse is not drawn.
+
+Board 5 · Settings
+~~~~~~~~~~~~~~~~~~
+
+A row of project buttons in their colours, the current one filled. Then the
+lock and "A lock means: making it safer is free, making it looser asks for your
+passkey." Then six groups, in one column on a phone and two on a Mac:
+
+- **Queue:** Start the next task by itself; Take work from the backlog; Tasks
+  started a day; Weekly allowance it may use; Hours it may start work; Tell me
+  when nothing moves for; Ask a long task how it is going; When a task does not
+  start, try others.
+- **Checks before work lands:** Strictness; Tests pass; Tests must cover; Too
+  little is covered; Design documents are up to date; Nothing private in the
+  text; Full test run; "<n> more checks", which shows all.
+- **Models and agents:** Main window; Effort; Design work; Everyday agent work;
+  Never used; A separate judge.
+- **Coding rules:** Rules in force; Add, loosen or retire a rule; Allow one
+  exception.
+- **Project:** Usual kind of work; Test command; Send work to the internet by
+  itself; Where the queue is kept.
+- **Phones and signatures:** Alerts on this phone; Paired phones; Passkeys that
+  can sign.
+
+A row is 54 px or more: the name, under it "The other projects: <value>" where
+all of them share another value, the value in bold at the right, and the lock
+where the setting has one. Keys the boards do not name (:need:`DEC_ADR_045_D8`
+lists them all) are in their group behind one row, "<n> more"
+(*design reading*).
+
+Boards 6, 7 and 8 · Changing a setting
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+- **6, a free change.** A sheet: the project, the name, one sentence saying what
+  it does; the choices, safest first, each 52 px with a ring, "now" beside the
+  current one, and the lock on each that is looser; the box "Change it in all
+  five projects"; and once another choice is picked, "Save".
+- **7, a critical change.** The same sheet with a looser choice picked: "This
+  makes it looser, so it needs your passkey." and "Sign and save". A setting
+  that always asks has no choices: "Now: <value>. Every change here asks for
+  your passkey."
+- **8, your passkey.** "In <project>", the old value struck through, the new one
+  at 26 px, then "Your signature is kept with the change. Without it, the new
+  value is refused.", "Use my passkey" and "Go back".
+- **After it:** "Changed to <value>." and "In <project>, from the next task
+  on.", with "Done".
+
+Where signing cannot be offered (plain HTTP, no passkey registered) board 7
+says why in place of its button and gives the line for the Mac (*design
+reading*, as :need:`DEC_ADR_043_D4` has it for a request).
+
+Boards 9 and 10 · Documents, and search
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+- **9.** One search field, "Search all five projects". Then two parts, beside
+  each other on a Mac: **New since you last looked**, a row per page (the
+  project in its colour and when, the title at 18 px, what kind of change: "new
+  decision", "decision accepted", "2 points added"); and **All documents**, a
+  row per project (its name and how many pages, what they are, what changed
+  lately).
+- **10.** With something typed, both parts give way to the hits, a row per
+  page or book: the project, the title, "<n> places on <m> pages".
+
+Board 11 · Reading a document
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+Three columns on a Mac: at the left "All documents" and the chapters, the
+current one on ``panel``; in the middle the page, at most 720 px wide; at the
+right **Tasks behind this page** (each with how it stands, and "Show it on the
+line") and **Your notes**. On a phone they stand under one another, the
+chapters behind "All documents".
+
+The page: the project and the part ("Billing, decisions"), the title (30 px on
+a phone, 40 on a Mac), "Accepted on <date>. Last changed <when>.", then the
+text. Each section's heading has "Leave a note" at its right. While a session
+changes the page, a banner on ``panel`` says "A running session is changing this
+page: <its task>." with "Show the draft".
+
+**A structure diagram** (:need:`DEC_ADR_045_D11`): "This decision" in yellow
+over one frame per group of parts, each frame and its boxes in its layer's
+colour. Under it "The nine parts this decision changes. Tap one." A tap
+outlines the part in ``pick``, dims the rest, and says "<Part>. 9 of the 18
+points in this decision touch it." with "Open its page". The board is drawn by
+hand; the build draws it with Cytoscape.js in Archviz's shapes.
+
+Board 12 · A note on one section
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+A sheet: "On: <the section>", "Leave a note"; the sentence it is about, quoted
+in ``dim``; the field "What is wrong or missing?"; "It becomes an item in
+Billing's backlog, with a link back to this section."; "Add to the backlog"
+(main) and "Send to the running session". After it: "Your note is in the
+backlog." and "The section now shows a mark, and tells you when the work has
+landed."
+
+Board 13 · The draft, changes marked
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+Board 11 with "Show what has landed" in the banner. New and changed blocks
+stand on ``add``; under each run of them, "Marked: new in the draft, not landed
+yet." A block the draft takes away is shown struck through (*design reading*:
+the board has none).
+
+The light boards
+~~~~~~~~~~~~~~~~
+
+Boards 1, 5 and 11 again in the light palette. Nothing but the colours differs.
+
+Questions from agents: boards 14 to 18
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+**Approved 2026-12-23, as drawn** (ADR-045 :ref:`ruling 24 <adr-045-ruling-24>`),
+and not built. They were added to the same canvas page after the others. The
+rulings behind them are ADR-045's :ref:`16 to 25 <adr-045-ruling-16>`, the design
+:need:`DEC_ADR_045_D18` to :need:`DEC_ADR_045_D23`. They are built together with
+the queues.
+
+.. mermaid::
+
+   stateDiagram-v2
+       Queues --> Question: Answer on its card, or its stop
+       Question --> AskBack: Ask back
+       AskBack --> Question: Back to my choice
+       Question --> Draw: Photo or drawing
+       Draw --> Question: Add to my answer
+       Question --> Speak: Speak
+       Speak --> Question: Correct it by typing
+       Speak --> Written: Yes, that is my answer
+       Question --> Later: Later
+       Later --> Queues: a time is picked
+       Question --> Written: Send my answer
+       Written --> Question: Change it, within one minute
+       Written --> Queues: Done
+
+**The card** is the one board 1 draws, first of what waits: "**Billing asks:**",
+the question, and "Answer". The stop "Asks you" has one action, "Open the
+question".
+
+**14 · A question, complete.** A screen of its own, at most 1000 px wide on a Mac.
+Top to bottom: "**Billing** asks, 12 minutes ago"; the question as the title (27 px
+on a phone, 36 on a Mac); **What this is about**; **Why now**, with what the agent
+goes on with; **Your choice**, a card per choice, two beside each other on a Mac,
+each with a ring, its title at 18 px, its picture, and what it leads to. Under the
+recommended one stands, in ``warn``, "The agent recommends this:" and its reason.
+The picked card is outlined in ``pick``. Then **Attached**, a button per thing;
+the field "Your own words, if you like", with "Add to a choice, or answer freely";
+and the buttons "Send my answer" (main), "Ask back", "Photo or drawing", "Speak"
+and "Later". "Send my answer" is ready once a choice is picked or something is
+written.
+
+**15 · Ask back.** A sheet headed "The question stays open": what the user asked
+and what the agent replied, one under the other, the user's on the right; "Ask
+something else" with its field; "Ask" (main) and "Back to my choice". The agent's
+reply may repeat its recommendation and ends by leaving the choice to the user.
+
+**16 · Draw on the picture.** A sheet, "On the agent's picture", "Draw what you
+mean": the picture with what was drawn and written on it in yellow; "Pen", "Text",
+"Undo" and "Take a photo"; "Add to my answer" (main).
+
+**17 · Answer by speaking.** A sheet, "Oracle reads, you speak", "What I
+understood": what was read aloud and what was heard; then, in a block of its own,
+"I would write down:" over the answer in full at 20 px; "Say “yes”, say it again,
+or tap. The agent goes on only after your yes."; "Yes, that is my answer" (main),
+"Say it again" and "Correct it by typing".
+
+**18 · Later.** A sheet, "The agent keeps waiting", "Remind me": "In one hour",
+"This evening" and "Tomorrow", each with its hour; "Nobody decides for you in the
+meantime. invariant starts no other task until you answer." The question stays
+among what waits, after those not put off: the same card with its button "Answer",
+and "You asked to be reminded this evening." At that hour a notice comes and the
+card moves up again.
+
+**After sending:** "Sent to the agent", "Your answer is written down", the answer,
+"The agent has it and goes on. The question in its window is closed.", "Done" and
+"Change it, within one minute".
+
+**The settings group "Questions to you"** joins board 5 after "Phones and
+signatures": Where a question appears (here and in the window, only here, window
+first); Questions without enough to decide (sent back, or shown with a mark, which
+is locked); Talk to me when everything stands still (after 15 minutes, after an
+hour, never); Hours you may be asked aloud.
+
+**Not on the boards** (*design readings*; each is shown to the user on their phone
+by the increment that builds it):
+
+- "Listen" before the first sound on board 17, since a phone plays none without a
+  tap.
+- "The agent has it" is said only once the agent has read the answer; until then
+  "Kept. The agent reads it when it is back." where its window is gone.
+- "Answered at the Mac", with the words typed there and the choice read in them,
+  and "Taken back", with the agent's reason.
+- "1 of 3" where several were filed together; a
+  question with no choices, which shows the proposed answer in their place; and a
+  line under a choice that will ask for a signature.
+- Several choices may be taken where the agent allows it, with boxes in place of
+  rings.
+- Technical ids stand under Technical details at the end of board 14.
+
+Corrected on purpose
+~~~~~~~~~~~~~~~~~~~~
+
+Where the build does not follow a board to the letter:
+
+- **Nothing waits.** The boards always have a card. Without one the first
+  screen begins "Nothing waits for you.", and Settings and Documents begin with
+  one line saying that nothing is asked there and nothing changes by itself
+  (guideline 6).
+- **One project's screen** (board 4) says it under the name: "Nothing is asked of
+  you here. The next task starts by itself when this one is done." When something
+  waits, that comes first, with its button or its sentence: "Billing asks you one
+  thing. Nothing else starts here until you answer." With nothing running it names
+  the case, in the words the Chain screen has today ("As built for ADR-038 ruling 15"
+  above, :need:`DEC_ADR_038_D21`):
+
+  - *Starting soon:* "Nothing is asked of you. The next work starts by itself after
+    ten quiet minutes."
+  - *Waiting for a window:* "Nothing is asked of you. If you leave that window open,
+    the queued work waits."
+  - *Waiting for a limit,* its hours, its starts for today or the Mac's: "Nothing is
+    asked of you. The queued work waits for the hours work may start in here, then
+    starts by itself.", and so for the others.
+  - *Reopening:* "Nothing is asked of you. The chain reopens the window by itself."
+  - *Stuck:* "It waits for you. Until its window is back, this work does not go on and
+    no other starts."
+  - *Not running:* "It waits for you to start it. Until you do, nothing here runs."
+  - *Paused:* "Nothing is asked of you here. Nothing starts until you resume it."
+
+- **A document** (board 11) says it above the text: "Nothing is asked of you here.
+  Read it, or leave a note; nothing changes if you do neither."
+- **Its draft** (board 13) says it in the banner: "This is a draft. Nothing is asked
+  of you: it becomes the document when the session's work lands, and goes if it does
+  not."
+- **A question** (board 14) says it under the title: "Nothing else starts in Billing
+  until you answer." Where several tasks run side by side it names what stands still
+  instead: "This task waits for you; the others go on."
+- **How old the data is** is said on every screen, and turns to ``bad`` when it
+  is stale (:need:`DEC_ADR_008_D6`); the boards leave it out.
+- **The counts are links** where a screen for them exists: the landings and the
+  leftovers open today's page until the app has theirs. The week's allowance opens
+  nothing until its screen has been drawn and approved.
+- **"All five projects"** says the number there is.
+- **"Weekly allowance it may use"** belongs to the Mac and is the same for every
+  project, so it says "On this Mac" and has no box to change it in all.
+- **"When a task does not start, try others"** (``oracle.chain.failover``) was first
+  drawn as "Reopen a lost window: Once", a wrong name; it and "Hours it may start
+  work" have the lock (the note at ADR-045 :ref:`ruling 26 <adr-045-ruling-26>`).
+  The three tries to reopen a lost window are no setting (:need:`DEC_ADR_038_D19`).
+- **No amounts of tokens or money,** though a sheet has room for them: the
+  records are not complete.
+- **Ids, commands and paths** are under Technical details at the end of a
+  stop's sheet and of a setting's (guideline 5).
+
+Not drawn yet
+~~~~~~~~~~~~~
+
+A second round of the mockup draws these, with the user, before any of them is
+built (:need:`DEC_ADR_045_D17`, increment 12):
+
+- the signature and its other ways; a session; its conversation; the reviews; a
+  landing; the leftovers; a new session; the phone rules. What the sections above
+  say those screens hold stays true; the round decides how they look;
+- **what "Add a task" opens.** No screen of any kind draws it today. Until it is
+  approved the button of board 4 is not drawn, and a task is added at the Mac;
+- **the week's allowance.** Until its screen is approved the count is plain text;
+- pairing a phone, the list of passkeys, and the list of rules with adding,
+  loosening and excepting one.
+
+**What a stop's actions open before then,** so that increment 7 builds nothing
+undrawn:
+
+.. list-table::
+   :header-rows: 1
+   :widths: 46 54
+
+   * - Action
+     - Opens
+   * - Open the question
+     - board 14
+   * - Read its design
+     - board 11
+   * - Change model or effort
+     - the choices of boards 6 to 8
+   * - Move it
+     - up and down in its sheet, the controls the Chain screen has today
+       ("8 · Chain" above)
+   * - Open the conversation, Show the windows, See what changed, See why it failed
+     - today's page, at that session, its leftovers or that landing
+   * - every other
+     - the confirm sheet, as approved ("3 · Confirm" and "4 · Confirm" above)
 
 Increment plan
 --------------

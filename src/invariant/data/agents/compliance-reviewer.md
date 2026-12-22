@@ -189,8 +189,9 @@ session's worktree:
    "The judged route" below in place of step 4. Where it names none (`[]`),
    you judge, as steps 3 and 4 say.
 3. `invariant guidelines verdicts show` lists the judgement rules the change
-   owes a verdict, each led by its standing: `current`, `stale`, `missing`, or
-   `engine` (the engine answered it, and it owes nothing).
+   owes a verdict, each led by its standing: `current`, `stale`, `missing`,
+   `overturned` (the user overturned a verdict on it, with the user's note),
+   or `engine` (the engine answered it, and it owes nothing).
 
    **The judged route** (a judge role is configured). The verdicts are the
    judge's; its report reaches you under `JUDGE REPORT:`. A fail's kind of
@@ -199,6 +200,11 @@ session's worktree:
    - **Not judged over this tree.** An owed rule standing `missing` or
      `stale`: hand back `VERDICT: REJUDGE` naming those rules, changing
      nothing.
+   - **Overturned by the user.** An owed rule standing `overturned` is the
+     user's fail, its note what is wrong: route it by its kind of fix like
+     the fails below. The engine takes a `pass` or `na` on it only once the
+     change differs from what the user overturned, and no `fail` clears it, so
+     where the rework is done already, hand back `VERDICT: REJUDGE` naming it.
    - **The user's.** A finding the judge flags ADR-WORTHY, or a fail on an
      `Owner: user` rule the code cannot meet, goes to the user as before:
      Phase 3's judgment-call bail, and step 5's routes past a rule the user
@@ -218,7 +224,8 @@ session's worktree:
      Commit nothing: the judge looks again, then you land.
    - **Every owed verdict current and passing**, and no new finding out of
      step 2: carry on with step 5 and the rest of the review, and land.
-4. Judge each owed rule standing `missing` or `stale` against the diff, and
+4. Judge each owed rule standing `missing` or `stale`, and each `overturned`
+   one once its rework is in the change, against the diff, and
    record every one of those verdicts yourself, `pass`, `fail` and `na`
    alike, in one submission. The verdicts are your judgement, recorded as
    evidence the gate checks: the user is not asked to sign them. Write them

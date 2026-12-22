@@ -20,6 +20,7 @@ import time
 from pathlib import Path
 
 import pytest
+from chain_shape import as_one
 
 from invariant.cli import main as cli_main
 from invariant.cli.main import main
@@ -572,7 +573,7 @@ def _step(home, hands, inputs, outcome=None, ends=None, mirror=True):
 
 
 def _state(home) -> dict:
-    return json.loads((home / "oracle" / "chain.json").read_text())["projects"][KEY]
+    return as_one(json.loads((home / "oracle" / "chain.json").read_text())["projects"][KEY])
 
 
 def _user_start(step, holder):

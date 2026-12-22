@@ -515,15 +515,13 @@ def changed_lines(cwd: Path, base: str) -> dict[str, AddedLines] | None:
     top = toplevel(cwd)
     if mb is None or top is None:
         return None
-    quiet = ["-c", "core.quotePath=false"]
-    code, names = _run_bytes(
-        [*quiet, "diff", "--no-renames", "--name-only", "-z", mb, "--"], top
-    )
-    if code != 0:
+    names = _changed_names(top, mb)
+    if names is None:
         return None
+    tracked, untracked = names
     code, patch = _run_bytes(
         [
-            *quiet, "diff", "--no-color", "--no-ext-diff", "--no-renames", "-U0",
+            "-c", "core.quotePath=false", "diff", "--no-color", "--no-ext-diff", "--no-renames", "-U0",
             "--src-prefix=a/", "--dst-prefix=b/", mb, "--",
         ],
         top,
@@ -533,16 +531,47 @@ def changed_lines(cwd: Path, base: str) -> dict[str, AddedLines] | None:
     added = _added_by_patch(patch)
     if added is None:
         return None
-    result = {
-        name: AddedLines(lines=frozenset(added.get(name, ())))
-        for name in _nul_separated(names)
-    }
-    code, untracked = _run_bytes(["ls-files", "--others", "--exclude-standard", "-z"], top)
-    if code != 0:
-        return None
-    for name in _nul_separated(untracked):
+    result = {name: AddedLines(lines=frozenset(added.get(name, ()))) for name in tracked}
+    for name in untracked:
         result[name] = AddedLines(whole=True)
     return result
+
+
+def _changed_names(top: Path, point: str) -> tuple[list[str], list[str]] | None:
+    """The paths that differ from the commit ``point`` to the working tree,
+    renames not followed, and those git does not track; ``None`` when git
+    cannot answer."""
+    code, tracked = _run_bytes(["diff", "--no-renames", "--name-only", "-z", point, "--"], top)
+    if code != 0:
+        return None
+    code, untracked = _run_bytes(["ls-files", "--others", "--exclude-standard", "-z"], top)
+    return None if code != 0 else (_nul_separated(tracked), _nul_separated(untracked))
+
+
+def change_digest(cwd: Path, base: str) -> str | None:
+    """One digest of the change itself: every file :func:`changed_lines` names,
+    by path and by what is on disk now (its content, its executable bit, or
+    that it is gone).
+
+    Unlike :func:`tree_signature` it names no commit, so a commit, a squash or
+    a rebase that leaves those files as they were, and an edit made and
+    reverted, are the same change (DEC_ADR_040_B203). ``None`` when git cannot
+    answer, which a caller asking whether a change differs must not read as
+    "it does".
+    """
+    import hashlib
+
+    mb, top = merge_base(cwd, base), toplevel(cwd)
+    names = _changed_names(top, mb) if mb is not None and top is not None else None
+    if names is None:
+        return None
+    digest = hashlib.sha256()
+    for name in sorted({*names[0], *names[1]}):
+        entry = _entry_digest(top / name)
+        if entry is None:
+            return None
+        digest.update(name.encode("utf-8", "surrogateescape") + b"\0" + entry + b"\0")
+    return digest.hexdigest()[:12]
 
 
 def _nul_separated(data: bytes) -> list[str]:

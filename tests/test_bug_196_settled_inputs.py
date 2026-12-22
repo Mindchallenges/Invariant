@@ -14,6 +14,7 @@ import json
 from types import SimpleNamespace
 
 import pytest
+from chain_shape import only
 from test_adr_038_inc1 import (
     KEY,
     NOON,
@@ -180,7 +181,7 @@ class TestNothingIsSettled:
         hands = world.hands()
         assert hands.parts.inputs().queue.find("Q1").state == "started"
         hands.claim(world.order(), hands.choose(world.order()).candidate)
-        current = json.loads(world.ledger.read_text())["projects"][world.key]["current"]
+        current = only(json.loads(world.ledger.read_text())["projects"][world.key]["current"])
         assert (current["id"], current["entry"]) == ("C1", "Q1")
         assert world.domain.list().find("Q1").state == "started"
 

@@ -38,6 +38,7 @@ from . import doclock, git, shell, signing, signingstore, storescan
 from . import findings as findings_reader
 from . import guidelines as guidelines_reader
 from . import home as home_reader
+from . import kills as kills_reader
 from . import lints as lints_reader
 from . import plan as plan_reader
 from . import queue as queue_reader
@@ -129,6 +130,7 @@ NORMALISED_PAYLOAD_KEYS = (
 #: read above ``hosts/`` — ``privacy.clean`` finds a ``git commit`` in it —
 #: and ``sweep.no_full_run`` reads it to find a full run of the configured
 #: suite made through the shell. The list now says so.
+#: ``session.no_machine_wide_kill`` reads it too (ADR-042 D13).
 #: ``tool_input.subagent_type`` and ``tool_input.prompt`` joined together
 #: (IDEA_020). The first is which agent a dispatch names. The host read it
 #: already, but a warning before a gated dispatch is a rule so a project can
@@ -439,6 +441,11 @@ class RuleContext:
     #: supplies it as it supplies ``host_instruction_files``. Empty forbids
     #: nothing.
     forbidden_models: tuple[str, ...] = ()
+    #: The session's earlier pipelines, oldest first, as recorded: what tells
+    #: whether a verdict the user overturned in one of them still stands
+    #: (:func:`user_overturn`, DEC_ADR_040_B203). Whoever hands ``pipeline``
+    #: to a guidelines gate hands these with it.
+    earlier_pipelines: Sequence[Any] = ()
     #: The agents of this pipeline whose model the list forbids, each with the
     #: value that matched. Derived here from the audit record before it is
     #: removed, and the only thing of it a rule may read (DEC_ADR_030_D4).
@@ -1075,6 +1082,50 @@ def _push_barrier(ctx: RuleContext) -> Verdict:
             fixes=("invariant session review", "invariant session merge"),
         )
     return Verdict.clean("first push, post-merge")
+
+
+@rule(
+    "session.no_machine_wide_kill",
+    summary="No shell command signals processes picked by name or command line.",
+    events=("pre-tool-use",),
+)
+def _no_machine_wide_kill(ctx: RuleContext) -> Verdict:
+    """A kill by name reaches every session on the machine (BUG_202, ADR-042 D13).
+
+    Asked of any call carrying a shell command, with or without a session:
+    the windows at risk are other sessions', in this project or another.
+    ``core/kills`` reads the command's text and says what it would reach. What
+    the text does not say, a script or a variable, is not seen, so a clean
+    answer is about this command's words and claims nothing more.
+    """
+    command = ctx.tool_input.get("command")
+    if not isinstance(command, str) or not command.strip():
+        return Verdict.na("not screened: this call is not a shell command")
+    found = kills_reader.machine_wide(command)
+    if found is None:
+        return Verdict.clean("no kill by name or command line in this command's text")
+    return Verdict.fail(
+        f"`{found.command}` would signal {found.reach}",
+        detail=(f"{found.note}. " if found.note else "")
+        + "Several sessions run on this machine, and other sessions' windows are among "
+        "what a name or a command line matches: one such kill has ended them all. End "
+        "only what you started, by its pid.",
+        fixes=(
+            (
+                "record the pid at the start, then end that one: "
+                "<command> & echo $! > <file>; later: kill \"$(cat <file>)\""
+            ),
+            (
+                "end what one of your processes started, options before any pattern: "
+                "pkill -P <pid>"
+            ),
+            "see what a pattern matches, which signals nothing: pgrep -fl <pattern>",
+            (
+                "only a name can reach it? ask the user first, then: invariant override "
+                "session.no_machine_wide_kill --reason '<why>'"
+            ),
+        ),
+    )
 
 
 @rule(
@@ -5184,6 +5235,61 @@ def guideline_grants(
     return grants
 
 
+#: The evidence key each landing's guidelines record is appended to by
+#: ``domains/pipeline`` (ADR-012 DN-7, A4.6). A pipeline carrying it reached
+#: its landing.
+LANDINGS_KEY = "guidelines_landings"
+
+
+def session_change(ctx: RuleContext) -> str | None:
+    """The digest of the session's change now (``git.change_digest``), read in
+    its worktree; ``None`` when git cannot say, or that worktree is gone."""
+    session = ctx.session or {}
+    if session.get("worktree") and _session_worktree(ctx) is None:
+        return None
+    return git.change_digest(change_tree(ctx), str(session.get("base") or ""))
+
+
+def user_overturn(
+    ctx: RuleContext, guideline_id: str, change: Callable[[], str | None] | None = None
+) -> verdicts_reader.Overturn | None:
+    """The user's overturn standing on ``guideline_id``, or ``None``: the
+    reading :func:`verdicts.overturn_in_force` makes, over the session's
+    pipelines in order and the change now (DEC_ADR_040_B203).
+
+    A record's place is named by its pipeline's start and its position in the
+    append-only list. An earlier pipeline that reached its landing settled
+    what was overturned in it, so the reading starts afresh after it.
+    ``change`` is the change now when the caller reads it already.
+    """
+    placed: list[tuple[str, Any]] = []
+    for run in (*ctx.earlier_pipelines, ctx.pipeline):
+        evidence = run.get("evidence") if isinstance(run, Mapping) else None
+        if not isinstance(evidence, Mapping):
+            continue
+        rows = evidence.get("verdicts")
+        rows = rows if isinstance(rows, list) else []
+        placed += [(f"{run.get('started')}#{n}", row) for n, row in enumerate(rows)]
+        if run is not ctx.pipeline and evidence.get(LANDINGS_KEY):
+            placed = []
+    return verdicts_reader.overturn_in_force(
+        placed, guideline_id, change or (lambda: session_change(ctx)))
+
+
+def grants_over_overturn(ctx: RuleContext) -> frozenset[str]:
+    """The guidelines whose held grant the user gave over the very overturn
+    that stands on them (its ``over``), the only grants that pass one
+    (DEC_ADR_040_B203). Read only, as :func:`guideline_grants` is."""
+    over: set[str] = set()
+    for held in (ctx.session or {}).get("pending_overrides") or ():
+        if not isinstance(held, Mapping) or not held.get("over"):
+            continue
+        overturn = user_overturn(ctx, str(held.get("rule")))
+        if overturn is not None and overturn.name == held["over"]:
+            over.add(str(held.get("rule")))
+    return frozenset(over)
+
+
 @dataclass(frozen=True)
 class GrantOutcome:
     """What one advance did with one grant a guideline family gate read."""
@@ -5257,6 +5363,11 @@ def guideline_override_refusal(ctx: RuleContext, guideline_id: str) -> str | Non
     (``guidelines.verdicts_complete``, A4.5). A grant nothing could ever
     spend is refused rather than held: a control handed back that silently
     does nothing is worse than one never offered (ADR-001 D25).
+
+    A judgement the user overturned is refused on a guideline the project
+    owns while the overturn stands: it reopens the work, and a session does
+    not pass the user's word itself (DEC_ADR_040_B203). On one the user owns
+    the grant is the user's own, so it is not refused here.
     """
     ruleset, failure = load_ruleset(ctx)
     if failure is not None:
@@ -5296,6 +5407,14 @@ def guideline_override_refusal(ctx: RuleContext, guideline_id: str) -> str | Non
                 f"({', '.join(guideline.phases)}) name neither review, landing "
                 f"nor always, so {VERDICTS_GATE} never asks about it and a grant "
                 f"for it could never be spent"
+            )
+        overturn = user_overturn(ctx, guideline_id)
+        if overturn is not None and guideline.owner != "user":
+            return (
+                f"the user overturned the verdict on {guideline_id!r}, and an "
+                f"overturn reopens the work, so no override of it is granted until the "
+                f"change differs from what was overturned and the rule passes again: "
+                f"{overturn.fix(guideline_id)}"
             )
         return None
     if guideline.severity != "blocker":
@@ -7075,6 +7194,7 @@ def _verdict_facts(
         else (None, None)
     )
     runs = (ctx.evidence("test_runs") or ()) if ctx.pipeline else ()
+    change = functools.cache(lambda: session_change(ctx))
     scanner = PrivacyScanner.from_manifest(ctx.manifest)
     return verdicts_reader.Facts(
         tree_digest=ruleset.digest,
@@ -7091,6 +7211,8 @@ def _verdict_facts(
         na=na,
         pinned_rules=pinned_rules,
         pinned_problem=pinned_problem,
+        change=change,
+        overturn=lambda rule_id: user_overturn(ctx, rule_id, change),
     )
 
 
@@ -7187,9 +7309,10 @@ def _guidelines_verdicts_complete(ctx: RuleContext) -> Verdict:
     with the grant's reason, counts it as passed by override, and carries it
     in ``Verdict.overridden`` when it passed a failing rule, which is what
     the CLI spends at the advance it lets through. A grant passing nothing
-    (a current pass, the engine's N/A, a rule not owed) is named as unused.
-    Every other guideline stays in force. The grant is read here, never
-    spent.
+    (a current pass, the engine's N/A, a rule not owed) is named as unused, and
+    so is one on a verdict the user overturned, unless the user gave it over
+    that overturn (DEC_ADR_040_B203). Every other guideline stays in force.
+    The grant is read here, never spent.
 
     The reads are :func:`read_standings`', and the verdict is
     :func:`standings_verdict` over them: ``guidelines verdicts show`` prints
@@ -7276,7 +7399,8 @@ def read_standings(ctx: RuleContext) -> StandingsRead:
     recorded = ctx.evidence("verdicts") or ()
     records = tuple(recorded) if isinstance(recorded, list) else ()
     grants = guideline_grants(ctx, ruleset, judgement=True)
-    found = verdicts_reader.standings(ruleset, records, facts, grants)
+    found = verdicts_reader.standings(
+        ruleset, records, facts, grants, over=grants_over_overturn(ctx))
     return StandingsRead(
         status="standings",
         standings=found,
@@ -7367,8 +7491,9 @@ def _guidelines_blocking_verdicts(ctx: RuleContext) -> Verdict:
     path the user excepted is set aside by DN-3's one reading, so a rule only
     excepted files meet is not owed. Block in ``standard`` and ``strict``,
     warn in ``loose``. A rule the user overturned fails it at any severity
-    (ADR-040 D9, increment 4), until a later verdict supersedes the user's
-    fail.
+    (ADR-040 D9, increment 4), until a pass or na over a changed change
+    answers the user's fail (ruling 13), and no grant passes it but one the
+    user gave over that overturn (DEC_ADR_040_B203).
     """
     return blocking_verdict(read_standings(ctx))
 
@@ -8084,11 +8209,13 @@ def _passed_detail(s: verdicts_reader.Standing) -> str:
 
 def _verdict_fixes(blocking: Iterable[verdicts_reader.Standing]) -> tuple[str, ...]:
     """One fix per blocking rule: a fresh verdict, or the code a fail cites;
-    then, per rule, the recorded grant that passes it for one advance."""
+    then, per rule a grant may pass, the recorded grant that passes it for
+    one advance."""
     fixes: list[str] = []
     rules: list[str] = []
     for s in blocking:
-        rules.append(s.rule)
+        if not s.refuses_grant:
+            rules.append(s.rule)
         if s.fix:
             fixes.append(s.fix)
         elif s.standing == verdicts_reader.CURRENT:

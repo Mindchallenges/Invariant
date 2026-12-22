@@ -591,8 +591,8 @@ class TestThePhone:
                 "(invariant queue wait-on Q1 --clear)") in screen["technical"]["lines"]
 
     def test_a_hold_under_another_status_is_said_after_it(self, tmp_path):
-        ledger = {"projects": {KEY: {"current": {"id": "c1", "entry": "Q4", "ref": "IDEA_4",
-                                                 "state": "running"}}}}
+        ledger = {"projects": {KEY: {"current": [{"id": "c1", "entry": "Q4", "ref": "IDEA_4",
+                                                  "state": "running"}]}}}
         read = _reader(tmp_path, _carried_loop(), ledger=ledger).read(_doc())
         state = read["projects"][KEY]
         assert state["status"] == chainview.RUNNING
@@ -604,9 +604,9 @@ class TestThePhone:
     def test_a_loop_hold_goes_ahead_of_the_weekly_usage(self):
         usage = {"hold": "over"}
         queued = [{"mode": "auto"}]
-        assert chainview._status(None, None, queued, usage, {"loop": "x"}) == \
+        assert chainview._status({}, queued, usage, {"loop": "x"}) == \
             chainview.LOOP_HELD
-        assert chainview._status(None, None, queued, usage) == chainview.HELD
+        assert chainview._status({}, queued, usage) == chainview.HELD
 
     def test_past_three_loops_fold_into_one_counted_card(self, tmp_path):
         q = _pairs(5)
@@ -699,7 +699,7 @@ class TestTheCommands:
 
         class Step:
             def current(self, key):
-                return None
+                return []
 
             def start_now(self, key, name, root, candidate, settings, now):
                 return ([{"project": name, "action": "started", "detail": candidate.ref}],
@@ -724,7 +724,7 @@ class TestTheCommands:
 
         class Step:
             def current(self, key):
-                return None
+                return []
 
             def start_now(self, key, name, root, candidate, settings, now):
                 started.append(candidate.entry)

@@ -49,9 +49,11 @@ from ..core.rules import (
     evaluate,
     get_rule,
     grant_outcomes,
+    grants_over_overturn,
     guideline_gate_of,
     rules_for,
     sweep_cadence_summary,
+    user_overturn,
     user_owned_guideline,
 )
 from ..core.steps import step_name
@@ -728,6 +730,7 @@ class Context:
             cwd=self.cwd,
             session=session.to_dict() if session else None,
             pipeline=pipeline.to_dict() if pipeline else None,
+            earlier_pipelines=self.pipelines.history(session.id) if session else (),
             payload=payload or {},
             extra=extra or {},
             ambiguous=ambiguous,
@@ -5069,9 +5072,7 @@ def cmd_session_status(args) -> int:
         reach = (
             f"({grant.get('calls', 1)} call(s) left)"
             if get_rule(grant["rule"]) is not None
-            else f"(guideline; one evaluation of "
-            f"{_family_gate(ctx.rule_context(), grant['rule'])}, spent by the "
-            f"pipeline advance it lets through)"
+            else _guideline_grant_reach(ctx.rule_context(), grant["rule"])
         )
         text.append(f"  override   {grant['rule']} — {grant['reason']} {reach}")
     text.extend(_docs_lock_table(ctx))
@@ -5117,8 +5118,9 @@ def cmd_override(args) -> int:
             f"withdrew any unspent override for {args.rule}",
         )
 
-    by = signed = None
-    if get_rule(args.rule) is None and user_owned_guideline(ctx.rule_context(), args.rule):
+    by = signed = over = None
+    rc = ctx.rule_context()
+    if get_rule(args.rule) is None and user_owned_guideline(rc, args.rule):
         # ADR-032 D7: only the user passes a guideline marked owner: user; the
         # name is the person's at a terminal, the signer's otherwise (ADR-040 D4).
         go, name = _ruler(args)
@@ -5130,6 +5132,12 @@ def cmd_override(args) -> int:
             f"  by: {name}",
             f"  session: {session.id}",
         ]
+        overturn = user_overturn(rc, args.rule)
+        if overturn is not None:
+            # Read before the question: the grant names the overturn the user
+            # was shown, never one made while they were asked (BUG_203).
+            shown.append(f"  over your overturn of its verdict: {overturn.note}")
+            over = overturn.name
         payload = {"rule": args.rule, "reason": args.reason, "by": name}
         confirmed = _confirmed(args, shown, payload, "Grant this override?", ctx=ctx,
                                command="override", by=name)
@@ -5139,13 +5147,14 @@ def cmd_override(args) -> int:
         signed = confirmed.signed
     updated = ctx.sessions.grant_override(
         session.id, args.rule, args.reason, calls=args.calls, cwd=ctx.cwd, by=by,
-        signed=signed,
+        signed=signed, over=over,
     )
     if get_rule(args.rule) is None:
-        gate = guideline_gate_of(ctx.rule_context(), args.rule) or MECHANICAL_RULE
+        gate = guideline_gate_of(rc, args.rule) or MECHANICAL_RULE
         level = ctx.manifest.rule_level(gate).value
+        what = "overturned" if over else "missing, stale or failing"
         passes = (
-            f"{args.rule}'s missing, stale or failing verdict is passed there, "
+            f"{args.rule}'s {what} verdict is passed there, "
             f"and every other guideline stands"
             if gate == VERDICTS_RULE
             else f"{args.rule}'s new blocker findings are passed there, and "
@@ -6275,7 +6284,7 @@ def _hand_over_limits(manifest, session_id: str) -> dict:
     config = load_user_config()
     limits = chainstep.limits(index.home, str(manifest.state_root), time.time(),
                               reading=_oracle_plan_usage(index)(), cap=weekly_max(config))
-    own = (limits.get("current") or {}).get("session") == session_id
+    own = any(start.get("session") == session_id for start in limits["current"])
     return {"paused": limits["paused"], "usage": limits["usage"],
             "started_today": limits["started_today"],
             "machine_live": max(0, limits["machine_live"] - (1 if own else 0)),
@@ -7601,6 +7610,18 @@ def _spend_guideline_overrides(ctx, session, verdicts) -> None:
                 f"        it would have blocked {outcome.gate}: {outcome.passed}",
                 file=sys.stderr,
             )
+
+
+def _guideline_grant_reach(rc, guideline_id: str) -> str:
+    """What the held grant naming ``guideline_id`` still passes, for ``session
+    status``: nothing, where the user overturned the verdict and did not give
+    the grant over that (BUG_203)."""
+    overturn = user_overturn(rc, guideline_id)
+    if overturn is not None and guideline_id not in grants_over_overturn(rc):
+        return (f"(guideline; passes nothing: the user overturned its verdict "
+                f"({overturn.note}), so it is reworked and judged again first)")
+    return (f"(guideline; one evaluation of {_family_gate(rc, guideline_id)}, spent by the "
+            f"pipeline advance it lets through)")
 
 
 def _family_gate(rc, guideline_id: str) -> str:
@@ -9800,6 +9821,7 @@ def cmd_guidelines_verdicts_overturn(args) -> int:
     follow-up queued at the head. The project is the working directory's,
     as a Chain screen action's is; the body is ``domains/overturn``'s."""
     from ..core.privacy import PrivacyScanner
+    from ..core.verdicts import CHANGE_KEY
     from ..domains.overturn import RECORDED, OverturnDomain
 
     ctx = Context()
@@ -9816,7 +9838,10 @@ def cmd_guidelines_verdicts_overturn(args) -> int:
     if done.route == RECORDED:
         text = (f"recorded the user's fail on {done.rule} in session {done.session} "
                 f"(state {done.state}); guidelines.blocking_verdicts holds its landing until "
-                f"the rule is judged again")
+                f"the change differs from the one overturned and the rule passes again")
+        if CHANGE_KEY not in (done.record or {}):
+            text += ("\nthe change could not be read, so nothing clears this overturn until "
+                     "you make it again")
     else:
         text = (f'filed {done.item} "{done.title}" and queued it as {done.entry} at the head '
                 f"of the queue")
@@ -10401,6 +10426,7 @@ def cmd_oracle_list(args) -> int:
     The idle sessions' gates are evaluated once, for the recommendation's
     detail, and the wait for them is bounded by the gate cache's timeout.
     """
+    from ..oracle.chainstep import lost_jobs
     from ..oracle.recommend import assess
     from ..oracle.scan import scan_all
 
@@ -10408,7 +10434,8 @@ def cmd_oracle_list(args) -> int:
     snapshots = scan_all(index, cache=_oracle_cache(), select=args.project)
     now = time.time()
     gates = _oracle_gates()
-    document = assess(snapshots, now, gates=gates.refresh(snapshots, now, wait=gates.timeout))
+    document = assess(snapshots, now, gates=gates.refresh(snapshots, now, wait=gates.timeout),
+                      lost=lost_jobs(index.home))
     document["home"] = str(index.home)
 
     lines: list[str] = []
@@ -10438,12 +10465,14 @@ def _oracle_scan_document(index, cache, gates) -> dict:
     The gates are asked without waiting: a dashboard refreshes, so what
     finishes after this read is the next one's detail.
     """
+    from ..oracle.chainstep import lost_jobs
     from ..oracle.recommend import assess
     from ..oracle.scan import scan_all
 
     snapshots = scan_all(index, cache=cache)
     now = time.time()
-    document = assess(snapshots, now, gates=gates.refresh(snapshots, now, wait=0.0))
+    document = assess(snapshots, now, gates=gates.refresh(snapshots, now, wait=0.0),
+                      lost=lost_jobs(index.home))
     document["home"] = str(index.home)
     return document
 
@@ -10877,7 +10906,8 @@ def _real_chain_hands(index):
 
     return ChainHands(start=start, begin=begin, mark=mark, fail=fail, nudge=_chain_typer(),
                       close=_chain_closer(index), requeue=requeue, mirror=mirror,
-                      reproduced=reproduced, strand=strand, resume=_chain_resumer(index))
+                      reproduced=reproduced, strand=strand, resume=_chain_resumer(index),
+                      look=_chain_looker(index))
 
 
 def _real_chain_typer():
@@ -10956,6 +10986,25 @@ def _chain_resumer(index):
     return _real_chain_resumer(index)
 
 
+def _real_chain_looker(index):
+    from ..oracle.recommend import assess
+    from ..oracle.scan import scan_all
+
+    def look(key: str) -> dict | None:
+        snapshots = scan_all(index, cache=_oracle_cache(), select=key)
+        found = assess(snapshots, time.time())["projects"]
+        return next((p for p in found if p.get("unread") is None), None)
+
+    return look
+
+
+def _chain_looker(index):
+    """The chain step's last look before it reopens a window (ADR-038 D18): that
+    one project scanned afresh, with a cache of its own, so nothing a tick read
+    earlier answers for it. ``None`` when it cannot be read. A seam."""
+    return _real_chain_looker(index)
+
+
 def _chain_closer(index):
     """What ends a stalled chained window and its tab: close-host's own path.
 
@@ -10987,14 +11036,15 @@ def _chain_hands(index):
 
 def _oracle_chain_step(index, notifier):
     """The watcher's chain step, with the usage seam and the weekly cap from the
-    user config. It judges no daily, machine or hours limit (ADR-038 D7)."""
+    user config, and the machine cap, which holds an idle chain's start as it
+    holds a hand-over (ADR-038 D21)."""
     from ..core.home import load_user_config
-    from ..oracle.chainstep import ChainStep
+    from ..oracle.chainstep import ChainStep, machine_cap
     from ..oracle.usage import weekly_max
 
     config = load_user_config()
     return ChainStep(index.home, _chain_hands(index), notifier,
-                     usage=_oracle_plan_usage(index), weekly_max=weekly_max(config))
+                     usage=_oracle_plan_usage(index), weekly_max=weekly_max(config), machine_cap=machine_cap(config))
 
 
 def _real_oracle_reaper(index):
@@ -11085,7 +11135,8 @@ def cmd_oracle_chain_pause(args) -> int:
 
 
 def cmd_oracle_chain_resume(args) -> int:
-    """Lift a project's pause. Nothing is retried: ruling 9's triage owns retries."""
+    """Lift a project's pause, and renew the tries to reopen its job's window,
+    paused or not (ADR-038 D19). No failed entry is retried."""
     from ..oracle import chainstep
 
     index = _project_index()
@@ -11093,15 +11144,20 @@ def cmd_oracle_chain_resume(args) -> int:
     out = chainstep.resume(index.home, entry.key, time.time())
     was = out["was"]
     text = (f"{entry.name}: resumed; it was paused: {was.get('reason')}" if was
-            else f"{entry.name}: not paused; nothing to resume")
+            else f"{entry.name}: not paused"
+                 + ("" if out["renewed"] else "; nothing to resume"))
+    if out["renewed"]:
+        text += "; its tries to open a window start over"
     return emit(args, {"project": entry.to_dict(), **out}, text)
 
 
 def cmd_oracle_chain_status(args) -> int:
-    """Each project's chain: paused, the start it follows, today's starts, the caps,
-    and the plan's weekly usage with its hold (ADR-027 ruling 10)."""
+    """Each project's chain: paused, stuck and why, or running (ADR-038 D22), the
+    start it follows, today's starts, the caps, and the plan's weekly usage with
+    its hold (ADR-027 ruling 10)."""
     from ..core.home import load_user_config
     from ..oracle import chain, chainstep, usage
+    from ..oracle.watcher import snapshot_status
 
     index = _project_index()
     entries = [_chain_entry(index, args.project)] if args.project else index.list()
@@ -11114,7 +11170,7 @@ def cmd_oracle_chain_status(args) -> int:
             cap = chain.ChainSettings.from_manifest(Manifest.locate(Path(entry.root))).daily_cap
         except InvariantError:
             cap = None
-        current = state.get("current")
+        current = state.get("current") or []
         chained = state.get("started_today", 0)
         try:
             sessions_today = _sessions_started_on(Manifest.locate(Path(entry.root)), now)
@@ -11128,30 +11184,36 @@ def cmd_oracle_chain_status(args) -> int:
                "chained_today": chained, "daily_cap": cap,
                "starts": state.get("starts") or [], "waiting": waits}
         rows.append(row)
-        paused = (state.get("paused") or {}).get("reason")
-        following = (f"following {current.get('entry')} {current.get('ref')} as "
-                     f"{current.get('name') or 'a window not yet open'} ({current.get('state')})"
-                     if current else "following nothing")
-        lines.append(f"{entry.name}: " + (f"PAUSED: {paused}" if paused else "running")
+        said, why = _chain_said(state)
+        row.update(status=said, why=why)
+        following, each = chainstep.following(current)
+        shown = "PAUSED" if said == chain.PAUSED else chainstep.tally(state)
+        lines.append(f"{entry.name}: " + (shown if why is None else f"{shown}: {why}")
                      + f"; {following}; "
                      + f"{'?' if sessions_today is None else sessions_today} started today "
                      + f"({chained} chained), daily cap {'none' if cap is None else cap}")
+        lines += each
         if unread:
             lines.append(f"  queue not read: {unread}")
         lines += [f"  {w['entry']} waits on " + ", ".join(x["why"] for x in w["waits"])
                   for w in waits]
-        landed = state.get("landed")
-        row["landed"] = landed
+        row["landed"] = state.get("landed") or []
         row["kept"] = state.get("kept") or []
         if row["kept"]:
             count = len(row["kept"])
             lines.append(f"  {count} window{'' if count == 1 else 's'} kept open beside "
                          f"the chain")
-        if landed:
+        for landed in row["landed"]:
             lines.append(f"  window of {landed.get('entry')} {landed.get('ref')} landed: "
                          f"{landed.get('state')}"
                          + (f" ({(landed.get('notice') or {}).get('why')})"
                             if landed.get("notice") else ""))
+    watcher = snapshot_status(index.home, now)
+    if watcher["stale"]:
+        lines.append("no watcher is keeping this true: "
+                     + ("none has run" if watcher["age"] is None else
+                        f"the last one wrote {int(watcher['age'] // 60)} minutes ago")
+                     + "; see invariant oracle status")
     config = load_user_config()
     cap = chainstep.machine_cap(config)
     lines.append(f"machine: {ledger['machine_live']} of "
@@ -11168,8 +11230,23 @@ def cmd_oracle_chain_status(args) -> int:
                  + (f"; greenlight given {facts['greenlight']}" if facts["greenlight"] else ""))
     return emit(args, {"projects": rows, "machine_live": ledger["machine_live"],
                        "machine_cap": cap, "notices_owed": ledger["notices_owed"],
-                       "usage": facts, "weekly_usage_max": most},
+                       "usage": facts, "weekly_usage_max": most,
+                       "watcher": {"stale": watcher["stale"], "age": watcher["age"]}},
                 "\n".join(lines))
+
+
+def _chain_said(state: dict) -> tuple[str, str | None]:
+    """A chain in one word and why (ADR-038 D22): a pause's reason, with the
+    lost window's when its job has none, or the lost window's alone."""
+    from ..oracle import chain, chainstep
+
+    lost = chainstep.lost_lines(state)
+    said = chainstep.standing(state)
+    if said != chain.PAUSED:
+        idle = state.get("idle") or {}
+        return said, chain.idle_line(idle) if idle else lost
+    reason = str((state.get("paused") or {}).get("reason"))
+    return said, reason if lost is None else f"{reason}; {lost}"
 
 
 def _chain_waiting(root: str) -> tuple[list[dict], str | None]:
@@ -11265,14 +11342,13 @@ def cmd_oracle_chain_yield(args) -> int:
     requeues the entry at ``--to``, else where it stands, recording the start
     ``yielded``; the session is then abandoned here, since the oracle writes no
     record. Refused (exit 2) without a chained start, a bound session, or for
-    a session that did work.
+    a session that did work; and without ``--entry`` while the chain follows
+    more than one start (ADR-046 D8).
     """
     index = _project_index()
     entry = _chain_entry(index, args.project)
     step = _oracle_chain_step(index, _oracle_notifier())
-    current = step.current(entry.key)
-    if not current:
-        raise UsageError(f"{entry.name} has no chained start to yield")
+    current = step.to_yield(entry.key, entry.name, args.entry)
     manifest = Manifest.locate(Path(entry.root))
     if args.to is not None:
         size = len(_queue_of(manifest).list().entries)
@@ -11280,7 +11356,8 @@ def cmd_oracle_chain_yield(args) -> int:
             raise UsageError(f"position {args.to} is outside the queue: use 1 to {size}; "
                              f"nothing was done")
     host = _chain_session_host(index, entry, current) if current.get("session") else None
-    actions = step.yield_start(entry.key, entry.name, entry.root, host, args.to)
+    actions = step.yield_start(entry.key, entry.name, entry.root, host, args.to,
+                               current.get("entry"))
     session = current["session"]
     sessions = SessionDomain(
         manifest, JsonStore(manifest.state_root),
@@ -11307,19 +11384,14 @@ def cmd_oracle_chain_start(args) -> int:
     a chained start the ledger follows, or a waiting window (``start_now``).
     A launch that fails exits 1 and is marked failed.
     """
-    from ..oracle import chain
+    from ..oracle import chain, chainstep
 
     index = _project_index()
     entry = _chain_entry(index, args.project)
     step = _oracle_chain_step(index, _oracle_notifier())
     following = step.current(entry.key)
     if following:
-        raise UsageError(
-            f"{entry.name} already has a chained start, "
-            f"{following.get('name') or following.get('ref')} ({following.get('state')}); "
-            f"the chain follows one at a time. `invariant oracle start-session "
-            f"{entry.name}` opens another window by hand"
-        )
+        raise UsageError(chainstep.second_start(entry.name, following))
     from ..core.queue import waiting
 
     inputs = chain.read_inputs(entry.root)
@@ -11363,9 +11435,9 @@ def cmd_oracle_chain_start(args) -> int:
         raise InvariantError("\n".join(["the start failed:", *lines]))
     started = {"entry": candidate.entry if candidate.entry else None, "ref": candidate.ref,
                "name": opened.get("name"), "pid": opened.get("pid")}
-    current = step.current(entry.key)
-    if current:
-        started["entry"] = current.get("entry")
+    for current in step.current(entry.key):
+        if current.get("name") == opened.get("name"):
+            started["entry"] = current.get("entry")
     return emit(args, {"project": entry.to_dict(), "started": started, "actions": actions,
                        "overridden": overridden},
                 "\n".join(lines))
@@ -12634,7 +12706,10 @@ def _signal_writes() -> dict:
             hid, pid_source=pid),
         host.ATTENTION_TURN_ENDED: lambda store, hid, pid, s: store.turn_ended(
             hid, s.rules, pid_source=pid),
-        host.ATTENTION_HOST_ENDED: lambda store, hid, pid, s: store.host_ended(hid),
+        host.ATTENTION_HOST_ENDED: lambda store, hid, pid, s: store.host_ended(
+            hid, pid_source=pid),
+        host.ATTENTION_HOST_STARTED: lambda store, hid, pid, s: store.host_started(
+            hid, pid_source=pid),
         host.ATTENTION_BACKGROUND_STARTED: _write_background_started,
         host.ATTENTION_BACKGROUND_DONE: lambda store, hid, pid, s: store.background_done(
             hid, s.tasks, pid_source=pid),
@@ -14197,6 +14272,9 @@ def build_parser(without: Collection[str] = ()) -> argparse.ArgumentParser:
         help="put a chained start whose session did no work back on the queue, closing "
              "its window; no failure, no triage (ADR-027 ruling 23)")
     q.add_argument("project", help="a registered project, by its key, root or name")
+    q.add_argument("--entry", default=None, metavar="Q<n>",
+                   help="the start to put back, by its entry; needed when the chain "
+                        "follows more than one")
     q.add_argument("--to", type=int, default=None, metavar="N",
                    help="the position to put it at, counting from 1 (default: where it "
                         "stands)")

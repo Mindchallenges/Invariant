@@ -1195,6 +1195,24 @@ Setup
        with the label of the level that recorded it; a date written as a
        YAML date prints as its ISO text.
 
+   invariant ask file <questions.yaml> | wait <id>... | reply <id> --file <f>
+                 | answered <id> | withdraw <id> --reason <why> | list | show <id>
+       Accepted (ADR-045 D18 to D22), not built. An agent's question to the
+       user: filed whole or refused naming what is missing, answered from the
+       oracle or the window, never by the agent.
+
+   invariant config set <key> (<value> | --unset) [--project <p>]...
+                        [--level <level>] [--to <signer> | --by <who> --reason <why>]
+                        [--json]
+       Accepted (ADR-045 D6, D7), not built. Change one setting, in this
+       project or in each one named: planned, validated whole, and when
+       the key's lock asks, confirmed at a terminal or signed with the user's
+       passkey on the oracle; written in place with its
+       comments kept, and in a main checkout committed on its own. Refused,
+       writing nothing: a value the load would refuse, a file with unsaved
+       changes, a key another command moves (named), a loosening
+       neither signed nor confirmed.
+
    invariant configure [section...] [--level user|store|store-repo|repo]
                        [--set <id>=<value>]... [--answers <file.yaml>] [--yes]
                        [--questions] [--dry-run] [--json]
@@ -2551,7 +2569,9 @@ Session
        the new window's tty, which keeps at most 1024 bytes of it (`MAX_CANON`),
        so a long note was cut and nothing ran. The whole `claude` command goes
        into a launch file instead — mode 0600, in a private 0700 directory under
-       the user's temporary directory, never in the project — and the line
+       the user's temporary directory, never in the project, both named by
+       capital letters alone so that no pattern meant for another process
+       matches the window (ADR-042 D12) — and the line
        actually typed only runs it, carrying the claim token:
 
            exec env -u CLAUDECODE -u … INVARIANT_HANDOFF=<session-id>:<at> /bin/sh <launch file>
@@ -2568,7 +2588,7 @@ Session
        started." and exits 1 without running `claude`. The note is still the one positional
        argument and so the first prompt, whatever its length. A launch file left
        by a failed launch is removed; any older than an hour is swept on the next
-       handoff. The JSON result carries `launch_file` and `by_hand`, the same
+       handoff, in the folder of earlier versions too. The JSON result carries `launch_file` and `by_hand`, the same
        command as one line with the note inline, to paste into a running shell.
 
        The window ends with Claude (IDEA_035), and closes itself (ADR-031
@@ -3749,6 +3769,12 @@ else; a verdict writes only the pipeline's evidence, under the state root;
 
 ::
 
+   invariant guidelines amend <rule> --file <new words> (--by <who> | --to <signer>)
+                              --reason <why> [--json]
+       Accepted (ADR-045 D4), not built. Put new words of a rule, its
+       statement or where it applies, to the user's ruling, confirmed or
+       signed as `guidelines add` is.
+
    invariant guidelines render [--dry-run] [--insert <block>]... [--overwrite-local]
        Write the human checklist from the ruleset, in docs.format: markdown
        gives a .md file, sphinx a .rst file. The target is guidelines.checklist,
@@ -4333,6 +4359,15 @@ else; a verdict writes only the pipeline's evidence, under the state root;
          P6  the note is at most guidelines.verdicts.note_max_chars characters
              (default 280), and the privacy scan finds nothing in it, whatever
              privacy.scope says. A note may not carry the exemption marker.
+         P7  a pass or an na on a rule the user overturned is judged over a
+             change that differs from the one overturned (ADR-040 ruling 13,
+             DEC_ADR_040_B203): the files the change touches, by content,
+             compared with the change the overturned verdict was judged over
+             and with the change as it stood at the overturn. A commit, or an
+             edit made and reverted, is no difference. A change that cannot
+             be read is refused too. A fail is recorded, and clears nothing.
+       Each record keeps the digest of the change it was judged over, as
+       change, the engine's key.
 
        Refused (exit 1, nothing recorded): any failed predicate, named per
        entry with its fix ("entry 2 (data.tested): P2: ..."); no session, no
@@ -4345,7 +4380,7 @@ else; a verdict writes only the pipeline's evidence, under the state root;
        Under --json a refusal still prints a document (A4 increment 7):
        {recorded: [], refused: [{entry, rule, predicate, problem}]}, one
        object per line of the refusal, in its order. predicate is one of
-       core/verdicts.PREDICATES: P1 to P6, shape for a shape problem, pipeline
+       core/verdicts.PREDICATES: P1 to P7, shape for a shape problem, pipeline
        for a refusal of the whole with nothing to check against (no session,
        no running pipeline, no ruleset, a ruleset that does not load, a
        pipeline that moved), and submission for a file that cannot be read or
@@ -4411,10 +4446,15 @@ else; a verdict writes only the pipeline's evidence, under the state root;
          missing  no verdict;
          engine   answered by a mechanical N/A condition the engine finds true,
                   with its reason, and "the pass (or fail) recorded on it is
-                  set aside" when one was.
+                  set aside" when one was;
+         overturned  the user overturned a verdict on it, with the note, and
+                  no pass or na over a changed change has answered that yet,
+                  in this pipeline or an abandoned one before it.
        A missing, stale or failing rule a live grant passes (A4 increment 5)
        keeps its standing and adds "passed by override, granted with
-       `invariant override <rule>` (reason: ...)"; it does not block.
+       `invariant override <rule>` (reason: ...)"; it does not block. An
+       overturned rule is passed only by a grant given over that overturn
+       (DEC_ADR_040_B203).
        Then, under "recorded on guidelines the change no longer owes:", each
        rule with a recorded verdict that is not owed now: the latest status,
        how many were recorded, and why it is not owed (core/verdicts.not_owed,
@@ -4423,7 +4463,9 @@ else; a verdict writes only the pipeline's evidence, under the state root;
        guideline, or it is gone from the ruleset). Then, under "grants on
        judgement guidelines that pass nothing here:", each live grant naming a
        judgement guideline that passed nothing, and why: its latest verdict
-       holds, the engine answers it, or the change does not owe it a verdict.
+       holds, the engine answers it, the change does not owe it a verdict, or
+       the user overturned the verdict and the grant was not given over that
+       overturn.
        Last, the gate's own line, rendered as a gate prints, with its "try:"
        fixes.
 
@@ -4455,25 +4497,34 @@ else; a verdict writes only the pipeline's evidence, under the state root;
        root, a torn-down one included. No passkey: it only tightens. The
        note is one line of 1 to 280 characters once its ends are trimmed,
        and the privacy scan finds nothing in it, whatever privacy.scope says.
+       What the rule is then owed is a changed change and a new pass or na
+       (ADR-040 ruling 13).
 
        Which verdict: the latest on the rule, before the merge in the
        running pipeline, after it in every pipeline of the session (the
        completed first, in the order recorded). Its status must be pass or
        na; a fail is not overturned (it only tightens), nor is the user's
-       overturn already recorded.
+       overturn already recorded, except one that carries no change to
+       compare with, which nothing else can clear.
 
        Before the merge (the session's history never reached merged, and it
        is neither abandoned nor torn down) the user's fail is appended to the
        running pipeline's evidence["verdicts"] in the state the pipeline is
        in: the overturned verdict's citations, with their blobs, its tests
-       and ruleset, status fail, the note, surface cli, and overturned, the
-       status it overturned (an engine-only key a submission may not carry).
+       and ruleset, status fail, the note, surface cli, overturned, the
+       status it overturned, and change, the digest of the session's change
+       as it stands (engine-only keys a submission may not carry).
        guidelines.blocking_verdicts then holds the landing whatever the
-       rule's severity, until a later verdict on the rule supersedes it: the
-       session reworks the change and the rule is judged again. The text is
+       rule's severity, until the change differs from what was overturned and
+       a pass or na on the rule is recorded over it; a fail the session
+       records does not clear it, and a new pipeline in the session does not
+       drop it (ADR-040 ruling 13). No override the session holds or grants
+       itself passes it (DEC_ADR_040_B203; see `override`). The text is
        "recorded the user's fail on <rule> in session <id> (state <state>);
-       guidelines.blocking_verdicts holds its landing until the rule is
-       judged again".
+       guidelines.blocking_verdicts holds its landing until the change
+       differs from the one overturned and the rule passes again", and, where
+       the change could not be read, "the change could not be read, so
+       nothing clears this overturn until you make it again".
 
        After the landing an idea item is filed, titled "Overturned verdict:
        <rule> on <commit>" (the landed commit's first 12 characters, else
@@ -4590,7 +4641,8 @@ Rules and gates
        rule, and the detail names it ("na, answered by the engine (no-code
        holds: ...)"); a pass or fail recorded on that rule is named as set
        aside. Otherwise the latest recorded verdict answers the rule, checked
-       again by P1 to P6 without the review-role predicate. Each failing rule
+       again by P1 to P6 without the review-role predicate, unless the
+       user's overturn stands on the rule, which is read first. Each failing rule
        is named: "<rule>: no verdict", "<rule>: the latest verdict no longer
        holds (P3: ...)" for a cited file edited since, a ruleset not the pin,
        a test whose latest run is not green or a mechanical N/A no longer
@@ -4607,7 +4659,10 @@ Rules and gates
        this way is named as deciding nothing. A grant passing nothing (a
        current pass, the engine's N/A, a rule not owed) is named as unused. A
        blocking rule's fixes name `invariant override <rule> --reason '<why>'`
-       beside the verdict. Every other guideline stays in force.
+       beside the verdict, except for a rule the user overturned: its fix is
+       the rework alone, and a grant not given over that overturn is named
+       as unused with the reason (DEC_ADR_040_B203). Every other guideline
+       stays in force.
 
          invariant check guidelines.blocking_verdicts [--json]
 
@@ -4617,8 +4672,11 @@ Rules and gates
        fail it, unless a live grant passes the rule, as above. So a
        blocker's fail stops the landing where verdicts_complete only warns.
        A rule the user overturned (`guidelines verdicts overturn`, ADR-040
-       increment 4) fails it whatever its severity, until a later verdict on
-       the rule supersedes the user's fail; its fix names the note.
+       increment 4) fails it whatever its severity, until a pass or na on
+       the rule is recorded over a change that differs from what was
+       overturned (ruling 13); its fix names the note. No live
+       grant passes it but one the user gave over that overturn
+       (DEC_ADR_040_B203).
        A path the user excepted (`guidelines except`) is set aside as every
        path exception is (DN-3), so a rule only excepted files meet is not
        owed. Block in standard and strict, warn in loose. N/A with no ruleset
@@ -4846,6 +4904,20 @@ Rules and gates
        lines then name the session, and a signed grant records `signed`
        beside `by`.
 
+       A judgement the user overturned (`guidelines verdicts overturn`) is
+       the user's word, so no override the session gives itself passes it
+       (BUG_203, DEC_ADR_040_B203). On a guideline the project owns the override is
+       refused, exit 2, nothing written and no signing request filed: the
+       refusal names the user's note, the rework and the verdict to record
+       then. On one marked `owner: user` the user may still give it: the
+       lines shown add "over your overturn of its verdict: <note>", and the
+       grant records `over`, that overturn. A grant held from before the
+       overturn passes nothing: the gate names it as unused with the reason,
+       and `session status` prints "passes nothing: the user overturned its
+       verdict" for it. The overturn is answered by a pass or na recorded
+       over a changed change, never by a fail (ADR-040 ruling 13), and the
+       override is then granted as on any verdict.
+
        The id must name such a guideline in the ruleset of the tree in hand
        (an engine guideline is refused naming its rule, a warn mechanical one
        and a design-only judgement one as never spendable), and the grant
@@ -5029,7 +5101,13 @@ they run from any directory.
        yielded, let go, mirrored, proposed, stranded, held (the usage hold
        only), kept, ended itself, told (the waiting window's line), health
        check, health answer, reopened (a crashed window resumed) and not
-       reopened.
+       reopened. Since ADR-038 ruling 16 also started again: an unpaused
+       chain with nothing open for ten minutes starts its next entry itself;
+       idle is said once when its starts did not come up and it stops trying.
+       Since ruling 15 (BUG_201) also adrift
+       (a started entry with no session), and stuck (the job's window cannot
+       be told or another window may hold it); not reopened is a try that
+       waits or the end of the tries, naming which.
        After the chain step, every tick runs the reaper (ADR-042 increment
        6, oracle.md "The reaper"): a Claude invariant launched in one of its
        own tmux sessions (invariant-<name>) whose invariant session is torn
@@ -5042,6 +5120,24 @@ they run from any directory.
        tmux session. JSON adds "reaped": [{"project", "action", "detail"}],
        an action reaped or not reaped; text mode prints each as a REAP line.
        Each end it asks for is one line in <oracle home>/web/actions.log.
+
+   invariant oracle chain parallel PROJECT [--entries Q<n>,...] [--limit N]
+                          [--add Q<n>] [--off] [--to <signer>] [--dry-run] [--json]
+   invariant queue add ... --parts <part> | queue parts Q<n> (<part>... | --clear)
+                       (either also takes --unknown --why <line>)
+   invariant session parts <part>... | --unknown --why <line>
+   invariant session patch ask|offer|apply|decline|withdraw|list|show
+   invariant session turn [--wait <minutes>] [--give-back | --show]
+   invariant pipeline run -- <command>
+       Accepted (ADR-046 D2, D10, D14, D16, D18, D22), not built. Run several of
+       a project's queued entries side by side for one batch: asked at a
+       terminal or signed on the oracle to switch on, add or raise, free to
+       lower or switch off. An entry says beforehand which files it changes;
+       a task that needs another's file sends it a patch; sessions land one
+       at a time; heavy runs wait for each other on the whole Mac, batch or
+       not, so an agent's own test, coverage or build command is refused,
+       naming `pipeline test` and `pipeline run`. A task that has not said which files it changes keeps its place,
+       says them first with `session parts`, and is kept or put back.
 
    invariant oracle chain status [PROJECT] [--json]
    invariant oracle chain pause PROJECT [--reason "<line>"] [--json]
@@ -5057,7 +5153,27 @@ they run from any directory.
        ruling 14 (DEC_ADR_038_D11, D12) a bare `start` walks as the
        hand-over does: an entry held by a loop above what it would start
        refuses it (exit 2), naming the loop, the wait to drop and --entry;
-       a wait only lower entries can meet starts that dependency. PROJECT is matched as `projects remove`
+       a wait only lower entries can meet starts that dependency.
+       Since ADR-038 ruling 15 (BUG_201, DEC_ADR_038_D22) a project's line
+       opens with what the chain is: "PAUSED: <why>", "stuck: <why, and what
+       happens next>", "starting", "running" or "idle". Stuck is said of a
+       followed start whose window is not there: "stuck: the window of Q1
+       IDEA_1 has been gone since <time>; the next try to reopen it,
+       number 2, is at <time>", or, with no try left, what to run by hand. A paused chain
+       whose job lost its window says both. JSON adds "status" ("paused",
+       "stuck", "starting", "running", "idle") and "why" (the same words, or
+       null) to each project; an idle chain with work to start says what it
+       waits for: when it starts by itself, the open window that holds the
+       queue, by name, the limit that withholds it, or that its starts did not
+       come up ("idle: Q7 IDEA_9 is next, and waits while the window demo-x is
+       open here"). Since ADR-046 increment 4 (DEC_ADR_046_D8) "current"
+       and "landed" are lists in JSON, each start with its "lost". One start
+       prints as before; with several the line counts them, "1 stuck, 2
+       running: <why>; following 3 starts", and each has a line below it. The
+       ledger is only
+       as true as the watcher that keeps it, so a last line says when no
+       watcher has written for three intervals, and JSON adds "watcher":
+       {"stale", "age"}. PROJECT is matched as `projects remove`
        matches; one the index does not name, or a root that lost its
        manifest, is refused (exit 2). `status` prints each project's chain
        (every registered one, or PROJECT): paused and why, the start it
@@ -5069,7 +5185,10 @@ they run from any directory.
        "notices_owed"}. `pause` stops the project's chain until `resume`; one
        already paused keeps its first reason. `resume` lifts a pause, and a
        stop report made before it no longer pauses; it retries nothing, and
-       one not paused says so; both exit 0. JSON: {"project", "paused"} and
+       one not paused says so; both exit 0. Since ADR-038 ruling 15 it also
+       renews the three tries to reopen the followed job's window, and the
+       starts of an idle chain that stopped trying (ruling 16), paused or
+       not, and says so; JSON adds "renewed" (true or false). JSON: {"project", "paused"} and
        {"project", "was"}. `start` is the user's start, which accepts a
        proposal: the --entry named (a queued one, else exit 2), or the
        --item named (a ready backlog item no queue entry names, in any state,
@@ -5115,7 +5234,7 @@ they run from any directory.
    ask; a landed window that does not end itself is kept open for the
    user). argparse refuses each as an unknown verb (exit 2).
 
-   invariant oracle chain yield PROJECT [--to N] [--json]
+   invariant oracle chain yield PROJECT [--entry Q<n>] [--to N] [--json]
        Built (ADR-027 ruling 23, BUG_162, DEC_ADR_027_D74). Puts PROJECT's
        chained start back on the queue without counting a failure, stalled
        or not: its bound session must be work-free (still registered, with
@@ -5124,7 +5243,9 @@ they run from any directory.
        entry back queued at position N, else where it stands, records the
        start yielded and releases the session, then abandons the session
        ("yielded to the queue by the user"). No failed mark, no triage, no
-       retry spent. Refused (exit 2), writing nothing: no chained start, no
+       retry spent. --entry names the start, and is needed when the chain
+       follows more than one; left out then, the refusal lists them
+       (DEC_ADR_046_D8). Refused (exit 2), writing nothing: no chained start, no
        session bound yet, a session that did work (abandon it with `session
        transition --id ID abandoned`), or N outside the queue. JSON: {"project", "actions",
        "abandoned"}.
@@ -5558,6 +5679,15 @@ Host bridge
        the first time a host starts there (`via: session-start`). It never
        changes the response: a known project costs one read, and a failure is
        swallowed.
+
+       `session.no_machine_wide_kill` (block in every profile, ADR-042 D13) is
+       among the pre-tool-use rules: a shell command that signals processes
+       picked by name or command line (`pkill <pattern>`, `killall <name>`,
+       `kill $(pgrep ...)`, `... | xargs kill` after an unbounded listing,
+       `kill -9 -1`) is denied, naming what it would have reached and the way
+       to one's own processes: the pid recorded at the start. `kill <pid>`,
+       `pkill -P <pid>` with the option first, and every form that only lists
+       pass. It reads the command's text alone.
 
        Built (ADR-021 D7, increment 3). `config.rulings_by_user` (block in
        every profile) is among the pre-tool-use rules: an Edit, Write or

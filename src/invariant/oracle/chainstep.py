@@ -3,19 +3,22 @@
 Each tick, after the alerts, :meth:`ChainStep.step` takes the ``assess``
 document the tick made and, for every project it read:
 
-1. **follows** the chained start the ledger holds: binds it to the invariant
+1. **follows** each chained start the ledger holds: binds it to the invariant
    session its window started (by the window's launched name, else the pid the
    launch returned), marks its entry ``done`` once that session is torn down
-   with its plan complete, and every other ending as its record says;
+   with its plan complete, and every other ending as its record says; while
+   its session is live it **keeps the job in a window**, or says why it has
+   none (ADR-038 ruling 15, below);
 2. **follows the landed window** of a start that ended done until it ends
    itself or is kept;
-3. **checks the health** of every live session (ADR-038 D9) and **reopens a
-   crashed chained window** on its own conversation (D10);
+3. **checks the health** of every live session (ADR-038 D9), and settles each
+   ``started`` entry nobody follows by its session's record (D20);
 4. when nothing is live and the user has not paused it: **mirrors** the
    backlog, **decides** what is runnable, says the proposals, the
    stranded entries and, once, a loop of waits that holds the chain (ADR-038
-   ruling 14, D13), and **tells the waiting window** of a runnable entry
-   (D8). It starts nothing.
+   ruling 14, D13), **tells the waiting window** of a runnable entry
+   (D8). A chain that has had nothing running for ten minutes **starts its
+   next work** (ruling 16, D21), the one thing the step starts.
 
 **ADR-038 increment 2.** The oracle only keeps the queue: sessions hand over
 to each other (``cli/session_next``). The step's auto start, its report pause
@@ -30,6 +33,12 @@ the health check's) is reserved under the lock and typed outside it through
 the hands' ``nudge`` under the tab's typist lock; a reopened window is the
 hands' ``resume``. The oracle writes no record: every queue write goes
 through the :class:`ChainHands` the CLI injects.
+
+**Several starts (ADR-046 D8, I4).** The ledger is version 2: ``current``
+lists the followed starts and ``landed`` the landed windows, and what follows,
+binds, reopens, settles, lets go, fails, yields or lands one takes the start it
+is about. A version 1 ledger, which held one of each, is read as lists of one
+or none (:func:`_lists`). Nothing starts while a start is followed.
 
 **The ledger**, ``<oracle home>/oracle/chain.json``, is machine-local derived
 state under ``locks/chain.lock``, as the alert ledger is. Unlike that one, a
@@ -59,6 +68,15 @@ start to its end first, then reserves the successor with ``by: session``;
 :meth:`ChainStep.session_launched`, :meth:`ChainStep.session_bound` and
 :meth:`ChainStep.session_failed` record the rest.
 
+**ADR-038 ruling 15 (BUG_201).** A followed job whose window is gone, however
+it ended, is reopened on its own conversation: :func:`~.startsession.job_window`
+answers for that one job, three tries come further apart each time
+(:data:`REOPEN_DELAYS`), a window that lasted renews them, and a fresh look
+(``ChainHands.look``) stands before each opening. What is not reopened is kept
+as ``current.lost`` and said once: the chain is then *stuck*, which is
+reported (:func:`standing`, :func:`lost_jobs`) and holds nothing. No window is
+ended, no entry failed and nothing paused for it.
+
 **BUG_196 (ADR-038 D15).** The hand-over chooses before it claims, so what it
 chooses over is :meth:`ChainStep.settled_inputs`: the project's inputs with
 the queue as the finished session's own start, followed to its end, leaves it.
@@ -85,12 +103,34 @@ from .index import HomeStore
 from .notify import Notification, Notifier
 from .scan import ROW_HOST, ROW_SESSION
 from .signals import TURN_IDLE, reported_stuck
-from .startsession import open_windows
+from .startpolicy import (
+    BY_ORACLE,
+    BY_SESSION,
+    BY_USER,
+    INTERRUPTED,
+    LAUNCH_FAILED,
+    NEVER_BOUND,
+    UNBOUND,
+    policy_of,
+)
+from .startsession import (
+    WINDOW_BESIDE,
+    WINDOW_GONE,
+    WINDOW_OPEN,
+    WINDOW_UNKNOWN,
+    holding_window,
+    is_started,
+    job_window,
+    open_windows,
+)
 from .talk import TYPED_SETTLE, typist
 from .usage import DEFAULT_WEEKLY_MAX, OVER, PlanUsage, hold, spent
 
 LEDGER_FILE = "oracle/chain.json"
-LEDGER_VERSION = 1
+LEDGER_VERSION = 2
+#: The first version, one start and one landed window a project: read as lists of
+#: one, and what a ledger that names no version is (ADR-046 D8, I4).
+_SINGLE_VERSION = 1
 
 #: A chained window never seen alive this long after it appeared, its
 #: launcher gone, is let go (ADR-038 D7; D72 before it).
@@ -98,6 +138,20 @@ UNBOUND_SECONDS = 600
 #: A window seen gone this long is gone: an unbound one is let go, a bound
 #: session's is reopened (ADR-038 D10), a landed one ends.
 GONE_SECONDS = 60
+#: The seconds after a loss each try to reopen the job's window waits, one per
+#: try of a series (ADR-038 D19), and how long a window must be seen open for
+#: the next loss to begin a new series.
+REOPEN_DELAYS = (GONE_SECONDS, 300, 900)
+REOPEN_LASTED_SECONDS = 1800
+#: What nobody can settle but the user is said once it has stood this long: a
+#: window that cannot be told or that is beside its job (D22).
+SAID_SECONDS = 600
+#: How long an unpaused chain has nothing to follow and nothing open before the
+#: oracle starts its next work (ADR-038 ruling 16).
+IDLE_SECONDS = 600
+#: The least time between two looks at the ``started`` entries nobody follows
+#: (ADR-038 D20), one project's.
+SETTLE_SECONDS = 600
 #: A reservation older than this was never finished: the successor watch
 #: gives up after 15 s and its grace is 3 s. A typed line or a reopen still
 #: in flight this long is taken for lost.
@@ -143,10 +197,6 @@ LANDING_FALLBACK = ("unread", "failed")
 LANDING_KEPT = ("withheld", "unbound", "asked")
 #: The kept window that waits for work: its hand-over was withheld (D8).
 WAITING = "withheld"
-#: Who made a start (ADR-038 D4): the watcher, the user, a finished session.
-BY_ORACLE = "oracle"
-BY_USER = "user"
-BY_SESSION = "session"
 #: A hand-over's start mode in ``starts``, and a continuation's outcome there.
 SESSION_MODE = "session"
 #: An ``ending`` window with no end this long past its landing's ``wait`` is
@@ -157,6 +207,10 @@ _EXIT_KEYS = ("exit", "wait", "at", "prompts", "outcome", "outcome_at")
 #: How an ended landing ended.
 OUT_GONE = "gone"
 OUT_ENDED_ITSELF = "ended_itself"
+#: The chain in one word (ADR-038 D22, :func:`standing`), but for ``paused``
+#: and ``idle``, which are ``chain``'s. Stuck is reported and holds nothing.
+STARTING = "starting"
+STUCK = "stuck"
 #: A reopen's states on ``current.resume`` (ADR-038 D10).
 OPENING = "opening"
 OPENED = "opened"
@@ -167,14 +221,6 @@ _OLDER_KEPT = ("users", "left_open")
 _HEALTH = "health"
 _WAITING = "waiting"
 
-#: The short reasons a failed entry carries. They are written in a committed
-#: record, so they never quote a path or a launcher's message: the detail is
-#: in the ledger, which is machine-local.
-LAUNCH_FAILED = "the launch failed"
-#: Why a start was let go (ADR-038 D7), in the ledger only: the entry is
-#: queued again and carries no reason.
-INTERRUPTED = "the launch was interrupted"
-NEVER_BOUND = "its window never bound an invariant session, and its launcher is gone"
 #: A start's ledger outcome once it was let go.
 OUTCOME_LET_GO = "let_go"
 #: Why a start was yielded (ADR-027 ruling 23, D73, D74); in the ledger only,
@@ -233,12 +279,16 @@ class ChainHands:
       ``line``, under the window model's guard, on the model of ``entry``,
       the start's entry (ADR-037 D26), and returns ``{"name", "pid"}``; it
       raises :class:`InvariantError` when none opened (D10).
+    * ``look(key)`` scans that one project afresh and returns its entry of the
+      ``assess`` document, ``None`` when it cannot be read: the last look
+      before a window is reopened (ADR-038 D18).
 
     The optional ones are ``None`` in hands built without them: nothing is
     typed (a health check and a waiting window are then said, not asked),
     nothing is mirrored, a reproduce-first entry is marked done as any other,
     a stranded entry stays passed over, and a crashed window is said, not
-    reopened. A yield or a let-go with no ``requeue`` marks the entry
+    reopened; without ``look`` it is reopened on the tick's own read. A yield
+    or a let-go with no ``requeue`` marks the entry
     ``queued`` where it stands.
     """
 
@@ -253,6 +303,7 @@ class ChainHands:
     reproduced: Callable[[str, str, str], Any] | None = None
     strand: Callable[[str, str, str], Any] | None = None
     resume: Callable[[str, str, str, str, str, str | None], dict[str, Any]] | None = None
+    look: Callable[[str], dict[str, Any] | None] | None = None
 
 
 def machine_cap(user_config) -> int | None:
@@ -300,16 +351,34 @@ def _read(store: HomeStore) -> dict[str, Any]:
     if not isinstance(document, dict) or not isinstance(document.get("projects", {}), dict):
         raise LedgerError(f"the chain ledger {store.root / LEDGER_FILE} is not a ledger "
                           f"document; fix or delete it (deleting lifts every pause)")
-    if document.get("version", LEDGER_VERSION) != LEDGER_VERSION:
+    version = document.get("version", _SINGLE_VERSION)
+    if type(version) is not int or version not in (_SINGLE_VERSION, LEDGER_VERSION):
         raise LedgerError(f"the chain ledger {store.root / LEDGER_FILE} is version "
-                          f"{document.get('version')!r}; this build reads version "
+                          f"{version!r}; this build reads version "
                           f"{LEDGER_VERSION} and does not rewrite a newer one")
     document["version"] = LEDGER_VERSION
-    document.setdefault("projects", {})
+    for state in document.setdefault("projects", {}).values():
+        if isinstance(state, dict):
+            _lists(state)
     if not isinstance(document.get("notices"), list):
         document["notices"] = []
     _usage_state(document)
     return document
+
+
+def _lists(state: dict[str, Any]) -> None:
+    """A project's ``current`` and ``landed`` as lists and its ``tried`` by entry,
+    whatever shape they were written in: version 1's one start is a list of one,
+    a list stays as it is (ADR-046 D8, I4)."""
+    for name in ("current", "landed"):
+        held = state.get(name)
+        held = held if isinstance(held, list) else [held]
+        state[name] = [one for one in held if isinstance(one, dict)]
+    tried = state.get("tried")
+    if isinstance(tried, dict) and "entries" not in tried:
+        entry = tried.get("entry")
+        state["tried"] = {"entries": {entry: tried.get("tries") or 0} if entry else {},
+                          "failed": tried.get("failed") or 0}
 
 
 def _usage_state(ledger: dict[str, Any]) -> dict[str, Any]:
@@ -331,7 +400,8 @@ def greenlit(ledger: dict[str, Any]) -> float | None:
 
 def _project(ledger: dict[str, Any], key: str) -> dict[str, Any]:
     state = ledger["projects"].setdefault(key, {})
-    for name in ("paused", "resumed", "current"):
+    _lists(state)
+    for name in ("paused", "resumed"):
         state.setdefault(name, None)
     for name in ("proposed", "held"):
         if not isinstance(state.get(name), dict):
@@ -340,8 +410,6 @@ def _project(ledger: dict[str, Any], key: str) -> dict[str, Any]:
         state["starts"] = []
     if not isinstance(state.get("released"), list):
         state["released"] = []
-    if not isinstance(state.get("landed"), dict):
-        state["landed"] = None
     if not isinstance(state.get("landings"), list):
         state["landings"] = []
     if not isinstance(state.get("kept"), list):
@@ -357,10 +425,42 @@ def kept_hosts(state: dict[str, Any]) -> list[str]:
             if isinstance(k, dict) and isinstance(k.get("host"), str) and k["host"]]
 
 
-def _own_start(state: dict[str, Any], session: str) -> dict[str, Any] | None:
-    """The start the ledger follows when it is ``session``'s own, else ``None``."""
-    current = state["current"]
-    return current if current and current.get("session") == session else None
+def _start_with(state: Mapping[str, Any], name: str, value: Any) -> dict[str, Any] | None:
+    """The followed start whose ``name`` (its ``id``, ``session`` or ``entry``) is
+    ``value``, else ``None``."""
+    if value is None:
+        return None
+    return next((start for start in state["current"] if start.get(name) == value), None)
+
+
+def _claimed(state: Mapping[str, Any], claim: Mapping[str, Any]) -> dict[str, Any] | None:
+    """The start a hand-over's ``claim`` reserved, while it is followed."""
+    return _start_with(state, "id", claim.get("id")) if claim.get("reserved") else None
+
+
+def _drop(state: dict[str, Any], current: dict[str, Any]) -> None:
+    """``current`` is followed no longer; the other starts stay."""
+    state["current"] = [start for start in state["current"] if start is not current]
+
+
+def _has_starts(starts: list[dict[str, Any]], what: Callable[[dict[str, Any]], str]) -> str:
+    """The followed starts a refusal names: "a chained start, demo-x (running)", or
+    how many there are and each of them; ``what`` words one."""
+    said = ", ".join(f"{what(start)} ({start.get('state')})" for start in starts)
+    return (f"a chained start, {said}" if len(starts) == 1
+            else f"{len(starts)} chained starts, {said}")
+
+
+def second_start(project: str, starts: list[dict[str, Any]]) -> str:
+    """Why a start by hand is refused while the chain follows ``starts``."""
+    return (f"{project} already has "
+            f"{_has_starts(starts, lambda s: s.get('name') or s.get('ref'))}; the chain "
+            f"follows one at a time. `invariant oracle start-session {project}` opens "
+            f"another window by hand")
+
+
+def _work(start: Mapping[str, Any]) -> str:
+    return f"{start.get('entry')} {start.get('ref')}"
 
 
 def _in_memory(hands: ChainHands, queue: Queue) -> ChainHands:
@@ -392,11 +492,10 @@ def _release(state: dict[str, Any], current: dict[str, Any]) -> None:
 def _end_landed(state: dict[str, Any], landed: dict[str, Any], outcome: str, now: float,
                 release: bool = True) -> None:
     """A landed window's watch is over: kept in ``landings``, its session released."""
+    state["landed"] = [window for window in state["landed"] if window is not landed]
     landed = dict(landed, outcome=outcome, ended=_iso(now))
     state.setdefault("landings", []).append(landed)
     del state["landings"][:-LANDINGS_KEPT]
-    if state.get("landed") is not None:
-        state["landed"] = None
     if release:
         _release(state, landed)
 
@@ -434,8 +533,9 @@ def started_today(state: Mapping[str, Any], now: float) -> int:
 
 
 def _machine_live(ledger: dict[str, Any]) -> int:
-    return sum(1 for state in ledger["projects"].values()
-               if isinstance(state, dict) and state.get("current"))
+    """Every start followed on this Mac: what the machine's cap counts."""
+    return sum(len(state["current"]) for state in ledger["projects"].values()
+               if isinstance(state, dict))
 
 
 def _resumed_epoch(state: dict[str, Any]) -> float | None:
@@ -457,10 +557,12 @@ def pause(home: Path, key: str, reason: str, now: float, by: str = "user") -> di
 
 
 def resume(home: Path, key: str, now: float) -> dict[str, Any]:
-    """Lift ``key``'s pause, the user's (ADR-038 ruling 8).
+    """Lift ``key``'s pause, the user's (ADR-038 ruling 8), and renew the tries
+    to reopen each followed job's window (D19) and to start an idle chain
+    (D21), paused or not.
 
-    Nothing is retried. ``was`` is the pause lifted, ``None`` when the chain
-    was not paused.
+    No failed entry is retried. ``was`` is the pause lifted, ``None`` when the
+    chain was not paused; ``renewed`` whether a try had been spent.
     """
     store = HomeStore(home)
     with store.lock(LEDGER_FILE):
@@ -470,8 +572,22 @@ def resume(home: Path, key: str, now: float) -> dict[str, Any]:
         state["paused"] = None
         state["resumed"] = _iso(now)
         state["resumed_epoch"] = now
+        renewed = state.pop("tried", None) is not None
+        for current in state["current"]:
+            renewed = _renew(current) or renewed
         store.write(LEDGER_FILE, ledger)
-        return {"was": was}
+        return {"was": was, "renewed": renewed}
+
+
+def _renew(current: dict[str, Any]) -> bool:
+    """Give ``current``'s job its tries anew; whether it had spent one."""
+    reopens = bool(current.get("reopens"))
+    if reopens:
+        current["reopens"] = []
+    if reopens or (current.get("lost") or {}).get("why") == chain.LOST_PAUSED:
+        # what was said of the job no longer holds; any other reason does
+        current.pop("lost", None)
+    return reopens
 
 
 def status(home: Path, now: float) -> dict[str, Any]:
@@ -489,9 +605,84 @@ def status(home: Path, now: float) -> dict[str, Any]:
             "starts": state["starts"][-5:],
             "landed": state["landed"],
             "kept": state["kept"],
+            "idle": state.get("idle"),
         }
     return {"projects": projects, "machine_live": _machine_live(ledger),
             "notices_owed": len(ledger["notices"]), "usage": _usage_state(ledger)}
+
+
+def start_standing(start: Mapping[str, Any]) -> str:
+    """One followed start in one word: ``stuck`` (its job has no window),
+    ``starting`` or ``running``."""
+    if start.get("lost"):
+        return STUCK
+    return STARTING if start.get("state") == LAUNCHING else RUNNING
+
+
+def _standings(state: Mapping[str, Any]) -> dict[str, int]:
+    """How many followed starts are in each standing, the one that asks for the
+    user first (ADR-046 D8)."""
+    said = [start_standing(start) for start in state.get("current") or []]
+    return {word: said.count(word) for word in (STUCK, RUNNING, STARTING) if word in said}
+
+
+def standing(state: Mapping[str, Any]) -> str:
+    """One project's chain in one word (ADR-038 D22): ``paused``, ``idle``
+    (it follows nothing), ``stuck`` (a job of it has no window), ``running``
+    or ``starting``. What the CLI and the phone both say."""
+    if state.get("paused"):
+        return chain.PAUSED
+    return next(iter(_standings(state)), chain.IDLE)
+
+
+def tally(state: Mapping[str, Any]) -> str:
+    """:func:`standing`, and over several starts each standing with its count:
+    "1 stuck, 2 running" (ADR-046 D8)."""
+    if state.get("paused") or len(state.get("current") or []) < 2:
+        return standing(state)
+    return ", ".join(f"{n} {word}" for word, n in _standings(state).items())
+
+
+def following(starts: list[dict[str, Any]]) -> tuple[str, list[str]]:
+    """What ``oracle chain status`` says is followed: the words for the project's
+    line, and with several starts a line for each."""
+    if not starts:
+        return "following nothing", []
+    if len(starts) == 1:
+        return _following(starts[0], starts[0].get("state")), []
+    return (f"following {len(starts)} starts",
+            [f"  {_following(start, start_standing(start))}" for start in starts])
+
+
+def _following(start: Mapping[str, Any], state: Any) -> str:
+    return (f"following {_work(start)} as {start.get('name') or 'a window not yet open'} "
+            f"({state})")
+
+
+def lost_lines(state: Mapping[str, Any]) -> str | None:
+    """Why each job with no window has none, else ``None``."""
+    return "; ".join(chain.lost_line(start) for start in state.get("current") or []
+                     if start.get("lost")) or None
+
+
+def lost_jobs(home: Path) -> dict[tuple[str, str], dict[str, Any]]:
+    """The followed jobs with no window that nothing reopens on its own, by
+    ``(project key, session)``: what ``assess`` marks on their rows (D22).
+    None for a ledger that cannot be read, which the step says itself."""
+    try:
+        projects = _read(HomeStore(home))["projects"]
+    except LedgerError:
+        return {}
+    found = {}
+    for key, state in projects.items():
+        for current in state["current"] if isinstance(state, dict) else ():
+            lost = current.get("lost")
+            if (lost and current.get("session") and lost.get("next_epoch") is None
+                    and lost.get("why") != chain.LOST_PAUSED):
+                found[key, current["session"]] = {
+                    "why": lost.get("why"), "since_epoch": lost.get("since_epoch"),
+                    "line": chain.lost_line(current)}
+    return found
 
 
 def read_ledger(home: Path) -> dict[str, Any]:
@@ -522,7 +713,7 @@ def limits(home: Path, key: str, now: float, reading: PlanUsage | None = None,
         ledger = _read(HomeStore(home))
     except LedgerError as exc:
         return {"paused": f"the chain ledger cannot be read: {exc}", "resumed": None,
-                "started_today": 0, "machine_live": 0, "current": None, "usage": None,
+                "started_today": 0, "machine_live": 0, "current": [], "usage": None,
                 "released": [], "kept": []}
     state = _project(ledger, key)
     paused = state["paused"]
@@ -575,6 +766,8 @@ class _Launch:
     settings: ChainSettings
     mode: str
     reservation: dict[str, Any]
+    #: Why the oracle started it, for the one notice (ADR-038 D21).
+    why: str | None = None
 
 
 @dataclass
@@ -595,11 +788,12 @@ class _Line:
 
 @dataclass
 class _Reopen:
-    """A crashed window's resume, reserved under the lock (ADR-038 D10)."""
+    """A gone window's resume, reserved under the lock (ADR-038 D10)."""
 
     key: str
     name: str
-    start: str
+    #: The followed start as it was reserved, which the last look judges by.
+    start: dict[str, Any]
     cwd: str
     host: str
     label: str
@@ -641,6 +835,9 @@ class ChainStep:
     settings: Callable[[str], ChainSettings] = chain.read_settings
     #: The half second the typist's lock is kept after a line (ADR-029 D6).
     pause: Callable[[float], None] = time.sleep
+    #: ``chain.machine_cap``, which holds an idle chain's start (ADR-038 D21);
+    #: ``None`` is no cap.
+    machine_cap: int | None = None
 
     def __post_init__(self) -> None:
         self.store = HomeStore(self.home)
@@ -653,13 +850,15 @@ class ChainStep:
         self._names: dict[str, str] = {}
         self._lines: list[_Line] = []
         self._reopens: list[_Reopen] = []
+        #: The projects whose idle chain starts its next work this tick (D21).
+        self._starts: list[dict[str, Any]] = []
 
     # -- one tick ------------------------------------------------------
 
     def step(self, document: dict[str, Any], now: float) -> list[dict[str, Any]]:
         """Act on one tick's ``assess`` document; the actions taken, in order."""
         actions: list[dict[str, Any]] = []
-        self._lines, self._reopens = [], []
+        self._lines, self._reopens, self._starts = [], [], []
         try:
             with self.store.lock(LEDGER_FILE):
                 ledger = _read(self.store)
@@ -684,6 +883,8 @@ class ChainStep:
             self._send_line(line, now, actions)
         for reopen in self._reopens:
             self._send_reopen(reopen, now, actions)
+        for project in self._starts:
+            self._start_idle(project, now, actions)
         self._deliver()
         return actions
 
@@ -726,27 +927,35 @@ class ChainStep:
             return
         self._roots[key] = root
         state = _project(ledger, key)
-        if state["current"]:
-            self._follow(project, ledger, state, now, actions)
-        if state["landed"]:
-            self._landed(project, ledger, state, now, actions)
+        for current in list(state["current"]):
+            self._follow(project, ledger, state, current, now, actions)
+        for landed in list(state["landed"]):
+            self._landed(project, ledger, state, landed, now, actions)
         self._kept(project, state, now)
         self._health(project, ledger, state, now, actions)
+        self._settle(name, key, root, ledger, state, now, actions)
         if state["paused"] or state["current"]:
+            state.pop("idle", None)
             return
-        if any(r.get("kind") == ROW_SESSION and r.get("session_id") not in state["released"]
-               for r in project.get("rows") or []):
-            return
-        if open_windows(project, kept_hosts(state)):
+        window = open_windows(project, kept_hosts(state))
+        if window or _unattended(project, state):
+            # one at a time: nothing is offered beside it, and the queue is read
+            # only for what the chain waits for
+            if window and state.get("idle"):
+                state["idle"]["since_epoch"] = None
+            if _due(state, "looked_epoch", MIRROR_SECONDS, now):
+                inputs = self._read(name, root)
+                if inputs is not None:
+                    self._idle(project, ledger, state, inputs, now, actions)
             return
         self._mirror(name, key, state, now, actions)
-        try:
-            inputs = self.reader(root)
-        except (InvariantError, OSError, ValueError) as exc:
-            self.log(f"oracle watch: the chain cannot read {name}: {exc}")
+        inputs = self._read(name, root)
+        if inputs is None:
             return
-        # D7: the step judges no daily, machine or hours limit of its own;
-        # ``session next`` applies them where they are set.
+        self._idle(project, ledger, state, inputs, now, actions)
+        # D7: what is offered and told judges no daily, machine or hours limit;
+        # ``session next`` applies them where they are set, as an idle chain's
+        # start does (:meth:`_next`).
         settings = replace(inputs.settings, daily_cap=None, hours=None)
         verdict = chain.decide(
             queue=inputs.queue, ready=inputs.ready, settings=settings, live=[], windows=0,
@@ -764,6 +973,180 @@ class ChainStep:
         if verdict.verdict == START and verdict.mode == AUTO and verdict.candidate:
             self._tell_waiting(name, key, state, verdict.candidate, now, actions)
 
+    def _read(self, name: str, root: str) -> Any:
+        """The project's inputs, or ``None``, logged, when they cannot be read."""
+        try:
+            return self.reader(root)
+        except (InvariantError, OSError, ValueError) as exc:
+            self.log(f"oracle watch: the chain cannot read {name}: {exc}")
+            return None
+
+    # -- an idle chain (ADR-038 ruling 16, D21) --------------------------------
+
+    def _idle(self, project, ledger, state, inputs, now: float, actions) -> None:
+        """What a chain that follows nothing waits for, on ``state["idle"]``; its
+        start is planned once it has been idle for :data:`IDLE_SECONDS`.
+
+        The one place that is decided. What would start is a hand-over's own
+        choice (:meth:`_next`). An open window or a limit holds it and starts
+        the wait over; a waiting window hands over itself (D8); and starts
+        that did not come up stop it (:meth:`_not_up`), which is said once.
+        """
+        entry = project["project"]
+        name = entry.get("name") or "?"
+        choice = self._next(ledger, state, inputs, now)
+        candidate = choice.candidate if choice.verdict in (START, chain.WAIT) else None
+        if candidate is None or state["landed"] or _waiting_window(state) is not None:
+            state.pop("idle", None)
+            return
+        window = holding_window(project, kept_hosts(state))
+        withheld = choice.reasons[-1] if choice.verdict == chain.WAIT else None
+        failed = (state.get("tried") or {}).get("failed", 0)
+        spent = failed > inputs.settings.failover
+        idle = state.setdefault("idle", {"since_epoch": None, "said": False})
+        if window or withheld or spent:
+            idle["since_epoch"] = None
+        elif idle.get("since_epoch") is None:
+            idle["since_epoch"] = now
+        since = idle["since_epoch"]
+        idle.update(
+            project=name, window=window, withheld=withheld, limit=choice.limit, failed=failed if spent else 0,
+            work=f"{candidate.entry} {candidate.ref}" if candidate.entry else candidate.ref,
+            session=_unattended(project, state),
+            due_epoch=None if since is None else since + IDLE_SECONDS)
+        if since is not None and now >= idle["due_epoch"]:
+            self._starts.append(project)
+        if spent and not idle["said"]:
+            idle["said"] = True
+            text = chain.idle_line(idle)
+            actions.append(self._action(name, "idle", text))
+            self._notice(ledger, name, "idle", text, sound=_SOUND)
+
+    def _next(self, ledger, state, inputs, now: float):
+        """What a hand-over would start now, and why or why not (``chain.successor``):
+        the walk, the weekly usage, and the caps and hours the project set."""
+        return chain.successor(
+            queue=inputs.queue, ready=inputs.ready, settings=inputs.settings,
+            now=datetime.fromtimestamp(now, timezone.utc).astimezone(),
+            paused=(state["paused"] or {}).get("reason"),
+            started_today=started_today(state, now), machine_live=_machine_live(ledger),
+            machine_cap=self.machine_cap,
+            usage_hold=self._hold.reason if self._hold else None,
+            unreproduced=getattr(inputs, "unreproduced", None),
+            items=getattr(inputs, "items", None))
+
+    def _start_idle(self, project, now: float, actions) -> None:
+        """Start an idle chain's next work, outside the tick's own lock.
+
+        The project is scanned afresh, then everything is judged again under
+        the lock and the start reserved, so a hand-over's claim, a user's
+        start or a window just opened is never raced (D21). Where anything
+        holds it now, nothing starts and the wait starts over.
+        """
+        entry = project["project"]
+        name, key, root = entry.get("name") or "?", entry["key"], entry["root"]
+        try:
+            fresh = self._look(key, project)
+        except Exception as exc:  # noqa: BLE001 - nothing starts on a look that fails
+            self.log(f"oracle watch: the chain cannot look at {name} before a start: {exc}")
+            fresh = None
+        with self.store.lock(LEDGER_FILE):
+            ledger = _read(self.store)
+            state = _project(ledger, key)
+            launch = None
+            if fresh is not None and not (
+                    state["paused"] or state["current"] or state["landed"]
+                    or _waiting_window(state) or open_windows(fresh, kept_hosts(state))):
+                inputs = self._read(name, root)
+                choice = self._next(ledger, state, inputs, now) if inputs is not None else None
+                if choice is not None and choice.verdict == START:
+                    launch = self._reserve(ledger, state, key, name, root, choice.candidate,
+                                           inputs.settings, AUTO, now, actions)
+            idle = state.get("idle") or {}
+            if launch is not None:
+                state.pop("idle", None)
+            elif idle:
+                idle.update(since_epoch=now, due_epoch=now + IDLE_SECONDS)
+            self.store.write(LEDGER_FILE, ledger)
+        if launch is not None:
+            launch.why = (f"nothing had run for {IDLE_SECONDS // 60} minutes"
+                          + chain.unattended_words(idle.get("session")))
+            self._launch(launch, now, actions)
+
+    def _not_up(self, name, key, ledger, state, current, why: str, now: float, actions,
+                detail: str | None = None) -> None:
+        """A start that did not come up for ``why`` (ADR-038 D7, D21), as its
+        maker's policy has it: let go, its entry queued again, until the
+        entry was given its starts, then failed.
+
+        ``tried`` counts the starts of each entry given more than one, by the
+        entry, and for the project the entries failed in a row where the policy
+        counts them, which :meth:`_idle` stops at.
+        """
+        policy = policy_of(current)
+        given = policy.starts.get(why)
+        tried = state.get("tried") or {"entries": {}, "failed": 0}
+        entry = str(current.get("entry"))
+        tries = tried["entries"].get(entry, 0) + 1
+        said = why if detail is None else f"{why}: {detail}"
+        if given is None or tries < given:
+            then = ""
+            if given is not None:
+                state["tried"] = {**tried, "entries": {**tried["entries"], entry: tries}}
+                then = f"; it is started again after {IDLE_SECONDS // 60} quiet minutes"
+            self._let_go(name, key, ledger, state, current, said, actions, then)
+            return
+        if policy.counts:
+            state["tried"] = {
+                "entries": {e: n for e, n in tried["entries"].items() if e != entry},
+                "failed": tried["failed"] + 1}
+        self._record_start(state, current, detail=detail or why)
+        self._fail(name, key, ledger, state, current, policy.why_failed(why), now, actions,
+                   detail=detail)
+
+    # -- the entries nobody follows (ADR-038 D20) ----------------------------
+
+    def _settle(self, name, key, root, ledger, state, now: float, actions) -> None:
+        """Settle each ``started`` entry nobody follows by its session's record,
+        every :data:`SETTLE_SECONDS`, with the rules a followed one ends by.
+
+        Each is followed to its end over a copy of the project's state whose
+        ``current`` is that entry alone, so the starts this ledger follows and
+        their landed windows are not touched; the starts and the released
+        sessions are the project's own. A live session is left alone.
+        """
+        if not _due(state, "settled_epoch", SETTLE_SECONDS, now):
+            return
+        inputs = self._read(name, root)
+        if inputs is None:
+            return
+        said = state.get("adrift") or []
+        adrift = []
+        for entry in [e for e in inputs.queue.entries if e.state == STARTED]:
+            session = entry.session or entry.resumes
+            if (_start_with(state, "entry", entry.id)
+                    or _start_with(state, "session", session or None)):
+                continue
+            if session is None:
+                adrift.append(entry.id)
+                if entry.id not in said:
+                    self._adrift(name, ledger, entry, actions)
+                continue
+            start = _start_of(state, entry, session)
+            try:
+                self._session_ended(name, key, ledger, dict(state, current=[start], landed=[]),
+                                    start, root, now, actions)
+            except (InvariantError, OSError, ValueError) as exc:
+                self.log(f"oracle watch: the chain cannot read session {session}: {exc}")
+        state["adrift"] = adrift
+
+    def _adrift(self, name, ledger, entry, actions) -> None:
+        text = (f"{entry.id} {entry.ref} is marked started, but no session is recorded for it "
+                f"and the chain does not follow it. If its work is done: invariant queue done "
+                f"{entry.id}; else take it off: invariant queue remove {entry.id}")
+        actions.append(self._action(name, "adrift", text))
+        self._notice(ledger, name, "adrift", text, sound=_SOUND)
+
     # -- the backlog mirror (increment 5) --------------------------------
 
     def _mirror(self, name: str, key: str, state: dict[str, Any], now: float,
@@ -776,10 +1159,8 @@ class ChainStep:
         """
         if self.hands.mirror is None:
             return
-        last = state.get("mirrored_epoch")
-        if isinstance(last, (int, float)) and now - last < MIRROR_SECONDS:
+        if not _due(state, "mirrored_epoch", MIRROR_SECONDS, now):
             return
-        state["mirrored_epoch"] = now
         try:
             out = self.hands.mirror(key) or {}
         except (InvariantError, OSError, ValueError) as exc:
@@ -861,7 +1242,7 @@ class ChainStep:
     def _reserve(self, ledger, state, key, name, root, candidate: Candidate,
                  settings: ChainSettings, mode: str, now: float,
                  actions: list[dict[str, Any]], by: str = BY_ORACLE) -> _Launch | None:
-        """Mark the entry started and hold the project's one start slot, under the lock."""
+        """Mark the entry started and follow the start reserved for it, under the lock."""
         try:
             entry = self.hands.begin(key, candidate.entry, candidate.ref)
         except InvariantError as exc:
@@ -876,10 +1257,11 @@ class ChainStep:
             "triage_of": candidate.triage_of, "retry_of": candidate.retry_of,
             "reproduce": candidate.reproduce, "residue": candidate.residue, "by": by,
         }
-        state["current"] = reservation
+        state["current"].append(reservation)
         state["starts"].append({"id": reservation["id"], "ref": candidate.ref, "entry": entry,
                                 "at": _iso(now), "day": local_day(now), "mode": mode,
-                                "session": None, "by": by, "outcome": None})
+                                "session": None, "by": by, "outcome": None,
+                                "reproduce": candidate.reproduce, "residue": candidate.residue})
         del state["starts"][:-STARTS_KEPT]
         resolved = replace(candidate, entry=entry)
         return _Launch(key, name, root, resolved, settings, mode, reservation)
@@ -898,19 +1280,20 @@ class ChainStep:
         with self.store.lock(LEDGER_FILE):
             ledger = _read(self.store)
             state = _project(ledger, launch.key)
-            current = state["current"]
-            if not current or current.get("id") != launch.reservation["id"]:
-                current = state["current"] = dict(launch.reservation)
+            current = _start_with(state, "id", launch.reservation["id"])
+            if current is None:
+                current = dict(launch.reservation)
+                state["current"].append(current)
             if opened is None:
-                self._record_start(state, current, detail=error)
-                self._fail(launch.name, launch.key, ledger, state, current, LAUNCH_FAILED,
-                           now, actions, detail=error)
+                self._not_up(launch.name, launch.key, ledger, state, current, LAUNCH_FAILED,
+                             now, actions, detail=error)
             else:
                 current.update(state=RUNNING, name=opened.get("name"), pid=opened.get("pid"),
                                appeared_epoch=now)
                 what = f"{candidate.entry} {candidate.ref}"
                 verb = "to reproduce" if candidate.reproduce else "for"
-                detail = f"started {opened.get('name')} {verb} {what}"
+                detail = f"started {opened.get('name')} {verb} {what}" + (
+                    f": {launch.why}" if launch.why else "")
                 actions.append(self._action(launch.name, "started", detail))
                 self._notice(ledger, launch.name, "started", detail, sound=None)
             self.store.write(LEDGER_FILE, ledger)
@@ -933,13 +1316,8 @@ class ChainStep:
         with self.store.lock(LEDGER_FILE):
             ledger = _read(self.store)
             state = _project(ledger, key)
-            current = state["current"]
-            if current:
-                raise _Busy(
-                    f"{name} already has a chained start, {current.get('name') or current.get('ref')} "
-                    f"({current.get('state')}); the chain follows one at a time. "
-                    f"`invariant oracle start-session {name}` opens another window by hand"
-                )
+            if state["current"]:
+                raise _Busy(second_start(name, state["current"]))
             waiting = _waiting_window(state)
             if waiting is not None:
                 raise _Busy(
@@ -950,6 +1328,7 @@ class ChainStep:
                 )
             launch = self._reserve(ledger, state, key, name, root, candidate, settings,
                                    "accepted", now, actions, by=BY_USER)
+            state.pop("tried", None)
             self.store.write(LEDGER_FILE, ledger)
         if launch is None:
             raise _Busy(f"{candidate.ref} could not be marked started in {name}'s queue")
@@ -957,12 +1336,12 @@ class ChainStep:
         self._deliver()
         return actions, opened
 
-    def current(self, key: str) -> dict[str, Any] | None:
-        """The chained start the ledger follows in ``key``, read without a lock."""
+    def current(self, key: str) -> list[dict[str, Any]]:
+        """The chained starts the ledger follows in ``key``, read without a lock."""
         try:
             return _project(_read(self.store), key)["current"]
         except LedgerError:
-            return None
+            return []
 
     # -- a finished session's hand-over (ADR-038 increment 1) ---------------
 
@@ -988,7 +1367,7 @@ class ChainStep:
             return self.reader(root)
         inputs = self.reader(root)
         state = _project(ledger, key)
-        own = _own_start(state, session)
+        own = _start_with(state, "session", session)
         if own is not None and any(e.id == own.get("entry") and e.state == STARTED
                                    for e in inputs.queue.entries):
             settling = replace(self, hands=_in_memory(self.hands, inputs.queue), notifier=None)
@@ -997,9 +1376,9 @@ class ChainStep:
 
     def session_start(self, key: str, name: str, root: str, candidate: Candidate,
                       settings: ChainSettings, session: str, now: float) -> dict[str, Any]:
-        """Claim the project's one start for ``session``'s successor (ADR-038 D1, D4).
+        """Claim a start for ``session``'s successor (ADR-038 D1, D4).
 
-        Under the lock: a ``current`` start whose session is ``session`` is
+        Under the lock: the ``current`` start whose session is ``session`` is
         followed to its end first, by the tick's own rules (done, partial,
         failed, yielded), unless ``candidate`` continues it. Another start
         still in the project refuses the claim (an :class:`InvariantError`
@@ -1016,7 +1395,7 @@ class ChainStep:
         with self.store.lock(LEDGER_FILE):
             ledger = _read(self.store)
             state = _project(ledger, key)
-            own = _own_start(state, session)
+            own = _start_with(state, "session", session)
             if own is not None and candidate.resumes == session:
                 claim = self._continued(key, ledger, state, candidate, now)
                 self.store.write(LEDGER_FILE, ledger)
@@ -1024,9 +1403,7 @@ class ChainStep:
             if own is not None:
                 self._session_ended(name, key, ledger, state, own, root, now, actions)
             if state["current"]:
-                busy = state["current"]
-                raise _Busy(f"{name} already has a chained start, "
-                            f"{busy.get('entry')} {busy.get('ref')} ({busy.get('state')}); "
+                raise _Busy(f"{name} already has {_has_starts(state['current'], _work)}; "
                             f"nothing was handed over")
             launch = self._reserve(ledger, state, key, name, root, candidate, settings,
                                    SESSION_MODE, now, actions, by=BY_SESSION)
@@ -1066,8 +1443,8 @@ class ChainStep:
         with self.store.lock(LEDGER_FILE):
             ledger = _read(self.store)
             state = _project(ledger, key)
-            current = state["current"]
-            if claim.get("reserved") and current and current.get("id") == claim.get("id"):
+            current = _claimed(state, claim)
+            if current is not None:
                 if opened is None:
                     current.update(launch_error=error, at=_iso(now), at_epoch=now,
                                    by_pid=os.getpid())
@@ -1090,8 +1467,8 @@ class ChainStep:
         with self.store.lock(LEDGER_FILE):
             ledger = _read(self.store)
             state = _project(ledger, key)
-            current = state["current"]
-            if claim.get("reserved") and current and current.get("id") == claim.get("id"):
+            current = _claimed(state, claim)
+            if current is not None:
                 current["session"] = session
             for start in state["starts"]:
                 if isinstance(start, dict) and start.get("id") == claim.get("id"):
@@ -1112,8 +1489,8 @@ class ChainStep:
         with self.store.lock(LEDGER_FILE):
             ledger = _read(self.store)
             state = _project(ledger, key)
-            current = state["current"]
-            if claim.get("reserved") and current and current.get("id") == claim.get("id"):
+            current = _claimed(state, claim)
+            if current is not None:
                 self._record_start(state, current, detail=detail)
                 self._fail(name, key, ledger, state, current, reason, now, actions,
                            detail=detail)
@@ -1147,20 +1524,19 @@ class ChainStep:
 
     # -- following -------------------------------------------------------
 
-    def _follow(self, project, ledger, state, now: float, actions) -> None:
-        """Follow ``current``: bind it, follow its session to its end, reopen its
-        crashed window, or let go a start no launcher owns (ADR-038 D7)."""
+    def _follow(self, project, ledger, state, current, now: float, actions) -> None:
+        """Follow ``current``: bind it, follow its session to its end, retrieve
+        its lost window, or let go a start no launcher owns (ADR-038 D7)."""
         name = (project.get("project") or {}).get("name") or "?"
         key = (project.get("project") or {}).get("key")
         root = (project.get("project") or {}).get("root")
-        current = state["current"]
         if current.get("state") == LAUNCHING:
             at = current.get("at_epoch")
             age = now - at if isinstance(at, (int, float)) else STALE_RESERVATION_SECONDS
             mine = current.get("by_pid") == os.getpid()
             if age >= STALE_RESERVATION_SECONDS or (
                     not mine and not self.pid_alive(current.get("by_pid"))):
-                self._let_go(name, key, ledger, state, current, INTERRUPTED, actions)
+                self._not_up(name, key, ledger, state, current, INTERRUPTED, now, actions)
             return
         rows = project.get("rows") or []
         bound = self._bound(rows, current)
@@ -1171,37 +1547,45 @@ class ChainStep:
                 name, "bound", f"{current.get('entry')} {current.get('ref')} is session {bound}"))
         session = current.get("session")
         if session:
+            _came_up(state, current)
             row = next((r for r in rows if r.get("kind") == ROW_SESSION
                         and r.get("session_id") == session), None)
             if row is None:
                 self._session_ended(name, key, ledger, state, current, root, now, actions)
                 return
-            self._crashed(project, ledger, state, current, row, now, actions)
+            self._window(project, ledger, state, current, row, now, actions)
             return
         hosts = self._hosts_of(rows, current)
         if current.get("seen_alive_epoch") is None and any(
                 h.get("alive") is True for h in hosts):
             current["seen_alive_epoch"] = now
-        if self.pid_alive(current.get("by_pid")):
+        policy = policy_of(current)
+        if policy.waits_for_launcher and self.pid_alive(current.get("by_pid")):
             # the hand-over that launched it waits for the bind (ADR-038 D2)
             current["gone_since_epoch"] = None
             return
         appeared = current.get("appeared_epoch")
         if (current.get("seen_alive_epoch") is None and isinstance(appeared, (int, float))
                 and now - appeared >= UNBOUND_SECONDS):
-            self._let_go(name, key, ledger, state, current, NEVER_BOUND, actions)
+            self._not_up(name, key, ledger, state, current, NEVER_BOUND, now, actions)
             return
-        gone = bool(hosts) and all(h.get("alive") is False for h in hosts)
-        if gone and not open_windows(project, kept_hosts(state)):
-            since = current.get("gone_since_epoch")
-            if not isinstance(since, (int, float)):
-                current["gone_since_epoch"] = now
-            elif now - since >= GONE_SECONDS:
-                self._let_go(name, key, ledger, state, current, NEVER_BOUND, actions)
-        else:
-            current["gone_since_epoch"] = None
+        window = job_window(project, None, current)
+        if window == WINDOW_UNKNOWN and not hosts and current.get("seen_alive_epoch") \
+                and current.get("pid") and not self.pid_alive(current["pid"]):
+            # a window that ended cleanly before it bound leaves no row (D17)
+            window = WINDOW_GONE
+        away = self._away(current, window, now)
+        if window == WINDOW_GONE and away >= GONE_SECONDS:
+            self._not_up(name, key, ledger, state, current, NEVER_BOUND, now, actions)
+        elif (policy.bind_waits is not None and window == WINDOW_OPEN
+                and isinstance(appeared, (int, float))
+                and now - appeared >= policy.bind_waits * self._chain_settings(root).bind_wait):
+            self._not_up(name, key, ledger, state, current, UNBOUND, now, actions)
+        elif window == WINDOW_UNKNOWN and away >= SAID_SECONDS:
+            self._lost(name, ledger, current, chain.LOST_UNSTARTED, None, None, actions)
 
-    def _let_go(self, name, key, ledger, state, current, why: str, actions) -> None:
+    def _let_go(self, name, key, ledger, state, current, why: str, actions,
+                then: str = "") -> None:
         """A start no launcher owns any more (ADR-038 D7): its entry queued again
         at its place, the start recorded ``let_go``, one notice. No failure."""
         entry = current.get("entry")
@@ -1214,10 +1598,10 @@ class ChainStep:
             else:
                 self._mark(key, entry, "queued")
         self._record_start(state, current, outcome=OUTCOME_LET_GO, detail=why)
-        state["current"] = None
+        _drop(state, current)
         _release(state, current)
         text = (f"{entry} {current.get('ref')} was let go ({why}): back on the queue at its "
-                f"place; nothing is marked failed")
+                f"place; nothing is marked failed{then}")
         actions.append(self._action(name, "let go", text))
         self._notice(ledger, name, "let go", text, sound=None)
 
@@ -1250,7 +1634,7 @@ class ChainStep:
             if row.get("kind") not in (ROW_SESSION, ROW_HOST):
                 continue
             for host in row.get("hosts") or []:
-                if _is_started(host, current):
+                if is_started(host, current):
                     found.append(host)
         return found
 
@@ -1259,112 +1643,183 @@ class ChainStep:
         for row in rows:
             if row.get("kind") != ROW_SESSION:
                 continue
-            if any(_is_started(h, current) for h in row.get("hosts") or []):
+            if any(is_started(h, current) for h in row.get("hosts") or []):
                 return row.get("session_id")
         return None
 
-    # -- a crashed window (ADR-038 D10) ------------------------------------
+    # -- the job's window (ADR-038 D10, D17 to D19, D22) ---------------------
 
-    def _crashed(self, project, ledger, state, current, row, now: float, actions) -> None:
-        """A bound session's window gone a minute, with no landing and no
-        successor: reserve its reopen, once per host session; a pause
-        withholds it; a second end is said once and nothing more."""
+    @staticmethod
+    def _away(current, window: str, now: float) -> float:
+        """How long ``current``'s window has been as ``window`` says; 0 while it is
+        open, which clears what was lost. The clock restarts with the answer, so
+        a window is gone only once it was *known* gone that long."""
+        if window == WINDOW_OPEN:
+            current.update(gone_since_epoch=None, window=window)
+            current.pop("lost", None)
+            return 0.0
+        since = current.get("gone_since_epoch")
+        if not isinstance(since, (int, float)) or current.get("window") not in (None, window):
+            since = now
+        current.update(gone_since_epoch=since, window=window, open_since_epoch=None)
+        return now - since
+
+    def _window(self, project, ledger, state, current, row, now: float, actions) -> None:
+        """Keep a bound job in a window: reserve its reopen when a try is due, or
+        record and say why it has none. Nothing is ended, failed or paused."""
         entry = project.get("project") or {}
         name, key, root = entry.get("name") or "?", entry.get("key"), entry.get("root")
-        hosts = row.get("hosts") or []
-        resumed = current.setdefault("resumed_hosts", [])
-        reopen = current.get("resume") if isinstance(current.get("resume"), dict) else None
-        if reopen and reopen.get("state") == OPENED:
-            for host in hosts:
-                hid = host.get("host_session_id")
-                if _is_started(host, current) and hid and hid not in resumed:
-                    resumed.append(hid)
-        gone = bool(hosts) and all(h.get("alive") is False for h in hosts)
-        if not gone or open_windows(project, kept_hosts(state)):
-            current["gone_since_epoch"] = None
+        window = job_window(project, current.get("session"), current)
+        away = self._away(current, window, now)
+        tries = current.setdefault("reopens", [])
+        if window == WINDOW_OPEN:
+            since = current.get("open_since_epoch")
+            if not isinstance(since, (int, float)):
+                current["open_since_epoch"] = now
+            elif now - since >= REOPEN_LASTED_SECONDS:
+                tries.clear()
             return
-        since = current.get("gone_since_epoch")
-        if not isinstance(since, (int, float)):
-            current["gone_since_epoch"] = now
-            return
-        if now - since < GONE_SECONDS or state["paused"] or self._succeeded(state, current):
-            return
-        if reopen and reopen.get("state") == OPENING and now - float(
+        reopen = current.get("resume") if isinstance(current.get("resume"), dict) else {}
+        if reopen.get("state") == OPENING and now - float(
                 reopen.get("at_epoch") or 0) < STALE_RESERVATION_SECONDS:
             return
-        host = _current_host(row) or {}
-        hid = host.get("host_session_id")
-        what = f"{current.get('entry')} {current.get('ref')}"
-        why = None
-        if not hid:
-            why = "no host session is known to resume"
-        elif hid in resumed:
-            why = "it was reopened once already"
-        elif self.hands.resume is None:
-            why = "this chain cannot open a window"
-        if why is not None:
-            if current.get("crash_said") != (hid or "?"):
-                current["crash_said"] = hid or "?"
-                self._not_reopened(name, ledger, what, row, why, actions)
+        host = (_current_host(row) or {}).get("host_session_id")
+        why, due = self._why_lost(state, current, window, host, away, now)
+        if why is None:
             return
-        resumed.append(hid)
-        current["resume"] = {"host": hid, "state": OPENING, "at_epoch": now, "detail": None}
+        if why != chain.LOST_AGAIN or now < due:
+            self._lost(name, ledger, current, why, due, row, actions)
+            return
+        tries.append({"at_epoch": now, "host": host, "opened": None})
+        current["resume"] = {"host": host, "state": OPENING, "at_epoch": now, "detail": None}
         worktree = row.get("worktree")
-        cwd = worktree if worktree and not row.get("stranded") else root
-        session_name = row.get("name") or current.get("session")
-        self._reopens.append(_Reopen(key, name, current.get("id"), str(cwd), hid,
-                                     chain.label_for(Candidate("queue", current.get("ref") or
-                                                               "chain", current.get("entry"))),
-                                     chain.crash_line(session_name), what,
-                                     current.get("entry")))
+        self._reopens.append(_Reopen(
+            key, name, dict(current), str(worktree if worktree and not row.get("stranded")
+                                          else root), host,
+            chain.label_for(Candidate("queue", current.get("ref") or "chain",
+                                      current.get("entry"))),
+            chain.crash_line(row.get("name") or current.get("session")),
+            f"{current.get('entry')} {current.get('ref')}", current.get("entry")))
+
+    def _why_lost(self, state, current, window: str, host: str | None, away: float,
+                  now: float) -> tuple[str | None, float | None]:
+        """Why the job has no window, and when the next try is due: ``again``
+        with a time, or a reason nothing will reopen it with ``None``. No
+        reason yet while it has not stood long enough."""
+        if window != WINDOW_GONE:
+            why = chain.LOST_BESIDE if window == WINDOW_BESIDE else chain.LOST_UNKNOWN
+            return (why if away >= SAID_SECONDS else None), None
+        if away < GONE_SECONDS:
+            return None, None
+        tried = len(current["reopens"])
+        never = next((why for why, holds in (
+            (chain.LOST_SUCCEEDED, self._succeeded(state, current)),
+            (chain.LOST_NO_CONVERSATION, not host),
+            (chain.LOST_NO_HAND, self.hands.resume is None),
+            (chain.LOST_SPENT, tried >= len(REOPEN_DELAYS)),
+            (chain.LOST_PAUSED, state["paused"]),
+        ) if holds), None)
+        if never is not None:
+            return never, None
+        return chain.LOST_AGAIN, now - away + REOPEN_DELAYS[tried]
+
+    def _lost(self, name, ledger, current, why: str, due: float | None, row, actions) -> None:
+        """Record why the job has no window and what comes next; each reason is
+        said once per loss, but the user's own pause."""
+        lost = current.setdefault("lost", {"said": []})
+        lost.update(why=why, next_epoch=due, since_epoch=current.get("gone_since_epoch"),
+                    project=name, label=(row or {}).get("name") or current.get("session"))
+        if why == chain.LOST_PAUSED or why in lost["said"]:
+            return
+        lost["said"].append(why)
+        action = "not reopened" if current.get("window") == WINDOW_GONE else "stuck"
+        text = chain.lost_line(current)
+        actions.append(self._action(name, action, text))
+        self._notice(ledger, name, action, text, sound=None if due is not None else _SOUND)
 
     @staticmethod
     def _succeeded(state, current) -> bool:
-        """Whether a start of another session came after ``current``'s."""
-        ids = [s.get("id") for s in state["starts"] if isinstance(s, dict)]
+        """Whether ``current``'s own entry was started again after it and runs in
+        another session (ADR-046 D8); a start of another entry replaces nothing."""
+        starts = [s for s in state["starts"] if isinstance(s, dict)]
+        ids = [s.get("id") for s in starts]
         if current.get("id") not in ids:
             return False
-        later = state["starts"][ids.index(current.get("id")) + 1:]
-        return any(isinstance(s, dict) and s.get("session") not in (None, current.get("session"))
-                   for s in later)
+        return any(s.get("entry") == current.get("entry")
+                   and s.get("session") not in (None, current.get("session"))
+                   for s in starts[ids.index(current.get("id")) + 1:])
 
-    def _not_reopened(self, name, ledger, what, row, why: str, actions) -> None:
-        label = row.get("name") or row.get("session_id")
-        text = (f"the window of {what} is gone and was not reopened: {why}. Resume it by "
-                f"hand: invariant session resume {label}")
-        actions.append(self._action(name, "not reopened", text))
-        self._notice(ledger, name, "not reopened", text, sound=_SOUND)
+    def _still_gone(self, reopen: _Reopen) -> bool:
+        """The last look before a window opens (ADR-038 D18): the project scanned
+        afresh. A look that cannot be made raises, and is a try that failed."""
+        project = self._look(reopen.key, None)
+        return project is None or job_window(
+            project, reopen.start.get("session"), reopen.start) == WINDOW_GONE
+
+    def _look(self, key: str, seen: dict[str, Any] | None) -> dict[str, Any] | None:
+        """The project scanned afresh before a window opens; what the tick saw,
+        ``seen``, with hands that cannot look. One that cannot be read raises."""
+        if self.hands.look is None:
+            return seen
+        project = self.hands.look(key)
+        if project is None:
+            raise InvariantError("the project could not be read before opening it")
+        return project
 
     def _send_reopen(self, reopen: _Reopen, now: float, actions) -> None:
-        """Open the reserved window outside the lock, then record what happened."""
-        opened, error = None, None
+        """Open the reserved window outside the lock, then record what happened;
+        a window that is back by then withdraws the try."""
+        opened, error, gone = None, None, True
         try:
-            opened = self.hands.resume(reopen.key, reopen.cwd, reopen.host, reopen.label,
-                                       reopen.line, reopen.entry)
+            gone = self._still_gone(reopen)
+            if gone:
+                opened = self.hands.resume(reopen.key, reopen.cwd, reopen.host, reopen.label,
+                                           reopen.line, reopen.entry)
         except Exception as exc:  # noqa: BLE001 - a reopen that fails is said
             error = str(exc) or type(exc).__name__
         with self.store.lock(LEDGER_FILE):
             ledger = _read(self.store)
             state = _project(ledger, reopen.key)
-            current = state["current"]
-            if not current or current.get("id") != reopen.start:
+            current = _start_with(state, "id", reopen.start.get("id"))
+            if current is None:
                 return
-            if opened:
+            tries = current.get("reopens") or []
+            if not gone:
+                del tries[-1:]
+                current.update(resume=None, gone_since_epoch=None)
+                current.pop("lost", None)
+            elif opened:
+                tries[-1:] = [{**(tries[-1] if tries else {}), "opened": True}]
                 current.update(name=opened.get("name"), pid=opened.get("pid"),
-                               appeared_epoch=now, gone_since_epoch=None)
+                               appeared_epoch=now, gone_since_epoch=None, window=None)
                 current["resume"].update(state=OPENED)
+                current.pop("lost", None)
                 text = (f"the window of {reopen.what} was gone; reopened {opened.get('name')} "
                         f"on its own conversation")
                 actions.append(self._action(reopen.name, "reopened", text))
                 self._notice(ledger, reopen.name, "reopened", text, sound=None)
             else:
+                tries[-1:] = [{**(tries[-1] if tries else {}), "opened": False}]
                 current["resume"].update(state="failed", detail=error)
-                current["crash_said"] = reopen.host
-                text = (f"the window of {reopen.what} is gone and could not be reopened "
-                        f"({error})")
-                actions.append(self._action(reopen.name, "not reopened", text))
-                self._notice(ledger, reopen.name, "not reopened", text, sound=_SOUND)
+                self._opening_failed(reopen, ledger, current, error, now, actions)
             self.store.write(LEDGER_FILE, ledger)
+
+    def _opening_failed(self, reopen: _Reopen, ledger, current, error: str | None,
+                        now: float, actions) -> None:
+        """A try whose window did not open: the next one counts from now, and the
+        launcher's words are said here, so the loss is not said again for it."""
+        current["gone_since_epoch"] = now
+        lost = current.setdefault("lost", {"said": [], "since_epoch": now})
+        lost.update(why=chain.LOST_AGAIN, next_epoch=None, project=reopen.name,
+                    label=current.get("session"))
+        tries = len(current["reopens"])
+        text = f"the window of {reopen.what} is gone and could not be reopened ({error})"
+        if tries < len(REOPEN_DELAYS):
+            lost["next_epoch"] = now + REOPEN_DELAYS[tries]
+            lost["said"].append(chain.LOST_AGAIN)
+            text += f"; it is tried again in {REOPEN_DELAYS[tries] // 60} minutes"
+        actions.append(self._action(reopen.name, "not reopened", text))
+        self._notice(ledger, reopen.name, "not reopened", text, sound=_SOUND)
 
     # -- the health check (ADR-038 D9) --------------------------------------
 
@@ -1568,7 +2023,7 @@ class ChainStep:
             else:
                 self._mark(key, entry, "queued")
         self._record_start(state, current, outcome=OUTCOME_YIELDED, detail=why)
-        state["current"] = None
+        _drop(state, current)
         _release(state, current)
         where = "at its place" if to is None else f"at position {to}"
         text = (f"{entry} {current.get('ref')} yielded ({why}): back on the queue {where}; "
@@ -1577,9 +2032,33 @@ class ChainStep:
         self._notice(ledger, name, OUTCOME_YIELDED, text, sound=None)
         return text
 
+    def to_yield(self, key: str, name: str, entry: str | None = None) -> dict[str, Any]:
+        """The followed start a yield is about: ``entry``'s, or the only one.
+
+        Refused (exit 2) without a chained start, without an ``entry`` while
+        several are followed, and for an ``entry`` none is of; the last two
+        list them (ADR-046 D8).
+        """
+        state = {"current": self.current(key)}
+        starts = state["current"]
+        if not starts:
+            raise _Busy(f"{name} has no chained start to yield")
+        if entry is None and len(starts) == 1:
+            return starts[0]
+        found = _start_with(state, "entry", entry)
+        if found is not None:
+            return found
+        listed = _has_starts(starts, _work)
+        if entry is None:
+            raise _Busy(f"{name} has {listed}: name the one to yield with --entry Q<n>; "
+                        f"nothing was done")
+        raise _Busy(f"{entry} is not a start the chain follows: {name} has {listed}; "
+                    f"nothing was done")
+
     def yield_start(self, key: str, name: str, root: str, host: dict[str, Any] | None,
-                    to: int | None) -> list[dict[str, Any]]:
-        """The user's yield of a work-free chained start (ADR-027 ruling 23, D74).
+                    to: int | None, entry: str | None = None) -> list[dict[str, Any]]:
+        """The user's yield of a work-free chained start (ADR-027 ruling 23, D74):
+        ``entry``'s, or the only one (:meth:`to_yield`).
 
         Refused (exit 2), changing nothing, without a chained start, without a
         session bound to it, or when that session did work (the words name
@@ -1590,10 +2069,8 @@ class ChainStep:
         ``yielded`` and its session released. Abandoning the session is the
         caller's: the oracle writes no record (D18).
         """
-        current = self.current(key)
-        if not current:
-            raise _Busy(f"{name} has no chained start to yield")
-        what = f"{current.get('entry')} {current.get('ref')}"
+        current = self.to_yield(key, name, entry)
+        what = _work(current)
         session = current.get("session")
         if not session:
             raise _Busy(f"{what} has no session bound yet, so nothing shows it did no work; "
@@ -1608,8 +2085,8 @@ class ChainStep:
         with self.store.lock(LEDGER_FILE):
             ledger = _read(self.store)
             state = _project(ledger, key)
-            mine = state["current"]
-            if not mine or mine.get("id") != current.get("id"):
+            mine = _start_with(state, "id", current.get("id"))
+            if mine is None:
                 raise _Busy(f"{name}'s chained start moved on while its window closed")
             said = self._yield(name, key, ledger, state, mine, to, YIELDED_BY_USER, [])
             self.store.write(LEDGER_FILE, ledger)
@@ -1619,18 +2096,18 @@ class ChainStep:
     def drop_done(self, key: str, entry: str, reason: str) -> dict[str, Any] | None:
         """Let go of the chained start of an entry the user closed done (D76).
 
-        When the ledger's ``current`` start is ``entry``'s, it is recorded
-        ``done`` with the user's ruling, dropped, and its session released;
-        its window is left open. The dropped start, else ``None``.
+        When a followed start is ``entry``'s, it is recorded ``done`` with the
+        user's ruling, dropped, and its session released; its window is left
+        open. The dropped start, else ``None``.
         """
         with self.store.lock(LEDGER_FILE):
             ledger = _read(self.store)
             state = _project(ledger, key)
-            mine = state["current"]
-            if not mine or mine.get("entry") != entry:
+            mine = _start_with(state, "entry", entry)
+            if mine is None:
                 return None
             self._record_start(state, mine, outcome="done", detail=reason)
-            state["current"] = None
+            _drop(state, mine)
             _release(state, mine)
             self.store.write(LEDGER_FILE, ledger)
             return {"entry": entry, "ref": mine.get("ref"), "session": mine.get("session")}
@@ -1642,9 +2119,9 @@ class ChainStep:
             self._mark(key, current.get("entry"), "done",
                        reason=self._carried(root, current.get("session")))
         self._record_start(state, current, outcome="done")
-        state["current"] = None
+        _drop(state, current)
         if self.hands.close is not None and now is not None:
-            state["landed"] = self._landing(key, current, root, now)
+            state["landed"].append(self._landing(key, current, root, now))
         actions.append(self._action(
             name, "done", f"{current.get('entry')} {current.get('ref')} landed "
                           f"(session {current.get('session')} torn down)"))
@@ -1674,7 +2151,7 @@ class ChainStep:
         self._record_start(state, current, detail=PARTIAL)
         self._fail(name, key, ledger, state, current, PARTIAL, now, actions)
         if landed is not None:
-            state["landed"] = landed
+            state["landed"].append(landed)
 
     # -- the landed window (ruling 21) -----------------------------------------
 
@@ -1711,7 +2188,7 @@ class ChainStep:
             if row.get("kind") not in (ROW_SESSION, ROW_HOST):
                 continue
             for host in row.get("hosts") or []:
-                if _is_started(host, landed):
+                if is_started(host, landed):
                     if host.get("alive") is True:
                         return host, row
                     found = (host, row)
@@ -1728,12 +2205,11 @@ class ChainStep:
             return None
         return record if isinstance(record, dict) else None
 
-    def _landed(self, project, ledger, state, now: float, actions) -> None:
+    def _landed(self, project, ledger, state, landed, now: float, actions) -> None:
         """Follow a landed window: ending, ongoing, else kept for the user (ADR-038 D7)."""
         entry = project.get("project") or {}
         name, key = entry.get("name") or "?", entry.get("key")
-        landed = state["landed"]
-        what = f"{landed.get('entry')} {landed.get('ref')}"
+        what = _work(landed)
         host, row = self._landed_window(project.get("rows") or [], landed)
         phase = landed.get("state")
         if phase == ENDING:
@@ -1890,13 +2366,6 @@ class ChainStep:
         return (prompted is not None and isinstance(landed_epoch, (int, float))
                 and prompted > landed_epoch)
 
-    def landed(self, key: str) -> dict[str, Any] | None:
-        """The landed window the ledger follows in ``key``, read without a lock."""
-        try:
-            return _project(_read(self.store), key)["landed"]
-        except LedgerError:
-            return None
-
     #: What each reproduce verdict says, after "<entry> <ref>".
     _VERDICT_WORDS: ClassVar[dict[str, str]] = {
         "red": "is reproduced red; its fix is at the head of the queue and starts next",
@@ -1938,7 +2407,7 @@ class ChainStep:
         pauses: only the user pauses (ADR-038 ruling 8). An entry that cannot
         be marked is logged, and the notice still goes.
         """
-        state["current"] = None
+        _drop(state, current)
         _release(state, current)
         entry = current.get("entry")
         what = f"{entry} {current.get('ref')}"
@@ -2018,6 +2487,43 @@ class _Busy(InvariantError):
     exit_code = 2
 
 
+def _came_up(state: dict[str, Any], current: Mapping[str, Any]) -> None:
+    """``current`` is bound: its entry's own tries are over, and so is the row of
+    entries that failed; what other entries tried stays (ADR-046 D8)."""
+    tried = state.pop("tried", None) or {}
+    others = {entry: tries for entry, tries in (tried.get("entries") or {}).items()
+              if entry != str(current.get("entry"))}
+    if others:
+        state["tried"] = {"entries": others, "failed": 0}
+
+
+def _unattended(project: Mapping[str, Any], state: Mapping[str, Any]) -> str | None:
+    """The name of a live session here that the chain neither follows nor has
+    finished with, else ``None``."""
+    row = next((r for r in project.get("rows") or [] if r.get("kind") == ROW_SESSION
+                and r.get("session_id") not in state["released"]), None)
+    return None if row is None else row.get("name") or row.get("session_id") or "?"
+
+
+def _due(state: dict[str, Any], stamp: str, every: float, now: float) -> bool:
+    """Whether ``every`` seconds have passed since ``stamp``, which is then now."""
+    last = state.get(stamp)
+    if isinstance(last, (int, float)) and now - last < every:
+        return False
+    state[stamp] = now
+    return True
+
+
+def _start_of(state: Mapping[str, Any], entry: Any, session: str) -> dict[str, Any]:
+    """The start of an entry nobody follows, as the ledger's ``starts`` row of
+    its session recorded it, or what the entry alone says (ADR-038 D20)."""
+    row = next((s for s in reversed(state["starts"]) if isinstance(s, dict)
+                and s.get("entry") == entry.id and s.get("session") == session), {})
+    return {"id": row.get("id"), "entry": entry.id, "ref": entry.ref, "session": session,
+            "name": row.get("name"), "pid": None, "state": RUNNING,
+            "reproduce": bool(row.get("reproduce")), "residue": row.get("residue")}
+
+
 def _waiting_window(state: dict[str, Any]) -> dict[str, Any] | None:
     """The project's waiting window (ADR-038 D8): the newest kept window whose
     hand-over was withheld and that is not seen gone; ``None`` without one."""
@@ -2040,10 +2546,3 @@ def _current_host(row: dict[str, Any]) -> dict[str, Any] | None:
     """A session row's current host, as the ``assess`` document carries it."""
     hosts = row.get("hosts") or []
     return next((h for h in hosts if h.get("current", True)), None)
-
-
-def _is_started(host: dict[str, Any], current: dict[str, Any]) -> bool:
-    name, pid = current.get("name"), current.get("pid")
-    if name and host.get("launched_name") == name:
-        return True
-    return pid is not None and host.get("pid") == pid

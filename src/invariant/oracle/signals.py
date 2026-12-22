@@ -23,6 +23,7 @@ ledger needs to alert once per rising edge.
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from dataclasses import asdict, dataclass
 from datetime import datetime
 from typing import Any
@@ -105,6 +106,10 @@ STUCK_BACKGROUND = "background"
 #: ruling 8, D9): its latest report is one of :data:`STUCK_REPORTS`. Stuck is
 #: a status shown to the user, never a pause.
 STUCK_REPORTED = "reported"
+#: The ``stuck`` signal's cause on a job the chain follows whose window is gone
+#: and that nothing reopens on its own (ADR-038 D22). A marker: the chain
+#: step's own notice is the one interrupt.
+STUCK_WINDOW = "window"
 STUCK_REPORTS = ("stuck", "blocked", "needs-user")
 
 #: The ``waiting`` signal's cause when only the host's own status says it is
@@ -176,8 +181,13 @@ def signal_key(row: Row, kind: str, discriminator: str) -> str:
     return f"{row.project}|{row.subject}|{kind}|{discriminator}"
 
 
-def classify(row: Row, now: float, thresholds: Thresholds | None = None) -> list[Signal]:
-    """Every signal ``row`` raises at ``now``, alerts first."""
+def classify(row: Row, now: float, thresholds: Thresholds | None = None,
+             lost: Mapping[str, Any] | None = None) -> list[Signal]:
+    """Every signal ``row`` raises at ``now``, alerts first.
+
+    ``lost`` is the chain's word that the row's job has no window and nothing
+    will reopen it (``chainstep.lost_jobs``), else ``None``.
+    """
     thresholds = thresholds or Thresholds()
     found: list[Signal] = []
 
@@ -193,6 +203,10 @@ def classify(row: Row, now: float, thresholds: Thresholds | None = None) -> list
     elif row.kind == ROW_WORKTREE:
         add(LEAKED_WORKTREE, INFO, False, f"no live session owns {row.path}")
     else:
+        if lost:
+            # first, since it is why the row reads as it does below
+            add(STUCK, HIGH, False, lost["line"], f"window@{lost.get('since_epoch')}",
+                STUCK_WINDOW)
         _host_signals(row, now, thresholds, add)
         if row.kind == ROW_SESSION:
             _stall_signal(row, now, thresholds, add)

@@ -266,6 +266,12 @@ Invariants this domain enforces:
 +--------------------------------------+-----------------------------+---------+
 | ``session.teardown_complete``        | Worktree removed after push | warn    |
 +--------------------------------------+-----------------------------+---------+
+| ``session.no_machine_wide_kill``     | No shell command signals    | block   |
+|                                      | processes picked by name or |         |
+|                                      | command line, with or       |         |
+|                                      | without a session (ADR-042  |         |
+|                                      | D13)                        |         |
++--------------------------------------+-----------------------------+---------+
 | ``store.docs_lock_held``             | In a store project, a Read  | block   |
 |                                      | or edit of a store policy   |         |
 |                                      | path holds the path's       |         |
@@ -725,6 +731,31 @@ across pipelines: a guideline grant nothing spent stays in ``pending_overrides``
 for the rest of the session. Where the family gate warns, as both do in ``loose``
 and ``standard``, nothing spends it, so it holds until ``--clear``; ``session status``
 names it and its gate, and every evaluation of the gate names it.
+
+A grant row is ``{rule, reason, calls, granted}``, with ``by`` and ``signed``
+where the user gave it, and ``over`` where the user gave it over an overturn
+(BUG_203, :need:`DEC_ADR_040_B203`). ``over`` names that overturn, by the start
+of the pipeline holding it and the place of the user's fail in its
+``evidence["verdicts"]``. A verdict the user overturned is passed by a grant
+only when ``over`` names the overturn that stands; every other grant on the
+rule stays held and passes nothing, whichever came first. The key is additive:
+a grant without it, one an older build wrote included, was given over no
+overturn.
+
+.. mermaid::
+
+   stateDiagram-v2
+       [*] --> judged: a verdict is recorded
+       judged --> overturned: the user overturns it
+       overturned --> overturned: a fail, or a new pipeline
+       overturned --> judged: the change differs, then a pass or na
+       judged --> overturned: the change is put back to what was overturned
+       overturned --> passed: the user's own grant over this overturn (owner user only)
+       judged --> passed: a grant on the rule, for one evaluation
+       note right of overturned
+           an override is refused on a rule the project owns,
+           and a grant from before passes nothing
+       end note
 
 Standing enforcement down
 ~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -1597,6 +1628,7 @@ one invalid entry enters nothing (DN-11). One entry:
      "ruleset": "5be0c2d91f7a",
      "state": "reviewing",
      "surface": "cli",
+     "change": "77d0a1c3be52",
      "token": "<32 hex digits, one per submission>",
      "agent": "compliance-reviewer",
      "model": "<the host's own value>"
@@ -1657,6 +1689,14 @@ one invalid entry enters nothing (DN-11). One entry:
   record written before keeps it, the evidence being append-only. It stays
   the engine's key, as ``token`` is: a submission naming it is refused as an
   unknown key, and the gate's re-check drops it. No gate reads it.
+- **``change``** (BUG_203, :need:`DEC_ADR_040_B203`) is the digest of the
+  session's change when the verdict was judged, or when the user overturned
+  it: every file that differs from the merge base or that git does not track,
+  by path, content and executable bit (``core/git.change_digest``), whatever
+  is committed. The engine's key, as ``state`` is: a submission naming it is
+  refused as an unknown key, and the gate's re-check drops it. Absent on a
+  record made before it, or where git could not say; such a record clears no
+  overturn. Read only to tell whether an overturn is answered.
 - **``overturned``** (ADR-040 increment 4, :need:`DEC_ADR_040_I4`) marks the
   user's fail recorded by ``invariant guidelines verdicts overturn`` before
   the session's merge, and holds the status it overturned (``pass`` or
@@ -1664,12 +1704,18 @@ one invalid entry enters nothing (DN-11). One entry:
   tests and ruleset, with ``status: fail`` and the user's note, in the state
   the pipeline was in. The engine's key, as ``signed`` is: a submission
   naming it is refused as an unknown key. It is the one key besides
-  ``status`` a standing reads: a rule whose latest record carries it stands
+  ``status`` and ``change`` a standing reads: a rule with such a record stands
   ``overturned``, a failure at any severity read without the re-check, until
-  a later verdict on the rule is appended. The standing carries that as
+  a ``pass`` or ``na`` on the rule is appended over a change that differs from
+  what was overturned (ADR-040 ruling 13; before it, until any later verdict
+  was). The reading runs over the session's pipelines in order and starts
+  afresh after one that holds a ``guidelines_landings`` entry, so an
+  overturn outlives an abandoned pipeline. The standing carries that as
   data, ``holds_any_severity`` and its own ``fix`` line, so
   ``guidelines.blocking_verdicts`` holds the landing on it at ``warn`` as at
-  ``blocker`` without testing the standing's kind.
+  ``blocker`` without testing the standing's kind. ``refuses_grant`` joins
+  them (BUG_203, :need:`DEC_ADR_040_B203`): why a held grant that was not
+  given over this overturn passes it nothing ("The two override lists").
 
 Two lists beside ``evidence["verdicts"]``, each append-only and written in the
 same save as the verdicts they speak of (ADR-037 increment 5):
@@ -4083,7 +4129,7 @@ D5):
     "waiting": {"kind": "permission|question|idle", "message": "<raw>", "since": "<iso>"},
     "blocked": {"rules": ["<rule id>"], "surface": "stop|cli", "since": "<iso>"},
     "turn": "running|ended", "turn_since": "<iso>",
-    "ended": false,
+    "ended": false, "last_pid": null,
     "degraded": {"event": "<hook>", "error": "<type: message>", "since": "<iso>"},
     "background": {"<task id>": {"kind": "agent|command", "since": "<iso>"}},
     "prompts": 3, "prompted": "<iso>",
@@ -4189,7 +4235,13 @@ is known about that host.
 pid is a claim that can go stale. The hook records ``CLAUDE_PID`` when Claude
 Code exports it to its hooks. Without it, a pid already on the record stands,
 and a host with none walks the parent chain to the first process named
-``claude``. ``SessionEnd`` clears the pid. The reader, which is the oracle's scan,
+``claude``. ``SessionEnd`` clears the pid and keeps it as ``last_pid`` (BUG_201,
+:need:`DEC_ADR_038_D17`): it ends the conversation, and on ``/clear`` the
+process goes on, so ``ended`` alone does not say the window is gone. The scan
+asks ``last_pid`` for such a host and reads it gone only when that process is
+not running, is not ``claude`` or started after the end. A ``SessionStart`` on
+a record that says ``ended`` (a ``claude --resume``, which keeps the host id)
+clears it and records the pid. The reader, which is the oracle's scan,
 treats a host as alive only if the pid exists and ``ps`` still names it
 ``claude``. Existence is checked on every scan; the name is kept for 60 seconds
 and forgotten the moment the pid is seen dead. Both run at read time, because
@@ -4439,11 +4491,11 @@ The watcher's chain step (ADR-027 increment 2, :need:`DEC_ADR_027_D14`) keeps
 
 .. code:: json
 
-   {"version": 1, "next": 13,
+   {"version": 2, "next": 13,
     "projects": {"<state root>": {
       "paused": {"reason": "<why>", "by": "user", "since": "<iso>"},
       "resumed": "<iso>", "resumed_epoch": 1800000000.0,
-      "current": {"id": "C12", "state": "launching|running", "source": "queue|backlog",
+      "current": [{"id": "C12", "state": "launching|running", "source": "queue|backlog",
                   "ref": "IDEA_7", "entry": "Q3", "mode": "auto|accepted",
                   "name": "<window name>", "pid": 4242, "by_pid": 777,
                   "at": "<iso>", "at_epoch": 1800000000.0, "appeared_epoch": 1800000000.0,
@@ -4451,20 +4503,33 @@ The watcher's chain step (ADR-027 increment 2, :need:`DEC_ADR_027_D14`) keeps
                   "seen_alive_epoch": 1800000000.0,
                   "triage_of": null, "retry_of": null,
                   "reproduce": false, "residue": null, "by": "oracle|user|session",
-                  "resumed_hosts": ["<host id>"],
+                  "window": "open|beside|gone|unknown",
+                  "open_since_epoch": 1800000000.0,
+                  "reopens": [{"at_epoch": 1800000000.0, "host": "<host id>",
+                               "opened": true}],
                   "resume": {"host": "<host id>", "state": "opening|opened|failed",
                              "at_epoch": 1800000000.0, "detail": null},
-                  "crash_said": "<host id>"},
+                  "lost": {"since_epoch": 1800000000.0, "next_epoch": null,
+                           "said": ["again", "spent"], "project": "<name>",
+                           "label": "<session name>",
+                           "why": "again|paused|spent|no_conversation|no_hand|succeeded|beside|unknown|unstarted"}}],
+      "idle": {"since_epoch": 1800000000.0, "due_epoch": 1800000600.0,
+               "project": "<name>", "work": "Q7 IDEA_9",
+               "window": {"name": "<window or session name>", "session": "<id>|null"},
+               "withheld": null, "limit": "hours|daily_cap|machine_cap|weekly_usage|null",
+               "session": "<session name>", "failed": 0, "said": false},
+      "tried": {"entries": {"Q7": 1}, "failed": 0},
+      "settled_epoch": 1800000000.0, "adrift": ["Q4"], "looked_epoch": 1800000000.0,
       "proposed": {"entry:Q5": {"since": "<iso>"}},
       "held": {"daily_cap|2026-11-18": {"since": "<iso>"}},
       "starts": [{"id": "C12", "ref": "IDEA_7", "entry": "Q3", "at": "<iso>",
                   "day": "2026-11-18", "mode": "auto|accepted|session", "session": null,
-                  "by": "oracle|user|session",
+                  "by": "oracle|user|session", "reproduce": false, "residue": null,
                   "outcome": "done|failed|yielded|let_go|null",
                   "detail": "<the launcher's words>"}],
       "released": ["<session id>"],
       "mirrored_epoch": 1800000000.0,
-      "landed": {"id": "C12", "entry": "Q3", "ref": "IDEA_7", "session": "<session id>",
+      "landed": [{"id": "C12", "entry": "Q3", "ref": "IDEA_7", "session": "<session id>",
                  "name": "<window name>", "pid": 4242, "host": "<host id>", "tty": "ttys004",
                  "landed": "<iso>", "landed_epoch": 1800000000.0,
                  "state": "ending|ongoing",
@@ -4472,7 +4537,7 @@ The watcher's chain step (ADR-027 increment 2, :need:`DEC_ADR_027_D14`) keeps
                           "wait": 600, "at": 1800000000.0, "prompts": 4,
                           "outcome": "ended|users|ongoing|unread|failed|withheld|unbound|asked|null",
                           "outcome_at": null},
-                 "gone_since_epoch": null},
+                 "gone_since_epoch": null}],
       "landings": [{"...": "an ended landed record",
                     "outcome": "gone|ended_itself|users|ongoing|open|<a kept outcome>",
                     "ended": "<iso>"}],
@@ -4502,12 +4567,24 @@ The watcher's chain step (ADR-027 increment 2, :need:`DEC_ADR_027_D14`) keeps
 |                                  | caps. Deleting it by hand does   |
 |                                  | exactly that.                    |
 +----------------------------------+----------------------------------+
-| **One start per project**        | ``current`` is the start the     |
-|                                  | step follows. A ``launching``    |
+| **Every start on its own**       | ``current`` lists the starts the |
+| (:need:`DEC_ADR_046_D8`)         | step follows, ``landed`` the     |
+|                                  | windows of those that landed;    |
+|                                  | each is followed to its end by   |
+|                                  | itself. Nothing starts while one |
+|                                  | is followed. A ``launching``     |
 |                                  | one is a reservation made under  |
 |                                  | the lock before the launch, so   |
 |                                  | two watchers never start one     |
 |                                  | piece of work twice.             |
++----------------------------------+----------------------------------+
+| **Version 1 is read as lists**   | Of one start and one landed      |
+| (:need:`DEC_ADR_046_I4`)         | window, or none, and written as  |
+|                                  | version 2 with the next write. A |
+|                                  | ledger with no version is        |
+|                                  | version 1. A build that knows    |
+|                                  | only version 1 refuses version 2 |
+|                                  | and starts nothing.              |
 +----------------------------------+----------------------------------+
 | **Days are local**               | ``day`` is the machine's local   |
 |                                  | calendar day, what the daily cap |
@@ -4542,17 +4619,60 @@ The watcher's chain step (ADR-027 increment 2, :need:`DEC_ADR_027_D14`) keeps
 |                                  | is let go (``let_go``), its      |
 |                                  | entry queued again at its place. |
 +----------------------------------+----------------------------------+
-| **A crashed window**             | ``current.resumed_hosts`` are    |
-| (ADR-038 increment 2)            | the host sessions the oracle     |
-|                                  | reopened with ``claude           |
-|                                  | --resume``, and the windows it   |
-|                                  | opened; each is reopened once.   |
-|                                  | ``resume`` is the reservation,   |
-|                                  | ``crash_said`` the host whose    |
-|                                  | second end was said (D10). An    |
-|                                  | older ledger's ``stall`` and     |
+| **A job's window gone**          | ``current.window`` is the last   |
+| (ADR-038 ruling 15, BUG_201)     | answer (``open``, ``beside``,    |
+|                                  | ``gone``, ``unknown``) and       |
+|                                  | ``gone_since_epoch`` when it     |
+|                                  | became that. ``reopens`` are the |
+|                                  | tries of the running series, at  |
+|                                  | most three: when, on which       |
+|                                  | conversation, and whether a      |
+|                                  | window opened (D19).             |
+|                                  | ``open_since_epoch`` is since    |
+|                                  | when the window has been seen    |
+|                                  | open without a break; half an    |
+|                                  | hour of it empties the series.   |
+|                                  | ``resume`` is the reservation.   |
+|                                  | ``lost`` is there only while the |
+|                                  | job has no window: since when,   |
+|                                  | why, the next try, null when     |
+|                                  | none comes on its own, and the   |
+|                                  | reasons already ``said`` for     |
+|                                  | this loss (D22). An older        |
+|                                  | ledger's ``resumed_hosts``,      |
+|                                  | ``crash_said``, ``stall`` and    |
 |                                  | ``nudged_epoch`` are left as     |
 |                                  | they are and read by nothing.    |
++----------------------------------+----------------------------------+
+| **The idle chain**               | ``idle`` is there while an       |
+| (ADR-038 ruling 16)              | unpaused chain follows nothing   |
+|                                  | and an entry could start: which  |
+|                                  | work, since when nothing holds   |
+|                                  | it (null while something does),  |
+|                                  | when it starts by itself, the    |
+|                                  | open window or the limit that    |
+|                                  | holds it, a session left with no |
+|                                  | window, and, once its starts     |
+|                                  | stopped, how many entries failed |
+|                                  | and whether that was said (D21). |
+|                                  | ``tried`` counts them: by entry  |
+|                                  | the starts that did not come up, |
+|                                  | and the entries failed in a row. |
+|                                  | A bound start drops its entry's  |
+|                                  | count and the row; the user's    |
+|                                  | start and ``oracle chain         |
+|                                  | resume`` drop all of it.         |
+|                                  | ``looked_epoch`` is when the     |
+|                                  | queue was last read beside an    |
+|                                  | open window or a live session,   |
+|                                  | once a minute.                   |
++----------------------------------+----------------------------------+
+| **Entries nobody follows**       | ``settled_epoch`` is when the    |
+| (ADR-038 ruling 15)              | queue's ``started`` entries were |
+|                                  | last settled by their sessions'  |
+|                                  | records; ``adrift`` names the    |
+|                                  | ones with no session, said once  |
+|                                  | each (D20).                      |
 +----------------------------------+----------------------------------+
 | **The health check**             | ``health`` is per live session:  |
 | (ADR-038 increment 2)            | the window it checks, when the   |
@@ -4612,6 +4732,77 @@ The watcher's chain step (ADR-027 increment 2, :need:`DEC_ADR_027_D14`) keeps
 |                                  | before ``kept`` reads it as      |
 |                                  | empty and keeps every other key. |
 +----------------------------------+----------------------------------+
+
+The new app's files (ADR-045, accepted, not built)
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+:need:`DEC_ADR_045` would add, under the oracle home:
+
+.. list-table::
+   :header-rows: 1
+   :widths: 40 16 44
+
+   * - File
+     - Kind
+     - Holds
+   * - ``oracle/history/<project>.jsonl``
+     - record
+     - each start's entry, begin, end and outcome, since the ledger keeps only
+       the last 100 (:need:`DEC_ADR_045_D3`)
+   * - ``oracle/documents/``
+     - derived
+     - each project's landed pages, the drafts in use and the search index;
+       safe to delete (:need:`DEC_ADR_045_D9`)
+   * - ``web/documents-seen.json``
+     - record
+     - the fingerprints of each page's blocks as the user last saw them
+       (:need:`DEC_ADR_045_D10`)
+   * - ``web/notes.json``
+     - record
+     - each note and what became of it (:need:`DEC_ADR_045_D12`)
+   * - ``questions/<id>/``, beside ``signing/``
+     - record
+     - an agent's question, its talk, its answer and its files; deleted
+       ``oracle.questions.keep_days`` after it closed
+       (:need:`DEC_ADR_045_D18`, :need:`DEC_ADR_045_D22`)
+   * - ``signed-rulings.jsonl``, ``settings-accepted.json``, beside
+       ``config.yaml``
+     - record
+     - the signatures of the Mac's own settings, and the values last accepted with
+       who confirmed or signed each
+       (:need:`DEC_ADR_045_D7`)
+
+All are machine-local, owner-only and never committed. No clock time enters a
+project (:need:`DEC_ADR_007_D9`).
+
+What tasks side by side would keep (ADR-046, accepted, not built)
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+.. list-table::
+   :header-rows: 1
+   :widths: 40 60
+
+   * - File
+     - Holds
+   * - ``oracle/chain.json``, in the oracle home
+     - ``batch``, and the last ten in ``batches`` (:need:`DEC_ADR_046_D4`); its lists are
+       built (above)
+   * - ``numbers.json`` in the project's state root (a store record's in its store)
+     - the next number of each kind (:need:`DEC_ADR_046_D11`)
+   * - ``sharing.json`` and ``sharing/<id>.patch`` in the state root
+     - who holds which file, who lands after whom, and the patches between tasks
+       (:need:`DEC_ADR_046_D13` to :need:`DEC_ADR_046_D15`)
+   * - ``landing.json`` in the state root
+     - whose turn it is to land, and the line (:need:`DEC_ADR_046_D16`)
+   * - a lock file in invariant's folder on the Mac
+     - the one heavy run (:need:`DEC_ADR_046_D18`)
+
+All are machine-local and never committed. A queue entry gains ``parts`` and
+``looked`` (:need:`DEC_ADR_046_D2`, :need:`DEC_ADR_046_D22`). ``isolated`` gains the entry gate ``session.parts_declared``, which
+holds only a task that has yet to say which files it changes (:need:`DEC_ADR_046_D22`). A session's record gains what came
+in with its last ``session sync`` (:need:`DEC_ADR_046_D17`). A pipeline in its landing state
+would still take a test run and a verdict while its session has not merged; its state does
+not move.
 
 The plan's usage reading
 ~~~~~~~~~~~~~~~~~~~~~~~~

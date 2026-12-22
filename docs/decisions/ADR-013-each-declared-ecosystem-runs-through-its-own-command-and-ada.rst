@@ -155,6 +155,10 @@ Decisions
    :part_of: DEC_ADR_013
    :affects: COMP_CORE_RULES, COMP_CMD_PIPELINE, COMP_CMD_SWEEP
 
+   *Amended 2026-12-23 by* :need:`DEC_ADR_045` (IDEA_097, accepted, not
+   built): a sweep runs and records every declared ecosystem's suite
+   (:need:`DEC_ADR_045_D15`, IDEA_036).
+
    ``pipeline test`` / ``pipeline coverage`` with no selector and ``invariant sweep run`` run the primary's suite only, read by the primary's adapter. That was
    the documented meaning of the flat commands and is now also what runs. Nothing
    yet demands or records that a further ecosystem's suite is green as a whole,
@@ -169,6 +173,10 @@ Decisions
    :status: accepted
    :part_of: DEC_ADR_013
    :affects: COMP_ADAPTERS_NODE, COMP_ADAPTERS_BASE, COMP_CORE_MANIFEST
+
+   *Amended 2026-12-23 by* :need:`DEC_ADR_045` (IDEA_097, accepted, not
+   built): the node adapter reads coverage (:need:`DEC_ADR_045_D15`,
+   BUG_018).
 
    A scoped node coverage run now runs ``commands.node.coverage_one``. The node
    adapter still inherits the no-op ``parse_coverage`` (BUG_018), so the run is

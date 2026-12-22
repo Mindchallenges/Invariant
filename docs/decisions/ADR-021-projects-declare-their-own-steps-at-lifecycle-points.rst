@@ -266,6 +266,11 @@ Decisions
    :part_of: DEC_ADR_021
    :affects: COMP_CORE_MANIFEST, COMP_CORE_RULES
 
+   *Amended 2026-12-23 by* :need:`DEC_ADR_045` (IDEA_097, accepted, not
+   built): a locked setting loosened at a terminal is recorded here too,
+   keyed ``setting.<key>``, with the value it allows
+   (:need:`DEC_ADR_045_D7`).
+
    This carries out ruling 1. A resolved configuration *loosens* a built-in
    when:
 
@@ -316,6 +321,11 @@ Decisions
    :status: accepted
    :part_of: DEC_ADR_021
    :affects: COMP_CMD_RULES, COMP_HOSTS_CLAUDE_CODE
+
+   *Amended 2026-12-22 by* :need:`DEC_ADR_044_D10` (ADR-044 ruling 9, the
+   user's; its increment 6, not built): ``rules loosen`` may be signed on
+   the oracle page as well as confirmed at a terminal; its level becomes
+   ``--level``, and ``--to`` names the signer asked.
 
    This carries out ruling 3. A ruling the agent can type into the manifest
    is the agent ruling for the user. So:

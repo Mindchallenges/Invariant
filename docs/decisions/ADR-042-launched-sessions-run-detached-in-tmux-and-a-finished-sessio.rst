@@ -49,6 +49,13 @@ ADR-042 — Launched sessions run detached in tmux, and a finished session's Cla
      :need:`DEC_ADR_009_D15`: the page's confirmed Close is forced as the
      hand-over's end is, where D15 rejected SIGKILL after the grace (D2,
      :ref:`ruling 9 <adr-042-ruling-9>`).
+   - **Amended 2026-12-23 for BUG_202** by :need:`DEC_ADR_042_D12` (what a
+     launched window's command lines carry) and :need:`DEC_ADR_042_D13` (a
+     pre-tool rule refuses a kill by name or command line). Both are the
+     design pass's, made from the bug's entry; neither is a ruling of the
+     user's.
+   - **Amended 2026-12-23 for IDEA_098** by :need:`DEC_ADR_046` (accepted, not built):
+     D10 and D11 in a batch, D13 always, as noted on each.
    - **Related:** ADR-005 (the launch), ADR-027 (the chain), ADR-029 (the
      oracle types into a window), BUG_098, BUG_100, BUG_164, BUG_166,
      BUG_167, BUG_168 (earlier window-end defects, each assuming Claude
@@ -486,6 +493,9 @@ Decisions
    :amends: DEC_ADR_038_D3
    :affects: COMP_CLI_SESSION_NEXT, COMP_CORE_MANIFEST, COMP_ORACLE_CHAIN
 
+   *Amended 2026-12-23 by* :need:`DEC_ADR_046` (IDEA_098, accepted, not built): in a batch a
+   hand-over that failed leaves its place to the step (:need:`DEC_ADR_046_D7`).
+
    BUG_191. When an entry fails in the hand-over (its launch raised twice, or
    its idle window never bound twice, ADR-038 D3), the entry is marked
    failed as before, and the hand-over chooses again: the next runnable
@@ -503,12 +513,19 @@ Decisions
    running (D9) is not failed over: its work goes on beside nothing else,
    and the user is already asked to attend to it.
 
+   *Amended by* :need:`DEC_ADR_038_D21` (ADR-038 ruling 16, 2026-12-22): the
+   chain left idle so is started again by the oracle after ten quiet
+   minutes, with its own bound.
+
 .. dec:: The oracle page starts an idle chain at its first runnable entry
    :id: DEC_ADR_042_D11
    :status: accepted
    :part_of: DEC_ADR_042
    :amends: DEC_ADR_027_D34
    :affects: COMP_ORACLE_CHAINVIEW, COMP_ORACLE_PANEL, COMP_ORACLE_WEBACTIONS
+
+   *Amended 2026-12-23 by* :need:`DEC_ADR_046` (IDEA_098, accepted, not built): in a batch the page
+   offers no Start (:need:`DEC_ADR_046_D7`).
 
    BUG_191, :ref:`ruling 7 <adr-042-ruling-7>`. A chain that follows
    nothing, is not paused and has a queued entry that is no proposal and
@@ -535,6 +552,178 @@ Decisions
    - **Only the first runnable entry.** Start begins the chain where it would
      have gone on; a later entry is reached by moving it up first, so the
      page offers one way to start, not a second queue order.
+
+.. dec:: A launched window's command lines carry no user id and no word a common pattern hits
+   :id: DEC_ADR_042_D12
+   :status: accepted
+   :part_of: DEC_ADR_042
+   :affects: COMP_HOSTS_CLAUDE_CODE_LAUNCH, COMP_HOSTS_TMUX
+
+   BUG_202. On 2026-12-22 an agent ran ``pkill -f 'cat$' -U <uid>`` to end a
+   stray ``cat`` of its own, and the windows of other sessions, in two
+   projects, ended. BSD ``pkill`` stops reading options at the first pattern,
+   so the user id was one more pattern, and with ``-f`` it was searched in
+   every whole command line. Two lines of each launched window outlive its
+   start, and both held the id: the launch shell's (``/bin/sh <launch
+   file>``), in a folder named ``invariant-handoff-<uid>``, and the tmux
+   server's, which keeps the first launch's typed line for as long as it runs.
+
+   The folder is now named by sixteen capital letters derived from the user
+   id, and each launch file by eight random ones: ``<temporary
+   directory>/<16 letters>/<8 letters>``. No digit, no lower-case letter and
+   no word is in either name.
+
+   *The design pass's readings*, each the fix's:
+
+   - **Private to one user without naming them.** On a shared temporary root
+     a fixed name would be the first user's and refuse every other, so the
+     name still differs per user. It is the first 64 bits of a SHA-256 over a
+     fixed text and the user id, each half-byte written as one of sixteen
+     consonants. The same user gets the same folder every time, which is what
+     the sweep and the preview need; two users do not collide in practice, and
+     if they did, or if somebody made the folder first, the launch is refused
+     as before. The digest hides nothing and need not: a user id is no secret,
+     it only must not be there to match.
+   - **Letters only is what makes it hold for every user.** A digest in
+     hexadecimal, or the digits ``mkstemp`` puts in a random name, would hold a
+     short id such as ``20`` or ``501`` by chance. With no digit in either
+     name no user id can be in them.
+   - **Capitals, no vowels, no suffix.** ``handoff-`` and ``.sh`` are gone from
+     the file's name, and ``invariant-handoff-`` from the folder's: each is a
+     word somebody ends processes by. ``pkill`` compares case unless given
+     ``-i``, and the words people give it are lower-case; with no vowel the
+     letters form no word under ``-i`` either, though a pattern of two or three
+     consonants can still meet one by chance. ``X`` is left out of the
+     alphabet, so a preview's ``XXXXXXXX`` is never a real file's name and is
+     exactly as long as one.
+   - **The checks stay.** The folder is outside every project, made mode 0700,
+     and refused when it is a link or not this user's. The file is created
+     exclusively, mode 0600, never through a link, by this module rather than
+     ``mkstemp``, whose random part has digits; a name already taken is drawn
+     again. The typed line is shorter than it was, so ``MAX_CANON`` holds.
+   - **Old folders are still swept.** Each staging also sweeps
+     ``invariant-handoff-<uid>`` beside today's folder, for launch files older
+     than ``LAUNCH_FILE_TTL_SECONDS``. It is never created and never followed
+     when it is a link, and one another user owns is left alone. In both
+     folders only this module's own names are touched, in either spelling, and
+     the age read is the entry's own, not that of a file it links to. The
+     folder itself is left, empty.
+   - **What cannot be taken out**, and what :need:`DEC_ADR_042_D13` covers
+     instead: the ``invariant-`` prefix of the tmux session, which marks a
+     session as invariant's own (:ref:`ruling 4 <adr-042-ruling-4>`), and the
+     window's name after it; the checkout's path, tmux's ``-c``; the names of
+     the variables the typed line sets and unsets, and the claim token, a
+     session id and a time, whose digits can hold a short id by chance; the
+     temporary directory's own path, which is the system's or the user's
+     (``TMPDIR``) and on some systems holds the id; ``claude``'s own command
+     line, with its name, flags and first prompt; and the names ``sh``,
+     ``tmux`` and ``claude``. A tmux server already running keeps the line it
+     was started with until it ends.
+   - **No new abstraction.** A name function, a file creation and a sweep over
+     two folders; no catalogue pattern is applied and none is needed.
+
+.. dec:: A pre-tool rule refuses a kill that picks its processes by name or command line
+   :id: DEC_ADR_042_D13
+   :status: accepted
+   :part_of: DEC_ADR_042
+   :affects: COMP_CORE_KILLS, COMP_CORE_RULES, COMP_CORE_SHELL
+
+   *Amended 2026-12-23 by* :need:`DEC_ADR_046` (IDEA_098, accepted, not built): the reader of what
+   stands in front of a command moves to ``core/shell``, since a second rule needs it; what this
+   rule refuses does not change (:need:`DEC_ADR_046_D18`).
+
+   BUG_202. ``session.no_machine_wide_kill`` is evaluated at
+   ``pre-tool-use``, on every call that carries a shell command, in a managed
+   project, with or without a session. It refuses a command that signals
+   processes picked by name or command line, because on a machine where
+   several sessions run such a pick reaches other sessions' windows, and names
+   the way that reaches only one's own: the pid recorded when the process was
+   started.
+
+   *The design pass's readings*, none a ruling of the user's:
+
+   - **Level: block in all three profiles.** The profiles keep ``block`` in
+     every one of them for damage that is expensive or impossible to undo, as
+     the isolation rules do; a window ended in the middle of its work is that,
+     and it is another session's. A project lowers it as it lowers any rule
+     (``invariant rules loosen``, the user's ruling, ADR-021), and one call
+     is let through by ``invariant override``.
+   - **Refused.**
+
+     * ``pkill`` with a pattern, or with only a user, group or terminal to
+       pick by, whatever the signal, with or without ``-f``: plain ``pkill
+       node`` ends every session's ``node``.
+     * ``killall`` with a name, or with ``-u``, ``-t`` or ``-c``.
+     * ``kill`` given what ``pgrep``, ``pidof`` or a whole-machine ``ps``
+       lists, in a substitution (``kill $(pgrep -f x)``) or through a pipe
+       (``ps aux | grep x | awk '{print $2}' | xargs kill``): the same pick in
+       two steps.
+     * ``kill -9 -1``: pid ``-1`` is every process the user may signal.
+   - **Bounded, so not refused.** ``pkill`` and ``pgrep`` with ``-P <pid>``,
+     ``-F <pidfile>``, ``-g <group>`` or ``-s <session>`` pick among processes
+     a number names, whether or not a pattern narrows them further. Not when
+     ``-v`` turns the pick round, nor for parent ``1`` or ``0``, whose
+     children are every program the system started and the tmux server with
+     them, nor when the number itself comes from an unbounded listing. ``-t``
+     does not bound: a terminal is somebody's window.
+   - **Options count only before the first pattern.** That is how macOS and
+     the BSDs read ``pkill``, and it is the incident: ``pkill -f x -P 123``
+     matches ``x``, ``-P`` and ``123``. Linux takes options anywhere, so there
+     the same line is bounded; it is refused all the same, since the form
+     with the option first means one thing on both, and the refusal says so.
+   - **Signals nothing, so not refused.** ``pgrep``, ``pidof`` and ``ps``
+     alone; signal ``0``; ``kill -l``; ``killall -l``; ``killall -d`` and
+     ``killall -s``, which list on macOS. On Linux ``-s`` takes a signal, so
+     ``killall -s KILL node`` is refused and ``killall -s node`` is not: the
+     word after ``-s`` tells the two apart without asking which system it is.
+   - **What it reads through.** A command after ``;``, ``&&``, ``||``, ``|``,
+     ``&``, a newline or a reserved word, in parentheses or braces; behind
+     variable assignments, a path, and ``env``, ``command``, ``exec``,
+     ``builtin``, ``sudo``, ``doas``, ``nohup``, ``nice``, ``time``,
+     ``timeout``, ``setsid``, ``stdbuf``, ``caffeinate`` and ``xargs``;
+     inside ``$(...)`` and backquotes; and in the text given to ``sh -c`` (and
+     ``bash``, ``zsh``, ``dash``, ``ksh``), ``eval`` and ``trap``.
+   - **What it leaves as text.** A quoted argument, a commit message, a
+     search pattern, a comment and a heredoc's body are words, not commands,
+     and are never refused.
+   - **What it cannot see.** The rule reads the text of one shell call and
+     nothing else, so it is a guard against a slip, not a barrier. Not seen: a
+     script or a make target that kills; a program or a pid list held in a
+     variable (``pids=$(pgrep x); kill $pids``) or read by a loop; a heredoc
+     fed to a shell; another language's kill call; a command behind a program
+     not listed above (``find -exec``, ``watch``, ``env -S``) or in a
+     ``function name { ... }``; a command
+     run on another machine or in a container; other programs that end many
+     processes at once (``tmux kill-server``, ``fuser -k``, ``launchctl``); a
+     text whose quotes this reader cannot balance; and a pid that is simply
+     somebody else's. As every rule, it is not evaluated where no hook runs.
+   - **The wording.** What the command would have hit, in words ("every
+     process on this machine whose whole command line matches ..."); that other
+     sessions' windows are among them; where an option stood after the first
+     pattern, that it is a pattern there. Then the way out, in this order:
+     record the pid at the start and end that one (``<command> & echo $! >
+     <file>``, later ``kill "$(cat <file>)"``); ``pkill -P <pid>``, options
+     first, for what one of your processes started; ``pgrep -fl <pattern>`` to
+     see what a pattern matches, which signals nothing; and, where only a name
+     can reach it, asking the user before the one-call override.
+   - **Where it lives.** ``core/shell`` gains ``commands``, the simple
+     commands of a script as bash splits them, beside the readers it has; its
+     lexer is shared, and what ``lex`` answers is unchanged. ``core/kills`` is
+     new: what the kill programs' arguments mean changes when those programs
+     do, not when the shell's grammar does. It is one pure function,
+     ``machine_wide``, from the command's text to a ``WideKill`` or none. The
+     rule in ``core/rules`` words the answer. No host and no application is
+     named in any of them, and the host adapter is unchanged: it evaluates
+     every ``pre-tool-use`` rule. This is host code, no plug-in.
+   - **Patterns.** ``WideKill`` and ``SimpleCommand`` are values
+     (``patterns.rst#domain.value-object``), as are the module's own
+     ``_Program``, ``_Wrapper`` and ``_Pick``. Each kill program is a reader in
+     a table keyed by its name, and so is each listing and each wrapper
+     (``patterns.rst#gof.strategy``): a further program is an entry, not a
+     branch.
+   - **ADR-044's list of rules** (:need:`DEC_ADR_044_D3`) was written before
+     this rule. Its answer there is the one the other pre-tool rules share:
+     ``step``, asked again at the next command.
 
 Increments
 ----------
@@ -1074,3 +1263,10 @@ Consequences
   (found with its version, or missing with ``brew install tmux``), and an
   interactive ``init`` on a machine without it asks before running ``brew
   install tmux``.
+- Since BUG_202, a launch file's path holds no user id and no word, so a
+  pattern meant for something else does not meet a launched window there. A
+  launch file is found by the path the command prints or ``--json`` carries,
+  no longer by a telling name in the temporary directory.
+- An agent in a managed project that runs ``pkill <name>``, ``killall
+  <name>`` or ``kill $(pgrep ...)`` is refused, on a machine with one session
+  as with many, and records its processes' pids instead.

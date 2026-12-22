@@ -1,11 +1,13 @@
 """Reading a shell command the way bash would, without running it.
 
-Two callers read the same command line and must not disagree about it: the
+Callers read the same command line and must not disagree about it: the
 commit route of ``privacy.clean`` in ``core/rules`` (which ``git commit`` a
 command runs, in which directory, with which message), and the host adapter
 placing a subagent's shell call for an actor row (the directories the
 command's commands run in, BUG_125). One lexer serves both, so a quoting or
-operator case fixed for one is fixed for the other (BUG_132, BUG_136).
+operator case fixed for one is fixed for the other (BUG_132, BUG_136). A
+third, ``core/kills``, asks for a script's simple commands (:func:`commands`,
+ADR-042 D13), read on the same lexer.
 
 Everything here is a pure function of the command text and a starting
 directory: nothing is executed, no file is read, and an expansion stays
@@ -19,6 +21,9 @@ import posixpath
 import re
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
+
+#: The operator :func:`_pieces` gives for a newline that ends a command.
+_NEWLINE = "\n"
 
 #: Characters that make up the shell's control and redirection operators when
 #: they are not quoted.
@@ -82,6 +87,15 @@ def _substitution_end(command: str, start: int) -> int:
     return len(command)
 
 
+@dataclass(frozen=True)
+class _Piece:
+    """One word or operator, with the scripts the shell runs to expand it."""
+
+    text: str
+    operator: bool
+    substitutions: tuple[str, ...] = ()
+
+
 def lex(command: str) -> list[tuple[str, bool]]:
     """The command as bash splits it: ``(word, is_operator)`` pairs.
 
@@ -95,17 +109,37 @@ def lex(command: str) -> list[tuple[str, bool]]:
     on into the commit's: more is read, never less. Nothing when the quotes do
     not balance, which the shell refuses too.
     """
-    out: list[tuple[str, bool]] = []
+    return [(piece.text, piece.operator) for piece in _pieces(command)]
+
+
+def _pieces(command: str, script: bool = False) -> list[_Piece]:
+    """:func:`lex`'s reading, each word with the substitutions it holds.
+
+    ``script`` reads the text as a whole script rather than as the words of
+    one command: a newline is an operator of its own, a comment is left out,
+    a number written against a redirection is that redirection's, and a
+    substitution inside double quotes is one piece, whatever quotes it holds.
+    """
+    out: list[_Piece] = []
     word: list[str] = []
+    held: list[str] = []
     in_word = False
     index, length = 0, len(command)
 
     def flush() -> None:
         nonlocal in_word
         if in_word:
-            out.append(("".join(word), False))
+            out.append(_Piece("".join(word), False, tuple(held)))
         word.clear()
+        held.clear()
         in_word = False
+
+    def substitution(start: int) -> int:
+        """Take the substitution at ``start`` into the word; where it ends."""
+        end = _substitution_end(command, start)
+        word.append(command[start:end])
+        held.append(_substituted(command[start:end]))
+        return end
 
     while index < length:
         char = command[index]
@@ -144,10 +178,8 @@ def lex(command: str) -> list[tuple[str, bool]]:
         if char == "`" or command.startswith("$(", index):
             # A substitution is one piece of its word, kept as literal text
             # (BUG_136): its parentheses do not end the command around it.
-            at = _substitution_end(command, index)
-            word.append(command[index:at])
+            index = substitution(index)
             in_word = True
-            index = at
             continue
         if char == '"':
             at = index + 1
@@ -158,6 +190,9 @@ def lex(command: str) -> list[tuple[str, bool]]:
                         word.append(following if following in '$`"\\' else "\\" + following)
                     at += 2
                     continue
+                if script and (command[at] == "`" or command.startswith("$(", at)):
+                    at = substitution(at)
+                    continue
                 word.append(command[at])
                 at += 1
             if at >= length:
@@ -167,14 +202,23 @@ def lex(command: str) -> list[tuple[str, bool]]:
             continue
         if char in " \t\n":
             flush()
+            if script and char == "\n":
+                out.append(_Piece(_NEWLINE, True))
             index += 1
             continue
+        if script and char == "#" and not in_word:
+            end = command.find("\n", index)
+            index = length if end < 0 else end
+            continue
         if char in _OPERATOR_CHARS:
+            if script and char in "<>" and "".join(word).isdigit():
+                word.clear()
+                in_word = False
             flush()
             at = index
             while at < length and command[at] in _OPERATOR_CHARS:
                 at += 1
-            out.append((command[index:at], True))
+            out.append(_Piece(command[index:at], True))
             index = at
             continue
         word.append(char)
@@ -182,6 +226,14 @@ def lex(command: str) -> list[tuple[str, bool]]:
         index += 1
     flush()
     return out
+
+
+def _substituted(text: str) -> str:
+    """The script inside a ``$(...)`` or a backquoted substitution, which may
+    run to the command's end unclosed."""
+    if text.startswith("`"):
+        return text[1:].removesuffix("`")
+    return text[2:].removesuffix(")")
 
 
 #: git options that take their value as the NEXT token and are not `-C`.
@@ -267,10 +319,11 @@ _DIRECTORY_CHANGES = frozenset({"cd", "pushd", "popd"})
 #: change behind one of them (``if cd x; then``, ``command cd x``) is a change
 #: this reader does not follow, so it answers "cannot tell". The closing
 #: words (``fi``, ``done``) run nothing.
-_PREFIX_WORDS = frozenset(
+_RESERVED = frozenset(
     {"if", "then", "elif", "else", "fi", "while", "until", "do", "done", "!",
-     "{", "}", "time", "builtin", "command", "exec"}
+     "{", "}"}
 )
+_PREFIX_WORDS = _RESERVED | {"time", "builtin", "command", "exec"}
 
 _ASSIGNMENT = re.compile(r"[A-Za-z_][A-Za-z0-9_]*=")
 
@@ -391,3 +444,110 @@ def _literal_directory(target: str) -> bool:
     return bool(target) and target != "-" and not target.startswith("~") and not any(
         char in target for char in "$`*?["
     )
+
+
+#: A heredoc's opening, its delimiter in one of the three groups. A here-string
+#: (``<<<``) opens none.
+_HEREDOC = re.compile(
+    r"""(?<!<)<<(?!<)(-?)[ \t]*(?:'([^'\n]+)'|"([^"\n]+)"|\\?([A-Za-z0-9_.]+))"""
+)
+
+#: The redirection an operator run ends with, if any: the word after it is a
+#: file, a descriptor or a heredoc's delimiter, never the command's.
+_REDIRECTION = re.compile(r"(?:&>>?|<<<|<<|<>|[<>]&|>>|>\||[<>])$")
+
+
+@dataclass(frozen=True)
+class SimpleCommand:
+    """One simple command of a script (``patterns.rst#domain.value-object``).
+
+    ``words`` are the program and its arguments, less leading assignments and
+    reserved words, and less every redirection; empty for a line that only
+    assigns. ``substitutions`` are the scripts the shell runs to expand the
+    command's words, each to be read by :func:`commands` in turn. ``piped``
+    says that it reads the output of the command before it.
+    """
+
+    words: tuple[str, ...]
+    substitutions: tuple[str, ...] = ()
+    piped: bool = False
+
+
+def commands(script: str) -> list[SimpleCommand]:
+    """The simple commands of ``script``, in the order they are written.
+
+    Read as bash splits a script: a newline ends a command, a comment and a
+    heredoc's body are no command, and quoted text is one word whatever it
+    says. A substitution stays literal in its word and is handed over beside
+    it, so a reader can tell ``"$(a)"``, which the shell runs, from
+    ``'$(a)'``, which it does not. A heredoc opened inside a substitution is
+    left out as any other is; one given to a shell as its script is not read.
+    Nothing when the quotes do not balance.
+    """
+    found: list[SimpleCommand] = []
+    words: list[str] = []
+    substitutions: list[str] = []
+    piped = target = False
+
+    def close(operator: str | None) -> None:
+        nonlocal piped
+        pipes = (operator or "").strip("()") in ("|", "|&")
+        own = own_words(words)
+        if own or substitutions:
+            found.append(SimpleCommand(own, tuple(substitutions), piped))
+            piped = pipes
+        elif operator != _NEWLINE and (operator or "").strip("("):
+            # A newline after ``|`` and a group's opening keep the pipe.
+            piped = pipes
+        words.clear()
+        substitutions.clear()
+
+    for piece in _pieces(_without_heredocs(script), script=True):
+        if not piece.operator:
+            substitutions.extend(piece.substitutions)
+            if not target:
+                words.append(piece.text)
+            target = False
+            continue
+        redirection = _REDIRECTION.search(piece.text)
+        target = redirection is not None
+        ends = piece.text[: redirection.start()] if redirection else piece.text
+        if ends:
+            close(ends)
+    close(None)
+    return found
+
+
+def own_words(words: list[str]) -> tuple[str, ...]:
+    """A command's words from its program on: no assignment, no reserved word.
+
+    Public because what stands behind a wrapper (``env``, ``sudo``) may open
+    with assignments again, and ``core/kills`` takes those off the same way.
+    """
+    at = 0
+    while at < len(words) and (words[at] in _RESERVED or _ASSIGNMENT.match(words[at])):
+        at += 1
+    return tuple(words[at:])
+
+
+def _without_heredocs(script: str) -> str:
+    """``script`` with every heredoc's body and closing line taken out.
+
+    Taken out before the quotes are read, because a body routinely holds a
+    lone apostrophe. An opening whose delimiter never stands on a line of its
+    own is left as it is: more is read, never less.
+    """
+    lines = script.split("\n")
+    kept: list[str] = []
+    at = 0
+    while at < len(lines):
+        line = lines[at]
+        kept.append(line)
+        at += 1
+        for dash, *spelled in _HEREDOC.findall(line):
+            closing = "".join(spelled)
+            body = (text.lstrip("\t") if dash else text for text in lines[at:])
+            end = next((n for n, text in enumerate(body) if text == closing), None)
+            if end is not None:
+                at += end + 1
+    return "\n".join(kept)

@@ -21,6 +21,10 @@ rules:
   session.branch_is_current: warn
   session.named_after_isolating: "off"
   session.teardown_complete: "off"
+  # A kill that picks its processes by name or command line reaches every
+  # session on the machine (BUG_202, ADR-042 D13). Blocks in every profile, as
+  # the isolation rules do: another session's window ended mid-work is lost.
+  session.no_machine_wide_kill: block
 
   pipeline.complete: warn
   pipeline.started_before_edit: warn

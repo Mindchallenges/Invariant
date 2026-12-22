@@ -150,6 +150,7 @@ from .signals import (
     STUCK,
     STUCK_BACKGROUND,
     STUCK_REPORTED,
+    STUCK_WINDOW,
     TEARDOWN_PENDING,
     TURN_BACKGROUND,
     TURN_BUSY,
@@ -660,6 +661,8 @@ _FACTS: dict[tuple[str, str], tuple[str, str, str, str]] = {
     # Its sentence is what it reported, in words (:func:`_reported`); its card
     # is under Needs you (ADR-043 ruling 12).
     (STUCK, STUCK_REPORTED): ("Stuck", TONE_NEEDS, "", ""),
+    # Its sentence is why its window is gone (:func:`_window_gone`, ADR-038 D22).
+    (STUCK, STUCK_WINDOW): ("Window gone", TONE_PROBLEM, "", ""),
     (STUCK, STUCK_BACKGROUND): (
         "No progress for {age}", TONE_PROBLEM,
         "Its background work has shown no sign of progress for {age}.",
@@ -915,6 +918,11 @@ _CHAIN_STEPS = {
         "Finished sessions in {project} hand over to queued work again. Nothing that "
         "failed is retried.",
         "Resume chain"),
+    # The same command on a chain that is not paused (ADR-038 D19).
+    cv.RENEW: StepWords(
+        "Resume chain…", "Reopen the {windows} of {entry}?",
+        "The chain tries three times more to reopen {them}, on its own conversation. Nothing "
+        "that failed is retried.", "Resume chain"),
     cv.GREENLIGHT: StepWords(
         "Go ahead…", "Let the chain go ahead?",
         "The plan's weekly usage cannot be read, so nothing starts on its own. Go ahead "
@@ -1267,6 +1275,37 @@ def _reported(row: Mapping[str, Any]) -> str:
     return f"{said}: {note}" if isinstance(note, str) and note else f"{said}."
 
 
+#: Why a chained job has no window, by the chain's own reason
+#: (``oracle/chain.LOST_WORDS``'s keys), each ending in what happens next or
+#: where to act (ADR-038 D22). A new reason is a new entry.
+_LOST = {
+    "again": ("Its Claude window closed before the work was done. The chain reopens it by "
+              "itself in a few minutes; pause the chain to keep it closed."),
+    "paused": ("Its Claude window closed before the work was done. It is reopened once you "
+               "resume the chain."),
+    "spent": ("Its Claude window closed, and three tries to reopen it did not hold. Resume "
+              "the chain on its Chain screen to have it tried again."),
+    "no_conversation": ("Its Claude window closed, and there is no conversation to reopen. On "
+                        "the Mac, resume the session in a new window."),
+    "no_hand": ("Its Claude window closed, and the Mac cannot open one for it. On the Mac, "
+                "resume the session in a new window."),
+    "succeeded": ("Its Claude window closed, and its work was started again after it. On the Mac, "
+                  "resume the session in a new window."),
+    "beside": ("Its window is on another conversation, or another window is open in its "
+               "folder. On the Mac, go on in that window or close it."),
+    "unknown": ("invariant cannot tell whether its window is still open. Look on the Mac: if "
+                "it is closed, resume the session in a new window."),
+    "unstarted": ("invariant cannot tell whether its window is still open, and its work never "
+                  "started. Close that window on the Mac and it goes back on the queue."),
+}
+
+
+def _window_gone(row: Mapping[str, Any]) -> str:
+    """Why the row's job has no window, and where to act (:data:`_LOST`)."""
+    lost = row.get("lost") if isinstance(row.get("lost"), Mapping) else {}
+    return _LOST.get(str(lost.get("why") or ""), _LOST["unknown"])
+
+
 def _alerting(row: dict[str, Any]) -> bool:
     return any(s.get("alert") for s in _signals(row))
 
@@ -1513,6 +1552,8 @@ class Ask:
     withhold_step: bool = False
     where: str | None = None
     alone: str | None = None
+    #: Whether the note itself says where to act, so nothing is appended.
+    says_where: bool = False
     #: The sentence its detail says under "What is going on", where the facts
     #: table's own would not say it (a stuck report's words); ``None`` keeps it.
     sentence: Callable[[Mapping[str, Any]], str] | None = None
@@ -1530,6 +1571,8 @@ _ASKS: dict[tuple[str, str], Ask] = {
     (STUCK, STUCK_REPORTED): Ask(lambda row, prompt: _reported(row), reply=True,
                                  withhold_step=True, where="where_answer",
                                  sentence=_reported),
+    (STUCK, STUCK_WINDOW): Ask(lambda row, prompt: _window_gone(row), withhold_step=True,
+                               says_where=True, sentence=_window_gone),
     (DOCS_GRANTED, ""): Ask(lambda row, prompt: WORDS["docs_free"], reply=True,
                             alone="docs_free_mac"),
 }
@@ -1562,7 +1605,7 @@ def _where(row: dict[str, Any], note: str | None, words: StepWords | None,
     give. A note that already says where is kept."""
     if ask is not None and ask.alone:
         return WORDS[ask.alone]
-    if note in _SAYS_WHERE:
+    if note in _SAYS_WHERE or (ask is not None and ask.says_where):
         return note
     key = ((ask.where if ask is not None else None)
            or _WHERE_BY_REASON.get((row.get("recommendation") or {}).get("reason") or "")
@@ -1628,6 +1671,7 @@ _LEADS: tuple[tuple[str, str | None, str, str], ...] = (
     (DOCS_GRANTED, None, "lead_docs_free", "lead_docs_free"),
     (ERROR, "tests", "lead_problem_working", "lead_problem"),
     (GATE_BLOCKED, None, "lead_problem_working", "lead_problem"),
+    (STUCK, STUCK_WINDOW, "lead_paused", "lead_paused"),
     (STUCK, None, "lead_no_progress", "lead_no_progress"),
     (STALLED, None, "lead_no_progress", "lead_no_progress"),
     (HOST_GONE, None, "lead_paused", "lead_paused"),
@@ -3028,7 +3072,7 @@ _CHAIN = {
                         "on the Mac: {command}."),
     # ADR-042 D11 (BUG_191): an idle chain is started from the page
     "idle_title": "Nothing is running",
-    "idle_line": "No session runs in {project}; the queued work starts when you start it.",
+    "idle_line": "No session runs in {project}. You can start the queued work now.",
     "waiting_line": "It starts the next queued work by itself when there is some.",
     "tech_waiting": "Waiting window {name}",
     # a held project's line says why (ADR-043 ruling 14)
@@ -3047,12 +3091,65 @@ _CHAIN = {
     "lead_held_over": "Nothing is asked of you. The chain goes on when the week's figure falls.",
     "lead_unread": ("Nothing can be done here until invariant can read it. Technical details "
                     "says why."),
+    # a job with no window, and an idle chain (ADR-038 D21, D22)
+    "lead_reopening": "Nothing is asked of you. The chain reopens the window by itself.",
+    "lead_stuck": ("It waits for you. Until its window is back, this work does not go on and no "
+                   "other starts."),
+    "lead_not_running": "It waits for you to start it. Until you do, nothing here runs.",
+    "lead_starting_soon": ("Nothing is asked of you. The next work starts by itself after ten "
+                           "quiet minutes."),
+    # a limit the user set, by which one (ADR-038 D21)
+    "line_hours": "waiting for its hours",
+    "line_daily_cap": "done starting for today",
+    "line_machine_cap": "waiting for a session to end",
+    "lead_limit_held": ("Nothing is asked of you. A limit you set holds the queued work, which "
+                        "starts by itself once that allows it."),
+    "lead_hours": ("Nothing is asked of you. The queued work waits for the hours work may start "
+                   "in here, then starts by itself."),
+    "lead_daily_cap": ("Nothing is asked of you. This project has had its starts for today; the "
+                       "queued work starts by itself tomorrow."),
+    "lead_machine_cap": ("Nothing is asked of you. As many sessions run on the Mac as you allow; "
+                         "the queued work starts by itself once one ends."),
+    "tech_withheld": "Held: {why}",
+    "lead_window_held": ("Nothing is asked of you. If you leave that window open, the queued "
+                         "work waits."),
+    "now_lost": "It has no window on the Mac",
+    "tech_lost": "Window gone since {since} · why {why} · {tries} tries · next {next}",
     "queue_more": "Show {n} more",
+    # several running tasks (ADR-046 D21)
+    "tasks_running": "{n} tasks running",
+    # each kind a task is counted as, for one task and for more, in the order they
+    # are said and drawn
+    "tasks": {"waits": ("waits for you", "wait for you"),
+              "look": ("may need a look", "may need a look"),
+              "starting": ("starting", "starting"), "reopening": ("reopening", "reopening"),
+              "running": ("running", "running")},
+    "lead_waits": {
+        True: "1 task waits for you. It may not go on until you see to it.",
+        False: "{n} tasks wait for you. They may not go on until you see to them."},
+    "lead_nobody": "No task asks you anything.",
+    "lead_look": {True: "1 task may need a look: it may have stopped.",
+                  False: "{n} tasks may need a look: they may have stopped."},
+    "lead_look_more": {True: "1 more may need a look.", False: "{n} more may need a look."},
+    "lead_starting": {True: "1 task is still starting.", False: "{n} tasks are still starting."},
+    "lead_starting_more": {True: "1 is still starting.", False: "{n} are still starting."},
+    "lead_reopen_all": "Nothing is asked of you. The chain reopens the windows by itself.",
+    "lead_others": {True: "The other one goes on.", False: "The others go on."},
+    "going_tasks": "The chain follows {n} tasks, each until its session ends.",
+    "going_task": {True: "{titles}: {why}", False: "{titles}, each: {why}"},
+    "renew_windows": {True: "window", False: "windows"},
+    "renew_them": {True: "it", False: "each of them"},
     # what is going on: the day's starts (ADR-031 D12, D13)
     "started": "{n} started today ({m} chained).",
     "started_chained": "{m} chained started today; the others cannot be counted.",
     cv.RUNNING: ("running {entry}", "Running {entry}", TONE_WORKING),
     cv.STARTING: ("starting {entry}", "Starting {entry}", TONE_WORKING),
+    cv.REOPENING: ("reopening {entry}", "Reopening {entry}", TONE_PROBLEM),
+    cv.STUCK_CHAIN: ("stuck on {entry}", "Stuck on {entry}", TONE_PROBLEM),
+    cv.NOT_RUNNING: ("not running", "Not running", TONE_NEEDS),
+    cv.STARTING_SOON: ("starting soon", "Starting soon", TONE_IDLE),
+    cv.LIMIT_HELD: ("waiting for a limit", "Waiting for a limit", TONE_IDLE),
+    cv.WINDOW_HELD: ("waiting for a window to close", "Waiting for a window", TONE_IDLE),
     cv.PAUSED: ("paused", "Paused", TONE_NEEDS),
     cv.HELD: ("held", "Held", TONE_NEEDS),
     cv.LOOP_HELD: ("held by a loop", "Held by a loop", TONE_NEEDS),
@@ -3069,6 +3166,16 @@ _CHAIN = {
                           "hands over to it."),
     "going_waiting": ("{n} entries are queued. The session that finishes next in {project} "
                       "hands over to the first."),
+    "going_not_running": ("Nothing is running in {project}. {failed} entries in a row did not "
+                          "start, so nothing more starts by itself until you start one."),
+    "going_starting_soon": ("Nothing is running in {project}, so the next work in its queue "
+                            "starts by itself. Pause the chain to keep it from starting."),
+    "going_window_held": ("{window} is open in {project}, so the queued work waits. It starts "
+                          "by itself ten minutes after that window closes."),
+    "going_limit_held": ("Nothing is running in {project}. A limit you set holds its queued "
+                         "work; Technical details names it."),
+    "window_named": "The window {name}",
+    "window_unnamed": "A Claude window",
     "going_idle": "Nothing is queued in {project}.",
     "going_unread": "invariant cannot read this project's chain now.",
     "paused_by": {
@@ -3141,6 +3248,9 @@ LOOP_CARDS_SHOWN = 3
 #: The proposal cards a project shows before the rest fold into one row (ADR-043 D9).
 PROPOSAL_CARDS_SHOWN = 3
 
+#: The like Now cards the Chain screen shows before "Show <n> more" (ADR-046 D21).
+NOW_CARDS_SHOWN = 3
+
 
 @dataclass(frozen=True)
 class ProposalWords:
@@ -3184,12 +3294,27 @@ class ChainWords:
     card: bool = False
 
 
-#: Each chain status, and for a held chain each kind of the usage's hold, to
-#: its words: a new status or hold is a new entry, never a branch. A held
+#: Each chain status, for a held chain each kind of the usage's hold, and for an
+#: idle one held by a limit each limit, to its words: a new status or hold is a new entry, never a branch. A held
 #: chain over the cap is no card: nobody waits on the user (ruling 14).
 _CHAIN_WORDS: dict[tuple[str, str | None], ChainWords] = {
     (cv.RUNNING, None): ChainWords(_CHAIN[cv.RUNNING][0], "lead_running"),
     (cv.STARTING, None): ChainWords(_CHAIN[cv.STARTING][0], "lead_running"),
+    (cv.REOPENING, None): ChainWords(_CHAIN[cv.REOPENING][0], "lead_reopening"),
+    (cv.STUCK_CHAIN, None): ChainWords(_CHAIN[cv.STUCK_CHAIN][0], "lead_stuck"),
+    (cv.NOT_RUNNING, None): ChainWords(_CHAIN[cv.NOT_RUNNING][0], "lead_not_running"),
+    (cv.STARTING_SOON, None): ChainWords(_CHAIN[cv.STARTING_SOON][0], "lead_starting_soon",
+                                         start="lead_start"),
+    (cv.LIMIT_HELD, None): ChainWords(_CHAIN[cv.LIMIT_HELD][0], "lead_limit_held",
+                                      start="lead_start"),
+    (cv.LIMIT_HELD, cv.LIMIT_HOURS): ChainWords(_CHAIN["line_hours"], "lead_hours",
+                                                start="lead_start"),
+    (cv.LIMIT_HELD, cv.LIMIT_DAILY): ChainWords(
+        _CHAIN["line_daily_cap"], "lead_daily_cap", start="lead_start"),
+    (cv.LIMIT_HELD, cv.LIMIT_MACHINE): ChainWords(
+        _CHAIN["line_machine_cap"], "lead_machine_cap", start="lead_start"),
+    (cv.WINDOW_HELD, None): ChainWords(_CHAIN[cv.WINDOW_HELD][0], "lead_window_held",
+                                       start="lead_start"),
     (cv.PAUSED, None): ChainWords(_CHAIN[cv.PAUSED][0], "lead_paused"),
     (cv.LOOP_HELD, None): ChainWords(_CHAIN[cv.LOOP_HELD][0], "lead_loop"),
     (cv.WAITING, None): ChainWords(_CHAIN[cv.WAITING][0], "lead_waiting", start="lead_start"),
@@ -3232,27 +3357,82 @@ def _chain_button(state: Mapping[str, Any], action: str, arg: str | None,
     return {"text": _CHAIN_STEPS[action].button, "row": key}
 
 
-def _chain_words(status: str, usage: Mapping[str, Any] | None) -> ChainWords:
-    """The words of a chain's ``status``, by the usage's hold where one is
-    keyed for it (a held chain), else the status's own (:data:`_CHAIN_WORDS`)."""
+def _chain_words(status: str, usage: Mapping[str, Any] | None,
+                 limit: str | None = None) -> ChainWords:
+    """The words of a chain's ``status``, by what holds it where that is keyed
+    for it, the usage's hold or an idle chain's ``limit``, else the status's own
+    (:data:`_CHAIN_WORDS`)."""
     hold = (usage or {}).get("hold")
-    return _CHAIN_WORDS.get((status, hold)) or _CHAIN_WORDS[(status, None)]
+    return next((_CHAIN_WORDS[status, by] for by in (limit, hold)
+                 if by and (status, by) in _CHAIN_WORDS), _CHAIN_WORDS[status, None])
 
 
-def _chain_lead(status: str, usage: Mapping[str, Any] | None, start: bool) -> str:
+def _limit(state: Mapping[str, Any]) -> str | None:
+    """The limit that holds an idle chain, by its kind, else ``None``."""
+    return (state.get("idle") or {}).get("limit")
+
+
+def _chain_lead(status: str, usage: Mapping[str, Any] | None, start: bool,
+                limit: str | None = None) -> str:
     """The Chain screen's first line: whether anything is asked, and what follows
     doing nothing (guideline 6); ``start`` where its Start… is drawn, which adds
     the entry's suffix where it has one."""
-    words = _chain_words(status, usage)
+    words = _chain_words(status, usage, limit)
     return _CHAIN[words.lead] + (_CHAIN[words.start] if start and words.start else "")
 
 
+def _counted(words: Mapping[bool, str], n: int) -> str:
+    """The words for one thing or for ``n`` of them."""
+    return words[n == 1].format(n=n)
+
+
+def _task_kind(start: Mapping[str, Any]) -> str:
+    """What a running task is counted as, a key of ``_CHAIN["tasks"]``, in the
+    page's own filing of its session's row (:func:`group_of`, ADR-046 D21).
+    ``waits``: under Needs you, or nothing reopens its window. ``running``: under
+    Working, and so the only kind said to go on beside ``reopening``. What is none
+    of these nor ``starting`` may need a ``look``: doubt is not progress."""
+    row = start.get("row")
+    group = group_of(row) if row else None
+    if start["standing"] == cv.STUCK_CHAIN or group == NEEDS:
+        return "waits"
+    if start["standing"] == cv.REOPENING:
+        return "reopening"
+    if start.get("starting"):
+        return "starting"
+    return "running" if group == WORKING else "look"
+
+
+def _task_counts(state: Mapping[str, Any]) -> dict[str, int]:
+    """How many of several running tasks are of each kind; ``{}`` for one or none,
+    which the status names (ADR-046 D21)."""
+    starts = state.get("current") or []
+    if len(starts) < 2:
+        return {}
+    kinds = [_task_kind(start) for start in starts]
+    return {kind: kinds.count(kind) for kind in _CHAIN["tasks"] if kind in kinds}
+
+
+def _tasks_said(state: Mapping[str, Any]) -> str | None:
+    """Several running tasks counted, those that wait for the user first ("1 task
+    waits for you, 2 running", ADR-046 D21); ``None`` where the status says it."""
+    counts = _task_counts(state)
+    if not counts or state["status"] == cv.PAUSED:
+        return None
+    said = [(n, _CHAIN["tasks"][kind][n > 1]) for kind, n in counts.items()]
+    (n, first), rest = said[0], said[1:]
+    return ", ".join([f"{n} task{'' if n == 1 else 's'} {first}",
+                      *(f"{n} {word}" for n, word in rest)])
+
+
 def chain_line(state: Mapping[str, Any], usage: Mapping[str, Any] | None = None) -> str:
-    """The Projects row's line: "Chain: running Q4 · 3 queued"; a chain the
-    week's usage holds says why (ADR-043 ruling 14)."""
+    """The Projects row's line: "Chain: running Q4 · 3 queued"; several running
+    tasks are counted (ADR-046 D21), and a chain the week's usage holds says why
+    (ADR-043 ruling 14)."""
     status = state["status"]
-    current = state.get("current") or {}
-    said = _chain_words(status, usage).line.format(entry=current.get("entry"))
+    tasks = _tasks_said(state)
+    said = tasks or _chain_words(status, usage, _limit(state)).line.format(
+        entry=_followed(state).get("entry"))
     text = _CHAIN["line"].format(status=said)
     if status == cv.UNREAD:
         return text
@@ -3265,7 +3445,9 @@ def chain_line(state: Mapping[str, Any], usage: Mapping[str, Any] | None = None)
         text += _CHAIN["kept_one"] if kept == 1 else _CHAIN["kept"].format(n=kept)
     if state.get("waiting_window"):
         text += _CHAIN["waiting_window"]
-    stuck = len(state.get("stuck") or [])
+    # a counted task that reported itself stuck is among those that ask already
+    counted = {start.get("session") for start in state["current"]} if tasks else set()
+    stuck = sum(1 for s in state.get("stuck") or [] if s.get("session") not in counted)
     if stuck:
         text += _CHAIN["stuck_one"] if stuck == 1 else _CHAIN["stuck_many"].format(n=stuck)
     if state.get("hold") and status != cv.LOOP_HELD:
@@ -3495,7 +3677,53 @@ def _entry_line(entry: Mapping[str, Any]) -> str:
     return " · ".join(parts)
 
 
+def _followed(state: Mapping[str, Any]) -> Mapping[str, Any]:
+    """The start a chain that follows one is about; ``{}`` when it follows nothing."""
+    return next(iter(state.get("current") or []), {})
+
+
+def _card_title(work: Mapping[str, Any]) -> str:
+    return _CHAIN["entry_title"].format(entry=work.get("entry"), ref=work.get("ref"))
+
+
+def _now_cards(state: Mapping[str, Any], start: dict[str, str] | None) -> dict[str, Any]:
+    """The Chain screen's Now cards (ADR-046 D21): one per running task, those that
+    wait for the user first, then those that may need a look (:func:`_task_kind`),
+    and past :data:`NOW_CARDS_SHOWN` alike the rest under
+    "Show <n> more" (guideline 4). With none running, each landed window still
+    shown, else the waiting window or that nothing runs; ``start`` is the Start…
+    button of a chain that follows nothing."""
+    starts = state.get("current") or []
+    alike: dict[str, list[Mapping[str, Any]]] = {"waits": [], "look": [], "rest": []}
+    for s in starts:
+        alike.get(_task_kind(s), alike["rest"]).append(s)
+    cards = [_now_card(_card_title(s), _now_line(s)) for kind in alike.values()
+             for s in kind] or [
+        _now_card(_card_title(window), _landed_line(window))
+        for window in state.get("landed") or [] if _landed_shown(window)]
+    if not cards and state.get("waiting_window"):
+        cards = [_now_card(_CHAIN["waiting_title"], _CHAIN["waiting_line"])]
+    if start is not None:
+        cards = cards or [_now_card(_CHAIN["idle_title"],
+                                    _CHAIN["idle_line"].format(project=state["name"]))]
+        cards[0]["actions"].append(start)
+    shown = 0
+    for n in map(len, alike.values()) if starts else (len(cards),):
+        shown += min(n, NOW_CARDS_SHOWN)
+        if n > NOW_CARDS_SHOWN:
+            break
+    hidden = len(cards) - shown
+    return {"cards": cards, "shown": shown,
+            "more": _CHAIN["queue_more"].format(n=hidden) if hidden else None}
+
+
+def _now_card(title: str, line: str) -> dict[str, Any]:
+    return {"title": title, "line": line, "actions": []}
+
+
 def _now_line(current: Mapping[str, Any]) -> str:
+    if current.get("lost"):
+        return _CHAIN["now_lost"]
     if current.get("state") == "launching":
         return _CHAIN["now_starting"]
     return _CHAIN["now_reproducing" if current.get("reproduce") else "now_running"]
@@ -3507,11 +3735,14 @@ def _chain_technical(state: Mapping[str, Any]) -> dict[str, Any]:
         source = "tech_queue_error" if state.get("error_from") == cv.FROM_QUEUE \
             else "tech_ledger_error"
         lines.append(_CHAIN[source].format(error=state["error"]))
-    current = state.get("current")
-    if current:
+    for current in state.get("current") or []:
         lines.append(_CHAIN["tech_current"].format(
             id=current.get("id"), state=current.get("state"),
             session=current.get("session") or "none", name=current.get("name") or "none"))
+        lines += _lost_technical(current)
+    withheld = (state.get("idle") or {}).get("withheld")
+    if withheld:
+        lines.append(_CHAIN["tech_withheld"].format(why=withheld))
     paused = state.get("paused")
     if paused:
         lines.append(_CHAIN["tech_paused"].format(by=paused.get("by"), since=paused.get("since"),
@@ -3531,6 +3762,31 @@ def _chain_technical(state: Mapping[str, Any]) -> dict[str, Any]:
     return {"lines": lines, "path": None}
 
 
+def _idle_facts(state: Mapping[str, Any]) -> dict[str, Any]:
+    """What an idle chain's sentence names: the window that holds the queue, by
+    its name without the session's id, and how many entries did not start."""
+    idle = state.get("idle") or {}
+    window = idle.get("window") or {}
+    name = plain_name(window.get("name") or "", window.get("session") or "")
+    return {"failed": idle.get("failed"),
+            "window": _CHAIN["window_named"].format(name=name) if name
+            else _CHAIN["window_unnamed"]}
+
+
+def _lost_technical(current: Mapping[str, Any]) -> list[str]:
+    """The Technical details line of a job with no window, else none."""
+    lost = current.get("lost")
+    if not lost:
+        return []
+
+    def at(epoch: Any, none: str) -> str:
+        return (datetime.fromtimestamp(epoch, timezone.utc).isoformat(timespec="seconds")
+                if isinstance(epoch, (int, float)) else none)
+    return [_CHAIN["tech_lost"].format(
+        since=at(lost.get("since_epoch"), "unknown"), why=lost.get("why"),
+        tries=current.get("tries") or 0, next=at(lost.get("next_epoch"), "none"))]
+
+
 def _chain_going_on(state: Mapping[str, Any], usage: Mapping[str, Any]) -> list[str]:
     """The status sentence, then the day's starts when the ledger was read (ADR-031 D13)."""
     going = _chain_status_sentence(state, usage)
@@ -3545,15 +3801,23 @@ def _chain_going_on(state: Mapping[str, Any], usage: Mapping[str, Any]) -> list[
 def _chain_status_sentence(state: Mapping[str, Any], usage: Mapping[str, Any]) -> list[str]:
     """What the chain does now; a loop's hold is said first when it is the
     status, else right after it (ADR-038 D13)."""
-    status, current, hold = state["status"], state.get("current") or {}, state.get("hold")
+    status, current, hold = state["status"], _followed(state), state.get("hold")
     held = ([_CHAIN["going_loop_held"].format(project=state["name"], **hold)]
             if hold else [])
     if status == cv.LOOP_HELD:
         return held
     values = {"entry": current.get("entry"), "ref": current.get("ref"),
-              "project": state["name"], "n": len(state["queued"])}
+              "project": state["name"], "n": len(state["queued"]), **_idle_facts(state)}
+    several = len(state.get("current") or []) > 1
+    lost = _lost_sentences(state, several)
     if status == cv.PAUSED:
         first = _CHAIN["going_paused"].format(why=_paused_why(state["paused"]))
+        held = [*lost, *held]
+    elif several:
+        first = _CHAIN["going_tasks"].format(n=len(state["current"]))
+        held = [*lost, *held]
+    elif lost:
+        first = lost[0]
     elif status == cv.HELD:
         first = _CHAIN["going_held"].format(why=_usage_sentence(usage))
     elif status == cv.WAITING and len(state["queued"]) == 1:
@@ -3563,37 +3827,84 @@ def _chain_status_sentence(state: Mapping[str, Any], usage: Mapping[str, Any]) -
     return [first, *held]
 
 
+def _lost_sentences(state: Mapping[str, Any], several: bool) -> list[str]:
+    """Why each running task with no window has none; where there are ``several``,
+    each reason once, after the tasks it holds for (ADR-046 D21)."""
+    by_reason: dict[str, list[str]] = {}
+    for start in state.get("current") or []:
+        why = _LOST.get((start.get("lost") or {}).get("why") or "")
+        if why:
+            by_reason.setdefault(why, []).append(_card_title(start))
+    if not several:
+        return list(by_reason)
+    return [_CHAIN["going_task"][len(titles) == 1].format(titles=", ".join(titles), why=why)
+            for why, titles in by_reason.items()]
+
+
+#: The kinds the first line counts, in order, each with its words where it is the
+#: first and where another was counted before it.
+_LEAD_KINDS = (("waits", "lead_waits", "lead_waits"), ("look", "lead_look", "lead_look_more"),
+               ("starting", "lead_starting", "lead_starting_more"))
+
+
+def _tasks_lead(state: Mapping[str, Any]) -> str | None:
+    """What several running tasks ask of the user: how many wait, may need a look
+    or are only starting, and that the others go on, where one kind alone is
+    counted and so every other task does; ``None`` where the status's own line
+    is true of all of them."""
+    counts = _task_counts(state)
+    said: list[str] = []
+    for kind, first, more in _LEAD_KINDS:
+        if kind in counts:
+            said.append(_counted(_CHAIN[more if said else first], counts[kind]))
+    reopening, paused = counts.get("reopening", 0), state["status"] == cv.PAUSED
+    if not said:
+        return _CHAIN["lead_reopen_all"] if reopening > 1 and not paused else None
+    others = reopening + counts.get("running", 0)
+    # a paused chain reopens nothing
+    if len(said) == 1 and others and not (paused and reopening):
+        said.append(_CHAIN["lead_others"][others == 1])
+    if "waits" not in counts and not paused:
+        said.insert(0, _CHAIN["lead_nobody"])
+    return " ".join(said)
+
+
+def _screen_lead(state: Mapping[str, Any], usage: Mapping[str, Any], start: bool) -> str:
+    """The Chain screen's first line: over several running tasks, what they ask of
+    the user (ADR-046 D21), after a pause's own; else the status's."""
+    tasks = _tasks_lead(state)
+    if tasks and state["status"] != cv.PAUSED:
+        return tasks
+    said = _chain_lead(state["status"], usage, start, _limit(state))
+    return f"{said} {tasks}" if tasks else said
+
+
+#: The chip's tone by the first kind it counts, else the status's own.
+_TASK_TONES = {"waits": TONE_NEEDS, "look": TONE_IDLE}
+
+
+def _screen_chip(state: Mapping[str, Any]) -> dict[str, str]:
+    """The Chain screen's chip: the status's, or several running tasks counted, in
+    the tone of the kind it counts first unless the chain is stuck."""
+    words, tone = _CHAIN[state["status"]][1:]
+    tasks = _tasks_said(state)
+    if tasks is None:
+        return {"text": words.format(entry=_followed(state).get("entry")), "tone": tone}
+    if state["status"] != cv.STUCK_CHAIN:
+        tone = _TASK_TONES.get(next(iter(_task_counts(state))), tone)
+    return {"text": tasks, "tone": tone}
+
+
 def _chain_screen(state: Mapping[str, Any], usage: Mapping[str, Any], now: float,
                   acting: bool, jobs: list[Mapping[str, Any]]) -> dict[str, Any]:
     """One project's Chain screen: what is going on, now, proposed, the queue."""
     key, status = state["key"], state["status"]
-    current = state.get("current")
-    chip = _CHAIN[status]
     control = None
-    for action, primary in ((cv.RESUME, True), (cv.PAUSE, False)):
+    for action, primary in ((cv.RESUME, True), (cv.RENEW, True), (cv.PAUSE, False)):
         button = _chain_button(state, action, None, acting)
         if button:
             control = {**button, "primary": primary}
-    now_card = None
-    waiting = state.get("waiting_window")
-    if current:
-        now_card = {"title": _CHAIN["entry_title"].format(entry=current.get("entry"),
-                                                          ref=current.get("ref")),
-                    "line": _now_line(current), "actions": []}
-    elif _landed_shown(state.get("landed")):
-        landed = state["landed"]
-        now_card = {"title": _CHAIN["entry_title"].format(entry=landed.get("entry"),
-                                                          ref=landed.get("ref")),
-                    "line": _landed_line(landed), "actions": []}
-    elif waiting:
-        now_card = {"title": _CHAIN["waiting_title"], "line": _CHAIN["waiting_line"],
-                    "actions": []}
-    start = _idle_start(state, acting) if not current else None
-    if start is not None:
-        now_card = now_card or {"title": _CHAIN["idle_title"],
-                                "line": _CHAIN["idle_line"].format(project=state["name"]),
-                                "actions": []}
-        now_card["actions"].append(start)
+    start = None if state.get("current") else _idle_start(state, acting)
     proposals = state.get("proposals") or []
     proposed = [_proposal_row(state, proposal, acting) for proposal in proposals]
     seen = {proposal["entry"] for proposal in proposals if proposal["entry"]}
@@ -3632,12 +3943,11 @@ def _chain_screen(state: Mapping[str, Any], usage: Mapping[str, Any], now: float
         "key": key,
         "kicker": _CHAIN["kicker"],
         "title": state["name"],
-        "chips": [{"text": chip[1].format(entry=(current or {}).get("entry")),
-                   "tone": chip[2]}],
-        "lead": _chain_lead(status, usage, start is not None),
+        "chips": [_screen_chip(state)],
+        "lead": _screen_lead(state, usage, start is not None),
         "going_on": _chain_going_on(state, usage),
         "control": control,
-        "now": now_card,
+        "now_cards": _now_cards(state, start),
         "proposed": proposed,
         "queue": rows,
         "queue_shown": QUEUE_SHOWN,
@@ -3676,7 +3986,9 @@ def chain_confirm_words(action: str, project: str, facts: Mapping[str, Any],
     neighbour a move passes, a backlog item's title. No chain action ends a
     window since ADR-038 increment 2, so none names what it ends.
     """
+    one = facts.get("jobs", 1) == 1
     values = {**facts, "project": project,
+              "windows": _CHAIN["renew_windows"][one], "them": _CHAIN["renew_them"][one],
               "what": facts.get("entry") or facts.get("ref"),
               "about": facts.get("title") or facts.get("ref")}
     place = (_PLACE["machine"] if action == cv.GREENLIGHT

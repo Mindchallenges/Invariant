@@ -17,6 +17,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 import pytest
+from chain_shape import as_one, now_card
 
 from invariant.cli import main as cli_main
 from invariant.cli.main import main
@@ -94,7 +95,7 @@ def _doc():
 
 
 def _read(home, **kw):
-    return _reader(home, **kw).read(_doc())["projects"][KEY]
+    return as_one(_reader(home, **kw).read(_doc())["projects"][KEY])
 
 
 def _view(home, acting=True, **kw):
@@ -203,25 +204,25 @@ class TestNow:
     ])
     def test_the_two_new_lines(self, home, state, outcome, line):
         _write(home, _landed(state, outcome=outcome))
-        now = _screen(home)["now"]
+        now = now_card(_screen(home))
         assert now["title"] == "Q1 · IDEA_7" and now["line"] == line
         assert now["actions"] == []
 
     def test_a_window_that_ended_itself_is_not_shown(self, home):
         _write(home, _landed("ending", outcome="ended"))
-        assert _screen(home)["now"] is None
+        assert now_card(_screen(home)) is None
         _write(home, None)
-        assert _screen(home)["now"] is None
+        assert now_card(_screen(home)) is None
 
     @pytest.mark.parametrize("state", ["users", "left_open"])
     def test_a_kept_window_is_not_shown(self, home, state):
         _write(home, _landed(state), kept=_kept(1))
-        assert _screen(home)["now"] is None
+        assert now_card(_screen(home)) is None
 
     def test_a_watching_window_an_older_build_left_is_not_on_now(self, home):
         """ADR-038 D7: only ending and ongoing are shown; the step keeps the rest."""
         _write(home, _landed("watching"))
-        assert _screen(home)["now"] is None
+        assert now_card(_screen(home)) is None
 
 
 # -- the chain line ---------------------------------------------------------------------------

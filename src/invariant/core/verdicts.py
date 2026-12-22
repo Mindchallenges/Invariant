@@ -23,15 +23,20 @@ submits through the CLI. This module holds the record, reads a submission into
 - **P5**, an ``na`` names a declared condition of the rule, and carries no
   citations and no tests; a mechanical one holds only when the engine finds
   it true over the change (``core/findings.na_answer``, A4.2);
-- **P6**, the note is capped and privacy-scanned.
+- **P6**, the note is capped and privacy-scanned;
+- **P7**, a ``pass`` or ``na`` on a rule the user overturned is judged over a
+  change that differs from the one overturned (DEC_ADR_040_B203).
 
 The user's overturn (ADR-040 D9, increment 4): :func:`overturnable` names the
 latest verdict on a rule and why it may not be overturned, and
 :func:`overturn_record` is the user's fail made from it, carrying the
-engine-only key ``overturned``. A rule whose latest record carries that key
-stands ``overturned``: a failure at any severity, read without the re-check,
-since it is the user's word and not an agent's judgement, until a later
-verdict on the rule supersedes it. :func:`overturn_note` checks the note,
+engine-only keys ``overturned`` and ``change``. The rule then stands
+``overturned``: a failure at any severity, read without the re-check, since it
+is the user's word and not an agent's judgement, until a ``pass`` or ``na`` on
+it is recorded over a change that differs from what was overturned (ADR-040
+ruling 13). :func:`overturn_in_force` is the one reading of whether it stands,
+and a grant passes it only when the user gave it over that overturn
+(DEC_ADR_040_B203). :func:`overturn_note` checks the note,
 and :func:`followup_title`, :func:`followup_body` and :func:`followup_brief`
 word the follow-up an overturn after the landing files.
 
@@ -51,8 +56,9 @@ stale verdict is a missing one (D5, "Staleness"). :func:`not_owed` is the one
 reading of why a rule is or is not owed, and :func:`unowed` names the recorded
 verdicts on rules the change no longer owes, for ``guidelines verdicts show``
 (A4.4), which prints the gate's own read. A live grant naming a judgement
-guideline passes every failure of it, a warn one's included (A4.5, DN-9),
-and :func:`unused_grants` names each grant that passes nothing.
+guideline passes every failure of it but the user's overturn, a warn one's
+included (A4.5, DN-9), and :func:`unused_grants` names each grant that passes
+nothing.
 
 A refused verdict never enters evidence (ruling 6): a check answers the record
 only when no predicate failed, and names every problem when one did. The
@@ -102,9 +108,9 @@ PRECONDITION = "pipeline"
 #: cannot be read, or is not JSON.
 SUBMISSION = "submission"
 #: Every name a refused submission gives a problem: the whole's two, a
-#: shape problem, and D5's six predicates. A host, a script or the
+#: shape problem, and D5's seven predicates. A host, a script or the
 #: conformance harness compares these, never the prose (A4 increment 7).
-PREDICATES = (PRECONDITION, SUBMISSION, SHAPE, "P1", "P2", "P3", "P4", "P5", "P6")
+PREDICATES = (PRECONDITION, SUBMISSION, SHAPE, "P1", "P2", "P3", "P4", "P5", "P6", "P7")
 
 
 @dataclass(frozen=True)
@@ -208,6 +214,10 @@ class VerdictRecord:
     agent: str | None = None
     token: str | None = None
     model: str | None = None
+    #: The digest of the change it was judged over (``core/git.change_digest``),
+    #: read only to tell whether an overturn is answered; ``None`` where git
+    #: could not say.
+    change: str | None = None
 
     def record(self) -> dict[str, Any]:
         recorded: dict[str, Any] = {
@@ -221,6 +231,8 @@ class VerdictRecord:
             "state": self.state,
             "surface": self.surface,
         }
+        if self.change is not None:
+            recorded[CHANGE_KEY] = self.change
         if self.agent is not None:
             recorded["agent"] = self.agent
         if self.token is not None:
@@ -292,6 +304,11 @@ class Facts:
     pinned_rules: Mapping[str, Guideline] | None = None
     #: Why the pinned rules could not be read, named in the refusal.
     pinned_problem: str | None = None
+    #: The digest of the session's change now, or ``None`` when git cannot say.
+    change: Callable[[], str | None] = lambda: None
+    #: ``overturn(rule)``: the user's overturn standing on the rule over the
+    #: session's pipelines (:func:`overturn_in_force`), else ``None``.
+    overturn: Callable[[str], Overturn | None] = lambda rule: None
 
 
 @dataclass(frozen=True)
@@ -874,6 +891,29 @@ def note_problems(sub: Submitted, facts: Facts) -> list[Problem]:
     return problems
 
 
+# -- P7, an overturned rule is answered over a changed change ------------------------------------------
+
+
+def overturn_problems(sub: Submitted, facts: Facts) -> list[Problem]:
+    """P7. A ``pass`` or ``na`` on a rule the user overturned is judged over a
+    change that differs from the one overturned (ADR-040 ruling 13). A
+    ``fail`` is recorded as any is: it clears nothing."""
+    if sub.status not in ANSWERS_AN_OVERTURN:
+        return []
+    overturn = facts.overturn(sub.rule)
+    if overturn is None:
+        return []
+    change = facts.change()
+    if overturn.answered_by(change):
+        return []
+    why = ("that overturn did not record the change it was made over" if not overturn.comparable
+           else "the change cannot be read from the merge base" if change is None
+           else "the change is still the one overturned")
+    return [Problem(
+        "P7", f"the user overturned {sub.rule} ({overturn.note}), and {why}, so a "
+        f"{sub.status} does not answer it", overturn.fix(sub.rule))]
+
+
 # -- one entry, and a whole submission -------------------------------------------------------------
 
 
@@ -889,7 +929,8 @@ def check(
     """Every predicate over one submitted verdict, every problem named.
 
     ``submitting=False`` is the gate's re-check of a recorded verdict: every
-    predicate but the review-role one (DN-2).
+    predicate but the review-role one (DN-2) and P7, since the gate reads the
+    overturn itself before it re-checks anything.
     """
     problems = applies_problems(sub, rule, facts, ids, submitting=submitting)
     if rule is None or rule.check.kind != "judgement":
@@ -900,6 +941,8 @@ def check(
     problems += selector_problems(sub, facts.test_runs)
     problems += na_problems(sub, rule, facts)
     problems += note_problems(sub, facts)
+    if submitting:
+        problems += overturn_problems(sub, facts)
     judged = judged_against(rule, facts)
     if problems or judged is None:
         return Checked(index=index, rule=sub.rule, record=None, problems=tuple(problems))
@@ -907,6 +950,7 @@ def check(
         rule=rule.id, status=sub.status, citations=citations, tests=sub.tests,
         na_condition=sub.na_condition, note=sub.note,
         ruleset=judged, state=facts.state, surface=facts.surface,
+        change=facts.change(),
     ))
 
 
@@ -946,18 +990,22 @@ MISSING = "missing"
 STALE = "stale"
 ENGINE = "engine"
 
-#: ``overturned``: the user overturned its latest verdict (ADR-040 D9), a
-#: failure at any severity until a later verdict supersedes it.
+#: ``overturned``: the user overturned a verdict on it (ADR-040 D9), a failure
+#: at any severity until a pass or na over a changed change answers it.
 OVERTURNED = "overturned"
 
 #: The engine-only key of the user's fail: the status it overturned.
 OVERTURNED_KEY = "overturned"
+#: The engine-only key of a verdict's change, the digest it was judged over.
+CHANGE_KEY = "change"
+#: The statuses that answer an overturn, over a change that differs.
+ANSWERS_AN_OVERTURN = ("pass", "na")
 
 #: The keys of a record the engine writes and a submission may not carry.
 #: ``signed`` is the retired verdict request's (ADR-037 D17, retired by
 #: ADR-040 I5): nothing writes it now, but a record written before keeps it.
 _RECORD_ONLY_KEYS = frozenset(
-    {"state", "surface", "agent", "token", "model", "signed", OVERTURNED_KEY})
+    {"state", "surface", "agent", "token", "model", "signed", OVERTURNED_KEY, CHANGE_KEY})
 
 
 @dataclass(frozen=True)
@@ -987,6 +1035,9 @@ class Standing:
     #: The standing's own fix line, which a gate gives in place of its
     #: default; empty where the default fits.
     fix: str = ""
+    #: Why a grant not given over this standing passes it nothing: the user's
+    #: overturn (DEC_ADR_040_B203). Empty where any live grant passes it.
+    refuses_grant: str = ""
 
     @property
     def failing(self) -> bool:
@@ -1129,46 +1180,54 @@ def standing_of(
     records: Sequence[Any],
     facts: Facts,
     grants: Mapping[str, str] | None = None,
+    over: Container[str] = (),
 ) -> Standing:
     """How one owed rule stands: answered by the engine, or by its latest
     recorded verdict checked again, or not at all; and whether a grant
     passes it.
 
-    The latest record answers the rule: it is the submitter's current word,
-    and an earlier one it superseded is never brought back, even when the
-    latest has gone stale.
+    The user's overturn answers it first, for as long as it stands
+    (``facts.overturn``). Else the latest record does: it is the submitter's
+    current word, and an earlier one it superseded is never brought back,
+    even when the latest has gone stale.
 
     A live grant naming the rule (``grants`` maps a guideline id to its
     reason) passes every failure of it in this evaluation, a warn rule's
     included (DN-9): no verdict, a stale one, and a current fail at either
     severity. It passes nothing where nothing failed: a current pass or
     ``na``, and a rule the engine's N/A answers, since the engine's answer
-    stands over any record and any grant (the A4.3 ruling).
+    stands over any record and any grant (the A4.3 ruling). A standing that
+    ``refuses_grant``, the user's overturn, is passed only where ``over``
+    names the rule: its grant was given over that overturn
+    (DEC_ADR_040_B203).
     """
     found = _standing_of(rule, records, facts)
     reason = (grants or {}).get(rule.id)
-    if reason is not None and (found.failing or found.warns):
-        return replace(found, override=reason)
-    return found
+    if reason is None or not (found.failing or found.warns):
+        return found
+    if found.refuses_grant and rule.id not in over:
+        return found
+    return replace(found, override=reason)
 
 
-def _overturned_fix(rule: str, note: str) -> str:
-    """The fix for a rule the user overturned (ADR-040 D9): the rework its note
-    names, routed by the rule's fix kind, then a verdict judged again."""
-    return (f"rework what the user's overturn names ({note}), routed by {rule}'s fix "
-            f"kind, then judge it again: invariant guidelines verdict {rule} --status pass")
+#: Why a grant not given over the user's overturn passes it nothing.
+_NOT_OVER_THE_OVERTURN = (
+    "the user overturned its verdict and this grant was not given over that "
+    "overturn; the work is reworked and the rule judged again first"
+)
 
 
 def _standing_of(rule: Guideline, records: Sequence[Any], facts: Facts) -> Standing:
-    mine = [r for r in records if isinstance(r, Mapping) and r.get("rule") == rule.id]
-    latest = mine[-1] if mine else None
-    if latest is not None and latest.get(OVERTURNED_KEY) is not None:
+    overturn = facts.overturn(rule.id)
+    if overturn is not None:
         # The user's word, not an agent's judgement: no re-check, and no
         # engine N/A sets it aside (ADR-040 D9, it only tightens).
-        note = str(latest.get("note") or "")
         return Standing(rule=rule.id, severity=rule.severity, standing=OVERTURNED,
-                        status="fail", reason=note, holds_any_severity=True,
-                        fix=_overturned_fix(rule.id, note))
+                        status="fail", reason=overturn.note, holds_any_severity=True,
+                        fix=overturn.fix(rule.id),
+                        refuses_grant=_NOT_OVER_THE_OVERTURN)
+    mine = [r for r in records if isinstance(r, Mapping) and r.get("rule") == rule.id]
+    latest = mine[-1] if mine else None
     answer = _engine_answer(rule, facts)
     if answer is not None:
         status = latest.get("status") if latest is not None else None
@@ -1196,11 +1255,13 @@ def standings(
     records: Sequence[Any],
     facts: Facts,
     grants: Mapping[str, str] | None = None,
+    over: Container[str] = (),
 ) -> tuple[Standing, ...]:
     """Every owed judgement rule's standing, in ruleset order (D5, "The gate"),
-    each failure a live grant passes marked with its reason."""
+    each failure a live grant passes marked with its reason; ``over`` holds
+    the rules whose grant the user gave over the overturn that stands."""
     return tuple(
-        standing_of(rule, records, facts, grants) for rule in owed(ruleset, facts)
+        standing_of(rule, records, facts, grants, over) for rule in owed(ruleset, facts)
     )
 
 
@@ -1210,7 +1271,8 @@ class Unused:
 
     rule: str
     reason: str
-    #: Why it passes nothing: the answer holds, or nothing is owed.
+    #: Why it passes nothing: the answer holds, nothing is owed, or the user
+    #: overturned the verdict and the grant was not given over that.
     why: str
 
     def describe(self) -> str:
@@ -1228,7 +1290,8 @@ def unused_grants(
 
     A grant is named whether used or not, so a held one is never silent: one
     on a rule whose latest verdict holds, one on a rule the engine answers,
-    and one on a rule this change does not owe a verdict.
+    one on a rule this change does not owe a verdict, and one the standing
+    refuses.
     """
     by_rule = {s.rule: s for s in found}
     unused: list[Unused] = []
@@ -1238,6 +1301,8 @@ def unused_grants(
             continue
         if s is None:
             why = "the change does not owe it a verdict"
+        elif s.refuses_grant:
+            why = s.refuses_grant
         elif s.standing == ENGINE:
             why = "the engine answers it"
         else:
@@ -1305,11 +1370,17 @@ OVERTURNABLE = ("pass", "na")
 
 
 def overturnable(
-    records: Sequence[Any], rule: str
+    records: Sequence[Any], rule: str, standing: Overturn | None = None
 ) -> tuple[Mapping[str, Any] | None, str | None]:
     """The latest record on ``rule`` in ``records``, the one the change stood
     on, or ``None`` and why it may not be overturned: none recorded, a fail
-    already, or the user's overturn already."""
+    already, or the user's overturn already. ``standing`` is the overturn that
+    stands on the rule: one that recorded no change is made again, from its
+    own record, since nothing else can clear it (DEC_ADR_040_B203)."""
+    if standing is not None:
+        if not standing.comparable:
+            return standing.record, None
+        return None, f"the user overturned {rule} already; the session reworks it"
     mine = [r for r in records if isinstance(r, Mapping) and r.get("rule") == rule]
     if not mine:
         return None, f"no verdict on {rule} is recorded in this session"
@@ -1322,10 +1393,86 @@ def overturnable(
     return latest, None
 
 
-def overturn_record(latest: Mapping[str, Any], note: str, state: str) -> dict[str, Any]:
+@dataclass(frozen=True)
+class Overturn:
+    """The user's overturn standing on a rule (a value)."""
+
+    #: The user's fail as recorded.
+    record: Mapping[str, Any]
+    #: What a grant given over it records as its ``over``.
+    name: str
+    #: Every change the user overturned on the rule in this session.
+    changes: frozenset[str]
+
+    @property
+    def note(self) -> str:
+        return str(self.record.get("note") or "")
+
+    @property
+    def comparable(self) -> bool:
+        """It recorded the change it was made over, so another can differ."""
+        return self.record.get(CHANGE_KEY) is not None
+
+    def answered_by(self, change: Any) -> bool:
+        """Is a pass or na over ``change`` an answer to it (ADR-040 ruling
+        13)? Never over a change that is unknown, or that was overturned."""
+        return self.comparable and change is not None and change not in self.changes
+
+    def fix(self, rule: str) -> str:
+        """What to do next: the rework its note names, routed by the rule's fix
+        kind, then a verdict over the changed change."""
+        rework = (f"rework what the user's overturn names ({self.note}), routed by {rule}'s "
+                  f"fix kind, then judge ")
+        if not self.comparable:
+            return (f"ask the user to overturn it again, which records the change: invariant "
+                    f"guidelines verdicts overturn <session> {rule} --note '<why>'; then {rework}"
+                    f"it again")
+        return (f"{rework}the changed work again: invariant guidelines verdict {rule} "
+                f"--status pass (refused while the change is still what was overturned; a fail "
+                f"does not clear the overturn)")
+
+
+def overturn_in_force(
+    placed: Iterable[tuple[str, Any]], rule: str, change: Callable[[], str | None]
+) -> Overturn | None:
+    """The user's overturn that stands on ``rule``, or ``None`` (ADR-040 ruling
+    13, DEC_ADR_040_B203).
+
+    ``placed`` is the session's verdict records in the order recorded, each
+    with the name of its place, which no other shares, so no clock is
+    compared. ``change()`` is the digest of the change now. An overturn is
+    answered by a later ``pass`` or ``na`` whose record says it was judged
+    over a change none of the rule's overturns was made on: neither the one
+    the overturned verdict was judged over, nor the one that stood when the
+    user overturned it. It stands again once the change is put back to one
+    of those, or cannot be read.
+    """
+    last: Overturn | None = None
+    answered = False
+    previous: Mapping[str, Any] = {}
+    for name, record in placed:
+        if not isinstance(record, Mapping) or record.get("rule") != rule:
+            continue
+        if record.get(OVERTURNED_KEY) is not None:
+            known = {c for c in (previous.get(CHANGE_KEY), record.get(CHANGE_KEY)) if c}
+            last = Overturn(record=record, name=name,
+                            changes=known | (last.changes if last else frozenset()))
+            answered = False
+        elif last is not None and record.get("status") in ANSWERS_AN_OVERTURN:
+            answered = answered or last.answered_by(record.get(CHANGE_KEY))
+        previous = record
+    if last is None or (answered and last.answered_by(change())):
+        return None
+    return last
+
+
+def overturn_record(
+    latest: Mapping[str, Any], note: str, state: str, change: str | None = None
+) -> dict[str, Any]:
     """The user's fail on ``latest``'s rule, recorded in ``state``: its
-    citations with their blobs, its tests and ruleset, the user's note, and
-    ``overturned``, the status it overturned."""
+    citations with their blobs, its tests and ruleset, the user's note,
+    ``overturned``, the status it overturned, and ``change``, the digest of
+    the change as it stands, left out where git cannot say."""
     return {
         "rule": latest.get("rule"),
         "status": "fail",
@@ -1336,8 +1483,15 @@ def overturn_record(latest: Mapping[str, Any], note: str, state: str) -> dict[st
         "ruleset": latest.get("ruleset"),
         "state": state,
         "surface": SURFACE_CLI,
-        OVERTURNED_KEY: latest.get("status"),
+        OVERTURNED_KEY: overturned_status(latest),
+        **({} if change is None else {CHANGE_KEY: change}),
     }
+
+
+def overturned_status(latest: Mapping[str, Any]) -> Any:
+    """The status an overturn of ``latest`` overturns: its own, or, for the
+    user's fail made again, the one that fail overturned."""
+    return latest.get(OVERTURNED_KEY) or latest.get("status")
 
 
 def overturn_note(

@@ -608,6 +608,10 @@ Decisions
    :part_of: DEC_ADR_018
    :affects: COMP_CMD_SETUP, COMP_CMD_ITEMS
 
+   *Amended 2026-12-23 by* :need:`DEC_ADR_046` (IDEA_098, accepted, not built): the number
+   comes from a counter all worktrees share, not from the highest page in this
+   worktree (:need:`DEC_ADR_046_D11`).
+
    Rulings 5 and 13. An ADR is one rST page under ``<srcdir>/decisions/``, and
    on it:
 

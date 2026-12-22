@@ -25,6 +25,12 @@ ADR-040 — Agents' judgements are overseen after the fact
      (:need:`DEC_ADR_040_I3`), increment 4 in session 3893bfed
      (:need:`DEC_ADR_040_I4`), increment 5 in session 0846954b
      (:need:`DEC_ADR_040_I5`).
+   - **Amended 2026-12-22 for BUG_203** by :need:`DEC_ADR_040_B203`: an
+     override never passes a verdict the user overturned, unless the user
+     gives it over that overturn, which only a rule the user owns allows;
+     and by :ref:`ruling 13 <adr-040-ruling-13>` the overturn stands until
+     the change differs from what was overturned and the rule is judged pass
+     or N/A again.
    - **Date:** 2026-12-06
    - **Backlog:** none; queue entry Q277 (a free label), the user's ask.
    - **Amends:** :ref:`ADR-037 <adr-037>` D7 (who signs: the signer
@@ -240,6 +246,20 @@ only the record; the feed and overturn ahead of the judge.
   refusals were seen, right after increment 1 lands, serving as the live
   auto-mode check :need:`DEC_ADR_040_D1` names. The full rollout, one chore
   per managed project, still follows increment 5.
+
+.. _adr-040-ruling-13:
+
+**Ruling 13 — what clears an overturn** (the user, asked 2026-12-22 while
+BUG_203 was fixed, answered that night): "Close both now". The question put
+to the user: a session could still get past an overturn by recording the
+same pass again with nothing changed, or by recording a fail of its own,
+which took the overturn's place, and overriding that fail unsigned. The
+answer's text: "your overturn stands until the change itself differs from
+what you overturned AND the rule is judged pass or N/A again. A fail the
+session records itself no longer clears it." It amends the user's ruling of
+2026-12-09 in :need:`DEC_ADR_040_I4`, that the next verdict on the rule
+supersedes the user's fail. Not chosen: close only the way through an
+override; land the first half as it was and file the gap.
 
 Decisions
 ---------
@@ -808,8 +828,10 @@ Increments
    the follow-up is an ``idea`` (ruling 6's "chore item": the backlog has
    no chore type); the page's Overturn… takes the after-landing route
    only, the before-the-merge route staying the command's; the user's fail
-   is superseded by the next verdict on the rule; and a pipeline committed
-   but not yet merged is refused, "overturn it once it has landed".
+   is superseded by the next verdict on the rule (*amended by* :ref:`ruling
+   13 <adr-040-ruling-13>`: only by a pass or N/A on a change that differs);
+   and a pipeline committed but not yet merged is refused, "overturn it once
+   it has landed".
 
    - **The command.** ``invariant guidelines verdicts overturn <session>
      <rule> --note <text> [--json]``, run in the project: the project is
@@ -851,11 +873,17 @@ Increments
      the user's fail holds the landing at ``warn`` as at ``blocker``; its
      message names the guidelines that hold the landing, not their
      severity, and both it and ``guidelines.verdicts_complete`` give a
-     standing's own ``fix`` where it has one, the default fix otherwise. As
-     every verdict is, it is superseded by
-     the next verdict recorded on the rule: the session reworks the change,
-     routed by the rule's fix kind (D7), and the judge judges the rule again.
-     A live grant passes it as it passes any failure.
+     standing's own ``fix`` where it has one, the default fix otherwise. The
+     session reworks the change, routed by the rule's fix kind (D7), and the
+     judge judges the rule again.
+     *Amended 2026-12-22 for BUG_203 by* :need:`DEC_ADR_040_B203`, twice.
+     This item said the overturn "is superseded by the next verdict recorded
+     on the rule", as every verdict is: by :ref:`ruling 13
+     <adr-040-ruling-13>` only a pass or N/A on a change that differs from
+     what was overturned answers it. And it ended "A live grant passes it as
+     it passes any failure", a design reading that let a session pass the
+     user's word with a grant of its own: a grant passes an overturned rule
+     only where the user gave it over that overturn.
    - **After the landing:** an ``idea`` item, since the backlog's item types
      are ``idea`` and ``bug`` and an overturned verdict owes no
      reproduction, titled "Overturned verdict: <rule> on <commit>" (the
@@ -912,6 +940,153 @@ Increments
      next render.
    - **Plug-ins.** None added: every module is host code (D11), and the
      change owes the ``empty`` removal run.
+
+.. dec:: BUG_203: an overturn stands until the change differs and the rule passes again, and no override of the session's own passes it
+   :id: DEC_ADR_040_B203
+   :status: accepted
+   :part_of: DEC_ADR_040
+   :amends: DEC_ADR_040_I4, DEC_ADR_012_D5, DEC_ADR_032_D7
+   :affects: COMP_CORE_VERDICTS, COMP_CORE_RULES, COMP_CORE_GIT, COMP_DOMAINS_SESSION, COMP_DOMAINS_PIPELINE, COMP_DOMAINS_OVERTURN, COMP_CLI_MAIN, COMP_CMD_RULES, COMP_CMD_GUIDELINES, COMP_DATA_AGENTS
+
+   BUG_203. An overturn reopens the work (ruling 6), but the gate let a live
+   grant pass an ``overturned`` standing as it passes any failure, and on a
+   rule the project owns a session grants itself that override, unsigned. So
+   the user's fail could be landed over with nothing reworked. The user
+   ruled it a hole to be fixed (:ref:`ADR-044 ruling 10
+   <adr-044-ruling-10>`). An agent's fail is a judgement an override may
+   pass; the user's overturn is the user's word, and only the user's later
+   word or a new judgement answers it.
+
+   *The user's rulings it is built to:* rulings 6 and :ref:`13
+   <adr-040-ruling-13>` here; ruling 10 of ADR-044, and
+   :need:`DEC_ADR_044_D4`, which offers no ``once`` for an overturned
+   judgement "on a rule the project owns". The rest is *design reading*.
+
+   *What clears an overturn (ruling 13).*
+
+   - **A pass or N/A on a change that differs.** Both halves, and nothing
+     else. A fail the session records is kept as any verdict is, and the
+     overturn stands under it, so it opens no override.
+   - **"The change" is every file the change touches, by content:** each path
+     that differs from the merge base, or that git does not track yet, with
+     its content, its executable bit, or that it is gone
+     (``core/git.change_digest``, the paths ``changed_lines`` answers with).
+     The whole change, not the cited files and not only the files the rule
+     applies to, because rework may land anywhere: a test that was missing is
+     a new file the rule does not name, and a verdict resting on tests, or an
+     N/A, cites no file at all. A cited file deleted is a difference; where
+     no file of the change meets the rule any more, no verdict is owed and
+     nothing is held.
+   - **Content alone counts.** A commit, a squash or a rebase that leaves
+     every such file as it was is the same change; so is an edit made and
+     then reverted. ``tree_signature`` was weighed and not used: it names the
+     commit, so a commit would have cleared an overturn. An edit to a file
+     outside the change makes that file part of the change, as every gate
+     reads it. The session's declared file set does not count: declaring a
+     file edits nothing.
+   - **Recorded by the engine, never claimed.** A verdict's record gains
+     ``change``, the digest of the change it was judged over, and so does the
+     user's fail, the change as it stood when the user overturned. Cited
+     blobs were weighed first and cannot carry this: they cover the cited
+     files only. A submission naming ``change`` is refused, as one naming
+     ``state`` is.
+   - **What was overturned** is the change the overturned verdict was judged
+     over and the change as it stood at the overturn, for every overturn on
+     the rule in the session. Going back to any of them is the change the
+     user overturned again, so the overturn stands again, whatever pass was
+     recorded in between.
+   - **Refused at the door, and read again at the gate.** A pass or N/A on an
+     overturned rule over a change that does not differ is refused at
+     submission, a seventh predicate, ``P7``, naming the note and the rework,
+     with nothing written. The gate does not trust that: it reads the
+     recorded ``change`` and the change now (``overturn_in_force``), so a
+     record that reached the evidence another way clears nothing.
+   - **A new pipeline does not drop it.** The reading runs over the session's
+     pipelines in order (``RuleContext.earlier_pipelines``, handed in with
+     the running one). It starts afresh after a pipeline that reached its
+     landing (``evidence["guidelines_landings"]``): there the overturn was
+     answered by the rework, or by the user's own word over it, a grant or a
+     forced advance. An abandoned pipeline answered nothing.
+   - **Unknown is not different.** A change git cannot read, or a verdict
+     recorded with no ``change``, clears nothing. An overturn that carries
+     none, one an older invariant recorded or one made while the change could
+     not be read, says nothing to compare with, so no verdict clears it; the
+     way out is the user's, who may overturn that rule again, which records
+     the change as it then stands. Every other second overturn is refused as
+     before.
+   - *Limit.* The engine sees that the change differs, not that it is better.
+     A trivial edit satisfies it, and so does a rebase that brings another's
+     edit into a file the change touches. The change is measured from the
+     session's base, as in every gate, so work committed straight onto the
+     base is in no change any more. What stays is the judge, and the
+     user, who sees the new verdict on the Reviews screen and may overturn it.
+
+   *What an override may do.*
+
+   - **A rule the project owns: refused.** ``invariant override <rule>`` is
+     refused while the user's overturn stands on the rule, at any severity,
+     with nothing written and no signing request filed. The refusal is ``core/rules.guideline_override_refusal``'s,
+     the one place that says why a guideline takes no override, so ADR-044
+     increment 1 asks it and holds no copy. It names the overturn's note,
+     the rework by the rule's fix kind, and the verdict to record then.
+     Once the overturn is answered, an override is granted as on any verdict.
+   - **A rule the user owns: the user may still pass it.** Its override is
+     the user's own ruling already, at a terminal or signed
+     (:need:`DEC_ADR_032_D7`, :need:`DEC_ADR_037_D4`), so one given after the
+     overturn is the user's later word. What the user confirms or signs names
+     the overturn and its note, and the grant records it.
+   - **A grant given before the overturn passes nothing.** Refusing the
+     command is not enough: a grant can be held when the user overturns. So
+     the gate decides by what the grant was given over. A grant carries
+     ``over``, naming the overturn the user was shown when it was given, and
+     an ``overturned`` standing is passed only by a grant whose ``over``
+     names that very overturn. Every other grant, one recorded by an older
+     invariant included, is named as unused with the reason, and it stays
+     held until ``--clear``, as any unused grant does.
+   - **How an overturn is named.** By the start of the pipeline that holds it
+     and the place of the user's fail in ``evidence["verdicts"]``, which is
+     append-only and ordered by position. No clock time is compared: a
+     verdict record carries none, and two clocks would decide a race. An
+     overturn recorded while the user was being asked is not the one the
+     grant names, so the grant does not pass it. The next overturn on the
+     same rule is another place, and the name holds across a new pipeline,
+     so the user's grant does too.
+   - **What is said.** The gates' fix lines give an overturned rule its own
+     rework line, which says that a pass on the same change is refused and a
+     fail clears nothing, and no ``invariant override`` line. The judge's
+     template names the standing ``overturned`` among those it judges, and the
+     lander's routes it as the user's fail, by the rule's kind of fix. ``guidelines verdicts
+     show`` and the gate name the unused grant and why; ``session status``
+     says of it that it passes nothing, in place of what it would pass;
+     ``pipeline ack``'s refusal says an overturned verdict is reworked first.
+   - **The behaviour is data on the standing** (``solid.open-closed``).
+     ``Standing.refuses_grant`` holds why a grant not given over it passes it
+     nothing, empty for every other standing. ``_standing_of`` sets it where
+     it sets ``holds_any_severity`` and ``fix``; ``standing_of``,
+     ``unused_grants`` and the fix lines read it and test no kind.
+   - **Who owns what.** ``core/verdicts``: ``overturn_in_force``, the one
+     reading of whether the user's overturn stands on a rule, answering an
+     ``Overturn`` (its note, its name, the changes overturned, its fix line),
+     a value (``patterns.rst#domain.value-object``), and P7, which asks it.
+     ``core/git``: ``change_digest``. ``core/rules``: ``session_change``, that
+     digest for a session's tree; ``user_overturn``, the reading over the
+     session's pipelines and the change now, handed to ``core/verdicts`` in
+     ``Facts``; ``grants_over_overturn``, the held grants given over the
+     overturn that stands; the refusal. ``domains/pipeline`` hands the
+     earlier pipelines in and answers ``change_of`` and ``overturn_of`` for
+     ``domains/overturn``, which records the change with the user's fail. ``domains/session.grant_override`` records ``over``
+     and hands the refusal the running pipeline, which it did not see before.
+     ``cli/main`` reads the overturn before it asks the user, so the grant
+     names what the user was shown.
+   - **Not decided here.** Nothing is left open: whether a bare re-judgement
+     counts, which this record first left to the user, is ruling 13.
+   - **Plug-ins.** None added: every module is host code (D11), and the
+     change owes the ``empty`` removal run.
+   - **Tests.** ``tests/test_bug_203_repro.py``, unchanged with its marker
+     removed, ``tests/test_bug_203_override_of_an_overturn.py`` and
+     ``tests/test_bug_203_what_clears_an_overturn.py``;
+     ``tests/test_adr_040_overturn.py``'s ``test_a_grant_passes_it_as_any_failure``,
+     which held the amended sentence, is replaced by its opposite.
 
 .. dec:: ADR-040 increment 5 as built: verdicts propose, the verdict request and its card retired, no shim
    :id: DEC_ADR_040_I5

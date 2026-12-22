@@ -300,8 +300,8 @@ def _chained(root: Path, tmp_path: Path, brief, marks: list, reproduce: bool = F
     if reproduce:
         ledger = step.store.read("oracle/chain.json")
         for project in ledger["projects"].values():
-            if project.get("current"):
-                project["current"]["reproduce"] = True
+            for current in project.get("current") or []:
+                current["reproduce"] = True
         step.store.write("oracle/chain.json", ledger)
         step.outcome = lambda root, ref, residue: "red"
     rest = queue.add("the rest") if brief == "left" else None

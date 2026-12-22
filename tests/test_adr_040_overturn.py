@@ -25,8 +25,8 @@ from test_guidelines_verdicts_complete import (
     RULESET_OBJ,
     facts,
     record,
-    standings,
 )
+from test_guidelines_verdicts_complete import standings as judged_standings
 
 from invariant.cli.main import main
 from invariant.core import guidelines, verdicts
@@ -37,6 +37,17 @@ from invariant.domains.session import SessionDomain
 
 RULE = "data.single-open"
 NOTE = "two handles stay open on the retry path"
+
+
+def reading(rows, **given):
+    """The facts with ``rows`` read for the user's overturn, the change now "D2"."""
+    placed = list(enumerate(rows))
+    return facts(
+        overturn=lambda rule: verdicts.overturn_in_force(placed, rule, lambda: "D2"), **given)
+
+
+def standings(rows, given=None):
+    return judged_standings(rows, given or reading(rows))
 
 
 def _overturn():
@@ -135,12 +146,14 @@ class TestTheOverturnedStanding:
 
     def test_it_carries_its_behaviour_as_data(self):
         """The gates read the flag and the fix, never the standing's kind."""
-        rows = [verdicts.overturn_record(record(RULE), NOTE, "green")]
+        rows = [verdicts.overturn_record(record(RULE), NOTE, "green", change="D1")]
         s = standings(rows)[RULE]
         assert s.holds_any_severity
         assert s.fix == (
             f"rework what the user's overturn names ({NOTE}), routed by {RULE}'s fix "
-            f"kind, then judge it again: invariant guidelines verdict {RULE} --status pass")
+            f"kind, then judge the changed work again: invariant guidelines verdict {RULE} "
+            f"--status pass (refused while the change is still what was overturned; a fail does "
+            f"not clear the overturn)")
 
     def test_any_other_standing_carries_neither(self):
         rows = [record(RULE)]
@@ -150,19 +163,25 @@ class TestTheOverturnedStanding:
     def test_no_engine_na_sets_it_aside(self):
         from invariant.core.findings import NaAnswer
 
-        holds = facts(na=lambda rule, condition, files: NaAnswer(rule.id, condition.id, True, "x"))
         rows = [verdicts.overturn_record(record(RULE), NOTE, "green")]
+        holds = reading(
+            rows, na=lambda rule, condition, files: NaAnswer(rule.id, condition.id, True, "x"))
         assert standings(rows, holds)[RULE].standing == verdicts.OVERTURNED
 
-    def test_a_later_verdict_supersedes_it(self):
-        rows = [record(RULE), verdicts.overturn_record(record(RULE), NOTE, "green"), record(RULE)]
-        assert standings(rows)[RULE].standing == verdicts.CURRENT
+    def test_only_a_later_pass_over_a_changed_change_answers_it(self):
+        """ADR-040 ruling 13; ``test_bug_203_what_clears_an_overturn`` holds the rest."""
+        fail = verdicts.overturn_record(record(RULE), NOTE, "green", change="D1")
+        for later, stands in ((record(RULE, change="D2"), verdicts.CURRENT),
+                              (record(RULE, change="D1"), verdicts.OVERTURNED),
+                              (record(RULE, "fail", change="D2"), verdicts.OVERTURNED)):
+            assert standings([record(RULE), fail, later])[RULE].standing == stands
 
-    def test_a_grant_passes_it_as_any_failure(self):
+    def test_no_held_grant_passes_it_as_it_passes_another_failure(self):
+        """BUG_203; ``test_bug_203_override_of_an_overturn`` holds the rest."""
         rows = [verdicts.overturn_record(record(RULE), NOTE, "green")]
-        found = verdicts.standings(RULESET_OBJ, rows, facts(), {RULE: "the user's call"})
+        found = verdicts.standings(RULESET_OBJ, rows, reading(rows), {RULE: "go on"})
         s = {x.rule: x for x in found}[RULE]
-        assert s.overridden and not s.blocks
+        assert s.blocks and not s.overridden
 
 
 class TestItHoldsTheLanding:
@@ -170,7 +189,7 @@ class TestItHoldsTheLanding:
         return StandingsRead(status="standings", standings=found, ruleset="d")
 
     def _overturned(self, rule):
-        rows = [verdicts.overturn_record(record(rule), NOTE, "green")]
+        rows = [verdicts.overturn_record(record(rule), NOTE, "green", change="D1")]
         return standings(rows)[rule]
 
     def test_blocking_verdicts_fails_on_an_overturned_warn_rule(self):
@@ -453,7 +472,8 @@ class TestTheCommand:
         assert code == 0, out.err
         assert out.out.splitlines()[0] == (
             f"recorded the user's fail on {RULE} in session {session.id} (state designing); "
-            f"guidelines.blocking_verdicts holds its landing until the rule is judged again")
+            f"guidelines.blocking_verdicts holds its landing until the change differs from the "
+            f"one overturned and the rule passes again")
         rows = PipelineDomain(m).current(session.id).evidence["verdicts"]
         assert rows[-1]["overturned"] == "pass"
 

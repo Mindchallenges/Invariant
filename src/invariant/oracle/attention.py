@@ -6,7 +6,7 @@ One document per host session, ``<state_root>/attention/<host-id>.json``::
      "waiting": {"kind": "permission|question|idle", "message", "since"} | null,
      "blocked": {"rules": [...], "surface": "stop|cli", "since"} | null,
      "turn": "running|ended" | null, "turn_since": "<iso>" | null,
-     "ended": false,
+     "ended": false, "last_pid": 4242 | null,
      "degraded": {"event", "error", "since"} | null,
      "background": {"<task id>": {"kind": "agent|command", "since"}} | null,
      "prompts": 3 | null, "prompted": "<iso>" | null,
@@ -31,6 +31,12 @@ first this library stores outside the stats records' bare dates. They are
 machine-local and derived — under the state root, never committed, never
 rendered into a document — and they exist because "how long has this been
 waiting" is the oracle's whole question (ADR-007 D9).
+
+**An ended conversation keeps its process** (BUG_201, ADR-038 D17).
+``SessionEnd`` ends a conversation, not always its window: it also fires on
+``/clear``, where the same process goes on. So the pid it clears is kept as
+``last_pid``, which the scan asks whether the window is gone. A conversation
+resumed under the same host id (``SessionStart``) takes the end back.
 
 **The background ledger** (BUG_094) holds the work a host's main turn
 started in the background and has not heard finish: a subagent, or a shell
@@ -131,6 +137,8 @@ class AttentionRecord(PreservesUnknownKeys):
     turn: str | None = None
     turn_since: str | None = None
     ended: bool = False
+    #: The pid :meth:`AttentionStore.host_ended` cleared, read only while ``ended``.
+    last_pid: int | None = None
     degraded: dict[str, Any] | None = None
     background: dict[str, Any] | None = None
     prompts: int | None = None
@@ -272,11 +280,30 @@ class AttentionStore:
 
         self._update(host_id, mutate, pid_source)
 
-    def host_ended(self, host_id: str) -> None:
-        """The host session is over. Nothing it was waiting on is owed."""
+    def host_started(self, host_id: str, pid_source: PidSource | None = None) -> bool:
+        """The conversation began or was resumed: an end on its record is taken back.
+
+        Read first: only a record that says ``ended`` is written, so a plain
+        start writes nothing. Nobody has spoken, so no prompt is counted.
+        Returns whether it wrote.
+        """
+        def mutate(record: AttentionRecord) -> None:
+            record.ended = False
+
+        return self._update(host_id, mutate, pid_source, only_if=lambda r: r.ended)
+
+    def host_ended(self, host_id: str, pid_source: PidSource | None = None) -> None:
+        """The host session is over. Nothing it was waiting on is owed.
+
+        The pid is cleared and kept as ``last_pid`` (ADR-038 D17): whether the
+        window closed too is that process's to answer.
+        """
         now = self.clock()
 
         def mutate(record: AttentionRecord) -> None:
+            pid = pid_source(record.pid) if pid_source is not None else record.pid
+            if pid is not None:
+                record.last_pid = pid
             record.ended = True
             record.turn = TURN_ENDED
             record.turn_since = now

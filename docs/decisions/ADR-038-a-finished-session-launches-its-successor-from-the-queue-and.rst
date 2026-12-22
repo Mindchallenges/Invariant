@@ -38,6 +38,18 @@ ADR-038 — A finished session launches its successor from the queue and the ora
    - **Amended 2026-12-22 for BUG_196** by :need:`DEC_ADR_038_D15` and
      :need:`DEC_ADR_038_D16`: the hand-over chooses over the queue as it
      will be once the finished session's own entry is settled.
+   - **Amended 2026-12-22 for BUG_201** by :ref:`ruling 15
+     <adr-038-ruling-15>` (:need:`DEC_ADR_038_D17` to
+     :need:`DEC_ADR_038_D22`): a followed job whose window is gone, however
+     it ended, is reopened by the chain, more than once within a bound; what
+     cannot be retrieved is reported stuck and said, never "running".
+   - **Amended 2026-12-22** by :ref:`ruling 16 <adr-038-ruling-16>`
+     (:need:`DEC_ADR_038_D21`): after ten quiet minutes the oracle starts the
+     next work of an idle, unpaused chain itself. Rulings 1 and 11, and D7
+     where it drops the automatic start, are amended by it.
+   - **Amended 2026-12-23 for IDEA_098** by :need:`DEC_ADR_046` (accepted, not built):
+     in a batch a finished session fills its own place and the oracle's step the
+     others.
 
 Context
 -------
@@ -76,7 +88,8 @@ Rulings
 **Ruling 1 — the first start is the user's.** Starting the chain for a
 project (``oracle chain start``, or the phone's button) launches one session,
 the queue's top runnable entry. It is the only session the oracle launches on
-the user's word.
+the user's word. *Amended by* :ref:`ruling 16 <adr-038-ruling-16>`: an
+unpaused chain with nothing running is started by the oracle too.
 
 .. _adr-038-ruling-2:
 
@@ -230,6 +243,41 @@ the chain) follows the same walk and refuses on a hold, naming it, while
 ``--entry`` still starts any entry by hand (ADR-027 D5); the phone's Start
 on an idle chain offers what that start would take.
 
+.. _adr-038-ruling-15:
+
+**Ruling 15 — the chain retrieves its unfinished job itself (2026-12-22).**
+Extends :ref:`ruling 12 <adr-038-ruling-12>`, for BUG_201. In the user's
+words: "The queue orchestrator must catch that the queue state is not paused
+and there is nothing running, and must retrieve the unfinished job by
+itself." On 2026-12-22 the windows of two projects' followed starts ended by
+a signal; for about 100 minutes the chain said it was running, opened
+nothing and told nobody. Rulings 5 and 8 and the user's rulings of
+2026-11-26 (the chain never pauses itself) and 2026-12-09 (a busy or live
+window is never ended) stand: retrieving ends no window, fails no entry,
+queues no triage and pauses nothing.
+
+*Design reading*, open to overruling: a job is what the chain started and
+its session has not ended. Work that is only queued is not an unfinished
+job; what the oracle does for it is ruling 16's. "Once per host session" was
+:need:`DEC_ADR_038_D10`'s reading of ruling 12, whose words set no number;
+:need:`DEC_ADR_038_D19` replaces it.
+
+.. _adr-038-ruling-16:
+
+**Ruling 16 — an idle chain starts its next work itself (2026-12-22).**
+Amends :ref:`ruling 1 <adr-038-ruling-1>`, and ruling 11's "launches nothing
+on its own". Asked what the oracle should do when the queue is not paused,
+there is no unfinished job and nothing is running, but tasks are waiting, the
+user chose: "Start the next task. After 10 quiet minutes it starts the first
+task that is ready, so an unpaused queue never sits idle. This changes your 3
+December ruling. Only pausing stops it."
+
+*Design reading*, open to overruling: "only pausing stops it" is about who
+stops the chain. What holds a hand-over still holds this start: a loop, a
+wait, the weekly usage, a limit the user set, an open window; and a start that
+does not come up is bounded as ruling 4 bounds it
+(:need:`DEC_ADR_038_D21`).
+
 Decisions
 ---------
 
@@ -310,6 +358,9 @@ user may overrule any of them.
    :part_of: DEC_ADR_038
    :affects: COMP_ORACLE_CHAIN, COMP_CMD_SESSION, COMP_ORACLE_USAGE
 
+   *Amended 2026-12-23 by* :need:`DEC_ADR_046` (IDEA_098, accepted, not built): in a batch the
+   hand-over takes the entry ``oracle/batch`` names (:need:`DEC_ADR_046_D5`).
+
    The entry is the first runnable one, chosen as today
    (``chain._candidate``: queued, not waiting on unfinished work, not a
    proposal; the backlog mirror's entries in their places). Before it,
@@ -357,6 +408,10 @@ user may overrule any of them.
    :part_of: DEC_ADR_038
    :affects: COMP_CLI_HOST_CLOSE, COMP_HOSTS_TERMINAL_TABS, COMP_DOMAINS_SESSION
 
+   *Amended 2026-12-23 by* :need:`DEC_ADR_046` (IDEA_098, accepted, not built): in a batch a
+   finished window with nothing to hand over ends while others of the batch run
+   (:need:`DEC_ADR_046_D7`).
+
    Once the successor is bound, ``session next`` ends its own host the way
    the landing closer does (same pid, start and tty checks;
    ``end_then_close_tab``; the self-closing tab of ADR-031 D16 closes the
@@ -396,11 +451,19 @@ user may overrule any of them.
    project has no live chained window; from then on sessions hand over
    (ruling 1). A pause is set only by ``oracle chain pause`` (the user).
 
+   *Amended by* :need:`DEC_ADR_038_D21` (:ref:`ruling 16
+   <adr-038-ruling-16>`, 2026-12-22): the step starts an idle chain's next
+   work after ten quiet minutes, under the caps and hours ``session next``
+   applies.
+
 .. dec:: Work queued while the chain idles is typed into the waiting window
    :id: DEC_ADR_038_D8
    :status: accepted
    :part_of: DEC_ADR_038
    :affects: COMP_ORACLE_CHAINSTEP, COMP_ORACLE_TALK, COMP_HOSTS_CLAUDE_CODE_TALK
+
+   *Amended 2026-12-23 by* :need:`DEC_ADR_046` (IDEA_098, accepted, not built): a waiting window is
+   not told of a batch's entries (:need:`DEC_ADR_046_D7`).
 
    *Design reading*, stated to the user and open to overruling: a landed
    window kept open because nothing was runnable (D4) is the project's
@@ -409,13 +472,18 @@ user may overrule any of them.
    has <entry> <ref>. Run invariant session next." through the existing
    ``SessionTalk`` seam and the per-tab typist lock. The oracle launches
    nothing itself; the session does. With no waiting window, the user
-   starts the chain (ruling 1).
+   starts the chain (ruling 1), or the oracle does after ten quiet minutes
+   (:need:`DEC_ADR_038_D21`).
 
 .. dec:: The health check: one message after four hours, then a notice
    :id: DEC_ADR_038_D9
    :status: accepted
    :part_of: DEC_ADR_038
    :affects: COMP_ORACLE_CHAINSTEP, COMP_ORACLE_TALK, COMP_ORACLE_SIGNALS, COMP_ORACLE_NOTIFY
+
+   *Amended 2026-12-23 by* :need:`DEC_ADR_045` (IDEA_097, accepted, not
+   built): a session with an open question of its own gets no health check
+   (:need:`DEC_ADR_045_D21`).
 
    A live session, chained or not, that has run ``oracle.chain.health_after``
    (default 4 h) since its window started, or since its last health check,
@@ -446,6 +514,11 @@ user may overrule any of them.
    once per host session; if that window is gone again, it notifies the user
    and does nothing more (ruling 12). A pause withholds it.
 
+   *Amended by* :ref:`ruling 15 <adr-038-ruling-15>` (BUG_201, 2026-12-22):
+   what "gone" is (:need:`DEC_ADR_038_D17`), which other windows withhold the
+   reopen (:need:`DEC_ADR_038_D18`), and how often it is made
+   (:need:`DEC_ADR_038_D19`).
+
 Decisions made fixing BUG_195 (ruling 14)
 -----------------------------------------
 
@@ -455,6 +528,10 @@ Decisions made fixing BUG_195 (ruling 14)
    :part_of: DEC_ADR_038
    :amends: DEC_ADR_038_D4, DEC_ADR_027_D63
    :affects: COMP_ORACLE_CHAIN, COMP_CORE_QUEUE, COMP_CLI_SESSION_NEXT, COMP_CMD_ORACLE
+
+   *Amended 2026-12-23 by* :need:`DEC_ADR_046` (IDEA_098, accepted, not built): in a batch a loop
+   holds its own entries and what waits into it, not the chain
+   (:need:`DEC_ADR_046_D5`).
 
    :ref:`Ruling 14 <adr-038-ruling-14>`, R1.
 
@@ -481,6 +558,9 @@ Decisions made fixing BUG_195 (ruling 14)
    :part_of: DEC_ADR_038
    :amends: DEC_ADR_038_D4, DEC_ADR_027_D63
    :affects: COMP_ORACLE_CHAIN, COMP_CORE_QUEUE, COMP_ORACLE_CHAINVIEW
+
+   *Amended 2026-12-23 by* :need:`DEC_ADR_046` (IDEA_098, accepted, not built): not used in a
+   batch, where the dependency is walked to by itself (:need:`DEC_ADR_046_D5`).
 
    :ref:`Ruling 14 <adr-038-ruling-14>`, R2.
 
@@ -628,6 +708,328 @@ started in its place.
    memory. No new abstraction: the projection is the existing ``ChainHands``
    port with its queue writes made on that queue and its window's end left
    out.
+
+Decisions made fixing BUG_201 (ruling 15)
+-----------------------------------------
+
+D10 asked for every host to read ``alive: false``. A window that ends by a
+signal or a normal exit runs its ``SessionEnd`` hook, which records ``ended:
+true`` and clears the pid; its per-process record goes with the process; and
+the scan, with no pid to ask, read ``alive: null`` for good. Only a window
+killed too hard to run its hook was ever reopened. No new abstraction is
+introduced: the additions are pure functions over the ``assess`` document and
+one optional callable on the existing ``ChainHands`` port, and an idle
+chain's start goes through the reservation and the ``start`` hand it had. One
+type is new, ``StartPolicy`` in ``oracle/startpolicy`` (D21), a *Value Object*
+(``patterns.rst#domain.value-object``): what follows from who made a start, as
+one table entry a starter, read by the step. The
+callable's CLI side is an *Adapter* (``patterns.rst#gof.adapter``) as the port's others are. No
+catalogue pattern fits a pure function, and none is claimed.
+
+.. dec:: Gone is a dead process, never the ended flag alone
+   :id: DEC_ADR_038_D17
+   :status: accepted
+   :part_of: DEC_ADR_038
+   :amends: DEC_ADR_038_D10, DEC_ADR_007_D7
+   :affects: COMP_ORACLE_SCAN, COMP_ORACLE_ATTENTION, COMP_HOSTS_CLAUDE_CODE, COMP_CLI_MAIN, COMP_ORACLE_CHAINSTEP
+
+   ``SessionEnd`` ends a *conversation*. It also fires on ``/clear``, where the
+   same process goes on under a new conversation id, so ``ended: true`` with no
+   pid cannot say whether a window is there.
+
+   - **The record keeps the evidence.** ``AttentionStore.host_ended`` still
+     clears ``pid`` and now keeps the pid it clears as ``last_pid``, through
+     the pid source every other write uses.
+   - **The scan judges it**, since host liveness is the scan's
+     (``ScanCache.host_alive``). For a host that no per-process record names,
+     whose attention record is ``ended`` and has no ``pid``, it asks
+     ``last_pid``: no such process, or one that is not the host's program, is
+     ``alive: false``. A live one that started after the record's end
+     (``turn_since``) is a reused pid, also ``false``. A live one that did not
+     is the ``/clear`` case, or a window still closing: ``alive`` stays
+     ``null``. So does an ended record with no ``last_pid``, written before
+     this. A pid conflict and a check that cannot be answered stay ``null``.
+   - **Live again reads alive.** ``claude --resume`` keeps the host id. Its
+     per-process record is asked first, so the host is alive from the moment
+     it runs. A host that writes no such record (a Terminal.app that inherited
+     Claude's markers, IDEA_035) is covered by its hooks: ``SessionStart``
+     leaves the new signal ``host-started``, which writes only to a record
+     that says ``ended``, clearing it and recording the pid. A plain start
+     still writes nothing.
+   - **A start that never bound** has no row once its window ended (an
+     orphan whose conversation ended is over), so the scan cannot answer for
+     it. The step asks the start's own pid on the ledger: a window that was
+     seen alive, whose pid is no longer running and of which no host is seen,
+     is gone, and after ``GONE_SECONDS`` it is let go as D7 says, once its
+     launcher is gone. ``/clear`` leaves that pid running, so nothing is let go.
+     A window never seen keeps its ten minutes. An entry let go is queued
+     again, and the idle chain starts it (D21). A pid reused by another
+     process withholds the let-go, and is said (D22).
+   - **Every reader of** ``alive`` **was checked.** The reaper, close host,
+     talk, attach, the recommender's close and adopt, ``open_windows``,
+     ``find_started`` and the ``stalled`` signal act only on ``true``.
+     ``_landed_gone`` and the kept windows already read ``null`` as not alive.
+     ``turn_state`` and ``background_work`` answer idle and nothing for such a
+     record either way, since ``SessionEnd`` cleared what they read.
+     ``host_gone`` ("gone without a SessionEnd") is not raised for a record
+     that says ``ended``. What changes is one word: the panel's and the TUI's
+     technical lines say "gone" where they said "unknown".
+
+   *Rejected:* a predicate in the step beside the scan's answer: two owners of
+   one fact, and every other surface would go on saying "unknown". *Rejected:*
+   the hook's end reason: it is Claude Code's own word, and a reason is not
+   evidence that a process ended. *Left:* two windows on one conversation in
+   terminals that write no per-process record, one of which ends: the other
+   reads gone. The windows invariant launches all write one.
+
+.. dec:: Only a window that may hold the job withholds its reopen
+   :id: DEC_ADR_038_D18
+   :status: accepted
+   :part_of: DEC_ADR_038
+   :amends: DEC_ADR_038_D10
+   :affects: COMP_ORACLE_STARTSESSION, COMP_ORACLE_CHAINSTEP, COMP_CMD_ORACLE
+
+   *Amended 2026-12-23 by* :need:`DEC_ADR_046` (IDEA_098, accepted, not built): what comes after a
+   job is asked of the same entry, since others start beside it
+   (:need:`DEC_ADR_046_D8`).
+
+   D10 withheld the reopen while *any* other Claude window was open in the
+   project. ``startsession.job_window``, a pure read of the ``assess``
+   document beside ``open_windows``, now answers for one job, first that holds:
+
+   - **open**: a host of the job's own session row is alive, its current one
+     or an earlier one that is not another live session's current host. A pid
+     conflict with a live candidate counts. This is the window that serves
+     the job, whoever opened it: a hand-made ``claude --resume`` or ``invariant
+     session resume`` puts its window here.
+   - **beside**: a live window that may still take the job up: the start's
+     own window (by its launched name or pid) under another conversation,
+     which is ``/clear``, or a window bound to no session whose working
+     directory is in the job's worktree. It withholds the reopen.
+   - **gone**: the session's current host is ``alive: false`` (D17), or it
+     has none.
+   - **unknown**: anything else, a session with no live row included: it has
+     ended meanwhile, or was not read.
+
+   Every other window, an orphan or an investigation in the main checkout, or
+   one bound to another session, does not count. An unbound start is judged
+   the same way over its own window alone. ``open_windows`` keeps its meaning
+   for one at a time and for start-session's facts.
+
+   **Two windows on one session.** The look and the opening are seconds
+   apart. So between them the step looks once more, outside the lock, through
+   the optional hand ``ChainHands.look`` (a fresh scan of that one project,
+   assessed), and opens nothing unless ``job_window`` still says gone: the
+   reservation is withdrawn, no try is spent and nothing is said. A look that
+   cannot be made (the project does not read) is a try that failed, so it is
+   said and is bounded as any other. What is left
+   is the time the window takes to open. There the session's own one-to-one
+   binding decides: ``invariant session resume`` refuses a session bound to a
+   live host, and two processes on one conversation read as a pid conflict,
+   which is open and so never reopened again. No window is ended.
+
+.. dec:: Three tries, further apart each time, renewed by a window that lasted
+   :id: DEC_ADR_038_D19
+   :status: accepted
+   :part_of: DEC_ADR_038
+   :amends: DEC_ADR_038_D10
+   :affects: COMP_ORACLE_CHAINSTEP, COMP_CMD_ORACLE
+
+   A host id is kept across ``claude --resume``, so "once per host session"
+   meant once ever for a job, however long it then ran.
+
+   - The tries of one series are at most three: 60 s, 5 minutes and 15
+     minutes after the loss each answers (``REOPEN_DELAYS``). A try is a
+     window opened or an opening that failed, so a passing fault (no
+     terminal host yet after a reboot) is tried again.
+   - A window seen open for ``REOPEN_LASTED_SECONDS`` (1800) without a break,
+     whoever opened it, ends the series: the next loss begins a new one. So a
+     window that dies at once is opened three times and no more, and a job
+     that ran for hours is not judged by last week's reboot. The most that
+     can happen without the user is one reopen each half hour.
+   - The first loss is reopened quietly, with one notice. Each later loss in
+     a series is said when it is seen, with when the next try comes, so a user
+     who closed the window on purpose can pause the chain or yield the start.
+   - After the third try nothing more is opened. The entry stays
+     ``started``, the start stays followed, and the chain is reported stuck
+     (D22) with one notice with a sound. It is not failed: only its session's
+     record or the user ends it.
+   - A window opened by hand is followed again as any window is (D18, open).
+     ``oracle chain resume`` renews the tries, whether or not the chain was
+     paused, and says so.
+   - A pause withholds a try and spends none.
+   - The numbers are constants of the step, as ``GONE_SECONDS`` is, not
+     settings.
+
+   On the ledger, ``current.reopens`` (each try's time, host and whether it
+   opened) replaces ``resumed_hosts`` and ``crash_said``, which an older ledger
+   may hold and nothing reads. *Rejected:* a try count per day, which a
+   reboot-heavy day would spend on healthy windows; and a failure of the entry
+   after the third try, which rulings 5 and 8 leave to the user.
+
+.. dec:: An entry left started is settled by its session's record
+   :id: DEC_ADR_038_D20
+   :status: accepted
+   :part_of: DEC_ADR_038
+   :affects: COMP_ORACLE_CHAINSTEP
+
+   An entry can stay ``started`` with its session ended and no start
+   followed (a session bound to its entry outside the ledger, or a ledger
+   deleted). It holds whatever waits on it.
+
+   - At most every ``SETTLE_SECONDS`` (600) per project, following or not and
+     paused or not (it is bookkeeping, as following is), the step reads the
+     queue under its lock and takes each ``started`` entry that is not the
+     followed start's and whose session is not the followed start's.
+   - Its session (``session``, else ``resumes`` for a continuation) is
+     followed to its end by ``_session_ended``, the tick's own rules: done
+     (with its carriers), partial, failed, yielded, the reproduce-first
+     verdict. A session still live is left alone: one started by hand, and a
+     continuation in its bind wait, whose session is the one it resumes. So
+     is one whose record cannot be read.
+   - It runs over a scratch copy of the project's state whose ``current`` is a
+     start made from the entry (and from its ``starts`` row, when there is
+     one), so the followed start and the landed window are not touched. A
+     ``starts`` row carries ``reproduce`` and ``residue`` from now on, which
+     the reproduce-first verdict needs.
+   - An entry with no session at all has no record to judge it by: it is said
+     once, naming ``invariant queue done`` and ``queue remove``, and left.
+   - A hand-over in progress is not fought: its claim marks the entry and
+     writes the ledger under one lock, so the step sees both or neither.
+
+.. dec:: An idle chain starts its next work itself after ten quiet minutes
+   :id: DEC_ADR_038_D21
+   :status: accepted
+   :part_of: DEC_ADR_038
+   :amends: DEC_ADR_038_D7, DEC_ADR_042_D10
+   :affects: COMP_ORACLE_CHAINSTEP, COMP_ORACLE_STARTPOLICY, COMP_ORACLE_CHAIN, COMP_ORACLE_STARTSESSION, COMP_ORACLE_CHAINVIEW, COMP_ORACLE_PANEL, COMP_CMD_ORACLE
+
+   *Amended 2026-12-23 by* :need:`DEC_ADR_046` (IDEA_098, accepted, not built): in a batch the step
+   fills the free places without the ten quiet minutes, one start a minute
+   (:need:`DEC_ADR_046_D7`).
+
+   :ref:`Ruling 16 <adr-038-ruling-16>`.
+
+   - **Idle** is: not paused, no start followed, no landed window followed, no
+     waiting window, no Claude window open but the kept ones, and an entry a
+     hand-over would start now. A waiting window is told of the entry, as
+     before (D8), and hands over itself. A live session with no window does not
+     hold the start, as it holds no hand-over: it was started by hand, and the
+     notice names it.
+   - **What is started** is what a hand-over would start: ``chain.successor``
+     over the project's inputs, under its own settings. So waits, loops,
+     proposals (never started on their own), the weekly-usage hold, the
+     caps and hours a user set, reproduce-first and an entry's model hold as
+     they do there. There is no second chooser.
+   - **When.** ``IDLE_SECONDS`` (600) after the chain was first seen idle
+     without a break; an open window, or a limit that withholds the start,
+     starts the wait over. The wait lets a hand-over finish.
+   - **How.** Outside the lock the step looks at the project afresh
+     (``ChainHands.look``, D18). Then, under the lock, it judges everything
+     again, the ledger, the queue, the windows of that look, and reserves the
+     start as every start is reserved, ``by: oracle``; the window opens
+     outside the lock through ``ChainHands.start``. So it never races a
+     hand-over's claim, ``oracle chain start`` or a window just opened, and
+     two ticks, or two watchers, never start two. One notice says what was
+     started and that nothing had run.
+   - **It does not loop.** A start of the oracle's that does not come up (its
+     window does not open, it is gone before it binds, or it is open and has
+     bound no session after two bind waits, ``oracle.chain.bind_wait``) is
+     bounded as ruling 4 bounds a hand-over's. The first time its entry goes
+     back at its place, and it is started once more after another ten quiet
+     minutes. The second time the entry is marked failed with the reason and
+     the user is notified; the next runnable entry follows after its own ten
+     minutes. After ``1 + oracle.chain.failover`` entries failed so in a row
+     (:need:`DEC_ADR_042_D10`: a fault that is the machine's would fail the
+     whole queue) nothing more is started by itself: that is said once, and
+     the chain reads idle with the reason. A start that binds, ``oracle chain
+     start`` and ``oracle chain resume`` each begin the count anew. Nothing is
+     paused and no triage or retry entry is written.
+   - **A window that never binds** is not ended (:ref:`ADR-042 ruling 5
+     <adr-042-ruling-5>`). Open and unbound at the end of the two waits, its
+     entry is marked failed at once, "unbound, needs attention", as the
+     hand-over's is (:need:`DEC_ADR_042_D9`), since a second window beside it
+     would do the same work twice; the window is left, and holds the queue as
+     any open window does. *Not built here:* telling it to bind first, as the
+     hand-over does.
+   - **What follows from who made a start is one table** (``STARTERS`` in
+     ``oracle/startpolicy``), which following, launching and a start that did
+     not come up all read; the step never asks which starter it holds. An
+     entry says whether an unbound start is left to the process that launched
+     it while that lives (a user's and a session's; the oracle's own launcher
+     is the watcher, which always lives), after how many bind waits an open,
+     unbound window ends the start (the oracle's: two; the others: never), for
+     each reason a start can fail to come up how many starts its entry is
+     given (none named: it is let go and never failed, D7), and whether a
+     failed entry counts towards the oracle's bound. A new starter is a new
+     entry. A start whose ``by`` is missing or unknown, from an older or a
+     newer ledger, takes the cautious entry: left to its launcher, let go,
+     never failed.
+   - **An open window holds the queue, and is named.** One at a time stays.
+     While a window that is not a kept one is open in an otherwise idle
+     project, the chain's status says that the entry waits for that window,
+     by its session's name or the name it was launched with.
+   - On the ledger, ``idle`` is what the status says (the work, since when,
+     when it starts, the window or limit that holds it, the limit by its kind
+     too) and ``tried`` the count above. Where several hold, starts that
+     stopped are said first, since nothing then starts by itself, then the
+     window, then the limit.
+   - The mirror, the proposals and the strand still wait for a project with
+     no live session, as before. With a live session or an open window the
+     queue is read once a minute. *Left:* ``oracle next``, which starts
+     nothing, still answers ``wait`` for a live session with no window.
+
+   *Rejected:* starting beside an open window the user has: ruling 16 names no
+   change to one at a time. *Rejected:* a retry the moment a start fails: the
+   ten minutes are the spacing D19's delays give a reopen.
+
+.. dec:: Stuck is what the chain reports while its job has no window
+   :id: DEC_ADR_038_D22
+   :status: accepted
+   :part_of: DEC_ADR_038
+   :affects: COMP_ORACLE_CHAINSTEP, COMP_ORACLE_CHAIN, COMP_CMD_ORACLE, COMP_ORACLE_SIGNALS, COMP_ORACLE_RECOMMEND, COMP_ORACLE_WATCHER, COMP_ORACLE_CHAINVIEW, COMP_ORACLE_PANEL
+
+   *Amended 2026-12-23 by* :need:`DEC_ADR_046` (IDEA_098, accepted, not built): ``current`` is a
+   list, and the word is said of each start (:need:`DEC_ADR_046_D8`).
+
+   :ref:`Ruling 8 <adr-038-ruling-8>` holds: stuck is a status that is
+   reported, never a state that holds anything.
+
+   - The step writes ``current.lost`` once the job's window has not been open
+     for ``GONE_SECONDS``, and clears it when it is: ``since_epoch``, ``why``
+     and ``next_epoch``, the next try, ``null`` when none comes on its own.
+     ``why`` is ``again`` (gone, another try is due), ``paused``, ``spent``
+     (three tries), ``no_conversation``, ``no_hand``, ``succeeded``, ``beside``,
+     ``unknown``, or ``unstarted`` for a start that never bound. The last three
+     are written only after ``SAID_SECONDS``.
+   - Each ``why`` with no next try, but ``paused``, is one notice with a
+     sound per loss: this is the alert. It is never silent and never repeated.
+   - ``oracle/chain.lost_line`` words each from one table, for the notice and
+     for ``oracle chain status``. The status of a project is one of ``paused``,
+     ``stuck``, ``starting``, ``running`` or ``idle`` (``chainstep.standing``,
+     read by the CLI and the page alike). ``idle`` is said of every chain that
+     follows nothing, with what it waits for (D21). A paused chain with a lost
+     job says both. The page tells
+     ``stuck`` apart by who acts: ``reopening`` while a try is due, which asks
+     nothing of the user, and ``stuck`` once none is.
+   - ``oracle chain status`` reads the ledger, which only a running watcher
+     keeps true, so it says when the watcher's snapshot is stale
+     (``watcher.snapshot_status``).
+   - On the page the job's own session row carries it: ``assess`` takes the
+     ledger's lost jobs (``chainstep.lost_jobs``), as it takes the gates'
+     answers, and ``classify`` raises ``stuck`` with the cause ``window`` on
+     the row of a job with no next try. It is not an alert of the watcher's:
+     the step's notice is the one interrupt. The existing cards, chips and
+     sentences carry the words (:doc:`oracle-panel.md
+     </architecture/oracle-panel>`, "As built for ADR-038 ruling 15"). No
+     section, screen or kind of row is new, so no mockup is owed (ADR-043
+     guideline 7). A job whose three tries are spent (``spent``) offers Resume
+     chain… where Pause chain… stands: its own action, ``renew``, whose step is
+     the ``oracle chain resume`` that renews the tries. For every other reason
+     Pause chain… stays: resuming would open nothing there, since what is
+     missing is a conversation, a way to open a window or an answer, not a
+     try. ``chain resume`` clears what was said of a job only where it changes
+     what happens next: tries it renews, or the pause it lifts.
 
 Increments
 ----------
@@ -832,5 +1234,7 @@ Consequences
 - With every window closing only after its successor binds, a project has
   at most one chained window at a time, except for the moments of the
   hand-over.
+- A window the user closes on an unfinished chained job comes back (ruling
+  15). To keep it closed, pause the chain, or yield or abandon the session.
 - ``session handoff`` stays deprecated; ``session next`` replaces it, fed
   from the queue instead of a note.

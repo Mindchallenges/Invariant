@@ -19,6 +19,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 import pytest
+from chain_shape import as_one, only
 
 from invariant.cli import main as cli_main
 from invariant.cli.main import main
@@ -417,7 +418,7 @@ def _ledger(home) -> dict:
 
 
 def _state(home, key=KEY) -> dict:
-    return _ledger(home)["projects"][key]
+    return as_one(_ledger(home)["projects"][key])
 
 
 def _start(step, ref="IDEA_1", entry="Q1", now=NOON):
@@ -646,13 +647,15 @@ class TestFollowing:
         step.step(unknown, NOON + 30)
         assert step.step(unknown, NOON + 500) == []
 
-    def test_another_live_window_in_the_project_is_not_gone(self, home):
+    def test_another_live_window_in_the_project_does_not_hide_that_its_own_is_gone(
+            self, home):
+        # ADR-038 D18: only a window that serves the job, or may take it up, counts
         hands = Hands()
         step = self._started(home, hands)
         doc = _doc([_session_row("s9", hosts=[_host(name="demo-IDEA_1", alive=False)]),
                     {"kind": "host", "hosts": [_host(hid="h2", alive=True)]}])
         step.step(doc, NOON + 30)
-        assert step.step(doc, NOON + 500) == []
+        assert [a["action"] for a in step.step(doc, NOON + 500)] == ["not reopened"]
 
     def test_a_launch_that_fails_is_marked_failed(self, home):
         hands = Hands()
@@ -751,7 +754,7 @@ class TestTheLedger:
 
     def test_a_newer_ledger_is_not_rewritten(self, home):
         (home / "oracle").mkdir()
-        (home / "oracle" / "chain.json").write_text(json.dumps({"version": 2}))
+        (home / "oracle" / "chain.json").write_text(json.dumps({"version": chainstep.LEDGER_VERSION + 1}))
         with pytest.raises(StateError, match="version"):
             chainstep.status(home, NOON)
 
@@ -937,7 +940,7 @@ class TestTheEdges:
         with pytest.raises(InvariantError, match="one at a time"):
             step.start_now(KEY, "demo", "/work/demo", Candidate("queue", "b", entry="Q2"),
                            ChainSettings(), NOON + 1)
-        assert step.current(KEY)["entry"] == "Q1"
+        assert only(step.current(KEY))["entry"] == "Q1"
 
     def test_a_user_start_whose_entry_cannot_be_marked_is_refused(self, home):
         hands = Hands()
@@ -955,13 +958,13 @@ class TestTheEdges:
                                          ChainSettings(), NOON)
         assert opened == {"name": "demo-b", "pid": 4242}
         assert [a["action"] for a in actions] == ["started"]
-        assert step.current(KEY)["mode"] == "accepted"
+        assert only(step.current(KEY))["mode"] == "accepted"
 
     def test_current_of_an_unreadable_ledger_is_none(self, home):
         (home / "oracle").mkdir()
         (home / "oracle" / "chain.json").write_text("{")
         step, _ = _step(home, Hands())
-        assert step.current(KEY) is None
+        assert only(step.current(KEY)) is None
 
 
 class TestMoreCommands:

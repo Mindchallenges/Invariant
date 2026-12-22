@@ -15,6 +15,7 @@ import time
 from pathlib import Path
 
 import pytest
+from chain_shape import as_one
 
 from invariant.cli.main import main
 from invariant.core.errors import InvariantError, ManifestError
@@ -140,7 +141,7 @@ def _row(sid="s1", hosts=(), report=None, name="work", worktree=None, last_activ
 
 
 def _state(home) -> dict:
-    return json.loads((home / "oracle" / "chain.json").read_text())["projects"][KEY]
+    return as_one(json.loads((home / "oracle" / "chain.json").read_text())["projects"][KEY])
 
 
 def _user_start(step, ref="IDEA_1", entry="Q1", now=NOON):
@@ -492,7 +493,7 @@ class TestTheCrashedWindow:
         assert _state(home)["current"]["pid"] == 5151
         assert "fail" not in hands.kinds()
 
-    def test_once_per_host_session_then_notify_only(self, home):
+    def test_a_second_loss_is_said_at_once_and_not_reopened_at_once(self, home):
         hands, notifier = Hands(), RecordingNotifier()
         step, _ = _step(home, hands, notifier=notifier)
         gone = _bound(home, step)
@@ -630,10 +631,10 @@ class TestThePhone:
         assert "a window waits for work" in panel.chain_line(state)
 
     def test_no_stall_or_landed_offers(self, home):
-        ledger = {"projects": {KEY: {"current": {"id": "C1", "entry": "Q1", "ref": "x",
-                                                 "state": "running",
-                                                 "stall": {"cause": "unknown"}},
-                                     "landed": {"state": "notified"}}}, "usage": {}}
+        ledger = {"projects": {KEY: {"current": [{"id": "C1", "entry": "Q1", "ref": "x",
+                                                  "state": "running",
+                                                  "stall": {"cause": "unknown"}}],
+                                     "landed": [{"state": "notified"}]}}, "usage": {}}
         state = self._read(home, ledger=ledger)
         actions = {o["action"] for o in state["offered"]}
         assert not actions & {"continue", "retry", "close", "close-window", "leave-open"}

@@ -68,6 +68,7 @@ import re
 import time
 from collections.abc import Callable, Iterable, Mapping
 from dataclasses import asdict, dataclass, field
+from datetime import datetime
 from pathlib import Path
 from typing import Any, Protocol
 
@@ -555,7 +556,8 @@ class HostView:
     #: The host's pid, when its sources name one, or agree on one.
     pid: int | None = None
     #: ``None`` when no pid is known, or the sources disagree, so liveness
-    #: could not be asked.
+    #: could not be asked. ``False`` with no ``pid`` is an ended conversation
+    #: whose process is gone (ADR-038 D17).
     alive: bool | None = None
     attention: dict[str, Any] | None = None
     attention_written: float | None = None
@@ -1127,7 +1129,9 @@ class _ProjectReader:
         One source names the pid, or both agree on it: that pid, and its
         liveness, the record's check being the stronger one when there is a
         record. They disagree, or two records are both alive: no pid and
-        unknown liveness, with every candidate listed (IDEA_024).
+        unknown liveness, with every candidate listed (IDEA_024). Neither
+        names one and the record says the conversation ended: its last pid
+        answers (:meth:`_after_the_end`).
         """
         found = [(r, *self.cache.process_alive(r.pid, r.start)) for r in records]
         live = [f for f in found if f[1] is True]
@@ -1140,6 +1144,8 @@ class _ProjectReader:
             if pid is not None:
                 view.pid, view.alive = pid, self.cache.host_alive(pid)
                 view.pid_source = PID_ATTENTION
+            elif view.attention and view.attention.get("ended"):
+                view.alive = self._after_the_end(view.attention)
             return
         process, alive, tty = chosen
         if pid is not None and pid != process.pid:
@@ -1154,6 +1160,25 @@ class _ProjectReader:
         view.launched_name, view.cwd = process.name, process.cwd
         view.started, view.process_start = process.started, process.start
         view.status = process.status
+
+    def _after_the_end(self, record: dict[str, Any]) -> bool | None:
+        """``False`` when the process behind an ended conversation is gone, else
+        ``None`` (ADR-038 D17).
+
+        The ended flag is no proof: ``SessionEnd`` fires on ``/clear`` too,
+        where the process goes on under another conversation. Gone is
+        ``last_pid`` not running, not the host's program, or started after
+        the end: a reused pid. Never ``True``: a process that still runs is
+        not known to hold this conversation.
+        """
+        pid = record.get("last_pid")
+        if self.cache.host_alive(pid) is False:
+            return False
+        facts = self.cache.facts(pid) if isinstance(pid, int) else None
+        started, ended = getattr(facts, "started", None), _epoch(record.get("turn_since"))
+        if isinstance(started, (int, float)) and ended is not None and started > ended:
+            return False
+        return None
 
     def _verify_attention(self, view: HostView) -> None:
         """Vouch for a live orphan's attention pid with the process's own facts.
@@ -1513,6 +1538,14 @@ def _describe(exc: BaseException) -> str:
 
 def _source_status(used: bool, records: int, detail: str) -> dict[str, Any]:
     return {"used": used, "records": records, "detail": detail}
+
+
+def _epoch(value: Any) -> float | None:
+    """An attention record's time as an epoch; ``None`` for anything else."""
+    try:
+        return datetime.fromisoformat(value).timestamp() if isinstance(value, str) else None
+    except ValueError:
+        return None
 
 
 def _candidate(source: str, pid: int, alive: bool | None) -> dict[str, Any]:

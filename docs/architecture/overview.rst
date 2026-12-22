@@ -121,7 +121,9 @@ group into its home is backlog work, paid down by the Boy-Scout rule.
            ODEV[devices]
            OCLOSE["closehost (IDEA_027 inc 6)"]
            OCHAIN["chain: decide, what runs next (ADR-027 D3, D12)"]
-           OCHAINSTEP["chainstep: the ledger, follow, the usage hold, release (ADR-027); since ADR-038 inc 2 no start, no pause, no nudge: the waiting window's line, the health check, the crash resume"]
+           OCHAINSTEP["chainstep: the ledger, follow, the usage hold, release (ADR-027); since ADR-038 inc 2 no start, no pause, no nudge: the waiting window's line, the health check, the crash resume; since BUG_201 the lost job retrieved or said stuck, unfollowed entries settled, an idle chain's next work started (ADR-038 ruling 16)"]
+           OSTART["startsession: start-session's facts and refusals (ADR-009 D16); open_windows, job_window (ADR-038 D18)"]
+           OSTARTPOLICY["startpolicy: what follows from who made a chained start, one table entry a starter (ADR-038 D21)"]
            OUSAGE["usage: the plan_usage fact, its file, the hold (ADR-027 ruling 10)"]
            OCHAINVIEW["chainview: the chain as the phone reads it, its offers and steps (ADR-027 inc 3)"]
            OPUSH["push: web push, its key, subscriptions and notifier (ADR-027 inc 4)"]
@@ -145,7 +147,8 @@ group into its home is backlog work, paid down by the Boy-Scout rule.
            PRIVACY[privacy]
            STATS[stats]
            GIT[git]
-           CSHELL["shell (ADR-025 D2): lex, git_options, working_directories"]
+           CSHELL["shell (ADR-025 D2): lex, git_options, working_directories, commands"]
+           CKILLS["kills (ADR-042 D13): machine_wide, WideKill"]
            PLAN[plan]
            CSWEEP["sweep (ADR-010)"]
            CONF["conformance (ADR-012 D11)"]
@@ -392,7 +395,10 @@ group into its home is backlog work, paid down by the Boy-Scout rule.
        OUSAGE -- "HomeStore: oracle/usage.json" --> OINDEX
        OCHAINSTEP -- "hold, spent: the weekly-usage hold" --> OUSAGE
        OCHAINSTEP -- "turn_state's idle: an ongoing landed window's work over" --> OSIG
-       CLI -. "injects the plan_usage reader, the Terminal typer (nudge: the waiting and health lines), close-host's close and the crash resume (claude --resume) into ChainHands" .-> OCHAINSTEP
+       OCHAINSTEP -- "open_windows; job_window: whether a job still has its window (ADR-038 D18)" --> OSTART
+       OCHAINSTEP -- "policy_of: whether a start waits for its launcher, its tries, its bind bound (ADR-038 D21)" --> OSTARTPOLICY
+       OWATCH -- "lost_jobs, handed to assess (ADR-038 D22)" --> OCHAINSTEP
+       CLI -. "injects the plan_usage reader, the Terminal typer (nudge: the waiting and health lines), close-host's close, the crash resume (claude --resume) and the fresh look before it (scan_all, assess) into ChainHands" .-> OCHAINSTEP
        CLI -- "oracle chain greenlight, yield (stall and ruling-21 verbs withdrawn, ADR-038 inc 2)" --> OCHAINSTEP
        CLI -. "injects TerminalTyper from" .-> CCLAUNCH
        CLI -. "injects ChainReader: the plan_usage reader and chain.weekly_usage_max" .-> OWACT
@@ -521,6 +527,8 @@ group into its home is backlog work, paid down by the Boy-Scout rule.
        RULES --> adapters
        RULES --> GIT
        RULES -- "lex, git_options: the commit route of privacy.clean" --> CSHELL
+       RULES -- "session.no_machine_wide_kill: machine_wide (ADR-042 D13)" --> CKILLS
+       CKILLS -- "commands: the simple commands of a script (ADR-042 D13)" --> CSHELL
        CLI -- "doctor and oracle status: probe an interpreter, check it against invariant's declared requirements (ADR-007 D20)" --> CPYDEPS
        SESSION -- "repository_env: worktree add, worktree remove, branch -d, the branch listing (BUG_174); resolve_commit: the store's HEAD a session starts at, started_at_sha (BUG_142)" --> GIT
        SESSION -- "manifest_tracking: isolate copies a local manifest (ADR-020 D11)" --> MANIFEST
@@ -588,7 +596,7 @@ group into its home is backlog work, paid down by the Boy-Scout rule.
        GDOM -- "add_exception, lower_severity, replace_default, fill_defaults, default_standings: except, loosen and adopt (ADR-032 inc 2)" --> CGUIDE
        DOCSD -- "fresh_defaults: the starter's ruleset and catalogue, the adopt writer's (ADR-032 D1, inc 2)" --> GDOM
        RULES -- "guidelines.user_rules_ruled: unruled_changes against the base's copy (ADR-032 inc 2); rulings_in, plan_holds_ruling (ADR-037 inc 2)" --> CGUIDE
-       RULES -- plan_verdicts asks parse_submission and check_all, read_standings asks standings and unowed, every read handed in as Facts --> CVERD
+       RULES -- plan_verdicts asks parse_submission and check_all, read_standings asks standings and unowed, every read handed in as Facts; overturn_in_force, for an override's refusal and its grants (BUG_203) --> CVERD
        CVERD -- NaAnswer --> CFIND
        CVERD -- Guideline, Ruleset, digest_of, meets --> CGUIDE
        CVERD -- project_relative --> MANIFEST
@@ -837,6 +845,15 @@ call for an actor row (ADR-025 D1; ``state_model.rst``, "Attribution"), and
 the rule reads the same lexer for which ``git commit`` a command runs and
 where, so the two cannot disagree about how bash splits a line.
 ``core/shell`` imports nothing of the library.
+
+``RULES --> CKILLS --> CSHELL`` is ``session.no_machine_wide_kill``
+(:need:`DEC_ADR_042_D13`, BUG_202), the ``pre-tool-use`` rule that refuses a
+kill picking its processes by name or command line. ``core/kills`` knows what
+``pkill``, ``killall``, ``kill`` and the listings before them mean, and asks
+``core/shell.commands`` for the simple commands of the text, on the lexer the
+two callers above share. It is pure: nothing is run, listed or signalled. The
+host evaluates the rule as it evaluates every ``pre-tool-use`` rule, so no
+arrow leaves ``hosts/`` for it.
 
 ``CLI --> CPYDEPS`` is the one reader of whether a Python environment holds
 what the installed invariant declares (:need:`DEC_ADR_007_D20`). The CLI runs
@@ -1406,7 +1423,7 @@ difference. Its first arrow into the engine, ``CONF --> RULES``, is ``get_rule``
 known answer naming an unregistered rule is refused at load. Its second,
 ``CONF --> CVERD`` (A1 increment 4, A4 increment 7), is vocabulary only:
 ``PREDICATES``, the names a refused verdict submission gives (``pipeline``,
-``submission``, ``shape``, P1 to P6), which a known answer's refusal may name
+``submission``, ``shape``, P1 to P7), which a known answer's refusal may name
 beside a rule, and the standing names (``missing``, ``stale``, ``engine``, and a
 current verdict's status) a known answer's ``verdicts`` holds per step that
 showed them. It never evaluates a rule or a verdict. Every status it reads is
@@ -1828,6 +1845,8 @@ recorded run named exactly, green for a pass (DN-8). P5: an ``na`` names a
 declared condition; a claim is the agent's pick, and a mechanical one holds
 only when the engine finds it true over the change (A4 increment 2). P6: the
 note is capped by ``guidelines.verdicts.note_max_chars`` and privacy-scanned.
+P7: a pass or ``na`` on a rule the user overturned is judged over a change that
+differs from the one overturned (:need:`DEC_ADR_040_B203`).
 It is pure (DN-1): the bytes, the added lines, the test runs, the pin, the
 scan and the engine's answer to a mechanical condition arrive as ``Facts``.
 ``CVERD --> CFIND`` is two names: ``meets``, the one reading of DN-3 (a changed
@@ -1882,7 +1901,16 @@ names only its own, and ``guideline_family_gate`` is the one reading of which
 gate a guideline's grant passes. ``core/verdicts.standings`` takes the grants
 and marks each failing standing of a granted rule with the grant's reason
 (``Standing.override``): no verdict, a stale one, a current fail, at either
-severity (DN-9). The engine's N/A still answers the rule first. A marked
+severity (DN-9). The engine's N/A still answers the rule first. A verdict the
+user overturned is passed only by a grant the user gave over that overturn
+(:need:`DEC_ADR_040_B203`): ``core.rules.grants_over_overturn`` names those
+grants by the ``over`` each carries, and ``standings`` takes them beside the
+grants, so ``RULES --> CVERD`` carries one more name, ``overturn_in_force``. That
+reading runs over the session's pipelines (``RuleContext.earlier_pipelines`` and
+the running one) and the change now: the overturn stands until a pass or ``na``
+is recorded over a change that differs from what was overturned (ADR-040 ruling
+13), the change told apart by ``core/git.change_digest`` over the files it
+touches. A marked
 standing does not block, and ``unused_grants`` names each grant that passed
 nothing. ``read_standings`` carries the grants and the unused ones, so the
 gate and ``guidelines verdicts show`` print the same override. Both family
@@ -2356,6 +2384,88 @@ upward. The join from a host session to an invariant session is knowledge of
 *what a session is*, which this document reserves to a domain; putting it in
 the CLI would have traded a documentation edit for an architecture violation.
 
+The app the oracle's page becomes (ADR-045, accepted, not built)
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+:need:`DEC_ADR_045` brings a second language in this repository: a Next.js
+app, ``oracle-app/``, whose static export is kept in
+``src/invariant/data/oracle_app/`` and served by ``oracle/web``. The Python
+engine stays the only part that reads and changes projects
+(:need:`DEC_ADR_045_D1`). The app has the same four layers and is held to the
+same map (:need:`DEC_ADR_045_D14`). What would be added, by layer; every arrow
+points inward or stays in its layer:
+
+.. mermaid::
+
+   graph TD
+       subgraph ent["Entities"]
+           CSET["core/settings: each setting's name, order and lock"]
+           CVIEW["core/needviews: a diagram's elements and links, from the needs"]
+           CRULINGS["core/rulings"]
+           CNEEDS["core/needs"]
+           CQUEUE["core/queue"]
+           CRULES["core/rules: config.changes_signed"]
+       end
+       subgraph use["Use Cases"]
+           DSET["domains/settings: plans, signs, writes, commits a change"]
+           DDOCS["domains/docs: builds a project's pages for reading"]
+           DSIGN["domains/signing"]
+           DREC["domains/recordcommit"]
+       end
+       subgraph drv["Frameworks and Drivers"]
+           CLI["cli: composes all of it"]
+           WEB["oracle/web"]
+           CONTRACT["oracle/contract: /api/v1, declared once"]
+           FILES["oracle/appfiles: the export and its policy"]
+           LINES["oracle/lines: what each stop is"]
+           ODOCS["oracle/documents: kept builds, search, changes, notes"]
+           CHAIN["oracle/chain"]
+           SCAN["oracle/scan"]
+           APP["oracle-app: the Next.js app"]
+       end
+       CSET --> CRULINGS
+       CRULES --> CSET
+       CVIEW --> CNEEDS
+       DSET --> CSET
+       DSET --> DSIGN
+       DSET --> DREC
+       ODOCS --> CVIEW
+       ODOCS --> DDOCS
+       LINES --> CHAIN
+       LINES --> SCAN
+       LINES --> CQUEUE
+       WEB --> CONTRACT
+       WEB --> FILES
+       CLI -. injects the route groups into .-> WEB
+       CLI --> LINES
+       CLI --> ODOCS
+       CLI --> DSET
+       APP -- "HTTP only, typed from the contract's schema" --> WEB
+       CQUEST["core/questions, core/questionstore: an agent's question, whole or refused"] --> CPRIV["core/privacy"]
+       DQUEST["domains/questions: file, ask back, answer once; the AnswerChannel port"] --> CQUEST
+       OQUEST["oracle/questions: the page's half"] --> DQUEST
+       CASK["cli/commands/ask: invariant ask"] --> DQUEST
+       HWIN["hosts: the window as a channel"] -. "implements AnswerChannel" .-> DQUEST
+       OSPEECH["oracle/speech: a spoken answer, written down and read back (ADR-045 D23)"] -. "implements AnswerChannel" .-> DQUEST
+       CLI -. injects the channels into .-> DQUEST
+
+The queues, the questions, the settings, the documents, the signature, the
+sessions and the reviews would each be a plug-in that owns its screen and the read behind it.
+``oracle/webpage`` would go once the app can do everything today's page does
+(:need:`DEC_ADR_045_D17`). The increment that builds a module adds its
+component here.
+
+Tasks side by side for a batch (ADR-046, accepted, not built)
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+:need:`DEC_ADR_046` lets a project's queue run several entries at once for a batch the
+user switches on. It would add ``core/parts``, ``core/numbers``, ``core/sharing``,
+``core/landingturn``, ``core/heavyturn`` and ``core/room`` (Entities),
+``domains/sharing`` and ``domains/landing`` (Use Cases), ``hosts/machine`` (Interface
+Adapters) and ``oracle/batch`` (Frameworks & Drivers). The drawing, the arrows and the
+patterns are in :need:`DEC_ADR_046_D20`. The increment that builds a module adds its
+component here.
+
 Component responsibilities
 --------------------------
 
@@ -2571,7 +2681,13 @@ Component responsibilities
    ``guidelines.blocking_verdicts``, ``read_standings``' blocker standings
    judged at block (``blocking_verdict``), and since ADR-040 increment 4 a
    rule whose standing ``holds_any_severity`` (the user's overturn), its
-   fix the standing's own ``fix`` (:need:`DEC_ADR_040_I4`); ``plugins.removal_proven``
+   fix the standing's own ``fix`` (:need:`DEC_ADR_040_I4`); why a guideline
+   takes no override (``guideline_override_refusal``, the one refusal), a
+   verdict the user overturned on a rule the project owns included, the
+   overturn standing on a rule over the session's pipelines
+   (``user_overturn``, ``RuleContext.earlier_pipelines``), the digest of a
+   session's change it is told by (``session_change``) and the held grants
+   given over it (``grants_over_overturn``), :need:`DEC_ADR_040_B203`; ``plugins.removal_proven``
    (:need:`DEC_ADR_033_I4`), the removal runs a change owes
    (``core/guidelines.removal_owed`` over the changed set, the edited build
    profiles read against the base branch's ruleset where
@@ -2642,6 +2758,11 @@ Component responsibilities
    through ``core/queue`` and ``core/items``; a row ``rst_increments`` reads
    as ruled out of scope is owed to nothing (:need:`DEC_ADR_031_B177`).
 
+   Since BUG_202 (:need:`DEC_ADR_042_D13`): ``session.no_machine_wide_kill``,
+   the ``pre-tool-use`` rule that refuses a shell command ``core/kills`` reads
+   as signalling processes by name or command line, and words what it would
+   have reached and the way to one's own processes by recorded pid.
+
    Since ADR-037 increment 5 (:need:`DEC_ADR_037_D16`): the turn index
    reads the pinned rules when the tree moved off the pin and asks
    ``core/verdicts.refused_on_pin``, so the hook names the rules a verdict
@@ -2711,7 +2832,10 @@ Component responsibilities
    (``exists_at``, absent kept apart from unreadable), its exact bytes there
    (``blob_at``, which the queue move's plan also reads, ADR-035 increment 5)
    and the lines a change added from the merge base to the
-   working tree with untracked files counted whole (``changed_lines``); every
+   working tree with untracked files counted whole (``changed_lines``), and
+   one digest of those same files by path, content and executable bit, the
+   change itself whatever is committed (``change_digest``,
+   :need:`DEC_ADR_040_B203`); every
    file the index tracks (``tracked_files``), for ``guidelines baseline
    --record``; every rename git detects from the merge base to the working tree
    (``renamed_files``), which a baseline entry follows (DN-7) — plus three
@@ -2774,15 +2898,41 @@ Component responsibilities
    (ADR-025 D2): ``lex``, the words and operators of a command with quotes
    removed and expansions kept literal (BUG_132, BUG_136); ``git_options``,
    git's own options for one invocation, ``-C`` cumulative, the subcommand
-   where they stop and a ``--git-dir`` or ``--work-tree`` held; and
+   where they stop and a ``--git-dir`` or ``--work-tree`` held;
    ``working_directories``, the directory each command of a line runs in,
    moved only by a top-level ``cd`` or ``pushd`` in sequence and by
-   ``git -C`` (ADR-025 D1)
+   ``git -C`` (ADR-025 D1); and ``commands``, the simple commands of a
+   script (``SimpleCommand``, ``patterns.rst#domain.value-object``: its words
+   with assignments, reserved words and redirections taken off, the
+   substitutions its words hold, and whether it reads the one before through
+   a pipe), a newline ending a command, comments and heredoc bodies left out
+   (:need:`DEC_ADR_042_D13`)
 
    **Never does:** Run, expand or read anything; guess where bash's reading
    cannot be told from the text, which is answered as ``None``; decide what
    a directory means (placing a call is the host's, the commit route the
-   rule's)
+   rule's); know what a program's arguments mean, git's own options aside
+   (the kill programs' are ``core/kills``')
+
+.. comp:: ``core/kills``
+   :id: COMP_CORE_KILLS
+
+   **Owns:** Whether a shell command signals processes picked by name or
+   command line rather than by a number (:need:`DEC_ADR_042_D13`, BUG_202):
+   ``machine_wide``, a pure function from the command's text to a
+   ``WideKill`` (``patterns.rst#domain.value-object``: the command, what it
+   would reach in words, and a note where an option stands after the first
+   pattern) or none. What the arguments of ``pkill``, ``killall`` and
+   ``kill`` mean, what bounds a pick (a parent, a pid file, a process group or
+   a session), which forms signal nothing, the listings a kill can be fed from
+   (``pgrep``, ``pidof``, ``ps``), and the wrappers and shells a command can
+   stand behind, each a table keyed by the program's name
+   (``patterns.rst#gof.strategy``)
+
+   **Never does:** Run, list or signal a process; split a command itself
+   (``core/shell`` does); ask which system it is on; decide the level or word
+   the refusal (the rule in ``core/rules`` does); claim to see what the text
+   does not say (a script, a variable, another language)
 
 .. comp:: ``core/pydeps``
    :id: COMP_CORE_PYDEPS
@@ -3469,7 +3619,7 @@ Component responsibilities
    ``token``, the submission's, each written only when set and both dropped by
    ``resubmitted``, A4 increment 8); a submission read into ``Submitted`` and
    ``Cited`` with every shape problem named (``parse_entry``,
-   ``parse_submission``); one pure check per D5 predicate, P1 to P6, each
+   ``parse_submission``); one pure check per D5 predicate, P1 to P7, each
    answering ``Problem``\ s with the predicate and the fix, P5 accepting an
    ``na`` on a mechanical condition only when the engine's ``NaAnswer`` holds
    (A4 increment 2); ``check`` over one entry and ``check_all`` over a
@@ -3504,7 +3654,14 @@ Component responsibilities
    severity read without the re-check and set aside by no engine N/A,
    which ``_standing_of`` builds carrying its behaviour as data:
    ``holds_any_severity`` and its own ``fix`` line, so the gates that read
-   a ``Standing`` never test its kind; and
+   a ``Standing`` never test its kind; since BUG_203
+   (:need:`DEC_ADR_040_B203`) ``refuses_grant`` beside them, why a grant not
+   given over the overturn passes it nothing, ``change`` on a
+   ``VerdictRecord`` and on the user's fail, an engine-only key, and
+   ``overturn_in_force``, the one reading of whether the overturn stands on
+   a rule, which the standing and P7 both ask through ``Facts``, answering an
+   ``Overturn`` with its note, its name, the changes overturned and its fix
+   line; and
    the follow-up's title, body and brief (``followup_title``,
    ``followup_body``, ``followup_brief``)
 
@@ -4047,6 +4204,11 @@ advance it. They are the only place where "what a session is" is encoded.
    written by the landing closer through the store alone
    (``record_landing_outcome``, ``landing_of``); and ``created``, when the
    session was started, which ``oracle chain status`` counts.
+   The one-shot grants (``grant_override``, ``clear_override``,
+   ``consume_override``): one naming a guideline is refused as
+   ``core/rules.guideline_override_refusal`` answers over the running
+   pipeline, and one the user gave over an overturn records it as ``over``
+   (:need:`DEC_ADR_040_B203`).
 
 .. comp:: ``domains/pipeline``
    :id: COMP_DOMAINS_PIPELINE
@@ -4058,7 +4220,10 @@ advance it. They are the only place where "what a session is" is encoded.
    ``guidelines.verdicts_complete`` reads at the landing. The one change a
    record ever takes is the host's set-once stamp of the acting agent
    (``stamp_verdict_agent``, by the submission's token, A4 increment 8), which
-   no gate reads. Also owns the
+   no gate reads. It hands the session's earlier pipelines to every gate's
+   context, and answers for a session the digest of its change and the
+   overturn standing on a rule (``change_of``, ``overturn_of``,
+   :need:`DEC_ADR_040_B203`). Also owns the
    run-and-read seam — ``run_command``, ``child_env``, ``measure_coverage``,
    ``joined_selectors`` — module-level, so the sweep (ADR-010) spawns and reads
    the suite exactly as a recorded run does. ``run_command`` takes a timeout
@@ -4454,8 +4619,11 @@ advance it. They are the only place where "what a session is" is encoded.
    note)`` checks the note (one line, 1 to 280 characters, privacy-clean
    through the scan the CLI injects), reads the session and its pipeline
    record, and decides by the session's state. Before the merge it appends
-   the user's fail (``core/verdicts.overturn_record``) to the running
-   pipeline through ``PipelineDomain.record_verdicts``; after the landing it
+   the user's fail (``core/verdicts.overturn_record``), with the change as it
+   stands (``PipelineDomain.change_of``, :need:`DEC_ADR_040_B203`), to the
+   running pipeline through ``PipelineDomain.record_verdicts``, a second
+   overturn accepted only where the standing one carries no change
+   (``PipelineDomain.overturn_of``); after the landing it
    files the follow-up item and queues it auto at the head through the
    ``FollowUp`` port it owns (``filed``, ``file``, ``queue``), which the
    CLI's ``BacklogFollowUp`` implements over ``domains/workitem`` and
@@ -4609,7 +4777,10 @@ over Tailscale (IDEA_023) is shipping in increments; see
    learned ended outside a turn, only the entries the ledger holds and
    nothing else on the record (``background_ended``,
    :need:`DEC_ADR_007_B166`); leaving a wait of a kind the new wait says it
-   keeps in place (``wait(..., keeps=)``, :need:`DEC_ADR_007_B176`)
+   keeps in place (``wait(..., keeps=)``, :need:`DEC_ADR_007_B176`); keeping
+   the pid a ``SessionEnd`` clears as ``last_pid``, and marking an ended
+   conversation started again (``host_started``,
+   :need:`DEC_ADR_038_D17`)
 
    **Never does:** Decide what a hook event means (the host adapter does);
    lock; raise into a hook (the CLI guards every call)
@@ -4634,7 +4805,9 @@ over Tailscale (IDEA_023) is shipping in increments; see
    attachable windows are read through (``attachable()``: each one's tty to
    the name it is attached by), handed to ``ScanCache`` as ``windows`` and
    asked once per ``ttl``; a live host with a tty in it carries ``attach``,
-   that name, else ``None``
+   that name, else ``None``. Since BUG_201 (:need:`DEC_ADR_038_D17`), whether
+   the process behind an ended conversation is gone, asked of its record's
+   ``last_pid``: the ended flag alone never says so
 
    **Never does:** Write anything; name a state; import ``hosts/`` (host facts
    arrive through the injected ``HostProbe`` and ``WindowProbe``)
@@ -4651,7 +4824,9 @@ over Tailscale (IDEA_023) is shipping in increments; see
    signals, the gate cache and the panel read (BUG_087); ``background_work``,
    what a background host waits on; which attention wait speaks for a host
    (``_record_wait``: none for a host whose pid sources disagree,
-   :need:`DEC_ADR_007_B176`)
+   :need:`DEC_ADR_007_B176`); the ``stuck`` marker of cause ``window`` on the
+   row of a chained job whose window is gone and that nothing will reopen,
+   from the lost job ``classify`` is handed (:need:`DEC_ADR_038_D22`)
 
    **Never does:** Read a store, a process table or the wall clock
 
@@ -4660,7 +4835,9 @@ over Tailscale (IDEA_023) is shipping in increments; see
 
    **Owns:** ``recommend(row, signals)``: one next step as label, argv, cwd and kind;
    ``assess`` joins rows, signals and steps into the ``oracle list --json``
-   document; ``row_label``, the one name a row is shown by
+   document, handing ``classify`` the chain's lost jobs as it is handed the
+   gates' answers (:need:`DEC_ADR_038_D22`); ``row_label``, the one name a
+   row is shown by
 
    **Never does:** Run anything; answer a prompt
 
@@ -5085,7 +5262,9 @@ over Tailscale (IDEA_023) is shipping in increments; see
    none of them, past three in a project one
    fold row opening the Chain screen; the Proposed rows' same note and
    actions, saying when it can start where there is no action; the sheets of
-   ``accept``, ``add_item`` and ``dismiss``
+   ``accept``, ``add_item`` and ``dismiss``. Since ADR-046 increment 4
+   (:need:`DEC_ADR_046_D21`): a Now card per running task (``now_cards``), and
+   the project's line counting them
 
    **Never does:** read a project, open a ruleset, run a step, read a transcript, or render
    HTML (``oracle/webpage`` does).
@@ -5175,7 +5354,12 @@ over Tailscale (IDEA_023) is shipping in increments; see
    person's model text to ``prepare`` and the prepared answer's ``model``
    back to ``again``, and names no model itself (:need:`DEC_ADR_030_D6`); the
    same for the effort level, ``prepare``'s sixth argument and the answer's
-   ``effort`` (:need:`DEC_ADR_039_D4`, :need:`DEC_ADR_039_I1`).
+   ``effort`` (:need:`DEC_ADR_039_D4`, :need:`DEC_ADR_039_I1`). What the
+   ``assess`` document says of a project's windows: ``open_windows``,
+   ``find_started`` and, since BUG_201, ``job_window``, whether one job's
+   window is open, beside it, gone or unknown (:need:`DEC_ADR_038_D18`), and
+   ``holding_window``, the open window that holds an idle chain, by name
+   (:need:`DEC_ADR_038_D21`).
 
    **Never does:** launch a host; the CLI injects the launcher from
    ``hosts/claude_code_launch``.
@@ -5339,9 +5523,46 @@ over Tailscale (IDEA_023) is shipping in increments; see
    ``session_start`` applies in the claim, run over a copy of the ledger and
    a queue in memory. It writes nothing, takes no lock and owes no notice.
 
+   Since ADR-038 ruling 15 (BUG_201, :need:`DEC_ADR_038_D17` to
+   :need:`DEC_ADR_038_D22`): a followed job whose window is gone, however it
+   ended, is retrieved: three tries further apart each time, renewed by a
+   window that lasted half an hour or by ``oracle chain resume``, each after a
+   second look through ``ChainHands.look``. What cannot be retrieved is kept
+   as ``current.lost`` and said once; ``standing``, a project's chain in one
+   word (the CLI adds the reason), and ``lost_jobs``, the lost jobs nothing will reopen,
+   are read by the CLI, the watcher and the phone's chain read. A ``started``
+   entry nobody follows is settled by its session's record. What differs by
+   who made a start is read from ``oracle/startpolicy``. It ends no window,
+   fails no entry for a lost window and pauses nothing. Since ADR-046
+   increment 4 (:need:`DEC_ADR_046_D8`, :need:`DEC_ADR_046_I4`): the ledger is
+   version 2, its ``current`` and ``landed`` lists, a version 1 ledger read as
+   lists; every start is followed, bound, reopened, settled, let go, failed,
+   yielded and landed on its own, the function told which one. ``standing`` is
+   the project's word, ``start_standing`` a start's, ``tally`` both with a count;
+   ``to_yield`` finds the start a yield is about. Nothing starts while one is
+   followed. Since
+   ruling 16 (:need:`DEC_ADR_038_D21`) it starts the next work of a chain idle
+   for ten minutes, chosen by ``chain.successor`` and reserved ``by: oracle``
+   after a fresh look, tries a start that does not come up once more, then
+   fails its entry and goes on, up to ``1 + oracle.chain.failover`` in a row.
+
    **Never does:** write a project's record (the CLI's ``ChainHands`` do,
    through ``domains/queue``); open a window itself; type into or close one
    itself (the hands do); import ``hosts/``; replace a ledger it cannot read.
+
+.. comp:: ``oracle/startpolicy``
+   :id: COMP_ORACLE_STARTPOLICY
+
+   **Owns:** what follows from who made a chained start
+   (:need:`DEC_ADR_038_D21`): ``StartPolicy``, a *Value Object*
+   (``patterns.rst#domain.value-object``), and ``STARTERS``, its one table,
+   an entry each for the user, a finished session and the oracle; ``policy_of``,
+   a start's entry, the cautious default for a starter it does not know; the
+   starters' names in the ledger's ``by`` and the reasons a start did not come
+   up, which the table is keyed by.
+
+   **Never does:** read the ledger, a clock or a setting; act on a start
+   (``oracle/chainstep`` does).
 
 .. comp:: ``oracle/reaper``
    :id: COMP_ORACLE_REAPER
@@ -5412,7 +5633,19 @@ over Tailscale (IDEA_023) is shipping in increments; see
    proposed entry no queued entry waits on (``queue remove --if-queued-at``)
    and ``add_item`` on a backlog proposal (``queue add``), each proposal
    carrying its entry's ``mode``; ``derive`` builds each action's argv from a
-   table, one entry per action.
+   table, one entry per action, and the facts its sheet shows from a second
+   one. Since ADR-038 ruling 15
+   (:need:`DEC_ADR_038_D21`, :need:`DEC_ADR_038_D22`): the statuses
+   ``reopening`` and ``stuck`` for a followed job with no window, by whether
+   a try is due, and, for an idle chain, ``starting_soon`` while its ten
+   minutes run, ``window_held`` while an open window holds it,
+   ``limit_held`` while hours or a cap the user set do, and ``not_running``
+   once its starts did not come up;
+   ``current`` carries ``lost`` and its ``tries``; ``renew``, which runs
+   ``oracle chain resume``, is offered in Pause's place once the job's three
+   tries are spent, and for no other reason. Since ADR-046 increment 4
+   (:need:`DEC_ADR_046_I4`): ``current`` and ``landed`` are lists, each start
+   with its own ``standing`` and its session's ``row``, by which the panel files it.
 
    **Never does:** write anything; run or launch anything; import ``hosts/``;
    offer an action D29's or D25's verbs would refuse.
@@ -5991,8 +6224,9 @@ overwrites. Audit only: no rule reads it.
 It was widened a third time by one key that was already read: ``tool_input.command``.
 ``privacy.clean`` had always found a ``git commit`` in it, and ``sweep.no_full_run``
 reads it to find a full run of the configured suite made through the shell
-rather than through ``pipeline test`` (ADR-010 D5). The rule never parses the
-command more confidently than the ecosystem adapter can: only a definite
+rather than through ``pipeline test`` (ADR-010 D5);
+``session.no_machine_wide_kill`` reads it too (:need:`DEC_ADR_042_D13`).
+``sweep.no_full_run`` never parses the command more confidently than the ecosystem adapter can: only a definite
 ``"full"`` from ``test_scope_of`` fires it.
 
 It was widened a second time by two keys (IDEA_020). ``tool_input.subagent_type``
@@ -6352,7 +6586,10 @@ Elements
    are the ``_ENDED_READERS`` sequence. Which waits a ``Notification``'s
    wait does not replace: a permission notice keeps a ``question``, since
    Claude Code puts the ``AskUserQuestion`` dialog up through its permission
-   prompt (``AttentionSignal.keeps``, :need:`DEC_ADR_007_B176`).
+   prompt (``AttentionSignal.keeps``, :need:`DEC_ADR_007_B176`). That a
+   conversation began or was resumed (``host-started``, from
+   ``SessionStart``), which the sidecar writes only to a record that says it
+   ended (BUG_201, :need:`DEC_ADR_038_D17`).
 
    **Never does:** decide a rule, or grant a unit; it asks the engine through
    the CLI and its helpers.
@@ -6446,7 +6683,12 @@ Elements
    (:need:`DEC_ADR_042_I4`), ``plan_launch``'s ``self_closing`` marks the
    typed line ``INVARIANT_TAB=self_closing`` with no arm lines, for a window
    whose host ends it with the launch file (a tmux session); the
-   ``Launcher`` port has a second implementation, ``hosts/tmux``'s.
+   ``Launcher`` port has a second implementation, ``hosts/tmux``'s. Since
+   BUG_202 (:need:`DEC_ADR_042_D12`), the launch file's path holds no user id
+   and no word: the folder (``launch_dir``, ``user_folder``) is sixteen
+   capital letters derived from the user id, the file eight random ones; and
+   the sweep of both that folder and the ``invariant-handoff-<uid>`` folder of
+   earlier versions beside it.
 
    **Never does:** decide whether a session may hand off; ``domains/session``
    does.
@@ -6912,7 +7154,9 @@ The state machines under ``data/machines`` are the elements of :doc:`state_model
    it lands, fixes local fails and hands back ``VERDICT: REJUDGE`` naming
    the rules the fix made stale, or advances to the build state and hands
    back ``VERDICT: DESIGN-FIX`` naming the design fails. The parent loops
-   the dispatches (:need:`DEC_ADR_040_D7`): judge, then lander; on
+   the dispatches (:need:`DEC_ADR_040_D7`; a rule standing ``overturned`` is
+   the user's fail and takes the same routes, :need:`DEC_ADR_040_B203`):
+   judge, then lander; on
    ``REJUDGE`` the judge again, then the lander; on ``DESIGN-FIX``
    ``feature-architect``, which updates the design documents first and then
    the code with its tests, then the judge, then the lander. ADR-worthy

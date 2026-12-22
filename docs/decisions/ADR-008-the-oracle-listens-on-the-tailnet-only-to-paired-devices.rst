@@ -156,6 +156,11 @@ Decisions recorded
    :part_of: DEC_ADR_008
    :affects: COMP_CMD_ORACLE
 
+   *Amended 2026-12-23 by* :need:`DEC_ADR_045` (IDEA_097, accepted, not
+   built): the page becomes a built app, served from the package beside its
+   data; its files, too, are served only past the token, and nothing is
+   built from markup (:need:`DEC_ADR_045_D1`, :need:`DEC_ADR_045_D10`).
+
    ``GET /`` is the page and ``GET /api/state`` returns ``{document, view, freshness}``. ``document`` is exactly ``oracle list --json``'s, read through
    ``dashboard.load``: the watcher's snapshot while it is fresh, else an in-process
    scan, which is the TUI's own rule. So the phone, the TUI and ``oracle list``

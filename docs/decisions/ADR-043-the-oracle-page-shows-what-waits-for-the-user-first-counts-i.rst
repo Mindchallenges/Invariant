@@ -239,6 +239,10 @@ Decisions
    :amends: DEC_ADR_009_D2
    :affects: COMP_ORACLE_PANEL, COMP_ORACLE_WEBPAGE
 
+   *Amended 2026-12-23 by* :need:`DEC_ADR_045` (IDEA_097, accepted, not
+   built): the order of the first screen changes and its tiles go
+   (:need:`DEC_ADR_045_D3`).
+
    .. mermaid::
 
       flowchart LR
@@ -282,6 +286,11 @@ Decisions
    :part_of: DEC_ADR_043
    :affects: COMP_ORACLE_PANEL, COMP_ORACLE_WEBPAGE, COMP_CORE_GUIDELINES
 
+   *Amended 2026-12-23 by* :need:`DEC_ADR_045` (IDEA_097, accepted, not
+   built): guidelines 3 and 4 get one exception, a project's line, whose
+   exact words the user signs first (:need:`DEC_ADR_045_D4`, :ref:`ruling
+   14 <adr-045-ruling-14>`).
+
    1. **Every row acts or explains.** A card under Needs you or Problems
       carries an action the user can take there, or one sentence saying
       where to act; otherwise it is not drawn.
@@ -316,6 +325,10 @@ Decisions
    :status: accepted
    :part_of: DEC_ADR_043
    :affects: COMP_CORE_GUIDELINES, COMP_CMD_GUIDELINES
+
+   *Amended 2026-12-23 by* :need:`DEC_ADR_045` (IDEA_097, accepted, not
+   built): ``guidelines amend`` puts a change of a rule's words to the
+   user's signature (:need:`DEC_ADR_045_D4`).
 
    - **The rules.** A section ``oracle``, "Oracle page", and seven rules,
      ``oracle.every-row-acts-or-explains``,
@@ -362,6 +375,16 @@ Decisions
    :part_of: DEC_ADR_043
    :amends: DEC_ADR_037_D9, DEC_ADR_037_D15, DEC_ADR_037_D30, DEC_ADR_027_D42, DEC_ADR_029_D55
    :affects: COMP_ORACLE_PANEL, COMP_ORACLE_WEBPAGE, COMP_ORACLE_WEB, COMP_ORACLE_SIGNING
+
+   *Amended 2026-12-23 by* :need:`DEC_ADR_045` (IDEA_097, accepted, not
+   built): the signature's screen and the settings are drawn in the new app
+   (:need:`DEC_ADR_045_D16`, :need:`DEC_ADR_045_D8`).
+
+   *Amended 2026-12-22 by* :need:`DEC_ADR_044_D8` (ADR-044 rulings 4 and 7,
+   the user's; its increment 4, not built): the request's screen also shows
+   the other ways to settle it, after its buttons, to a mockup the user
+   approved, and a ruling's title and "What it does" come from the route's
+   description.
 
    .. mermaid::
 
@@ -433,6 +456,10 @@ Decisions
    :part_of: DEC_ADR_043
    :amends: DEC_ADR_040_D8
    :affects: COMP_ORACLE_PANEL, COMP_ORACLE_WEBPAGE, COMP_ORACLE_WEB, COMP_ORACLE_REVIEWS
+
+   *Amended 2026-12-23 by* :need:`DEC_ADR_045` (IDEA_097, accepted, not
+   built): the Reviews row becomes one of the counts under the lines; the
+   screen behind it stays (:need:`DEC_ADR_045_D3`).
 
    .. mermaid::
 
@@ -611,6 +638,10 @@ Decisions
    :status: accepted
    :part_of: DEC_ADR_043
    :affects: COMP_ORACLE_PANEL, COMP_ORACLE_WEBPAGE
+
+   *Amended 2026-12-23 by* :need:`DEC_ADR_045` (IDEA_097, accepted, not
+   built): the line map becomes the design of record as its increments land
+   (:need:`DEC_ADR_045_D3`, :need:`DEC_ADR_045_D17`).
 
    - **The mockup** is a private claude.ai design canvas of nine boards:
      today's page with the live numbers, the five proposed screens, and

@@ -13,6 +13,7 @@ Now card carries it. Every hand is a recorder; nothing is launched.
 from __future__ import annotations
 
 import pytest
+from chain_shape import now_card
 from test_adr_038_inc1 import FakeHands, _order, _run, _sessions, project  # noqa: F401
 from test_adr_042_inc2 import BusyHands
 
@@ -185,7 +186,7 @@ class TestThePageStartsAnIdleChain:
 
     def test_a_paused_or_running_chain_offers_no_start(self):
         assert self._starts([_queued("Q1")], paused={"by": "user"}) == []
-        assert self._starts([_queued("Q1")], current={"entry": "Q0"}) == []
+        assert self._starts([_queued("Q1")], current=[{"entry": "Q0"}]) == []
 
     def test_nothing_runnable_offers_nothing(self):
         assert self._starts([_queued("Q1", waits_on=["Q0"])]) == []
@@ -198,13 +199,13 @@ class TestThePageStartsAnIdleChain:
                     "session": None, "position": 1} for e in queued]
         return {"key": KEY, "name": "demo", "root": "/work/demo", "status": chainview.WAITING,
                 "error": None, "entries": entries, "queued": ["Q2"], "paused": None,
-                "current": None, "proposals": [], "landed": landed,
+                "current": [], "proposals": [], "landed": landed or [],
                 "waiting_window": waiting, "stuck": [], "kept": 0,
                 "offered": chainview._offers(KEY, queued, None, None, [])}
 
     def test_the_chain_screen_shows_nothing_running_with_a_start(self):
         screen = panel._chain_screen(self._state(), {"hold": None}, 0.0, True, [])
-        now = screen["now"]
+        now = now_card(screen)
         assert now["title"] == "Nothing is running" and "demo" in now["line"]
         assert [a["text"] for a in now["actions"]] == ["Start…"]
         assert now["actions"][0]["row"] == f"{KEY}|chain:start:Q2"
@@ -212,12 +213,12 @@ class TestThePageStartsAnIdleChain:
     def test_the_start_follows_a_waiting_windows_line(self):
         screen = panel._chain_screen(self._state(waiting={"name": "demo-IDEA_1"}),
                                      {"hold": None}, 0.0, True, [])
-        assert screen["now"]["title"] == "A window waits for work"
-        assert [a["text"] for a in screen["now"]["actions"]] == ["Start…"]
+        assert now_card(screen)["title"] == "A window waits for work"
+        assert [a["text"] for a in now_card(screen)["actions"]] == ["Start…"]
 
     def test_a_page_that_may_not_act_draws_no_start(self):
         screen = panel._chain_screen(self._state(), {"hold": None}, 0.0, False, [])
-        assert screen["now"] is None
+        assert now_card(screen) is None
 
     def test_the_offer_derives_the_cli_start(self):
         state = self._state()

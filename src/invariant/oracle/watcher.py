@@ -4,6 +4,7 @@ Each tick does these things in order:
 
 1. **scan** every registered project (:func:`scan_all`, read-only);
 2. **assess** it (:func:`assess`) — the ``oracle list --json`` document, with
+   the chain's lost jobs (``chainstep.lost_jobs``, ADR-038 D22) and with
    the gate cache's answers as recommendation detail when a
    :class:`~invariant.oracle.gates.GateCache` is given. The cache lives across
    ticks and evaluates in its own threads; a tick waits ``gate_wait`` seconds
@@ -62,7 +63,7 @@ from pathlib import Path
 from typing import Any
 
 from ..core.errors import StateError
-from .chainstep import ChainStep
+from .chainstep import ChainStep, lost_jobs
 from .gates import GateCache
 from .index import HomeStore, ProjectIndex
 from .notify import Notification, Notifier
@@ -221,7 +222,8 @@ class Watcher:
             if self.gates is not None
             else None
         )
-        document = assess(snapshots, now, self.thresholds, gates=reports)
+        document = assess(snapshots, now, self.thresholds, gates=reports,
+                          lost=lost_jobs(self.index.home))
         document.update(
             home=str(self.index.home),
             version=SNAPSHOT_VERSION,

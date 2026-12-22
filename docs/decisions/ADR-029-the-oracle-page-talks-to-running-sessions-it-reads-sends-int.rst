@@ -512,6 +512,11 @@ Decisions recorded
    :part_of: DEC_ADR_029
    :affects: COMP_ORACLE_PANEL, COMP_ORACLE_WEBPAGE, COMP_HOSTS_CLAUDE_CODE_LAUNCH
 
+   *Amended 2026-12-23 by* :need:`DEC_ADR_045` (IDEA_097, accepted, not
+   built): an agent files its question as a record the engine keeps, and
+   the answer comes from there; answering the host's own dialog by keys
+   stays for a machine whose page is not set up (:need:`DEC_ADR_045_D18`).
+
    Rulings :ref:`5 <adr-029-ruling-5>` and :ref:`6 <adr-029-ruling-6>`.
 
    - ``pending`` reads the question from the transcript's pending

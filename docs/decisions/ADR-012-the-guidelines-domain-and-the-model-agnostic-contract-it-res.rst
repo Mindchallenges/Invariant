@@ -1745,6 +1745,11 @@ Decisions
      ``tests/test_conformance_engine.py`` (``baseline-grown``, ``fixed-not-pruned``
      and the amended ``baselined``).
 
+   *Amended 2026-12-22 by* :need:`DEC_ADR_044_D6` (IDEA_096; its increments
+   1 and 2, not built): the fixes named below keep only how the cause is
+   fixed; the override and the exception are named from that record's
+   description of the routes.
+
    **As built: A3 increment 7, override by guideline id.** Built to ruling 4,
    D12 ("A single guideline's level"), DN-15 and the four properties of the
    override token in manifest.md. No new record shape: a guideline grant is held
@@ -1976,6 +1981,10 @@ Decisions
    :status: accepted
    :part_of: DEC_ADR_012
    :affects: COMP_CORE_FINDINGS, COMP_CORE_MACHINES, COMP_CORE_RULES, COMP_CORE_VERDICTS, COMP_CORE_CONFORMANCE, COMP_DOMAINS_PIPELINE, COMP_DOMAINS_GUIDELINES, COMP_HOSTS_CLAUDE_CODE, COMP_CLI_CONFORMANCE, COMP_CLI_MAIN
+
+   *Amended 2026-12-23 by* :need:`DEC_ADR_046` (IDEA_098, accepted, not built): a rebase made by
+   ``session sync`` carries a verdict over where the session's own change and
+   every cited line are as they were (:need:`DEC_ADR_046_D17`, BUG_205).
 
    *Amended 2026-11-22 by* :need:`DEC_ADR_032_D7` *(ADR-032, ruling: user; not
    yet built).* A submitted ``na`` verdict on an ``owner: user`` rule is
@@ -2234,6 +2243,10 @@ Decisions
        no citations and no tests.
      - P6: the note is at most ``guidelines.verdicts.note_max_chars`` characters
        and privacy-scanned whatever ``privacy.scope`` says. A finding refuses.
+     - P7 (*added 2026-12-22 for BUG_203 by* :need:`DEC_ADR_040_B203`): a
+       ``pass`` or ``na`` on a rule the user overturned is judged over a change
+       that differs from the one overturned. Asked at submission only; the
+       gate's own reading of the overturn comes first there.
 
    - *The record.* ``Pipeline.evidence["verdicts"]`` is an append-only list,
      written by ``PipelineDomain.record_verdicts``, with ``domains/guidelines``
@@ -2575,6 +2588,13 @@ Decisions
      guideline, so it still names a grant whose guideline left the ruleset as
      unused (A3.7). ``verdicts_complete`` reads the judgement ones. Neither names
      the other's grant.
+   - *Amended 2026-12-22 for BUG_203 by* :need:`DEC_ADR_040_B203`: DN-9's
+     failures are an agent's or none. A verdict the user overturned is the
+     user's word: an override of it is refused on a rule the project owns,
+     and a grant passes it only where the user gave it over that overturn.
+     A pass or N/A on it over the change the user overturned is refused by a
+     seventh predicate, P7, and each record gains ``change`` (ADR-040 ruling
+     13).
    - *What a grant covers (DN-9, ``core/verdicts``).* ``standings`` takes the
      grants. A granted rule whose standing is missing, stale or a current fail,
      at blocker or at warn, keeps that standing and is marked with the grant's

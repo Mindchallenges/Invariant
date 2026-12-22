@@ -185,6 +185,110 @@ class TestTheOpenWindowCount:
         assert startsession.open_windows({}) == 0
 
 
+class TestTheWindowOfAJob:
+    """Only a window that serves the job, or may take it up, counts (ADR-038 D18)."""
+
+    TREE = "/r/.wt/s9"
+
+    def _host(self, hid="h9", alive=False, **more):
+        return {"host_session_id": hid, "alive": alive, "current": True, **more}
+
+    def _job(self, *hosts):
+        return {"kind": "session", "session_id": "s9", "worktree": self.TREE,
+                "hosts": list(hosts)}
+
+    def _orphan(self, **more):
+        return {"kind": "host", "hosts": [self._host("o1", True, **more)]}
+
+    def _window(self, *rows, session="s9"):
+        return startsession.job_window(_project_doc(*rows), session,
+                                       {"name": "demo-IDEA_1", "pid": 4242})
+
+    def test_its_current_host_answers(self):
+        assert self._window(self._job(self._host(alive=True))) == "open"
+        assert self._window(self._job(self._host())) == "gone"
+        assert self._window(self._job(self._host(alive=None))) == "unknown"
+
+    def test_two_windows_on_its_conversation_are_open_while_one_runs(self):
+        def conflict(alive):
+            return self._host(alive=None, pid_conflict=[
+                {"source": "attention", "pid": 3, "alive": False},
+                {"source": "record", "pid": 4, "alive": alive}])
+        assert self._window(self._job(conflict(True))) == "open"
+        assert self._window(self._job(conflict(False))) == "unknown"
+
+    def test_a_window_the_user_resumed_it_in_is_its_own(self):
+        assert self._window(self._job(self._host("h-new", True),
+                                      self._host(current=False))) == "open"
+
+    def test_an_earlier_window_still_open_is_its_own_unless_it_serves_another(self):
+        job = self._job(self._host(), self._host("h-old", True, current=False))
+        assert self._window(job) == "open"
+        other = {"kind": "session", "session_id": "s2", "hosts": [self._host("h-old", True)]}
+        assert self._window(job, other) == "gone"
+
+    def test_an_earlier_host_nobody_can_place_does_not_hold_it(self):
+        assert self._window(self._job(self._host(),
+                                      self._host("h-old", None, current=False))) == "gone"
+
+    def test_its_window_under_another_conversation_is_beside_it(self):
+        gone = self._job(self._host(alive=None))
+        assert self._window(gone, self._orphan(launched_name="demo-IDEA_1")) == "beside"
+        assert self._window(gone, self._orphan(pid=4242)) == "beside"
+
+    def test_an_unbound_window_in_its_worktree_is_beside_it(self):
+        gone = self._job(self._host())
+        assert self._window(gone, self._orphan(cwd=self.TREE + "/src")) == "beside"
+
+    def test_every_other_window_is_ignored(self):
+        gone = self._job(self._host())
+        elsewhere = {"kind": "session", "session_id": "s2", "hosts": [self._host("h2", True)]}
+        assert self._window(gone, elsewhere, self._orphan(cwd="/r"), self._orphan(),
+                            self._orphan(cwd="/r/.wt/s99"), {"kind": "error"}) == "gone"
+
+    def test_a_job_with_no_host_has_no_window(self):
+        assert self._window(self._job()) == "gone"
+
+    def test_a_session_that_ended_meanwhile_is_not_gone(self):
+        assert self._window(self._orphan(cwd="/r")) == "unknown"
+
+    def test_a_start_that_never_bound_is_judged_over_its_own_window(self):
+        def own(alive):
+            return {"kind": "host", "hosts": [
+                self._host("o1", alive, launched_name="demo-IDEA_1")]}
+        other = self._orphan(cwd="/r")
+        assert self._window(own(True), other, session=None) == "open"
+        assert self._window(own(False), other, session=None) == "gone"
+        assert self._window(own(None), other, session=None) == "unknown"
+        assert self._window(other, session=None) == "unknown"
+
+
+class TestTheWindowThatHoldsAnIdleChain:
+    """The open window :func:`open_windows` counts, by name (ADR-038 D21)."""
+
+    def _host(self, hid, alive=True, **more):
+        return {"host_session_id": hid, "alive": alive, **more}
+
+    def test_a_sessions_window_goes_by_the_sessions_name(self):
+        row = {"kind": "session", "session_id": "s1", "name": "work",
+               "hosts": [self._host("a", launched_name="demo-x")]}
+        assert startsession.holding_window(_project_doc(row)) == {
+            "name": "work", "session": "s1"}
+
+    def test_an_unbound_one_by_the_name_it_was_launched_with(self):
+        def orphan(**more):
+            return _project_doc({"kind": "host", "hosts": [self._host("a", **more)]})
+        assert startsession.holding_window(orphan(launched_name="demo-x")) == {
+            "name": "demo-x", "session": None}
+        assert startsession.holding_window(orphan()) == {"name": None, "session": None}
+
+    def test_a_kept_a_dead_and_no_window_hold_nothing(self):
+        rows = [{"kind": "host", "hosts": [self._host("a")]},
+                {"kind": "host", "hosts": [self._host("b", None)]}]
+        assert startsession.holding_window(_project_doc(*rows), ["a"]) is None
+        assert startsession.holding_window({}) is None
+
+
 class TestTheDirtyMainCheckout:
     @pytest.fixture
     def repo(self, tmp_path):

@@ -7,8 +7,9 @@ passkey. What it does depends on where the session stands:
 
 * **Before the merge** the user's fail is appended to the running pipeline's
   verdicts (``core/verdicts.overturn_record``), so
-  ``guidelines.blocking_verdicts`` holds the landing until the session reworks
-  the change and the rule is judged again.
+  ``guidelines.blocking_verdicts`` holds the landing until the change differs
+  from what was overturned and the rule passes again (ADR-040 ruling 13). The
+  fail carries the digest of the change as it stands, which is what tells.
 * **After the landing** a follow-up item is filed and queued auto at the head
   of the project's queue, through the :class:`FollowUp` port this module owns.
 
@@ -116,12 +117,16 @@ class OverturnDomain:
             raise OverturnRefused(
                 f"session {session.id}'s pipeline is {pipeline.state} and waits only for its "
                 f"merge; overturn it once it has landed")
-        latest, why = verdicts.overturnable(_listed(pipeline.evidence.get("verdicts")), rule)
+        asked = session.to_dict()
+        latest, why = verdicts.overturnable(
+            _listed(pipeline.evidence.get("verdicts")), rule,
+            standing=self.pipelines.overturn_of(asked, rule))
         if latest is None:
             raise OverturnRefused(why)
-        record = verdicts.overturn_record(latest, note, pipeline.state)
+        record = verdicts.overturn_record(
+            latest, note, pipeline.state, change=self.pipelines.change_of(asked))
         self.pipelines.record_verdicts(session.id, [record])
-        return Overturned(RECORDED, session.id, rule, str(latest.get("status")),
+        return Overturned(RECORDED, session.id, rule, str(verdicts.overturned_status(latest)),
                           state=pipeline.state, record=record)
 
     def _after(self, session, rule: str, note: str) -> Overturned:

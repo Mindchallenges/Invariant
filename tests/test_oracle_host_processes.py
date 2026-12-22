@@ -23,6 +23,7 @@ import subprocess
 import time
 from dataclasses import dataclass
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 import test_oracle_scan as world_kit
@@ -323,6 +324,60 @@ class TestWhereTheOrphanWasStarted:
         assert row.hosts[0].rooted_here is True
 
 # -- the fallback ---------------------------------------------------------------------
+
+
+class TestAnEndedConversation:
+    """What the ended record's last pid says of the window (DEC_ADR_038_D17)."""
+
+    ENDED = NOW - 60
+
+    def _host(self, project, probe=None, records=(), **attention):
+        put_session(project, id="s1", name="job", state="working", host_session_id="h-end",
+                    origin=str(project.root))
+        put_attention(project, "h-end", **{
+            "ended": True, "pid": None, "turn": "ended",
+            "turn_since": world_kit.iso(self.ENDED), **attention})
+        snapshot = scan(probe or RecordProbe(records))
+        return rows_of(snapshot, ROW_SESSION)["s1"].hosts[0]
+
+    def _probe(self, pid, facts, is_host=True):
+        probe = RecordProbe()
+        probe.is_host_process = lambda asked: is_host and asked == pid
+        probe.process_facts = lambda asked: facts if asked == pid else None
+        return probe
+
+    def test_its_process_is_gone_so_the_window_is(self, project):
+        host = self._host(project, last_pid=DEAD)
+        assert (host.alive, host.pid) == (False, None)
+
+    def test_clear_leaves_its_process_so_nobody_says_gone(self, project):
+        facts = SimpleNamespace(is_host=True, start=START, tty=None, started=self.ENDED - 900)
+        assert self._host(project, self._probe(LIVE, facts), last_pid=LIVE).alive is None
+
+    def test_a_process_started_after_the_end_is_a_reused_pid(self, project):
+        facts = SimpleNamespace(is_host=True, start=START, tty=None, started=self.ENDED + 30)
+        assert self._host(project, self._probe(LIVE, facts), last_pid=LIVE).alive is False
+
+    def test_another_program_on_the_pid_is_a_reused_pid(self, project):
+        probe = self._probe(LIVE, Facts(False), is_host=False)
+        assert self._host(project, probe, last_pid=LIVE).alive is False
+
+    def test_a_process_that_cannot_be_described_stays_unknown(self, project):
+        assert self._host(project, self._probe(LIVE, None), last_pid=LIVE).alive is None
+
+    def test_an_older_record_with_no_last_pid_stays_unknown(self, project):
+        assert self._host(project).alive is None
+
+    def test_a_record_that_did_not_end_stays_unknown(self, project):
+        assert self._host(project, ended=False, last_pid=DEAD).alive is None
+
+    def test_a_resumed_conversation_is_alive_by_its_record(self, project):
+        host = self._host(project, records=[Rec("h-end", LIVE)], last_pid=DEAD)
+        assert (host.alive, host.pid) == (True, LIVE)
+
+    def test_a_resumed_conversation_is_alive_without_a_record(self, project):
+        probe = self._probe(LIVE, None)
+        assert self._host(project, probe, ended=False, pid=LIVE, last_pid=DEAD).alive is True
 
 
 class TestTheSourceNotUsed:

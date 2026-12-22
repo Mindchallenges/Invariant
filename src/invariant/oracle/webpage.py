@@ -1352,8 +1352,19 @@ const ORACLE = (function () {
   function confirmButton(h, on, cls, button) {
     return h("button", {cls: cls, text: button.text, on: {click: () => on.confirm(button.row)}});
   }
+  function nowCard(h, on, card) {
+    const parts = [h("span", {cls: "label", text: WORDS.chain_now}),
+                   h("div", {cls: "step"}, [h("span", {cls: "step-name now-title",
+                                                       text: card.title}),
+                                            h("span", {cls: "note", text: card.line})])];
+    if (card.actions.length) {
+      parts.push(h("div", {cls: "buttons now-actions"}, card.actions.map((action, n) =>
+        confirmButton(h, on, "btn " + (n === 0 ? "primary" : "secondary"), action))));
+    }
+    return h("div", {cls: "card"}, parts);
+  }
   // A project's Chain screen (ADR-027 increment 3): what the chain does, the
-  // start it follows, the proposals and the queue, every button a confirm.
+  // starts it follows, the proposals and the queue, every button a confirm.
   function chainScreen(view, ui, h, on, now) {
     const c = view.chain.projects[ui.key];
     const nodes = [back(h, on), h("div", {cls: "detail-head"}, [
@@ -1367,16 +1378,16 @@ const ORACLE = (function () {
         c.control)]));
     }
     nodes.push(h("div", {cls: "card"}, going));
-    if (c.now) {
-      const parts = [h("span", {cls: "label", text: WORDS.chain_now}),
-                     h("div", {cls: "step"}, [h("span", {cls: "step-name now-title",
-                                                         text: c.now.title}),
-                                              h("span", {cls: "note", text: c.now.line})])];
-      if (c.now.actions.length) {
-        parts.push(h("div", {cls: "buttons now-actions"}, c.now.actions.map((action, n) =>
-          confirmButton(h, on, "btn " + (n === 0 ? "primary" : "secondary"), action))));
-      }
-      nodes.push(h("div", {cls: "card"}, parts));
+    // A card per running task, those that ask or are stuck first; past what it
+    // shows, "Show <n> more" in place (ADR-046 increment 4, guideline 4).
+    const allNow = !!ui.more["now:" + ui.key] || !c.now_cards.more;
+    for (const now of allNow ? c.now_cards.cards
+                             : c.now_cards.cards.slice(0, c.now_cards.shown)) {
+      nodes.push(nowCard(h, on, now));
+    }
+    if (!allNow) {
+      nodes.push(h("button", {cls: "more now-more", on: {click: () => on.more("now:" + ui.key)}},
+                   [h("span", {text: c.now_cards.more}), icon(h, "down", 18)]));
     }
     // A proposal's row (ADR-043 increment 5): its note, and a pill per action
     // the read offers, wrapping under the text as a queue row's controls do.

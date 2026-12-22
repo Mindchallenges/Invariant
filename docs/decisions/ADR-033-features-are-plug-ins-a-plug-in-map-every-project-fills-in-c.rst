@@ -473,6 +473,10 @@ example id is a placeholder.
    :amends: DEC_ADR_012_D4
    :affects: COMP_CORE_GUIDELINES, COMP_CORE_FINDINGS
 
+   *Amended 2026-12-23 by* :need:`DEC_ADR_045` (IDEA_097, accepted, not
+   built): the presence registry may be a list of files
+   (:need:`DEC_ADR_045_D15`).
+
    Ruling :ref:`4 <adr-033-ruling-4>`.
 
    - **The files.** ``registries.presence`` and ``registries.tiers`` each

@@ -413,12 +413,16 @@ def assess(
     now: float,
     thresholds: Thresholds | None = None,
     gates: Mapping[GateKey, GateReport] | None = None,
+    lost: Mapping[tuple[str, str], Mapping[str, Any]] | None = None,
 ) -> dict[str, Any]:
     """Snapshots as one document: every row with its signals and its next step.
 
     What ``oracle list --json`` prints, and what the watcher writes as its
     snapshot. ``gates`` is the gate cache's answers by ``(project, session)``;
-    each row carries its own under ``gates``, or ``null``. ``turn_state`` is
+    each row carries its own under ``gates``, or ``null``. ``lost`` is the
+    chain's followed jobs with no window that nothing reopens
+    (``chainstep.lost_jobs``), by the same key; a row carries its own under
+    ``lost``, or ``null`` (ADR-038 D22). ``turn_state`` is
     whether the row's current host is mid-turn (:func:`turn_state`), the
     answer the panel's "working" reads so it cannot disagree with the signals.
     ``background`` is what a ``background`` host waits on, ``{agents,
@@ -429,7 +433,7 @@ def assess(
     ``unread``, the projects it therefore did not read, each of which also
     carries its ``unread`` error and no rows.
     """
-    gates = gates or {}
+    gates, lost = gates or {}, lost or {}
     mark_claims(snapshots)
     for snapshot in snapshots:
         mark_rivals(snapshot)
@@ -437,13 +441,15 @@ def assess(
     for snapshot in snapshots:
         rows = []
         for row in snapshot.rows:
-            signals = classify(row, now, thresholds)
+            job = lost.get((row.project, row.session_id or ""))
+            signals = classify(row, now, thresholds, job)
             report = gates.get((row.project, row.session_id or ""))
             advice = recommend(row, signals, report)
             body = row.to_dict()
             body["signals"] = [s.to_dict() for s in signals]
             body["recommendation"] = advice.to_dict() if advice else None
             body["gates"] = report.to_dict() if report else None
+            body["lost"] = dict(job) if job else None
             state = turn_state(row.current_host, row.last_activity, now, thresholds)
             body["turn_state"] = state
             body["background"] = (

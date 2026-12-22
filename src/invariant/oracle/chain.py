@@ -67,7 +67,7 @@ from __future__ import annotations
 import string
 from collections.abc import Mapping, Sequence
 from dataclasses import asdict, dataclass, field, replace
-from datetime import datetime
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
@@ -168,6 +168,60 @@ CRASH_LINE = (
     "the session landed. Carry on where you stopped; if invariant says this window is "
     "not bound, run invariant session resume {session} first."
 )
+
+
+#: Why a followed job has no window (ADR-038 D22). ``again`` waits for the next
+#: try, ``paused`` for the user's resume; every other waits for the user.
+LOST_AGAIN = "again"
+LOST_PAUSED = "paused"
+LOST_SPENT = "spent"
+LOST_NO_CONVERSATION = "no_conversation"
+LOST_NO_HAND = "no_hand"
+LOST_SUCCEEDED = "succeeded"
+LOST_BESIDE = "beside"
+LOST_UNKNOWN = "unknown"
+LOST_UNSTARTED = "unstarted"
+_GONE = "the window of {what} has been gone since {since}"
+_BY_HAND = "In a new window, run invariant session resume {label}"
+#: Each reason in words, for the step's notice and ``oracle chain status``: a
+#: new reason is a new entry here.
+LOST_WORDS: dict[str, str] = {
+    LOST_AGAIN: _GONE + ("; the next try to reopen it, number {next}, is at {at}. Pause the "
+                         "chain to keep it closed"),
+    LOST_PAUSED: _GONE + "; it is reopened once the chain is resumed",
+    LOST_SPENT: _GONE + ("; it was tried {tries} times and is not reopened on its own again. "
+                         + _BY_HAND + ", or have it tried again: invariant oracle chain resume "
+                         "{project}"),
+    LOST_NO_CONVERSATION: _GONE + "; no conversation is known to reopen. " + _BY_HAND,
+    LOST_NO_HAND: _GONE + "; this chain cannot open a window. " + _BY_HAND,
+    LOST_SUCCEEDED: _GONE + ("; its entry was started again after it, so it was not reopened. "
+                             + _BY_HAND),
+    LOST_BESIDE: ("{what} has had no window of its own since {since}: its window is on another "
+                  "conversation, or another window is open in its worktree, so none was opened "
+                  "beside it. Run invariant session resume {label} there, or close that window"),
+    LOST_UNKNOWN: ("whether the window of {what} is still open cannot be told since {since}, so "
+                   "none was opened. If it is closed: in a new window, run invariant session "
+                   "resume {label}"),
+    LOST_UNSTARTED: ("whether the window of {what} is still open cannot be told since {since}, "
+                     "and its session never started. Once that window is closed, its entry goes "
+                     "back on the queue"),
+}
+
+
+#: What an idle chain waits for (ADR-038 D21), as :func:`idle_line` says it.
+IDLE_DUE = "{work} is next, and starts by itself at {at}"
+IDLE_WINDOW = ("{work} is next, and waits while {window} is open here; it starts by itself ten "
+               "minutes after that window closes")
+IDLE_WITHHELD = "{work} is next, and waits: {why}"
+IDLE_SPENT = ("{work} is next, but {failed} entries in a row did not start, so nothing more is "
+              "started by itself. Start it on the oracle page's Chain screen or with invariant "
+              "oracle chain start {project}, or have it try again: invariant oracle chain "
+              "resume {project}")
+
+
+#: What holds an idle chain, the ``idle`` record's own names, in the order one is
+#: said: once its starts stopped, nothing starts by itself whatever else lifts.
+_IDLE_SAID = (("failed", IDLE_SPENT), ("window", IDLE_WINDOW), ("withheld", IDLE_WITHHELD))
 
 
 def _whole(value: Any, default: int) -> int:
@@ -1152,6 +1206,42 @@ def waiting_line(candidate: Candidate) -> str:
     """What the waiting window is told of ``candidate`` (ADR-038 D8)."""
     work = f"{candidate.entry} {candidate.ref}" if candidate.entry else candidate.ref
     return WAITING_LINE.format(work=work)
+
+
+def idle_line(idle: Mapping[str, Any]) -> str:
+    """What an idle chain waits for (ADR-038 D21), from the ledger's ``idle``
+    record: that its starts did not come up, the window or the limit that
+    holds it, or when it starts by itself. Times are local."""
+    said = next((words for name, words in _IDLE_SAID if idle.get(name)), IDLE_DUE)
+    window = (idle.get("window") or {}).get("name")
+    return said.format(
+        work=idle.get("work"), project=idle.get("project"), why=idle.get("withheld"),
+        window=f"the window {window}" if window else "a Claude window with no name",
+        failed=idle.get("failed"), at=_local_time(idle.get("due_epoch"))
+    ) + unattended_words(idle.get("session") if not idle.get("window") else None)
+
+
+def unattended_words(session: str | None) -> str:
+    """The words that name a live session left with no window, or none."""
+    return "" if not session else (
+        f". The session {session} is unfinished and has no window; to go on with it, run "
+        f"invariant session resume {session} in a new window")
+
+
+def lost_line(current: Mapping[str, Any]) -> str:
+    """Why the followed start ``current`` has no window, and what
+    happens next (ADR-038 D22), from its ``lost`` record; times are local."""
+    lost = current["lost"]
+    tries = len(current.get("reopens") or [])
+    return LOST_WORDS.get(lost.get("why"), LOST_WORDS[LOST_UNKNOWN]).format(
+        what=f"{current.get('entry')} {current.get('ref')}", project=lost.get("project"),
+        label=lost.get("label") or current.get("session"), tries=tries, next=tries + 1,
+        since=_local_time(lost.get("since_epoch")), at=_local_time(lost.get("next_epoch")))
+
+
+def _local_time(epoch: Any) -> str:
+    return (f"{datetime.fromtimestamp(epoch, timezone.utc).astimezone():%H:%M}" if isinstance(epoch, (int, float))
+            else "a time not recorded")
 
 
 def crash_line(session: str) -> str:

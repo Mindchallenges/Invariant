@@ -473,6 +473,10 @@ Decisions
    :part_of: DEC_ADR_037
    :affects: COMP_CORE_SIGNINGSTORE, COMP_CORE_GUIDELINES, COMP_DOMAINS_GUIDELINES, COMP_DOMAINS_SESSION, COMP_CMD_GUIDELINES
 
+   *Amended 2026-12-23 by* :need:`DEC_ADR_045` (IDEA_097, accepted, not
+   built): the log also keeps the signature of a setting loosened from the
+   oracle (:need:`DEC_ADR_045_D7`).
+
    Ruling :ref:`4 <adr-037-ruling-4>`, the user's; the log's place is a
    *design reading*.
 
@@ -1269,6 +1273,10 @@ Decisions
    :amends: DEC_ADR_037_D20
    :affects: COMP_DATA_AGENTS, COMP_CLI_SIGNED_VERDICTS, COMP_CMD_GUIDELINES
 
+   *Amended 2026-12-22 by* :need:`DEC_ADR_044_D10` (ADR-044 ruling 5, the
+   user's, IDEA_086; its increment 6, not built): "A forced advance" below
+   gets a signed route.
+
    Ruling :ref:`15 <adr-037-ruling-15>`, the user's (IDEA_085). What
    "refused for permission" means for a verdict, and that the engine is
    left as it is, are *design readings*. *Amended 2026-12-06 by*
@@ -1694,6 +1702,10 @@ Decisions
    :amends: DEC_ADR_037_D9
    :affects: COMP_ORACLE_SIGNING, COMP_ORACLE_WEB, COMP_ORACLE_WEBPAGE, COMP_ORACLE_PANEL
 
+   *Amended 2026-12-22 by* :need:`DEC_ADR_044_D8` (ADR-044 ruling 4, the
+   user's; its increment 4, not built): a decline may name the route the
+   user wants instead, sent as ``route`` beside the note.
+
    Rulings :ref:`25 <adr-037-ruling-25>` to :ref:`27 <adr-037-ruling-27>`,
    the user's; the card, the route and the words are *design readings*,
    drawn from the panel's tokens and components with no mockup round, as
@@ -1741,6 +1753,10 @@ Decisions
    :part_of: DEC_ADR_037
    :amends: DEC_ADR_037_D1, DEC_ADR_037_D23
    :affects: COMP_CORE_SIGNING, COMP_CLI_MAIN, COMP_CLI_SIGNED_ENTRIES, COMP_CMD_GUIDELINES, COMP_CMD_QUEUE
+
+   *Amended 2026-12-22 by* :need:`DEC_ADR_044_D8` (its increment 4, not
+   built): ``declined`` becomes ``{note, route}``, and the text names the
+   next step.
 
    Rulings :ref:`27 <adr-037-ruling-27>` and :ref:`28 <adr-037-ruling-28>`,
    the user's; the refusal's type is a *design reading*.
@@ -1795,6 +1811,9 @@ Decisions
    :part_of: DEC_ADR_037
    :amends: DEC_ADR_037_I4
    :affects: COMP_DATA_AGENTS
+
+   *Amended 2026-12-22 by* :need:`DEC_ADR_044_D8` (its increment 4, not
+   built): a decline naming a route tells the agent which one to take.
 
    Ruling :ref:`30 <adr-037-ruling-30>`, the user's; the words are a
    *design reading*, host-neutral as increment 4's.

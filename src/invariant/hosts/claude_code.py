@@ -203,6 +203,7 @@ ATTENTION_PROMPT = "prompt"
 ATTENTION_TURN_STOPPED = "turn-stopped"
 ATTENTION_TURN_ENDED = "turn-ended"
 ATTENTION_HOST_ENDED = "host-ended"
+ATTENTION_HOST_STARTED = "host-started"
 ATTENTION_BACKGROUND_STARTED = "background-started"
 ATTENTION_BACKGROUND_DONE = "background-done"
 ATTENTION_HANDED_BACK = "handed-back"
@@ -1979,7 +1980,9 @@ class ClaudeCodeHost:
             self.attention = _prompt_signal(payload)
             return response
         if event == "session-start":
-            return _context_response("SessionStart", build_context(ctx, greeting=True))
+            response = _context_response("SessionStart", build_context(ctx, greeting=True))
+            self.attention = AttentionSignal(ATTENTION_HOST_STARTED)
+            return response
         if event == "stop":
             return self._stop(payload, ctx)
         if event == "session-end":

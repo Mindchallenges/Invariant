@@ -823,7 +823,7 @@ class TestTheCommands:
 
         class Step:
             def current(self, key):
-                return None
+                return []
 
             def start_now(self, key, name, root, candidate, settings, now):
                 started.append(candidate.entry)

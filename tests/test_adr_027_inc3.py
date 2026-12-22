@@ -29,6 +29,7 @@ import urllib.parse
 from pathlib import Path
 
 import pytest
+from chain_shape import now_card, only
 from test_oracle_web import ENGINE, TS4, Clock, _loaded
 from test_oracle_web_actions import ORIGIN, PHONE, TABLET
 from test_oracle_webpage import _run
@@ -326,7 +327,8 @@ class TestTheRead:
         read = _reader(home, queue).read(_doc())
         state = read["projects"][KEY]
         assert state["status"] == chainview.RUNNING
-        assert state["current"]["entry"] == "Q1" and "stall" not in state["current"]
+        current = only(state["current"])
+        assert current["entry"] == "Q1" and "stall" not in current
         assert not {a for a, _ in _offers(read)} & {"start", "continue", "retry", "close"}
 
     def test_a_launching_start_is_starting(self, home):
@@ -652,9 +654,9 @@ class TestTheChainScreen:
         assert screen["control"] == {"text": "Pause chain…", "row": "K|chain:pause",
                                      "primary": False}
         # Nothing runs: the idle chain is started from here (ADR-042 D11, BUG_191).
-        assert screen["now"] == {
+        assert now_card(screen) == {
             "title": "Nothing is running",
-            "line": "No session runs in Heap; the queued work starts when you start it.",
+            "line": "No session runs in Heap. You can start the queued work now.",
             "actions": [{"text": "Start…", "row": "K|chain:start:Q2"}]}
         rows = screen["queue"]
         assert [r["title"] for r in rows] == ["Q2 · IDEA_3", "Q3 · b", "Q4 · triage Q1"]
@@ -693,18 +695,18 @@ class TestTheChainScreen:
         screen = _view(home, queue, rows=[_stalled_row()],
                        ledger={KEY: {"current": _current(stall=stall)}})["chain"]["projects"][KEY]
         assert screen["chips"] == [{"text": "Running Q1", "tone": "working"}]
-        now = screen["now"]
+        now = now_card(screen)
         assert now["title"] == "Q1 · IDEA_7"
         assert now["line"] == "Running in a window on the Mac"
         assert now["actions"] == []
 
     def test_now_without_a_stall(self, home):
         screen = _view(home, ledger={KEY: {"current": _current()}})["chain"]["projects"][KEY]
-        assert screen["now"]["line"] == "Running in a window on the Mac"
-        assert screen["now"]["actions"] == []
+        assert now_card(screen)["line"] == "Running in a window on the Mac"
+        assert now_card(screen)["actions"] == []
         launching = _view(home, ledger={KEY: {"current": _current(
             state="launching", session=None)}})["chain"]["projects"][KEY]
-        assert launching["now"]["line"] == "Opening its window on the Mac"
+        assert now_card(launching)["line"] == "Opening its window on the Mac"
 
     def test_recent_lists_this_devices_chain_actions(self, home):
         job = {"id": "j1", "row": "K|chain", "kind": "run", "started": NOW - 60,

@@ -1649,6 +1649,7 @@ class SessionDomain:
         cwd: Path | None = None,
         by: str | None = None,
         signed: str | None = None,
+        over: str | None = None,
     ) -> Session:
         """Let the next ``calls`` evaluations of ``rule_id`` at a hook through.
 
@@ -1656,7 +1657,9 @@ class SessionDomain:
         CLI asks for it, at a terminal, for a guideline marked ``owner:
         user`` (ADR-032 D7, increment 2). ``signed`` is the signed record's
         id when the user signed the grant on the oracle page instead
-        (ADR-037 D4), recorded beside ``by``.
+        (ADR-037 D4), recorded beside ``by``. ``over`` names the user's
+        overturn the user was shown when giving it, recorded when given: only
+        such a grant passes that overturn (DEC_ADR_040_B203).
 
         ``rule_id`` may name a guideline instead (ADR-012 ruling 4, D12): the
         grant then passes that guideline in one evaluation of its family
@@ -1687,6 +1690,8 @@ class SessionDomain:
                 manifest=self.manifest,
                 cwd=Path(cwd or self.manifest.root),
                 session=session.to_dict(),
+                pipeline=self._pipeline_record(session.id),
+                earlier_pipelines=self._earlier_pipelines(session.id),
             )
             refusal = guideline_override_refusal(here, rule_id)
             if refusal is not None:
@@ -1713,6 +1718,8 @@ class SessionDomain:
             grant["by"] = by
         if signed:
             grant["signed"] = signed
+        if over:
+            grant["over"] = over
         session.pending_overrides.append(grant)
         self._save(session)
         return session
@@ -2951,6 +2958,12 @@ class SessionDomain:
         current = raw.get("current") if isinstance(raw, dict) else None
         return current if isinstance(current, dict) else None
 
+    def _earlier_pipelines(self, session_id: str) -> list:
+        """The session's finished pipelines, read as :meth:`_pipeline_record` is."""
+        raw = self.store.read(f"pipelines/{session_id}.json", {})
+        earlier = raw.get("completed") if isinstance(raw, dict) else None
+        return earlier if isinstance(earlier, list) else []
+
     def pending_gates(
         self,
         session: Session,
@@ -2998,6 +3011,7 @@ class SessionDomain:
             cwd=Path(cwd or Path.cwd()),
             session=session.to_dict(),
             pipeline=self._pipeline_record(session.id),
+            earlier_pipelines=self._earlier_pipelines(session.id),
             extra=merged_extra,
         )
         return evaluate(gate_ids, ctx)

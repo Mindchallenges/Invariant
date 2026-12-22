@@ -1077,7 +1077,7 @@ class TestPlan:
 
     def test_every_name_a_refusal_gives_is_a_known_predicate(self):
         assert verdicts.PREDICATES == (
-            "pipeline", "submission", "shape", "P1", "P2", "P3", "P4", "P5", "P6")
+            "pipeline", "submission", "shape", "P1", "P2", "P3", "P4", "P5", "P6", "P7")
 
 
 # -- the domain records what the plan accepted ------------------------------------------------------------

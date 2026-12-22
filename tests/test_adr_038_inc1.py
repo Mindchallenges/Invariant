@@ -21,6 +21,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 import pytest
+from chain_shape import as_one
 
 from invariant.cli import host_close, session_next
 from invariant.cli import main as cli_main
@@ -371,7 +372,7 @@ def _ledger(home) -> dict:
 
 
 def _state(home, key=KEY) -> dict:
-    return _ledger(home)["projects"][key]
+    return as_one(_ledger(home)["projects"][key])
 
 
 def _write_ledger(home, state: dict) -> None:

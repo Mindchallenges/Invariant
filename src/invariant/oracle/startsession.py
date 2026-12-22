@@ -11,7 +11,10 @@ same facts and the same name from the same functions:
   (:func:`start_facts`). They inform; neither blocks a start;
 * **the window, once it is there**: the row of a later scan whose live host
   was launched by the start's name (:func:`find_started`), which ends the
-  panel's "Starting…" card.
+  panel's "Starting…" card;
+* **what a project's windows are**: how many are open (:func:`open_windows`),
+  and whether one chained job still has its own (:func:`job_window`,
+  ADR-038 D18).
 
 The page and the dashboard reach the command's own path through a
 :class:`Starter` the CLI builds, so a start from the phone, from the TUI and
@@ -28,8 +31,9 @@ Claude Code's, and the CLI joins them.
 
 from __future__ import annotations
 
+import os
 import time
-from collections.abc import Callable, Collection
+from collections.abc import Callable, Collection, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -46,6 +50,14 @@ LABEL_FORMAT = "%m%d-%H%M"
 #: A job that starts a new Claude window: the kind beside ``run`` and
 #: ``terminal`` that the page's actions and the panel's words key on.
 START = "start"
+
+#: A chained job's window, as :func:`job_window` answers (ADR-038 D18): it is
+#: there; another window may still take the job up; its process is gone; and
+#: what cannot be told, which nothing acts on.
+WINDOW_OPEN = "open"
+WINDOW_BESIDE = "beside"
+WINDOW_GONE = "gone"
+WINDOW_UNKNOWN = "unknown"
 
 
 @dataclass(frozen=True)
@@ -169,6 +181,83 @@ def open_windows(project: dict[str, Any], pass_over: Collection[str] = ()) -> in
             if host.get("alive") is True and host.get("host_session_id") not in pass_over:
                 alive.add(host.get("host_session_id"))
     return len(alive)
+
+
+def is_started(host: Mapping[str, Any], start: Mapping[str, Any]) -> bool:
+    """Whether ``host`` is the window ``start`` launched, by its name or its pid."""
+    name, pid = start.get("name"), start.get("pid")
+    if name and host.get("launched_name") == name:
+        return True
+    return pid is not None and host.get("pid") == pid
+
+
+def job_window(project: Mapping[str, Any], session: str | None,
+               start: Mapping[str, Any]) -> str:
+    """Whether the job ``start`` began still has its window (ADR-038 D18).
+
+    ``project`` is one entry of the ``assess`` document's ``projects``.
+    ``session`` is the invariant session the job runs in, ``None`` for a start
+    that never bound, which is judged over the window it launched alone. A
+    session with no live row has ended, or was not read: unknown. No
+    window but one that serves the job, or may take it up, counts.
+    """
+    rows = project.get("rows") or []
+    if session is None:
+        return _standing_of([h for _, h in _hosts(rows) if is_started(h, start)])
+    row = next((r for r in rows if r.get("kind") == ROW_SESSION
+                and r.get("session_id") == session), None)
+    if row is None:
+        return WINDOW_UNKNOWN
+    hosts = row.get("hosts") or []
+    serving = {h.get("host_session_id") for r, h in _hosts(rows)
+               if r.get("kind") == ROW_SESSION and r is not row and h.get("current", True)}
+    if any(_runs(h) and (h.get("current", True) or h.get("host_session_id") not in serving)
+           for h in hosts):
+        return WINDOW_OPEN
+    if any(r.get("kind") == ROW_HOST and _runs(h)
+           and (is_started(h, start) or _within(h.get("cwd"), row.get("worktree")))
+           for r, h in _hosts(rows)):
+        return WINDOW_BESIDE
+    current = [h for h in hosts if h.get("current", True)]
+    return _standing_of(current) if current else WINDOW_GONE
+
+
+def _standing_of(hosts: list[Mapping[str, Any]]) -> str:
+    """Open while one of ``hosts`` runs, gone once each is known not to."""
+    if any(_runs(h) for h in hosts):
+        return WINDOW_OPEN
+    return WINDOW_GONE if hosts and all(h.get("alive") is False for h in hosts) \
+        else WINDOW_UNKNOWN
+
+
+def _hosts(rows) -> list[tuple[Mapping[str, Any], Mapping[str, Any]]]:
+    return [(row, host) for row in rows if row.get("kind") in (ROW_SESSION, ROW_HOST)
+            for host in row.get("hosts") or []]
+
+
+def _runs(host: Mapping[str, Any]) -> bool:
+    """Whether a window runs ``host``: alive, or one of the pids that disagree is."""
+    return host.get("alive") is True or any(
+        c.get("alive") is True for c in host.get("pid_conflict") or [])
+
+
+def _within(path: Any, folder: Any) -> bool:
+    if not isinstance(path, str) or not isinstance(folder, str) or not path or not folder:
+        return False
+    return Path(os.path.realpath(path)).is_relative_to(os.path.realpath(folder))
+
+
+def holding_window(project: Mapping[str, Any],
+                   pass_over: Collection[str] = ()) -> dict[str, Any] | None:
+    """The first open window :func:`open_windows` counts, by name: ``{"name",
+    "session"}``, the session's it serves, else the name it was launched with,
+    else ``None``. ``None`` with no such window (ADR-038 D21)."""
+    for row, host in _hosts(project.get("rows") or []):
+        if host.get("alive") is True and host.get("host_session_id") not in pass_over:
+            session = row.get("session_id") if row.get("kind") == ROW_SESSION else None
+            return {"name": (row.get("name") if session else None)
+                    or host.get("launched_name"), "session": session}
+    return None
 
 
 def find_started(document: dict[str, Any], key: str, name: str | None) -> dict[str, Any] | None:

@@ -113,6 +113,7 @@ class TestRecord:
             "turn": None,
             "turn_since": None,
             "ended": False,
+            "last_pid": None,
             "degraded": None,
             "background": None,
             "prompts": None,
@@ -374,6 +375,56 @@ class TestPid:
 # -- the host pid --------------------------------------------------------
 
 
+class TestTheEndedConversation:
+    """SessionEnd keeps the pid it clears, and a resume takes the end back
+    (BUG_201, DEC_ADR_038_D17)."""
+
+    def test_an_end_keeps_the_pid_it_clears(self, attention, store):
+        attention.prompt(HOST, fixed(4242))
+        attention.host_ended(HOST)
+        record = on_disk(store)
+        assert (record["ended"], record["pid"], record["last_pid"]) == (True, None, 4242)
+
+    def test_an_end_of_a_host_with_no_pid_asks_the_source(self, attention, store):
+        attention.host_ended(HOST, fixed(4343))
+        assert on_disk(store)["last_pid"] == 4343
+        assert on_disk(store)["pid"] is None
+
+    def test_a_second_end_with_nothing_to_say_keeps_the_first_pid(self, attention, store):
+        attention.prompt(HOST, fixed(4242))
+        attention.host_ended(HOST)
+        attention.host_ended(HOST)
+        assert on_disk(store)["last_pid"] == 4242
+
+    def test_a_start_on_an_ended_record_is_live_again(self, attention, store):
+        attention.prompt(HOST, fixed(4242))
+        attention.host_ended(HOST)
+        assert attention.host_started(HOST, fixed(5151)) is True
+        record = on_disk(store)
+        assert (record["ended"], record["pid"]) == (False, 5151)
+        assert record["prompts"] == 1  # nobody spoke
+
+    def test_a_plain_start_writes_nothing(self, attention, store):
+        assert attention.host_started(HOST, fixed(5151)) is False
+        assert store.read(AttentionStore.relpath(HOST)) is None
+        attention.prompt(HOST, fixed(4242))
+        assert attention.host_started(HOST, fixed(5151)) is False
+        assert on_disk(store)["pid"] == 4242
+
+    def test_through_the_hooks(self, governed, monkeypatch):
+        monkeypatch.setenv("CLAUDE_PID", "4242")
+        hook("session-start", {"session_id": HOST})
+        assert not sidecar(governed).exists()
+        hook("user-prompt-submit", {"session_id": HOST, "prompt": "go"})
+        hook("session-end", {"session_id": HOST})
+        ended = json.loads(sidecar(governed).read_text("utf-8"))
+        assert (ended["ended"], ended["pid"], ended["last_pid"]) == (True, None, 4242)
+        monkeypatch.setenv("CLAUDE_PID", "5151")
+        hook("session-start", {"session_id": HOST})
+        again = json.loads(sidecar(governed).read_text("utf-8"))
+        assert (again["ended"], again["pid"]) == (False, 5151)
+
+
 class TestHostPid:
     @staticmethod
     def chain(rows: dict[int, tuple[int, str]]):
@@ -587,9 +638,12 @@ class TestHostSignals:
             cc.ATTENTION_HOST_ENDED
         )
 
-    def test_session_start_signals_nothing_and_resets_the_last_one(self, host, ctx):
+    def test_session_start_says_the_conversation_began_and_resets_the_last_one(
+            self, host, ctx):
         self.signal(host, ctx, "user-prompt-submit", {})
-        assert self.signal(host, ctx, "session-start", {}) is None
+        assert self.signal(host, ctx, "session-start", {}) == AttentionSignal(
+            cc.ATTENTION_HOST_STARTED
+        )
 
     def test_an_unknown_event_signals_nothing(self, host, ctx):
         assert self.signal(host, ctx, "no-such-event", {}) is None

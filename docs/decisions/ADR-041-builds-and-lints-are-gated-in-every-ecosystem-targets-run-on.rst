@@ -960,6 +960,11 @@ Decisions
    :amends: DEC_ADR_017_D5, DEC_ADR_012_D12, DEC_ADR_012_D4
    :affects: COMP_CORE_HOME, COMP_CORE_RULES, COMP_CORE_GUIDELINES, COMP_DOMAINS_GUIDELINES, COMP_DATA_PROFILES, COMP_ADAPTERS_DART
 
+   *Amended 2026-12-22 by* :need:`DEC_ADR_044_D4` (IDEA_096; its increment
+   1, not built): the fix lines below come from that record's description of
+   the routes, which asks ``guideline_override_refusal``. The two are built
+   in either order.
+
    Rulings :ref:`19 <adr-041-ruling-19>`, :ref:`20 <adr-041-ruling-20>`,
    :ref:`21 <adr-041-ruling-21>` and :ref:`22 <adr-041-ruling-22>`, on what
    increment 7's proof found (:need:`DEC_ADR_041_I7`). Increment 8 builds

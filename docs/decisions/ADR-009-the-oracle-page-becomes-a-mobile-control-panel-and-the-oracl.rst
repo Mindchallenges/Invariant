@@ -104,6 +104,10 @@ Decisions recorded
    :part_of: DEC_ADR_009
    :affects: COMP_ORACLE_PANEL
 
+   *Amended 2026-12-23 by* :need:`DEC_ADR_045` (IDEA_097, accepted, not
+   built): the first screen becomes what waits for the user, then a line
+   per project, then the counts (:need:`DEC_ADR_045_D3`).
+
    The first screen answers "what needs me" before "what exists". Rows are
    grouped, and a row joins the first group whose rule holds:
 
@@ -142,6 +146,10 @@ Decisions recorded
    :status: accepted
    :part_of: DEC_ADR_009
    :affects: COMP_ORACLE_PANEL
+
+   *Amended 2026-12-23 by* :need:`DEC_ADR_045` (IDEA_097, accepted, not
+   built): the engine still words everything it says about a project; the
+   new app holds the words of its own controls (:need:`DEC_ADR_045_D2`).
 
    Every word on a card or a confirm comes from one mapping table in the view
    model, in ``oracle/panel``. The table is keyed by the engine's facts: the signal kind and its
@@ -313,6 +321,11 @@ Decisions recorded
    :part_of: DEC_ADR_009
    :affects: COMP_CMD_ORACLE
 
+   *Amended 2026-12-23 by* :need:`DEC_ADR_045` (IDEA_097, accepted, not
+   built): the home-screen app opens the new app once it can do everything
+   this page does; the icon, the token and the pairing stay
+   (:need:`DEC_ADR_045_D1`, :need:`DEC_ADR_045_D17`).
+
    The page gains a web app manifest (name, standalone display, the dark
    background and theme colour, an icon), an icon, ``viewport-fit=cover`` with
    ``env(safe-area-inset-*)`` padding, and the iOS standalone meta tags. The icon
@@ -352,6 +365,10 @@ Decisions recorded
    :status: accepted
    :part_of: DEC_ADR_009
    :affects: COMP_ORACLE_PANEL, COMP_ORACLE_WEBPAGE, COMP_ORACLE_WEBACTIONS
+
+   *Amended 2026-12-23 by* :need:`DEC_ADR_045` (IDEA_097, accepted, not
+   built): the new app is light or dark as the device is and ships its own
+   typeface; still nothing from another origin (:need:`DEC_ADR_045_D1`).
 
    The palette is dark-first: near-black grounds, raised card surfaces, and
    four tinted accents. Amber is for needs you, red for problems and

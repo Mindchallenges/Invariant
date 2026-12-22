@@ -936,9 +936,9 @@ What the oracle may start (ADR-027)
        hours: null        # null (always), or [start, end] in whole local hours
        daily_cap: null    # null: no cap (ADR-038); else chained starts a local day
        prompt: null       # a start's first prompt without a brief; null: the shipped one
-       bind_wait: 600     # seconds a hand-over waits for its successor to bind (ADR-038)
+       bind_wait: 600     # seconds a hand-over waits for its successor to bind (ADR-038); twice it bounds the oracle's own start (ruling 16)
        kill_after: 10     # seconds the hand-over's end and close-host wait after SIGTERM before SIGKILL (ADR-042)
-       failover: 1        # further runnable entries a hand-over tries after one fails (ADR-042)
+       failover: 1        # further runnable entries a hand-over, or an idle chain's start, tries after one fails (ADR-042, ADR-038 D21)
        stall_after: 2     # hours without activity before a live session reads stalled (2b)
        mirror: true       # every open backlog item on the queue (increment 5)
        mirror_states: null  # null: each item machine's mirror role; or type -> states
@@ -1766,6 +1766,64 @@ A ruling's ``by`` and ``date`` show in ``config show --provenance`` with the
 level that holds them, ``rules list`` marks each loosened rule with its
 ruling, and ``doctor``'s ``rulings`` row lists what is recorded.
 
+``oracle.chain.common_files`` (ADR-046, accepted, not built)
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+A list of files or folders that two tasks may both change while a batch runs, empty by
+default. It adds to what counts as common by itself: the backlog, the architecture pages,
+the decision records and what invariant writes. The ruleset, its baseline and the
+configuration can never be on it (:need:`DEC_ADR_046_D3`).
+
+Every setting, its order and its lock (ADR-045, accepted, not built)
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+:need:`DEC_ADR_045` lets every key on this page be changed from the oracle. A
+change made there that makes one looser is signed with the user's passkey; at the
+Mac's keyboard the typed confirmation stands, as for a check today (its
+:ref:`rulings 3 to 5 <adr-045-ruling-3>` and :ref:`27 <adr-045-ruling-27>`).
+
+- **One description** of every key: its name and one sentence in plain words,
+  its choices from safest to freest, and its lock (free, looser, always). It is
+  data the engine loads (``core/settings``), and the page, ``config show``,
+  ``config set``, the edit hook and the landing read it. A key without an entry
+  fails the suite (:need:`DEC_ADR_045_D5`). The whole table is
+  :need:`DEC_ADR_045_D8`.
+- **Two yardsticks, one order.** "Loosening a built-in" above compares a level
+  with the ``standard`` profile, at every load. A lock compares a value with
+  the one before the change. Both ask ``core/rulings`` which level is looser.
+- **``config set``** writes the project's own level, or each project's, or the
+  Mac's file for a setting of the Mac; validates the whole result first; keeps
+  comments; and commits what it wrote in the main checkout
+  (:need:`DEC_ADR_045_D6`).
+- **New keys** for an agent's questions (:need:`DEC_ADR_045_D18`,
+  :need:`DEC_ADR_045_D22`): ``oracle.questions.where`` (``both``, ``oracle`` or
+  ``window_first``; default ``both``), ``oracle.questions.window_minutes``
+  (default 10, read under ``window_first``), ``.keep_days`` (default 30),
+  ``.incomplete`` (``refuse`` or ``mark``), and for a spoken answer
+  (:need:`DEC_ADR_045_D23`) ``.voice_when`` (``standstill`` or ``waiting``),
+  ``.voice_after`` (15 minutes, null for never) and ``.voice_hours`` (whole
+  hours, 8 to 21).
+- **At the landing,** ``config.changes_signed`` refuses a locked key that got
+  looser with neither a verified record in ``signed-rulings.jsonl`` nor a new
+  confirmation under ``enforcement.rulings`` (``setting.<key>``, with its value), and
+  ``config.rulings_by_user`` refuses an agent's edit that would do it
+  (:need:`DEC_ADR_045_D7`).
+
+.. mermaid::
+
+   flowchart TD
+       C[A change to a setting] --> L{Its lock}
+       L -- free --> W[Written]
+       L -- looser --> D{Looser than before?}
+       D -- no --> W
+       D -- "yes, or not comparable" --> S{Signed with the passkey, or confirmed at the Mac's keyboard?}
+       L -- always --> S
+       S -- yes --> K[Written, the signature or the confirmation kept beside it]
+       S -- no --> N[Nothing is written]
+       H[A hand edit] --> D2{A locked key got looser?}
+       D2 -- no --> G[It lands]
+       D2 -- "yes, with no record" --> R[The landing refuses it]
+
 The override token, and why it is a grant rather than a flag
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
@@ -1852,6 +1910,13 @@ The four properties hold as they do for a rule:
   as they like.
 - **An unspent grant is loud:** ``session status`` prints it, and every
   evaluation of the family gate names it, used or not.
+
+A grant on a judgement guideline passes its missing, stale or failing verdict
+at ``guidelines.verdicts_complete`` and ``guidelines.blocking_verdicts``, and
+never a verdict the user overturned (BUG_203, :need:`DEC_ADR_040_B203`): the
+override is refused on a guideline the project owns, and a grant held from
+before the overturn passes nothing. Only the user, on a guideline the user
+owns, may give one over the overturn itself.
 
 ``ask`` and the token are not alternatives. ``ask`` puts the human in the loop at
 ``pre-tool-use`` and reaches nothing else; the token reaches ``stop`` too and

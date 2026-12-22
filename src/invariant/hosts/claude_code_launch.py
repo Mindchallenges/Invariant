@@ -62,7 +62,11 @@ a tty in canonical mode holds at most ``MAX_CANON`` bytes of one line — 1024
 on macOS — so a long note was cut mid-quote and no ``claude`` ever ran. The
 plan writes a *launch file* instead: a short ``/bin/sh`` script holding
 the whole ``claude`` command, in a private directory outside the project
-(``launch_dir``, mode 0700, the file 0600). The typed line only names it —
+(``launch_dir``, mode 0700, the file 0600), each named by capital letters alone
+so that no user id and no word is in the path (BUG_202, ADR-042 D12): the
+launch shell keeps that path on its command line for as long as ``claude``
+runs, where a ``pkill -f`` meant for something else would find it. The typed
+line only names it —
 ``exec env -u … INVARIANT_HANDOFF=<token> /bin/sh <launch file>``
 — so its length no longer depends on the note, and ``plan_launch`` refuses a
 line that would still not fit rather than let the tty cut it. The script
@@ -125,9 +129,11 @@ carry no flag that leaves Claude's default permission mode
 from __future__ import annotations
 
 import calendar
+import hashlib
 import json
 import os
 import re
+import secrets
 import shlex
 import shutil
 import stat
@@ -249,6 +255,28 @@ LAUNCH_SHELL = "/bin/sh"
 #: bounds what a crash between the two leaves behind. An hour is far longer
 #: than any window takes to open, and far shorter than a note stays useful.
 LAUNCH_FILE_TTL_SECONDS = 3600
+
+#: What a launch folder and a launch file are named with (ADR-042 D12). Capital
+#: consonants alone: no digit, so no user id can be in a name, and no vowel, so
+#: no word is. S, H and P are out (``sh``, ``ssh``, ``php``), and so is X, which
+#: marks a preview. Sixteen, one per half-byte of a digest.
+LAUNCH_LETTERS = "BCDFGJKLMNQRTVWZ"
+
+#: The letters of a launch folder's name, 64 bits of a digest, and of a launch
+#: file's, 32 random ones.
+LAUNCH_DIR_LETTERS = 16
+LAUNCH_FILE_LETTERS = 8
+
+#: The name a preview gives the launch file: as long as a real one, never one.
+LAUNCH_FILE_PREVIEW = "X" * LAUNCH_FILE_LETTERS
+
+#: How many taken names a staging draws past before it gives up.
+LAUNCH_FILE_ATTEMPTS = 100
+
+#: A launch file's name, today's or that of versions before BUG_202: the only
+#: names the sweep touches.
+_LAUNCH_FILE_NAME = re.compile(
+    rf"[{LAUNCH_LETTERS}]{{{LAUNCH_FILE_LETTERS}}}|handoff-.*\.sh", re.DOTALL)
 
 #: Seconds to wait for the successor ``claude`` to appear after the launch: a
 #: Terminal window opening and its login shell starting, which can be slow
@@ -463,6 +491,18 @@ def without_host_markers(environ: dict[str, str]) -> dict[str, str]:
     return {key: value for key, value in environ.items() if key not in HOST_MARKERS}
 
 
+def user_folder(uid: int) -> str:
+    """The launch folder's name for the user ``uid``, which it does not hold.
+
+    One name per user, the same every time: on a shared temporary root a name
+    all users share would be the first one's. It is a digest of the id spelled
+    in :data:`LAUNCH_LETTERS`, so it hides nothing from somebody who computes
+    it and only keeps the id, and every other digit, out of the path.
+    """
+    digest = hashlib.sha256(f"invariant launch files of user {uid}".encode()).hexdigest()
+    return "".join(LAUNCH_LETTERS[int(half, 16)] for half in digest[:LAUNCH_DIR_LETTERS])
+
+
 def launch_dir() -> Path:
     """Where launch files are written: private to this user, outside any tree.
 
@@ -470,7 +510,16 @@ def launch_dir() -> Path:
     the project, so a launch file, which holds the note, cannot be committed.
     A function, so a test can point it somewhere of its own.
     """
-    return Path(tempfile.gettempdir()) / f"invariant-handoff-{os.getuid()}"
+    return Path(tempfile.gettempdir()) / user_folder(os.getuid())
+
+
+def _is_own_directory(path: Path) -> bool:
+    """Whether ``path`` itself, no link, is a directory this user owns.
+
+    Raises ``FileNotFoundError`` where there is nothing.
+    """
+    info = os.lstat(path)
+    return stat.S_ISDIR(info.st_mode) and info.st_uid == os.getuid()
 
 
 def _private_launch_dir() -> Path:
@@ -478,37 +527,79 @@ def _private_launch_dir() -> Path:
 
     A directory under a shared temporary root could have been made by someone
     else, or be a link to somewhere else; a note is not written into either.
-    Stale launch files are swept on the way.
+    Stale launch files are swept on the way, in the folder of earlier versions
+    beside it too.
     """
     path = launch_dir()
     path.mkdir(mode=0o700, parents=True, exist_ok=True)
-    info = os.lstat(path)
-    if not stat.S_ISDIR(info.st_mode) or info.st_uid != os.getuid():
+    if not _is_own_directory(path):
         raise InvariantError(
             f"refusing to write the handoff note under {path}: it is not a "
             f"directory this user owns"
         )
     os.chmod(path, 0o700)
     sweep_launch_files(path)
+    _sweep_former_dir(path.parent)
     return path
+
+
+def _sweep_former_dir(parent: Path) -> None:
+    """Sweep the launch folder of versions before BUG_202, beside today's.
+
+    Its name holds the user id, so it is only ever read here, never made and
+    never put on a command line. A link, or a folder another user owns, is
+    left alone.
+    """
+    former = parent / f"invariant-handoff-{os.getuid()}"
+    try:
+        own = _is_own_directory(former)
+    except FileNotFoundError:
+        return
+    if own:
+        sweep_launch_files(former)
 
 
 def sweep_launch_files(path: Path, now: float | None = None) -> list[Path]:
     """Remove launch files in ``path`` older than ``LAUNCH_FILE_TTL_SECONDS``.
 
-    Returns what was removed. Only this module's own files — ``handoff-*.sh``
-    — are touched, and a file that vanishes mid-sweep is not an error.
+    Returns what was removed. Only this module's own names, today's and those
+    of earlier versions (:data:`_LAUNCH_FILE_NAME`), are touched, the age is
+    the entry's own and never that of a file it links to, and a file that
+    vanishes mid-sweep is not an error.
     """
     cutoff = (time.time() if now is None else now) - LAUNCH_FILE_TTL_SECONDS
     removed = []
-    for item in path.glob("handoff-*.sh"):
+    for item in path.iterdir():
+        if not _LAUNCH_FILE_NAME.fullmatch(item.name):
+            continue
         try:
-            if item.stat().st_mtime < cutoff:
+            if os.lstat(item).st_mtime < cutoff:
                 item.unlink()
                 removed.append(item)
         except FileNotFoundError:
             continue
     return removed
+
+
+def _file_name() -> str:
+    """A launch file's name: random letters, never a digit or a word."""
+    return "".join(secrets.choice(LAUNCH_LETTERS) for _ in range(LAUNCH_FILE_LETTERS))
+
+
+def _new_launch_file(directory: Path) -> tuple[int, Path]:
+    """A new empty file in ``directory``, open for writing, and its path.
+
+    Created 0600 and exclusively, as ``mkstemp`` does: nobody else can have it
+    open, or have put a link where it lands. ``mkstemp`` itself is not used
+    because its random names hold digits (ADR-042 D12).
+    """
+    for _ in range(LAUNCH_FILE_ATTEMPTS):
+        path = directory / _file_name()
+        try:
+            return os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), path
+        except FileExistsError:
+            continue
+    raise InvariantError(f"no free name for a launch file under {directory}")
 
 
 def launch_script(launch_file: str, argv: tuple[str, ...], cwd: Path | str,
@@ -654,10 +745,9 @@ def plan_launch(
     # line enters no directory: the launch file does (BUG_129).
     prefix = f"exec env {unset}" + "".join(f"{k}={v} " for k, v in marks) + assign
 
-    # The preview path is exactly as long as the one ``mkstemp`` returns (its
-    # random part is eight characters), so the length check below runs before
-    # anything is written and holds for the staged line too.
-    launch_file = launch_dir() / "handoff-XXXXXXXX.sh"
+    # The preview path is exactly as long as a staged one, so the length check
+    # below runs before anything is written and holds for the staged line too.
+    launch_file = launch_dir() / LAUNCH_FILE_PREVIEW
     typed = len((prefix + shlex.join((LAUNCH_SHELL, str(launch_file))) + "\n").encode())
     if typed > MAX_CANON:
         raise InvariantError(
@@ -666,13 +756,8 @@ def plan_launch(
             f"long to launch from. Run it by hand:\n    {by_hand}"
         )
     if stage:
-        # mkstemp creates the file 0600 and exclusively: nobody else can have
-        # it open, or have put a link where it lands.
-        fd, raw = tempfile.mkstemp(
-            prefix="handoff-", suffix=".sh", dir=_private_launch_dir()
-        )
-        launch_file = Path(raw)
-        script = launch_script(raw, argv, cwd, arm)
+        fd, launch_file = _new_launch_file(_private_launch_dir())
+        script = launch_script(str(launch_file), argv, cwd, arm)
         with os.fdopen(fd, "w", encoding="utf-8") as handle:
             handle.write(script)
     else:

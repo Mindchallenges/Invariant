@@ -21,6 +21,18 @@ This module is the one place that says what it shows and what may be done:
   project's ``stuck`` sessions, read from the scan's rows (the ``stuck``
   signal with cause ``reported``), and its waiting window, a kept window whose
   hand-over was withheld, with the entries it was told of.
+* **Each followed start** (ADR-046 D8, D21): ``current`` lists them, each with
+  its own ``standing``, whether it is still ``starting`` and its session's
+  ``row`` of the scan, which the panel files as it files every row;
+  ``landed`` lists the landed windows.
+* **A job with no window** (ADR-038 D19, D22): a start's ``lost``, why and when
+  the next try is due, the statuses ``reopening`` and ``stuck``, and, once its
+  tries are spent, ``renew`` in Pause's place, which runs ``oracle chain
+  resume``; for any other reason resuming would open nothing, so Pause stays.
+* **An idle chain** (ADR-038 ruling 16, D21): ``idle``, what it waits for, and
+  the statuses ``starting_soon``, ``window_held`` (the open window that holds
+  the queue, by name), ``limit_held`` (hours or a cap the user set) and
+  ``not_running`` (its starts did not come up).
 * **What a landing left** (ADR-031 increment 4, D13): a landed window's
   ``ending`` and ``ongoing`` states and its landing's ``outcome``, the
   windows kept open beside the chain, and the day's starts: the chained
@@ -86,6 +98,9 @@ START_ITEM = "start_item"
 PAUSE = "pause"
 RESUME = "resume"
 GREENLIGHT = "greenlight"
+#: Resume on a chain that is not paused: the tries to reopen its job's window
+#: start over (ADR-038 D19).
+RENEW = "renew"
 #: A proposal's Add to queue… on its entry, and on a backlog item (ADR-043 D9).
 ACCEPT = "accept"
 ADD_ITEM = "add_item"
@@ -93,7 +108,7 @@ ADD_ITEM = "add_item"
 DISMISS = "dismiss"
 _WITH_ARG = frozenset({MOVE_UP, MOVE_DOWN, REMOVE, START, START_ITEM, ACCEPT, ADD_ITEM,
                        DISMISS})
-_BARE = frozenset({PAUSE, RESUME, GREENLIGHT})
+_BARE = frozenset({PAUSE, RESUME, GREENLIGHT, RENEW})
 
 #: A project's chain, in one word: what the Projects row and the screen say.
 RUNNING = "running"
@@ -104,6 +119,20 @@ HELD = "held"
 LOOP_HELD = "loop_held"
 WAITING = "waiting"
 IDLE = "idle"
+#: The followed job has no window: the chain reopens it by itself, or waits for
+#: the user (ADR-038 D22). Both are ``chainstep.standing``'s ``stuck``.
+REOPENING = "reopening"
+STUCK_CHAIN = "stuck"
+#: An idle chain with work to start (ADR-038 D21): it starts by itself soon, an
+#: open window or a limit holds it, or its starts did not come up and it stopped.
+STARTING_SOON = "starting_soon"
+WINDOW_HELD = "window_held"
+#: Hours or a cap the user set hold it; ``idle.limit`` says which.
+LIMIT_HELD = "limit_held"
+LIMIT_HOURS = chain.HOURS
+LIMIT_DAILY = chain.DAILY_CAP
+LIMIT_MACHINE = chain.MACHINE_CAP
+NOT_RUNNING = "not_running"
 UNREAD = "unread"
 
 #: The weekly usage's holds a read's ``usage.hold`` names (``oracle/usage``),
@@ -119,8 +148,6 @@ FROM_QUEUE = "queue"
 #: the manifest and asks git for the main checkout, too much for every read.
 PATH_SECONDS = 60.0
 
-#: A chained start still opening its window (``oracle/chainstep``).
-_LAUNCHING = "launching"
 #: A kept window whose hand-over was withheld: the waiting window (ADR-038 D8).
 _WITHHELD = "withheld"
 
@@ -321,10 +348,10 @@ class ChainReader:
         out: dict[str, Any] = {
             "key": key, "name": entry.get("name") or "", "root": root, "status": UNREAD,
             "error": error, "error_from": FROM_LEDGER if error else None, "entries": [],
-            "queued": [], "paused": None, "current": None, "proposals": [], "offered": [],
-            "landed": None, "kept": 0, "chained_today": None,
+            "queued": [], "paused": None, "current": [], "proposals": [], "offered": [],
+            "landed": [], "kept": 0, "chained_today": None,
             "sessions_today": self.sessions_of(root, now), "stuck": _stuck(rows),
-            "waiting_window": None, "loops": [], "hold": None,
+            "waiting_window": None, "loops": [], "hold": None, "idle": None,
         }
         if ledger is None:
             return out
@@ -335,8 +362,9 @@ class ChainReader:
             return out
         state = ledger["projects"].get(key) or {}
         paused = state.get("paused") if isinstance(state.get("paused"), dict) else None
-        current = state.get("current") if isinstance(state.get("current"), dict) else None
-        landed = state.get("landed") if isinstance(state.get("landed"), dict) else None
+        starts = state.get("current") or []
+        sessions = {row["session_id"]: row for row in rows
+                    if row.get("kind") == ROW_SESSION and row.get("session_id")}
         standings = self._standings_of(root, queue)
         waits = waiting(queue, standings)
         found = loops(queue) if waits else []
@@ -349,14 +377,17 @@ class ChainReader:
         proposals = self._proposals(root, queue, entries, state.get("proposed") or {})
         out.update(
             entries=entries, queued=[e["id"] for e in queued], paused=paused,
-            current=_current(current) if current else None, proposals=proposals,
-            offered=_offers(key, queued, paused, current, proposals),
-            status=_status(paused, current, queued, usage, hold),
-            landed=_landed(landed) if landed else None,
+            current=[_current(start, sessions.get(start.get("session")),
+                              _is_starting(start, now)) for start in starts],
+            proposals=proposals,
+            offered=_offers(key, queued, paused, starts, proposals),
+            status=_status(state, queued, usage, hold),
+            landed=[_landed(window) for window in state.get("landed") or []],
             kept=sum(1 for k in state.get("kept") or [] if isinstance(k, dict)),
             chained_today=_started_today(state, now),
             waiting_window=_waiting(state.get("kept") or []),
             loops=[loop_document(queue, loop) for loop in found], hold=hold,
+            idle=state.get("idle"),
         )
         return out
 
@@ -451,10 +482,49 @@ def _loops_on(queue: Queue, entries: list[dict[str, Any]], found, standings,
         entry["needs"] = dependency.id if dependency is not None else None
 
 
-def _current(current: Mapping[str, Any]) -> dict[str, Any]:
-    return {"id": current.get("id"), "entry": current.get("entry"), "ref": current.get("ref"),
-            "state": current.get("state"), "name": current.get("name"),
-            "session": current.get("session"), "reproduce": bool(current.get("reproduce"))}
+def _current(start: Mapping[str, Any], row: Mapping[str, Any] | None = None,
+             starting: bool = False) -> dict[str, Any]:
+    """A followed start as the phone reads it, with its session's ``row`` (``None``
+    without one): what that says of the task is the panel's to judge, where it
+    files every row (ADR-046 D21)."""
+    return {"id": start.get("id"), "entry": start.get("entry"), "ref": start.get("ref"),
+            "state": start.get("state"), "name": start.get("name"),
+            "session": start.get("session"), "reproduce": bool(start.get("reproduce")),
+            "lost": start.get("lost"), "tries": len(start.get("reopens") or []),
+            "standing": _start_status(start), "starting": starting, "row": row}
+
+
+def _is_starting(start: Mapping[str, Any], now: float) -> bool:
+    """Whether a start's window is opening, or has been open too short a time for
+    its session to be there."""
+    from .chainstep import LAUNCHING, UNBOUND_SECONDS
+
+    if start.get("state") == LAUNCHING:
+        return True
+    appeared = start.get("appeared_epoch")
+    return (not start.get("session") and not start.get("lost")
+            and isinstance(appeared, (int, float)) and now - appeared < UNBOUND_SECONDS)
+
+
+def _start_status(start: Mapping[str, Any]) -> str:
+    """One followed start's status: ``chainstep.start_standing``, a job with no
+    window told apart by whether a try to reopen it is due."""
+    from .chainstep import start_standing
+
+    said = start_standing(start)
+    return REOPENING if said == STUCK_CHAIN and not _given_up(start) else said
+
+
+def _given_up(start: Mapping[str, Any]) -> bool:
+    """Whether the followed job has no window and nothing will reopen it."""
+    lost = start.get("lost")
+    return bool(lost) and lost.get("next_epoch") is None
+
+
+def _renewable(start: Mapping[str, Any]) -> bool:
+    """Whether resuming would reopen the job's window: only spent tries are
+    renewed (ADR-038 D22); no other reason is a try that is missing."""
+    return (start.get("lost") or {}).get("why") == chain.LOST_SPENT
 
 
 def _landed(landed: Mapping[str, Any]) -> dict[str, Any]:
@@ -493,19 +563,31 @@ def _waiting(kept) -> dict[str, Any] | None:
             "told": [t.get("entry") for t in window.get("told") or [] if isinstance(t, dict)]}
 
 
-def _status(paused, current, queued: list[dict[str, Any]], usage: Mapping[str, Any],
+#: An idle chain's status by what its ``idle`` record says, the first that holds,
+#: in the order ``chain.idle_line`` says them.
+_IDLE_STATUS = (("failed", NOT_RUNNING), ("window", WINDOW_HELD), ("withheld", LIMIT_HELD),
+                ("due_epoch", STARTING_SOON))
+
+
+def _status(state: Mapping[str, Any], queued: list[dict[str, Any]], usage: Mapping[str, Any],
             hold: Mapping[str, Any] | None = None) -> str:
-    """The chain in one word. A loop's hold (ADR-038 D13) goes ahead of the
-    weekly usage's: only the user's queue edit ends it."""
-    if paused:
-        return PAUSED
-    if current:
-        return STARTING if current.get("state") == _LAUNCHING else RUNNING
+    """The chain in one word: the ledger's own (``chainstep.standing``), and for
+    a chain that follows nothing what it waits for. A loop's hold (ADR-038
+    D13) goes ahead of the weekly usage's: only the user's queue edit ends it."""
+    from .chainstep import standing
+
+    said = standing(state)
+    if said == STUCK_CHAIN and not any(_given_up(start) for start in state["current"]):
+        return REOPENING
+    if said != IDLE:
+        return said
     if hold:
         return LOOP_HELD
     if usage["hold"] and any(e["mode"] != ENTRY_PROPOSE for e in queued):
         return HELD
-    return WAITING if queued else IDLE
+    idle = state.get("idle") or {}
+    return next((status for name, status in _IDLE_STATUS if idle.get(name)),
+                WAITING if queued else IDLE)
 
 
 def _offers(key: str, queued: list[dict[str, Any]], paused, current,
@@ -519,7 +601,8 @@ def _offers(key: str, queued: list[dict[str, Any]], paused, current,
             offered.append(_offer(key, MOVE_DOWN, entry["id"]))
         if not entry.get("waited_on"):
             offered.append(_offer(key, REMOVE, entry["id"]))
-    offered.append(_offer(key, RESUME if paused else PAUSE))
+    renewable = any(_renewable(start) for start in current or ())
+    offered.append(_offer(key, RESUME if paused else RENEW if renewable else PAUSE))
     offered += _proposal_offers(key, queued, proposals)
     if not current:
         startable = {p["entry"] for p in proposals if p["entry"]}
@@ -590,11 +673,6 @@ class Derived:
     facts: dict[str, Any]
 
 
-#: The actions whose argument is a queued entry: their facts name it and its position.
-_ON_ENTRY = frozenset({MOVE_UP, MOVE_DOWN, REMOVE, DISMISS, ACCEPT, START})
-#: The actions whose argument is a backlog proposal's item: their facts name its title.
-_ON_ITEM = frozenset({START_ITEM, ADD_ITEM})
-
 #: What an action's argv is built from: the project, its argument and its facts.
 Argv = Callable[[str, str | None, Mapping[str, Any]], tuple[str, ...]]
 
@@ -644,6 +722,56 @@ _ARGV: dict[str, Argv] = {
     START_ITEM: _start_item_argv,
     PAUSE: _chain_verb(PAUSE),
     RESUME: _chain_verb(RESUME),
+    RENEW: _chain_verb(RESUME),
+}
+
+
+def _no_facts(state: Mapping[str, Any], action: str, arg: str | None) -> dict[str, Any]:
+    return {}
+
+
+def _entry_facts(state: Mapping[str, Any], action: str, arg: str | None) -> dict[str, Any]:
+    entry = _entry_of(state, arg)
+    return {"entry": arg, "ref": entry["ref"], "position": entry["position"]}
+
+
+def _move_facts(state: Mapping[str, Any], action: str, arg: str | None) -> dict[str, Any]:
+    """The moved entry, and the queued one it changes places with."""
+    queued = state["queued"]
+    other = _entry_of(state, queued[queued.index(arg) + (-1 if action == MOVE_UP else 1)])
+    return {**_entry_facts(state, action, arg), "other": other["id"],
+            "other_ref": other["ref"], "other_position": other["position"]}
+
+
+def _item_facts(state: Mapping[str, Any], action: str, arg: str | None) -> dict[str, Any]:
+    proposal = next(p for p in state["proposals"] if p["ref"] == arg)
+    return {"ref": arg, "title": proposal["title"]}
+
+
+def _followed_facts(state: Mapping[str, Any], action: str, arg: str | None) -> dict[str, Any]:
+    """The followed jobs a renewed chain reopens."""
+    jobs = [start for start in state["current"] if _renewable(start)]
+    return {**{name: ", ".join(str(job[name]) for job in jobs) for name in ("entry", "ref")},
+            "jobs": len(jobs)}
+
+
+def _entry_of(state: Mapping[str, Any], entry: str | None) -> dict[str, Any]:
+    return next(e for e in state["entries"] if e["id"] == entry)
+
+
+#: What each action's sheet and argv are told of what it acts on, one entry per action.
+_FACTS: dict[str, Callable[[Mapping[str, Any], str, str | None], dict[str, Any]]] = {
+    MOVE_UP: _move_facts,
+    MOVE_DOWN: _move_facts,
+    REMOVE: _entry_facts,
+    DISMISS: _entry_facts,
+    ACCEPT: _entry_facts,
+    START: _entry_facts,
+    START_ITEM: _item_facts,
+    ADD_ITEM: _item_facts,
+    PAUSE: _no_facts,
+    RESUME: _no_facts,
+    RENEW: _followed_facts,
 }
 
 
@@ -673,19 +801,7 @@ def derive(read: Mapping[str, Any], document: Mapping[str, Any], key: str,
         return f"{state['error']}; nothing is offered"
     if (action, arg) not in {(o["action"], o["arg"]) for o in state["offered"]}:
         return _why_not(state, action, arg)
-    facts: dict[str, Any] = {"entry": None, "ref": None, "title": None}
-    entries = {e["id"]: e for e in state["entries"]}
-    if action in _ON_ENTRY:
-        entry = entries[arg]
-        facts.update(entry=arg, ref=entry["ref"], position=entry["position"])
-    if action in (MOVE_UP, MOVE_DOWN):
-        queued = state["queued"]
-        other = entries[queued[queued.index(arg) + (-1 if action == MOVE_UP else 1)]]
-        facts.update(other=other["id"], other_ref=other["ref"],
-                     other_position=other["position"])
-    if action in _ON_ITEM:
-        proposal = next(p for p in state["proposals"] if p["ref"] == arg)
-        facts.update(ref=arg, title=proposal["title"])
+    facts = {"entry": None, "ref": None, "title": None, **_FACTS[action](state, action, arg)}
     argv = _ARGV[action](project, arg, facts)
     return Derived(action, arg, project, state["name"], argv, state["root"], facts)
 
@@ -716,8 +832,8 @@ def _why_not_item(state: Mapping[str, Any], action: str, arg: str | None) -> str
 def _why_not_start(state: Mapping[str, Any], action: str, arg: str | None) -> str:
     current = state["current"]
     if current:
-        return (f"the chain already follows {current.get('entry') or current.get('ref')}; "
-                f"start this once that ends")
+        followed = ", ".join(str(s.get("entry") or s.get("ref")) for s in current)
+        return f"the chain already follows {followed}; start this once that ends"
     return f"{arg} is not offered to start now"
 
 
@@ -730,6 +846,8 @@ _WHY_NOT: dict[str, Callable[[Mapping[str, Any], str, str | None], str]] = {
     DISMISS: _why_not_proposal,
     ADD_ITEM: _why_not_item,
     RESUME: lambda state, action, arg: "the chain is not paused",
+    RENEW: lambda state, action, arg: "only a job whose tries to reopen its window are "
+                                       "spent is tried again",
     PAUSE: lambda state, action, arg: "the chain is already paused",
 }
 

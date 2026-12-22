@@ -20,6 +20,9 @@ ADR-027 — The oracle decides and starts the next session from the project's qu
      <adr-027-ruling-25>` (a loop through a carried-by link is a cycle), and
      for BUG_195 by :ref:`ADR-038 ruling 14 <adr-038-ruling-14>` (a held head
      stops the chain).
+   - **Amended 2026-12-23 for IDEA_098** by :need:`DEC_ADR_046` (accepted, not built):
+     in a batch the user switches on, several entries of one project run side by
+     side. With none on, one at a time stays.
 
 Context
 -------
@@ -693,6 +696,11 @@ Decisions recorded
    :part_of: DEC_ADR_027
    :affects: COMP_ORACLE_WATCHER, COMP_CORE_MANIFEST, COMP_ORACLE_HOME
 
+   *Amended 2026-12-23 by* :need:`DEC_ADR_046` (IDEA_098, accepted, not built): in a batch the
+   user switched on, entries whose parts do not overlap run side by side, and a
+   session or a window opened by hand does not hold the project
+   (:need:`DEC_ADR_046_D9`).
+
    - **One at a time per project:** no chained start while the project has a
      live session that is not torn down, or a live Claude window, however it
      was started (start-session, handoff or by hand).
@@ -915,6 +923,9 @@ Decisions made building increment 2
    :part_of: DEC_ADR_027
    :affects: COMP_ORACLE_WATCHER, COMP_ORACLE_CHAINSTEP, COMP_CMD_ORACLE
 
+   *Amended 2026-12-23 by* :need:`DEC_ADR_046` (IDEA_098, accepted, not built): in a batch the
+   queue is read while work runs (:need:`DEC_ADR_046_D8`).
+
    - ``oracle watch`` runs the chain step on every tick, in the LaunchAgent's
      loop and in ``--once`` alike; ``--no-chain`` opts a watcher out. Each
      project's ``oracle.chain`` settings are the switch (the user's answer of
@@ -938,6 +949,10 @@ Decisions made building increment 2
    :part_of: DEC_ADR_027
    :affects: COMP_ORACLE_CHAINSTEP
 
+   *Amended 2026-12-23 by* :need:`DEC_ADR_046` (IDEA_098, accepted, not built): version 2 of the
+   ledger holds a list of starts and a list of landed windows, and the batch
+   (:need:`DEC_ADR_046_D4`, :need:`DEC_ADR_046_D8`).
+
    - ``<oracle home>/oracle/chain.json`` is machine-local derived state with
      clock times, as ``alerts.json`` is: per project the ``paused`` record,
      the last ``resumed``, the ``current`` start it follows, the ``proposed``
@@ -954,6 +969,9 @@ Decisions made building increment 2
    :status: accepted
    :part_of: DEC_ADR_027
    :affects: COMP_ORACLE_CHAINSTEP, COMP_ORACLE_CHAIN
+
+   *Amended 2026-12-23 by* :need:`DEC_ADR_046` (IDEA_098, accepted, not built): several starts may
+   be followed, each by these rules on its own (:need:`DEC_ADR_046_D8`).
 
    - **Bound:** the session row whose host was launched with the start's
      name, or has the pid the launch returned (the fallback for a scan whose
@@ -2330,6 +2348,9 @@ Decisions made building BUG_162 (ruling 23)
    :part_of: DEC_ADR_027
    :amends: DEC_ADR_027_D29
    :affects: COMP_ORACLE_CHAINSTEP, COMP_CMD_ORACLE, COMP_DOMAINS_SESSION
+
+   *Amended 2026-12-23 by* :need:`DEC_ADR_046` (IDEA_098, accepted, not built): with several starts
+   followed the command takes ``--entry`` (:need:`DEC_ADR_046_D8`).
 
    - ``invariant oracle chain yield <project> [--to N]`` acts on the
      project's ``current`` chained start, stalled or not. Refused (exit 2),

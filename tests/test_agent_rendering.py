@@ -2313,6 +2313,36 @@ ADR_040_I2 = {
     ),
 }
 
+#: BUG_203 (ADR-040 ruling 13, DEC_ADR_040_B203): the lander knows the standing
+#: ``overturned`` and routes it as the user's fail.
+BUG_203 = {
+    'compliance-reviewer': (
+        (
+            "   owes a verdict, each led by its standing: `current`, `stale`, `missing`, or\n",
+            ("   owes a verdict, each led by its standing: `current`, `stale`, `missing`,\n"
+            "   `overturned` (the user overturned a verdict on it, with the user's note),\n"),
+        ),
+        (
+            "   `engine` (the engine answered it, and it owes nothing).\n",
+            "   or `engine` (the engine answered it, and it owes nothing).\n",
+        ),
+        (
+            "   - **The user's.** A finding the judge flags",
+            ("   - **Overturned by the user.** An owed rule standing `overturned` is the\n"
+            "     user's fail, its note what is wrong: route it by its kind of fix like\n"
+            "     the fails below. The engine takes a `pass` or `na` on it only once the\n"
+            "     change differs from what the user overturned, and no `fail` clears it, so\n"
+            "     where the rework is done already, hand back `VERDICT: REJUDGE` naming it.\n"
+            "   - **The user's.** A finding the judge flags"),
+        ),
+        (
+            "4. Judge each owed rule standing `missing` or `stale` against the diff, and\n",
+            ("4. Judge each owed rule standing `missing` or `stale`, and each `overturned`\n"
+            "   one once its rework is in the change, against the diff, and\n"),
+        ),
+    ),
+}
+
 
 def source_text(name):
     return (LIBRARY / f"{name}.md").read_text(encoding="utf-8")
@@ -2355,6 +2385,7 @@ def expected_render(name):
         *ADR_037_I8.get(name, ()),
         *ADR_040_I1.get(name, ()),
         *ADR_040_I2.get(name, ()),
+        *BUG_203.get(name, ()),
     ):
         assert text.count(old) == 1, f"{name}: the rewrite no longer matches {old!r}"
         text = text.replace(old, new)

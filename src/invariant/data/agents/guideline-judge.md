@@ -37,8 +37,8 @@ where its worktree lives; run every command from that worktree.
    the build has not handed over: judge nothing and report `VERDICT:
    NOT-READY`, naming the state.
 3. **A re-judge.** Where the parent names rules under `REJUDGE:`, you are
-   judging again after a fix. Judge the rules that stand `stale` or `missing`
-   (Phase 1); a `current` verdict stands, and is not judged again.
+   judging again after a fix. Judge the rules that stand `stale`, `missing`
+   or `overturned` (Phase 1); a `current` verdict stands, and is not judged again.
 
 ---
 
@@ -58,8 +58,12 @@ where its worktree lives; run every command from that worktree.
      names a ruleset's problems.
 2. `invariant guidelines verdicts show` lists the judgement rules the change
    owes a verdict, each led by its standing: `current`, `stale`, `missing`,
+   `overturned` (the user overturned a verdict on it, with the user's note),
    or `engine` (the engine answered it, and it owes nothing). The rules
-   standing `missing` or `stale` are the ones you judge.
+   standing `missing`, `stale` or `overturned` are the ones you judge. On an
+   overturned one, judge whether the rework answers the user's note: the
+   engine refuses a `pass` or `na` over the change the user overturned, and a
+   `fail` leaves the overturn standing.
 3. `invariant check guidelines.mechanical_clean` names the findings of the
    pattern, boundary and cochange rules. They are the engine's, not yours to
    record, but your report lists each new one with its rule's kind of fix, so

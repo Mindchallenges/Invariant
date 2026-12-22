@@ -51,3 +51,6 @@ renumbered, and a superseded one stays, linked through ``supersedes``.
    ADR-041-builds-and-lints-are-gated-in-every-ecosystem-targets-run-on
    ADR-042-launched-sessions-run-detached-in-tmux-and-a-finished-sessio
    ADR-043-the-oracle-page-shows-what-waits-for-the-user-first-counts-i
+   ADR-044-a-blocked-decision-shows-every-route-that-clears-it
+   ADR-045-the-oracle-becomes-a-next-js-app-that-draws-every-project-as
+   ADR-046-a-project-s-queue-can-run-tasks-side-by-side-for-a-batch-onl
