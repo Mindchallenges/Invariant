@@ -123,8 +123,8 @@ class Outcome:
     closed: list[dict] = field(default_factory=list)
     #: unit -> the session it passed to.
     handed: dict[str, str] = field(default_factory=dict)
-    #: The spans this call opened for the caller's own lease.
-    opened: list[dict] = field(default_factory=list)
+    #: The session's own record was busy and takes what this call did later.
+    unwritten: bool = False
 
     @property
     def queued(self) -> dict[str, dict[str, Any]]:
@@ -147,6 +147,7 @@ class Outcome:
             "backed_off": [s["unit"] for s in self.closed if s.get("backed_off")],
             "released": [s["unit"] for s in self.closed if not s.get("backed_off")],
             "handed": self.handed,
+            **({"unwritten": True} if self.unwritten else {}),
         }
 
 
@@ -277,6 +278,22 @@ def store_of(manifest) -> Path:
             "governs a store's docs (ADR-014 D5); its sessions take no lock"
         )
     return Path(manifest.store.root)
+
+
+def store_state(root: Path) -> JsonStore:
+    """The folder a store keeps in its own git directory, untracked: what the
+    repositories that use the store share, the lease record and the numbers of
+    the records kept there (ADR-046 D11).
+
+    Read from disk first: a hook builds a :class:`DocsLock` on every store
+    call, and a subprocess per tool call is the cost to avoid. The store root
+    is a git top level, so the disk read answers; git is asked only when it
+    does not.
+    """
+    common = common_dir_of(root) or git.common_dir(root)
+    if common is None:
+        raise StateError(f"the store {root} is not a git repository")
+    return JsonStore(common / LOCK_DIR)
 
 
 # -- naming a unit --------------------------------------------------------
@@ -433,14 +450,7 @@ class DocsLock:
         self.config = config if config is not None else read_config(self.root)
         self.clock = clock
         self.alive = alive
-        # Read from disk first: a hook constructs this on every store call,
-        # and a subprocess per tool call is the cost to avoid. The store root
-        # is a git top level, so the disk read answers; git is asked only
-        # when it does not.
-        common = common_dir_of(self.root) or git.common_dir(self.root)
-        if common is None:
-            raise StateError(f"the store {self.root} is not a git repository")
-        self.json = JsonStore(common / LOCK_DIR)
+        self.json = store_state(self.root)
         #: Leases to wake once the record that hands them a unit is written:
         #: a waiter woken before the write would read the old record.
         self._wakes: list[str] = []
@@ -563,7 +573,9 @@ class DocsLock:
                         after = [h for h in held if h > unit]
                         self._refuse_dirty(after, "back off from")
                         for h in after:
-                            out.closed.append({**self._release(record, lid, h, out), "backed_off": True})
+                            span = {**self._release(record, lid, h, out), "backed_off": True}
+                            out.closed.append(span)
+                            self._owe(record, record["leases"][lid], span=span)
                         rest = [u for u in wanted if u > unit]
                         lease["wants"] = sorted(set(lease["wants"]) | {unit, *after, *rest})
                         break
@@ -663,8 +675,13 @@ class DocsLock:
                     if not check:
                         span["uncommitted"] = self._dirty([unit])
                     out.closed.append(span)
+                    self._owe(record, lease, span=span)
                 self._drive(record, lid, out)
                 self._report(record, lid, out)
+                if check and out.closed and not out.held:
+                    # The docs land at the release that leaves nothing held
+                    # (ADR-014 D6); the lifecycle's own release lands none.
+                    self._owe(record, lease, landed=out.closed[-1]["released_at_sha"])
                 self._forget_if_idle(record, lid)
                 return out
         finally:
@@ -722,7 +739,13 @@ class DocsLock:
                 lid = self._lease_for(record, holder)
                 out = Outcome(lease=lid)
                 span = self._release(record, victim_id, unit, out, hand=False)
-                span.update({"taken_over": True, "taken_by": holder.session, "reason": reason.strip()})
+                reason, now = reason.strip(), self.clock()
+                span.update({"taken_over": True, "taken_by": holder.session, "reason": reason})
+                row = {"rule": TAKEOVER_RULE, "unit": unit, "reason": reason, "at": now}
+                self._owe(record, victim, span=span,
+                          override={**row, "taken_by": holder.session})
+                self._owe(record, record["leases"][lid], override={
+                    **row, "taken_from": victim.get("session"), "stale": why})
                 self._dequeue(record, lid, unit)
                 record["leases"][lid]["wants"] = [
                     u for u in record["leases"][lid]["wants"] if u != unit
@@ -735,6 +758,20 @@ class DocsLock:
                 return out, previous
         finally:
             self._flush_wakes()
+
+    def settle(self, session: str, notes: list[dict]) -> None:
+        """Strike out the notes ``session``'s own record has taken."""
+        if not notes:
+            return
+        with self.json.locked(LOCK_REL, default={}) as raw:
+            record = _shape(raw)
+            raw.clear()
+            raw.update(record)
+            left = [n for n in record["owed"].get(session, []) if n not in notes]
+            if left:
+                record["owed"][session] = left
+            else:
+                record["owed"].pop(session, None)
 
     def touch(self, session: str) -> bool:
         """Refresh the session's heartbeat, at most once a minute."""
@@ -821,15 +858,24 @@ class DocsLock:
     def _held(record: dict, lid: str) -> list[str]:
         return sorted(k for k, u in record["units"].items() if u.get("holder") == lid)
 
+    @staticmethod
+    def _owe(record: dict, lease: Mapping, **note: Any) -> None:
+        """Note what a session's own record has yet to take, in the write that
+        makes it true (BUG_108): a closed ``span``, the sha its docs ``landed``
+        at, or a takeover's ``override``. The session's record is another file,
+        written second; the note is there until that write has happened, so a
+        busy record or a process that dies in between loses nothing."""
+        session = lease.get("session")
+        if session:
+            record["owed"].setdefault(session, []).append(
+                {"state_root": lease.get("state_root"), **note})
+
     def _grant(self, record: dict, lid: str, unit: str, out: Outcome) -> None:
         sha = git.resolve_commit(self.root, "HEAD")
         queue = [q for q in (record["units"].get(unit) or {}).get("queue", []) if q != lid]
         record["units"][unit] = {"holder": lid, "since": self.clock(), "sha": sha, "queue": queue}
         if lid == out.lease:
             out.granted.append(unit)
-            out.opened.append(
-                {"lease": lid, "unit": unit, "acquired_at": self.clock(), "acquired_at_sha": sha}
-            )
 
     def _drive(self, record: dict, lid: str, out: Outcome) -> None:
         """Take what the lease wants, in order, until the first busy unit."""
@@ -972,6 +1018,8 @@ def _shape(raw: Mapping) -> dict:
     record["leases"] = dict(leases) if isinstance(leases, Mapping) else {}
     units = record.get("units")
     record["units"] = dict(units) if isinstance(units, Mapping) else {}
+    owed = record.get("owed")
+    record["owed"] = dict(owed) if isinstance(owed, Mapping) else {}
     for lease in record["leases"].values():
         lease.setdefault("wants", [])
     for entry in record["units"].values():

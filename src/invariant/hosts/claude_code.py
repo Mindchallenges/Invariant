@@ -46,7 +46,7 @@ from ..core import agents as agent_sources
 from ..core import plan as plan_reader
 from ..core import shell
 from ..core.agents import AgentSource, OverlayError, OverlayProblem
-from ..core.errors import InvariantError, UsageError
+from ..core.errors import InvariantError, LockTimeout, UsageError
 from ..core.git import files_under as git_files_under
 from ..core.git import main_checkout as git_main_checkout
 from ..core.guidelines import render_edit, render_turn_index
@@ -135,12 +135,14 @@ DEGRADED_KEY = "invariantDegraded"
 #: What each installed hook is given before the host cancels it.
 HOOK_TIMEOUT_SECONDS = 15
 
-#: How long a hook waits for a pipeline record's lock, against the store's ten
-#: seconds. One tool call can reach up to four evidence writes (the actor row,
-#: a verdict stamp or a docs read, and the audit behind them), and a wedged lock
-#: would make each of them wait, so the store's own wait would have the host
-#: cancel the hook. A write that gives up here is lost like any other store
-#: failure a hook absorbs (BUG_107). The lock is normally held for milliseconds.
+#: How long a hook waits for the lock of a session's or a pipeline's record,
+#: against the store's ten seconds. One tool call can reach up to four evidence
+#: writes (the actor row, a verdict stamp or a docs read, and the audit behind
+#: them) and two of the session's (a binding, and the first edit or a claimed
+#: note), and a wedged lock would make each of them wait, so the store's own
+#: wait would have the host cancel the hook. A write that gives up here is lost
+#: like any other store failure a hook absorbs (BUG_107, BUG_108). The lock is
+#: normally held for milliseconds.
 HOOK_LOCK_SECONDS = 2.0
 
 #: Marks a hook payload as ``doctor``'s liveness probe. A host never sends it.
@@ -1214,6 +1216,19 @@ class ClaudeCodeHost:
             return True
         return any(self._target_for(kind, kind.identity(s)).is_file() for s in shipped)
 
+    def agent_files(self) -> tuple[str, ...]:
+        """Where the library's agents lie in this project, there or not: files this host
+        writes, so two tasks may both have them rendered (ADR-046 D3)."""
+        kind = assets.BY_NAME["agent"]
+        try:
+            shipped = self._library(kind)
+        except InvariantError:
+            return ()  # a list naming an agent nobody ships is doctor's to say
+        return tuple(
+            self._target_for(kind, kind.identity(source)).relative_to(self.root).as_posix()
+            for source in shipped
+        )
+
     def wiring_check(self) -> tuple[str, bool, str]:
         """``doctor``'s ``host wiring`` row (ADR-020 D9).
 
@@ -1970,7 +1985,7 @@ class ClaudeCodeHost:
             self.attention = _signal_or_none(lambda: _question_signal(payload, response))
             return response
         if event == "post-tool-use":
-            response = self._post_tool_use(payload, ctx)
+            response = _with_news(self._post_tool_use(payload, ctx), payload, ctx)
             self.attention = _signal_or_none(
                 lambda: _launch_signal(payload)
             ) or AttentionSignal(ATTENTION_ANSWERED, received=_answer_receipt(payload))
@@ -2248,6 +2263,33 @@ class ClaudeCodeHost:
             pass
 
     @staticmethod
+    def _shared_file_reached(payload: dict, ctx) -> str | None:
+        """Note the file this edit is the first to change, before the rule asks (ADR-046 D13).
+
+        While a batch is on, an edit of a file nobody holds makes it the session's own, in
+        the same locked write that finds it free; ``session.shared_file_asked`` then finds
+        whose it is. Noted only for a session the call proves, as a docs-lock unit is taken.
+        With no batch this looks whether one file is there. What is returned is said to the
+        turn: a record that cannot be read or is busy lets the edit through, and the landing
+        asks again.
+        """
+        if str(payload.get("tool_name", "")) not in EDIT_TOOLS:
+            return None
+        target = _edit_target(payload)
+        if target is None or not getattr(ctx, "side_by_side", False):
+            return None
+        try:
+            resolution = ctx.resolution_for_payload(payload)
+            if resolution.proven:
+                ctx.sharing.reach(resolution.session, target)
+        except InvariantError as exc:
+            return (
+                f"invariant: whether another running task holds {target.name} could not be "
+                f"asked, so this edit was let through: {exc}. The review and the merge ask again."
+            )
+        return None
+
+    @staticmethod
     def _forbidden_dispatch(payload: dict, ctx) -> str | None:
         """Why a subagent dispatch is refused for its model, or ``None``.
 
@@ -2306,6 +2348,7 @@ class ClaudeCodeHost:
                 }
             }
         self._docs_lock_access(payload, ctx)
+        unread = self._shared_file_reached(payload, ctx)
         rule_ctx = ctx.rule_context(payload=payload)
         verdicts = evaluate_event("pre-tool-use", rule_ctx)
 
@@ -2318,6 +2361,7 @@ class ClaudeCodeHost:
         )
         notices = [_override_notice(v, record) for v, record in spent]
         notices += [v.render() for v in verdicts if v.warns]
+        notices += [unread] if unread else []
 
         if denying or asking:
             stopped = denying or asking
@@ -3307,6 +3351,10 @@ def _spend_overrides(stopped, rule_ctx, ctx, *, surface: str):
     also why the token is spent only where the verdict actually stops
     something — an override burnt by a rule that was passing anyway would be
     gone by the time the operator needed it.
+
+    A grant that cannot be spent because the record is busy passes nothing: it
+    stays for the next call, and this one is refused as without it. The wait is
+    paid once, since the other grants are on the same record (BUG_108).
     """
     if not stopped or not rule_ctx.session:
         return list(stopped), []
@@ -3316,10 +3364,13 @@ def _spend_overrides(stopped, rule_ctx, ctx, *, surface: str):
         return list(stopped), []
 
     remaining, spent = [], []
-    for verdict in stopped:
-        record = ctx.sessions.consume_override(
-            session_id, verdict.rule_id, surface=surface
-        )
+    for place, verdict in enumerate(stopped):
+        try:
+            record = ctx.sessions.consume_override(
+                session_id, verdict.rule_id, surface=surface
+            )
+        except LockTimeout:
+            return [*remaining, *stopped[place:]], spent
         if record is None:
             remaining.append(verdict)
         else:
@@ -3422,6 +3473,24 @@ def _context_response(event_name: str, text: str) -> dict:
             "additionalContext": text,
         }
     }
+
+
+def _with_news(response: dict, payload: dict, ctx) -> dict:
+    """``response`` with what the running turn has not heard yet of the changes between its
+    task and the ones beside it (ADR-046 D14): said once, with the next thing the hook may
+    say. Another task's words stand in it as a quotation. Nothing here fails the call."""
+    try:
+        if not getattr(ctx, "side_by_side", False):
+            return response
+        resolution = ctx.resolution_for_payload(payload)
+        news = ctx.sharing.news(resolution.session.id) if resolution.proven else []
+    except Exception:  # noqa: BLE001 - what could not be said is said at the next call or turn
+        return response
+    if not news:
+        return response
+    said = response.get("hookSpecificOutput", {}).get("additionalContext", "")
+    return _context_response("PostToolUse", "\n".join(
+        [*([said] if said else []), *(f"invariant: {line}" for line in news)]))
 
 
 #: How many parked sessions the greeting offers, against six for the unowned
@@ -3558,6 +3627,18 @@ def _docs_lock_lines(ctx, session) -> list[str]:
             f"wait with 'invariant docs lock --wait'"
         )
     return lines
+
+
+def _shared_lines(ctx, session) -> list[str]:
+    """What the turn is told of the tasks beside it (ADR-046 D14, D22): each turn, what
+    still needs this session's answer. Nothing with no batch on, and what cannot be read is
+    left to the review, which refuses then."""
+    if not getattr(ctx, "side_by_side", False):
+        return []
+    try:
+        return [f"  side by side: {line}" for line in ctx.sharing.turn_lines(session.id)]
+    except InvariantError:
+        return []
 
 
 def _spans_hosts_line(session) -> list[str]:
@@ -3711,6 +3792,7 @@ def build_context(ctx, greeting: bool = False) -> str:
     lines += _spans_hosts_line(session)
     lines += [f"  {line}" for line in plan_reader.summary_lines(session.plan)]
     lines += _docs_lock_lines(ctx, session)
+    lines += _shared_lines(ctx, session)
 
     machine = ctx.sessions.machine
     legal = machine.next_states(session.state)

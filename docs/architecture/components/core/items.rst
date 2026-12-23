@@ -7,7 +7,9 @@
 
    **Owns:** The work-item model and the pluggable store backends that read and write it;
    the ids a backend has spent across its open and declared closed store
-   (``items.closed_path``), and minting from them; where a new entry is placed;
+   (``items.closed_path``), and minting from them; what the number of a new item is counted
+   by (``counted``: the kind, where its copies lie and how one is read, for ``core/numbers``,
+   :need:`DEC_ADR_046_D11`; an id made from a title is not counted); where a new entry is placed;
    the markup each backend writes a body in (``body_format``: Markdown, or rST
    for ``sphinx_needs``, ADR-018 ruling 20); which field names a backend
    cannot hold (``field_refusal``: on ``sphinx_needs``, the need directive's own

@@ -84,6 +84,10 @@ signature on it (``{by, request, record}``, the record ADR-037 D5's);
 :func:`signature_problem`, why an entry's record does not hold its model at
 the launch. Whether a model needs a signature is ``core/modelline``'s; asking
 for one is ``domains/queue``'s.
+
+ADR-046 increment 3 (D2) adds what an entry's work changes: ``parts``, or
+``looked``, why nobody can say it, set together by :meth:`Queue.declare`. What
+a part is and whether two overlap is ``core/parts``'.
 """
 
 from __future__ import annotations
@@ -178,7 +182,8 @@ class Wait:
 #: ``mode``, ``triage_of`` and ``retry_of`` came with increment 2; an older
 #: build keeps them as unknown keys (BUG_061), so it writes them back intact.
 _OPTIONAL = ("brief", "session", "reason", "mode", "triage_of", "retry_of", "serves",
-             "blind", "rank", "placed", "increment", "waits_on", "resumes", "model", "signed")
+             "blind", "rank", "placed", "increment", "waits_on", "resumes", "model", "signed",
+             "parts", "looked")
 #: An increment reference (ADR-031 D20): a decision record's need id, ``#``,
 #: then the increment's id as its row names it (``DEC_ADR_035#2``).
 INCREMENT_RE = re.compile(r"^[A-Za-z][A-Za-z0-9_]*#[^#\s][^#]*$")
@@ -239,6 +244,11 @@ class Entry(PreservesUnknownKeys):
     #: (ADR-037 D23): ``{by, request, record}``, read as written and judged at
     #: the launch (:func:`signature_problem`).
     signed: Any = None
+    #: What the entry's work changes, each a part (``core/parts``, ADR-046 D2);
+    #: ``None`` while nobody has said it, which is not "nothing".
+    parts: list[str] | None = None
+    #: Why nobody can say its parts. An entry has one of the two, or neither.
+    looked: str | None = None
     _extra: dict[str, Any] = field(default_factory=dict)
 
     def to_dict(self) -> dict:
@@ -320,6 +330,8 @@ class Queue:
         resumes: str | None = None,
         model: str | None = None,
         signed: Any = None,
+        parts: list[str] | None = None,
+        looked: str | None = None,
     ) -> Entry:
         """Mint an entry for ``ref`` and place it, at the end or at ``at``."""
         if mode is not None and mode not in MODES:
@@ -330,9 +342,18 @@ class Queue:
         entry = Entry(id=f"Q{self.next}", ref=ref, added_by=added_by, brief=brief, mode=mode,
                       state=state, triage_of=triage_of, retry_of=retry_of, serves=serves,
                       increment=increment, waits_on=list(waits_on) if waits_on else None,
-                      resumes=resumes, model=model, signed=signed)
+                      resumes=resumes, model=model, signed=signed,
+                      parts=list(parts) if parts else None, looked=looked)
         self.next += 1
         self.entries.insert(index, entry)
+        return entry
+
+    def declare(self, entry_id: str, parts: list[str] | None = None,
+                looked: str | None = None) -> Entry:
+        """Replace what an entry says it changes (ADR-046 D2): its ``parts``, or in
+        ``looked`` why nobody can say them, or neither. The other is dropped."""
+        entry = self.find(entry_id)
+        entry.parts, entry.looked = (list(parts) if parts else None), looked
         return entry
 
     def remove(self, entry_id: str) -> Entry:
@@ -484,6 +505,27 @@ def session_entry(queue: Queue, session_id: str | None) -> Entry | None:
         return None
     named = [e for e in queue.entries if session_id in (e.session, e.resumes)]
     return max(named, key=lambda e: _number(e.id)) if named else None
+
+
+def entry_named(queue: Queue, name: str | None, state: str) -> Entry | None:
+    """The entry in ``state`` a session's ``name`` names: by a last ``-Q<n>`` (the chain
+    prompt's ``{ref}-{entry}``), else by a part equal to its ref."""
+    parts = [p for p in re.split(r"[-\s]+", name or "") if p]
+    if not parts:
+        return None
+    standing = [e for e in queue.entries if e.state == state]
+    by_id = next((e for e in standing if e.id == parts[-1]), None)
+    return by_id or next((e for e in standing if e.ref in parts), None)
+
+
+def taken_up(queue: Queue, session_id: str, name: str) -> Entry | None:
+    """The started entry a session runs: the one that names it, else, while the chain has
+    not seen its window yet, the one its own name ends with. A session's name has small
+    letters and its id at the end."""
+    named = name.removesuffix(f"-{session_id}")
+    return serving_session(queue, session_id) or next(
+        (e for e in queue.entries if e.state == STARTED
+         and (named == e.id.casefold() or named.endswith(f"-{e.id.casefold()}"))), None)
 
 
 #: The commands whose signed plan names one entry's model (ADR-037 D23 to D25).
@@ -1105,7 +1147,21 @@ def _entry(row: Any, where: str) -> Entry:
             f"{where}: entry {row['id']} has model {model!r}; an entry's model is one word "
             f"of text (ADR-037 D23)"
         )
-    held = {k: v for k, v in row.items() if k != UNKNOWN_KEYS}
+    parts = row.get("parts")
+    if parts is not None and (
+            not isinstance(parts, list)
+            or not all(isinstance(p, str) and p.strip() for p in parts)):
+        raise StateError(
+            f"{where}: entry {row['id']} has parts {parts!r}; it is a list of files, folders "
+            f"and things"
+        )
+    looked = row.get("looked")
+    if looked is not None and (not isinstance(looked, str) or not looked.strip()):
+        raise StateError(
+            f"{where}: entry {row['id']} has looked {looked!r}; it is the reason nobody can "
+            f"say its parts"
+        )
+    held = {k: v for k, v in row.items() if k != UNKNOWN_KEYS and (k != "parts" or v)}
     return Entry.from_dict(held)
 
 

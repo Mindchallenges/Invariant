@@ -10,10 +10,12 @@
    :need:`DEC_ADR_041_I2`): each asks the runner it is handed for the runs,
    says why nothing ran where nothing is armed, prints one line per
    recorded run (a lint's with what its findings were read as) and answers
-   the exit status. It is the ``pipeline`` plug-in: ``__init__`` is its
-   entry, the only module ``cli/main.py`` imports, over ``build`` and
-   ``lint``, and only inside ``cmd_pipeline_build`` and
-   ``cmd_pipeline_lint``.
+   the exit status. And ``invariant pipeline run``'s
+   (:need:`DEC_ADR_046_D18`): it takes the words behind ``--``, refuses an
+   empty command, and answers the exit code of the runner it is handed. It is
+   the ``pipeline`` plug-in: ``__init__`` is its entry, the only module
+   ``cli/main.py`` imports, over ``build``, ``lint`` and ``run``, and only
+   inside the three functions that carry their commands.
 
    **Never does:** import host code (the host names no SDK surface);
    register its parser, build a domain or emit: the composition root injects

@@ -52,7 +52,14 @@
    writes named as such: ``reset_soft``, which moves the checked-out branch
    to a commit and leaves the working tree alone, and ``restore_paths``,
    which puts given paths back as a commit holds them in the index and the
-   working tree, removing those it does not hold. The signature of a tree by content (``tree_signature``,
+   working tree, removing those it does not hold. For a landing over a moved base branch
+   (:need:`DEC_ADR_046_D17`): what a change does to each file, the lines it
+   removes and adds in their order (``own_change``), where the lines of a file
+   went between two commits (``line_moves``), the content of each uncommitted
+   file by git's own name for it (``uncommitted_blobs``) and which files differ
+   between two commits, with both names (``changed_blobs``); and one write named as
+   such, ``replay``, a rebase that is undone when it stops and answers which files
+   stopped it (``Replayed``), which ``rebase`` asks. The signature of a tree by content (``tree_signature``,
    ADR-021 D3, hardened by ADR-026 D1): the commit, ``git diff HEAD``, every
    untracked file git does not ignore by path, content and executable bit, an
    untracked symlink by its target, a submodule or an embedded repository by
@@ -125,3 +132,12 @@ transition hands the rule an empty payload, so at the review boundary named by
 six machines it had no subject at all and screened nothing — it now reads what
 this session would put into its base branch, through the same ``_changed_set``
 union three other end-of-phase gates already use (BUG_047).
+
+**A change sent from one worktree to another** (:need:`DEC_ADR_046_D14`). ``patch_of`` is what some files of
+a working tree differ by from a commit, new and deleted ones included. It reads them through an index of
+its own in the git folder, which it removes, so the session's index is never touched.
+``patch_touches`` asks ``git apply`` which files a patch touches, and what else than lines it does to
+each of them: so what is checked is what git will do, and a refusal names the right file. ``apply_patch``
+puts it into the working tree, whole or not at all, or only says whether it fits. ``lines_added`` are its
+added lines by file, for the privacy scan. ``changed_since`` names every file a session changed since its
+branch left the base, committed or not.

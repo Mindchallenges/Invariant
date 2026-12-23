@@ -37,8 +37,12 @@ invariant guidelines verdicts
              every other rule is judged against the pin. A
              changed file present in the tree falls under the
              rule's applies_to outside its path exceptions (a deleted file
-             does not count); the state carries the review role, and the
-             rule's phases name review, landing or always.
+             does not count); the state carries the review role, or is the
+             pipeline's landing state while the session has not merged
+             (ADR-046 D17: the base branch may have come in since), and the
+             rule's phases name review, landing or always. The pinned rules
+             are read at the merge base, else where the branch stood before
+             one of its syncs.
          P2  a pass or fail rests on the evidence the rule's `evidence` names:
              citation, test, either or both. A kind it does not name is
              refused, not ignored.

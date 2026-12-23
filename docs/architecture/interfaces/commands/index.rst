@@ -20,6 +20,7 @@ The command line is the whole interface; hooks and agents call it.
    session-tests
    session-hand-off
    session-plan-and-end
+   session-side-by-side
    pipeline
    item
    queue

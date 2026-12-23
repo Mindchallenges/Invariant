@@ -15,6 +15,7 @@ from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass
 from pathlib import Path
+from typing import NamedTuple
 
 #: Whether the git calls made in this context must take no optional lock.
 _NO_OPTIONAL_LOCKS: ContextVar[bool] = ContextVar("git_no_optional_locks", default=False)
@@ -111,7 +112,7 @@ def _in_git_dir(index: Path, cwd: Path, env: dict[str, str]) -> bool:
     return index.resolve().parent == git_dir.resolve()
 
 
-def _run(args: list[str], cwd: Path) -> tuple[int, str, str]:
+def _run(args: list[str], cwd: Path, timeout: float | None = 30) -> tuple[int, str, str]:
     # UnicodeDecodeError belongs with the other two: ``text=True`` decodes in
     # ``communicate``, so a command whose output is not valid UTF-8 raises
     # from INSIDE the call rather than returning something to inspect. Every
@@ -124,7 +125,7 @@ def _run(args: list[str], cwd: Path) -> tuple[int, str, str]:
             cwd=str(cwd),
             capture_output=True,
             text=True,
-            timeout=30,
+            timeout=timeout,
             check=False,
             env=repository_env(cwd),
         )
@@ -135,21 +136,28 @@ def _run(args: list[str], cwd: Path) -> tuple[int, str, str]:
     return proc.returncode, proc.stdout.strip(), proc.stderr.strip()
 
 
-def _run_bytes(args: list[str], cwd: Path) -> tuple[int, bytes]:
+def _run_bytes(args: list[str], cwd: Path, given: bytes | None = None,
+               index: Path | None = None) -> tuple[int, bytes]:
     """Like :func:`_run`, undecoded and unstripped.
 
     Two properties the text form cannot offer, both load-bearing for reading a
     blob: bytes that are not text are an ANSWER here rather than a failure,
     and stripping would move every line number a scan of the result reports.
+    ``given`` is what the command reads on its standard input, ``index`` the index
+    it works on in place of the repository's own.
     """
+    env = repository_env(cwd)
+    if index is not None:
+        env["GIT_INDEX_FILE"] = str(index)
     try:
         proc = subprocess.run(
             ["git", *args],
             cwd=str(cwd),
             capture_output=True,
+            input=given,
             timeout=30,
             check=False,
-            env=repository_env(cwd),
+            env=env,
         )
     except (OSError, subprocess.TimeoutExpired):
         return 1, b""
@@ -574,6 +582,297 @@ def change_digest(cwd: Path, base: str) -> str | None:
     return digest.hexdigest()[:12]
 
 
+# -- a change over a base branch that moved (ADR-046 D17) -------------------------
+
+#: How every diff here is asked for: git's own words, no rename followed.
+_PLAIN_DIFF = ("-c", "core.quotePath=false", "diff", "--no-color", "--no-ext-diff", "--no-renames")
+
+
+class Hunk(NamedTuple):
+    """One place where two versions of a file differ (a value): the first line
+    and the count on the old side, and on the new one. A count of 0 on the old
+    side is an insertion after that line."""
+
+    old: int
+    taken: int
+    new: int
+    put: int
+
+
+@dataclass(frozen=True)
+class Replayed:
+    """What a :func:`replay` did (a value)."""
+
+    ok: bool
+    #: What git said when it stopped.
+    said: str = ""
+    #: The files where both sides changed the same lines.
+    met: tuple[str, ...] = ()
+    #: The branch and its commits are exactly as they were.
+    undone: bool = True
+
+
+def _raw_changes(cwd: Path, start: str, end: str) -> dict[str, tuple[str, str, str, str]] | None:
+    """Per path that differs between two commits: its mode and git's name for
+    its content, before and after. ``None`` when git cannot answer."""
+    if not _is_revision(cwd, start) or not _is_revision(cwd, end):
+        return None
+    code, out = _run_bytes([*_PLAIN_DIFF, "--raw", "--no-abbrev", "-z", start, end, "--"], cwd)
+    if code != 0:
+        return None
+    fields = _nul_separated(out)
+    found: dict[str, tuple[str, str, str, str]] = {}
+    for meta, path in zip(fields[::2], fields[1::2], strict=True):
+        before, after, old, new = meta.removeprefix(":").split(" ")[:4]
+        found[path] = (before, after, old, new)
+    return found
+
+
+def changed_blobs(cwd: Path, start: str, end: str) -> dict[str, tuple[str | None, str | None]] | None:
+    """Every path that differs between the commits ``start`` and ``end``, with
+    git's name for its content in each; ``None`` for a commit that lacks it.
+
+    A rename is the old path gone and the new one there. ``None`` when git
+    cannot answer.
+    """
+    raw = _raw_changes(cwd, start, end)
+    if raw is None:
+        return None
+    return {path: (old if old.strip("0") else None, new if new.strip("0") else None)
+            for path, (_before, _after, old, new) in raw.items()}
+
+
+def own_change(cwd: Path, start: str, end: str) -> dict[str, tuple[str, ...]] | None:
+    """What the commits from ``start`` to ``end`` do to each file they touch:
+    its modes, then the lines they remove and add, each with its sign, in order.
+
+    Where in the file the lines lie is left out, so the same change on a base
+    that moved compares equal. A file git shows no lines of (a binary, a mode
+    alone) is told by its content before and after. ``None`` when git cannot
+    answer.
+    """
+    raw = _raw_changes(cwd, start, end)
+    if raw is None:
+        return None
+    code, patch = _run_bytes(
+        [*_PLAIN_DIFF, "-U0", "--src-prefix=a/", "--dst-prefix=b/", start, end, "--"], cwd)
+    if code != 0:
+        return None
+    lines: dict[str, list[str]] = {}
+    for path, body in _file_patches(patch):
+        if path is None:
+            return None
+        lines[path] = [line.decode("utf-8", "surrogateescape") for line in body
+                       if line[:1] in (b"-", b"+", b"\\")]
+    return {path: (f"{before} {after}", *(lines.get(path) or (old, new)))
+            for path, (before, after, old, new) in raw.items()}
+
+
+def line_moves(
+    cwd: Path, old: str, new: str, paths: Sequence[str]
+) -> dict[str, tuple[Hunk, ...]] | None:
+    """Where each of ``paths`` differs between two commits, first place first.
+    A path that does not differ is left out. ``None`` when git cannot answer."""
+    if not _is_revision(cwd, old) or not _is_revision(cwd, new):
+        return None
+    if not paths:
+        return {}
+    code, patch = _run_bytes(
+        ["--literal-pathspecs", *_PLAIN_DIFF, "-U0", "--src-prefix=a/", "--dst-prefix=b/",
+         old, new, "--", *paths], cwd)
+    if code != 0:
+        return None
+    moves: dict[str, tuple[Hunk, ...]] = {}
+    for path, body in _file_patches(patch):
+        if path is None:
+            return None
+        found = [_BOTH_SIDES.match(line) for line in body]
+        moves[path] = tuple(
+            Hunk(int(m[1]), int(m[2] or 1), int(m[3]), int(m[4] or 1)) for m in found if m)
+    return moves
+
+
+#: A hunk header, both sides: the first line and the count, 1 where unsaid.
+_BOTH_SIDES = re.compile(rb"^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@")
+
+
+def _file_patches(patch: bytes) -> Iterator[tuple[str | None, list[bytes]]]:
+    """Each file of a zero-context patch that has hunks: its path, ``None`` for
+    a header that cannot be spelled, and its hunks' lines, headers included."""
+    path: str | None = None
+    named, in_header = False, True
+    body: list[bytes] = []
+    for line in [*patch.split(b"\n"), b"diff --git "]:
+        if line.startswith(b"diff --git "):
+            if body:
+                yield path, body
+            path, body, named, in_header = None, [], False, True
+        elif in_header and line[:4] in (b"--- ", b"+++ ") and not named:
+            spelled = _patch_path(line[4:].replace(b"a/", b"b/", 1) if line[:4] == b"--- "
+                                  else line[4:])
+            # A new file has no old side and a deleted one no new side.
+            if isinstance(spelled, str):
+                path, named = spelled, True
+        elif line.startswith(b"@@ ") or not in_header:
+            in_header = False
+            body.append(line)
+
+
+def changed_since(cwd: Path, base: str) -> set[str] | None:
+    """Every file that differs from the commit where the branch left ``base``, committed
+    or not, those git does not track among them. ``None`` when git cannot answer."""
+    top, point = toplevel(cwd), merge_base(cwd, base)
+    names = _changed_names(top, point) if top is not None and point is not None else None
+    return None if names is None else {*names[0], *names[1]}
+
+
+# -- a change sent from one working tree to another (ADR-046 D14) --------------------
+
+
+class Touched(NamedTuple):
+    """One file a patch touches (a value), and what it does to it besides lines."""
+
+    path: str
+    #: Words for what is no change of lines: a binary, a mode, a link; empty for none.
+    more: str = ""
+
+
+#: What ``git apply --summary`` says of a file that is only made or taken away.
+_PLAIN_SUMMARY = re.compile(r"(?:create|delete) mode 100644 ")
+
+
+def patch_of(cwd: Path, base: str, paths: Sequence[str]) -> bytes | None:
+    """What ``paths`` differ by from the commit ``base`` in the working tree in ``cwd``,
+    new and deleted files included; empty where they do not. ``None`` when git cannot say.
+
+    Read through an index of its own, made in the git folder and removed again, so what
+    the session has staged stays as it is. A path that is nowhere is left out.
+    """
+    top = toplevel(cwd)
+    code, folder = _run_bytes(["rev-parse", "--absolute-git-dir"], cwd)
+    if top is None or code != 0:
+        return None
+    index = Path(folder.decode("utf-8", "surrogateescape").strip()) / f"patch-{os.getpid()}.index"
+    known = [p for p in paths if os.path.lexists(top / p) or exists_at(top, base, p)]
+    if not known:
+        return b""
+    try:
+        for args in (["read-tree", base],
+                     ["--literal-pathspecs", "add", "--all", "--force", "--", *known]):
+            if _run_bytes(args, top, index=index)[0] != 0:
+                return None
+        code, patch = _run_bytes(
+            ["--literal-pathspecs", *_PLAIN_DIFF, "--no-textconv", "--full-index", "--cached",
+             "--src-prefix=a/", "--dst-prefix=b/", base, "--", *known], top, index=index)
+        return patch if code == 0 else None
+    finally:
+        for left in (index, index.with_name(f"{index.name}.lock")):
+            left.unlink(missing_ok=True)
+
+
+def patch_touches(cwd: Path, patch: bytes) -> list[Touched] | None:
+    """The files ``patch`` touches and what else than lines it does to them, as ``git
+    apply`` reads it. ``None`` when git reads no patch in it."""
+    top = toplevel(cwd)
+    if top is None or not patch.strip():
+        return None
+    code, counted = _run_bytes(["apply", "--numstat", "-z", "-"], top, given=patch)
+    whole = _odd_summary(top, patch)
+    if code != 0 or whole is None or not counted:
+        return None
+    rows = [row.split("\t", 2) for row in _nul_separated(counted)]
+    odd = {path: _odd_summary(top, patch, path) if whole else "" for _a, _t, path in rows}
+    if whole and not any(odd.values()):
+        odd = dict.fromkeys(odd, whole)  # git tells it of none by its name: of every one, then
+    return [Touched(path, "; ".join(
+        w for w in ("a binary" if added == "-" else "", _in_words(odd[path] or "")) if w))
+        for added, _taken, path in rows]
+
+
+def _odd_summary(top: Path, patch: bytes, path: str | None = None) -> str | None:
+    """What ``git apply --summary`` says of ``patch``, or of the one file ``path`` in it,
+    besides plain files made and taken away. ``None`` when git cannot say."""
+    # A name is a pattern to git, so what would be special in it is taken as it is.
+    named = re.sub(r"([\\*?\[])", r"\\\1", path or "")
+    only = [] if path is None else [f"--include={named}"]
+    code, summary = _run_bytes(
+        ["-c", "core.quotePath=false", "apply", "--summary", *only, "-"], top, given=patch)
+    if code != 0:
+        return None
+    lines = [line.strip() for line in summary.decode("utf-8", "surrogateescape").splitlines()]
+    return "; ".join(line for line in lines if line and not _PLAIN_SUMMARY.match(line))
+
+
+def _in_words(summary: str) -> str:
+    """What ``git apply --summary`` says besides plain files, with what it means."""
+    if not summary:
+        return ""
+    kind = "a link" if "mode 120000" in summary else (
+        "another repository" if "mode 160000" in summary else "a mode or a name")
+    return f"{kind} ({summary})"
+
+
+def apply_patch(cwd: Path, patch: bytes, *, check: bool = False,
+                reverse: bool = False) -> tuple[bool, str]:
+    """Put ``patch`` into the working tree in ``cwd``, whole or not at all: whether it
+    went, and what git said. A WRITE, unless ``check`` only asks whether it fits;
+    ``reverse`` asks or does the opposite. The index is not touched."""
+    top = toplevel(cwd)
+    if top is None:
+        return False, "this is no git working tree"
+    way = [*(["--check"] if check else []), *(["--reverse"] if reverse else [])]
+    try:
+        proc = subprocess.run(
+            ["git", "apply", "--whitespace=nowarn", *way, "-"], cwd=str(top),
+            capture_output=True, input=patch, timeout=30, check=False, env=repository_env(top))
+    except (OSError, subprocess.TimeoutExpired):
+        return False, "git unavailable"
+    return proc.returncode == 0, proc.stderr.decode("utf-8", "replace").strip()
+
+
+def lines_added(patch: bytes) -> dict[str, list[str]] | None:
+    """The lines ``patch`` adds, by file; ``None`` for a header that cannot be spelled."""
+    found: dict[str, list[str]] = {}
+    for path, body in _file_patches(patch):
+        if path is None:
+            return None
+        found[path] = [line[1:].decode("utf-8", "replace") for line in body if line[:1] == b"+"]
+    return found
+
+
+def uncommitted_blobs(cwd: Path) -> dict[str, str | None] | None:
+    """Every file that differs from the last commit or that git does not track,
+    with git's name for the content it would commit; ``None`` for one that is
+    gone. A link and a folder have no such name and get an empty one. Writes
+    nothing. ``None`` when git cannot answer.
+    """
+    top = toplevel(cwd)
+    names = _changed_names(top, "HEAD") if top is not None else None
+    if top is None or names is None:
+        return None
+    found: dict[str, str | None] = {}
+    files: list[str] = []
+    for name in sorted({*names[0], *names[1]}):
+        path = top / name
+        if path.is_symlink() or path.is_dir():
+            found[name] = ""
+        elif not path.exists():
+            found[name] = None
+        elif "\n" in name:
+            return None
+        else:
+            files.append(name)
+    if files:
+        code, out = _run_bytes(
+            ["hash-object", "--stdin-paths"], top,
+            given="".join(f"{name}\n" for name in files).encode("utf-8", "surrogateescape"))
+        blobs = out.decode("ascii", "replace").split()
+        if code != 0 or len(blobs) != len(files):
+            return None
+        found.update(zip(files, blobs, strict=True))
+    return found
+
+
 def _nul_separated(data: bytes) -> list[str]:
     return [p.decode("utf-8", "surrogateescape") for p in data.split(b"\0") if p]
 
@@ -617,6 +916,9 @@ def _patch_path(raw: bytes) -> str | None | bool:
         text = _unquote(text)
         if text is None:
             return False
+    else:
+        # Git ends a name that has a space in it with a tab.
+        text = text.removesuffix("\t")
     return text[2:] if text.startswith("b/") else False
 
 
@@ -1171,11 +1473,33 @@ def rebase(cwd: Path, onto: str) -> tuple[bool, str]:
     is aborted, so the branch is left where it was; the caller has already
     refused a file changed on both sides. Returns ``(replayed, git's output)``.
     """
-    code, out, err = _run(["rebase", "--quiet", onto], cwd)
+    done = replay(cwd, onto)
+    return done.ok, done.said
+
+
+def replay(cwd: Path, onto: str) -> Replayed:
+    """:func:`rebase`, saying which files stopped it. A WRITE.
+
+    Nothing bounds its time: a rebase ended half way is one left half way.
+    """
+    code, out, err = _run(["rebase", "--quiet", onto], cwd, timeout=None)
     if code == 0:
-        return True, out
-    _run(["rebase", "--abort"], cwd)
-    return False, err or out or f"git exited {code}"
+        return Replayed(ok=True, said=out)
+    _code, listed = _run_bytes(["diff", "--name-only", "--diff-filter=U", "-z"], cwd)
+    stopped, _out, _err = _run(["rebase", "--abort"], cwd, timeout=None)
+    return Replayed(ok=False, said=err or out or f"git exited {code}",
+                    met=tuple(sorted(set(_nul_separated(listed)))),
+                    # Nothing to abort is a rebase that never began.
+                    undone=stopped == 0 or not _rebasing(cwd))
+
+
+def _rebasing(cwd: Path) -> bool:
+    """Whether a rebase stands half way in this worktree."""
+    for folder in ("rebase-merge", "rebase-apply"):
+        code, out, _err = _run(["rev-parse", "--git-path", folder], cwd)
+        if code != 0 or (Path(cwd) / out).exists():
+            return True
+    return False
 
 
 def clone(remote: str, dest: Path, timeout: float) -> tuple[bool, str]:

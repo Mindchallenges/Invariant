@@ -66,6 +66,18 @@ Sync, reap, tear down and list
        operator. Resolving a conflict is a judgement about two people's intent,
        and a program that guesses at one produces a merge nobody reviewed.
 
+       Built (ADR-046 D16, D17, increment 6): it keeps account of what came
+       in (`syncs`, on the session) and carries over each verdict whose
+       ground did not move. It says how many files came in, which rules are to
+       be judged again, and what else is owed before the merge, with the
+       line to run. It needs no turn; one the session has is kept. A stopped
+       rebase names the files where both changed the same lines. The project's
+       common files, and those this session shared with another task, are
+       named apart from the others: only they may be brought together by
+       hand, with `git rebase`, and nothing is carried over then.
+       --json carries `came_in` (every file), `verdicts` ({carried,
+       judge_again}, rule ids) and `owed` ([{gate, message, run}]).
+
    invariant session reap [--dry-run]
        Abandon sessions whose worktree AND branch are both gone. A missing
        worktree alone is not enough: its branch may still hold unmerged commits.

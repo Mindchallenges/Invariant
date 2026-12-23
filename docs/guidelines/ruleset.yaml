@@ -276,7 +276,7 @@ rules:
       concrete options, repeated until the answer is clear. Do not guess the
       answer, and do not stop with a vague hand-back in place of the
       questions. A decision that can be inferred is made and stated, not
-      asked.
+      asked. Where `invariant ask` is there, file the question with it, whole.
     severity: warn
     phases: [always]
     applies_to:
@@ -300,6 +300,15 @@ rules:
     links:
       - .claude/agents/backlog-curator.md
       - .claude/agents/feature-architect.md
+    amended:
+      - on: "2026-12-23"
+        note: "ADR-045 rulings 14 and 33: a project's line may show its tasks one by one, and an agent files its question whole"
+        adr: "DEC_ADR_045_D4"
+    ruled:
+      by: "Mindchallenges"
+      date: "2026-12-23"
+      reason: "ADR-045 rulings 14 and 33: a project's line may show its tasks one by one, and an agent files its question whole"
+      signed: "sr-94ec145c8a07"
   - id: docs.items-carry-no-design
     section: docs
     title: Work items carry no design
@@ -354,6 +363,8 @@ rules:
     phases: [design, review, landing]
     applies_to:
       - "**/*.py"
+      - "**/*.ts"
+      - "**/*.tsx"
     check:
       kind: judgement
       evidence: citation
@@ -382,6 +393,8 @@ rules:
     phases: [design, review, landing]
     applies_to:
       - "**/*.py"
+      - "**/*.ts"
+      - "**/*.tsx"
     check:
       kind: judgement
       evidence: citation
@@ -411,6 +424,8 @@ rules:
     phases: [design, review, landing]
     applies_to:
       - "**/*.py"
+      - "**/*.ts"
+      - "**/*.tsx"
     check:
       kind: judgement
       evidence: citation
@@ -438,6 +453,8 @@ rules:
     phases: [design, review, landing]
     applies_to:
       - "**/*.py"
+      - "**/*.ts"
+      - "**/*.tsx"
     check:
       kind: judgement
       evidence: citation
@@ -466,6 +483,8 @@ rules:
     phases: [design, review, landing]
     applies_to:
       - "**/*.py"
+      - "**/*.ts"
+      - "**/*.tsx"
     check:
       kind: judgement
       evidence: citation
@@ -493,6 +512,8 @@ rules:
     phases: [design, review]
     applies_to:
       - "**/*.py"
+      - "**/*.ts"
+      - "**/*.tsx"
     check:
       kind: judgement
       evidence: citation
@@ -516,6 +537,8 @@ rules:
     phases: [design, review]
     applies_to:
       - "**/*.py"
+      - "**/*.ts"
+      - "**/*.tsx"
     check:
       kind: judgement
       evidence: citation
@@ -543,6 +566,8 @@ rules:
     phases: [design, review, landing]
     applies_to:
       - "**/*.py"
+      - "**/*.ts"
+      - "**/*.tsx"
     check:
       kind: judgement
       evidence: citation
@@ -580,6 +605,30 @@ rules:
       - docs/architecture/functions/reviews/**
       - docs/architecture/functions/oracle-page/**
       - docs/architecture/deployment/background-programs.rst
+      - oracle-app/src/**
+      - src/invariant/core/questions.py
+      - src/invariant/core/settings.py
+      - src/invariant/data/settings/catalogue.yaml
+      - src/invariant/oracle/actionroutes.py
+      - src/invariant/oracle/appapi.py
+      - src/invariant/oracle/chainview.py
+      - src/invariant/oracle/contract/**
+      - src/invariant/oracle/deeds.py
+      - src/invariant/oracle/deedwords.py
+      - src/invariant/oracle/documents/**
+      - src/invariant/oracle/linecards.py
+      - src/invariant/oracle/linehalts.py
+      - src/invariant/oracle/lines.py
+      - src/invariant/oracle/linescreens.py
+      - src/invariant/oracle/linewords.py
+      - src/invariant/oracle/lostwords.py
+      - src/invariant/oracle/questions.py
+      - src/invariant/oracle/settings.py
+      - src/invariant/oracle/slots.py
+      - src/invariant/oracle/speech.py
+      - src/invariant/oracle/stopkinds.py
+      - src/invariant/oracle/stopsheet.py
+      - src/invariant/oracle/talkwords.py
     check:
       kind: judgement
       evidence: citation
@@ -633,6 +682,30 @@ rules:
       - docs/architecture/functions/reviews/**
       - docs/architecture/functions/oracle-page/**
       - docs/architecture/deployment/background-programs.rst
+      - oracle-app/src/**
+      - src/invariant/core/questions.py
+      - src/invariant/core/settings.py
+      - src/invariant/data/settings/catalogue.yaml
+      - src/invariant/oracle/actionroutes.py
+      - src/invariant/oracle/appapi.py
+      - src/invariant/oracle/chainview.py
+      - src/invariant/oracle/contract/**
+      - src/invariant/oracle/deeds.py
+      - src/invariant/oracle/deedwords.py
+      - src/invariant/oracle/documents/**
+      - src/invariant/oracle/linecards.py
+      - src/invariant/oracle/linehalts.py
+      - src/invariant/oracle/lines.py
+      - src/invariant/oracle/linescreens.py
+      - src/invariant/oracle/linewords.py
+      - src/invariant/oracle/lostwords.py
+      - src/invariant/oracle/questions.py
+      - src/invariant/oracle/settings.py
+      - src/invariant/oracle/slots.py
+      - src/invariant/oracle/speech.py
+      - src/invariant/oracle/stopkinds.py
+      - src/invariant/oracle/stopsheet.py
+      - src/invariant/oracle/talkwords.py
     check:
       kind: judgement
       evidence: citation
@@ -668,7 +741,9 @@ rules:
     title: Information is counted, not listed
     statement: >
       It gets one row and its own screen, never a card per item, a strip tile
-      or an alert.
+      or an alert. One exception: a project's line may show that project's
+      tasks one by one, finished and coming ones included, as stops on the
+      line and never as cards, tiles or alerts.
     severity: blocker
     owner: user
     phases: [design, review]
@@ -686,6 +761,30 @@ rules:
       - docs/architecture/functions/reviews/**
       - docs/architecture/functions/oracle-page/**
       - docs/architecture/deployment/background-programs.rst
+      - oracle-app/src/**
+      - src/invariant/core/questions.py
+      - src/invariant/core/settings.py
+      - src/invariant/data/settings/catalogue.yaml
+      - src/invariant/oracle/actionroutes.py
+      - src/invariant/oracle/appapi.py
+      - src/invariant/oracle/chainview.py
+      - src/invariant/oracle/contract/**
+      - src/invariant/oracle/deeds.py
+      - src/invariant/oracle/deedwords.py
+      - src/invariant/oracle/documents/**
+      - src/invariant/oracle/linecards.py
+      - src/invariant/oracle/linehalts.py
+      - src/invariant/oracle/lines.py
+      - src/invariant/oracle/linescreens.py
+      - src/invariant/oracle/linewords.py
+      - src/invariant/oracle/lostwords.py
+      - src/invariant/oracle/questions.py
+      - src/invariant/oracle/settings.py
+      - src/invariant/oracle/slots.py
+      - src/invariant/oracle/speech.py
+      - src/invariant/oracle/stopkinds.py
+      - src/invariant/oracle/stopsheet.py
+      - src/invariant/oracle/talkwords.py
     check:
       kind: judgement
       evidence: citation
@@ -713,15 +812,21 @@ rules:
       - docs/architecture/deployment/background-programs.rst
     ruled:
       by: "Mindchallenges"
-      date: "2026-12-10"
-      reason: "ADR-043 rulings 7, 8 and 11: the seven oracle page guidelines as blocker rules the user owns"
-      signed: "sr-70f22684eb13"
+      date: "2026-12-23"
+      reason: "ADR-045 rulings 14 and 33: a project's line may show its tasks one by one, and an agent files its question whole"
+      signed: "sr-94ec145c8a07"
+    amended:
+      - on: "2026-12-23"
+        note: "ADR-045 rulings 14 and 33: a project's line may show its tasks one by one, and an agent files its question whole"
+        adr: "DEC_ADR_045_D4"
   - id: oracle.only-exceptions-are-named
     section: oracle
     title: Only exceptions are named
     statement: >
       A list of like items names the ones that differ and counts the rest;
-      more than three like cards fold into one row.
+      more than three like cards fold into one row. One exception: a
+      project's line may name that project's tasks one by one, as stops on
+      the line, with a count in place of the stops it does not draw.
     severity: blocker
     owner: user
     phases: [design, review]
@@ -739,6 +844,30 @@ rules:
       - docs/architecture/functions/reviews/**
       - docs/architecture/functions/oracle-page/**
       - docs/architecture/deployment/background-programs.rst
+      - oracle-app/src/**
+      - src/invariant/core/questions.py
+      - src/invariant/core/settings.py
+      - src/invariant/data/settings/catalogue.yaml
+      - src/invariant/oracle/actionroutes.py
+      - src/invariant/oracle/appapi.py
+      - src/invariant/oracle/chainview.py
+      - src/invariant/oracle/contract/**
+      - src/invariant/oracle/deeds.py
+      - src/invariant/oracle/deedwords.py
+      - src/invariant/oracle/documents/**
+      - src/invariant/oracle/linecards.py
+      - src/invariant/oracle/linehalts.py
+      - src/invariant/oracle/lines.py
+      - src/invariant/oracle/linescreens.py
+      - src/invariant/oracle/linewords.py
+      - src/invariant/oracle/lostwords.py
+      - src/invariant/oracle/questions.py
+      - src/invariant/oracle/settings.py
+      - src/invariant/oracle/slots.py
+      - src/invariant/oracle/speech.py
+      - src/invariant/oracle/stopkinds.py
+      - src/invariant/oracle/stopsheet.py
+      - src/invariant/oracle/talkwords.py
     check:
       kind: judgement
       evidence: citation
@@ -766,9 +895,13 @@ rules:
       - docs/architecture/deployment/background-programs.rst
     ruled:
       by: "Mindchallenges"
-      date: "2026-12-10"
-      reason: "ADR-043 rulings 7, 8 and 11: the seven oracle page guidelines as blocker rules the user owns"
-      signed: "sr-70f22684eb13"
+      date: "2026-12-23"
+      reason: "ADR-045 rulings 14 and 33: a project's line may show its tasks one by one, and an agent files its question whole"
+      signed: "sr-94ec145c8a07"
+    amended:
+      - on: "2026-12-23"
+        note: "ADR-045 rulings 14 and 33: a project's line may show its tasks one by one, and an agent files its question whole"
+        adr: "DEC_ADR_045_D4"
   - id: oracle.plain-words
     section: oracle
     title: Plain words
@@ -792,6 +925,30 @@ rules:
       - docs/architecture/functions/reviews/**
       - docs/architecture/functions/oracle-page/**
       - docs/architecture/deployment/background-programs.rst
+      - oracle-app/src/**
+      - src/invariant/core/questions.py
+      - src/invariant/core/settings.py
+      - src/invariant/data/settings/catalogue.yaml
+      - src/invariant/oracle/actionroutes.py
+      - src/invariant/oracle/appapi.py
+      - src/invariant/oracle/chainview.py
+      - src/invariant/oracle/contract/**
+      - src/invariant/oracle/deeds.py
+      - src/invariant/oracle/deedwords.py
+      - src/invariant/oracle/documents/**
+      - src/invariant/oracle/linecards.py
+      - src/invariant/oracle/linehalts.py
+      - src/invariant/oracle/lines.py
+      - src/invariant/oracle/linescreens.py
+      - src/invariant/oracle/linewords.py
+      - src/invariant/oracle/lostwords.py
+      - src/invariant/oracle/questions.py
+      - src/invariant/oracle/settings.py
+      - src/invariant/oracle/slots.py
+      - src/invariant/oracle/speech.py
+      - src/invariant/oracle/stopkinds.py
+      - src/invariant/oracle/stopsheet.py
+      - src/invariant/oracle/talkwords.py
     check:
       kind: judgement
       evidence: citation
@@ -845,6 +1002,30 @@ rules:
       - docs/architecture/functions/reviews/**
       - docs/architecture/functions/oracle-page/**
       - docs/architecture/deployment/background-programs.rst
+      - oracle-app/src/**
+      - src/invariant/core/questions.py
+      - src/invariant/core/settings.py
+      - src/invariant/data/settings/catalogue.yaml
+      - src/invariant/oracle/actionroutes.py
+      - src/invariant/oracle/appapi.py
+      - src/invariant/oracle/chainview.py
+      - src/invariant/oracle/contract/**
+      - src/invariant/oracle/deeds.py
+      - src/invariant/oracle/deedwords.py
+      - src/invariant/oracle/documents/**
+      - src/invariant/oracle/linecards.py
+      - src/invariant/oracle/linehalts.py
+      - src/invariant/oracle/lines.py
+      - src/invariant/oracle/linescreens.py
+      - src/invariant/oracle/linewords.py
+      - src/invariant/oracle/lostwords.py
+      - src/invariant/oracle/questions.py
+      - src/invariant/oracle/settings.py
+      - src/invariant/oracle/slots.py
+      - src/invariant/oracle/speech.py
+      - src/invariant/oracle/stopkinds.py
+      - src/invariant/oracle/stopsheet.py
+      - src/invariant/oracle/talkwords.py
     check:
       kind: judgement
       evidence: citation
@@ -899,6 +1080,30 @@ rules:
       - docs/architecture/functions/reviews/**
       - docs/architecture/functions/oracle-page/**
       - docs/architecture/deployment/background-programs.rst
+      - oracle-app/src/**
+      - src/invariant/core/questions.py
+      - src/invariant/core/settings.py
+      - src/invariant/data/settings/catalogue.yaml
+      - src/invariant/oracle/actionroutes.py
+      - src/invariant/oracle/appapi.py
+      - src/invariant/oracle/chainview.py
+      - src/invariant/oracle/contract/**
+      - src/invariant/oracle/deeds.py
+      - src/invariant/oracle/deedwords.py
+      - src/invariant/oracle/documents/**
+      - src/invariant/oracle/linecards.py
+      - src/invariant/oracle/linehalts.py
+      - src/invariant/oracle/lines.py
+      - src/invariant/oracle/linescreens.py
+      - src/invariant/oracle/linewords.py
+      - src/invariant/oracle/lostwords.py
+      - src/invariant/oracle/questions.py
+      - src/invariant/oracle/settings.py
+      - src/invariant/oracle/slots.py
+      - src/invariant/oracle/speech.py
+      - src/invariant/oracle/stopkinds.py
+      - src/invariant/oracle/stopsheet.py
+      - src/invariant/oracle/talkwords.py
     check:
       kind: judgement
       evidence: citation

@@ -1,7 +1,7 @@
 """Repro for BUG_108 -- see the work-item entry (invariant item show BUG_108).
 
-Fails while the defect is live. When the fix lands, delete the strict
-expected-failure marker; the assertion must then pass unchanged.
+Committed red under a strict expected-failure marker, which the fix
+removed; the assertion is unchanged.
 
 Symptom: two processes that write one session's record at once lose each
 other's writes. What the second one wrote while the first was between its load
@@ -27,8 +27,7 @@ lose each other's writes to the session record", and DEC_ADR_046_D12.
 Asserted (the symptom): what the record holds once both writers have returned
 without an error. Not asserted: the suspected cause. Nothing here names a lock,
 so the fix may take any route that leaves both changes on the record. A harness
-failure goes through ``pytest.fail``, which the marker does not expect, so it
-never reads as this defect.
+failure goes through ``pytest.fail``, so it never reads as this defect.
 """
 
 from __future__ import annotations
@@ -139,8 +138,6 @@ def _write_at_once(m, change: str) -> None:
 
 
 # Repro for BUG_108 -- see the work-item entry.
-@pytest.mark.xfail(strict=True, raises=AssertionError,
-                   reason="BUG_108 is live -- delete this marker with the fix")
 @pytest.mark.parametrize("change", list(KEPT))
 def test_BUG_108_what_two_processes_write_at_once_is_all_on_the_record(
         change, tmp_path, monkeypatch):

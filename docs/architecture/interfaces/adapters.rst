@@ -33,11 +33,17 @@ An adapter is a Python class exposing ecosystem knowledge:
        yields_to_held_content: bool                                # BUG_118
        def holds(self, relative: Path, root: Path) -> bool: ...
        def yields_to(self, root: Path, others) -> bool: ...
+       uses_every_core: bool                                       # ADR-046 D18
 
 ``coverage_applicable``, ``claims``, ``annotate`` and ``init_settings`` are ADR-015
 D1's, built with the ``sphinx`` adapter (below). Every other adapter keeps the
 base answers: coverage applies, nothing is claimed, a run is not annotated and
 ``init`` writes nothing for it.
+
+``uses_every_core`` says whether this ecosystem's test, coverage and build runs load the whole
+machine. They then wait for the turn all heavy runs share, and typing them is refused
+(:doc:`/architecture/functions/heavy-runs`). It is true unless an adapter says otherwise; ``sphinx``
+does, since a documents build uses one core for about a minute.
 
 ``test_scope_of`` is asked by ``sweep.no_full_run`` at the hook, about a shell
 call led by the project's own ``commands.test`` or ``commands.coverage`` template:

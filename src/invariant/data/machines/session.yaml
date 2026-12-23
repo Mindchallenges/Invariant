@@ -25,7 +25,10 @@ states:
       isolation, advances the session to `working` (SessionDomain.advance_on_edit,
       from the PostToolUse hook). A shell write does not; `session transition
       working` is the route for a session that edits only through the shell.
-    entry_gates: [session.named_after_isolating]
+    # `session.parts_declared` is asked before the worktree is made too, since there
+    # is nothing left to hold once it is there (ADR-046 D22). It speaks only of a task
+    # that runs in a batch and has yet to say which files it changes.
+    entry_gates: [session.named_after_isolating, session.parts_declared]
     next: [working, abandoned]
   working:
     description: >
@@ -47,16 +50,29 @@ states:
     # walkable — a session that discovers more deliverables are owed must be
     # able to go back and do them without first satisfying the gate that says
     # they are all done (BUG_037).
-    entry_gates: [pipeline.complete, session.deliverables_complete, session.brief_accounted]
+    #
+    # `session.patches_settled` is asked here and at the merge (ADR-046 D14): a change
+    # another task sent is taken or declined, and whom this one lands after has landed.
+    # With no batch on it has nothing to ask.
+    entry_gates:
+      [pipeline.complete, session.deliverables_complete, session.brief_accounted,
+       session.patches_settled]
     exit_gates: [privacy.clean]
     next: [merged, working, abandoned]
   merged:
-    description: Rebased and fast-forward merged into the base branch.
+    description: Rebased and fast-forward merged into the base branch, in its turn.
     # Repeated here deliberately, both of them. `reviewed` can be re-entered
     # from `working`, and the merge is the irreversible step; a gate that only
     # guards the reviewable step guards nothing once the work moves on from it.
+    #
+    # `session.tested_as_landed` is asked here alone (ADR-046 D17): the base
+    # branch may come in after the review too, and what it brings is tested over
+    # the tree this merge lands. A project with a guidelines ruleset has
+    # `guidelines.blocking_verdicts` on `reviewed` and here as well, attached by
+    # `core/machines`.
     entry_gates:
-      [session.ff_merge_target, pipeline.complete, session.deliverables_complete]
+      [session.ff_merge_target, pipeline.complete, session.deliverables_complete,
+       session.patches_settled, session.tested_as_landed]
     next: [torn_down, pushed, abandoned]
   pushed:
     description: >

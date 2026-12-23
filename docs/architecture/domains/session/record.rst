@@ -51,8 +51,11 @@ before BUG_142's fix, or in a store with no commit yet, has none. A span opens w
 unit is granted (``lease``, ``unit``, ``acquired_at``, ``acquired_at_sha``, the
 store's ``HEAD``) and closes at release (``released_at``, ``released_at_sha``,
 and ``changed``: the unit's paths that differ across the span, empty when
-nothing was written). A unit the lease gained by hand-over is entered from the
-lease record the next time the session's own command reads it. A span closed
+nothing was written). Both are entered from the lease record: an open span from
+the unit the lease holds, a closed one from the note the release left there
+(``owed``,
+:doc:`/architecture/system/where-things-are-kept`), so a unit gained by hand-over is entered the next
+time the session's own command reads it. A span closed
 by a back-off carries ``backed_off``; one taken from the session carries
 ``taken_over``, ``taken_by`` and ``reason``; one freed by landing, teardown or
 abandoning carries ``uncommitted``, the unit's paths left dirty in the
@@ -148,6 +151,15 @@ carry it (both empty for ``met``); ``entry`` the queue entry it answers.
 ``null`` until ``session brief`` writes it, and a later account replaces it.
 ``session.brief_accounted`` reads it at the merge and ``chain.session_end``
 after the teardown. Written by ``SessionDomain.record_brief``.
+
+``syncs`` is the thirteenth (:need:`DEC_ADR_046_D17`), under the same contract: the account ``session
+sync`` keeps of each time it took in the base branch, oldest first. ``{"at", "from", "onto", "came_in",
+"same", "changed", "gone"}``: ``from`` and ``onto`` are the commits of the base branch the session's
+change stood on before and after; ``came_in`` the files that differ between them; ``same``, ``changed``
+and ``gone`` the files of the session's own change that are the same as before, are not, and are no
+longer part of it. Only the newest entry keeps the lists of files, the older ones their two commits. A
+rebase made by hand adds none. Written by ``SessionDomain.record_sync``; read by the reading of a moved
+ruleset, by ``session.tested_as_landed``, and by whoever asks what came in.
 
 Three properties of that set are decisions rather than shape.
 

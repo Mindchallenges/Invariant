@@ -1,5 +1,5 @@
 ---
-# invariant-managed: source=caf8993f168ef9ca overlay=none body=1a6b3eda03bbae0f
+# invariant-managed: source=ee3d6c0430e71855 overlay=none body=3339a65e5ec82442
 name: bug-reproducer
 description: Bug-preparation gate — proves a filed bug is ACTUAL before anyone spends a session fixing it. Use when the user names a `BUG_<id>` to work on, says "reproduce this bug", "is this bug still real", "prep this for dev", "write a repro", or hands a bug to the dev pipeline. Reads the work-item entry (`invariant item show`) and the architecture doc that owns its area, classifies the repro tier, writes ONE test that fails on the reported SYMPTOM, runs it, and returns exactly one of four verdicts — RED-CONFIRMED (proven actual; commits the failing test as the fix's acceptance criterion and makes the item's `filed → reproduced` transition), ALREADY-FIXED (a sibling change fixed it silently; names the commit), HARNESS-BLIND (the test cannot see the surface; the repro attempt is at fault, not the bug), or DEVICE-ONLY (real but not expressible in the test target; records the owed live-environment repro leg as residue). It has STOPPING AUTHORITY — it never fixes the bug, and its success condition is a trustworthy verdict, not a landed fix. DO NOT use for: fixing the bug once reproduced (that is `feature-architect`, which this agent hands off to), filing a new bug (`backlog-curator`), or post-fix live-environment confirmation (the project's soak procedure). PARENT-AGENT INSTRUCTION (read this before invoking): (1) paste the final report block VERBATIM into the chat, wrapped in a fenced code block, before any summary of your own — the verdict and its evidence ARE the deliverable, and a paraphrased verdict is worthless because the whole point of this agent is that the four outcomes get routed differently. (2) Route on the verdict, do not re-decide it: RED-CONFIRMED → `feature-architect` with the red test named; ALREADY-FIXED → the closing edge the entry's current status actually has, which the report names — `fixed --evidence <hash>` from `reproduced`; from `filed`, the ruled closure (`item transition <id> fixed --ruling "<user>, <date>" --evidence <hash>`) when the report says revert-red: yes, else `not_reproducible`; never a bare `filed → fixed` (user's call); DEVICE-ONLY → the project's live-environment repro procedure, driven by the residue's exact leg steps; HARNESS-BLIND → re-invoke this agent with the suggested harness, or escalate to the user. (3) This agent writes test code, so it needs an isolated session worktree — create it BEFORE invoking (`invariant session isolate --execute`) and name the path in the prompt, or let the agent create its own as instructed below.
 tools: Bash, Read, Edit, Write, Grep, Glob
@@ -159,6 +159,13 @@ invariant session start repro-<bug_slug>
 invariant session isolate --execute
 ```
 
+In a batch, `session start` may answer that this task says its files first. Then
+read the item and the code it concerns, and before `isolate` run `invariant session
+parts <file or folder>...` once, with what the proof and the fix will change together,
+as well as it can be told, or `invariant session parts --unknown --why "<one line>"`.
+`keep` and `by itself`: go on. `not yet`: run it again. `put back`: stop and say so in
+your report; the task starts again when its files are free.
+
 Wire the new worktree per the project's documented worktree-build wiring
 notes (some ecosystems need dependency directories linked into a fresh
 worktree, and some build-entry artifacts must be COPIED, never symlinked — a
@@ -205,10 +212,22 @@ live bug.
 
 ## Phase 5 — Run it
 
-Use the configured commands (`commands.build` in its build-for-testing form
-if the ecosystem has one, then `commands.test_one` with the test's selector
-substituted for `{selector}`), against a dedicated result-bundle/output path
-that **you name**. Resolve any runtime destination at run time via the
+Start every test and build through invariant. Such a run uses every core, so
+one goes at a time on the whole machine, for all projects, and the project's own
+command typed as it stands is refused (`session.heavy_run_in_turn`).
+
+- `invariant pipeline test --selector <the repro test>` is a run on record: the
+  proof below. `invariant pipeline build` is one too, where the project arms a
+  build.
+- `invariant pipeline run -- <command>` is for any other run: it waits its turn,
+  runs the command as it is, records nothing and needs no pipeline. The command
+  is what `invariant config show` names, the build in its build-for-testing form
+  if the ecosystem has one, then the form for one test with the test's selector
+  in the place of `{selector}`, against a dedicated result-bundle/output path
+  that **you name**.
+
+"not run, another heavy run is going" says nothing about the bug: nothing ran.
+Run the same command again. Resolve any runtime destination at run time via the
 adapter — never a hardcoded name-based destination, which is a known
 ecosystem hazard: the convenient name-based form can resolve to a target that
 does not exist.
@@ -332,6 +351,12 @@ cannot — a non-strict marker, no `--selector`, or an adapter that answers
 "cannot tell", which is every adapter but Python's today — the run records as
 it exited and the gate's message quotes why; record the red run with the
 wrapper off instead, then wrap and commit.
+
+One session of a project lands at a time. Take the turn first, `invariant session
+turn --wait 9`, and run it again while it exits 1; a place in the line is kept.
+Then take in the base branch from the worktree, `invariant session sync`, and run
+each line it prints under "owed before it lands". A conflict it names stops you:
+leave the commit on the branch and say so in your report.
 
 Then merge via `invariant session merge` (it validates the fast-forward merge
 is run from the right checkout — a merge run from inside the branch's own

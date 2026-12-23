@@ -99,31 +99,47 @@ class TestLocking:
 
     def test_exception_leaves_the_previous_document_intact(self, store):
         store.write("registry.json", {"sessions": {"s1": {}}})
-        with pytest.raises(ValueError):
-            with store.locked("registry.json") as data:
-                data["sessions"]["s2"] = {}
-                raise ValueError("mid-mutation failure")
+        with pytest.raises(ValueError), store.locked("registry.json") as data:
+            data["sessions"]["s2"] = {}
+            raise ValueError("mid-mutation failure")
         # A half-applied registry is worse than no change at all.
         assert store.read("registry.json") == {"sessions": {"s1": {}}}
 
     def test_a_held_lock_times_out_rather_than_waiting_forever(self, store):
         lock_path = store.root / "locks" / "registry.lock"
         lock_path.parent.mkdir(parents=True, exist_ok=True)
-        blocker = open(lock_path, "a+")
-        fcntl.flock(blocker.fileno(), fcntl.LOCK_EX)
-        try:
-            with pytest.raises(LockTimeout, match="state repair"):
-                with store.locked("registry.json", timeout=0.15):
-                    pass
-        finally:
-            fcntl.flock(blocker.fileno(), fcntl.LOCK_UN)
-            blocker.close()
+        with lock_path.open("a+") as blocker:
+            fcntl.flock(blocker.fileno(), fcntl.LOCK_EX)
+            with (
+                pytest.raises(LockTimeout, match="state repair"),
+                store.locked("registry.json", timeout=0.15),
+            ):
+                pass
 
     def test_a_lock_alone_reads_and_writes_nothing(self, store):
         """For a read-modify-write that may decide to write nothing (BUG_107)."""
         with store.lock("registry.json"):
             assert not store.exists("registry.json")
         assert not store.exists("registry.json")
+
+    def test_a_sessions_and_a_pipelines_lock_do_not_meet(self, store):
+        """One id, two records: a writer of one never waits for the other's (BUG_108)."""
+        with store.lock("sessions/s1.json"), store.lock("pipelines/s1.json", timeout=0):
+            pass
+
+    @pytest.mark.parametrize(("document", "lock"), [
+        ("sessions/s1.json", "locks/sessions/s1.lock"),
+        ("sessions/a.b.json", "locks/sessions/a.b.lock"),
+        # As every build before BUG_108's fix names them: one of its processes
+        # still excludes a process of this build there.
+        ("pipelines/s1.json", "locks/s1.lock"),
+        ("registry.json", "locks/registry.lock"),
+        ("docs/build", "locks/build.lock"),
+        ("locks/docs.json", "locks/docs.lock"),
+    ])
+    def test_the_file_each_lock_is(self, store, document, lock):
+        with store.lock(document):
+            assert (store.root / lock).is_file()
 
     def test_a_lock_is_released_when_its_body_raises(self, store):
         with pytest.raises(ValueError), store.lock("registry.json"):
@@ -159,7 +175,7 @@ class TestLocking:
                 for _ in range(20):
                     with store.locked("registry.json") as data:
                         data["n"] += 1
-            except Exception as exc:  # pragma: no cover - surfaced via assert
+            except StateError as exc:  # pragma: no cover - surfaced via assert
                 errors.append(exc)
 
         threads = [threading.Thread(target=bump) for _ in range(4)]

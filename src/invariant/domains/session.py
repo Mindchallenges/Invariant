@@ -2,21 +2,23 @@
 
 The only domain with genuine cross-process concurrency: several sessions run
 against one repository at once, which is the situation the whole isolation
-protocol exists for. Per-session documents are written by their owner alone;
-the registry that indexes them is written by everyone and is therefore the only
-locked file.
+protocol exists for. The registry that indexes them is written by everyone, so
+it is locked. A session's own record is written by one session and many
+processes, its parallel hooks and its commands among them, so every
+read-modify-write of it goes through :func:`_changing`, which holds the record's
+lock across the load and the save, and holds it for nothing slower (BUG_108).
 """
 
 from __future__ import annotations
 
-import json
 import os
 import re
 import shutil
 import subprocess
 import time
 import uuid
-from collections.abc import Sequence
+from collections.abc import Callable, Iterator, Mapping, Sequence
+from contextlib import contextmanager, suppress
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -26,6 +28,7 @@ from ..core import plan as plan_reader
 from ..core import steps as steps_reader
 from ..core.errors import (
     GateFailure,
+    LockTimeout,
     ManifestError,
     StateError,
     TransitionError,
@@ -44,7 +47,7 @@ from ..core.rules import (
     is_exempt_path,
 )
 from ..core.stats import Usage, WatermarkSource
-from ..core.store import JsonStore, PreservesUnknownKeys
+from ..core.store import LOCK_TIMEOUT_SECONDS, JsonStore, PreservesUnknownKeys
 from .steps import StepsDomain
 
 REGISTRY = "registry.json"
@@ -62,6 +65,13 @@ _FIRST_EDIT_TO = "working"
 #: The states that free every docs-lock unit a session holds: it landed, it
 #: was torn down, or it was abandoned (ADR-014 D5).
 _RELEASES_DOCS_LOCK = frozenset({"merged", "torn_down", "abandoned"})
+
+#: The landing states whose docs are landed and whose code is not: held out of
+#: ``abandoned`` unless forced (ADR-014 D6).
+_DOCS_ONLY_LANDED = frozenset({"docs_landed", "half_landed"})
+
+#: The gate on ``isolated`` that is asked before there is a worktree (ADR-046 D22).
+PARTS_RULE = "session.parts_declared"
 
 #: The rule id a landing override is recorded under: a forced abandon of a
 #: session whose docs landed, and a finish forced past a store that no longer
@@ -91,14 +101,21 @@ CARRIER_TASK = "task"
 #: A carrier's task id is a key of the host's background ledger: a plain name.
 _TASK_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$")
 
+#: How often a transition judges a record that changed while it was judged,
+#: before it is refused with nothing written.
+ADVANCE_ATTEMPTS = 5
+
 #: Context a gate needs to know which question it is being asked, derived from
 #: the state being ENTERED. ``session.ff_merge_target`` and
 #: ``session.push_barrier`` serve double duty — they also fire from the
 #: pre-tool-use hook on raw ``git merge`` / ``git push`` commands — so without
 #: these flags they would read an empty command string on a machine
 #: transition and abstain, which is exactly the inertness AUD-05 describes.
+#: ``landing`` says that the session lands: ``guidelines.blocking_verdicts``
+#: is a pipeline's gate too, and is asked a little less there (ADR-046 I6).
 _GATE_EXTRA_BY_TARGET: dict[str, dict[str, Any]] = {
-    "merged": {"merging": True},
+    "reviewed": {"landing": True},
+    "merged": {"merging": True, "landing": True},
     "pushed": {"pushing": True},
 }
 
@@ -305,6 +322,13 @@ class Session(PreservesUnknownKeys):
     #: that may already be torn down, as a report is, since the chain reads
     #: it after the teardown.
     brief: dict | None = None
+    #: The account of each ``session sync`` that took in the base branch,
+    #: oldest first (ADR-046 D17): ``{"at", "from", "onto", "came_in",
+    #: "same", "changed", "gone"}``: the commits of the base branch the change
+    #: stood on, the files that differ between them, and the session's own
+    #: files whose change is the same, is another, or is no longer there. Only
+    #: the newest keeps its lists of files.
+    syncs: list[dict] = field(default_factory=list)
     #: The session's legs beyond its repository (ADR-014 D5). The repository
     #: leg is the record's own ``worktree``, ``branch`` and ``base``, so a
     #: record written before legs existed is already a one-repo session and
@@ -431,6 +455,7 @@ class SessionDomain:
         watermarks: WatermarkSource | None = None,
         clock=time.time,
         host_alive=None,
+        lock_timeout: float = LOCK_TIMEOUT_SECONDS,
     ) -> None:
         self.manifest = manifest
         self.store = store or JsonStore(manifest.state_root)
@@ -445,6 +470,9 @@ class SessionDomain:
         #: observed" and never as "cost nothing".
         self.watermarks = watermarks
         self.clock = clock
+        #: How long a writer waits for the record's lock. A person's command
+        #: waits the store's time; a hook passes its host's budget.
+        self.lock_timeout = lock_timeout
 
     def _reading(self, host_session_id: str | None) -> tuple[dict | None, str | None]:
         """Read the watermark and the counter it came from, or give up quietly.
@@ -758,8 +786,22 @@ class SessionDomain:
         state that spans the rebind is declined by ``core/stats`` and named as
         unattributable instead of rendering as a measured spend (BUG_014).
         """
-        session = self.require(session_id)
+        other = None if force else self.by_host_session(host_session_id)
+        with self._changing(session_id) as session:
+            if not force:
+                self._refuse_live_binding(session, host_session_id)
+            if other is not None and other.id != session.id:
+                raise UsageError(
+                    f"this host session already owns session {other.id} "
+                    f"({other.name}). One host session, one invariant session."
+                )
+            self._bind_host(session, host_session_id)
+        self._register(session)
+        return session
 
+    @staticmethod
+    def _refuse_live_binding(session: Session, host_session_id: str) -> None:
+        """Refuse to take a session from a host that is still there."""
         # `and not session.host_ended` narrows this by one clause, and the
         # clause is the whole session-outlives-its-host feature. A binding
         # whose host has ENDED is spent: there is nobody on the other end to
@@ -767,8 +809,7 @@ class SessionDomain:
         # them, so replacing it is not the hand-over this refusal exists to
         # prevent. Only a LIVE binding is.
         if (
-            not force
-            and session.host_session_id
+            session.host_session_id
             and not session.host_ended
             and session.host_session_id != host_session_id
         ):
@@ -782,18 +823,9 @@ class SessionDomain:
                 f"    invariant session resume {session.name}"
             )
 
-        if not force:
-            other = self.by_host_session(host_session_id)
-            if other is not None and other.id != session.id:
-                raise UsageError(
-                    f"this host session already owns session {other.id} "
-                    f"({other.name}). One host session, one invariant session."
-                )
-
-        return self._bind_host(session, host_session_id)
-
-    def _bind_host(self, session: Session, host_session_id: str) -> Session:
-        """Write the binding. The one place any route does it.
+    @staticmethod
+    def _bind_host(session: Session, host_session_id: str) -> None:
+        """Set the binding on a record being changed. The one place any route does it.
 
         Extracted so that :meth:`adopt_host_session` and :meth:`resume` cannot
         disagree about what binding a host *means*, because two of the three
@@ -815,9 +847,6 @@ class SessionDomain:
             session.hosts.append(outgoing)
         session.host_session_id = host_session_id
         session.host_ended = False
-        self._save(session)
-        self._register(session)
-        return session
 
     def end_host_session(self, host_session_id: str) -> Session | None:
         """Note that the host session owning a session has ended.
@@ -828,11 +857,14 @@ class SessionDomain:
         attribution candidate, which is the part that was causing harm, and
         ``doctor`` reports it as needing a decision.
         """
-        session = self.by_host_session(host_session_id)
-        if session is None:
+        found = self.by_host_session(host_session_id)
+        if found is None:
             return None
-        session.host_ended = True
-        self._save(session)
+        with self._changing(found.id) as session:
+            # Bound to another host since, which has not ended, or finished.
+            if session.host_session_id != found.host_session_id or session.state in _FINISHED:
+                return None
+            session.host_ended = True
         self._register(session)
         return session
 
@@ -913,8 +945,49 @@ class SessionDomain:
           make it a different rule.
         """
         host_session_id = host_session_id or os.environ.get("INVARIANT_HOST_SESSION_ID")
-        session = self.require(session_id)
+        seen = self.require(session_id)
+        other = self.by_host_session(host_session_id) if not force else None
+        # Read for the NEW host, so the row's `usage` watermark is counted from
+        # it: the seam where the counter changes identity sits on a row that
+        # says it is a seam (ADR-002 D3, BUG_014).
+        reading = self._reading(host_session_id or seen.host_session_id)
+        with self._changing(session_id) as session:
+            self._refuse_resume(session, host_session_id, force)
+            if other is not None and other.id != session.id:
+                raise UsageError(
+                    f"this host session already owns session {other.id} "
+                    f"({other.name}, {other.state}).\n"
+                    f"  Finish it first: invariant session teardown --id "
+                    f"{other.id}\n"
+                    f"  Or end it deliberately: invariant session transition "
+                    f"abandoned --id {other.id} --force --reason '<why>'"
+                )
+            previous_host = session.host_session_id
+            if host_session_id:
+                self._bind_host(session, host_session_id)
+            # No host identifier to bind to: the record keeps its spent binding
+            # untouched. Clearing `host_ended` with a stale id would hand the
+            # session straight back to the host that ended, through
+            # `by_host_session`, and put it back into `attributable` for everyone
+            # else — the widening this method is careful not to do.
 
+            session.resumed_count += 1
+            session.plan_touched = self._note(
+                session,
+                "resumed",
+                reading,
+                extra={
+                    "resumed": True,
+                    "host": host_session_id,
+                    "previous_host": previous_host,
+                },
+            )
+        self._register(session)
+        return session
+
+    @staticmethod
+    def _refuse_resume(session: Session, host_session_id: str | None, force: bool) -> None:
+        """Why the session as it stands cannot be picked up; see :meth:`resume`."""
         if session.state in {"torn_down", "abandoned"}:
             raise UsageError(
                 f"session {session.name} is {session.state}; there is nothing "
@@ -954,44 +1027,6 @@ class SessionDomain:
                 f"to it. Wait for that host to end, or pass force to take it "
                 f"over deliberately."
             )
-        if not force and host_session_id:
-            other = self.by_host_session(host_session_id)
-            if other is not None and other.id != session.id:
-                raise UsageError(
-                    f"this host session already owns session {other.id} "
-                    f"({other.name}, {other.state}).\n"
-                    f"  Finish it first: invariant session teardown --id "
-                    f"{other.id}\n"
-                    f"  Or end it deliberately: invariant session transition "
-                    f"abandoned --id {other.id} --force --reason '<why>'"
-                )
-
-        previous_host = session.host_session_id
-        if host_session_id:
-            self._bind_host(session, host_session_id)
-        # No host identifier to bind to: the record keeps its spent binding
-        # untouched. Clearing `host_ended` with a stale id would hand the
-        # session straight back to the host that ended, through
-        # `by_host_session`, and put it back into `attributable` for everyone
-        # else — the widening this method is careful not to do.
-
-        session.resumed_count += 1
-        # Recorded AFTER the rebind, so the row's `usage` watermark is read
-        # from the NEW host — the seam where the counter changes identity sits
-        # on a row that says it is a seam (ADR-002 D3, BUG_014).
-        now = self._note(
-            session,
-            "resumed",
-            extra={
-                "resumed": True,
-                "host": host_session_id,
-                "previous_host": previous_host,
-            },
-        )
-        session.plan_touched = now
-        self._save(session)
-        self._register(session)
-        return session
 
     def reap_stranded(self, dry_run: bool = False) -> list[Session]:
         """Abandon sessions whose worktree *and* branch are both gone.
@@ -1006,28 +1041,40 @@ class SessionDomain:
             b.strip().lstrip("+* ")
             for b in _branch_names(self.manifest.root)
         }
+
+        def gone(session: Session) -> bool:
+            return session.is_stranded and session.branch not in existing
+
         reaped: list[Session] = []
         for session in self.live():
-            if not session.is_stranded:
+            if not gone(session) or session.landing_state in _DOCS_ONLY_LANDED:
                 continue
-            if session.branch and session.branch in existing:
-                continue
-            if session.landing_state in ("docs_landed", "half_landed"):
-                continue  # held out of abandoned unless forced (ADR-014 D6)
-            reaped.append(session)
             if not dry_run:
-                self.release_docs_lock(session)
-                session.history.append(
-                    {
-                        "from": session.state,
-                        "to": "abandoned",
-                        "reason": "worktree and branch both gone",
-                    }
-                )
-                session.state = "abandoned"
-                self._save(session)
-                self._deregister(session.id)
+                session = self._abandon_lost(session.id, gone, lambda s: {
+                    "from": s.state, "reason": "worktree and branch both gone"})
+            if session is not None:
+                reaped.append(session)
         return reaped
+
+    def _abandon_lost(
+        self, session_id: str, gone: Callable[[Session], bool],
+        row: Callable[[Session], dict],
+    ) -> Session | None:
+        """Abandon a session that is still ``gone`` as its record stands now.
+
+        ``None`` with nothing written when it finished, its docs landed (held
+        out of abandoned unless forced, ADR-014 D6), or its worktree came
+        back, since the caller looked.
+        """
+        with self._changing(session_id) as session:
+            if (session.state in _FINISHED or session.landing_state in _DOCS_ONLY_LANDED
+                    or not gone(session)):
+                return None
+            session.history.append({"to": "abandoned", **row(session)})
+            session.state = "abandoned"
+        self.release_docs_lock(session)
+        self._deregister(session.id)
+        return session
 
     # -- lifecycle -----------------------------------------------------
 
@@ -1155,7 +1202,12 @@ class SessionDomain:
             host_ended=parked,
         )
         self._record_store_start(session)
-        self._save(session)
+        with self.store.lock(self._path(session.id), timeout=self.lock_timeout):
+            # Asked again where it holds: a second start of the same id would
+            # write over the first one's record.
+            if self.get(session.id) is not None:
+                raise UsageError(f"session {session.id!r} already exists")
+            self._save(session)
         self._register(session)
         return session
 
@@ -1218,6 +1270,27 @@ class SessionDomain:
             "base": session.base,
         }
 
+    def _refuse_before_isolating(self, session: Session) -> None:
+        """Ask what would hold ``isolated`` before a worktree is made: the edge's gates are
+        asked after it, and this one is about whether there may be one (ADR-046 D22)."""
+        blocking = [v for v in self.pending_gates(session, "isolated")
+                    if v.rule_id == PARTS_RULE and v.blocks]
+        if blocking:
+            raise GateFailure("this task says first which files it changes, so no worktree "
+                              "was made", verdicts=blocking)
+
+    def set_aside(self, session_id: str, reason: str) -> Session:
+        """End a session that did no work, so that it reads as such (ADR-027 D73): a plan or
+        a file list it wrote down all the same goes into its history. Done twice, it is done."""
+        with self._changing(session_id) as session:
+            if session.state == "abandoned":
+                return session
+            if session.plan or session.files:
+                self._note(session, "nothing of this was begun", (None, None),
+                           extra={"plan": session.plan, "files": session.files})
+                session.plan, session.files = [], []
+        return self.transition(session_id, "abandoned", reason=reason)
+
     def isolate(self, session_id: str, execute: bool = False) -> dict[str, Any]:
         session = self.require(session_id)
         plan = self.isolation_plan(session)
@@ -1227,6 +1300,7 @@ class SessionDomain:
             )
             return plan
 
+        self._refuse_before_isolating(session)
         if Path(plan["worktree"]).exists():
             raise UsageError(
                 f"{plan['worktree']} already exists; remove it or pick another "
@@ -1244,10 +1318,26 @@ class SessionDomain:
             raise StateError(f"worktree creation failed: {proc.stderr.strip()}")
 
         plan["manifest_copied"] = self._copy_local_manifest(Path(plan["worktree"]))
-        session.worktree = plan["worktree"]
-        session.branch = plan["branch"]
-        self._advance(session, "isolated", reason="worktree created")
+        try:
+            self._advance(
+                session.id, "isolated", reason="worktree created",
+                place={"worktree": plan["worktree"], "branch": plan["branch"]},
+            )
+        except StateError:
+            # The record could not take it. A worktree nobody's record names
+            # would refuse the next try, so what was just made is taken back.
+            self._take_back(plan)
+            raise
         return plan
+
+    def _take_back(self, plan: Mapping[str, Any]) -> None:
+        """Remove the worktree and branch :meth:`isolate` made a moment ago."""
+        for command in (["worktree", "remove", "--force", plan["worktree"]],
+                        ["branch", "-D", plan["branch"]]):
+            subprocess.run(
+                ["git", *command], cwd=str(self.manifest.root), capture_output=True,
+                text=True, check=False, env=git.repository_env(self.manifest.root),
+            )
 
     def _copy_local_manifest(self, worktree: Path) -> bool:
         """Copy a manifest kept out of git into a new worktree (ADR-020 D11).
@@ -1278,11 +1368,9 @@ class SessionDomain:
         first (ADR-021 D3), unless forced: `session transition` asks for it,
         and `session merge`'s own transition after the merge does not, having
         run them before it."""
-        session = self.require(session_id)
         if run_steps and not force:
-            self.run_steps(session, target, cwd=cwd)
-        self._advance(session, target, reason=reason, force=force, cwd=cwd)
-        return session
+            self.run_steps(self.require(session_id), target, cwd=cwd)
+        return self._advance(session_id, target, reason=reason, force=force, cwd=cwd)
 
     def run_steps(self, session: Session, target: str, cwd: Path | None = None) -> list[dict]:
         """Run the project's steps due on the edge into ``target`` and record
@@ -1368,12 +1456,12 @@ class SessionDomain:
 
         relative = path.resolve().relative_to(worktree)
         try:
-            self._advance(
-                session, _FIRST_EDIT_TO, reason=f"first edit: {relative}", cwd=cwd
+            return self._advance(
+                session.id, _FIRST_EDIT_TO, reason=f"first edit: {relative}", cwd=cwd,
+                only_from=_FIRST_EDIT_FROM,
             )
         except (GateFailure, TransitionError):
             return None
-        return session
 
     #: Longer than any path this could name. macOS caps a path at 1024 bytes
     #: and Linux at 4096, so a string past the larger bound is not a path that
@@ -1381,12 +1469,11 @@ class SessionDomain:
     _PATH_MAX = 4096
 
     def add_files(self, session_id: str, paths: list[str]) -> Session:
-        session = self.require(session_id)
-        for path in paths:
-            self._reject_if_not_a_path(path)
-            if path not in session.files:
-                session.files.append(path)
-        self._save(session)
+        with self._changing(session_id) as session:
+            for path in paths:
+                self._reject_if_not_a_path(path)
+                if path not in session.files:
+                    session.files.append(path)
         return session
 
     def _reject_if_not_a_path(self, path: str) -> None:
@@ -1432,51 +1519,58 @@ class SessionDomain:
     # back: a path nobody could delete blocked the review boundary until the
     # missing command was written (BUG_057). A `done` that cannot be undone is
     # that bug one field over, against a gate that blocks a turn.
+    #
+    # Each stamps ``plan_touched``, the plan's own clock, and never the
+    # heartbeat: that anchors the per-transition ``elapsed`` telemetry, so a
+    # checklist edit would silently rewrite the record of what a *state* cost.
+    # Each takes exactly one reading of the clock, since two readings are two
+    # times, and an entry whose ``done_at`` and whose ``plan_touched`` disagree
+    # is a record with two answers to one question.
 
     def plan_add(self, session_id: str, title: str) -> Session:
         """Record a deliverable this session owes."""
-        session = self.require(session_id)
-        self._reject_if_not_a_deliverable(title)
-        session.plan.append(
-            {
-                "n": plan_reader.next_n(session.plan),
-                "title": title.strip(),
-                "done": False,
-                "done_at": None,
-            }
-        )
-        self._touch_plan(session, self.clock())
+        with self._changing(session_id) as session:
+            self._reject_if_not_a_deliverable(title)
+            session.plan.append(
+                {
+                    "n": plan_reader.next_n(session.plan),
+                    "title": title.strip(),
+                    "done": False,
+                    "done_at": None,
+                }
+            )
+            session.plan_touched = self.clock()
         return session
 
     def plan_done(self, session_id: str, n: int) -> Session:
         """Mark deliverable ``n`` done."""
-        session = self.require(session_id)
-        entry = self._plan_entry(session, n)
-        now = self.clock()
-        # The moment it was FIRST finished. Marking a done entry done again is
-        # not an event, and re-stamping would quietly move the record of when
-        # the work actually landed.
-        if not entry.get("done"):
-            entry["done_at"] = now
-        entry["done"] = True
-        self._touch_plan(session, now)
+        with self._changing(session_id) as session:
+            entry = self._plan_entry(session, n)
+            now = self.clock()
+            # The moment it was FIRST finished. Marking a done entry done again is
+            # not an event, and re-stamping would quietly move the record of when
+            # the work actually landed.
+            if not entry.get("done"):
+                entry["done_at"] = now
+            entry["done"] = True
+            session.plan_touched = now
         return session
 
     def plan_reopen(self, session_id: str, n: int) -> Session:
         """Undo a `plan done`. The way back from marking the wrong number."""
-        session = self.require(session_id)
-        entry = self._plan_entry(session, n)
-        entry["done"] = False
-        entry["done_at"] = None
-        self._touch_plan(session, self.clock())
+        with self._changing(session_id) as session:
+            entry = self._plan_entry(session, n)
+            entry["done"] = False
+            entry["done_at"] = None
+            session.plan_touched = self.clock()
         return session
 
     def plan_remove(self, session_id: str, n: int) -> Session:
         """Drop a deliverable. Its number is retired, never reissued."""
-        session = self.require(session_id)
-        self._plan_entry(session, n)
-        session.plan = [e for e in session.plan if e.get("n") != n]
-        self._touch_plan(session, self.clock())
+        with self._changing(session_id) as session:
+            self._plan_entry(session, n)
+            session.plan = [e for e in session.plan if e.get("n") != n]
+            session.plan_touched = self.clock()
         return session
 
     # -- the declared decisions (ADR-018 D9) ------------------------------
@@ -1485,36 +1579,33 @@ class SessionDomain:
         self, session_id: str, need_id: str | None = None, draft: str | None = None
     ) -> Session:
         """Declare a decision: the id of its need, or a one-line draft."""
-        session = self.require(session_id)
-        if (need_id is None) == (draft is None):
-            raise UsageError(
-                "declare a decision by the id of its need or by --draft \"<one "
-                "line>\", one of the two"
-            )
-        entry = {"n": self._next_decision(session), "id": None, "draft": None}
-        if need_id is not None:
-            entry["id"] = self._decision_id(need_id)
-        else:
-            self._reject_if_not_a_deliverable(draft)
-            entry["draft"] = draft.strip()
-        session.decisions.append(entry)
-        self._save(session)
+        with self._changing(session_id) as session:
+            if (need_id is None) == (draft is None):
+                raise UsageError(
+                    "declare a decision by the id of its need or by --draft \"<one "
+                    "line>\", one of the two"
+                )
+            entry = {"n": self._next_decision(session), "id": None, "draft": None}
+            if need_id is not None:
+                entry["id"] = self._decision_id(need_id)
+            else:
+                self._reject_if_not_a_deliverable(draft)
+                entry["draft"] = draft.strip()
+            session.decisions.append(entry)
         return session
 
     def decisions_resolve(self, session_id: str, n: int, need_id: str) -> Session:
         """Name the need draft ``n`` became; the draft's text is kept."""
-        session = self.require(session_id)
-        entry = self._decision_entry(session, n)
-        entry["id"] = self._decision_id(need_id)
-        self._save(session)
+        with self._changing(session_id) as session:
+            entry = self._decision_entry(session, n)
+            entry["id"] = self._decision_id(need_id)
         return session
 
     def decisions_remove(self, session_id: str, n: int) -> Session:
         """Drop a declared decision. Its number is retired, never reissued."""
-        session = self.require(session_id)
-        self._decision_entry(session, n)
-        session.decisions = [e for e in session.decisions if e.get("n") != n]
-        self._save(session)
+        with self._changing(session_id) as session:
+            self._decision_entry(session, n)
+            session.decisions = [e for e in session.decisions if e.get("n") != n]
         return session
 
     def _decision_id(self, need_id: str) -> str:
@@ -1565,22 +1656,6 @@ class SessionDomain:
             f"{known or 'no deliverables recorded'}"
         )
 
-    def _touch_plan(self, session: Session, now: float) -> None:
-        """Stamp the plan's own clock and save. Never the heartbeat.
-
-        ``heartbeat`` anchors the per-transition ``elapsed`` telemetry, so
-        stamping it here would shorten the next transition's recorded duration
-        by however long the checklist edit happened to be after the last one —
-        a plan edit silently rewriting the record of what a *state* cost.
-
-        ``now`` is passed in rather than read here because each mutation must
-        take exactly one reading: two calls to a clock are two different times,
-        and an entry whose ``done_at`` and whose ``plan_touched`` disagree by a
-        few microseconds is a record with two answers to one question.
-        """
-        session.plan_touched = now
-        self._save(session)
-
     def _reject_if_not_a_deliverable(self, title: str) -> None:
         """Refuse a string that cannot name a deliverable.
 
@@ -1618,10 +1693,9 @@ class SessionDomain:
         by hand — which the engine correctly refuses — or an override, which
         spends a gate's credibility on a typo.
         """
-        session = self.require(session_id)
-        wanted = set(paths)
-        session.files = [f for f in session.files if f not in wanted]
-        self._save(session)
+        with self._changing(session_id) as session:
+            wanted = set(paths)
+            session.files = [f for f in session.files if f not in wanted]
         return session
 
     # -- one-shot overrides -------------------------------------------
@@ -1678,7 +1752,7 @@ class SessionDomain:
                 "reason is indistinguishable from the gate never having run, "
                 "which is the thing this library exists to remove."
             )
-        session = self.require(session_id)
+        seen = self.require(session_id)
         if get_rule(rule_id) is None:
             # The same loudness `core.rules.evaluate` already applies to a gate
             # naming a rule that does not exist, for the same reason: a typo
@@ -1689,9 +1763,9 @@ class SessionDomain:
             here = RuleContext(
                 manifest=self.manifest,
                 cwd=Path(cwd or self.manifest.root),
-                session=session.to_dict(),
-                pipeline=self._pipeline_record(session.id),
-                earlier_pipelines=self._earlier_pipelines(session.id),
+                session=seen.to_dict(),
+                pipeline=self._pipeline_record(seen.id),
+                earlier_pipelines=self._earlier_pipelines(seen.id),
             )
             refusal = guideline_override_refusal(here, rule_id)
             if refusal is not None:
@@ -1705,9 +1779,6 @@ class SessionDomain:
         if calls < 1:
             raise UsageError("--calls must be at least 1")
 
-        session.pending_overrides = [
-            o for o in session.pending_overrides if o.get("rule") != rule_id
-        ]
         grant: dict[str, Any] = {
             "rule": rule_id,
             "reason": reason.strip(),
@@ -1720,19 +1791,21 @@ class SessionDomain:
             grant["signed"] = signed
         if over:
             grant["over"] = over
-        session.pending_overrides.append(grant)
-        self._save(session)
+        with self._changing(session_id) as session:
+            session.pending_overrides = [
+                o for o in session.pending_overrides if o.get("rule") != rule_id
+            ]
+            session.pending_overrides.append(grant)
         return session
 
     def clear_override(self, session_id: str, rule_id: str | None = None) -> Session:
         """Withdraw an unspent grant, or all of them."""
-        session = self.require(session_id)
-        session.pending_overrides = (
-            []
-            if rule_id is None
-            else [o for o in session.pending_overrides if o.get("rule") != rule_id]
-        )
-        self._save(session)
+        with self._changing(session_id) as session:
+            session.pending_overrides = (
+                []
+                if rule_id is None
+                else [o for o in session.pending_overrides if o.get("rule") != rule_id]
+            )
         return session
 
     def consume_override(
@@ -1743,31 +1816,33 @@ class SessionDomain:
         Spending it appends to ``overrides`` — the same list a forced
         transition writes to — so the compliance record shows a gate that was
         passed deliberately rather than a gate that quietly did not fire.
+        A hook asks this of every verdict that stops a call, and nearly always
+        nothing is granted, so that answer is taken from a plain read.
         """
-        session = self.get(session_id)
-        if session is None:
-            return None
-        grant = next(
-            (o for o in session.pending_overrides if o.get("rule") == rule_id), None
-        )
-        if grant is None:
-            return None
+        def held(session: Session | None) -> dict | None:
+            grants = session.pending_overrides if session is not None else []
+            return next((o for o in grants if o.get("rule") == rule_id), None)
 
-        remaining = int(grant.get("calls", 1)) - 1
-        if remaining > 0:
-            grant["calls"] = remaining
-        else:
-            session.pending_overrides.remove(grant)
+        if held(self.get(session_id)) is None:
+            return None
+        with self._changing(session_id) as session:
+            grant = held(session)
+            if grant is None:  # another process spent its last call
+                return None
+            remaining = int(grant.get("calls", 1)) - 1
+            if remaining > 0:
+                grant["calls"] = remaining
+            else:
+                session.pending_overrides.remove(grant)
 
-        spent = {
-            "rule": rule_id,
-            "reason": grant.get("reason", "overridden"),
-            "surface": surface,
-            "one_shot": True,
-            "remaining": max(0, remaining),
-        }
-        session.overrides.append(spent)
-        self._save(session)
+            spent = {
+                "rule": rule_id,
+                "reason": grant.get("reason", "overridden"),
+                "surface": surface,
+                "one_shot": True,
+                "remaining": max(0, remaining),
+            }
+            session.overrides.append(spent)
         return spent
 
     # -- the store's docs lock (ADR-014 D5) -----------------------------
@@ -1807,8 +1882,7 @@ class SessionDomain:
         keys = [doclock.resolve_unit(self.manifest, lock.config, u) for u in units]
         out = lock.acquire(self._holder(session), keys) if keys else lock.outcome(session.id)
         lock.touch(session.id)
-        self._record_spans(session, lock, out)
-        self._save(session)
+        out.unwritten = not self._deliver(lock, session.id)
         return out
 
     def docs_releasable(self, session_id: str, units: Sequence[str] = ()) -> list[str]:
@@ -1828,14 +1902,11 @@ class SessionDomain:
         A release that leaves the session holding no unit lands the store
         leg (ADR-014 D6): ``landing.store`` is the store's sha it released at.
         """
-        session = self.require(session_id)
+        self.require(session_id)
         lock = self._docs_lock()
         keys = [doclock.resolve_unit(self.manifest, lock.config, u) for u in units] or None
-        out = lock.release(session.id, keys)
-        self._record_spans(session, lock, out)
-        if out.closed and not out.held and not self.open_spans(session):
-            self._landing(session)["store"] = out.closed[-1].get("released_at_sha")
-        self._save(session)
+        out = lock.release(session_id, keys)
+        out.unwritten = not self._deliver(lock, session_id)
         return out
 
     # -- the landing record (ADR-014 D6) ---------------------------------
@@ -1853,9 +1924,8 @@ class SessionDomain:
     def record_migrate(self, session_id: str, migrate: dict) -> Session:
         """Record the move ``session_id`` carries, and the marker that names it
         while neither home is complete (ADR-014 D12)."""
-        session = self.require(session_id)
-        session.migrate = {**migrate, "finished": None}
-        self._save(session)
+        with self._changing(session_id) as session:
+            session.migrate = {**migrate, "finished": None}
         storemigrate.write_marker(
             self.manifest.state_root,
             {
@@ -1875,21 +1945,22 @@ class SessionDomain:
         """A migrate session's store leg landed (ADR-014 D6): ``landing.store``
         is the store's HEAD when the release left it unset, which is a move
         that wrote no policy path and so took no docs-lock unit."""
-        session = self.require(session_id)
-        root = self.store_root_of(session)
-        landing = self._landing(session)
-        if landing.get("store") is None and root is not None:
-            landing["store"] = git.resolve_commit(root, "HEAD")
-            self._save(session)
+        root = self.store_root_of(self.require(session_id))
+        head = git.resolve_commit(root, "HEAD") if root is not None else None
+        with self._changing(session_id) as session:
+            if head is not None and self._landing(session).get("store") is None:
+                session.landing["store"] = head
         return session
 
     def finish_migrate(self, session_id: str) -> Session:
         """The move is complete: its repository leg landed and what follows
-        the landing ran. The marker goes with it."""
+        the landing ran. The marker goes with it; a record that is busy keeps
+        its move undated, since the landing this follows is done."""
         session = self.require(session_id)
-        if session.migrate is not None and session.migrate.get("finished") is None:
-            session.migrate["finished"] = self.clock()
-            self._save(session)
+        with suppress(LockTimeout), self._changing(session_id) as record:
+            if record.migrate is not None and record.migrate.get("finished") is None:
+                record.migrate["finished"] = self.clock()
+            session = record
         storemigrate.clear_marker(self.manifest.state_root, session.id)
         return session
 
@@ -1918,27 +1989,36 @@ class SessionDomain:
         half-landed, and ``session merge`` or ``session resume`` finishes it.
         An in-repo session records nothing, exactly as before.
         """
-        session = self.require(session_id)
-        if self.manifest.store is None and session.migrate is None:
-            return session
-        self._landing(session)["failed"] = {
-            "at": self.clock(),
-            "detail": detail,
-            "head": head,
-            "base": session.base,
-        }
-        self._save(session)
+        with self._changing(session_id) as session:
+            if self.manifest.store is None and session.migrate is None:
+                return session
+            self._landing(session)["failed"] = {
+                "at": self.clock(),
+                "detail": detail,
+                "head": head,
+                "base": session.base,
+            }
         return session
 
     def record_repo_landed(self, session_id: str, sha: str | None) -> Session:
         """Record the repo leg landed at the base's ``sha`` (D6), in a store
         project only; the failure the merge finished is cleared."""
-        session = self.require(session_id)
-        if self.manifest.store is None and session.migrate is None:
-            return session
-        landing = self._landing(session)
-        landing["repo"], landing["failed"] = sha, None
-        self._save(session)
+        with self._changing(session_id) as session:
+            if self.manifest.store is None and session.migrate is None:
+                return session
+            landing = self._landing(session)
+            landing["repo"], landing["failed"] = sha, None
+        return session
+
+    def record_sync(self, session_id: str, account: Mapping[str, Any]) -> Session:
+        """Keep the account of one ``session sync`` (ADR-046 D17), stamped now.
+        The earlier ones keep the two commits they moved between."""
+        with self._changing(session_id) as session:
+            session.syncs = [
+                {key: old[key] for key in ("at", "from", "onto") if key in old}
+                for old in session.syncs if isinstance(old, Mapping)
+            ]
+            session.syncs.append({"at": self.clock(), **account})
         return session
 
     def store_landing_mismatch(self, session: Session) -> tuple[str, str | None] | None:
@@ -1959,18 +2039,17 @@ class SessionDomain:
     ) -> Session:
         """Record a finish forced past a store that no longer holds the sha
         the session's docs landed at (D6): both values, never silent."""
-        session = self.require(session_id)
-        session.overrides.append(
-            {
-                "rule": LANDING_RULE,
-                "store": recorded,
-                "store_head": head,
-                "reason": "finished with --force past a store that no longer "
-                "contains the landed sha",
-                "at": self.clock(),
-            }
-        )
-        self._save(session)
+        with self._changing(session_id) as session:
+            session.overrides.append(
+                {
+                    "rule": LANDING_RULE,
+                    "store": recorded,
+                    "store_head": head,
+                    "reason": "finished with --force past a store that no longer "
+                    "contains the landed sha",
+                    "at": self.clock(),
+                }
+            )
         return session
 
     def landed_store_commits(self, session: Session) -> list[str]:
@@ -1994,12 +2073,15 @@ class SessionDomain:
                         out.append(line)
         return out
 
-    def _hold_landed_abandon(self, session: Session, force: bool, reason: str | None) -> None:
+    def _landed_abandon(
+        self, session: Session, force: bool, reason: str | None
+    ) -> dict | None:
         """A session whose docs landed and whose repo has not is held out of
         ``abandoned`` unless forced (D6); a forced abandon records the store
-        commits that stay landed. There is no rollback (ruling 8)."""
-        if session.landing_state not in ("docs_landed", "half_landed"):
-            return
+        commits that stay landed, in the override this answers with. There is
+        no rollback (ruling 8). ``None``: nothing to record."""
+        if session.landing_state not in _DOCS_ONLY_LANDED:
+            return None
         commits = self.landed_store_commits(session)
         landed = session.landing["store"]
         if not force:
@@ -2014,92 +2096,52 @@ class SessionDomain:
                 f"it deliberately with --force --reason '<why>'; nothing is "
                 f"rolled back (ruling 8)."
             )
-        session.overrides.append(
-            {
-                "rule": LANDING_RULE,
-                "from": session.state,
-                "to": "abandoned",
-                "reason": reason or "forced",
-                "store": landed,
-                "store_commits": commits,
-                "at": self.clock(),
-            }
-        )
+        return {
+            "rule": LANDING_RULE,
+            "from": session.state,
+            "to": "abandoned",
+            "reason": reason or "forced",
+            "store": landed,
+            "store_commits": commits,
+            "at": self.clock(),
+        }
 
     def docs_wait(self, session_id: str, timeout: float) -> doclock.Outcome:
         """Block until the session's lease waits for nothing, or ``timeout``."""
         session = self.require(session_id)
         lock = self._docs_lock()
         out = lock.wait(session.id, timeout)
-        self._record_spans(session, lock, out)
-        self._save(session)
+        out.unwritten = not self._deliver(lock, session.id)
         return out
 
     def docs_take_over(self, session_id: str, unit: str, reason: str) -> doclock.Outcome:
-        """Take one unit of a stale lease over, recorded in both sessions' overrides."""
+        """Take one unit of a stale lease over, recorded in both sessions' overrides.
+
+        The previous holder's record may live in another repository's state
+        root, since a store serves several; :meth:`_deliver` writes both.
+        """
         session = self.require(session_id)
         lock = self._docs_lock()
         key = doclock.resolve_unit(self.manifest, lock.config, unit)
-        out, previous = lock.take_over(self._holder(session), key, reason)
-        now = self.clock()
-        session.overrides.append(
-            {
-                "rule": doclock.TAKEOVER_RULE,
-                "unit": key,
-                "reason": reason.strip(),
-                "taken_from": previous.get("session"),
-                "stale": previous.get("why"),
-                "at": now,
-            }
-        )
-        self._record_spans(session, lock, out)
-        self._save(session)
-        self._record_taken(previous, key, reason.strip(), session.id, now)
+        out, _previous = lock.take_over(self._holder(session), key, reason)
+        out.unwritten = not self._deliver(lock, session.id)
         return out
-
-    def _record_taken(
-        self, previous: dict, unit: str, reason: str, by: str, now: float
-    ) -> None:
-        """Write the takeover into the previous holder's own record.
-
-        That session may live in another repository's state root, since a
-        store serves several. Its lease was stale, so it is not writing its
-        record at the same time; a record that cannot be found is skipped.
-        """
-        sid, root = previous.get("session"), previous.get("state_root")
-        if not sid or not root:
-            return
-        store = self.store if Path(root) == Path(self.manifest.state_root) else JsonStore(Path(root))
-        raw = store.read(self._path(sid))
-        if not raw:
-            return
-        victim = Session.from_dict(raw)
-        leg = self._store_leg(victim)
-        span = previous.get("span") or {}
-        for entry in leg["lock_spans"]:
-            if entry.get("unit") == unit and not entry.get("released_at"):
-                entry.update({k: v for k, v in span.items() if k not in ("lease", "unit")})
-                break
-        else:
-            leg["lock_spans"].append(dict(span))
-        victim.overrides.append(
-            {"rule": doclock.TAKEOVER_RULE, "unit": unit, "reason": reason, "taken_by": by, "at": now}
-        )
-        store.write(self._path(sid), victim.to_dict())
 
     def release_docs_lock(self, session: Session) -> doclock.Outcome | None:
         """Free every unit ``session`` holds or waits for: it landed, was torn
-        down or was abandoned. Never refused for uncommitted changes, which
-        the closed span names instead; a store that cannot be read leaves the
-        units to go stale, to be taken over with a reason."""
+        down or was abandoned, as its record says by now. Never refused for
+        uncommitted changes, which the closed span names instead; a store that
+        cannot be read leaves the units to go stale, to be taken over with a
+        reason. ``session`` as handed in is brought level too."""
         if self.manifest.store is None:
             return None
         try:
             lock = self._docs_lock()
             out = lock.release(session.id, None, check=False)
+            self._level(session, lock.read())
         except (StateError, ManifestError, UsageError):
             return None
-        self._record_spans(session, lock, out)
+        out.unwritten = not self._deliver(lock, session.id)
         return out
 
     def docs_units(self) -> list[dict]:
@@ -2126,12 +2168,9 @@ class SessionDomain:
             return None
         lock = self._docs_lock(config)
         session = self.require(session_id)
-        before = json.dumps(session.legs, sort_keys=True, default=str)
         out = lock.grant_free(self._holder(session), unit)
         lock.touch(session.id)
-        self._record_spans(session, lock, out)
-        if json.dumps(session.legs, sort_keys=True, default=str) != before:
-            self._save(session)
+        self._bring_level(lock, self.store, session.id)
         return out
 
     def docs_write(
@@ -2178,14 +2217,11 @@ class SessionDomain:
         else:
             session = self.require(session_id)
             if proven:
-                before = json.dumps(session.legs, sort_keys=True, default=str)
+                holder = self._holder(session)
                 for unit in units:
-                    self._record_spans(
-                        session, lock, lock.grant_free(self._holder(session), unit)
-                    )
+                    lock.grant_free(holder, unit)
                 lock.touch(session.id)
-                if json.dumps(session.legs, sort_keys=True, default=str) != before:
-                    self._save(session)
+                self._bring_level(lock, self.store, session.id)
             for unit in units:
                 standing = lock.standing(session.id, unit)
                 if standing["held"]:
@@ -2268,11 +2304,52 @@ class SessionDomain:
     def record_store_pull(self, session_id: str, state: str | None) -> Session:
         """Record how the store's pull went (ADR-014 D7): ``stale`` or
         ``current``. ``None`` records nothing, since no pull reached a verdict."""
-        session = self.require(session_id)
-        if state is not None and session.store_pull != state:
+        if state is None:
+            return self.require(session_id)
+        with self._changing(session_id) as session:
             session.store_pull = state
-            self._save(session)
         return session
+
+    def _deliver(self, lock: doclock.DocsLock, session_id: str) -> bool:
+        """Bring ``session_id``'s record level with the lease, and every other
+        session's the lease still owes something: a previous holder's after a
+        takeover, or one that ended before its record could be written. Whether
+        ``session_id``'s own is level.
+
+        A follow-up of a step that is done, so it never fails one: a record
+        that is busy takes its notes at the next docs command (BUG_108).
+        """
+        level = self._bring_level(lock, self.store, session_id)
+        for other, notes in lock.read()["owed"].items():
+            if other == session_id:
+                continue
+            root = Path(notes[0].get("state_root") or self.manifest.state_root)
+            here = root == Path(self.manifest.state_root)
+            self._bring_level(lock, self.store if here else JsonStore(root), other)
+        return level
+
+    def _bring_level(self, lock: doclock.DocsLock, store: JsonStore, session_id: str) -> bool:
+        """One session's record brought level with the lease, and what it took
+        struck out there. ``False``, with nothing lost, when either is busy.
+
+        Asked of a plain read first: most tool calls in a store project move
+        no span, and those take no lock and wait for nobody. A record that is
+        gone takes nothing, and its notes are dropped.
+        """
+        try:
+            record = lock.read()
+            taken = record["owed"].get(session_id, [])
+            seen = _load(store, session_id)
+            before = seen.to_dict() if seen is not None else None
+            if seen is not None:
+                self._level(seen, record)
+            if seen is not None and seen.to_dict() != before:
+                with _changing(store, session_id, self.lock_timeout) as session:
+                    taken = self._level(session, lock.read())
+            lock.settle(session_id, taken)
+        except StateError:
+            return False
+        return True
 
     def _store_leg(self, session: Session) -> dict:
         for leg in session.legs:
@@ -2284,35 +2361,30 @@ class SessionDomain:
         session.legs.append(leg)
         return leg
 
-    def _record_spans(
-        self, session: Session, lock: doclock.DocsLock, out: doclock.Outcome
-    ) -> None:
-        """Bring the session's store leg in line with the lease record.
+    def _level(self, session: Session, record: dict) -> list[dict]:
+        """Bring a session's record level with the lease record ``record``, and
+        answer with the notes it took.
 
-        Spans the call opened or closed are written as they are; a unit the
-        lease gained by hand-over since the session last looked opens its span
-        from the record's own ``since`` and ``sha``.
+        What the lease owes it is entered first: closed spans, a takeover's
+        override, the sha its docs landed at. Then every unit its lease holds
+        and has no open span for opens one, from the record's own ``since`` and
+        ``sha``, however the unit came to it. Doing it twice changes nothing,
+        so a note that could not be struck out is harmless.
         """
-        if not out.opened and not out.closed and out.lease is None and not any(
-            leg.get("kind") == "store" for leg in session.legs
-        ):
-            return
-        leg = self._store_leg(session)
-        spans = leg["lock_spans"]
-        for opened in out.opened:
-            spans.append(dict(opened))
-        for closed in out.closed:
-            for entry in reversed(spans):
-                if entry.get("unit") == closed["unit"] and not entry.get("released_at"):
-                    entry.update({k: v for k, v in closed.items() if k != "unit"})
-                    break
-            else:
-                spans.append(dict(closed))
-        record = lock.read()
-        lid = out.lease or lock.lease_id(record, session.id)
-        open_units = {e.get("unit") for e in spans if not e.get("released_at")}
+        notes = record["owed"].get(session.id, [])
+        lid = next((i for i, lease in record["leases"].items()
+                    if lease.get("session") == session.id), None)
+        if not notes and lid is None:
+            return notes
+        spans = self._store_leg(session)["lock_spans"]
+        for note in notes:
+            if note.get("span"):
+                _close_span(spans, note["span"])
+            if note.get("override") and note["override"] not in session.overrides:
+                session.overrides.append(dict(note["override"]))
+        open_units = {s.get("unit") for s in spans if not s.get("released_at")}
         for key, unit in sorted(record["units"].items()):
-            if lid and unit.get("holder") == lid and key not in open_units:
+            if lid is not None and unit.get("holder") == lid and key not in open_units:
                 spans.append(
                     {
                         "lease": lid,
@@ -2321,10 +2393,15 @@ class SessionDomain:
                         "acquired_at_sha": unit.get("sha"),
                     }
                 )
-        # A unit held again means the docs are not landed (ADR-014 D6): they
-        # land at the release that leaves the session holding none.
-        if session.landing and session.landing.get("store") and self.open_spans(session):
-            session.landing["store"] = None
+        # The docs are landed at the release that leaves the session holding
+        # none, and not landed while a unit is held again (ADR-014 D6).
+        landed = next((n["landed"] for n in reversed(notes) if "landed" in n), None)
+        if self.open_spans(session):
+            if session.landing and session.landing.get("store"):
+                session.landing["store"] = None
+        elif landed is not None:
+            self._landing(session)["store"] = landed
+        return notes
 
     # -- stand-down ----------------------------------------------------
 
@@ -2370,22 +2447,20 @@ class SessionDomain:
                     f"no rule {rule_id!r}; 'invariant rules list' shows them all"
                 )
 
-        session = self.require(session_id)
-        session.standdown = {
-            "reason": reason.strip(),
-            "until": until,
-            "include": sorted(set(include)),
-            "pipeline_started": pipeline_started if until == "pipeline" else None,
-            "granted": self.clock(),
-        }
-        self._save(session)
+        with self._changing(session_id) as session:
+            session.standdown = {
+                "reason": reason.strip(),
+                "until": until,
+                "include": sorted(set(include)),
+                "pipeline_started": pipeline_started if until == "pipeline" else None,
+                "granted": self.clock(),
+            }
         return session
 
     def stand_up(self, session_id: str) -> Session:
         """Lift a stand-down. Idempotent — lifting nothing is not an error."""
-        session = self.require(session_id)
-        session.standdown = None
-        self._save(session)
+        with self._changing(session_id) as session:
+            session.standdown = None
         return session
 
     def record_push(
@@ -2395,16 +2470,12 @@ class SessionDomain:
         force: bool = False,
         reason: str | None = None,
     ) -> Session:
-        session = self.require(session_id)
-        # Advance FIRST, then count. `pushed`'s entry gates include the push
-        # barrier, and incrementing before evaluating would make the very push
-        # being recorded read as a second one.
-        self._advance(session, "pushed", reason=reason or "push recorded",
-                      force=force, cwd=cwd)
-        session.push_count += 1
-        self._save(session)
-        self._register(session)
-        return session
+        # Counted with the transition and after its gates: `pushed`'s entry
+        # gates include the push barrier, and counting before them would make
+        # the very push being recorded read as a second one. One save, so the
+        # record never says `pushed` with no push counted (BUG_108).
+        return self._advance(session_id, "pushed", reason=reason or "push recorded",
+                             force=force, cwd=cwd, pushes=1)
 
     # -- handing off to the next host session --------------------------
     #
@@ -2460,7 +2531,7 @@ class SessionDomain:
                 f"{outcome!r} is not an outcome; report one of "
                 f"{', '.join(REPORT_OUTCOMES)}"
             )
-        session = self.require(session_id)
+        reading = self._reading(self.require(session_id).host_session_id)
         text = None
         if note is not None:
             text = vet_line(
@@ -2471,11 +2542,11 @@ class SessionDomain:
                 refused="the report is not recorded",
                 again="report again",
             )
-        now = self._note(session, f"report {outcome}", extra={"report": outcome})
-        session.reports.append(
-            {"outcome": outcome, "note": text, "at": now, "state": session.state}
-        )
-        self._save(session)
+        with self._changing(session_id) as session:
+            now = self._note(session, f"report {outcome}", reading, extra={"report": outcome})
+            session.reports.append(
+                {"outcome": outcome, "note": text, "at": now, "state": session.state}
+            )
         if session.state not in _FINISHED:
             self._register(session)
         return session
@@ -2515,11 +2586,11 @@ class SessionDomain:
                 refused="the account is not recorded",
                 again="record it again",
             )
-        session = self.require(session_id)
-        now = self._note(session, f"brief {state}", extra={"brief": state})
-        session.brief = {"state": state, "left": text, "carried_by": carriers,
-                         "entry": entry, "at": now}
-        self._save(session)
+        reading = self._reading(self.require(session_id).host_session_id)
+        with self._changing(session_id) as session:
+            now = self._note(session, f"brief {state}", reading, extra={"brief": state})
+            session.brief = {"state": state, "left": text, "carried_by": carriers,
+                             "entry": entry, "at": now}
         if session.state not in _FINISHED:
             self._register(session)
         return session
@@ -2531,13 +2602,13 @@ class SessionDomain:
         registry indexes sessions in flight, teardown removed this one from it,
         and a handoff must not put it back.
         """
-        session = self.require(session_id)
+        reading = self._reading(self.require(session_id).host_session_id)
         text = self.vet_handoff_note(note)
-        now = self._note(session, "handoff", extra={"handoff": name})
-        session.handoffs.append(
-            {"note": text, "name": name, "at": now, "state": session.state}
-        )
-        self._save(session)
+        with self._changing(session_id) as session:
+            now = self._note(session, "handoff", reading, extra={"handoff": name})
+            session.handoffs.append(
+                {"note": text, "name": name, "at": now, "state": session.state}
+            )
         if session.state not in _FINISHED:
             self._register(session)
         return session
@@ -2638,9 +2709,10 @@ class SessionDomain:
         session, entry = found
         if entry.get("consumed"):
             return None
-        return self._consume_handoff(
+        consumed = self._consume_handoff(
             session, entry, "claimed", session_id, host_session_id
         )
+        return consumed[1] if consumed is not None else None
 
     def dismiss_handoff(
         self,
@@ -2659,7 +2731,12 @@ class SessionDomain:
         consumed = self._consume_handoff(
             session, entry, "dismissed", session_id, host_session_id
         )
-        return session, consumed
+        if consumed is None:
+            raise UsageError(
+                "this handoff was taken up while it was being dismissed; nothing "
+                "was written"
+            )
+        return consumed
 
     def dismissable_handoff(self, cwd: Path | None = None) -> tuple[Session, dict]:
         """The note ``dismiss_handoff`` would retire, or the refusal it gives.
@@ -2694,31 +2771,37 @@ class SessionDomain:
 
     def _consume_handoff(
         self,
-        session: Session,
+        owner: Session,
         entry: dict,
         how: str,
         session_id: str | None,
         host_session_id: str | None,
-    ) -> dict:
+    ) -> tuple[Session, dict] | None:
         """Write the marker onto the entry and a standstill row onto the record.
 
         The shape the handoff itself took (ADR-005 D2): an event, not an edge,
         on a record that is usually torn down — so it is saved and never
-        re-registered, and it passes and forces no gate.
+        re-registered, and it passes and forces no gate. ``None``, with nothing
+        written, when somebody consumed the note since the caller read it.
         """
-        now = self._note(
-            session,
-            f"handoff {how}",
-            extra={"handoff_consumed": entry.get("name"), "how": how},
-        )
-        entry["consumed"] = {
-            "at": now,
-            "how": how,
-            "session": session_id,
-            "host": host_session_id,
-        }
-        self._save(session)
-        return entry
+        reading = self._reading(owner.host_session_id)
+        with self._changing(owner.id) as session:
+            entry = next((e for e in session.handoffs if e.get("at") == entry["at"]), None)
+            if entry is None or entry.get("consumed"):
+                return None
+            now = self._note(
+                session,
+                f"handoff {how}",
+                reading,
+                extra={"handoff_consumed": entry.get("name"), "how": how},
+            )
+            entry["consumed"] = {
+                "at": now,
+                "how": how,
+                "session": session_id,
+                "host": host_session_id,
+            }
+        return session, entry
 
     def teardown(
         self,
@@ -2846,9 +2929,8 @@ class SessionDomain:
                     f"after all. Merge it, or abandon the session deliberately."
                 )
 
-        final = landing if landing is not None and not session.plan_open else None
-        self._advance(session, "torn_down", reason="teardown", judged=verdicts,
-                      landing=final)
+        session = self._advance(session.id, "torn_down", reason="teardown", judged=verdicts,
+                                landing=landing)
         self._deregister(session.id)
         return session
 
@@ -2857,11 +2939,15 @@ class SessionDomain:
     def record_landing_carrier(self, session_id: str, host: str, carrier: dict) -> bool:
         """The work that ran the teardown, from the host's hook; see
         :func:`record_landing_carrier`."""
-        return record_landing_carrier(self.store, session_id, host, carrier)
+        return record_landing_carrier(
+            self.store, session_id, host, carrier, lock_timeout=self.lock_timeout
+        )
 
     def record_landing_outcome(self, session_id: str, outcome: str) -> bool:
         """The landing closer's one outcome; see :func:`record_landing_outcome`."""
-        return record_landing_outcome(self.store, session_id, outcome, clock=self.clock)
+        return record_landing_outcome(
+            self.store, session_id, outcome, clock=self.clock, lock_timeout=self.lock_timeout
+        )
 
     def _occupied_worktree_message(self, session: Session) -> str:
         """How to get out of the way, spelled as commands.
@@ -2912,29 +2998,31 @@ class SessionDomain:
         registered = {str(w.path.resolve()) for w in git.worktrees(self.manifest.root)}
         live_worktrees = {p for p in registered if Path(p).is_dir()}
 
+        def gone(session: Session) -> bool:
+            return bool(session.worktree) and (
+                str(Path(session.worktree).resolve()) not in live_worktrees
+            )
+
         for session in self.list():
             if session.state in {"torn_down", "abandoned"}:
                 continue
-            if session.worktree and str(Path(session.worktree).resolve()) not in live_worktrees:
-                if session.landing_state in ("docs_landed", "half_landed"):
+            if gone(session):
+                if session.landing_state in _DOCS_ONLY_LANDED:
                     actions.append(
                         f"{session.id}: worktree is gone, but its docs landed in the "
                         f"store, so it is held out of abandoned (ADR-014 D6); "
                         f"'invariant session transition abandoned --force' ends it"
                     )
                     continue
+                if not dry_run and self._abandon_lost(
+                    session.id, gone,
+                    lambda _s: {"reason": "worktree no longer exists", "repair": True},
+                ) is None:
+                    continue
                 actions.append(
                     f"{session.id}: worktree is gone, marking abandoned "
                     f"(was {session.state})"
                 )
-                if not dry_run:
-                    self.release_docs_lock(session)
-                    session.state = "abandoned"
-                    session.history.append(
-                        {"to": "abandoned", "reason": "worktree no longer exists", "repair": True}
-                    )
-                    self._save(session)
-                    self._deregister(session.id)
 
         known = set(self.store.list_ids("sessions"))
         registry = self.store.read(REGISTRY, {"sessions": {}})
@@ -3018,89 +3106,134 @@ class SessionDomain:
 
     def _advance(
         self,
-        session: Session,
+        session_id: str,
         target: str,
         reason: str | None = None,
         force: bool = False,
         cwd: Path | None = None,
-        extra: dict | None = None,
         judged: list[Evaluated] | None = None,
         landing: LandingStamp | None = None,
-    ) -> list[Evaluated]:
-        """Walk ``session`` to ``target`` through the machine's gates.
+        place: Mapping[str, str] | None = None,
+        pushes: int = 0,
+        only_from: str | None = None,
+    ) -> Session | None:
+        """Walk the session to ``target`` through the machine's gates.
+
+        The edge and the gates are asked outside the record's lock, because
+        gates run git and read the tree. Under it the record is read again: if
+        it is the one that was judged it takes the transition, and if anything
+        in it changed the whole decision goes round again, since a deliverable
+        added during the evaluation is exactly what a stale pass must not pass
+        over (BUG_108; ``PipelineDomain.advance`` has the same shape). A record
+        that never holds still is refused with nothing written.
 
         ``landing`` is written onto the record with the heartbeat this advance
-        stamps, in the same save (ADR-031 D2).
+        stamps, in the same save (ADR-031 D2), unless a deliverable is open on
+        the record then. ``place`` is the worktree and branch `isolate` made,
+        which its gates read; ``pushes`` is counted in the same save, and they
+        do not. ``only_from`` walks the edge from that state alone, and answers
+        ``None`` from any other.
 
         ``judged`` is the edge's verdicts, already asked through
         :meth:`pending_gates` by a caller whose irreversible step came between
         the asking and this advance (`teardown`); they stand in for a second
-        evaluation of the same list.
+        evaluation of the same list, whatever else the record got meanwhile.
         """
-        structural_override = False
-        if session.state != target:
-            try:
-                self.machine.require_edge(session.state, target)
-            except TransitionError:
-                if not force:
-                    raise
-                structural_override = True
+        abandoning = target in self.machine.states_with_role(ABANDON_ROLE)
+        for _ in range(ADVANCE_ATTEMPTS):
+            seen = self.require(session_id)
+            if only_from is not None and seen.state != only_from:
+                return None
+            recorded = seen.to_dict()
+            _place(seen, place)
 
-        # The machine's own gates, on EVERY route. They used to be read by
-        # exactly two hardcoded call sites (`session review`, `session
-        # merge`), so the generic `session transition` walked the lifecycle
-        # with zero gates and `session.named_after_isolating` was evaluated by
-        # no code path at all (AUD-05). ``PipelineDomain.advance`` has always
-        # done it this way; this is the same shape.
-        verdicts = (
-            judged if judged is not None
-            else self.pending_gates(session, target, cwd=cwd, extra=extra)
+            structural_override = False
+            if seen.state != target:
+                try:
+                    self.machine.require_edge(seen.state, target)
+                except TransitionError:
+                    if not force:
+                        raise
+                    structural_override = True
+
+            # The machine's own gates, on EVERY route. They used to be read by
+            # exactly two hardcoded call sites (`session review`, `session
+            # merge`), so the generic `session transition` walked the lifecycle
+            # with zero gates and `session.named_after_isolating` was evaluated by
+            # no code path at all (AUD-05). ``PipelineDomain.advance`` has always
+            # done it this way; this is the same shape.
+            verdicts = (
+                judged if judged is not None
+                else self.pending_gates(seen, target, cwd=cwd)
+            )
+            blocking = [v for v in verdicts if v.blocks]
+            if blocking and not force:
+                raise GateFailure(
+                    f"{len(blocking)} gate(s) block {seen.state!r} -> {target!r}",
+                    verdicts=verdicts,
+                )
+            landed = self._landed_abandon(seen, force, reason) if abandoning else None
+            reading = self._reading(seen.host_session_id)
+
+            with self._changing(session_id) as session:
+                same = (
+                    session.state == seen.state if judged is not None
+                    else session.to_dict() == recorded
+                )
+                if not same:
+                    continue
+                _place(session, place)
+                session.push_count += pushes
+                if force and (blocking or structural_override):
+                    # Recorded, never silent: an override that leaves no trace is
+                    # indistinguishable from the gate never having run.
+                    session.overrides.append(
+                        {
+                            "from": session.state,
+                            "to": target,
+                            "reason": reason or "forced",
+                            "structural": structural_override,
+                            "gates": [v.rule_id for v in blocking],
+                        }
+                    )
+                if landed is not None:
+                    session.overrides.append(landed)
+                now = self._note(session, reason, reading, to=target)
+                if landing is not None and not session.plan_open:
+                    _write_final_landing(session, landing, now)
+                session.state = target
+
+            # After the save, so a transition that was refused or judged again
+            # has freed nothing. Nothing below fails the transition: it is done.
+            if target in _RELEASES_DOCS_LOCK:
+                self.release_docs_lock(session)
+            if session.migrate is not None and abandoning:
+                # An abandoned move is no move in progress: nothing is rolled
+                # back (ruling 8), and the marker stops naming it.
+                storemigrate.clear_marker(self.manifest.state_root, session.id)
+            self._register(session)
+            return session
+
+        raise StateError(
+            f"the record of session {session_id} changed during each of "
+            f"{ADVANCE_ATTEMPTS} evaluations of the gates on {target!r}, so no answer "
+            f"was about the record as it stood. Nothing was recorded; run it again "
+            f"once the parallel work has settled."
         )
-        blocking = [v for v in verdicts if v.blocks]
-        if blocking and not force:
-            raise GateFailure(
-                f"{len(blocking)} gate(s) block {session.state!r} -> {target!r}",
-                verdicts=verdicts,
-            )
-
-        if force and (blocking or structural_override):
-            # Recorded, never silent: an override that leaves no trace is
-            # indistinguishable from the gate never having run.
-            session.overrides.append(
-                {
-                    "from": session.state,
-                    "to": target,
-                    "reason": reason or "forced",
-                    "structural": structural_override,
-                    "gates": [v.rule_id for v in blocking],
-                }
-            )
-        if target in self.machine.states_with_role(ABANDON_ROLE):
-            self._hold_landed_abandon(session, force, reason)
-        if target in _RELEASES_DOCS_LOCK:
-            self.release_docs_lock(session)
-        if session.migrate is not None and target in self.machine.states_with_role(
-            ABANDON_ROLE
-        ):
-            # An abandoned move is no move in progress: nothing is rolled back
-            # (ruling 8), and the marker stops naming it.
-            storemigrate.clear_marker(self.manifest.state_root, session.id)
-        now = self._note(session, reason, to=target)
-        if landing is not None:
-            _write_final_landing(session, landing, now)
-        session.state = target
-        self._save(session)
-        self._register(session)
-        return verdicts
 
     def _note(
         self,
         session: Session,
         reason: str | None,
+        reading: tuple[dict | None, str | None],
         extra: dict | None = None,
         to: str | None = None,
     ) -> float:
         """One history row and one heartbeat. Returns the moment it stamped.
+
+        ``reading`` is :meth:`_reading`'s, taken before the record was locked:
+        it reads a transcript. It names the host it was counted for, so a
+        binding that moved in between is visible on the row.
 
         ADR-002 D3. The anchor is the heartbeat, which this domain already
         stamped on every transition — so ``elapsed`` costs no new stored field
@@ -3142,16 +3275,31 @@ class SessionDomain:
         to record it must record the same one.
         """
         now = self.clock()
-        usage, usage_host = self._reading(session.host_session_id)
+        usage, usage_host = reading
         _history_row(session, reason, now, usage, usage_host, extra, to)
         return now
 
+    @contextmanager
+    def _changing(self, session_id: str) -> Iterator[Session]:
+        """The session's record, to change; see the module's :func:`_changing`.
+
+        A session that is not registered is refused before a lock is taken, so
+        a mistyped id leaves no lock file behind.
+        """
+        self.require(session_id)
+        with _changing(self.store, session_id, self.lock_timeout) as session:
+            yield session
+
     def _save(self, session: Session) -> None:
-        self.store.ensure_root()
-        self.store.write(self._path(session.id), session.to_dict())
+        """Write a record as given. A caller that loaded it changes it through
+        :meth:`_changing` instead; this is :meth:`start`'s, under the lock."""
+        _write(self.store, session)
+
+    # The index follows a record that is saved already, so a registry that is
+    # busy never fails the step it follows; the line is then as it was.
 
     def _register(self, session: Session) -> None:
-        with self.store.locked(REGISTRY, default={"sessions": {}}) as registry:
+        with suppress(LockTimeout), self.store.locked(REGISTRY, default={"sessions": {}}) as registry:
             registry.setdefault("sessions", {})[session.id] = {
                 "name": session.name,
                 "state": session.state,
@@ -3160,7 +3308,7 @@ class SessionDomain:
             }
 
     def _deregister(self, session_id: str) -> None:
-        with self.store.locked(REGISTRY, default={"sessions": {}}) as registry:
+        with suppress(LockTimeout), self.store.locked(REGISTRY, default={"sessions": {}}) as registry:
             registry.setdefault("sessions", {}).pop(session_id, None)
 
 
@@ -3218,6 +3366,57 @@ def _load(store: JsonStore, session_id: str) -> Session | None:
     return Session.from_dict(raw) if isinstance(raw, dict) and raw else None
 
 
+def _write(store: JsonStore, session: Session) -> None:
+    store.ensure_root()
+    store.write(_session_path(session.id), session.to_dict())
+
+
+@contextmanager
+def _changing(
+    store: JsonStore, session_id: str, timeout: float = LOCK_TIMEOUT_SECONDS
+) -> Iterator[Session | None]:
+    """The record of ``session_id``, read under its lock and saved if it changed.
+
+    The one route to change a record that exists. The lock is held across the
+    load and the save, so what another process wrote before is on the record
+    handed out, and what it writes after is written onto the result (BUG_108).
+    So whatever a write rests on is asked of the record handed out, not of one
+    read earlier. Leaving without a change writes nothing, and an exception
+    leaves the record as it was.
+
+    Nothing slow belongs inside, and no second lock: every other writer of the
+    record waits, and a hook waits for two seconds only. ``flock`` does not nest,
+    so a writer never calls another one from inside.
+    """
+    with store.lock(_session_path(session_id), timeout=timeout):
+        session = _load(store, session_id)
+        before = session.to_dict() if session is not None else None
+        yield session
+        if session is not None and session.to_dict() != before:
+            _write(store, session)
+
+
+def _place(session: Session, place: Mapping[str, str] | None) -> None:
+    """Set the worktree and branch `isolate` made, if any."""
+    if place is not None:
+        session.worktree, session.branch = place["worktree"], place["branch"]
+
+
+def _close_span(spans: list[dict], closed: Mapping) -> None:
+    """Enter one closed hold of a docs-lock unit, once: onto its open span, else
+    as a span of its own. A lease holds a unit once at a time, so the open span
+    of that lease and unit is this hold's."""
+    mine = [s for s in spans if (s.get("lease"), s.get("unit"))
+            == (closed["lease"], closed["unit"])]
+    if any(s.get("released_at") == closed["released_at"] for s in mine):
+        return
+    still_open = next((s for s in mine if not s.get("released_at")), None)
+    if still_open is None:
+        spans.append(dict(closed))
+    else:
+        still_open.update(closed)
+
+
 def landing_of(store: JsonStore, session_id: str) -> dict | None:
     """Session ``session_id``'s final landing as ``store`` holds it, or ``None``.
 
@@ -3229,7 +3428,8 @@ def landing_of(store: JsonStore, session_id: str) -> dict | None:
 
 
 def record_landing_outcome(
-    store: JsonStore, session_id: str, outcome: str, clock=time.time
+    store: JsonStore, session_id: str, outcome: str, clock=time.time,
+    lock_timeout: float = LOCK_TIMEOUT_SECONDS,
 ) -> bool:
     """Write the landing's outcome, once (ADR-031 D5; the hand-over's since
     ADR-038). Whether it was written.
@@ -3242,19 +3442,26 @@ def record_landing_outcome(
     if outcome not in LANDING_OUTCOMES:
         raise UsageError(f"{outcome!r} is not a landing outcome; one of "
                          f"{', '.join(LANDING_OUTCOMES)}")
-    session = _load(store, session_id)
-    landing = session.final_landing if session is not None else None
-    if landing is None or landing.get("outcome") is not None:
+
+    def owed(landing: dict | None) -> bool:
+        return landing is not None and landing.get("outcome") is None
+
+    if not owed(landing_of(store, session_id)):
         return False
-    now = clock()
-    _history_row(session, f"landing {outcome}", now, extra={"landing": outcome})
-    landing["outcome"], landing["outcome_at"] = outcome, now
-    store.ensure_root()
-    store.write(_session_path(session.id), session.to_dict())
+    with _changing(store, session_id, lock_timeout) as session:
+        landing = session.final_landing if session is not None else None
+        if not owed(landing):
+            return False
+        now = clock()
+        _history_row(session, f"landing {outcome}", now, extra={"landing": outcome})
+        landing["outcome"], landing["outcome_at"] = outcome, now
     return True
 
 
-def record_landing_carrier(store: JsonStore, session_id: str, host: str, carrier: dict) -> bool:
+def record_landing_carrier(
+    store: JsonStore, session_id: str, host: str, carrier: dict,
+    lock_timeout: float = LOCK_TIMEOUT_SECONDS,
+) -> bool:
     """Write the work that ran the teardown, once (ADR-031 D5). Whether it was written.
 
     ``carrier`` is ``{"kind": "main"}`` or ``{"kind": "task", "id": <task
@@ -3272,13 +3479,18 @@ def record_landing_carrier(store: JsonStore, session_id: str, host: str, carrier
     else:
         raise UsageError(f"{carrier!r} is not a landing carrier: "
                          f"{{'kind': 'main'}} or {{'kind': 'task', 'id': <task id>}}")
-    session = _load(store, session_id)
-    landing = session.final_landing if session is not None else None
-    if landing is None or landing.get("host") != host or landing.get("carrier") is not None:
+
+    def owed(landing: dict | None) -> bool:
+        return (landing is not None and landing.get("host") == host
+                and landing.get("carrier") is None)
+
+    if not owed(landing_of(store, session_id)):
         return False
-    landing["carrier"] = value
-    store.ensure_root()
-    store.write(_session_path(session.id), session.to_dict())
+    with _changing(store, session_id, lock_timeout) as session:
+        landing = session.final_landing if session is not None else None
+        if not owed(landing):
+            return False
+        landing["carrier"] = value
     return True
 
 

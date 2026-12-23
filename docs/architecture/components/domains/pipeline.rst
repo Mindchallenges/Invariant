@@ -18,7 +18,13 @@
    :need:`DEC_ADR_040_B203`). Also owns the
    run-and-read seam — ``run_command``, ``child_env``, ``measure_coverage``,
    ``joined_selectors`` — module-level, so the sweep (ADR-010) spawns and reads
-   the suite exactly as a recorded run does. ``run_command`` takes a timeout
+   the suite exactly as a recorded run does. A test run, a coverage run with
+   the reading of its report, and each build wait for the turn the CLI hands
+   in (``turn``, a ``Turn`` of ``core/heavyturn``, :need:`DEC_ADR_046_D18`) before the tree
+   is signed, and with a turn in hand ``run_command`` leaves the program to
+   ``domains/heavyrun``; a wait that ends records nothing. A lint takes no
+   turn, nor does an ecosystem whose adapter says its runs do not use every
+   core. ``run_command`` takes a timeout
    and an environment for a step (ADR-021 D1): with a timeout the command
    leads its own process group, which is killed whole when it runs past.
    ``advance`` runs the project's ``pipeline.enter.<target>`` steps first,
@@ -30,7 +36,15 @@
    tree now, the run's suite and ``coverage.meets_floor``, writing nothing.
    Every ``test_runs`` record is signed the same way (``tree``, ADR-032
    increment 5, :need:`DEC_ADR_032_I5`), so the ``fitness`` engine can tell a
-   run over the tree in hand from one before the last edit.
+   run over the tree in hand from one before the last edit. It names each
+   uncommitted file's content too (``dirty``), so a run made before the commit
+   can be told to have tested what was then committed, and, in the landing
+   state after a sync, ``after_sync`` (:need:`DEC_ADR_046_D17`).
+   ``carry_verdicts`` appends the verdicts a sync carried over, asked of
+   ``core/verdicts`` under the record's lock.
+   ``back_to_build`` (:need:`DEC_ADR_046_D14`): out of the review into the build state the pipeline was
+   in last, by an ordinary ``advance``, when a change of another task is taken in; and ``landing``,
+   whether it stands in its landing state.
    ``run_builds`` (:need:`DEC_ADR_041_I1`) runs each armed build through
    ``run_command``, bounded by ``methodology.gates.build_timeout``, signs
    the tree on both sides of each and appends ``core/builds.build_record``'s

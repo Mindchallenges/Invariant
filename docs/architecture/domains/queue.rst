@@ -31,7 +31,11 @@ writes it through ``core/queue`` and the oracle only reads it (D9).
                 {"id": "Q12", "ref": "IDEA_87", "added_by": "<session>",
                  "state": "queued", "model": "<the host's model text>",
                  "signed": {"by": "<signer>", "request": "<request id>",
-                            "record": {"id": "sr-<request id>", "...": "ADR-037 D5's record"}}}],
+                            "record": {"id": "sr-<request id>", "...": "ADR-037 D5's record"}}},
+                {"id": "Q13", "ref": "BUG_14", "added_by": "<session>", "state": "queued",
+                 "parts": ["src/app/store.py", "src/app/reports/", "thing:simulator"]},
+                {"id": "Q14", "ref": "<a label>", "added_by": "user", "state": "queued",
+                 "looked": "<why nobody can say what it changes>"}],
     "mirrored": ["BUG_12"]}
 
 ``triage_of`` and ``retry_of`` are written no more since ADR-038 increment 1
@@ -131,6 +135,17 @@ and the full signed record, which the launch verifies.
 |                                  | (:need:`DEC_ADR_037_D26`). Both  |
 |                                  | are left out while unset, and an |
 |                                  | older build keeps them, BUG_061. |
++----------------------------------+----------------------------------+
+| **What an entry changes**        | ``parts`` lists what the work    |
+| (ADR-046 increment 3)            | changes, as whoever queued it    |
+|                                  | said; ``looked`` says why nobody |
+|                                  | can. An entry has one of the     |
+|                                  | two, or neither: nothing was     |
+|                                  | said yet. Nothing acts on them   |
+|                                  | before a batch does. Left out    |
+|                                  | while unset; an older build      |
+|                                  | keeps them, BUG_061              |
+|                                  | (:need:`DEC_ADR_046_D2`).        |
 +----------------------------------+----------------------------------+
 | **One queue per project**        | A repository queue is the main   |
 |                                  | checkout's, whatever worktree    |

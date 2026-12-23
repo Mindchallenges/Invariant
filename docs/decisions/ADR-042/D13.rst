@@ -7,9 +7,9 @@ ADR-042: D13 to I6
    :part_of: DEC_ADR_042
    :affects: COMP_CORE_KILLS, COMP_CORE_RULES, COMP_CORE_SHELL
 
-   *Amended 2026-12-23 by* :need:`DEC_ADR_046` (IDEA_098, accepted, not built): the reader of what
-   stands in front of a command moves to ``core/shell``, since a second rule needs it; what this
-   rule refuses does not change (:need:`DEC_ADR_046_D18`).
+   *Amended 2026-12-23 by* :need:`DEC_ADR_046` (IDEA_098): the reader of what
+   stands in front of a command moved to ``core/shell``, since a second rule needs it; what this
+   rule refuses did not change (:need:`DEC_ADR_046_D18`, :need:`DEC_ADR_046_I5`).
 
    BUG_202. ``session.no_machine_wide_kill`` is evaluated at
    ``pre-tool-use``, on every call that carries a shell command, in a managed

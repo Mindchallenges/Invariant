@@ -18,3 +18,8 @@ One page per module of ``cli/``.
    signed_entries
    session_next
    docs
+   queue-parts
+   session-turn
+   session-sync
+   session-patch
+   session-parts

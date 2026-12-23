@@ -211,6 +211,53 @@ entries can run together. This record only says which of its increments could
 (:ref:`below <adr-045-parallel>`) and leaves room on the line for several running
 tasks (:need:`DEC_ADR_045_D3`).
 
+.. _adr-045-ruling-31:
+
+**Ruling 31 — 13 sessions, not 27** (2026-12-23). Asked "Should I regroup the new
+Oracle's 27 queued steps into these 13 sessions, in both the queue and the design
+record?", the user answered "start the redesign work as you planned with 13
+sessions". Every session reads the documents, is judged and lands on its own, and
+27 times that cost too much. One giant session was rejected: nothing would be
+usable until its end. The increments keep their numbers, their order and their
+acceptance.
+
+.. _adr-045-sessions:
+
+.. list-table:: The sessions
+   :header-rows: 1
+   :widths: 28 5 5 5 5 5 5 5 7 7 7 7 7 7
+
+   * - Session
+     - 1
+     - 2
+     - 3
+     - 4
+     - 5
+     - 6
+     - 7
+     - 8
+     - 9
+     - 10
+     - 11
+     - 12
+     - 13
+   * - Increments
+     - 1
+     - 2-3
+     - 4
+     - 5-7
+     - 8-9
+     - 10-11
+     - 12
+     - 13-15
+     - 16-17
+     - 18-19
+     - 20-22
+     - 23-24
+     - 25-27
+
+A session that turns out too big lands what is finished and continues in a new window.
+
 .. invariant: allow-privacy
 
 Visual reference: https://claude.ai/artifact/A77jp7GKt8FjrhXQ4CwZS7 (the canvas

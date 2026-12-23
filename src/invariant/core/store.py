@@ -7,10 +7,10 @@ Two access patterns, deliberately different (``docs/architecture/state_model.rst
   provides exactly that.
 * **A read-modify-write holds an advisory lock across both halves** wherever a
   second writer can run. The registry is written by every session on the
-  machine. A pipeline record is written by one session and many processes: its
-  parallel hooks and its commands, which lost each other's writes while this
-  module said an owner was one writer (BUG_107). The session record still has
-  no lock and is still exposed to that race (``docs/architecture/state_model.rst``).
+  machine. A pipeline's and a session's record are each written by one session
+  and many processes: its parallel hooks and its commands, which lost each
+  other's writes while this module said an owner was one writer (BUG_107,
+  BUG_108).
 
 Everything is plain JSON on purpose. When a state file wedges, the recovery
 path is a human opening it, so the format has to survive being read by one.
@@ -38,6 +38,12 @@ from .errors import LockTimeout, StateError
 
 LOCK_TIMEOUT_SECONDS = 10.0
 LOCK_POLL_SECONDS = 0.05
+
+#: The directories whose documents' locks keep the directory in their name. A
+#: lock is otherwise named for its document's stem alone, and a session's record
+#: and its pipeline's have one stem, so the two would share a lock (BUG_108).
+#: The other names stay as they were: a process of an older build may hold one.
+_LOCKS_APART = frozenset({"sessions"})
 
 
 #: The attribute a record parks the keys it did not recognise under, and a
@@ -133,6 +139,14 @@ class PreservesUnknownKeys:
         body = asdict(self)  # type: ignore[call-overload]
         preserved = body.pop(UNKNOWN_KEYS, None) or {}
         return {**preserved, **body}
+
+
+def _lock_file(rel: str) -> str:
+    """The lock file of the document ``rel``, relative to the state root."""
+    document = Path(rel)
+    kind = document.parent.name
+    apart = f"{kind}/" if kind in _LOCKS_APART else ""
+    return f"locks/{apart}{document.stem}.lock"
 
 
 class JsonStore:
@@ -244,7 +258,7 @@ class JsonStore:
         Every failure here is a :class:`StateError`, which is what a hook absorbs.
         """
         self.ensure_root()
-        lock_path = self._path(f"locks/{Path(rel).stem}.lock")
+        lock_path = self._path(_lock_file(rel))
         try:
             lock_path.parent.mkdir(parents=True, exist_ok=True)
             handle = open(lock_path, "a+")  # noqa: SIM115 - released in finally

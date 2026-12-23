@@ -30,7 +30,9 @@
    where a ``review``-role state is, the states a verdict is accepted in,
    :need:`DEC_ADR_040_I2`); the guidelines landing gates
    (``GUIDELINES_GATES``) on a project with a ruleset, the plug-in removal
-   proof ``plugins.removal_proven`` among them (:need:`DEC_ADR_033_I4`);
+   proof ``plugins.removal_proven`` among them (:need:`DEC_ADR_033_I4`), and on
+   the same projects ``guidelines.blocking_verdicts`` on the session machine's
+   ``reviewed`` and ``merged`` (``SESSION_GUIDELINES_GATES``, :need:`DEC_ADR_046_D17`);
    ``build.passes`` on the landing entry of every lane that lands code
    (``BUILD_GATES``, ``lands_code``: a landing carrying ``test.all_pass`` and
    a work state with none of the ``design``, ``review``, ``landing`` and
@@ -48,7 +50,11 @@
    gate at level ``off`` or a floor of 0 requiring nothing. ``doctor``'s
    command rows read it, and judge the adapters' coverage themselves, since
    this module imports no adapter (``core/machines`` is not drawn, as for its
-   other readers).
+   other readers). Also the ``review`` role's name (``REVIEW_ROLE``) and the
+   way back out of a review when the tree it judges is changed (``way_back``:
+   the build state the pipeline was in last, :need:`DEC_ADR_046_D14`); and the
+   states in which a session has landed (``LANDED_STATES``) or is over
+   (``OVER_STATES``: those and ``abandoned``).
 
    **Never does:** import ``core/rules``: it names rule ids, and the registry
    resolves them.

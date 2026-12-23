@@ -1,0 +1,123 @@
+ADR-046: increment 6 as built
+=============================
+
+.. dec:: ADR-046 increment 6 as built: what counts as a sign of life, when the tests are asked, and how a landed pipeline is judged again
+   :id: DEC_ADR_046_I6
+   :status: accepted
+   :part_of: DEC_ADR_046
+   :affects: COMP_CORE_LANDINGTURN, COMP_DOMAINS_LANDING, COMP_CLI_SESSION_TURN, COMP_CLI_SESSION_SYNC, COMP_CORE_VERDICTS, COMP_CORE_RULES, COMP_CORE_GIT, COMP_CORE_MACHINES, COMP_DOMAINS_SESSION, COMP_DOMAINS_PIPELINE, COMP_MACHINE_SESSION, COMP_CLI_MAIN, COMP_CMD_SESSION, COMP_DATA_AGENTS, COMP_DATA_PROFILES
+
+   :need:`DEC_ADR_046_D16` and :need:`DEC_ADR_046_D17`, with :need:`BUG_205` (2026-12-24). How it
+   works is written in :doc:`/architecture/functions/one-landing-at-a-time`. *The design pass's
+   readings*, each the increment's:
+
+   *The turn*
+
+   - **The next in line has it at once.** The write that frees the turn gives it to the first who
+     waits, as the docs lock does. Left free until somebody looks again, it would go to whoever
+     looks first.
+   - **A place in the line is given up like the turn,** by the same four signs. Otherwise a session
+     that died while it waited would get the turn and hold it for half an hour.
+   - **A sign of life** is a landing command the session runs, or a window that is at work: its turn
+     runs, or something in its background does. A process that merely exists is none, since an
+     agent that forgot its turn leaves its window open. So a test run of an hour keeps the turn, and
+     an idle window loses it after 30 minutes.
+   - **``blocked`` counts as asking,** beside ``stuck`` and ``needs-user``. ``done`` does not: the
+     work is not merged yet, and whoever lands it goes on.
+   - **The steps after a merge** run while the session already reads as merged. The merge writes the
+     number of its own process on the turn, and as long as that process runs nobody gets it.
+   - **A merge that took a free turn itself** gives it back when it is refused. A forgotten merge
+     would otherwise keep everybody waiting. A turn taken with ``session turn`` is kept.
+   - **``--force`` does not pass another session's turn.** It passes gates, which speak of one's own
+     work. A turn held by somebody who is gone frees itself, and ``session turn --give-back --id``
+     frees any other.
+   - **The wait looks every 2 seconds** and sleeps in between. Two of the four signs, a window that
+     is gone and the clock, wake nobody, so a pipe as the docs lock has would need the same looks
+     beside it.
+   - **``session sync`` never takes a turn,** with or without open deliverables: it harms nobody.
+
+   *What is tested again*
+
+   - **Git says what came in, not the account.** The commit each run was made on says where the
+     branch then stood, so a rebase by hand is seen as well, and for the tests it costs nothing
+     more than a sync.
+   - **"Over the tree that lands"** compares contents. A run also notes git's name for the content of
+     each uncommitted file. So tests that ran before the commit count for what was then committed, and
+     a session that took in other work long before its end is not asked for one run more.
+   - **Which tests.** All the selections of the last run made before the main branch came in,
+     without test files that came in as deleted, each green in its latest run. Read by the letter,
+     "the tests the session ran last" would be any small run made after the sync.
+   - **The line is never the whole suite.** Where the last run was a whole one, the line names the
+     session's own test files, or else those that came in, or else says which files to choose tests
+     for. A whole run that somebody makes all the same counts.
+   - **No runs, no question.** A session that ran no tests, in the documents' lane for one, is not
+     asked for any.
+   - **Documents** are asked in the same gate: one question, was what lands tried as it lands. It asks
+     where a file of the documents project came in that is no backlog entry and no plan page, the
+     session changed some too, and the project's own ``docs.builds_strict`` blocks. A rebase by hand is
+     seen here only if the session also ran tests.
+   - **It blocks in ``standard`` and ``strict``** and warns in ``loose``, as ``test.all_pass`` does. A
+     profile that lets a red suite land has nothing to hold back a moment later. Where nothing came
+     in it passes in silence.
+
+   *What is judged again*
+
+   - **A verdict that cites nothing** speaks of the whole change. It is carried over when the change is
+     the same in every file. It now notes the commit it was judged on, and is stale on another.
+     Without that note a rebase by hand would have left it standing.
+   - **A range reads the same only as a whole.** Something the main branch put between two cited lines
+     was never read by the judge, so the rule is judged again, though each cited line is still there.
+   - **The new record is appended,** as every verdict is. It keeps the agent, the note and the digest
+     of the change of the one it stands for, so an overturn that was answered stays answered.
+   - **A fail is carried over too,** and still holds the landing.
+   - **``guidelines.verdicts_complete`` stays with the pipeline.** In the strict profile it also blocks
+     there. The record names only the blocking gate for the session's landing, and what it leaves
+     out are verdicts below blocker that went stale by the rebase.
+   - **The gate is attached to the session machine** only with a ruleset, in ``core/machines``, as on a
+     pipeline. Written into ``session.yaml`` it would have printed a skipped blocker at every landing
+     of a project without one.
+   - **What the pipeline's landing was passed on is not asked twice.** The user's grant is spent there,
+     and a forced landing is on record. Asking again would have needed the same decision three
+     times. A verdict the user overturned meanwhile is not covered by it.
+   - **Not asked of every lane:** a pipeline without a landing state, or one that ended elsewhere
+     (``reproduced``), takes no verdict and could never give one.
+   - **A session that moves the project's records** (``store migrate``) is asked under the configuration
+     that lands. Until its merge the main checkout still names the old home, where the ruleset is gone.
+   - **Once the main branch holds the work** both gates have nothing left to say. ``session merge``
+     asks the gates of ``merged`` again after the fast-forward, where a comparison with the main
+     branch finds no change and every verdict would read stale.
+   - **A landed pipeline takes a verdict** until its session has merged, with a sync or without: the
+     gate must have a way out after a rebase by hand too. It is noted as made ``after_sync`` where
+     there was one. Taking a test run was possible before.
+   - **The ruleset came in too.** The pinned rules are read at the merge base, and after a sync the
+     new ruleset lies there. They are now looked for where the branch stood before its syncs as well.
+     Without that, the new gate would have shut every landing behind a changed ruleset with no way
+     out. :need:`BUG_220` stays open for a rebase by hand, for a rule whose own words changed, and
+     for a way to pin again.
+
+   *Beside it*
+
+   - **A refused ``session review`` or ``session merge`` with** ``--json`` names its gates, as
+     ``session transition`` does.
+   - **An agent that publishes** first brings its local main branch up to date and then uses ``session
+     sync``. Before, its template rebased onto the remote by hand, which leaves no account.
+   - **Where the record was wrong.** ``core/store`` needed no change. ``domains/guidelines`` needed
+     none either: the checks it runs are the engine's. ``core/machines`` and ``cli/commands/session/``
+     were not named. Both are put right in the table.
+   - **Principles.** *Single responsibility:* ``core/landingturn`` keeps the line, ``core/verdicts``
+     says what a moved ground does, ``core/git`` measures, ``core/rules`` asks, ``domains/landing`` puts
+     them in order. *Open/closed:* a further sign that a place is given up is a further ``Sign``.
+     *Liskov substitution:* no interface is implemented. *Interface segregation:* the use case is
+     handed one function that looks at a window. *Dependency inversion:* the clock, the sleep, that
+     function and the two domains are handed in. **Patterns:** ``Place``, ``Line``, ``Sign``,
+     ``Hunk``, ``Ground``, ``CarriedOver``, ``Replayed``, ``Window``, ``Named``, ``Turn`` and ``Synced``
+     are *Value Objects* (``patterns.rst#domain.value-object``);
+     ``domains/landing`` is a *Service Layer* (``patterns.rst#enterprise.service-layer``).
+     **Plug-ins:** ``cli/commands/session`` is the plug-in ``session``'s: its first files
+     there are the handlers of ``session turn`` and ``session sync`` with their words. The rest is host
+     code.
+   - **An older build** takes no turn and does not ask whether somebody has it. It keeps the new keys
+     of a session, a run and a verdict, and reads a verdict that was carried over as any other.
+   - **Limits.** A rebase by hand in a session that never ran a test leaves its documents unasked. An
+     overturned verdict can be answered after a mere sync, since the digest that tells whether the
+     change differs reads whole files (:need:`DEC_ADR_040_B203`); that was so before.

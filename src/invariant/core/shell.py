@@ -7,7 +7,8 @@ placing a subagent's shell call for an actor row (the directories the
 command's commands run in, BUG_125). One lexer serves both, so a quoting or
 operator case fixed for one is fixed for the other (BUG_132, BUG_136). A
 third, ``core/kills``, asks for a script's simple commands (:func:`commands`,
-ADR-042 D13), read on the same lexer.
+ADR-042 D13), read on the same lexer, and with ``core/heavycommands`` what each
+runs in the end (:func:`program_of`, :func:`program_lines`, ADR-046 D18).
 
 Everything here is a pure function of the command text and a starting
 directory: nothing is executed, no file is read, and an expansion stays
@@ -19,6 +20,8 @@ from __future__ import annotations
 
 import posixpath
 import re
+import shlex
+from collections.abc import Callable, Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
 
@@ -518,11 +521,11 @@ def commands(script: str) -> list[SimpleCommand]:
     return found
 
 
-def own_words(words: list[str]) -> tuple[str, ...]:
+def own_words(words: Sequence[str]) -> tuple[str, ...]:
     """A command's words from its program on: no assignment, no reserved word.
 
-    Public because what stands behind a wrapper (``env``, ``sudo``) may open
-    with assignments again, and ``core/kills`` takes those off the same way.
+    What stands behind a wrapper (``env``, ``sudo``) may open
+    with assignments again, and :func:`program_of` takes those off the same way.
     """
     at = 0
     while at < len(words) and (words[at] in _RESERVED or _ASSIGNMENT.match(words[at])):
@@ -551,3 +554,162 @@ def _without_heredocs(script: str) -> str:
             if end is not None:
                 at += end + 1
     return "\n".join(kept)
+
+
+# -- what a command runs in the end --------------------------------------------
+
+#: How many scripts deep a text is read (``sh -c``, ``$(...)``). People write
+#: two or three; one nested further was not written by a slip.
+MAX_DEPTH = 12
+
+#: Stands for the arguments ``xargs`` reads from its pipe.
+FROM_PIPE = "(read from the pipe)"
+
+
+@dataclass(frozen=True)
+class Program:
+    """A program and its arguments, the wrappers in front of it taken off
+    (``patterns.rst#domain.value-object``).
+
+    ``fed`` says ``xargs`` runs it, so what the pipe carries is among its
+    arguments; :data:`FROM_PIPE` stands for that at their end.
+    """
+
+    name: str
+    args: tuple[str, ...]
+    fed: bool = False
+
+
+@dataclass(frozen=True)
+class _Wrapper:
+    """A program that runs the command given to it
+    (``patterns.rst#domain.value-object``).
+
+    ``values`` are its options that take the next word, ``operands`` how many
+    words of its own stand before the command, ``instead`` the options with
+    which it runs nothing.
+    """
+
+    values: frozenset[str] = frozenset()
+    operands: int = 0
+    instead: frozenset[str] = frozenset()
+    fed: bool = False
+
+    def command(self, args: Sequence[str]) -> list[str]:
+        at = 0
+        while at < len(args) and args[at].startswith("-"):
+            if args[at] in self.instead:
+                return []
+            if args[at] == "--":
+                at += 1
+                break
+            at += 2 if args[at] in self.values else 1
+        return list(args[at + self.operands:])
+
+
+_TIMEOUT = _Wrapper(frozenset({"-s", "--signal", "-k", "--kill-after"}), operands=1)
+
+_WRAPPERS: Mapping[str, _Wrapper] = {
+    "env": _Wrapper(frozenset({"-u", "--unset", "-C", "--chdir", "-P"})),
+    "command": _Wrapper(instead=frozenset({"-v", "-V"})),
+    "builtin": _Wrapper(),
+    "exec": _Wrapper(frozenset({"-a"})),
+    "sudo": _Wrapper(
+        frozenset({"-u", "--user", "-g", "--group", "-h", "--host", "-p", "--prompt", "-C",
+                   "-D", "--chdir", "-R", "--chroot", "-r", "-t", "-T", "-U"}),
+        instead=frozenset({"-l", "--list", "-e", "--edit", "-v", "--validate", "-V"}),
+    ),
+    "doas": _Wrapper(frozenset({"-u", "-C"})),
+    "nohup": _Wrapper(),
+    "nice": _Wrapper(frozenset({"-n", "--adjustment"})),
+    "time": _Wrapper(frozenset({"-o", "-f"})),
+    "timeout": _TIMEOUT,
+    "gtimeout": _TIMEOUT,
+    "setsid": _Wrapper(),
+    "stdbuf": _Wrapper(frozenset({"-i", "-o", "-e"})),
+    "caffeinate": _Wrapper(frozenset({"-t", "-w"})),
+    "xargs": _Wrapper(
+        frozenset({"-a", "-d", "-E", "-I", "-J", "-L", "-n", "-P", "-R", "-s", "-S",
+                   "--arg-file", "--delimiter", "--max-args", "--max-lines", "--max-procs",
+                   "--max-chars"}),
+        fed=True,
+    ),
+}
+
+
+def program_of(words: Sequence[str]) -> Program | None:
+    """The program ``words`` runs in the end, through every wrapper (``env``,
+    ``nohup``, ``xargs``); ``None`` where they run none."""
+    fed = False
+    left = list(words)
+    while left:
+        name, args = PurePosixPath(left[0]).name, left[1:]
+        wrapper = _WRAPPERS.get(name)
+        if wrapper is None:
+            return Program(name, (*args, *((FROM_PIPE,) if fed else ())), fed)
+        fed = fed or wrapper.fed
+        left = list(own_words(wrapper.command(args)))
+    return None
+
+
+def _shell_script(args: Sequence[str]) -> tuple[str, ...]:
+    """The script of ``sh -c '<script>'``; none for a script file."""
+    at, given = 0, False
+    while at < len(args) and args[at][:1] in ("-", "+"):
+        word = args[at]
+        at += 1
+        if word == "--":
+            break
+        short = not word.startswith("--")
+        given = given or (short and word[0] == "-" and "c" in word)
+        if (short and word[-1] in "oO") or word in ("--rcfile", "--init-file"):
+            at += 1
+    return tuple(args[at : at + 1]) if given else ()
+
+
+def _trap_script(args: Sequence[str]) -> tuple[str, ...]:
+    """The action of ``trap '<action>' <signal>...``."""
+    given = args[1:] if args[:1] == ("--",) else args
+    return (given[0],) if len(given) > 1 and not given[0].startswith("-") else ()
+
+
+#: The programs given a script as text, and where in their arguments it is.
+_SCRIPTS: Mapping[str, Callable[[Sequence[str]], tuple[str, ...]]] = {
+    **dict.fromkeys(("sh", "bash", "zsh", "dash", "ksh"), _shell_script),
+    "eval": lambda args: (" ".join(args),),
+    "trap": _trap_script,
+}
+
+
+def scripts_of(program: Program | None) -> tuple[str, ...]:
+    """The script texts ``program`` is given to run (``sh -c``, ``eval``,
+    ``trap``), each to be read by :func:`commands` in turn."""
+    reader = _SCRIPTS.get(program.name) if program is not None else None
+    return reader(program.args) if reader is not None else ()
+
+
+def program_lines(script: str) -> Iterator[tuple[Program, ...]]:
+    """What ``script`` runs, script by script: its own programs in the order
+    they are written, then those of each script inside it, substitutions and
+    the text handed to a shell alike, :data:`MAX_DEPTH` deep."""
+    return _program_lines(script, 0)
+
+
+def _program_lines(script: str, depth: int) -> Iterator[tuple[Program, ...]]:
+    if depth > MAX_DEPTH:
+        return
+    line: list[Program] = []
+    inside: list[str] = []
+    for simple in commands(script):
+        program = program_of(simple.words)
+        if program is not None:
+            line.append(program)
+        inside += [*simple.substitutions, *scripts_of(program)]
+    yield tuple(line)
+    for text in inside:
+        yield from _program_lines(text, depth + 1)
+
+
+def written(words: Sequence[str]) -> str:
+    """``words`` as a line a shell reads back, an expansion as it stands."""
+    return " ".join(word if word[:1] in ("$", "`") else shlex.quote(word) for word in words)

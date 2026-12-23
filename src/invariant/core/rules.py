@@ -37,6 +37,7 @@ from . import builds as builds_reader
 from . import doclock, git, pagecheck, shell, signing, signingstore, storescan
 from . import findings as findings_reader
 from . import guidelines as guidelines_reader
+from . import heavycommands as heavy_reader
 from . import home as home_reader
 from . import kills as kills_reader
 from . import levels as levels_reader
@@ -45,6 +46,7 @@ from . import pages as pages_reader
 from . import plan as plan_reader
 from . import queue as queue_reader
 from . import rulings as rulings_reader
+from . import sharing as sharing_reader
 from . import steps as steps_reader
 from . import sweep as sweep_reader
 from . import verdicts as verdicts_reader
@@ -53,6 +55,8 @@ from .errors import InvariantError, ManifestError, StateError
 from .items import backend_for
 from .machines import (
     DESIGN_ROLE,
+    LANDING_ROLE,
+    OVER_STATES,
     build_states,
     entered_build,
     load_item_machine,
@@ -132,7 +136,8 @@ NORMALISED_PAYLOAD_KEYS = (
 #: read above ``hosts/`` — ``privacy.clean`` finds a ``git commit`` in it —
 #: and ``sweep.no_full_run`` reads it to find a full run of the configured
 #: suite made through the shell. The list now says so.
-#: ``session.no_machine_wide_kill`` reads it too (ADR-042 D13).
+#: ``session.no_machine_wide_kill`` (ADR-042 D13) and
+#: ``session.heavy_run_in_turn`` (ADR-046 D18) read it too.
 #: ``tool_input.subagent_type`` and ``tool_input.prompt`` joined together
 #: (IDEA_020). The first is which agent a dispatch names. The host read it
 #: already, but a warning before a gated dispatch is a rule so a project can
@@ -1130,6 +1135,265 @@ def _no_machine_wide_kill(ctx: RuleContext) -> Verdict:
     )
 
 
+#: What records each kind of a project's own heavy run, and what it is called.
+_HEAVY_KINDS = {
+    "coverage": ("coverage", "invariant pipeline coverage --selector <test>"),
+    "test": ("test", "invariant pipeline test --selector <test>"),
+    "build": ("build", "invariant pipeline build"),
+}
+
+
+@rule(
+    "session.heavy_run_in_turn",
+    summary="No shell command starts the project's own tests, coverage or build outside "
+    "the turn all heavy runs wait for.",
+    events=("pre-tool-use",),
+)
+def _heavy_run_in_turn(ctx: RuleContext) -> Verdict:
+    """A heavy run waits its turn, and a typed one cannot (ADR-046 D18).
+
+    Asked of any call carrying a shell command, with or without a session: the
+    machine is every project's. ``core/heavycommands`` reads the text and knows
+    what counts; what the text does not say, a script or a make target, is not
+    seen, so a clean answer is about this command's words.
+    """
+    command = ctx.tool_input.get("command")
+    if not isinstance(command, str) or not command.strip():
+        return Verdict.na("not screened: this call is not a shell command")
+    found = heavy_reader.started(command, _own_heavy_commands(ctx.manifest))
+    if found is None:
+        return Verdict.clean("none of the project's own heavy runs in this command's text")
+    called, recorded = _HEAVY_KINDS[found.kind]
+    ways = [(
+        f"invariant pipeline run -- {found.command}  # any other run: it waits its turn and "
+        "records nothing; what stood in front of the command stays in front"
+    )]
+    if found.kind != "build" or found.ecosystem in builds_reader.armed(ctx.manifest, "build"):
+        ways.insert(0, f"{recorded}  # a run that is evidence")
+    return Verdict.fail(
+        f"`{found.command}` starts this project's own {called} command without its turn",
+        detail="Such a run uses every core, so one goes at a time on this machine, for all "
+        "projects. Started past that, it slows the others down and makes tests fail that "
+        "are right.",
+        fixes=tuple(ways),
+    )
+
+
+def _own_heavy_commands(manifest: Manifest) -> list[heavy_reader.OwnCommand]:
+    """The project's test, coverage and build commands, of each ecosystem whose
+    runs use every core, the values of ``vars`` filled in."""
+    known = {f"{{{name}}}": str(value) for name, value in (manifest.get("vars") or {}).items()}
+
+    def template(name: str, ecosystem: str) -> str | None:
+        text = manifest.command_template(name, ecosystem)
+        for placeholder, value in known.items() if text else ():
+            text = text.replace(placeholder, value)
+        return text
+
+    return [
+        heavy_reader.OwnCommand(kind, eco, template(kind, eco), template(f"{kind}_one", eco))
+        for eco in manifest.declared_ecosystems if get_adapter(eco).uses_every_core
+        for kind in _HEAVY_KINDS
+    ]
+
+
+# -- tasks side by side (ADR-046 D13, D14, D22) ------------------------------------
+#
+# Three questions over one record, ``sharing.json``, which is there only while a batch is
+# on. ``core/sharing`` judges it; here each question is asked at its own moment.
+
+#: What a rule says of a session that shares nothing with anybody.
+_NO_BATCH = "no tasks run side by side in this project now"
+
+
+def _shared(ctx: RuleContext) -> sharing_reader.Sharing | None:
+    """What the running tasks share, settled as their sessions stand now; ``None`` with no
+    batch on. One that cannot be read raises :class:`StateError`."""
+    return sharing_reader.read_settled(JsonStore(ctx.manifest.state_root))
+
+
+@rule(
+    "session.shared_file_asked",
+    summary="In a batch, a file another running task holds is asked for before it is changed.",
+    events=("pre-tool-use",),
+)
+def _shared_file_asked(ctx: RuleContext) -> Verdict:
+    """The guard (ADR-046 D13). The host has already noted a first change, in the write that
+    asked who holds the file, so a file nobody held is the session's own by now. A record that
+    cannot be read lets the edit through: the hook says so, and the landing refuses."""
+    if not ctx.is_edit:
+        return Verdict.na(_NOT_AN_EDIT)
+    target, session = ctx.target_path, ctx.session or {}
+    if target is None or not session.get("worktree"):
+        return Verdict.na("this edit is in no session's worktree")
+    try:
+        shared = _shared(ctx)
+    except StateError as exc:
+        return Verdict.na(str(exc))
+    if shared is None:
+        return Verdict.na(_NO_BATCH)
+    name = shared.name_in(str(session["worktree"]), target)
+    if name is None:
+        return Verdict.na("path is outside this session's worktree")
+    task = shared.task_of(str(session.get("id")))
+    found = shared.reach(task.key if task is not None else str(session.get("id")), name)
+    if not found.refused or found.holder is None:
+        return Verdict.clean(f"{name} is this session's to change")
+    return Verdict.fail(
+        f'{name} belongs to another running task, "{found.holder.name}"',
+        detail="You can still change it, in your own copy. Say so first, then go on. When your "
+        "change works, send it, and it lands together with theirs.",
+        fixes=(
+            f'invariant session patch ask {shlex.quote(name)} --why "<one line>"',
+            "invariant session patch offer   # when your change works",
+        ),
+    )
+
+
+@rule(
+    "session.patches_settled",
+    summary="In a batch, a session lands once every change sent to it is answered and the "
+    "tasks before it have landed.",
+    events=(),
+)
+def _patches_settled(ctx: RuleContext) -> Verdict:
+    """ADR-046 D14 and D15, asked at the review and at the merge.
+
+    A session is held by a change it was sent and did not answer, by a task it lands after,
+    by a file it changed past the hook without asking, and by a change it took and did not
+    test. It is never held by somebody behind it."""
+    session = ctx.session
+    if session is None:
+        return Verdict.na("no session")
+    try:
+        shared = _shared(ctx)
+    except StateError as exc:
+        return Verdict.fail(
+            f"what the running tasks share cannot be read: {exc}",
+            detail="Nobody can say whether this session changed a file another task holds.",
+        )
+    if shared is None:
+        return Verdict.na(_NO_BATCH)
+    if session.get("branch") and base_holds_the_work(ctx):
+        return Verdict.clean(f"{session.get('base')} already holds this session's work")
+    task = shared.task_of(str(session.get("id")))
+    key = task.key if task is not None else str(session.get("id"))
+    held = [v for ask in (_unanswered, _still_ahead, _never_asked, _untested_patches)
+            if (v := ask(ctx, shared, key)) is not None]
+    if not held:
+        return Verdict.clean("nothing of the tasks beside it holds this session")
+    return Verdict.fail(
+        "; ".join(v.message for v in held),
+        detail=" ".join(v.detail for v in held if v.detail),
+        fixes=tuple(fix for v in held for fix in v.fixes),
+    )
+
+
+def _unanswered(ctx: RuleContext, shared: sharing_reader.Sharing, key: str) -> Verdict | None:
+    owed = shared.owed_by(key)
+    if not owed:
+        return None
+    return Verdict.fail(
+        ", ".join(f"{p.id}, a change of {p.asker_name}," for p in owed)
+        + " waits for this session's answer",
+        fixes=tuple(line for p in owed for line in (
+            f"invariant session patch show {p.id}",
+            f"invariant session patch apply {p.id}",
+            f'invariant session patch decline {p.id} --why "<one line>"')),
+    )
+
+
+def _still_ahead(ctx: RuleContext, shared: sharing_reader.Sharing, key: str) -> Verdict | None:
+    ahead = shared.waits_words(key)
+    if not ahead:
+        return None
+    return Verdict.fail(
+        f"this session lands after {' and '.join(ahead)}",
+        detail="They share a file, and the one that had it first lands first.",
+        fixes=("invariant session turn --wait 9   # it is told when it may land",),
+    )
+
+
+def _never_asked(ctx: RuleContext, shared: sharing_reader.Sharing, key: str) -> Verdict | None:
+    """What was changed through the shell, which the hook does not see (D13)."""
+    tree, base = change_tree(ctx), str((ctx.session or {}).get("base") or "")
+    changed = git.changed_since(tree, base) if base else None
+    if changed is None:
+        return Verdict.fail("git cannot say which files this session changed",
+                            fixes=("check the session's base branch is reachable",))
+    found = shared.unasked(key, filter(None, map(shared.inside, sorted(changed))))
+    if not found:
+        return None
+    names = " ".join(shlex.quote(name) for name, _holder in found)
+    return Verdict.fail(
+        ", ".join(f'{name}, which "{holder.name}" holds,' for name, holder in found)
+        + " was changed without asking",
+        fixes=(f'invariant session patch ask {names} --why "<one line>"',),
+    )
+
+
+def _untested_patches(
+    ctx: RuleContext, shared: sharing_reader.Sharing, key: str
+) -> Verdict | None:
+    """A change of another task that came in, and no green run of this session's since."""
+    runs = [r for p in (*ctx.earlier_pipelines, ctx.pipeline) for r in _runs_of(p)]
+    for patch in shared.patches.values():
+        if patch.holder != key or patch.state != sharing_reader.APPLIED:
+            continue
+        if not runs and not patch.tests:
+            continue
+        fresh = runs[patch.runs_before:]
+        open_ones = [t for t in patch.tests if not _green_over(fresh, t)]
+        if fresh and _run_green(fresh[-1]) and not open_ones:
+            continue
+        asked = open_ones or patch.tests or [
+            s for r in runs[-1:] for s in r.get("selectors") or ()]
+        line = " ".join(["invariant pipeline test",
+                         *(f"--selector {shlex.quote(str(s))}" for s in asked)])
+        what = f": {', '.join(open_ones)}" if open_ones else ""
+        return Verdict.fail(
+            f"{patch.id}, a change of {patch.asker_name}, has not been tested here since it "
+            f"was taken{what}",
+            fixes=(line if asked else f"{line} --selector <test>",),
+        )
+    return None
+
+
+@rule(
+    "session.parts_declared",
+    summary="In a batch, a task that has not said which files it changes says it before it "
+    "has a worktree.",
+    events=(),
+)
+def _parts_declared(ctx: RuleContext) -> Verdict:
+    """The look (ADR-046 D22), asked before ``session isolate`` makes the worktree."""
+    if ctx.session is None:
+        return Verdict.na("no session")
+    try:
+        shared = _shared(ctx)
+    except StateError as exc:
+        return Verdict.fail(f"what the running tasks share cannot be read: {exc}")
+    task = shared.task_of(str(ctx.session.get("id"))) if shared is not None else None
+    if shared is None or task is None:
+        return Verdict.na(_NO_BATCH if shared is None else "this session runs no task of the batch")
+    if task.put_back:
+        return Verdict.fail(
+            f"{task.name} was put back on the queue, since its files are taken",
+            detail="It starts again when they are free. Nothing is to be done here.",
+            fixes=("stop here",),
+        )
+    if not task.looking:
+        return Verdict.clean(f"{task.name} has said which files it changes")
+    return Verdict.fail(
+        f"{task.name} has not said yet which files it changes",
+        detail="Read the item, the pages and the code it concerns, then say it once.",
+        fixes=(
+            "invariant session parts <file or folder>...",
+            'invariant session parts --unknown --why "<one line>"   # where nobody can say it',
+        ),
+    )
+
+
 @rule(
     "session.push_enabled",
     summary="A session only publishes where the project asks it to.",
@@ -1583,6 +1847,295 @@ def _deliverables_complete(ctx: RuleContext) -> Verdict:
         )
 
     return Verdict.clean(f"{progress.done}/{progress.total} deliverables done")
+
+
+# -- tested as it lands (ADR-046 D17) -----------------------------------
+#
+# The main branch comes in at the end, after the change was tested. Git says what
+# came in: each recorded run names the commit it was made on, and that commit says
+# where the branch then left its base. So a rebase by hand is seen as a
+# `session sync` is.
+
+#: How many files a held landing names.
+_CAME_NAMED = 6
+
+
+@dataclass(frozen=True)
+class _Landing:
+    """The work a session lands and the ground it lands on, as git has them."""
+
+    tree: Path
+    base: str
+    tip: str
+    #: The commit of the base branch the work stands on now.
+    point: str
+    #: The commits of the base branch the work stood on when its tests began and
+    #: before its first sync; ``None`` for one git cannot find any more.
+    before: tuple[str | None, ...]
+
+
+def base_holds_the_work(ctx: RuleContext) -> bool:
+    """Whether the base branch already holds the session's branch, so that
+    nothing is left to land: after the fast-forward, or before a first commit."""
+    session = ctx.session or {}
+    branch, base = str(session.get("branch") or ""), str(session.get("base") or "")
+    return bool(branch and base) and git.is_ancestor(ctx.cwd, branch, base) is True
+
+
+@rule(
+    "session.tested_as_landed",
+    summary="What came in from the base branch is tested, and documents built, over the "
+    "tree that lands.",
+    events=(),
+)
+def _tested_as_landed(ctx: RuleContext) -> Verdict:
+    """ADR-046 D17, asked at the merge.
+
+    Where something came in from the base branch since the session's tests began
+    and more than records did, the tests the session ran last are green over the
+    very content that lands. Where documents came in and the session changed some
+    too, the strict build is. A project where nothing came in is asked nothing.
+    """
+    session = ctx.session
+    if session is None:
+        return Verdict.na("no session")
+    branch, base = str(session.get("branch") or ""), str(session.get("base") or "")
+    if not branch or not base:
+        return Verdict.na("this session has no branch to land")
+    if base_holds_the_work(ctx):
+        return Verdict.clean(f"{base} already holds this session's work")
+    tree = change_tree(ctx)
+    tip, point = git.resolve_commit(tree, branch), git.merge_base(tree, base, branch)
+    if tip is None or point is None:
+        return Verdict.fail(
+            f"git cannot say what came in from {base}",
+            detail=f"The commit where {branch} left {base} could not be read, so whether "
+            "the tests ran over what lands is unknown.",
+            fixes=("check the session's base branch is reachable",),
+        )
+    runs = [r for p in (*ctx.earlier_pipelines, ctx.pipeline) for r in _runs_of(p)]
+    landing = _Landing(tree, base, tip, point, _stood_on(ctx, tree, base, runs))
+    owed = [v for v in (_untested(ctx, landing, runs), _unbuilt(ctx, landing)) if v is not None]
+    if not owed:
+        return Verdict.clean("everything that came in was tested as it lands")
+    return Verdict.fail(
+        "; ".join(v.message for v in owed),
+        detail=" ".join(v.detail for v in owed if v.detail),
+        fixes=tuple(fix for v in owed for fix in v.fixes),
+    )
+
+
+def _runs_of(pipeline: Any) -> list[Mapping[str, Any]]:
+    evidence = pipeline.get("evidence") if isinstance(pipeline, Mapping) else None
+    runs = evidence.get("test_runs") if isinstance(evidence, Mapping) else None
+    return [r for r in runs if isinstance(r, Mapping)] if isinstance(runs, list) else []
+
+
+def _signed(run: Mapping[str, Any]) -> Mapping[str, Any]:
+    tree = run.get("tree")
+    return tree if isinstance(tree, Mapping) else {}
+
+
+def _stood_on(
+    ctx: RuleContext, tree: Path, base: str, runs: Sequence[Mapping[str, Any]]
+) -> tuple[str | None, ...]:
+    """The first commit of the base branch the session's runs stood on, and the
+    first its syncs moved it from."""
+    first = next((str(s["commit"]) for s in map(_signed, runs) if s.get("commit")), None)
+    return (
+        *([git.merge_base(tree, base, first)] if first else []),
+        *_synced_from(ctx, "from")[:1],
+    )
+
+
+def _came_in(landing: _Landing) -> list[str] | None:
+    """Every file the base branch brought since the earliest place the work is
+    known to have stood; ``None`` when git cannot read one of them."""
+    came: set[str] = set()
+    for origin in landing.before:
+        if origin == landing.point:
+            continue
+        found = git.changed_blobs(landing.tree, origin, landing.point) if origin else None
+        if found is None:
+            return None
+        came.update(found)
+    return sorted(came)
+
+
+def _more_than_records(ctx: RuleContext, names: Iterable[str]) -> list[str]:
+    """``names`` without the backlog, the documents, the memory, the queue with its
+    plan page, the reports and the sweeps. What the project is judged by is never
+    only a record, wherever it lies."""
+    manifest = ctx.manifest
+    places = _in_the_tree(ctx, [
+        manifest.get(key) for record in ("docs", "backlog", "memory", "reports", "sweeps", "queue")
+        for key in RECORD_PATH_KEYS[record]
+    ] + [_docs_source(ctx)])
+    judged = manifest.policy_files()
+    return [n for n in names if _inside_any(n, judged) or not _inside_any(n, places)]
+
+
+def _docs_source(ctx: RuleContext) -> str | None:
+    """The documents project's folder in the tree in hand, or ``None``: none, or
+    one that is kept in a store."""
+    from . import needs  # local: one reader of the docs project's needs
+
+    if _docs_in_store(ctx.manifest):
+        return None
+    tree = change_tree(ctx)
+    source = needs.srcdir_of(ctx.manifest, tree)
+    return _tree_relative(ctx, tree, source) if source is not None else None
+
+
+def _in_the_tree(ctx: RuleContext, places: Iterable[Any]) -> list[str]:
+    tree = change_tree(ctx)
+    found = (_tree_relative(ctx, tree, str(place)) for place in places if place)
+    return [place for place in found if place is not None]
+
+
+def _inside_any(name: str, places: Iterable[str]) -> bool:
+    return any(name == place or name.startswith(f"{place}/") for place in places)
+
+
+def _run_green(run: Mapping[str, Any]) -> bool:
+    """A green run ``test.all_pass`` would believe."""
+    return bool(run.get("passed")) and run.get("executed") != 0 and not run.get("hazards")
+
+
+#: What ``git.tree_signature`` answers for a tree with nothing uncommitted: the
+#: digest of nothing. A run recorded before its files were named is read by it.
+_NOTHING_UNCOMMITTED = hashlib.sha256().hexdigest()
+
+
+def _ran_over(ctx: RuleContext, landing: _Landing, run: Mapping[str, Any]) -> bool:
+    """Whether ``run`` tested what lands: every file that is more than a record
+    had the content it has in the work's last commit, committed by then or not."""
+    signed = _signed(run)
+    commit = str(signed.get("commit") or "")
+    loose, moved = signed.get("dirty"), signed.get("moved") or ()
+    if not isinstance(loose, Mapping):
+        if signed.get("before") != _NOTHING_UNCOMMITTED:
+            return False
+        loose = {}
+    if not commit or signed.get("commit_after") != commit:
+        return False
+    changed = git.changed_blobs(landing.tree, commit, landing.tip)
+    if changed is None:
+        return False
+    for name in _more_than_records(ctx, sorted({*changed, *loose, *moved})):
+        if name in changed:
+            was, lands = changed[name]
+            if name in moved or loose.get(name, was) != lands:
+                return False
+        elif git.exists_at(landing.tree, commit, name) is not False:
+            # Tested with content no commit has. A file no commit has either way,
+            # such as a scratch file, lands nowhere.
+            return False
+    return True
+
+
+def _untested(
+    ctx: RuleContext, landing: _Landing, runs: Sequence[Mapping[str, Any]]
+) -> Verdict | None:
+    """What the session's tests still owe, or ``None``."""
+    if not runs:
+        return None  # it ran no tests, so there are none to run again
+    came = _came_in(landing)
+    more = _more_than_records(ctx, came) if came is not None else None
+    if more == []:
+        return None
+    over = 0
+    while over < len(runs) and _ran_over(ctx, landing, runs[-1 - over]):
+        over += 1
+    fresh, earlier = list(runs[len(runs) - over:]), runs[:len(runs) - over]
+    wanted = [
+        s for s in (earlier[-1].get("selectors") or () if earlier else ())
+        if isinstance(s, str) and not _taken_away(landing, s, came or ())
+    ]
+    open_ones = [s for s in wanted if not _green_over(fresh, s)]
+    if fresh and _run_green(fresh[-1]) and not open_ones:
+        return None
+    if fresh and not _run_green(fresh[-1]):
+        said = "the last test run over the tree that lands is not green"
+    elif fresh:
+        said = "a part of the tests this session ran last has not run over the tree that lands"
+    else:
+        said = "the tests this session ran last have not run over the tree that lands"
+    what = (f"{len(more)} file(s) came in from {landing.base}" if more is not None
+            else f"what came in from {landing.base} cannot be read")
+    shown = ", ".join((more or [])[:_CAME_NAMED])
+    left = len(more or []) - _CAME_NAMED
+    return Verdict.fail(
+        f"{what}, and {said}",
+        detail=(f"Came in: {shown}" + (f", and {left} more." if left > 0 else ".")) if shown else "",
+        fixes=(_test_line(ctx, landing, open_ones or wanted, more or []),),
+    )
+
+
+def _taken_away(landing: _Landing, selector: str, came: Sequence[str]) -> bool:
+    """Whether the base branch removed the file ``selector`` names."""
+    name = selector.partition("::")[0]
+    return name in came and not (landing.tree / name).exists()
+
+
+def _green_over(fresh: Sequence[Mapping[str, Any]], selector: str) -> bool:
+    """Whether the latest of ``fresh`` that ran ``selector`` is green."""
+    for run in reversed(fresh):
+        if _run_scope(run) == "full" or selector in (run.get("selectors") or ()):
+            return _run_green(run)
+    return False
+
+
+def _test_line(
+    ctx: RuleContext, landing: _Landing, wanted: Sequence[str], came: Sequence[str]
+) -> str:
+    """The run that is owed, its selection filled in; never the whole suite.
+
+    Where the last run named nothing, the session's own test files stand in, else
+    those that came in, else what to choose tests for is said.
+    """
+    selected = list(wanted)
+    if not selected:
+        adapters = _ecosystem_adapters(ctx)
+        own = git.changed_blobs(landing.tree, landing.point, landing.tip) or {}
+        for names in (own, came):
+            selected = [n for n in sorted(names)
+                        if _is_test_file(adapters, Path(n)) and (landing.tree / n).is_file()]
+            if selected:
+                break
+    line = "invariant pipeline test"
+    if selected:
+        return " ".join([line, *(f"--selector {shlex.quote(s)}" for s in selected)])
+    return f"{line} --selector <test>   # tests of: {', '.join(came[:_CAME_NAMED])}"
+
+
+def _unbuilt(ctx: RuleContext, landing: _Landing) -> Verdict | None:
+    """What the strict build of the documents still owes, or ``None``: asked where
+    documents came in, the session changed some too, and the project's own
+    ``docs.builds_strict`` blocks."""
+    if ctx.manifest.rule_level("docs.builds_strict") is not Level.BLOCK:
+        return None
+    came = _documents(ctx, _came_in(landing) or ())
+    if not came or not _documents(
+            ctx, git.changed_blobs(landing.tree, landing.point, landing.tip) or ()):
+        return None
+    build = _docs_builds_strict(replace(ctx, cwd=landing.tree))
+    if build.ok or build.skipped:
+        return None
+    return replace(
+        build, message=f"documents came in from {landing.base}, and {build.message}")
+
+
+def _documents(ctx: RuleContext, names: Iterable[str]) -> list[str]:
+    """Those of ``names`` that are pages of the documents project: no backlog
+    entry, not the queue's plan page."""
+    source = _docs_source(ctx)
+    if source is None:
+        return []
+    others = _in_the_tree(ctx, [
+        ctx.manifest.get("items.path"), ctx.manifest.get("items.closed_path"),
+        posixpath.join(source, queue_reader.PLAN_PAGE)])
+    return [n for n in names if _inside_any(n, (source,)) and not _inside_any(n, others)]
 
 
 @rule(
@@ -3501,7 +4054,7 @@ def _docs_needs_traceable(ctx: RuleContext) -> Verdict:
 _MARKDOWN = (".md", ".markdown")
 
 
-def _generated_files(ctx: RuleContext) -> set[str]:
+def generated_files(ctx: RuleContext) -> set[str]:
     """The generated files invariant declares, project-relative: never refused
     as a home, since only their command writes them (D8). The rules and the
     patterns page, and each part of a page cut to the limit (ADR-047 D8), are
@@ -3604,7 +4157,7 @@ def _docs_design_home(ctx: RuleContext) -> Verdict:
         return Verdict.clean("not a refused home for design")
     # Asked only of a refused path, and once: resolving the generated files
     # costs git calls this hook would otherwise pay on every edit.
-    generated = _generated_files(ctx)
+    generated = generated_files(ctx)
     if any(rel in generated for rel in forms):
         return Verdict.na("a generated file invariant declares; its command writes it")
     srcdir = _srcdir_relative(ctx, tree)
@@ -7660,6 +8213,12 @@ def _verdict_facts(
             rule, condition, files, read=reads["read"], mask=reads["mask"], history=history
         )
 
+    # A landed pipeline is judged again until its session has merged: the base
+    # branch may have come in since (ADR-046 D17).
+    session = ctx.session or {}
+    reopened = LANDING_ROLE in roles and str(session.get("state") or "") not in OVER_STATES
+    synced = _synced_from(ctx, "onto")
+
     # Read only when the tree has moved off the pin (DEC_ADR_012_B115).
     pinned_rules, pinned_problem = (
         _pinned_rules(ctx, tree, base, pinned)
@@ -7686,7 +8245,18 @@ def _verdict_facts(
         pinned_problem=pinned_problem,
         change=change,
         overturn=lambda rule_id: user_overturn(ctx, rule_id, change),
+        point=functools.cache(lambda: git.merge_base(tree, base) if base else None),
+        reopened=reopened,
+        after_sync=synced[-1] if reopened and synced else None,
     )
+
+
+def _synced_from(ctx: RuleContext, side: str) -> list[str]:
+    """The commits of the base branch the session's syncs moved it ``from``, or
+    ``onto``, oldest first."""
+    syncs = (ctx.session or {}).get("syncs")
+    rows = syncs if isinstance(syncs, list) else []
+    return [str(row[side]) for row in rows if isinstance(row, Mapping) and row.get(side)]
 
 
 def _pinned_rules(
@@ -7698,8 +8268,10 @@ def _pinned_rules(
     not the rules, so they are read where the pinned bytes are: the pin's path
     at the base the baseline is read at (the merge base, or the store's base,
     :func:`_base_trees`), accepted only when those bytes have the pinned
-    digest. Anything short of that is ``(None, why)``, and every rule is then
-    judged by the digest alone, as DN-6 first ruled.
+    digest. A changed ruleset that came in with a sync lies at the merge base
+    now, so the places the branch stood at before its syncs are tried too, the
+    latest first (ADR-046 I6). Anything short of that is ``(None, why)``, and
+    every rule is then judged by the digest alone, as DN-6 first ruled.
     """
     path = pinned.get("path")
     if not isinstance(path, str) or not path:
@@ -7709,13 +8281,15 @@ def _pinned_rules(
     point = git.merge_base(tree, base)
     if point is None:
         return None, f"git could not find the merge base of {base!r} and this change"
-    bases = _base_trees(ctx, tree, point)
-    if isinstance(bases, Verdict):
-        return None, bases.message
-    rules = _base_rules(ctx, bases.policy, path, digest=pinned.get("digest"))
-    if isinstance(rules, Verdict):
-        return None, rules.message
-    return rules, None
+    problem = None
+    for stood in (point, *reversed(_synced_from(ctx, "from"))):
+        bases = _base_trees(ctx, tree, stood)
+        rules = bases if isinstance(bases, Verdict) else _base_rules(
+            ctx, bases.policy, path, digest=pinned.get("digest"))
+        if not isinstance(rules, Verdict):
+            return rules, None
+        problem = problem or rules.message
+    return None, problem
 
 
 def _added_lines(ctx: RuleContext, tree: Path, base: str) -> dict[str, Any] | None:
@@ -7967,28 +8541,98 @@ def _guidelines_blocking_verdicts(ctx: RuleContext) -> Verdict:
     (ADR-040 D9, increment 4), until a pass or na over a changed change
     answers the user's fail (ruling 13), and no grant passes it but one the
     user gave over that overturn (DEC_ADR_040_B203).
+
+    Asked again where the session lands, at its review and its merge (ADR-046
+    D17), since the base branch may have come in after the pipeline landed.
+    There it is N/A for a lane that takes no verdict and once the base holds
+    the work, and what the pipeline's own landing was passed on is not held up
+    a second time (:func:`passed_at_landing`).
     """
-    return blocking_verdict(read_standings(ctx))
+    if not ctx.extra.get("landing"):
+        return blocking_verdict(read_standings(ctx))
+    ctx = _as_it_lands(ctx)
+    return _nothing_to_judge(ctx) or blocking_verdict(
+        read_standings(ctx), passed=passed_at_landing(ctx))
 
 
-def blocking_verdict(read: StandingsRead) -> Verdict:
-    """``guidelines.blocking_verdicts``' verdict over one read of the standings."""
+def _as_it_lands(ctx: RuleContext) -> RuleContext:
+    """``ctx`` with the configuration that lands, for a session that moves the
+    project's records to another home (``store migrate``): until its merge the main
+    checkout still names the old one, where the ruleset no longer is."""
+    worktree = _session_worktree(ctx)
+    if worktree is None or not (ctx.session or {}).get("migrate"):
+        return ctx
+    try:
+        return replace(ctx, manifest=Manifest.locate(worktree))
+    except ManifestError:
+        return ctx
+
+
+def _nothing_to_judge(ctx: RuleContext) -> Verdict | None:
+    """Why a session that lands is asked for no verdict, or ``None``."""
+    if not ctx.pipeline:
+        return Verdict.na("no pipeline is running, so no verdict is owed")
+    state = str(ctx.pipeline.get("state") or "")
+    try:
+        machine = load_pipeline_machine(ctx.manifest, ctx.pipeline.get("methodology") or None)
+        ended = state in machine.terminal and LANDING_ROLE not in machine.state(state).roles
+    except InvariantError:
+        ended = False  # the gate's own reads say what does not load
+    if ended:
+        return Verdict.na(f"a pipeline that ends in {state!r} is asked for no verdict")
+    if base_holds_the_work(ctx):
+        return Verdict.clean(f"{ctx.session.get('base')} already holds this session's work")
+    return None
+
+
+def passed_at_landing(ctx: RuleContext) -> dict[str, str]:
+    """The guidelines the pipeline's own landing was passed on, each with why.
+
+    Read from the last landing it recorded: a grant spent on the rule there, or
+    a landing forced past a rule that blocked. The decision was given for this
+    work and is on record, so the session's landing does not ask for it again
+    (ADR-046 I6).
+    """
+    landings = ctx.evidence(LANDINGS_KEY) if ctx.pipeline else None
+    last = landings[-1] if isinstance(landings, list) and landings else None
+    if not isinstance(last, Mapping):
+        return {}
+    passed = {
+        str(grant.get("guideline")): str(grant.get("reason") or "no reason given")
+        for grant in last.get("grants") or () if isinstance(grant, Mapping)
+        and grant.get("outcome") == "spent"
+    }
+    if last.get("forced"):
+        for gate in last.get("gates") or ():
+            for standing in (gate.get("standings") or ()) if isinstance(gate, Mapping) else ():
+                if isinstance(standing, Mapping) and standing.get("blocks"):
+                    passed.setdefault(str(standing.get("rule")), "the landing was forced past it")
+    return passed
+
+
+def blocking_verdict(read: StandingsRead, passed: Mapping[str, str] | None = None) -> Verdict:
+    """``guidelines.blocking_verdicts``' verdict over one read of the standings.
+    ``passed`` names the rules that do not hold it here, each with why."""
     if read.failure is not None:
         return read.failure
     if read.status == "no-ruleset":
         return Verdict.na("no guidelines ruleset configured")
     if read.status == "no-pipeline":
         return Verdict.na("no pipeline is running, so no verdict is owed")
+    passed = passed or {}
     found = [s for s in read.standings if s.severity == "blocker" or s.holds_any_severity]
-    blocking = [s for s in found if s.blocks]
-    passed = [s for s in found if s.overridden and s.failing]
+    blocking = [s for s in found if s.blocks and s.rule not in passed]
+    granted = [s for s in found if s.overridden and s.failing]
     held = {s.rule for s in found}
     kept = {
         "ruleset": read.ruleset,
         "grants": tuple((rule, why) for rule, why in read.grants.items() if rule in held),
-        "overridden": tuple((s.rule, s.unpassed()) for s in passed),
+        "overridden": tuple((s.rule, s.unpassed()) for s in granted),
     }
-    detail = "; ".join(_passed_detail(s) for s in passed)
+    detail = "; ".join([
+        *(_passed_detail(s) for s in granted),
+        *(f"{s.rule}: passed when the pipeline landed ({passed[s.rule]})"
+          for s in found if s.blocks and s.rule in passed)])
     if blocking:
         fixes: list[str] = [
             s.fix or (
@@ -9362,7 +10006,7 @@ def _sweep_no_full_run(ctx: RuleContext) -> Verdict:
         command = ctx.tool_input.get("command")
         if not isinstance(command, str) or not command.strip():
             return Verdict.na("not screened: this call is not a shell command")
-        kind = _full_run_in(ctx, command)
+        kind = full_run_in(ctx, command)
         if kind is None:
             return Verdict.na(
                 "not a full run of the configured suite, or not one this "
@@ -9542,9 +10186,10 @@ def sweep_cadence_summary(ctx: RuleContext) -> str:
 _ENV_ASSIGNMENT = re.compile(r"[A-Za-z_][A-Za-z0-9_]*=")
 
 
-def _full_run_in(ctx: RuleContext, command: str) -> str | None:
+def full_run_in(ctx: RuleContext, command: str) -> str | None:
     """``"coverage"`` or ``"test"`` when the shell command runs that template in full.
 
+    Public because ``pipeline run`` asks it about the command it is given.
     Each segment between shell separators is tried, leading ``VAR=value``
     assignments dropped. A template is matched as a token prefix, a template
     token carrying a ``{placeholder}`` matching any one token; the coverage

@@ -56,8 +56,9 @@ What runs together
      An older build keeps it (BUG_061's contract). An entry without it keeps its place
      and looks first (:need:`DEC_ADR_046_D22`).
    - **The commands:** ``invariant queue add ... --parts <part>`` (repeatable, or
-     with commas) and ``invariant queue parts Q5 <part>... | --clear``, which
-     replaces the whole list of an entry still queued. ``queue list`` shows them.
+     with commas) and ``invariant queue parts Q5 <part>... | --unknown --why "<line>" |
+     --clear``, which replaces the whole list of an entry still queued. ``queue list``
+     shows them.
      ``--unknown --why "<line>"`` in place of parts is for an entry of which it is known
      that nobody can say it, such as one that changes everything: it is kept as
      ``looked``, needs no look and runs by itself at its place. Each is checked as a
@@ -94,9 +95,10 @@ What runs together
      - what invariant writes itself: the rendered agents, the rules page, the
        checklist, the block in the instruction files, the plan page;
      - records that only grow: the log of signed rulings, the sweeps' records.
-   - **A project adds its own** with ``oracle.chain.common_files``, a list of parts,
-     empty by default. This project adds ``src/invariant/cli/main.py``, which 29 of 99
-     commits changed: it holds every command.
+   - **A project adds its own** with ``oracle.chain.common_files``, a list of files and
+     folders, empty by default (no pattern and no thing: :need:`DEC_ADR_046_I3`). This
+     project adds ``src/invariant/cli/main.py``, which 29 of 99 commits changed: it holds
+     every command.
    - **What was measured and stays strict:** ``oracle/panel.py`` (20 of 99),
      ``core/rules.py`` (18), ``core/manifest.py`` (16), ``oracle/webpage.py`` (15).
      The last goes with ADR-045. The others hold logic that two tasks can break for

@@ -289,11 +289,12 @@ Bugs from BUG_102
 
 .. bug:: Parallel writers lose session record writes: SessionDomain._save writes back a stale whole record
    :id: BUG_108
-   :status: reproduced
+   :status: fixed
    :severity: medium
    :priority: medium
    :area: domains/session, core/store
    :affects: COMP_DOMAINS_SESSION, COMP_CORE_STORE
+   :decided_by: DEC_ADR_046_B108
 
    **Symptom:** Two processes writing one session's record at once can lose each other's writes. A file declared with ``add_files`` while another process is between its load and its save is gone from the record once that save lands. Plan entries and bindings go through the same save, so they are exposed in the same way, but only ``add_files`` was exercised.
 
@@ -317,7 +318,7 @@ Bugs from BUG_102
 
    **Fix sketch / next step:** Run ``bug-reproducer`` first: a two-writer test on a temporary state root, using the forced interleave so it does not depend on timing. Then two things constrain the design:
 
-   - **Call sites.** ``_save`` has 18 call sites, many holding a session loaded far up the stack, some across gates. A lock taken only inside ``_save`` would not close this, because the stale copy was loaded before it. This size is why it was not fixed with BUG_107.
+   - **Call sites.** 36 places save the record, plus the takeover and two functions outside the class, many holding a session loaded far up the stack, some across gates; all go through one locked route now. A lock taken only inside ``_save`` would not close this, because the stale copy was loaded before it. This size is why it was not fixed with BUG_107.
    - **Lock name.** The store names a lock ``locks/<stem>.lock``, so ``sessions/<sid>.json`` and ``pipelines/<sid>.json`` would share one, and ``flock`` does not nest across handles. A fix must change the lock name.
 
    The fix also has to correct the "Concurrency" paragraph and "The one edge a hook walks: the first edit".
@@ -338,6 +339,16 @@ Bugs from BUG_102
         reason: tests/test_bug_108_repro.py fails on 927c8cc under a strict xfail, for a file, a plan entry and a binding
         forced: false
         evidence: 48cce07f6a1cee8dfba1856a9a2586ffe12651ed
+      - field: decided_by
+        was: null
+        now: DEC_ADR_046_B108
+        reason: the fix's design
+        date: '2026-12-23'
+      - from: reproduced
+        to: fixed
+        reason: Every read-modify-write of the record now holds its own lock, through one route (DEC_ADR_046_B108, docs/architecture/domains/session/record-lock.rst). 36 places saved the record, not 18, plus the takeover and two functions outside the class. What is left is BUG_214, BUG_215 and BUG_217.
+        forced: false
+        evidence: 062b595358f434236a84dd06a0e8170111d3fe87
 
 .. bug:: The privacy scan reads image scale suffixes, a portrait aspect ratio, the 24:00 bound and a manifest's own allow values as findings
    :id: BUG_110
@@ -430,7 +441,7 @@ Bugs from BUG_102
 
 .. bug:: A work item id minted in a worktree can collide with one minted on main or in another worktree, and the clash surfaces only at rebase
    :id: BUG_113
-   :status: filed
+   :status: fixed
    :severity: medium
    :priority: high
    :area: items,session
@@ -460,24 +471,17 @@ Bugs from BUG_102
    - Mint against every worktree and branch of the repository.
    - Reserve ids in the shared state root rather than the working tree.
 
-.. bug:: The docs assessment counts the architecture docs directory as an undocumented source area under the generic adapter
-   :id: BUG_114
-   :status: filed
-   :severity: low
-   :priority: medium
-   :area: domains/docs, adapters
-   :affects: COMP_DOMAINS_DOCS
-
-   **Symptom:** On a project using the generic adapter, the docs assessment counts the committed architecture docs directory (the resolved ``paths.docs``) as a source area. ``invariant docs assess`` and the doctor row report that directory as an undocumented area, and ``invariant docs assess --plan`` records a ``Document docs`` deliverable for it.
-
-   **Expected:** The resolved docs location is never a source area, under any ``docs.assess.areas.from`` (``adapter``, ``globs`` or ``declared``), so neither ``docs assess``, the doctor row, the plan nor the incremental rule ``docs.area_documented`` names it.
-
-   **Repro:** A project on the generic adapter with no ``measured_scope``, whose architecture docs are committed in a top-level directory holding files ``source_files`` accepts. Run ``invariant docs assess``: the docs directory appears among the areas and as an ``areas`` gap. Run ``invariant docs assess --plan``: the plan carries ``Document <docs dir>``. Status stays ``filed`` until a committed test shows this.
-
-   **Suspected cause:** The base ``source_areas`` hook (ADR-016 D2), with no ``measured_scope``, falls back to the top-level directories holding a tracked file ``source_files`` accepts. The generic adapter accepts the docs files, so the docs directory qualifies. Neither the hook nor ``_derive_areas`` in ``src/invariant/domains/docs.py`` subtracts the docs location; only dot-directories are held out. Behaviour from increment 1 (commit 21ea1c5), unchanged by increment 2 (commit 9a487f7).
-
-   **Affected:** ``domains/docs`` (assessment and ``plan_deliverables``) and the ``source_areas`` hook in ``adapters/``, both described in ``docs/architecture/overview.md``; the decisions are ADR-016 D1, D2 and D5 (``docs/adr/ADR-016-the-architecture-docs-are-assessed-and-init-offers-to-reuse-relocate-or-write-them.md``). Part of the work tracked by :need:`IDEA_043 <IDEA_043>`.
-
-   **History:** Found by feature-architect while building ADR-016 increment 2 (session 965d8391), open question (3) in its report. Workaround: list the docs directory in ``docs.assess.areas.exclude``.
-
-   **Fix sketch / next step:** Run ``bug-reproducer`` first: a red test with the generic adapter, a top-level docs directory set as ``paths.docs``, asserting it is absent from the assessment's areas and from ``plan_deliverables``. The likely fix point is ``_derive_areas``, subtracting the resolved docs location after every source (so ``globs`` and ``declared`` are covered too), rather than each adapter's hook. Whether other non-source trees invariant owns (records, reports, sweeps paths) should be held out by default is a design question for the fix.
+   .. invariant-history:
+      - from: filed
+        to: reproduced
+        reason: 'Fixed by the shared counter of ADR-046 increment 2, landed as d555682. Proof: tests/test_adr_046_numbers.py::TestAcrossWorktrees::test_from_one_commit_two_worktrees_get_two_numbers, red before the code in that pipeline and green after.'
+        forced: false
+        ruling: 'user, 2026-12-23: Close it with this landing'
+        evidence: d55568270c4ae7a54aea044c93b60b4867b43128
+        intermediate: true
+      - from: reproduced
+        to: fixed
+        reason: 'Fixed by the shared counter of ADR-046 increment 2, landed as d555682. Proof: tests/test_adr_046_numbers.py::TestAcrossWorktrees::test_from_one_commit_two_worktrees_get_two_numbers, red before the code in that pipeline and green after.'
+        forced: false
+        ruling: 'user, 2026-12-23: Close it with this landing'
+        evidence: d55568270c4ae7a54aea044c93b60b4867b43128

@@ -10,15 +10,13 @@ invariant oracle chain
    invariant session parts <part>... | --unknown --why <line>
    invariant session patch ask|offer|apply|decline|withdraw|list|show
    invariant session turn [--wait <minutes>] [--give-back | --show]
-   invariant pipeline run -- <command>
-       Accepted (ADR-046 D2, D10, D14, D16, D18, D22), not built. Run several of
+       Accepted (ADR-046 D2, D10, D14, D16, D22), not built. Run several of
        a project's queued entries side by side for one batch: asked at a
        terminal or signed on the oracle to switch on, add or raise, free to
        lower or switch off. An entry says beforehand which files it changes;
        a task that needs another's file sends it a patch; sessions land one
-       at a time; heavy runs wait for each other on the whole Mac, batch or
-       not, so an agent's own test, coverage or build command is refused,
-       naming `pipeline test` and `pipeline run`. A task that has not said which files it changes keeps its place,
+       at a time. That heavy runs wait for each other, in a batch or not, is
+       built (`pipeline run`, on the page of the pipeline commands). A task that has not said which files it changes keeps its place,
        says them first with `session parts`, and is kept or put back.
 
    invariant oracle chain status [PROJECT] [--json]
@@ -101,6 +99,11 @@ invariant oracle chain
        "?"); M is the ledger's starts that day, the number the daily cap
        still counts alone. JSON adds "sessions_today" (null for that root)
        and "chained_today" to each project; "started_today" stays.
+       Built (ADR-046 D18, increment 5): while a heavy run is going on this
+       machine, of any project, `status` says which, for how long, and who
+       waits for it, each on a line of its own ("heavy runs: the tests of
+       <task>, 2 minutes so far", "  waits: the build of <task>, 40 seconds
+       so far"); JSON adds "heavy_runs": {"running", "waiting"}.
 
    invariant oracle chain greenlight [--json]
        Built (ADR-027 increment 2b, ruling 10, D25). Lets the chain go ahead

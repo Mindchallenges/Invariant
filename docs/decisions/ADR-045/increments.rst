@@ -24,7 +24,8 @@ For the parallel mode (:ref:`ruling 30 <adr-045-ruling-30>`). Two increments are
 listed together when neither needs the other, directly or through a third, and they
 work on different parts. "Beside" is judged by pair: three that go in pairs go
 together. Whether they do is that mode's decision, not this record's. "app: x" is
-the plug-in's folder under ``oracle-app/src/plugins/``. The needs are those above.
+the plug-in's folder under ``oracle-app/src/plugins/``. The needs are those above. What each
+of the 13 sessions has on the queue is in :ref:`ADR-046 <adr-046-app-sessions>`.
 
 .. list-table::
    :header-rows: 1
@@ -36,7 +37,8 @@ the plug-in's folder under ``oracle-app/src/plugins/``. The needs are those abov
      - Could run beside
    * - 1
      - Rule wording, plug-in registry list
-     - ``core/guidelines``, the ``guidelines`` commands, the ruleset
+     - ``core/guidelines``, ``core/findings``, ``domains/guidelines``, the ``guidelines``
+       commands, the ruleset
      - 2, 3
    * - 2
      - TypeScript measured
@@ -44,7 +46,7 @@ the plug-in's folder under ``oracle-app/src/plugins/``. The needs are those abov
      - 1
    * - 3
      - Every ecosystem's whole suite
-     - ``domains/pipeline``, ``domains/sweep``, ``core/rules``
+     - ``domains/pipeline``, ``domains/sweep``, ``core/sweep``, ``core/rules``
      - 1, 4 to 7, 9 to 16, 18 to 26
    * - 4
      - The shell
@@ -61,13 +63,14 @@ the plug-in's folder under ``oracle-app/src/plugins/``. The needs are those abov
      - 3, 8, 16, 17, 20 to 23, 25
    * - 7
      - A stop's actions
-     - app: queues; ``oracle/chainview``, the ``queue`` commands
+     - app: queues; ``oracle/chainview``, ``core/queue``, ``domains/queue``, the ``queue``
+       commands
      - 3, 8 to 23, 25
    * - 8
      - The question record
      - ``core/questions``, ``domains/questions``, ``invariant ask``,
-       ``core/rules``, ``oracle/chainstep``, hosts, session commands, agent
-       templates
+       ``core/rules``, ``oracle/chainstep``, ``hosts/claude_code``, the session's
+       machine, agent templates
      - 6, 7, 12 to 16, 18 to 26
    * - 9
      - Questions in the oracle
@@ -83,7 +86,7 @@ the plug-in's folder under ``oracle-app/src/plugins/``. The needs are those abov
      - 3, 7, 12 to 26
    * - 12
      - Second mockup round
-     - oracle-panel.rst
+     - the pages of ``interfaces/oracle-app/``
      - 3, 7 to 11, 16, 17, 20 to 23, 25
    * - 13
      - Signatures
@@ -156,8 +159,8 @@ the plug-in's folder under ``oracle-app/src/plugins/``. The needs are those abov
 - *The registries*: ``cli/main.py``, ``src/plugins/registry.ts`` and the ruleset's
   map gain a line per plug-in. *The app's own parts* (``ui/``, the tokens, the SDK)
   gain an entry now and then.
-- *The documents*: overview.rst and oracle-panel.rst are edited by most of them, in
-  different sections.
+- *The documents*: the architecture pages are edited by most of them, in different
+  sections.
 - *The user*: each "Phone" waits for the same person to look.
 
 **Beside ADR-044's own increments.** They work on ``core/guidelines``,

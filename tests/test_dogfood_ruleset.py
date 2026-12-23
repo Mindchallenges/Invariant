@@ -37,6 +37,7 @@ tests are `test_adr_033_invariant_adopts.py`'s.
 from __future__ import annotations
 
 import copy as deep
+import json
 from pathlib import Path
 
 import pytest
@@ -72,13 +73,17 @@ DERIVED = (ENTITIES_RULE, USE_CASES_RULE, "layers.interface-adapters-depends-inw
 #: The plug-in rule the merge added (ADR-033 increment 7).
 PLUGINS_RULE = "plugins.features-are-plugins"
 #: The oracle page's seven rules, added by the user's signed ruling
-#: (ADR-043 D3, DEC_ADR_043_I1).
+#: (ADR-043 D3, DEC_ADR_043_I1); a second one reworded two of them and widened
+#: where all seven look (DEC_ADR_045_D4).
 ORACLE_PAGE_RULES = (
     "oracle.every-row-acts-or-explains", "oracle.what-waits-comes-first",
     "oracle.information-is-counted", "oracle.only-exceptions-are-named",
     "oracle.plain-words", "oracle.screen-says-what-is-asked",
     "oracle.new-surface-gets-a-mockup",
 )
+SIGNED_REL = "docs/guidelines/signed-rulings.jsonl"
+SIGNED_AMENDMENT = "sr-94ec145c8a07"
+AMENDED_ORACLE_RULES = ("oracle.information-is-counted", "oracle.only-exceptions-are-named")
 CATALOGUE_REL = "docs/guidelines/patterns.yaml"
 BASELINE_REL = "docs/guidelines/baseline.txt"
 SHIPPED_CATALOGUE = (
@@ -95,6 +100,21 @@ def repo_context(files=None) -> RuleContext:
 def verdict_of(rule_id: str, ctx: RuleContext):
     (result,) = evaluate_rules([rule_id], ctx)
     return result.verdict
+
+
+def signed_entries() -> dict[str, dict[str, dict]]:
+    """By signature id, the rules the user's signed request named, by rule id."""
+    lines = (REPO / SIGNED_REL).read_text(encoding="utf-8").splitlines()
+    records = [json.loads(line) for line in lines if line.strip()]
+    return {
+        record["id"]: {
+            rule["id"]: rule
+            for rule in yaml.safe_load(record["plan"]["payload"].get("entry") or "{}").get(
+                "rules", ()
+            )
+        }
+        for record in records
+    }
 
 
 def every_source_file() -> list[str]:
@@ -122,8 +142,16 @@ class TestThisRepositorysRuleset:
     def test_the_oracle_page_rules_are_signed_user_owned_design_blockers(self):
         ruleset, _ = load_ruleset(repo_context())
         rules = [ruleset.by_id(rule_id) for rule_id in ORACLE_PAGE_RULES]
-        signed = {rule.ruled.signed for rule in rules}
-        assert len(signed) == 1 and None not in signed
+        entries = signed_entries()
+        for rule in rules:
+            assert rule.id in entries[rule.ruled.signed]
+        amended = entries[SIGNED_AMENDMENT]
+        assert set(ORACLE_PAGE_RULES) <= set(amended)
+        assert tuple(
+            rule.id for rule in rules if rule.ruled.signed == SIGNED_AMENDMENT
+        ) == AMENDED_ORACLE_RULES
+        for rule_id in AMENDED_ORACLE_RULES:
+            assert ruleset.by_id(rule_id).statement == amended[rule_id]["statement"].strip()
         for rule in rules:
             assert (rule.section, rule.severity, rule.owner, rule.fix) == (
                 "oracle", "blocker", "user", "design")
@@ -135,7 +163,9 @@ class TestThisRepositorysRuleset:
             # That page's text is on several pages now, and every one of them is
             # watched beside it: widened, never narrowed (ADR-047 D6).
             assert "docs/architecture/interfaces/oracle-page/**" in rule.applies_to[4:]
-            assert all(path.startswith("docs/architecture/") for path in rule.applies_to[4:])
+            # Beyond the pages, only the places the user's signed request named.
+            places = [p for p in rule.applies_to[4:] if not p.startswith("docs/architecture/")]
+            assert places == amended[rule.id]["applies_to"]
 
     def test_the_layering_rules_are_blocking_import_boundaries(self):
         ruleset, _ = load_ruleset(repo_context())
@@ -235,11 +265,17 @@ class TestTheDefaultSet:
         for rule_id in COPIED:
             copied = deep.deepcopy(ours[rule_id])
             origin = copied.pop("origin")
+            # The project's copy may look in more places than the shipped rule,
+            # never in fewer (widening needs no ruling, ADR-032 D7); all else,
+            # and the origin's digest, is the shipped rule's.
+            widened = copied.pop("applies_to")
+            assert set(widened) >= set(shipped[rule_id]["applies_to"]), rule_id
             assert origin == {
                 "set": "defaults", "version": 1,
-                "digest": guidelines.origin_digest(ours[rule_id]),
+                "digest": guidelines.origin_digest(shipped[rule_id]),
             }
             shipped[rule_id].pop("origin")
+            shipped[rule_id].pop("applies_to")
             assert copied == shipped[rule_id], rule_id
 
     def test_the_layer_map_is_by_package(self):

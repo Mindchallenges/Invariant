@@ -32,6 +32,13 @@ What the use cases call, each arrow with what it carries:
            DOCPAGESD["docpages (ADR-047 D4, D6, D7): a page added, text moved, a record cut"]
            DOCTHEMED["doctheme (ADR-047 D5): the look, as files a project may change"]
            LEFTPAGED["leftpage (ADR-047 D7): the page the items left"]
+           PARTSD["parts (ADR-046 D2): parts as declared, vetted and looked up"]
+           HEAVYRUND["heavyrun (ADR-046 D18): the program that has the turn, and its watcher"]
+           LANDINGD["landing (ADR-046 D16, D17): the turn, the sync, what is owed again"]
+           SHARINGD["sharing (ADR-046 D13, D15): the record, the guard, when each side is told"]
+           TELLINGD["telling (ADR-046 D14): what each side is told, and in which words"]
+           PATCHESD["patches (ADR-046 D14): ask, offer, apply, decline, withdraw"]
+           LOOKSD["looks (ADR-046 D22): a task says its files"]
        end
        CBUILDS["core: builds"]
        CDOCFMT["core: docformat"]
@@ -39,10 +46,16 @@ What the use cases call, each arrow with what it carries:
        CGUIDE["core: guidelines"]
        CLEVELS["core: levels"]
        CLINTS["core: lints"]
+       CLTURN["core: landingturn"]
+       CSHARE["core: sharing"]
        CMDCONV["core: mdconvert"]
        CMODELLINE["core: modelline"]
        CMOVEPROOF["core: moveproof"]
        CNEEDS["core: needs"]
+       CNUMBERS["core: numbers"]
+       CPARTS["core: parts"]
+       CCOMMON["core: commonfiles"]
+       CHEAVYTURN["core: heavyturn"]
        CPAGECHECK["core: pagecheck"]
        CPAGEMOVES["core: pagemoves"]
        CPAGES["core: pages"]
@@ -87,10 +100,50 @@ What the use cases call, each arrow with what it carries:
        QUEUED -- "ModelLine: whether an entry's model needs the user's signature (ADR-037 D22)" --> CMODELLINE
        QUEUED -- "Confirmation, RECORD_PREFIX: an entry's signed plan (ADR-037 D23)" --> CSIGNING
        QUEUED -- "forbidden_entry: an entry's model on the forbidden list refused (ADR-037 D22)" --> RULES
+       QUEUED -- "declared, vet_reason: what an entry changes, or why nobody can say (ADR-046 D2)" --> PARTSD
+       QUEUED -- "common_files, unless the CLI injects another (ADR-046 D3)" --> CCOMMON
+       QUEUED -- "Common: the common files, as its caller gives them (ADR-046 D3)" --> CPARTS
+       PARTSD -- "check, overlap, Common (ADR-046 D1)" --> CPARTS
+       PARTSD -- "vet_line: each part, as a brief" --> SESSION
+       PIPELINE -- "Turn, Run, NoTurn: the turn a test, a coverage run and a build wait for (ADR-046 D18)" --> CHEAVYTURN
+       SWEEPD -- "Turn, Run, NoTurn: one turn for each run (ADR-046 D18)" --> CHEAVYTURN
+       PIPELINE -- "captured: a run that has the turn (ADR-046 D18)" --> HEAVYRUND
+       HEAVYRUND -- "Holding: the mark and the open lock file" --> CHEAVYTURN
+       LANDINGD -- "LandingTurn, Sign: take, look, give back, the merge's mark (ADR-046 D16)" --> CLTURN
+       LANDINGD -- "get, by_worktree_containing, record_sync: what a session is, the account (ADR-046 D17)" --> SESSION
+       LANDINGD -- "current, history, carry_verdicts (ADR-046 D17)" --> PIPELINE
+       LANDINGD -- "replay (a WRITE), own_change, line_moves, changed_blobs, merge_base" --> GIT
+       LANDINGD -- "Ground, cited_files" --> CVERD
+       LANDINGD -- "digest_of: the content of a cited file" --> CGUIDE
+       LANDINGD -- "common_file, same_name: where both changed the same lines (ADR-046 D16)" --> CPARTS
+       LANDINGD -- "WAITING_REPORTS: the reports with which a session waits" --> CSHARE
+       LANDINGD -- "evaluate: session.tested_as_landed" --> RULES
+       SHARINGD -- "Sharing: every judgement over the record (ADR-046 D13)" --> CSHARE
+       SHARINGD -- "read_queue, entry_named, taken_up: the entry a session took up, its parts and its place (ADR-046 D22)" --> CQUEUE
+       SHARINGD -- "get, live: whether a session has landed, ended or waits" --> SESSION
+       SHARINGD -- "changed_since: what a session by hand has changed (ADR-046 D9)" --> GIT
+       SHARINGD -- "Common: the common files, as its caller gives them" --> CPARTS
+       SHARINGD -- "lock, write, delete: sharing.json" --> STORE
+       SHARINGD -- "Window: what a host can say of a window" --> LANDINGD
+       SHARINGD -- "matters, unheard, to_type, line_of, own_words; heard, typed: what was told" --> TELLINGD
+       TELLINGD -- "Sharing, Patch and its states, Task: what it reads, and notes as told" --> CSHARE
+       PATCHESD -- "changing, look: the record under its lock (ADR-046 D14)" --> SHARINGD
+       PATCHESD -- "the moves, who may make them" --> CSHARE
+       PATCHESD -- "get, require, add_files; vet_line: the reason" --> SESSION
+       PATCHESD -- "back_to_build, landing, last_run, runs_made: the pipelines of both sides (ADR-046 D14)" --> PIPELINE
+       PATCHESD -- "patch_of, patch_touches, apply_patch (a WRITE), lines_added" --> GIT
+       PATCHESD -- "PrivacyScanner: the lines a patch adds, on both sides" --> PRIVACY
+       PATCHESD -- "check, names_a_place, same_name: the name of a file" --> CPARTS
+       LOOKSD -- "say_started: the entry's parts, written under the queue's lock (ADR-046 D22)" --> QUEUED
+       LOOKSD -- "changing: the holding, under its lock inside the queue's" --> SHARINGD
+       LOOKSD -- "Answer and its kinds: what a look comes to" --> CSHARE
+       LOOKSD -- "taken_up: the entry the session runs" --> CQUEUE
+       LOOKSD -- "set_aside: the session of a task put back" --> SESSION
+       PIPELINE -- "carried_over: under the record's lock (ADR-046 D17)" --> CVERD
        SESSION --> FSM
        PIPELINE --> FSM
        WORKITEM --> FSM
-       SESSION --> STORE
+       SESSION -- "one lock per session record, across load and save (BUG_108)" --> STORE
        PIPELINE --> STORE
        SESSION --> RULES
        PIPELINE -- "evaluate, grant_outcomes, the family gate records kept at the landing; design_snapshot at the advance that begins the build (ADR-032 inc 3, BUG_169)" --> RULES
@@ -98,10 +151,16 @@ What the use cases call, each arrow with what it carries:
        PIPELINE -- "run_lints: lint_record (ADR-041 inc 2)" --> CLINTS
        PIPELINE -- "run_lints: arming (ADR-041 inc 2)" --> CBUILDS
        WORKITEM --> ITEMS
+       WORKITEM -- "take: a new item's number (ADR-046 D11)" --> CNUMBERS
+       DOCSD -- "Kind, take, following: a new decision record's number (ADR-046 D11)" --> CNUMBERS
        WORKITEM -- "leave, widen, owed: the page the items leave (ADR-047 D7)" --> LEFTPAGED
        LEFTPAGED -- "widen_rule: a rule that watched it watches the new place too" --> CGUIDE
        LEFTPAGED -- "sections, need_blocks, render_signpost" --> CPAGES
        LEFTPAGED -- "load_ruleset, policy_relpath: the ruleset it widens" --> RULES
+       LEFTPAGED -- "RstReader: the links of the page they left" --> CDOCFMT
+       LEFTPAGED -- "INDEX_PAGE: the folder's own page" --> ITEMS
+       LEFTPAGED -- "ITEM_ROLES: which needs are items" --> CNEEDS
+       LEFTPAGED -- project_relative --> MANIFEST
        DOCPAGESD -- "plan_problems, parse_plan, expand, cut, compose, moved" --> CPAGEMOVES
        DOCPAGESD -- "split_record" --> CRECORDCUT
        DOCPAGESD -- "proof, before anything is written" --> CMOVEPROOF
@@ -110,13 +169,17 @@ What the use cases call, each arrow with what it carries:
        DOCPAGESD -- "level_of, levels_of" --> CLEVELS
        DOCPAGESD -- "types_of, tree_files, prefixes_of" --> CNEEDS
        DOCPAGESD -- "widen_rule" --> CGUIDE
+       DOCPAGESD -- "rst_directives, rst_increments: the needs and rows of a page" --> CDOCFMT
+       DOCPAGESD -- "glob_matches, project_relative" --> MANIFEST
        DOCPAGESD -- "level_pattern, way_in_page, with_level_rows: the starter's own patterns" --> DOCSD
        DOCSD -- "write_theme, theme_paths, need_look: a new project's look" --> DOCTHEMED
        DOCSD -- "homes_of, any_length, levels_held, off_level: the assessment (ADR-047 D3)" --> CPAGECHECK
        DOCSD -- "levels_of: a page per level a starter has (ADR-047 D4)" --> CLEVELS
        DOCSD -- "limit_of, length" --> CPAGES
+       DOCSD -- "slug: the name of a page for an area" --> CPAGEMOVES
        DOCTHEMED -- "DEFAULT_LEVELS: the colour that says the level" --> CLEVELS
        DOCTHEMED -- "srcdir_of" --> CNEEDS
+       DOCTHEMED -- "DATA_DIR: where the look is shipped" --> MANIFEST
        DOCTHEMED -- "_theme/invariant" --> SCAFFOLD
        MEMDOMAIN --> MEMORY
        STATSDOMAIN --> STATS

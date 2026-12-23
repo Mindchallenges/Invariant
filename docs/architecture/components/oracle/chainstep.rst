@@ -108,7 +108,11 @@
    yielded and landed on its own, the function told which one. ``standing`` is
    the project's word, ``start_standing`` a start's, ``tally`` both with a count;
    ``to_yield`` finds the start a yield is about. Nothing starts while one is
-   followed. Since
+   followed. Since ADR-046 increment 7 (:need:`DEC_ADR_046_D13`, :need:`DEC_ADR_046_I7`): where the hand
+   ``ChainHands.sharing`` answers for a project, which it does only while a batch is on, a start notes its
+   entry's parts before the entry is marked and does not happen when one is taken; each tick says which
+   starts are followed, by entry and session; and a session with something to answer whose window is
+   quiet gets one line typed, as the health check does. Since
    ruling 16 (:need:`DEC_ADR_038_D21`) it starts the next work of a chain idle
    for ten minutes, chosen by ``chain.successor`` and reserved ``by: oracle``
    after a fresh look, tries a start that does not come up once more, then

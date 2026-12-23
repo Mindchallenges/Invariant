@@ -10,10 +10,11 @@ ADR-046 — A project's queue can run tasks side by side for a batch, only when 
    :affects: COMP_ORACLE_CHAIN, COMP_ORACLE_CHAINSTEP, COMP_ORACLE_CHAINVIEW, COMP_ORACLE_PANEL, COMP_ORACLE_STARTPOLICY, COMP_CORE_QUEUE, COMP_CORE_ITEMS, COMP_CORE_VERDICTS, COMP_CORE_RULES, COMP_CORE_MANIFEST, COMP_DOMAINS_QUEUE, COMP_DOMAINS_SESSION, COMP_DOMAINS_PIPELINE, COMP_DOMAINS_DOCS, COMP_DOMAINS_WORKITEM, COMP_HOSTS_CLAUDE_CODE, COMP_CLI_SESSION_NEXT, COMP_CMD_QUEUE, COMP_CMD_SESSION, COMP_CMD_PIPELINE, COMP_CMD_ORACLE, COMP_DATA_AGENTS
 
    - **Status:** Accepted (2026-12-23, :ref:`ruling 18 <adr-046-ruling-18>`).
-     Rulings 1 to 19 are the user's. The decisions fill in what the rulings leave
+     Rulings 1 to 20 are the user's. The decisions fill in what the rulings leave
      open: each is a *design reading* the user may overrule, except where it
      repeats a ruling. No question is open. Nothing is built by the session that
-     writes this record: its 8 increments are each a session of their own.
+     writes this record. Its 8 increments were each to be a session of their own;
+     the ones still open are built in three (:ref:`ruling 20 <adr-046-ruling-20>`).
    - **Date:** 2026-12-23
    - **Backlog:** :need:`IDEA_098` (high, T1), built before the increments of
      :need:`DEC_ADR_045`. Carries :need:`BUG_108`, :need:`BUG_205` and the second
@@ -49,8 +50,9 @@ Rulings
 -------
 
 All are the user's, of 2026-12-23: 1 to 6 given in session 25609251, 7 to 19 in
-session f7b4dc3a. 7 to 15 followed a drawing of the process, 16 to 18 this record as
-first written, 19 the look that 16 asked for.
+session f7b4dc3a, 20 in session 40889492. 7 to 15 followed a drawing of the process,
+16 to 18 this record as first written, 19 the look that 16 asked for, 20 the first
+landings.
 
 .. _adr-046-ruling-1:
 
@@ -184,6 +186,7 @@ projects on the Mac, in a batch or not.
 **Ruling 18 — acceptance** (2026-12-23, session f7b4dc3a). The record is accepted. It
 lands on the main branch without a push, its eight increments go to the very front of the
 queue, each a session of its own, and the first starts by itself after this session.
+*Amended by* :ref:`ruling 20 <adr-046-ruling-20>` in how many sessions build them.
 
 .. _adr-046-ruling-19:
 
@@ -192,6 +195,17 @@ f7b4dc3a). Asked whether a task that the user or a session queued without saying
 also gets a look, the user said: "Yes, look first and never deprioritize a task from the
 queue because of missing information." It amends :ref:`ruling 3 <adr-046-ruling-3>` in its
 last sentence, and :ref:`ruling 9 <adr-046-ruling-9>`.
+
+.. _adr-046-ruling-20:
+
+**Ruling 20 — three sessions for the open increments** (2026-12-23, session 40889492),
+to save test runs: the increments still open are built in three sessions, 2 with 3 and
+5, then 6 with 7, then 8. In the user's words: "I prefer to batch when it's possible, to
+combine the developments and run tests once per batch." Every increment keeps its number,
+its parts, its order and its own acceptance. A session builds its increments one after
+the other in one worktree, with the new tests and those of the files it touches, and
+makes one large run over all of them before it is judged. It amends :ref:`ruling 18
+<adr-046-ruling-18>` in the number of sessions only.
 
 .. invariant: allow-privacy
 
@@ -212,8 +226,10 @@ Decisions
 - :need:`D9 <DEC_ADR_046_D9>`: Sessions started by hand and open windows hold only what they have changed
 - :need:`D10 <DEC_ADR_046_D10>`: Rulings 10 and 11: one command switches a batch on, asked at the Mac or signed on the oracle
 - :need:`D22 <DEC_ADR_046_D22>`: Rulings 16 and 19: a task that has not said its files looks first, at its place, and is kept or put back; a task from the backlog fills a free place
+- :need:`D23 <DEC_ADR_046_D23>`: Entries that share most of their parts are offered as one session, and never write in one worktree at the same time
 - :need:`D11 <DEC_ADR_046_D11>`: A number is taken from one counter per kind that all worktrees share
 - :need:`D12 <DEC_ADR_046_D12>`: Every record several tasks write, and what keeps each whole
+- :need:`B108 <DEC_ADR_046_B108>`: BUG_108: every write of a session's record holds the record's own lock from its load to its save, and what it was decided on is read again under it
 - :need:`D13 <DEC_ADR_046_D13>`: A running task holds its parts and every file it was the first to change, and an edit of a held file is refused until it was asked for
 - :need:`D14 <DEC_ADR_046_D14>`: Rulings 12 and 13: the patch, from asked to landed, and what each side does
 - :need:`D15 <DEC_ADR_046_D15>`: Ruling 13: the order never turns round, so no circle can form, however many tasks share
@@ -230,17 +246,21 @@ Decisions
    ADR-046/context
    ADR-046/D1
    ADR-046/D22
+   ADR-046/D13
    ADR-046/D18
    ADR-046/increments
+   ADR-046/I6
+   ADR-046/I7
 
 .. _adr-046-increments:
 
 Increments
 ----------
 
-Each is a session of its own, documents first, then a failing test, scoped tests only
-(:need:`DEC_ADR_010_D10`), and lands alone. By :ref:`ruling 15 <adr-046-ruling-15>` they
-go to the front of the queue. Paths are under ``src/invariant/`` unless they begin
+Each is built documents first, then a failing test, with scoped tests only
+(:need:`DEC_ADR_010_D10`). 1 and 4 landed as sessions of their own; 2, 3 and 5 share one
+session, 6 and 7 the next, and 8 has the last (:ref:`ruling 20 <adr-046-ruling-20>`). By
+:ref:`ruling 15 <adr-046-ruling-15>` they go to the front of the queue. Paths are under ``src/invariant/`` unless they begin
 otherwise. Common files are left out: each increment also changes the architecture pages
 and most add a line to ``cli/main.py``.
 
@@ -255,8 +275,9 @@ and most add a line to ``cli/main.py``.
      - Waits
    * - 1
      - **No lost writes in a session's record.** :need:`BUG_108`, in the lane for bugs,
-       proven first (D12).
-     - ``domains/session.py``, ``core/store.py``, ``hosts/claude_code.py``
+       proven first (D12). *Built:* :need:`DEC_ADR_046_B108`.
+     - ``domains/session.py``, ``core/store.py``, ``hosts/claude_code.py``, and, not
+       foreseen, ``core/doclock.py`` (what the lease owes a session's record)
      - Two processes that change one session's record, in the forced order of the bug's
        entry, both keep their change, for a file, a plan entry and a binding; a session's
        and a pipeline's lock no longer share a name.
@@ -264,9 +285,10 @@ and most add a line to ``cli/main.py``.
    * - 2
      - **Numbers without doubles.** ``core/numbers``; ``item new`` and ``docs decision
        new`` take from it (D11). Here, ``items.commit_on_write`` is turned on with ADR-036's
-       proof (D12).
-     - ``core/numbers.py``, ``core/items.py``, ``core/git.py``, ``domains/workitem.py``,
-       ``domains/docs.py``, ``.claude/invariant.yaml``
+       proof (D12). *Built* (:need:`DEC_ADR_046_I2`), the proof to be run after the merge.
+     - ``core/numbers.py``, ``core/items.py``, ``domains/workitem.py``,
+       ``domains/docs.py``, ``.claude/invariant.yaml``, and, not foreseen,
+       ``core/doclock.py`` (a store's own folder); ``core/git.py`` needed no change
      - ``tests/test_adr_046_numbers.py``: twenty processes in two worktrees take twenty
        different numbers; a number on an unlanded branch is not given again; a dry run takes
        none; a failed write leaves a gap; ids made from titles are untouched. A write to the
@@ -275,9 +297,12 @@ and most add a line to ``cli/main.py``.
    * - 3
      - **Parts on queue entries.** ``core/parts``; ``parts`` and ``looked`` on an entry;
        ``queue add --parts``, ``queue parts``, ``--unknown``; ``oracle.chain.common_files``; the
-       agents' templates; the parts of the entries already queued (D1 to D3).
+       agents' templates; the parts of the entries already queued (D1 to D3). *Built*
+       (:need:`DEC_ADR_046_I3`); this project's own common file is set after the merge.
      - ``core/parts.py``, ``core/queue.py``, ``domains/queue.py``, ``core/manifest.py``,
-       ``data/agents/``, ``.claude/invariant.yaml``
+       ``data/agents/``, ``.claude/invariant.yaml``, and, not foreseen,
+       ``core/commonfiles.py``, ``domains/parts.py``, ``cli/commands/queue/``,
+       ``hosts/claude_code.py`` and one name in ``core/rules.py``
      - ``tests/test_adr_046_parts.py``: every pair of spellings, both ways round; no pair
        that shares a file is ever called free; an older build keeps ``parts``; a refused
        part writes nothing; an entry marked ``--unknown`` keeps its reason. Each entry this
@@ -298,11 +323,13 @@ and most add a line to ``cli/main.py``.
    * - 5
      - **Heavy runs one after the other, and the Mac measured.** ``core/heavyturn``,
        ``core/room``, ``hosts/machine``, ``pipeline run``; ``session.heavy_run_in_turn``, in a
-       batch or not, and the agents' templates that go with it (D18, D19).
+       batch or not, and the agents' templates that go with it (D18, D19). *Built*
+       (:need:`DEC_ADR_046_I5`); nothing asks for the measure before increment 8.
      - ``core/heavyturn.py``, ``core/room.py``, ``hosts/machine.py``, ``core/home.py``,
        ``core/rules.py``, ``core/shell.py``, ``core/kills.py``, ``data/profiles/``,
        ``domains/pipeline.py``, ``domains/sweep.py``, ``cli/commands/pipeline/``,
-       ``data/agents/``
+       ``data/agents/``, and, not foreseen, ``core/heavycommands.py``, ``domains/heavyrun.py``,
+       ``core/errors.py``, ``adapters/base.py`` and ``adapters/sphinx.py`` (whose runs are heavy)
      - ``tests/test_adr_046_heavy.py``: two projects' runs never overlap; a holder that is
        killed frees the turn at once; a run inside a run does not wait; a wait that ends
        records nothing; with no batch on, a project's own test, coverage and build command is
@@ -316,11 +343,12 @@ and most add a line to ``cli/main.py``.
      - **One landing at a time, judged as it lands.** ``core/landingturn``,
        ``domains/landing``, ``session turn``, the account ``session sync`` keeps, the
        verdicts carried over, ``session.tested_as_landed`` (D16, D17). Carries
-       :need:`BUG_205`, proven first in the same session.
+       :need:`BUG_205`, proven first in the same session. *Built* (:need:`DEC_ADR_046_I6`).
      - ``core/landingturn.py``, ``domains/landing.py``, ``domains/session.py``,
-       ``domains/pipeline.py``, ``domains/guidelines.py``, ``core/verdicts.py``,
+       ``domains/pipeline.py``, ``core/verdicts.py``,
        ``core/rules.py``, ``core/git.py``, ``data/profiles/``, ``data/machines/session.yaml``,
-       ``data/agents/``
+       ``data/agents/``, and, not foreseen, ``core/machines.py`` and ``cli/commands/session/``;
+       ``domains/guidelines.py`` needed no change
      - ``tests/test_adr_046_landing.py``: three sessions ready at once land one after the
        other, none refused for a moved branch; a holder that ends, dies or asks frees the
        turn. BUG_205's proof passes: a rebase that changes a cited line holds the landing until
@@ -332,11 +360,14 @@ and most add a line to ``cli/main.py``.
      - **A patch between two tasks.** ``core/sharing``, ``domains/sharing``, ``session
        patch``, the guard, ``session.patches_settled``, how each side is told (D13 to D15).
        ``session parts``, which fills in increment 3's two fields, and
-       ``session.parts_declared``: a task that says its files first (D22).
+       ``session.parts_declared``: a task that says its files first (D22). *Built*
+       (:need:`DEC_ADR_046_I7`); nothing switches a batch on before increment 8.
      - ``core/sharing.py``, ``domains/sharing.py``, ``core/queue.py``, ``domains/queue.py``,
        ``core/rules.py``, ``data/profiles/``, ``data/machines/session.yaml``,
        ``hosts/claude_code.py``, ``oracle/chainstep.py``, ``cli/commands/session/``,
-       ``data/agents/``
+       ``data/agents/``, and, not foreseen, ``domains/telling.py``, ``domains/patches.py``,
+       ``domains/looks.py``, ``core/git.py``, ``core/machines.py``, ``core/parts.py``, ``domains/session.py``, ``domains/pipeline.py`` and
+       ``domains/landing.py``
      - ``tests/test_adr_046_sharing.py``: every move of the drawing and none beside it, over
        real worktrees; B's change lands once, in A's commit, and is gone from B's after the
        rebase; A ending, declining, adapting and already landing each leave B able to land;
@@ -350,10 +381,11 @@ and most add a line to ``cli/main.py``.
      - **The batch.** ``oracle/batch``, the record, the fill, the hand-over beside others,
        ``oracle chain parallel`` with both confirmations, the end, the reasons (D4 to D7, D9,
        D10, D21), and the looks: of the batch's own at their place, of backlog tasks in
-       free places (D22).
+       free places (D22); the offer to join entries that share most of their parts (D23).
      - ``oracle/batch.py``, ``oracle/chainstep.py``, ``oracle/chain.py``,
        ``oracle/chainview.py``, ``oracle/panel.py``, ``oracle/startpolicy.py``,
-       ``oracle/startsession.py``, ``cli/session_next.py``, ``cli/commands/oracle/``
+       ``oracle/startsession.py``, ``cli/session_next.py``, ``cli/commands/oracle/``,
+       ``core/queue.py``, ``domains/queue.py`` (D23), ``domains/signing.py`` (D10)
      - ``tests/test_adr_046_batch.py``: each row of D5's table; the limit is never passed, with
        the step and hand-overs racing; nothing starts with a busy Mac; no batch, no change; a
        restart in the middle goes on; a backlog task starts only beside one of the batch's
@@ -362,6 +394,7 @@ and most add a line to ``cli/main.py``.
        wait on nothing, none is started later than one below it that wants the same file, but
        in the two cases the record allows: the task that has the file is stuck or asks (D5),
        or the entry's look is late, stuck, asks or lost its window (D22). No reason names what
-       an entry did not say. And the rehearsal below passes. :need:`IDEA_098` is
+       an entry did not say. Entries that share most of their parts are offered as one session,
+       and stay apart until the user says yes. And the rehearsal below passes. :need:`IDEA_098` is
        done.
      - 2, 5, 7

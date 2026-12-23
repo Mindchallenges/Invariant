@@ -30,6 +30,9 @@ items:
   # type already contributes its own stem, so setting "BUG_" here mints
   # BUG_BUG_001 — which is what it did on the first attempt.
   id_prefix: ""
+  # An item command run in the main checkout commits its own write there, so the
+  # backlog never holds up a landing or the nightly sweep (ADR-036 D9, ADR-046 D12).
+  commit_on_write: true
 
 methodology:
   pipeline: tdd
@@ -174,3 +177,9 @@ guidelines:
   baseline: docs/guidelines/baseline.txt
 records:
   queue: store
+
+oracle:
+  chain:
+    # Two tasks of a batch may both change this file without waiting: it holds
+    # every command, so most tasks touch it (ADR-046 D3).
+    common_files: [src/invariant/cli/main.py]

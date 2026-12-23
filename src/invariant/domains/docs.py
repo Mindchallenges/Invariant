@@ -105,6 +105,7 @@ from ..core.manifest import (
     glob_matches,
     project_relative,
 )
+from ..core.numbers import Kind, following, take
 from ..core.store import JsonStore
 from . import doctheme
 
@@ -1411,10 +1412,11 @@ def new_decision(
 ) -> DecisionPage:
     """Mint the next decision record page under ``<srcdir>/decisions/`` (D7).
 
-    The number follows every record page already there, read by the rST
-    reader so a page written since the last build counts: the highest
-    ``ADR-<n>`` file name or ``<prefix>ADR_<n>`` need id of a decision type,
-    plus one. The record is a need of the ``decision`` role's first type,
+    The number comes from the counter every worktree shares (ADR-046 D11),
+    past every record page already there, read by the rST reader so a page
+    written since the last build counts: the highest ``ADR-<n>`` file name or
+    ``<prefix>ADR_<n>`` need id of a decision type. ``dry_run`` says it and
+    takes none. The record is a need of the ``decision`` role's first type,
     in ``docs.needs.decision_statuses``' first status, and the page is
     appended to ``decisions/index.rst``'s toctree. Refused, writing nothing,
     for a title that is not one line, no docs project, or no index page.
@@ -1432,8 +1434,15 @@ def new_decision(
     types = needs_reader.types_of(manifest)
     kind = needs_reader.type_of_role(types, "decision")
     prefixes = needs_reader.prefixes_of(types, ("decision",))
-    number = _next_record(decisions, prefixes)
-    need_id = f"{kind.prefix}ADR_{number:03d}"
+    counted = Kind(
+        name=f"{kind.prefix}ADR",
+        record="docs",
+        own=_next_record(decisions, prefixes) - 1,
+        paths=(decisions,),
+        spent=lambda copy: _spent_records(copy, prefixes),
+    )
+    number = (following if dry_run else take)(manifest, counted)
+    need_id = counted.id(number)
     status = str((manifest.get("docs.needs.decision_statuses") or ["proposed"])[0])
     stem = _record_stem(number, title)
     path = decisions / f"{stem}.rst"

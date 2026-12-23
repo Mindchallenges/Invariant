@@ -8,6 +8,7 @@ One task's worktree, branch, record and end.
 
    states
    record
+   record-lock
    plan
    overrides
    host-binding

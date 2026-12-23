@@ -18,3 +18,4 @@ How the next task is chosen, started, watched and handed over.
    loops
    on-the-phone
    side-by-side
+   look-first

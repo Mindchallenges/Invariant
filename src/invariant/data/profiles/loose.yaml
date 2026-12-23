@@ -18,6 +18,9 @@ rules:
   # A session a started queue entry names says what of its brief landed
   # (ADR-031 D17).
   session.brief_accounted: warn
+  # What came in from the base branch is tested over the tree that lands
+  # (ADR-046 D17). The levels of test.all_pass, whose question it asks again.
+  session.tested_as_landed: warn
   session.branch_is_current: warn
   session.named_after_isolating: "off"
   session.teardown_complete: "off"
@@ -25,6 +28,15 @@ rules:
   # session on the machine (BUG_202, ADR-042 D13). Blocks in every profile, as
   # the isolation rules do: another session's window ended mid-work is lost.
   session.no_machine_wide_kill: block
+  # Tests, coverage and builds use every core of a machine all projects share,
+  # so one goes at a time and a typed one is refused (ADR-046 D18). Blocks in
+  # every profile: what it slows down is every other project's work.
+  session.heavy_run_in_turn: block
+  # Tasks side by side (ADR-046 D13, D14, D22). They guard another task's work and
+  # apply only while the user has a batch on, so every profile blocks on them.
+  session.shared_file_asked: block
+  session.patches_settled: block
+  session.parts_declared: block
 
   pipeline.complete: warn
   pipeline.started_before_edit: warn

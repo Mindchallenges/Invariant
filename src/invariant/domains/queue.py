@@ -99,6 +99,11 @@ queued entry of the ``propose`` mode into an ordinary entry where it stands,
 the oracle page's Add to queue…; with ``expect_at`` it is refused, writing
 nothing, unless the entry is still queued there, as ``move`` and ``remove``
 are.
+
+ADR-046 increment 3 (D2): an entry says what its work changes, its ``parts``,
+or why nobody can say it. :meth:`QueueDomain.add` takes either and
+:meth:`QueueDomain.declare` replaces them on a queued entry; ``domains/parts``
+vets them before the lock is taken.
 """
 
 from __future__ import annotations
@@ -111,14 +116,16 @@ from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any, Protocol
+from typing import Any, Protocol, TypeVar
 
 from ..core import needs as needs_reader
 from ..core import queue as record
+from ..core.commonfiles import common_files
 from ..core.docformat import rst_directives
 from ..core.errors import InvariantError, ManifestError, UsageError
 from ..core.guidelines import managed_state
 from ..core.modelline import ModelLine
+from ..core.parts import Common
 from ..core.privacy import PrivacyScanner
 from ..core.queue import (
     BACKLOG,
@@ -143,6 +150,7 @@ from ..core.queue import (
 from ..core.rules import forbidden_entry
 from ..core.signing import RECORD_PREFIX, Confirmation, SignedRecord, SigningDeclined
 from ..core.store import InertStore, JsonStore
+from .parts import declared, vet_reason
 from .recordcommit import NoCommit, RecordCommitter
 from .session import HANDOFF_NOTE_MAX, SessionDomain, vet_line
 from .workitem import ITEM_TYPES, WorkItemDomain
@@ -170,6 +178,10 @@ MODEL_MAX = 100
 #: queue's lock is held (an Abstract Factory, the two always of one home). The
 #: CLI, the composition root, injects it.
 QueueHome = Callable[[], tuple[Any, RecordCommitter]]
+
+
+#: What a session that says its entry's files gets back (:meth:`QueueDomain.say_started`).
+_Said = TypeVar("_Said")
 
 
 class EntryModels(Protocol):
@@ -232,7 +244,8 @@ class QueueDomain:
                  today: Callable[[], str] | None = None,
                  committer: RecordCommitter | None = None,
                  home: QueueHome | None = None,
-                 models: EntryModels | None = None) -> None:
+                 models: EntryModels | None = None,
+                 common: Callable[[Any], Common] = common_files) -> None:
         self.manifest = manifest
         #: The state root's store: its ``locks/queue.lock`` guards each edit.
         self.store = store
@@ -243,6 +256,8 @@ class QueueDomain:
         self.home = home
         #: The gate's outside (ADR-037 D28); none refuses every model.
         self.models = models
+        #: A project's common files (ADR-046 D3); the CLI adds the host's.
+        self.common = common
         #: The date the plan page's session part is dated with.
         self.today = today or (lambda: datetime.now(UTC).astimezone().date().isoformat())
         #: Why an edit's render of the plan page wrote nothing, one line each.
@@ -328,6 +343,8 @@ class QueueDomain:
         retry_of: str | None = None,
         model: str | None = None,
         by: str | None = None,
+        parts: Sequence[str] | None = None,
+        unknown: str | None = None,
     ) -> Entry:
         """Put ``ref`` on the queue: by rank, at the end, or at position ``at``.
 
@@ -353,6 +370,9 @@ class QueueDomain:
         outside the lock, and the entry is written with ``model`` and
         ``signed``. A retry's model is the failed entry's where none is given,
         and it is signed on its own, never copied (ruling 23).
+
+        ``parts`` says what the work changes, ``unknown`` why nobody can say it
+        (ADR-046 D2); a retry has the failed entry's where neither is given.
         """
         ref = vet_line(
             self.manifest, ref, noun="queue ref",
@@ -365,6 +385,7 @@ class QueueDomain:
             raise UsageError(
                 f"an entry's mode is {', '.join(record.MODES)} or unset, not {mode!r}"
             )
+        changes, looked = self._changes(parts, unknown)
         self._check_item(ref)
         if serves is not None:
             self._check_served(serves)
@@ -391,13 +412,15 @@ class QueueDomain:
                 brief = failed.brief if brief is None else brief
                 mode = failed.mode if mode is None else mode
                 waits_on = waits_on or failed.waits_on
+                if changes is None and looked is None:
+                    changes, looked = failed.parts, failed.looked
             deps = self._waits(queue, waits_on, f"Q{queue.next}") if waits_on else None
             if by_rank:
                 at = self._place(queue, key, by_id)
             entry = queue.add(ref, added_by=added_by, brief=brief, at=at, mode=mode,
                               serves=serves, increment=increment, waits_on=deps,
                               retry_of=(failed.retry_of or failed.id) if failed else None,
-                              model=model, signed=signed)
+                              model=model, signed=signed, parts=changes, looked=looked)
             entry.rank = rank
             entry.placed = RANK if by_rank else None
             loop = record.loop_through(queue, entry.id)
@@ -549,6 +572,55 @@ class QueueDomain:
             entry = queue.find(entry_id)
             entry.increment = increment
             return entry
+
+    def declare(self, entry_id: str, parts: Sequence[str] | None = None,
+                unknown: str | None = None) -> Entry:
+        """Replace what queued entry ``entry_id`` says it changes (ADR-046 D2): its
+        ``parts``, or in ``unknown`` why nobody can say them, or nothing at all. An
+        entry that has started says its own; a refusal writes nothing."""
+        changes, looked = self._changes(parts, unknown)
+        with self._editing("parts", entry_id) as queue:
+            entry = queue.find(entry_id)
+            if entry.state != QUEUED:
+                raise UsageError(f"{entry_id} is {entry.state}; only a queued entry says what "
+                                 f"it changes this way. Nothing was written")
+            return queue.declare(entry_id, changes, looked)
+
+    def say_started(self, entry_id: str, parts: Sequence[str] | None, unknown: str | None,
+                    decide: Callable[[list[str] | None, Callable[[], None]], _Said]) -> _Said:
+        """What started entry ``entry_id`` changes, said by its own session (ADR-046 D22).
+
+        ``decide`` is asked under the queue's lock, with the parts vetted and a function that
+        writes them on the entry, so that what holds them can be written after the entry and
+        under its own lock. What it raises leaves the queue as it was; its answer is returned.
+        """
+        changes, looked = self._changes(parts, unknown)
+        with self._editing("parts", entry_id) as queue:
+            entry = queue.find(entry_id)
+            if entry.state != STARTED:
+                raise UsageError(f"{entry_id} is {entry.state}; only a started entry's session "
+                                 f"says its files this way. Nothing was written")
+
+            def write() -> None:
+                queue.declare(entry_id, changes, looked)
+                record.write_queue(self.path, queue)
+
+            return decide(changes, write)
+
+    def _changes(self, parts: Sequence[str] | None,
+                 unknown: str | None) -> tuple[list[str] | None, str | None]:
+        """What an entry keeps of ``parts`` and ``unknown``, vetted; what was found of a
+        part is said in :attr:`told`."""
+        if parts and unknown is not None:
+            raise UsageError("an entry has parts or the reason nobody can say them, not both; "
+                             "nothing was written")
+        if unknown is not None:
+            return None, vet_reason(self.manifest, unknown)
+        if not parts:
+            return None, None
+        found = declared(self.manifest, parts, self.common(self.manifest))
+        self.told += found.told
+        return found.parts, None
 
     # -- an entry's model (ADR-037 increment 7) ---------------------------------
 

@@ -62,6 +62,10 @@ that marked a deliverable done has clocked the very touch that keeps the closeou
 quiet. The pair documented above as duals is what makes a parked session legal
 and a half-done merge illegal at the same time.
 
+**Only a landing needs the turn** (:need:`DEC_ADR_046_D16`). An increment takes in the main branch
+with ``session sync`` whenever it likes; a final run takes the turn first and keeps it until its merge:
+:doc:`/architecture/functions/one-landing-at-a-time`.
+
 Teardown will not remove the ground under the caller
 ----------------------------------------------------
 

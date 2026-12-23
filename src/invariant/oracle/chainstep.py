@@ -82,6 +82,11 @@ chooses over is :meth:`ChainStep.settled_inputs`: the project's inputs with
 the queue as the finished session's own start, followed to its end, leaves it.
 The rules are the claim's own, run over a copy of the ledger and the queue in
 memory (:func:`_in_memory`); nothing is written.
+
+**ADR-046 increment 7.** While a project has a batch on, what its running tasks share
+is written through :class:`SharedFiles`, which the CLI hands in: a start notes its
+parts, each tick says which starts are followed, and a quiet window that has a change
+to answer gets one typed line. It is always the last of the three locks (D13).
 """
 
 from __future__ import annotations
@@ -93,7 +98,7 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field, replace
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, ClassVar
+from typing import Any, ClassVar, Protocol
 
 from ..core.errors import InvariantError, StateError
 from ..core.queue import FAILED, STARTED, Queue, carried_reason
@@ -220,6 +225,7 @@ _OLDER_KEPT = ("users", "left_open")
 #: What a typed line was for.
 _HEALTH = "health"
 _WAITING = "waiting"
+_SHARED = "shared"
 
 #: A start's ledger outcome once it was let go.
 OUTCOME_LET_GO = "let_go"
@@ -243,6 +249,30 @@ _SOUND = "Glass"
 
 class LedgerError(StateError):
     """The chain ledger cannot be read; the chain does nothing until it can."""
+
+
+class TypedLine(Protocol):
+    """One line for a quiet window, and what it is about."""
+
+    text: str
+    about: str
+
+
+class SharedFiles(Protocol):
+    """What the step asks of a project's shared files while a batch is on (ADR-046 D13).
+
+    * ``start(entry)`` notes an entry's start with its parts, which it returns, ``None``
+      for one that has not said them; it raises :class:`InvariantError` when one is taken.
+    * ``follow(starts)`` is told the starts the ledger follows, by entry, each with its
+      session or ``None``; it returns the parts each has now.
+    * ``line_for(session)`` is what a quiet window of ``session`` is to be told, once.
+    """
+
+    def start(self, entry_id: str) -> list[str] | None: ...
+
+    def follow(self, starts: Mapping[str, str | None]) -> Mapping[str, list[str] | None]: ...
+
+    def line_for(self, session_id: str) -> TypedLine | None: ...
 
 
 @dataclass(frozen=True)
@@ -282,12 +312,15 @@ class ChainHands:
     * ``look(key)`` scans that one project afresh and returns its entry of the
       ``assess`` document, ``None`` when it cannot be read: the last look
       before a window is reopened (ADR-038 D18).
+    * ``sharing(key)`` is what the running tasks of a project share
+      (:class:`SharedFiles`), or ``None`` while it has no batch on (ADR-046 D13).
 
     The optional ones are ``None`` in hands built without them: nothing is
     typed (a health check and a waiting window are then said, not asked),
     nothing is mirrored, a reproduce-first entry is marked done as any other,
     a stranded entry stays passed over, and a crashed window is said, not
-    reopened; without ``look`` it is reopened on the tick's own read. A yield
+    reopened; without ``look`` it is reopened on the tick's own read; without
+    ``sharing`` no part is noted and no task is told of another's change. A yield
     or a let-go with no ``requeue`` marks the entry
     ``queued`` where it stands.
     """
@@ -304,6 +337,7 @@ class ChainHands:
     strand: Callable[[str, str, str], Any] | None = None
     resume: Callable[[str, str, str, str, str, str | None], dict[str, Any]] | None = None
     look: Callable[[str], dict[str, Any] | None] | None = None
+    sharing: Callable[[str], SharedFiles | None] | None = None
 
 
 def machine_cap(user_config) -> int | None:
@@ -478,6 +512,7 @@ def _in_memory(hands: ChainHands, queue: Queue) -> ChainHands:
         reproduced=(None if hands.reproduced is None
                     else lambda _key, entry, outcome: queue.after_reproduce(entry, outcome)),
         close=None,
+        sharing=None,
     )
 
 
@@ -784,6 +819,8 @@ class _Line:
     #: The reservation the record is matched by: the ask's epoch, or the entry.
     token: Any
     what: str
+    #: The window's name, where what is said of the line names it.
+    window: str = ""
 
 
 @dataclass
@@ -929,6 +966,7 @@ class ChainStep:
         state = _project(ledger, key)
         for current in list(state["current"]):
             self._follow(project, ledger, state, current, now, actions)
+        self._share(project, state)
         for landed in list(state["landed"]):
             self._landed(project, ledger, state, landed, now, actions)
         self._kept(project, state, now)
@@ -1060,8 +1098,11 @@ class ChainStep:
                 inputs = self._read(name, root)
                 choice = self._next(ledger, state, inputs, now) if inputs is not None else None
                 if choice is not None and choice.verdict == START:
-                    launch = self._reserve(ledger, state, key, name, root, choice.candidate,
-                                           inputs.settings, AUTO, now, actions)
+                    try:
+                        launch = self._reserve(ledger, state, key, name, root, choice.candidate,
+                                               inputs.settings, AUTO, now, actions)
+                    except _Busy as exc:
+                        self.log(f"oracle watch: nothing starts in {name}: {exc}")
             idle = state.get("idle") or {}
             if launch is not None:
                 state.pop("idle", None)
@@ -1242,7 +1283,20 @@ class ChainStep:
     def _reserve(self, ledger, state, key, name, root, candidate: Candidate,
                  settings: ChainSettings, mode: str, now: float,
                  actions: list[dict[str, Any]], by: str = BY_ORACLE) -> _Launch | None:
-        """Mark the entry started and follow the start reserved for it, under the lock."""
+        """Mark the entry started and follow the start reserved for it, under the lock.
+
+        In a batch its parts are noted first, so a start whose part is taken changes
+        nothing (:class:`_Busy`). Should the entry then not be marked, the next tick, which
+        does not follow it, lets the parts go. A continuation is the task its session runs
+        already, with its parts and what others sent it (ADR-046 D7).
+        """
+        shared = self._shared(key) if not candidate.resumes else None
+        parts = None
+        if shared is not None and candidate.entry is not None:
+            try:
+                parts = shared.start(candidate.entry)
+            except InvariantError as exc:
+                raise _Busy(str(exc)) from exc
         try:
             entry = self.hands.begin(key, candidate.entry, candidate.ref)
         except InvariantError as exc:
@@ -1256,6 +1310,7 @@ class ChainStep:
             "session": None, "gone_since_epoch": None, "seen_alive_epoch": None,
             "triage_of": candidate.triage_of, "retry_of": candidate.retry_of,
             "reproduce": candidate.reproduce, "residue": candidate.residue, "by": by,
+            **({"parts": parts} if shared is not None else {}),
         }
         state["current"].append(reservation)
         state["starts"].append({"id": reservation["id"], "ref": candidate.ref, "entry": entry,
@@ -1939,6 +1994,43 @@ class ChainStep:
         self._lines.append(_Line(_WAITING, key, name, window["tty"], window.get("session"),
                                  chain.waiting_line(candidate), token, what))
 
+    # -- what running tasks share (ADR-046 D13, D14) ---------------------------
+
+    def _shared(self, key: str) -> SharedFiles | None:
+        """The project's shared files; ``None`` with no batch on, or when they cannot be
+        read, which the landing refuses on."""
+        if self.hands.sharing is None:
+            return None
+        try:
+            return self.hands.sharing(key)
+        except (InvariantError, OSError, ValueError) as exc:
+            self.log(f"oracle watch: the shared files of {key} cannot be read: {exc}")
+            return None
+
+    def _share(self, project, state) -> None:
+        """Say which starts are followed, keep the parts each has now, and reserve one line
+        for each quiet window that is to hear of a change (D14)."""
+        entry = project.get("project") or {}
+        name, key = entry.get("name") or "?", entry["key"]
+        shared = self._shared(key)
+        if shared is None:
+            return
+        try:
+            parts = shared.follow({str(s["entry"]): s.get("session") for s in state["current"]
+                                   if s.get("entry") is not None})
+            for start in state["current"]:
+                if start.get("entry") in parts:
+                    start["parts"] = parts[start["entry"]]
+            for row in project.get("rows") or []:
+                tty = _quiet_tty(row) if self.hands.nudge is not None else None
+                line = shared.line_for(row["session_id"]) if tty else None
+                if line is not None:
+                    self._lines.append(_Line(_SHARED, key, name, tty, row["session_id"],
+                                             line.text, line.about, line.about,
+                                             window=row.get("name") or row["session_id"]))
+        except InvariantError as exc:
+            self.log(f"oracle watch: the shared files of {name} cannot be written: {exc}")
+
     # -- typing a line ----------------------------------------------------------
 
     def _type(self, tty: str, text: str) -> tuple[str, str]:
@@ -1965,33 +2057,56 @@ class ChainStep:
         with self.store.lock(LEDGER_FILE):
             ledger = _read(self.store)
             state = _project(ledger, line.key)
-            if line.kind == _HEALTH:
-                record = state["health"].get(line.session)
-                if not isinstance(record, dict) or record.get("asked_epoch") != line.token:
-                    return
-                record["code"] = code
-                if code != "typed":
-                    self._health_said(line.name, ledger, record, {}, line.what, "not_typed",
-                                      now, actions,
-                                      f"the oracle could not ask it: typing failed ({failed})")
-            else:
-                window = _waiting_window(state)
-                told = [t for t in (window or {}).get("told") or []
-                        if isinstance(t, dict) and t.get("entry") == line.token]
-                if not told:
-                    return
-                told[-1]["code"] = code
-                if code == "typed":
-                    actions.append(self._action(
-                        line.name, "told", f"told {window.get('name')} the queue has "
-                                           f"{line.what}"))
-                else:
-                    text = (f"could not tell the waiting window {window.get('name')} that the "
-                            f"queue has {line.what} ({failed}); run invariant session next "
-                            f"there")
-                    actions.append(self._action(line.name, "not told", text))
-                    self._notice(ledger, line.name, "not told", text, sound=_SOUND)
-            self.store.write(LEDGER_FILE, ledger)
+            if self._TYPED[line.kind](self, line, ledger, state, code, failed, now, actions):
+                self.store.write(LEDGER_FILE, ledger)
+
+    def _health_typed(self, line: _Line, ledger, state, code: str, failed: str, now: float,
+                      actions) -> bool:
+        record = state["health"].get(line.session)
+        if not isinstance(record, dict) or record.get("asked_epoch") != line.token:
+            return False
+        record["code"] = code
+        if code != "typed":
+            self._health_said(line.name, ledger, record, {}, line.what, "not_typed", now,
+                              actions,
+                              f"the oracle could not ask it: typing failed ({failed})")
+        return True
+
+    def _waiting_typed(self, line: _Line, ledger, state, code: str, failed: str, now: float,
+                       actions) -> bool:
+        window = _waiting_window(state)
+        told = [t for t in (window or {}).get("told") or []
+                if isinstance(t, dict) and t.get("entry") == line.token]
+        if not told:
+            return False
+        told[-1]["code"] = code
+        if code == "typed":
+            actions.append(self._action(
+                line.name, "told", f"told {window.get('name')} the queue has {line.what}"))
+        else:
+            text = (f"could not tell the waiting window {window.get('name')} that the queue has "
+                    f"{line.what} ({failed}); run invariant session next there")
+            actions.append(self._action(line.name, "not told", text))
+            self._notice(ledger, line.name, "not told", text, sound=_SOUND)
+        return True
+
+    def _shared_typed(self, line: _Line, ledger, state, code: str, failed: str, now: float,
+                      actions) -> bool:
+        """It is typed once, whatever became of it: the turn and the landing say it too."""
+        if code == "typed":
+            actions.append(self._action(
+                line.name, "told", f"told {line.window} there is news about {line.what}"))
+        else:
+            actions.append(self._action(
+                line.name, "not told", f"could not tell {line.window} that there is news about "
+                                       f"{line.what} ({failed}); it hears of it at its next turn"))
+        return False
+
+    #: What is recorded once a line was typed or could not be, by what it was for; whether
+    #: the ledger changed.
+    _TYPED: ClassVar[dict[str, Callable[..., bool]]] = {
+        _HEALTH: _health_typed, _WAITING: _waiting_typed, _SHARED: _shared_typed,
+    }
 
     # -- yields and a user's done (ruling 23) ---------------------------------
 
@@ -2503,6 +2618,16 @@ def _unattended(project: Mapping[str, Any], state: Mapping[str, Any]) -> str | N
     row = next((r for r in project.get("rows") or [] if r.get("kind") == ROW_SESSION
                 and r.get("session_id") not in state["released"]), None)
     return None if row is None else row.get("name") or row.get("session_id") or "?"
+
+
+def _quiet_tty(row: Mapping[str, Any]) -> str | None:
+    """The tab of a session's window that has gone quiet: neither at work, nor waiting for
+    a permission or an answer, its last report's question included; else ``None``."""
+    host = _current_host(row) if row.get("kind") == ROW_SESSION else None
+    if (not host or host.get("alive") is not True or row.get("turn_state") != TURN_IDLE
+            or reported_stuck(row.get("report") or {})):
+        return None
+    return host.get("tty") or None
 
 
 def _due(state: dict[str, Any], stamp: str, every: float, now: float) -> bool:

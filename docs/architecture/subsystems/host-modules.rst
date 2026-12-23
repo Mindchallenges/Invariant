@@ -17,12 +17,14 @@ What the host modules call, each arrow with what it carries:
            CCASSETS["assets: the managed-asset format and its one classifier"]
            CCUSAGE["claude_code_usage: the status line's plan_usage, its install (ADR-027 ruling 10)"]
            CCTALK["claude_code_talk: SessionTalk, a window's conversation read fail closed, tool lines (ADR-029 inc 1, 2)"]
+           CCMACH["machine: this machine read, macOS and Linux (ADR-046 D19)"]
        end
        AGENTS["data: agents/*.md"]
        CAGENTS["core: agents"]
        CGUIDE["core: guidelines"]
        CLI["cli: invariant CLI"]
        CSHELL["core: shell"]
+       CROOM["core: room"]
        GIT["core: git"]
        MANIFEST["core: manifest"]
        PLAN["core: plan"]
@@ -31,6 +33,7 @@ What the host modules call, each arrow with what it carries:
        STATS["core: stats"]
        CC --> CLI
        CC --> PLAN
+       CCMACH -- "Reading: what it answers" --> CROOM
        CC --> RULES
        CC -. reads the claim token named by .-> CCLAUNCH
        CC -- "subagent_model: the audit's one bounded read" --> CCTEL

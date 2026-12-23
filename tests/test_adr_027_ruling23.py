@@ -603,6 +603,30 @@ class TestTheCli:
         assert cli_main.Context().sessions.get(sid).state == "abandoned"
         assert only(_ledger(home)["projects"][key]["current"]) is None
 
+    def test_a_yield_whose_session_cannot_be_written_names_what_is_left(
+            self, project, capsys, monkeypatch):
+        """The start is yielded for good, so running it again would not help (BUG_108)."""
+        from invariant.core.errors import LockTimeout
+        from invariant.domains.session import SessionDomain
+
+        domain = _domain(project)
+        domain.add("work")
+        domain.begin("Q1", "work")
+        assert main(["session", "start", "work"]) == 0
+        sid = cli_main.Context().sessions.list()[0].id
+        _current(project, session=sid)
+        monkeypatch.setattr(cli_main, "_chain_session_host", lambda index, entry, current: {
+            "host_session_id": "h1", "pid": 4242, "alive": True, "tty": "t", "process_start": "x"})
+        monkeypatch.setattr(cli_main, "_chain_closer", lambda index: lambda h: ["closed it"])
+
+        def busy(*_args, **_kwargs):
+            raise LockTimeout("could not lock the record")
+
+        monkeypatch.setattr(SessionDomain, "transition", busy)
+        capsys.readouterr()
+        assert main(["oracle", "chain", "yield", "demo"]) == 3
+        assert f"invariant session transition abandoned --id {sid}" in capsys.readouterr().err
+
     def test_chain_yield_refusals(self, project, capsys, monkeypatch):
         assert main(["oracle", "chain", "yield", "demo"]) == 2
         assert "no chained start to yield" in capsys.readouterr().err

@@ -10,14 +10,24 @@ changes on this page's ground:
   own; a project with no batch has a list of one (:need:`DEC_ADR_046_D8`).
 - **The choice** is ``oracle/batch``'s, beside ``chain.successor``: it walks the queue in
   its order and says of each entry passed over why (:need:`DEC_ADR_046_D5`).
+- **What an entry changes** is said when it is queued, or later with ``invariant queue parts``.
+  This much is built (:need:`DEC_ADR_046_I3`); nothing acts on it yet.
 - **An entry that has not said its files** keeps its place: it looks first and says them, then
   is kept or put back. One that cannot say runs by itself, at its place
-  (:need:`DEC_ADR_046_D5`, :need:`DEC_ADR_046_D22`).
+  (:need:`DEC_ADR_046_D5`, :need:`DEC_ADR_046_D22`). Saying them is built, starting the look is not
+  (:doc:`look-first`).
+- **A file two of them need** is changed by the first for both. This is built
+  (:doc:`/architecture/functions/a-file-two-tasks-need`); only a batch brings it into play.
 - **A place none of them can take** is filled from the backlog while some of them work
   (:need:`DEC_ADR_046_D22`).
 - **A finished session** fills its own place, the step the others, one start a minute and
   each after a look at the Mac's load and memory (:need:`DEC_ADR_046_D7`,
-  :need:`DEC_ADR_046_D19`).
+  :need:`DEC_ADR_046_D19`). The look is built, ``hosts/machine`` with ``core/room``; nothing asks
+  it yet.
+- **Heavy runs** wait for each other, in a batch or not. This is built
+  (:doc:`/architecture/functions/heavy-runs`).
+- **Landings** go one after the other, in a batch or not. This is built
+  (:doc:`/architecture/functions/one-landing-at-a-time`).
 - **A session that asks or is stuck** keeps its place and its parts, and the others go on
   (:need:`DEC_ADR_046_D6`).
 - **The present page** draws its card once per running task and gets no switch; that comes
@@ -45,10 +55,9 @@ Tasks side by side for a batch (ADR-046, accepted, not built)
 -------------------------------------------------------------
 
 :need:`DEC_ADR_046` lets a project's queue run several entries at once for a batch the
-user switches on. It would add ``core/parts``, ``core/numbers``, ``core/sharing``,
-``core/landingturn``, ``core/heavyturn`` and ``core/room`` (Entities),
-``domains/sharing`` and ``domains/landing`` (Use Cases), ``hosts/machine`` (Interface
-Adapters) and ``oracle/batch`` (Frameworks & Drivers). The drawing, the arrows and the
+user switches on. ``core/parts``, ``core/numbers``, ``core/heavyturn``, ``core/room``, ``hosts/machine``,
+``core/landingturn``, ``domains/landing``, ``core/sharing``, ``domains/sharing``, ``domains/telling``,
+``domains/patches`` and ``domains/looks`` are built. It would add ``oracle/batch`` (Frameworks & Drivers). The drawing, the arrows and the
 patterns are in :need:`DEC_ADR_046_D20`. The increment that builds a module adds its
 component here.
 
@@ -65,18 +74,15 @@ What tasks side by side would keep (ADR-046, accepted, not built)
      - ``batch``, and the last ten in ``batches`` (:need:`DEC_ADR_046_D4`); its lists are
        built (above)
    * - ``numbers.json`` in the project's state root (a store record's in its store)
-     - the next number of each kind (:need:`DEC_ADR_046_D11`)
+     - the last number given of each kind (:need:`DEC_ADR_046_D11`, built)
    * - ``sharing.json`` and ``sharing/<id>.patch`` in the state root
      - who holds which file, who lands after whom, and the patches between tasks
-       (:need:`DEC_ADR_046_D13` to :need:`DEC_ADR_046_D15`)
+       (:need:`DEC_ADR_046_D13` to :need:`DEC_ADR_046_D15`, built)
    * - ``landing.json`` in the state root
-     - whose turn it is to land, and the line (:need:`DEC_ADR_046_D16`)
-   * - a lock file in invariant's folder on the Mac
-     - the one heavy run (:need:`DEC_ADR_046_D18`)
+     - whose turn it is to land, and the line (:need:`DEC_ADR_046_D16`, built)
+   * - ``heavy-turn/`` in invariant's folder on this machine
+     - the one heavy run and who waits (:need:`DEC_ADR_046_D18`, built)
 
-All are machine-local and never committed. A queue entry gains ``parts`` and
-``looked`` (:need:`DEC_ADR_046_D2`, :need:`DEC_ADR_046_D22`). ``isolated`` gains the entry gate ``session.parts_declared``, which
-holds only a task that has yet to say which files it changes (:need:`DEC_ADR_046_D22`). A session's record gains what came
-in with its last ``session sync`` (:need:`DEC_ADR_046_D17`). A pipeline in its landing state
-would still take a test run and a verdict while its session has not merged; its state does
-not move.
+All are machine-local and never committed. A queue entry has ``parts`` and ``looked``
+(:need:`DEC_ADR_046_D2`, built). ``isolated`` has the entry gate ``session.parts_declared``, which
+holds only a task that has yet to say which files it changes (:need:`DEC_ADR_046_D22`, built).

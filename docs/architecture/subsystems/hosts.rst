@@ -107,7 +107,8 @@ It was widened a third time by one key that was already read: ``tool_input.comma
 ``privacy.clean`` had always found a ``git commit`` in it, and ``sweep.no_full_run``
 reads it to find a full run of the configured suite made through the shell
 rather than through ``pipeline test`` (ADR-010 D5);
-``session.no_machine_wide_kill`` reads it too (:need:`DEC_ADR_042_D13`).
+``session.no_machine_wide_kill`` and ``session.heavy_run_in_turn`` read it too
+(:need:`DEC_ADR_042_D13`, :need:`DEC_ADR_046_D18`).
 ``sweep.no_full_run`` never parses the command more confidently than the ecosystem adapter can: only a definite
 ``"full"`` from ``test_scope_of`` fires it.
 

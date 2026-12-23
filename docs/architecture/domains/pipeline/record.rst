@@ -66,8 +66,10 @@ once that agent has stopped.
 **When the lock cannot be had.** A command waits the store's 10 seconds, and a
 hook waits ``HOOK_LOCK_SECONDS`` (2 seconds), because one tool call can reach four
 writes and the host cancels a hook at ``HOOK_TIMEOUT_SECONDS`` (15 seconds). The
-wait belongs to ``PipelineDomain``, and ``invariant hook`` sets it through ``Context``,
-across a crossing into another project too. The registry's wait is unchanged.
+wait belongs to ``PipelineDomain``, and to ``SessionDomain`` for the session record
+(BUG_108), which adds at most two writes to one call. ``invariant hook`` sets both
+through ``Context``, across a crossing into another project too. The registry's
+wait is unchanged.
 
 +-------------------------+-----------------------+----------------------+
 | Writer                  | Who calls it          | On a timeout         |

@@ -299,7 +299,7 @@ class TestPlacedAcrossRoots:
     def test_a_crossing_keeps_the_hooks_shorter_wait_for_the_pipeline_lock(self, world):
         """BUG_107: the host's budget does not grow because the call crossed."""
         payload = _tool("Read", world["worktree"] / "src.py")
-        ctx = Context(manifest_start=world["a"], host_session_id=HOST, pipeline_lock_timeout=0.5)
+        ctx = Context(manifest_start=world["a"], host_session_id=HOST, record_lock_timeout=0.5)
         placed = ctx.for_payload(payload)
         assert placed is not ctx
         assert placed.pipelines.lock_timeout == 0.5

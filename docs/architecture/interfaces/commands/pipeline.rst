@@ -115,6 +115,31 @@ invariant pipeline
        could not start, as the tool did; lint.clean, at the landing, fails
        only on the findings in files the change touches. Its handler is the
        pipeline plug-in's, beside build's (ADR-041 D11).
+   invariant pipeline run -- <command>
+       Built (ADR-046 D18, increment 5, DEC_ADR_046_I5). Waits for the turn
+       all heavy runs of this machine share, runs the command as it is, in
+       the directory it was called in, and hands its output through and its
+       exit code back (128 and the signal's number where one ended it, 127
+       where it could not be found, 126 where it could not be started). The
+       words behind `--` are the command: no shell reads them, so a line
+       with `&&` in it is `-- sh -c '<line>'`, and a variable stands behind
+       `--` too, with `env`. It records nothing and needs no pipeline, no
+       session and no managed project. In a managed project under a sweep
+       cadence it asks sweep.no_full_run first, as `pipeline test` does,
+       about every program the command runs, those inside `sh -c '<line>'`
+       included. No command given is refused (exit 2).
+
+**The turn** (:need:`DEC_ADR_046_D18`). ``pipeline test``, ``coverage``, ``build`` and ``run`` wait while
+another heavy run is going, of this project or another, and say on stderr for what and how long:
+
+.. code-block:: text
+
+   waits for the tests of Numbers without doubles, 40 seconds so far
+
+After 9 minutes they end with "not run, another heavy run is going ...; run it again" and exit 75,
+having recorded nothing. ``pipeline build`` keeps the builds it had recorded before. Where the lock
+cannot be made they say so and run at once. ``pipeline lint`` never waits.
+:doc:`/architecture/functions/heavy-runs` tells it whole.
 
 ``pipeline gates`` is deliberately separate from ``advance``. Asking "what is owed
 here" must not have the side effect of moving.
@@ -124,7 +149,8 @@ here" must not have the side effect of moving.
    :part_of: COMP_CLI_MAIN
 
    The command group for starting, advancing and recording a pipeline: its test,
-   coverage, build and lint runs and its gates; each command's contract is in
-   this section. ``pipeline build``'s and ``pipeline lint``'s handlers are the
+   coverage, build and lint runs and its gates, and for a run that only takes its
+   turn; each command's contract is in this section. ``pipeline build``'s,
+   ``pipeline lint``'s and ``pipeline run``'s handlers are the
    ``pipeline`` plug-in's (``COMP_CLI_PIPELINE``, ADR-041 D11); the rest of the
    group is in ``cli/main.py`` until it moves (IDEA_072).

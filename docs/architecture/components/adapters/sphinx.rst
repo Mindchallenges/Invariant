@@ -11,7 +11,8 @@
    ``docs/``; the content folders it looks in (``HOMES``), which ``init``
    refuses for a new project's docs project; its strict linkcheck test, the
    reading of a Sphinx run (``diagnostics``), coverage declared not
-   applicable by name, and what a ``conf.py`` says as literals
+   applicable by name, its runs told as using one core
+   (``uses_every_core``, :need:`DEC_ADR_046_I5`), and what a ``conf.py`` says as literals
    (``conf_facts``: its extensions, the settings that narrow a strict build,
    and each ``directive`` of a literal ``needs_types``, which ``init`` names
    to a hand-built sphinx-needs project, BUG_128); whether a ``conf.py``'s

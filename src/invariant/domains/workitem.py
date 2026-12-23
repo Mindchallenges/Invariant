@@ -39,11 +39,13 @@ from ..core.items import (
     NullBackend,
     Written,
     backend_for,
+    counted,
     differences,
     names_folder,
     store_at,
 )
 from ..core.machines import load_item_machine
+from ..core.numbers import take
 from ..core.rules import Evaluated, RuleContext, evaluate
 from . import docs as docs_domain
 from . import leftpage
@@ -405,7 +407,7 @@ class WorkItemDomain:
             id=(
                 self._unspent(str(explicit))
                 if explicit is not None
-                else self.backend.next_id(item_type, title)
+                else self._minted(item_type, title)
             ),
             type=item_type,
             title=title.strip(),
@@ -416,6 +418,14 @@ class WorkItemDomain:
         self._persist(lambda: self.backend.add(item, section=section, after=after),
                       "new", item.id)
         return item
+
+    def _minted(self, item_type: str, title: str) -> str:
+        """An id nobody has: made from the title, or a number from the counter
+        every worktree shares (ADR-046 D11), whoever built this domain. The
+        number is spent from here on: a filing that fails leaves a gap."""
+        own = self.backend.next_id(item_type, title)
+        kind = counted(self.manifest, item_type, own)
+        return own if kind is None else kind.id(take(self.manifest, kind))
 
     def _unspent(self, item_id: str) -> str:
         """An explicit id, refused if malformed or already spent anywhere.

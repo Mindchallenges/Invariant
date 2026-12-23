@@ -16,3 +16,4 @@ One page per module of ``hosts/``.
    homebrew
    terminal_tabs
    assets
+   machine

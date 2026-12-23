@@ -138,7 +138,7 @@ Decisions
    :part_of: DEC_ADR_013
    :affects: COMP_CORE_RULES
 
-   ``sweep.no_full_run``'s hook surface (``core/rules._full_run_in``) now asks each
+   ``sweep.no_full_run``'s hook surface (``core/rules.full_run_in``) now asks each
    declared ecosystem about its own templates with its own adapter's
    ``test_scope_of``, so ``npm test`` in a ``[python, node]`` project is a full run of
    node's suite, as ``pytest`` is of python's. Only a definite ``"full"`` fires, as

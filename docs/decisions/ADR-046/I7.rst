@@ -1,0 +1,148 @@
+ADR-046: increment 7 as built
+=============================
+
+.. dec:: ADR-046 increment 7 as built: who holds what, how a patch is made and taken, the order of the locks, and how a look is answered
+   :id: DEC_ADR_046_I7
+   :status: accepted
+   :part_of: DEC_ADR_046
+   :affects: COMP_CORE_SHARING, COMP_DOMAINS_SHARING, COMP_DOMAINS_TELLING, COMP_DOMAINS_PATCHES, COMP_DOMAINS_LOOKS, COMP_CLI_SESSION_PATCH, COMP_CLI_SESSION_PARTS, COMP_CORE_PARTS, COMP_CORE_QUEUE, COMP_CORE_GIT, COMP_CORE_MACHINES, COMP_CORE_RULES, COMP_DOMAINS_QUEUE, COMP_DOMAINS_SESSION, COMP_DOMAINS_PIPELINE, COMP_DOMAINS_LANDING, COMP_HOSTS_CLAUDE_CODE, COMP_ORACLE_CHAINSTEP, COMP_MACHINE_SESSION, COMP_CLI_MAIN, COMP_CMD_SESSION, COMP_DATA_AGENTS, COMP_DATA_PROFILES
+
+   :need:`DEC_ADR_046_D13`, :need:`DEC_ADR_046_D14`, :need:`DEC_ADR_046_D15` and the look of
+   :need:`DEC_ADR_046_D22` (2026-12-24). How it works is written in
+   :doc:`/architecture/functions/a-file-two-tasks-need` and
+   :doc:`/architecture/functions/queue/look-first`. *The design pass's readings*, each the
+   increment's:
+
+   *Who holds a file*
+
+   - **A named file goes before a declared part.** D13 asks the parts first, then who changed the
+     file first. Where a part was free when it was taken the two orders say the same. They differ
+     twice, and then only this one is right: a file the task ahead took over (D15) lies in the parts of
+     the one it was taken from; and a task that ran by itself says its files while others have some of
+     them already.
+   - **Two parts over one file:** who said it first has it.
+   - **Who is over is read, not reported.** Each look at the record asks the sessions it names whether
+     they have landed or ended. So a command that dies between the merge and the note leaves nothing
+     that is held for ever. A session that was merged and then abandoned has landed.
+   - **What a task that is over held** goes to the first who asked for it and has not landed its own
+     change yet, else to nobody. D14 says it of an end, and it is right after a landing too, where a
+     patch was declined.
+   - **A start whose window never came** is known only to the ledger. The step says each tick which
+     entries it follows; a start that no session has taken up and that it does not follow is let go.
+   - **A session heard of too late.** Where its name does not say its entry, it is a task of its own
+     until the step has seen its window. Then the two become one, with its files and needs. A link that
+     would now close a circle is left out, and the two meet at the rebase.
+   - **A continuation** is the task its session runs already. It is not noted again and does not look.
+   - **The common files are kept with the batch,** as they were when it was switched on or last
+     started a task. The hook then asks no setting and no page.
+   - **The first change is noted when the edit is asked for,** before it is known whether another rule
+     refuses it, as the docs lock takes its unit. A file held for nothing costs a patch, never work.
+   - **A project in a folder of its repository:** names are written from the project's folder, as the
+     parts are.
+
+   *The patch*
+
+   - **Asking opens the guard until the file has another holder.** Only a need that was withdrawn, and
+     one that was asked of somebody who does not hold it any more, open nothing. So after a decline and
+     after the patch was taken the other one goes on in its own copy, and lands the rest itself.
+   - **One ask becomes one patch for each task that holds some of the files.** A file nobody holds is
+     the asker's from then on. A common file needs no asking.
+   - **A file every task is judged by** may be asked for, so that the holder knows. It is a need of its
+     own, beside those of the same ask, since no change to it is sent.
+   - **A need taken back** ends the wait it was the reason of. Without that, one that asked by mistake
+     would wait for the other one's landing.
+   - **A file taken over makes a link after all,** where D15 adds none: the one behind lands after the
+     other already, perhaps only through a third. When that third one ends, the order would be lost while
+     the file stays taken over. No circle can come of it, since the way it says was there.
+   - **Taking over makes the ask for the other side.** The one behind finds a need in its name and
+     sends its change with ``patch offer``, or says with ``patch withdraw`` that it has none.
+   - **What is refused is asked of git itself,** which will apply the patch: which files it touches and
+     what else than lines it does. A second reader of the format would be a second answer. Beside that
+     every place on the way to a file is looked at for a link.
+   - **A new file has the plain mode.** One that is to be run gets its mode from whoever lands it.
+   - **While a patch is being put in,** it is marked as such for at most a minute, and is neither sent
+     again nor withdrawn. So no lock is held while git runs. A command that died after git and before
+     the note is run again: where the change is in the copy already, it is noted.
+   - **"In its landing state"** is read as landing: a task that still has open deliverables is between
+     two of them, and is offered the change. A place in the line to land counts as landing too.
+   - **In review the command goes back by itself,** to the build state the pipeline was in last, before
+     anything is changed. Where a gate refuses that edge nothing is applied.
+   - **The tests after a patch.** ``test.all_pass`` reads the last run and not what it ran over.
+     So ``session.patches_settled`` asks for a green run made after the patch was taken, the test files
+     that came with it among it. A session that ran no tests and got none is asked nothing.
+   - **A forced landing** passes an open offer, as it passes every gate, and is recorded. The offer is
+     then declined: the other task landed first.
+   - **B that ends or lands with an open need** has withdrawn it.
+
+   *Telling*
+
+   - **The typed line names a number and a command,** nothing else. It arrives as if a person had typed
+     it, so no word of another agent may stand in it. What the hook says quotes the reason and says that
+     it is a quotation.
+   - **It is typed once for each thing to say,** marked before it is typed. A window whose last report
+     asks the user is left alone, like one that waits for a permission.
+   - **What needs an answer** is an offer, and a file taken over. The rest is said once.
+
+   *The order of the locks*
+
+   - **Ledger, queue, sharing.** :ref:`Written down once <the-order-of-the-locks>`, with what every
+     other lock is. Only two routes hold two of them: the chain step, and ``session parts``.
+     ``tests/test_adr_046_locks.py`` runs every route that takes one and fails where any is taken while a
+     later one is held, or while a session's, a pipeline's or the landing's is.
+   - **The queue's lock is held while a commit of the queue is made** (:need:`DEC_ADR_035_D6`). That was
+     so before. ``sharing.json`` is never locked while git runs.
+
+   *The look*
+
+   - **The entry is written first, then the record that holds the files,** both under both locks. A
+     process that dies in between leaves an entry with parts, which hold nothing, and a look that is
+     still open: the command is run again.
+   - **A put back task stays in the record until its session is over,** holding nothing. So it cannot
+     make a worktree, and a second ``session parts`` ends the session if the first could not.
+   - **The place** of a look and of what is kept is its place on the queue when it was noted. Who writes
+     the walk (increment 8) may give another, for the backlog's tasks.
+   - **"No other task works"** asks for tasks of the queue. A session started by hand is not waited for
+     (D9), nor one that asks, is stuck or has lost its window. A report stands on the record until the
+     next one, so a window that is at work again has its answer and counts as working.
+   - **Kept parts go** when their entry starts, is finished or is taken off the queue.
+   - **A look that made a plan** is still put back. Its plan goes into the session's history, since an
+     entry whose session did something is not a yield but a failure.
+   - **``session parts`` with no batch** writes the parts on the session's entry and holds nothing.
+   - **What to type first:** every entry without parts that starts in a batch is a look, whoever starts
+     it. The first prompt that says so (``chain.LOOK_PROMPT``) comes with increment 8, which starts them;
+     until then ``session start`` says it.
+
+   *Beside it*
+
+   - **``session turn`` joins no line while another task has to land first,** and leaves the one it is
+     in. It exits 1, names that task and says that it has no place yet; with ``--wait`` it joins as soon as
+     it may.
+   - **Lines both changed, in a file two tasks shared,** may be brought together like those of a common
+     file. ``session sync`` names them so.
+   - **Where the record was wrong.** ``core/git``, ``core/machines``, ``core/parts``,
+     ``domains/session``, ``domains/pipeline`` and ``domains/landing`` were not named, and three modules
+     more were needed than :need:`DEC_ADR_046_D20` first drew: making and taking a patch
+     (``domains/patches``) changes when git or what is safe does, answering a look (``domains/looks``)
+     when the queue does, and what each side is told (``domains/telling``) when a text does; none of the
+     three is the record's business. ``core/rules`` asks the sessions' records too.
+   - **Principles.** *Single responsibility:* ``core/sharing`` says who holds and who waits,
+     ``domains/sharing`` keeps the record, ``domains/telling`` words what each side is told,
+     ``domains/patches`` and ``domains/looks`` do one thing each, ``core/git`` makes and puts in.
+     *Open/closed:* the moves of a patch, what each side is told, and what is recorded after a typed
+     line are tables. *Liskov substitution:* the step's hand is asked for a
+     project and is absent where no batch is on; nobody asks which one it holds. *Interface
+     segregation:* the step declares the three things it asks (``SharedFiles``), the landing is handed two
+     functions. *Dependency inversion:* the domains, the clock, the sleep, the window's sign and the
+     common files are handed in by the command line. **Patterns:** ``domains/sharing`` is a *Mediator*
+     (``patterns.rst#gof.mediator``); ``Task``, ``Taken``, ``Reached``, ``Asked``, ``Answer``, ``Sign``,
+     ``Matter``, ``Line``, ``Said``, ``Applied`` and ``Touched`` are *Value Objects*
+     (``patterns.rst#domain.value-object``). No catalogue pattern fits ``Patch``, which changes as it
+     moves: it is a record with a table of moves (:need:`DEC_ADR_046_D20`). ``SharedFiles``, and
+     ``TypedLine`` for what one of its answers looks like, are the shape of what is handed in
+     (``patterns.rst#enterprise.dependency-injection``). **Plug-ins:** ``cli/commands/session``
+     is the plug-in ``session``'s; the rest is host code.
+   - **An older build** asks nobody and tells nobody. Nothing switches a batch on before increment 8.
+   - **Limits.** A change made through the shell is found at the landing. Two tasks that both changed a
+     free file through the shell meet at the rebase. After a patch was taken, what its sender changes in
+     that file it lands itself. On a disk that tells upper and lower case apart, two files whose names
+     differ only in that count as one.

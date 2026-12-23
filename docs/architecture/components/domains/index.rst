@@ -22,3 +22,10 @@ One page per module of ``domains/``.
    docpages
    doctheme
    leftpage
+   parts
+   heavyrun
+   landing
+   sharing
+   telling
+   patches
+   looks

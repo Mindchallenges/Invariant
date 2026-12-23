@@ -115,4 +115,12 @@
    model was declined; ``add`` and ``set_model`` let the decline through,
    writing nothing. BUG_196 (:need:`DEC_ADR_038_D16`): ``requeue`` and
    ``after_reproduce`` make ``core/queue``'s edits of those names under the
-   lock, rendered and committed as before.
+   lock, rendered and committed as before. ADR-046 increment 3
+   (:need:`DEC_ADR_046_D2`, :need:`DEC_ADR_046_I3`): ``add`` takes ``parts`` or
+   ``unknown`` (the reason nobody can say them), and ``declare`` replaces both on a
+   queued entry; each is vetted by ``domains/parts`` before the lock is taken, so a
+   refusal writes nothing. A retry added by hand has the failed entry's unless it names
+   its own. Which files are common it asks of the function the CLI injects. ADR-046 increment 7
+   (:need:`DEC_ADR_046_D22`, :need:`DEC_ADR_046_I7`): ``say_started``, the parts of an entry that has
+   started, said by its own session. Under the queue's lock it hands the entry and a function that
+   writes it to ``domains/looks``, which decides under the next lock whether to call it.

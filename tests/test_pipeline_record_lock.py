@@ -42,6 +42,7 @@ from invariant.core.errors import (
 )
 from invariant.core.rules import VerdictRefused
 from invariant.core.store import LOCK_TIMEOUT_SECONDS, JsonStore
+from invariant.core.verdicts import Ground
 from invariant.domains import pipeline as pipeline_module
 from invariant.domains.pipeline import ADVANCE_ATTEMPTS, PipelineDomain
 from invariant.domains.session import Resolution, SessionDomain
@@ -122,6 +123,11 @@ WRITERS = {
     "record_docs_read": lambda p, m: p.record_docs_read(SID, "new.md"),
     "record_agent_run": lambda p, m: p.record_agent_run(SID, "agent"),
     "record_verdicts": lambda p, m: p.record_verdicts(SID, [verdict("pass")]),
+    "carry_verdicts": lambda p, m: (
+        p.record_verdicts(SID, [{**verdict("pass"), "point": "before"}]),
+        p.store.writes.clear(),
+        p.carry_verdicts(SID, Ground(origin="before", onto="after")),
+    ),
     "stamp_verdict_agent": lambda p, m: (
         p.record_verdicts(SID, [verdict("pass")]),
         p.store.writes.clear(),
@@ -699,7 +705,7 @@ class TestWhoGetsTheShortWait:
 
     def test_a_context_hands_its_wait_to_its_pipelines(self, tmp_path):
         m = git_project(tmp_path / "proj")
-        ctx = Context(cwd=m.root, pipeline_lock_timeout=SHORT)
+        ctx = Context(cwd=m.root, record_lock_timeout=SHORT)
         assert ctx.pipelines.lock_timeout == SHORT
 
     def test_the_hook_command_builds_its_context_with_the_short_wait(
@@ -713,7 +719,7 @@ class TestWhoGetsTheShortWait:
 
         class Spy(real):
             def __init__(self, *args, **kwargs):
-                built.append(kwargs.get("pipeline_lock_timeout"))
+                built.append(kwargs.get("record_lock_timeout"))
                 super().__init__(*args, **kwargs)
 
         monkeypatch.setattr("invariant.cli.main.Context", Spy)

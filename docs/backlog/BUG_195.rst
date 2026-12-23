@@ -301,7 +301,7 @@ Bugs from BUG_195
 
 .. bug:: session review and merge read no verdict gate, so a rebase that changes judged code lands without a new judgement
    :id: BUG_205
-   :status: filed
+   :status: fixed
    :severity: medium
    :priority: medium
    :area: core/rules,domains/session
@@ -320,6 +320,19 @@ Bugs from BUG_195
    **Fix sketch / next step:** Run bug-reproducer first. The fix needs a design: a verdict goes stale when its file's blob changes, although the cited lines did not, so adding the gate as it stands would stop sound landings; and a blocked landing needs a legal way back to a state that takes verdicts.
 
    **Affected:** :need:`COMP_CORE_RULES`, :need:`COMP_CORE_VERDICTS`, :need:`COMP_DOMAINS_SESSION`. Related: BUG_203, BUG_204.
+
+   **Repro proof:** ``tests/test_bug_205_repro.py::test_BUG_205_a_rebase_that_changes_a_cited_line_does_not_land_unjudged`` (2026-12-24), strict xfail. The base branch changes a line a passing blocker verdict cites, in code the session did not write, and ``session sync`` takes it in cleanly. The test asserts that ``session review`` and ``session merge`` are both refused by ``guidelines.blocking_verdicts``; both exit 0. A control beside it passes: a rebase that only moves a cited line lands with no new judgement.
+
+   .. invariant-history:
+      - from: filed
+        to: reproduced
+        reason: 'strict-xfail repro red: review and merge both land a change whose verdict a rebase made stale'
+        forced: false
+      - from: reproduced
+        to: fixed
+        reason: 'ADR-046 increment 6: a landing whose take-in of the main branch changed what was judged is held until the rule is judged again (DEC_ADR_046_I6)'
+        forced: false
+        evidence: fc543ff812d5e1624417aa14ef4ea0570adaacb9
 
 .. bug:: The judge and reviewer briefs and the overview lag behind the overturn fix
    :id: BUG_206

@@ -23,30 +23,23 @@ and which system this is is never asked. What the text does not say is not
 seen: a script file, a pid list held in a variable, a heredoc given to a
 shell, another language's kill call.
 
-Each kill program, each listing, each wrapper and each shell is an entry of a
-table keyed by the program's name (``patterns.rst#gof.strategy``).
+Each kill program and each listing is an entry of a table keyed by the
+program's name (``patterns.rst#gof.strategy``). What stands in front of one,
+and the shells a script is handed to, are ``core/shell``'s to read, since
+``core/heavycommands`` asks the same (ADR-046 D18).
 """
 
 from __future__ import annotations
 
-import shlex
 import signal
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
-from pathlib import PurePosixPath
 
 from . import shell
-
-#: How many scripts deep a command is read (``sh -c``, ``$(...)``). People
-#: write two or three; a text nested further is not a kill made by a slip.
-MAX_DEPTH = 12
 
 #: The longest command quoted back, and the most patterns named.
 _SHOWN_COMMAND = 120
 _SHOWN_PATTERNS = 4
-
-#: Stands for the arguments ``xargs`` reads from its pipe.
-_FROM_PIPE = "(read from the pipe)"
 
 _MACHINE = "every process on this machine"
 
@@ -65,34 +58,20 @@ class WideKill:
     note: str = ""
 
 
-@dataclass(frozen=True)
-class _Program:
-    """A program and its arguments, the wrappers in front of it taken off
-    (``patterns.rst#domain.value-object``).
-
-    ``fed`` says ``xargs`` runs it, so what the pipe carries is among its
-    arguments; :data:`_FROM_PIPE` stands for that at their end.
-    """
-
-    name: str
-    args: tuple[str, ...]
-    fed: bool = False
-
-
 def machine_wide(command: str) -> WideKill | None:
     """The first kill in ``command`` that picks its processes by name, or ``None``."""
     return _first(command, 0)
 
 
 def _first(script: str, depth: int) -> WideKill | None:
-    if depth > MAX_DEPTH:
+    if depth > shell.MAX_DEPTH:
         return None
     stages: list[shell.SimpleCommand] = []
     for simple in shell.commands(script):
         if not simple.piped:
             stages = []
-        program = _program(simple.words)
-        for inner in (*simple.substitutions, *_scripts_of(program)):
+        program = shell.program_of(simple.words)
+        for inner in (*simple.substitutions, *shell.scripts_of(program)):
             found = _first(inner, depth + 1)
             if found is not None:
                 return found
@@ -106,114 +85,6 @@ def _first(script: str, depth: int) -> WideKill | None:
                 return found
         stages.append(simple)
     return None
-
-
-# -- what a command runs ----------------------------------------------------
-
-
-@dataclass(frozen=True)
-class _Wrapper:
-    """A program that runs the command given to it
-    (``patterns.rst#domain.value-object``).
-
-    ``values`` are its options that take the next word, ``operands`` how many
-    words of its own stand before the command, ``instead`` the options with
-    which it runs nothing.
-    """
-
-    values: frozenset[str] = frozenset()
-    operands: int = 0
-    instead: frozenset[str] = frozenset()
-    fed: bool = False
-
-    def command(self, args: Sequence[str]) -> list[str]:
-        at = 0
-        while at < len(args) and args[at].startswith("-"):
-            if args[at] in self.instead:
-                return []
-            if args[at] == "--":
-                at += 1
-                break
-            at += 2 if args[at] in self.values else 1
-        return list(args[at + self.operands:])
-
-
-_TIMEOUT = _Wrapper(frozenset({"-s", "--signal", "-k", "--kill-after"}), operands=1)
-
-_WRAPPERS: Mapping[str, _Wrapper] = {
-    "env": _Wrapper(frozenset({"-u", "--unset", "-C", "--chdir", "-P"})),
-    "command": _Wrapper(instead=frozenset({"-v", "-V"})),
-    "builtin": _Wrapper(),
-    "exec": _Wrapper(frozenset({"-a"})),
-    "sudo": _Wrapper(
-        frozenset({"-u", "--user", "-g", "--group", "-h", "--host", "-p", "--prompt", "-C",
-                   "-D", "--chdir", "-R", "--chroot", "-r", "-t", "-T", "-U"}),
-        instead=frozenset({"-l", "--list", "-e", "--edit", "-v", "--validate", "-V"}),
-    ),
-    "doas": _Wrapper(frozenset({"-u", "-C"})),
-    "nohup": _Wrapper(),
-    "nice": _Wrapper(frozenset({"-n", "--adjustment"})),
-    "time": _Wrapper(frozenset({"-o", "-f"})),
-    "timeout": _TIMEOUT,
-    "gtimeout": _TIMEOUT,
-    "setsid": _Wrapper(),
-    "stdbuf": _Wrapper(frozenset({"-i", "-o", "-e"})),
-    "caffeinate": _Wrapper(frozenset({"-t", "-w"})),
-    "xargs": _Wrapper(
-        frozenset({"-a", "-d", "-E", "-I", "-J", "-L", "-n", "-P", "-R", "-s", "-S",
-                   "--arg-file", "--delimiter", "--max-args", "--max-lines", "--max-procs",
-                   "--max-chars"}),
-        fed=True,
-    ),
-}
-
-
-def _program(words: Sequence[str]) -> _Program | None:
-    """The program ``words`` runs in the end, through every wrapper."""
-    fed = False
-    left = list(words)
-    while left:
-        name, args = PurePosixPath(left[0]).name, left[1:]
-        wrapper = _WRAPPERS.get(name)
-        if wrapper is None:
-            return _Program(name, (*args, *((_FROM_PIPE,) if fed else ())), fed)
-        fed = fed or wrapper.fed
-        left = list(shell.own_words(wrapper.command(args)))
-    return None
-
-
-def _shell_script(args: Sequence[str]) -> tuple[str, ...]:
-    """The script of ``sh -c '<script>'``; none for a script file."""
-    at, given = 0, False
-    while at < len(args) and args[at][:1] in ("-", "+"):
-        word = args[at]
-        at += 1
-        if word == "--":
-            break
-        short = not word.startswith("--")
-        given = given or (short and word[0] == "-" and "c" in word)
-        if (short and word[-1] in "oO") or word in ("--rcfile", "--init-file"):
-            at += 1
-    return tuple(args[at : at + 1]) if given else ()
-
-
-def _trap_script(args: Sequence[str]) -> tuple[str, ...]:
-    """The action of ``trap '<action>' <signal>...``."""
-    given = args[1:] if args[:1] == ("--",) else args
-    return (given[0],) if len(given) > 1 and not given[0].startswith("-") else ()
-
-
-#: The programs given a script as text, and where in their arguments it is.
-_SCRIPTS: Mapping[str, Callable[[Sequence[str]], tuple[str, ...]]] = {
-    **dict.fromkeys(("sh", "bash", "zsh", "dash", "ksh"), _shell_script),
-    "eval": lambda args: (" ".join(args),),
-    "trap": _trap_script,
-}
-
-
-def _scripts_of(program: _Program | None) -> tuple[str, ...]:
-    reader = _SCRIPTS.get(program.name) if program is not None else None
-    return reader(program.args) if reader is not None else ()
 
 
 # -- signals ----------------------------------------------------------------
@@ -323,7 +194,7 @@ def _pick(args: Sequence[str]) -> _Pick:
     return _Pick(tuple(args[at:]), values, frozenset(flags))
 
 
-def _pkill(program: _Program, listed: str | None) -> WideKill | None:
+def _pkill(program: shell.Program, listed: str | None) -> WideKill | None:
     pick = _pick(program.args)
     if pick.silent:
         return None
@@ -351,7 +222,7 @@ _KILLALL_LONG_VALUES = frozenset(
 _KILLALL_SILENT = frozenset({"-l", "--list", "-help", "--help", "-V", "--version"})
 
 
-def _killall(program: _Program, _listed: str | None) -> WideKill | None:
+def _killall(program: shell.Program, _listed: str | None) -> WideKill | None:
     """``killall``, whose every pick is by name, user or terminal.
 
     ``-s`` rehearses on BSD and takes a signal on Linux. It is a signal's
@@ -395,7 +266,7 @@ def _killall(program: _Program, _listed: str | None) -> WideKill | None:
 # -- kill -------------------------------------------------------------------
 
 
-def _kill(program: _Program, listed: str | None) -> WideKill | None:
+def _kill(program: shell.Program, listed: str | None) -> WideKill | None:
     """``kill``, by pid: wide for pid ``-1``, or for pids a listing picked."""
     first, *rest = program.args or ("",)
     if first in ("-l", "-L", "--list", "--table"):
@@ -415,7 +286,7 @@ def _kill(program: _Program, listed: str | None) -> WideKill | None:
 
 #: Each kill program's reader: its invocation, and what a listing that hands
 #: it pids reaches, to a :class:`WideKill` or none.
-_KILLS: Mapping[str, Callable[[_Program, str | None], WideKill | None]] = {
+_KILLS: Mapping[str, Callable[[shell.Program, str | None], WideKill | None]] = {
     "pkill": _pkill,
     "killall": _killall,
     "kill": _kill,
@@ -454,7 +325,7 @@ _LISTINGS: Mapping[str, Callable[[Sequence[str]], str | None]] = {
 
 def _listed_by(simple: shell.SimpleCommand, depth: int) -> str | None:
     """What an unbounded listing in ``simple`` reaches, its substitutions included."""
-    program = _program(simple.words)
+    program = shell.program_of(simple.words)
     reader = _LISTINGS.get(program.name) if program is not None else None
     reach = reader(program.args) if reader is not None else None
     if reach is not None:
@@ -463,7 +334,7 @@ def _listed_by(simple: shell.SimpleCommand, depth: int) -> str | None:
 
 
 def _listed_in(scripts: Iterable[str], depth: int) -> str | None:
-    if depth > MAX_DEPTH:
+    if depth > shell.MAX_DEPTH:
         return None
     for script in scripts:
         for simple in shell.commands(script):
@@ -476,20 +347,15 @@ def _listed_in(scripts: Iterable[str], depth: int) -> str | None:
 # -- the words --------------------------------------------------------------
 
 
-def _wide(program: _Program, reach: str, note: str = "") -> WideKill:
-    given = [word for word in program.args if word != _FROM_PIPE]
-    shown = " ".join(_as_written(word) for word in (program.name, *given))
+def _wide(program: shell.Program, reach: str, note: str = "") -> WideKill:
+    given = [word for word in program.args if word != shell.FROM_PIPE]
+    shown = shell.written((program.name, *given))
     return WideKill(_cut(" ".join(shown.split()), _SHOWN_COMMAND), reach, note)
-
-
-def _as_written(word: str) -> str:
-    """``word`` quoted where a shell needs it; an expansion as it stands."""
-    return word if word[:1] in ("$", "`") else shlex.quote(word)
 
 
 def _either(words: Sequence[str]) -> str:
     """``'a', 'b' or 'c'``, the first few of them."""
-    shown = [word if word == _FROM_PIPE else f"'{_cut(word, 40)}'"
+    shown = [word if word == shell.FROM_PIPE else f"'{_cut(word, 40)}'"
              for word in words[:_SHOWN_PATTERNS]]
     more = len(words) - len(shown)
     if more:

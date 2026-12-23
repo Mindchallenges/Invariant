@@ -26,6 +26,7 @@ import yaml
 
 from . import git
 from .errors import UsageError
+from .numbers import Kind
 from .pages import is_signpost, length, limit_of, pack, sections, signpost_targets
 
 
@@ -1692,6 +1693,28 @@ def backend_for(manifest) -> Backend:
     raise UsageError(f"unknown work-item backend {name!r}")
 
 
+def counted(manifest, item_type: str, own_id: str) -> Kind | None:
+    """What the number of a new ``item_type`` item is counted by (ADR-046 D11).
+
+    ``own_id`` is the id :meth:`Backend.next_id` answers from this checkout's
+    stores, which has made that store's refusals. ``None`` where ids are made
+    from titles: such an id is no number, and is used as it is.
+    """
+    if (manifest.get("items.id_strategy", "numeric") or "numeric") != "numeric":
+        return None
+    name = manifest.get("items.backend", "markdown")
+    prefix = manifest.get("items.id_prefix", "") or ""
+    stem = _stem(prefix, item_type)
+    places = (manifest.get("items.path") or "docs/backlog", manifest.get("items.closed_path"))
+    return Kind(
+        name=stem.removesuffix("_"),
+        record="backlog",
+        own=int(own_id.removeprefix(stem)) - 1,
+        paths=tuple((manifest.root / place).resolve() for place in places if place),
+        spent=lambda path: _numbers(store_at(manifest, name, path).taken_ids(), stem),
+    )
+
+
 def commits_on_write(manifest) -> bool:
     """Whether this project's item writes are committed where they are made
     (ADR-036 D3): ``items.commit_on_write`` set, a backend that writes, and the
@@ -1720,6 +1743,17 @@ def _slug_id(stem: str, title: str, taken: set[str]) -> str:
     return candidate
 
 
+def _stem(prefix: str, item_type: str) -> str:
+    """What every id of a type begins with, the project's prefix first."""
+    return f"{prefix}{item_type.upper()}_"
+
+
+def _numbers(ids: Iterable[str], stem: str) -> list[int]:
+    """The numbers among ``ids`` that begin with ``stem``."""
+    found = (re.match(rf"^{re.escape(stem)}(\d+)$", spent) for spent in ids)
+    return [int(match.group(1)) for match in found if match]
+
+
 def _next_id(
     taken: set[str],
     item_type: str,
@@ -1728,16 +1762,11 @@ def _next_id(
     title: str = "",
 ) -> str:
     """The next id for ``item_type``, given every id already spent."""
-    stem = f"{prefix}{item_type.upper()}_"
+    stem = _stem(prefix, item_type)
     if strategy == "slug":
         return _slug_id(stem, title, taken)
     if strategy != "numeric":
         raise UsageError(
             f"unknown items.id_strategy {strategy!r}; expected 'numeric' or 'slug'"
         )
-    highest = 0
-    for spent in taken:
-        match = re.match(rf"^{re.escape(stem)}(\d+)$", spent)
-        if match:
-            highest = max(highest, int(match.group(1)))
-    return f"{stem}{highest + 1:03d}"
+    return f"{stem}{max([0, *_numbers(taken, stem)]) + 1:03d}"

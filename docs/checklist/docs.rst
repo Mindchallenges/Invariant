@@ -1,4 +1,4 @@
-.. invariant-managed: 1223684c1cd7
+.. invariant-managed: ffea00750f8f
 
 Design records
 ==============
@@ -38,7 +38,7 @@ Fix: update the design documents to describe what the change builds, in the same
 
 - Severity: warn
 - Phases: design, review
-- Applies to: ``**/*.py``
+- Applies to: ``**/*.py``, ``**/*.ts``, ``**/*.tsx``
 - Check: judgement: a cited verdict, evidence citation, scope diff
 - Fix: design
 - Owner: user (only the user excepts, loosens or rewords it; an agent proposes)

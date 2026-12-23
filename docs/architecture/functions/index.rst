@@ -7,6 +7,7 @@ What does it do, from start to end, across the parts?
    :maxdepth: 1
 
    gates/index
+   heavy-runs
    queue/index
    windows/index
    conversation/index
@@ -16,3 +17,5 @@ What does it do, from start to end, across the parts?
    dashboard
    privacy/index
    stores
+   one-landing-at-a-time
+   a-file-two-tasks-need

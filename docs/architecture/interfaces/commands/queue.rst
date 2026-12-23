@@ -3,7 +3,7 @@ invariant queue
 
 ::
 
-   invariant queue add REF [--brief "<line>"] [--at N] [--priority high|medium|low] [--tier N] [--propose] [--serves ITEM] [--increment REF] [--waits-on REF]... [--retry-of Q<n>] [--model MODEL] [--by NAME] [--project <name|key|root>] [--id <id>] [--json]
+   invariant queue add REF [--brief "<line>"] [--at N] [--priority high|medium|low] [--tier N] [--propose] [--serves ITEM] [--increment REF] [--parts PART]... [--unknown --why "<line>"] [--waits-on REF]... [--retry-of Q<n>] [--model MODEL] [--by NAME] [--project <name|key|root>] [--id <id>] [--json]
        Put work on the project's queue: a session's entry by rank, a user's
        at the end, or either at position N (counting from 1). REF is a work item id, which must name an item in no terminal
        state of its machine, or any other one-line label (at most 200
@@ -90,6 +90,8 @@ invariant queue
        (a range expanded, an entry stored as its item, a dependency finished
        already). Every refusal writes nothing. JSON: {"entry", "told",
        "path", "next", "entries"}.
+       --parts and --unknown --why say what the work changes: see `queue
+       parts` below, which says it later.
 
 Read and change the queue
 -------------------------
@@ -114,7 +116,9 @@ Read and change the queue
        --clear" line per loop; JSON adds "loops": [{"entries", "loop",
        "drop", "command"}] (ADR-027 ruling 25, DEC_ADR_027_D81); still exit 0; an
        entry naming a model (model MODEL), with ", signed by NAME" when it
-       carries a signature (ADR-037 increment 7).
+       carries a signature (ADR-037 increment 7); an entry that said what it
+       changes (parts src/app/, thing:simulator), or (parts not known: WHY).
+       JSON has them as "parts", a list, and "looked", the reason.
    invariant queue remove (ID | --retry-of Q<n>) [--if-queued-at N] [--json]
        Take entry ID (Q<n>) off the queue; its id is never issued again.
        --retry-of Q<n> names the entry by the failed one it retries (ADR-027
@@ -183,6 +187,30 @@ Read and change the queue
        replaced. Below the line, or --clear, it
        is written at once and any signature the entry carried is dropped.
        JSON: {"entry"}.
+   invariant queue parts ID (PART... | --unknown --why "<line>" | --clear) [--json]
+       Built (ADR-046 increment 3, DEC_ADR_046_D2). Say what the work of
+       queued entry ID changes, so that a later batch can tell which entries
+       may run beside each other. PART... replaces the whole list. Each is
+       one of these, separated by blanks or commas, relative to the project:
+         src/app/store.py       a file, there already or not
+         src/app/reports/       a folder and all in it
+         src/app/report_*.py    every file the pattern could name
+         thing:simulator        something only one task can use at a time
+       --unknown --why says that nobody can tell, as for work that changes
+       everything; the reason is kept. --clear forgets both. Naming more than
+       one of the three, or none, --unknown without --why, or --why without
+       --unknown, is refused (exit 2), as is an entry that is not queued.
+       A part is refused (exit 2) when it is empty, absolute or outside the
+       project, or could be any file of it, and when no file can be meant: a
+       backslash, half a pair of braces, a colon after anything but `thing`,
+       a `..` after a wildcard, a thing that is not one word. A part or a
+       reason that carries private content is refused as a brief is (exit 1).
+       A refusal writes nothing. Not refused, but said: a part that is not
+       there yet, one that goes through a link (the place it leads to is
+       added), and one that lies in a common file
+       (oracle.chain.common_files), which keeps nobody waiting. Nothing acts
+       on the parts yet: a project runs one task at a time. JSON: {"entry",
+       "told"}.
    invariant queue wait-on ID (REF... | --clear) [--json]
        Built (ADR-027 increment 7, DEC_ADR_027_D67). Replace what queued
        entry ID waits on with REF... (each as --waits-on takes them), or
@@ -315,4 +343,6 @@ the repository's ``paths.queue``.
    carried-by links and retries is refused naming it, and ``list`` flags a
    loop already standing. Since ADR-043 increment 5 (:need:`DEC_ADR_043_I5`)
    ``accept`` turns a proposed entry into an ordinary one where it stands:
-   the oracle page's Add to queue….
+   the oracle page's Add to queue…. Since ADR-046 increment 3
+   (:need:`DEC_ADR_046_I3`) an entry says what its work changes, ``add --parts`` and
+   ``parts``.

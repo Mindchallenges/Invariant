@@ -118,7 +118,17 @@
    overturn standing on a rule over the session's pipelines
    (``user_overturn``, ``RuleContext.earlier_pipelines``), the digest of a
    session's change it is told by (``session_change``) and the held grants
-   given over it (``grants_over_overturn``), :need:`DEC_ADR_040_B203`; ``plugins.removal_proven``
+   given over it (``grants_over_overturn``), :need:`DEC_ADR_040_B203`; the session's
+   own landing (:need:`DEC_ADR_046_D17`, :need:`DEC_ADR_046_I6`): ``session.tested_as_landed``,
+   whether what came in from the base branch was tested and its documents built over
+   the tree that lands, with the line to run, and ``guidelines.blocking_verdicts``
+   asked there, with what the pipeline's own landing was passed on
+   (``passed_at_landing``); tasks side by side (:need:`DEC_ADR_046_D13`, :need:`DEC_ADR_046_D14`,
+   :need:`DEC_ADR_046_D22`, :need:`DEC_ADR_046_I7`), three rules over
+   ``core/sharing``'s record that apply only while a batch is on:
+   ``session.shared_file_asked``, an edit of a file another task holds, at the tool
+   call; ``session.patches_settled``, what still holds a landing; and
+   ``session.parts_declared``, a worktree for a task that has not said its files; ``plugins.removal_proven``
    (:need:`DEC_ADR_033_I4`), the removal runs a change owes
    (``core/guidelines.removal_owed`` over the changed set, the edited build
    profiles read against the base branch's ruleset where
@@ -193,6 +203,16 @@
    the ``pre-tool-use`` rule that refuses a shell command ``core/kills`` reads
    as signalling processes by name or command line, and words what it would
    have reached and the way to one's own processes by recorded pid.
+
+   Since ADR-046 increment 5 (:need:`DEC_ADR_046_D18`,
+   :need:`DEC_ADR_046_I5`): ``session.heavy_run_in_turn``, the
+   ``pre-tool-use`` rule that refuses a shell call ``core/heavycommands``
+   reads as starting the project's own test, coverage or build command. It
+   gathers those commands from the manifest, for each ecosystem whose adapter
+   says its runs use every core, and names the two ways that wait their turn:
+   the ``pipeline`` command that records such a run, where there is one to
+   record it, and ``pipeline run``. ``full_run_in`` is public, since
+   ``pipeline run`` asks ``sweep.no_full_run`` about its command as well.
 
    Since ADR-037 increment 5 (:need:`DEC_ADR_037_D16`): the turn index
    reads the pinned rules when the tree moved off the pin and asks

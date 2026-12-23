@@ -41,7 +41,10 @@
    coverage ignores and golden rewrites a file holds, each a ``Marker``
    value object ``{kind, name, line}``, ``None`` where the adapter cannot read
    them, and ``is_generated``, a file its ecosystem's generator wrote, ADR-041
-   D7, :need:`DEC_ADR_041_I6`), and ``generic``,
+   D7, :need:`DEC_ADR_041_I6`; ``uses_every_core``, whether this ecosystem's
+   test, coverage and build runs load the whole machine and so wait their
+   turn, true unless an adapter says otherwise, as documents do,
+   :need:`DEC_ADR_046_I5`), and ``generic``,
    the always-present fallback that
    executes the manifest's literal commands and parses nothing.
 

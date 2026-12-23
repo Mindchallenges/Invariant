@@ -37,12 +37,14 @@ import yaml
 
 from . import git
 from .agents import TIERS
-from .errors import ManifestError, UnknownRuleError
+from .errors import ManifestError, UnknownRuleError, UsageError
 from .home import UserConfig, load_user_config
 from .identity import repo_identity
 from .levels import level_problems
 from .needs import ITEM_ROLES
 from .pages import DEFAULT_LIMIT
+from .parts import check as check_part
+from .parts import covers, names_a_place
 from .privacy import DEFAULT_PATTERNS, parse_allow
 from .stores import (
     POINTER,
@@ -632,6 +634,8 @@ DEFAULTS: dict[str, Any] = {
     # Ruling 22 (IDEA_082): `chain.delivered_states` names, per item type, the
     # states in which a queue entry waiting on such an item is met (null:
     # each item machine's `delivered` role).
+    # `chain.common_files` adds the files and folders two tasks may both
+    # change (ADR-046 D3) to those `core/commonfiles` reads from the rest.
     "oracle": {"chain": {
         "queue": "auto", "backlog": "auto", "hours": None, "daily_cap": None,
         "prompt": None, "bind_wait": 600, "kill_after": 10, "failover": 1,
@@ -641,6 +645,7 @@ DEFAULTS: dict[str, Any] = {
         "reproduce_prompt": None,
         "health_after": 14400, "health_reply": 900,
         "end_window": "chained", "end_window_wait": 10,
+        "common_files": [],
     },
         # The oracle page's Recent reviews feed (ADR-040 D8, increment 3):
         # how many days back it shows this project's landings.
@@ -706,7 +711,7 @@ _CHAIN_KEYS = ("queue", "backlog", "hours", "daily_cap", "prompt", "bind_wait",
                "kill_after", "failover", "stall_after", "mirror", "mirror_states", "delivered_states",
                "reproduce_first",
                "reproduce_prompt", "health_after", "health_reply", "end_window",
-               "end_window_wait")
+               "end_window_wait", "common_files")
 #: Whose final landing ends its own window (ADR-031 D3, ruling 8).
 CHAIN_END_WINDOW = ("chained", "all", "off")
 #: The seconds `oracle.chain` times the health check by (ADR-038 D9).
@@ -2601,6 +2606,7 @@ class Manifest:
             problem = _prompt_problem(chain.get(key), fields)
             if problem:
                 raise ManifestError(f"oracle.chain.{key} {problem}")
+        _check_common_files(chain.get("common_files"), self.policy_files())
         hours = chain.get("hours")
         if hours is not None and not _is_hours(hours):
             raise ManifestError(
@@ -2618,6 +2624,21 @@ class Manifest:
                 f"oracle.reviews.days is {days!r}; give the days the Recent reviews "
                 f"feed reaches back, a whole number of at least 1"
             )
+
+    def policy_files(self) -> tuple[str, ...]:
+        """The files that say how work is judged, project-relative (ADR-046 D3):
+        the configuration, the ruleset, its baseline and the other policy files the
+        ``guidelines`` record names. The checklist is not one: it is rendered. One
+        kept in a store is no file of the project and is left out."""
+        named: list[Any] = [str(MANIFEST_RELPATH)]
+        for dotted in RECORD_PATH_KEYS["guidelines"]:
+            if dotted == "guidelines.checklist":
+                continue
+            value = self.get(dotted)
+            named += (value.values() if isinstance(value, Mapping)
+                      else value if isinstance(value, list) else [value])
+        inside = (project_relative(value, [self.root]) for value in named)
+        return tuple(dict.fromkeys(rel for rel in inside if rel not in (None, ".")))
 
     def scheduled_gates(self) -> frozenset[str]:
         """The gates a sweep cadence has moved off the per-change path.
@@ -3350,6 +3371,29 @@ def _check_item_states(key: str, value: Any, role: str, purpose: str) -> None:
                 f"oracle.chain.{key}.{item_type} is {states!r}; give a list of "
                 f"one or more state names"
             )
+
+
+def _check_common_files(value: Any, policy: Sequence[str]) -> None:
+    """``oracle.chain.common_files``: a list of files and folders, each written as a
+    part of a queue entry is (ADR-046 D3, I3), none of them one of ``policy``."""
+    key = "oracle.chain.common_files"
+    if not isinstance(value, list):
+        raise ManifestError(f"{key} is {value!r}; give a list of files and folders, [] for none")
+    for entry in value:
+        if not isinstance(entry, str):
+            raise ManifestError(f"{key} holds {entry!r}; give each file or folder as text")
+        try:
+            part = check_part(entry)
+        except UsageError as exc:
+            raise ManifestError(f"{key}: {exc}") from exc
+        if not names_a_place(part):
+            raise ManifestError(
+                f"{key} holds {entry!r}; name a file or a folder. A pattern would let more "
+                f"pass than it names, and only one task can use a thing")
+        if any(covers(held, part) for held in policy):
+            raise ManifestError(
+                f"{key} holds {entry!r}, which says how work is judged: two tasks never "
+                f"change it side by side")
 
 
 def _prompt_problem(value: Any, fields: Sequence[str]) -> str | None:

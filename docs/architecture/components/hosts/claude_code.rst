@@ -22,7 +22,9 @@
    file edited since the local install carried as edited
    (``commit_local``), and the local install's settings entries, exclude
    lines and receipt retired once its files are committed, the files kept
-   (``retire_local``). The commit trailers it asks agents to append, as
+   (``retire_local``). How long a hook waits for a session's or a pipeline's
+   record before it gives that write up (``HOOK_LOCK_SECONDS``). The commit
+   trailers it asks agents to append, as
    ``core/privacy`` declarations (``ATTRIBUTION_TRAILERS``, ADR-024 D1).
    Where a subagent's call did its work, for an actor row
    (``_actor_places``): the path it names, else for a shell call the
@@ -43,6 +45,8 @@
    ``SIGNED_MINIMUM_MODEL``, which the user config's ``signing.model_ladder``
    and ``signing.minimum_model`` replace (:need:`DEC_ADR_037_D22`); the CLI
    reads them through ``host_model_line``.
+   Where its copies of the library's agents lie (``agent_files``), one of the files
+   two tasks may both change (:need:`DEC_ADR_046_I3`); the CLI hands them on.
    The landing's carrier (:need:`DEC_ADR_031_D5`, :need:`DEC_ADR_031_I1`):
    from ``PostToolUse`` of a shell call that ran ``session teardown``, the
    work that carried it, ``task`` with the call's ``agent_id`` (the key its
@@ -75,6 +79,11 @@
    conversation began or was resumed (``host-started``, from
    ``SessionStart``), which the sidecar writes only to a record that says it
    ended (BUG_201, :need:`DEC_ADR_038_D17`).
+   While a batch is on (:need:`DEC_ADR_046_D13`, :need:`DEC_ADR_046_D14`): the note of a file a session
+   changes first, made at ``PreToolUse`` before the rules are asked, as the docs lock's unit is
+   (``_shared_file_reached``), a record that cannot be read said and the edit let through; what the running
+   turn has not heard yet, added to what ``PostToolUse`` says; and what still needs an answer among the
+   lines of each turn. Another task's reason stands there as a quotation.
 
    **Never does:** decide a rule, or grant a unit; it asks the engine through
    the CLI and its helpers.

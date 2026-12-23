@@ -16,6 +16,10 @@ invariant item
        named entry; either naming nothing is an error, never a fallback, and
        the markdown and json backends refuse both. With neither, a
        sphinx_needs entry lands after the last entry of its type (BUG_006).
+       A number is taken from the counter all worktrees share, so two
+       sessions never get one number; a filing that fails after that leaves a
+       gap. A counter that cannot be read is refused and nothing is filed
+       (ADR-046 D11; components, core/numbers).
        manifest.md, "What item new writes".
    invariant item list [--type <t>] [--status <s>] [--open]
    invariant item show <id>

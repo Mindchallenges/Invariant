@@ -70,6 +70,17 @@ class UnknownRuleError(ManifestError):
         self.rule_id = rule_id
 
 
+class TurnNotReached(InvariantError):
+    """A heavy run that was not started: another one had the turn all the while
+    (ADR-046 D18). It says nothing about the work, and nothing was recorded.
+
+    The code is the one mail and other queues use for "try again later". It is
+    none of this contract's others, nor one a common test program exits with.
+    """
+
+    exit_code = 75
+
+
 class StateError(InvariantError):
     """The state store is unreadable, unwritable, or wedged.
 

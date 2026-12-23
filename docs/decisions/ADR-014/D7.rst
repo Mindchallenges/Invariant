@@ -399,6 +399,10 @@ open:
      ``taken_over``, an override naming the reason and who took it) in
      whichever repository's state root it lives: that lease is stale by
      definition, so its owner is not writing at the same time.
+     *Amended for BUG_108 by* :need:`DEC_ADR_046_B108`: one session
+     is many processes, so there is no single writer to rely on. Each write of
+     a record, the takeover's too, holds that record's lock, and the lifecycle
+     frees the units after the state is saved.
    - **A lease ends when it holds and wants nothing**, and the session's next
      ``docs lock`` opens a new one; each span names the lease it ran under.
    - **The lifecycle never refuses.** Landing, teardown and abandoning free

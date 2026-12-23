@@ -105,6 +105,14 @@
    ``mark`` is, which ``domains/queue`` makes under the lock and the
    hand-over's projection makes in memory.
 
+   Since ADR-046 increment 3 (:need:`DEC_ADR_046_D2`, :need:`DEC_ADR_046_I3`): an entry's
+   ``parts``, what its work changes, and ``looked``, why nobody can say it; one of the two or
+   neither (``Queue.declare``). An empty list in the file reads as nothing said. What a part
+   is belongs to ``core/parts``.
+   ``entry_named`` (:need:`DEC_ADR_046_I7`): the entry a session's name names, by its id at the
+   end or by its ref, among those in one state; ``session start``'s warning and the batch ask it.
+   ``taken_up``: the started entry a session runs, by the chain's mark or, before that, by its name.
+
    **Never does:** Decide which ``ref`` may go on it or vet a ``brief``
    (``domains/queue`` does); write a clock time; decide what runs next;
    write the plan page, read the docs project's needs or a session

@@ -52,7 +52,8 @@ group whose code is there (ADR-017 ruling 14, :need:`DEC_ADR_017_I3`): the
 questionnaire engine, which ``init`` requires. ``pipeline``'s ``build``
 and ``lint`` handlers are the second (ADR-041 D11, :need:`DEC_ADR_041_I1`,
 :need:`DEC_ADR_041_I2`): they import no host code, and the composition root
-injects what they run. Every other module, ``core/`` and
+injects what they run. ``queue`` (:need:`DEC_ADR_046_I3`) and ``session``
+(:need:`DEC_ADR_046_I6`) have their first handler there in the same way. Every other module, ``core/`` and
 ``domains/`` included, is shared and so host. The host names no plug-in SDK
 yet, so a plug-in may import no host code. The findings of the rules derived
 from the map that existed when it was adopted are baselined like the layer

@@ -75,7 +75,7 @@ handoff`` judges it too. ``merged -> abandoned`` stays ungated (BUG_037).
        isolated --> working: first edit (an edit tool lands in its own worktree)
        working --> working: commit (local, granular)
        working --> reviewed: review gate passes
-       reviewed --> merged: rebase + fast-forward merge
+       reviewed --> merged: fast-forward merge, in the session's turn to land
        merged --> pushed: push (once, at teardown)
        pushed --> torn_down: remove worktree
        torn_down --> [*]
@@ -122,6 +122,28 @@ Invariants this domain enforces:
 |                                      | entry names has said what   |         |
 |                                      | of its brief landed         |         |
 +--------------------------------------+-----------------------------+---------+
+| ``session.tested_as_landed``         | What came in from the main  | block   |
+|                                      | branch since the session's  |         |
+|                                      | tests began is tested, and  |         |
+|                                      | documents built, over the   |         |
+|                                      | tree that lands (ADR-046    |         |
+|                                      | D17)                        |         |
++--------------------------------------+-----------------------------+---------+
+| ``session.shared_file_asked``        | In a batch: an edit of a    | block   |
+|                                      | file another task holds was |         |
+|                                      | asked for first (ADR-046    |         |
+|                                      | D13)                        |         |
++--------------------------------------+-----------------------------+---------+
+| ``session.patches_settled``          | In a batch: every change    | block   |
+|                                      | sent to it is taken or      |         |
+|                                      | declined, and whom it lands |         |
+|                                      | after has landed (D14)      |         |
++--------------------------------------+-----------------------------+---------+
+| ``session.parts_declared``           | In a batch: a task says     | block   |
+|                                      | which files it changes      |         |
+|                                      | before it has a worktree    |         |
+|                                      | (D22)                       |         |
++--------------------------------------+-----------------------------+---------+
 | ``session.branch_is_current``        | A session branch has not    | warn    |
 |                                      | fallen behind the base it   |         |
 |                                      | will merge into             |         |
@@ -137,12 +159,26 @@ Invariants this domain enforces:
 |                                      | without a session (ADR-042  |         |
 |                                      | D13)                        |         |
 +--------------------------------------+-----------------------------+---------+
+| ``session.heavy_run_in_turn``        | No shell command starts the | block   |
+|                                      | project's own tests,        |         |
+|                                      | coverage or build outside   |         |
+|                                      | the turn all heavy runs     |         |
+|                                      | wait for, with or without a |         |
+|                                      | session (ADR-046 D18)       |         |
++--------------------------------------+-----------------------------+---------+
 | ``store.docs_lock_held``             | In a store project, a Read  | block   |
 |                                      | or edit of a store policy   |         |
 |                                      | path holds the path's       |         |
 |                                      | docs-lock unit (ADR-014 D5, |         |
 |                                      | increment 4b)               |         |
 +--------------------------------------+-----------------------------+---------+
+
+**A project with a ruleset** has ``guidelines.blocking_verdicts`` on the entry of ``reviewed`` and of
+``merged`` as well (BUG_205, :need:`DEC_ADR_046_D17`). ``core/machines`` attaches it, as it attaches
+the family to a pipeline's landing, so a project without a ruleset prints no skipped blocker at every
+landing. ``guidelines.verdicts_complete`` stays the pipeline's: at the merge only what blocks in the
+``standard`` profile is asked again. How a landing goes:
+:doc:`/architecture/functions/one-landing-at-a-time`.
 
 The one edge a hook walks: the first edit
 -----------------------------------------
@@ -216,13 +252,13 @@ Three properties are decisions rather than consequences:
 No migration. A record already sitting in ``isolated`` — with commits, as every
 session before this fix did — advances on its next qualifying edit, and until
 then reads as it always did. Two hooks racing on a session's first two edits
-can each write the row. That duplicated ``isolated -> working`` row is not the
-worst case, though it was long documented as one on the argument that an owner
-is one writer. It is not. The session record takes no lock, and each of its
-saves writes back the whole record its caller loaded earlier, so a parallel hook
-can lose what another process just wrote: a plan entry, a declared file, a
-binding (Storage layout, "Concurrency"). BUG_107 disproved the argument for the
-pipeline record and closed it there; the session record is still open.
+write the row once: the edge is decided again from the record as it stands under
+its lock, and the second finds the session in ``working`` already and writes
+nothing. This passage used to allow the row twice, and to call that the worst
+case, on the argument that an owner is one writer. It is not: one session is
+many processes, and until BUG_108 a hook that saved the copy it had loaded
+earlier could lose what another had just written. How a write holds the
+record is :doc:`record-lock`.
 
 .. comp:: The session machine
    :id: COMP_MACHINE_SESSION

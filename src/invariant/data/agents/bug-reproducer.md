@@ -163,6 +163,13 @@ invariant session start repro-<bug_slug>
 invariant session isolate --execute
 ```
 
+In a batch, `session start` may answer that this task says its files first. Then
+read the item and the code it concerns, and before `isolate` run `invariant session
+parts <file or folder>...` once, with what the proof and the fix will change together,
+as well as it can be told, or `invariant session parts --unknown --why "<one line>"`.
+`keep` and `by itself`: go on. `not yet`: run it again. `put back`: stop and say so in
+your report; the task starts again when its files are free.
+
 Wire the new worktree per the project's documented worktree-build wiring
 notes (some ecosystems need dependency directories linked into a fresh
 worktree, and some build-entry artifacts must be COPIED, never symlinked — a
@@ -211,10 +218,22 @@ live bug.
 <!-- invariant:section phase-5 -->
 ## Phase 5 — Run it
 
-Use the configured commands (`commands.build` in its build-for-testing form
-if the ecosystem has one, then `commands.test_one` with the test's selector
-substituted for `{selector}`), against a dedicated result-bundle/output path
-that **you name**. Resolve any runtime destination at run time via the
+Start every test and build through invariant. Such a run uses every core, so
+one goes at a time on the whole machine, for all projects, and the project's own
+command typed as it stands is refused (`session.heavy_run_in_turn`).
+
+- `invariant pipeline test --selector <the repro test>` is a run on record: the
+  proof below. `invariant pipeline build` is one too, where the project arms a
+  build.
+- `invariant pipeline run -- <command>` is for any other run: it waits its turn,
+  runs the command as it is, records nothing and needs no pipeline. The command
+  is what `invariant config show` names, the build in its build-for-testing form
+  if the ecosystem has one, then the form for one test with the test's selector
+  in the place of `{selector}`, against a dedicated result-bundle/output path
+  that **you name**.
+
+"not run, another heavy run is going" says nothing about the bug: nothing ran.
+Run the same command again. Resolve any runtime destination at run time via the
 adapter — never a hardcoded name-based destination, which is a known
 ecosystem hazard: the convenient name-based form can resolve to a target that
 does not exist.
@@ -340,6 +359,12 @@ cannot — a non-strict marker, no `--selector`, or an adapter that answers
 "cannot tell", which is every adapter but Python's today — the run records as
 it exited and the gate's message quotes why; record the red run with the
 wrapper off instead, then wrap and commit.
+
+One session of a project lands at a time. Take the turn first, `invariant session
+turn --wait 9`, and run it again while it exits 1; a place in the line is kept.
+Then take in the base branch from the worktree, `invariant session sync`, and run
+each line it prints under "owed before it lands". A conflict it names stops you:
+leave the commit on the branch and say so in your report.
 
 Then merge via `invariant session merge` (it validates the fast-forward merge
 is run from the right checkout — a merge run from inside the branch's own

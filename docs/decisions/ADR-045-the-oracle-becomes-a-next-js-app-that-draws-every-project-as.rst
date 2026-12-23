@@ -10,13 +10,13 @@ ADR-045 — The oracle becomes a Next.js app that draws every project as a line,
    :affects: COMP_ORACLE_WEB, COMP_ORACLE_WEBPAGE, COMP_ORACLE_PANEL, COMP_ORACLE_CHAINVIEW, COMP_ORACLE_SIGNING, COMP_ORACLE_WEBACTIONS, COMP_CORE_MANIFEST, COMP_CORE_RULINGS, COMP_CORE_RULES, COMP_CORE_GUIDELINES, COMP_DOMAINS_DOCS, COMP_ADAPTERS_NODE, COMP_CMD_SETUP, COMP_CMD_ORACLE
 
    - **Status:** Accepted (2026-12-23, :ref:`ruling 29 <adr-045-ruling-29>`).
-     Rulings 1 to 30 are the user's, given on 2026-12-22 and 2026-12-23 in rounds
-     of questions in session 25609251, each picked from concrete options, the
+     Rulings 1 to 31 are the user's, 1 to 30 given on 2026-12-22 and 2026-12-23 in
+     rounds of questions in session 25609251, each picked from concrete options, the
      mockup and its question boards approved among them. The decisions below fill
      in what the rulings left open; each is a *design reading* the user may
      overrule, except where it repeats a ruling. No question is open. Nothing is
-     built by the session that writes this record: its 27 increments are queued,
-     each a session of its own.
+     built by the session that writes this record: its 27 increments are queued
+     and built in 13 sessions (:ref:`ruling 31 <adr-045-ruling-31>`).
    - **Date:** 2026-12-22
    - **Backlog:** IDEA_097 (high, T3).
    - **Amends:** :need:`DEC_ADR_008_D5`, :need:`DEC_ADR_009_D10` and
@@ -98,9 +98,10 @@ Decisions
 Increments
 ----------
 
-Each is a session of its own, documents first, scoped tests, landing on its
-own. "Phone" means it owes a look on the user's phone, light and dark. All are
-queued by :ref:`ruling 29 <adr-045-ruling-29>`; none is built.
+Built in 13 sessions (:ref:`ruling 31 <adr-045-ruling-31>`), documents first, scoped
+tests, each session landing on its own. "Phone" means the increment owes a look on
+the user's phone, light and dark. All are queued by :ref:`ruling 29
+<adr-045-ruling-29>`; none is built.
 
 .. list-table::
    :header-rows: 1

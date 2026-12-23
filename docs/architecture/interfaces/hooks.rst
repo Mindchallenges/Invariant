@@ -84,6 +84,24 @@ The hooks
        `pkill -P <pid>` with the option first, and every form that only lists
        pass. It reads the command's text alone.
 
+       `session.heavy_run_in_turn` (block in every profile, ADR-046 D18) is
+       another: a shell command that begins with the project's own test,
+       coverage or build command, behind `env` and the like too, is denied,
+       naming the two ways that wait their turn: `invariant pipeline test`
+       (or `coverage`, `build`) for a run that is evidence, `invariant
+       pipeline run -- <command>` for any other. A test file started without
+       the project's parallel options passes, and so does a command that
+       only names one.
+
+       `session.shared_file_asked` (block in every profile, ADR-046 D13)
+       applies only while a batch is on: an edit in a session's own worktree
+       of a file another task holds is denied until it was asked for, naming
+       that task and `invariant session patch ask`. A file nobody holds is
+       the session's from that call on. With no batch the hook looks whether
+       one file exists and does nothing else. A record that cannot be read
+       is said and lets the edit through. In a batch, post-tool-use and the
+       turn's lines also carry what another task asked, sent or answered.
+
        Built (ADR-021 D7, increment 3). `config.rulings_by_user` (block in
        every profile) is among the pre-tool-use rules: an Edit, Write or
        MultiEdit whose result adds or changes an enforcement.rulings entry

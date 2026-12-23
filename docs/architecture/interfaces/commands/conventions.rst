@@ -32,7 +32,9 @@ Conventions
   the shared flag.
 
 - Exit codes: ``0`` clean, ``1`` a gate failed or a transition is illegal, ``2``
-  usage error, ``3`` state store problem. A gate failure and a crash are never
+  usage error, ``3`` state store problem, ``75`` not run: another heavy run had
+  the turn all the while, so run it again (:need:`DEC_ADR_046_D18`). ``pipeline
+  run`` answers with its command's own code. A gate failure and a crash are never
   the same code, because a shim must be able to tell them apart.
 
 - Every command that mutates state is idempotent where that is meaningful, and

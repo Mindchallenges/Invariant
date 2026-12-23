@@ -7,8 +7,10 @@
 
    identity, isolation, the push barrier, teardown, and the
    handoff note a session leaves for the next host session. Multiple
-   sessions coexist on one machine, so this is the only domain with genuine
-   cross-process concurrency, mediated by the locked registry. A session can
+   sessions coexist on one machine, which the locked registry mediates, and
+   one session is many processes, so each write of its record holds the
+   record's lock across load and save (``_changing``, BUG_108,
+   :need:`DEC_ADR_046_B108`); no other module writes one. A session can
    be started parked (``start(parked=True)``, ADR-016 ruling 9): no host bound,
    a fresh identifier, recorded as put down so ``resume`` picks it up. It keeps
    the decisions a session declares (``decisions_add``, ``decisions_resolve``,
@@ -21,8 +23,9 @@
    (:need:`DEC_ADR_014_B142`), whose
    ``lock_spans`` it opens and closes as the session's docs-lock units are
    granted and released (``docs_lock``, ``docs_unlock``, ``docs_wait``,
-   ``docs_take_over``, which also writes the takeover into the previous
-   holder's record, in whichever repository's state root it lives); landing,
+   ``docs_take_over``), always by bringing the record level with the lease and
+   what the lease owes it (``_deliver``), the previous holder's record after a
+   takeover included, in whichever repository's state root it lives; landing,
    teardown and abandoning release every unit (``release_docs_lock``).
    Whether a holder's host is alive is the CLI's injected ``host_alive``.
    Increment 4b: the host's on-access grant, made for a session the call
@@ -83,6 +86,12 @@
    written by the landing closer through the store alone
    (``record_landing_outcome``, ``landing_of``); and ``created``, when the
    session was started, which ``oracle chain status`` counts.
+   The account of a sync (``record_sync``, :need:`DEC_ADR_046_D17`), on the
+   record's ``syncs``, which ``domains/landing`` hands it.
+   Tasks side by side (:need:`DEC_ADR_046_D22`, :need:`DEC_ADR_046_I7`): ``isolate`` asks
+   ``session.parts_declared`` before it makes the worktree, since the edge's gates are asked after;
+   ``set_aside`` ends the session of a task that was put back, its plan moved into its history, so
+   that it reads as work-free (:need:`DEC_ADR_027_D73`).
    The one-shot grants (``grant_override``, ``clear_override``,
    ``consume_override``): one naming a guideline is refused as
    ``core/rules.guideline_override_refusal`` answers over the running

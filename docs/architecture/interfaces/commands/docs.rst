@@ -171,11 +171,13 @@ invariant docs
                                 record, of the `decision` role's first type
                                 (`.. dec::`, id `DEC_ADR_<nnn>`) in the first
                                 of `docs.needs.decision_statuses`. The number is
-                                one past the highest any `.rst` there spends,
-                                by file name or by a decision type's
-                                `<prefix>ADR_<n>` need id, read by the rST
-                                reader, so a page written since the last build
-                                counts. The page is appended to the last
+                                taken from the counter all worktrees share: one
+                                past the highest it has given and any `.rst`
+                                there or in the main checkout spends, by file
+                                name or by a decision type's `<prefix>ADR_<n>`
+                                need id. `--dry-run` says it and takes none; a
+                                counter that cannot be read is refused (ADR-046
+                                D11). The page is appended to the last
                                 toctree of `decisions/index.rst` (one is added
                                 if there is none; a `:glob:` toctree is left
                                 alone). Refused, writing nothing, for a title

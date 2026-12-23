@@ -25,6 +25,7 @@ The settings of the oracle
        health_reply: 900        # seconds the health check waits for the session's report
        end_window: chained      # chained | all | off: whose final landing ends its window (ADR-031)
        end_window_wait: 10      # minutes, plus 120 s, the chain step lets an ending window end
+       common_files: []         # files and folders two tasks may both change (ADR-046)
 
 ``queue`` and ``backlog`` say what the oracle may do with work from each
 source: start it and notify (``auto``), offer it for one tap (``propose``), or
@@ -204,13 +205,25 @@ window is its own; any other key under ``oracle.reviews`` is refused.
 Since ADR-043 increment 3 (:need:`DEC_ADR_043_I3`) the feed is the Reviews
 screen, and the window is how far back it counts.
 
-``oracle.chain.common_files`` (ADR-046, accepted, not built)
-------------------------------------------------------------
+``oracle.chain.common_files`` (ADR-046)
+---------------------------------------
 
-A list of files or folders that two tasks may both change while a batch runs, empty by
-default. It adds to what counts as common by itself: the backlog, the architecture pages,
-the decision records and what invariant writes. The ruleset, its baseline and the
-configuration can never be on it (:need:`DEC_ADR_046_D3`).
+**Built (ADR-046 increment 3,** :need:`DEC_ADR_046_D3`, :need:`DEC_ADR_046_I3`\ **).** A list of
+files and folders that two tasks may both change while a batch runs, empty by default. A list on
+one level replaces the one below it. It adds to what counts as common by itself: the backlog, the
+architecture pages, the decision records and what invariant writes
+(:doc:`/architecture/components/core/commonfiles`).
+
+Each entry is written and checked as a part of a queue entry is
+(:doc:`/architecture/components/core/parts`). Refused at load, naming the key and the entry: a
+value that is no list, an entry that is no text or that a part is refused for, a pattern (it would
+let more pass than it names), a ``thing:`` (only one task can use it), and the configuration, the
+ruleset, its baseline or another file that says how work is judged. A folder that holds one of
+those is taken, and the file in it stays strict.
+
+Whoever adds a file lets more run together, and two tasks that change the same lines of it meet
+when the second one lands. A build of invariant that does not know the key refuses the whole
+configuration, so set it once every checkout that reads it runs a build that does.
 
 Every setting, its order and its lock (ADR-045, accepted, not built)
 --------------------------------------------------------------------

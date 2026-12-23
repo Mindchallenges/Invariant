@@ -8,7 +8,9 @@
    **Owns:** Atomic, concurrency-safe JSON persistence under the state root; the advisory
    lock a read-modify-write holds, as ``locked`` for the cross-session registry
    and as ``lock`` alone for a caller that may write nothing, which is how
-   ``domains/pipeline`` guards each pipeline record (BUG_107); the round-trip
+   ``domains/pipeline`` guards each pipeline record (BUG_107) and
+   ``domains/session`` each session record (BUG_108), under names of their own;
+   the round-trip
    contract a persisted record honours in both directions; the inert variant
    (``InertStore``) that reads the state root and discards every write, for a
    caller that must run the real path and leave no trace (BUG_059)

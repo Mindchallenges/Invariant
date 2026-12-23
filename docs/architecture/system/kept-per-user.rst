@@ -46,6 +46,12 @@ the machine — so it keeps a directory per USER:
      locks/devices.lock    advisory lock for its read-modify-write
      locks/push.lock       advisory lock for web/push.json's (ADR-027 inc 4)
      locks/phone-rules.lock  advisory lock for web/phone-rules.json's (ADR-029 inc 6)
+     heavy-turn/           the turn all heavy runs of this machine share
+                           (ADR-046 D18); safe to delete while none is going
+       turn                the lock, held by the run that is going, and what
+                           that run is
+       door                a second lock, held for one look at it
+       waiting/<word>      one per command that waits, locked while it lives
 
 .. code:: json
 

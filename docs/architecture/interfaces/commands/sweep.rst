@@ -37,6 +37,11 @@ person runs it; the engine judges the evidence it leaves, not what started it.
        the state root refuses a
        second concurrent sweep (exit 3).
 
+       Each run it makes waits for the turn all heavy runs of this machine
+       share, as long as it takes, and gives it back when it is over
+       (ADR-046 D18), so a sweep and other projects' runs come one after
+       the other. What it waits for is said on stderr.
+
        Where the guidelines ruleset's plugins map names a plug-in, the
        removal matrix runs after the suite (ADR-033 D16, D19,
        DEC_ADR_033_I4): every plug-in's absent and locked (locked skipped

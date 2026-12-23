@@ -130,8 +130,9 @@ agent reads `planned` and `complete` separately and treats "no checklist" as
 ```bash
 invariant session files add <path>...      # what this session owns
 git commit ...                             # as many as you like, in the worktree
-invariant session review                   # pipeline.complete, deliverables, privacy
+invariant session turn --wait 9            # only with several sessions: your turn to land
 invariant session sync                     # rebase onto the base if it moved
+invariant session review                   # pipeline.complete, deliverables, privacy
 cd <main checkout>
 invariant session merge                    # fast-forward; refused from a worktree
 invariant session teardown                 # refused from inside its own worktree
@@ -142,6 +143,27 @@ default) compares each commit against it, which is how two sessions in the
 same repository stay out of each other's commits. Paths under
 `session.exempt_paths` — `.claude/*`, the memory index — and the work-item
 store are never held to it.
+
+One session of a project lands at a time. With a single session you never see
+it: `merge` takes the turn and gives it back. With several, take it with
+`session turn` before the sync, so that nobody lands in between; run it again
+while it says "not your turn yet": a place in the line is kept. The turn is
+free again after the merge, when the session asks for you or loses its window,
+and after half an hour without a sign of life.
+
+While tasks run side by side, the first to change a file does the work on it for
+all of them. `invariant session patch ask` says that another needs it, `patch
+offer` sends that one's change, and `patch apply` takes it in, so that both land
+together, once. The session that sent it lands after the other, and has no place
+in the line to land until that one has landed. [What each side
+sees](troubleshooting.md) when it forgets.
+
+What the main branch brings is looked at before it lands. If more than records
+came in (the backlog, documents), your last tests run again over the new tree:
+`session.tested_as_landed` holds the merge and prints the line to run. In a
+project with guidelines, `sync` carries your verdicts over to where the lines
+they cite now stand; only a rule whose lines or whose change moved is judged
+again. A rebase you type yourself carries nothing over, so use `session sync`.
 
 `merge` evaluates its gates *before* git runs, so a refusal is a gate and not
 a report of something irreversible. It must run from the main checkout
@@ -210,6 +232,7 @@ invariant pipeline gates [--state <id>]   # what is owed, without moving
 invariant pipeline advance <state>
 invariant pipeline test [--selector <sel>]...
 invariant pipeline coverage
+invariant pipeline run -- <command>       # any other heavy command, in its turn
 invariant pipeline ack <rule> --reason "<why>"
 ```
 
@@ -219,6 +242,11 @@ with the selectors) and records the exit status and the phase it ran in; that
 record is what `test.new_test_fails` reads to know a red existed before the
 green. `coverage` runs `commands.coverage` and records per-file numbers for
 `coverage.meets_floor`.
+
+Tests, coverage and builds use every core, so one such run goes at a time on
+this machine, for all projects. A command that has to wait says for what, and
+after nine minutes ends with "not run": run it again. `run` gives any other
+command its turn and records nothing.
 
 `ack` records a decision to proceed against an *advisory* gate, with a
 reason; the gate then reports as skipped-with-reason for the rest of the
@@ -266,3 +294,8 @@ checkout is where merges and teardowns run and nothing else. A pipeline should
 be driven from a host rooted in the project it belongs to: a Claude Code
 session rooted elsewhere fires its hooks against *that* project's manifest, and
 nothing is recorded against this one.
+
+Say what queued work will change: `invariant queue add <ref> --parts <file or
+folder>`, or later `invariant queue parts Q<n> <file or folder>`. It is kept on
+the entry, so that later a batch can run entries beside each other that do not
+touch the same files; today the queue still runs one at a time.

@@ -1,4 +1,4 @@
-.. invariant-managed: 7855c037095f
+.. invariant-managed: aec205995f8c
 
 Design patterns
 ===============
@@ -14,7 +14,7 @@ Fix: name the pattern by its id in the catalogue (patterns.rst) in the design, o
 
 - Severity: warn
 - Phases: design, review
-- Applies to: ``**/*.py``
+- Applies to: ``**/*.py``, ``**/*.ts``, ``**/*.tsx``
 - Check: judgement: a cited verdict, evidence citation, scope diff
 - Fix: design
 - Owner: user (only the user excepts, loosens or rewords it; an agent proposes)

@@ -15,8 +15,9 @@
    and queuing at the first busy unit, with ruling 21's back-off for a late
    unit; ``release`` handing each unit to its queue's head and taking what that
    lease waits for next; ``take_over`` of a stale lease with a reason;
-   ``touch``, the heartbeat at most once a minute; ``staleness``, by the lease
-   minutes or a dead host; ``wait``, blocking on a named pipe a hand-over
+   what each of these tells a session's record, kept as ``owed`` until
+   ``settle`` strikes it out (BUG_108); ``touch``, the heartbeat at most once a
+   minute; ``staleness``, by the lease minutes or a dead host; ``wait``, blocking on a named pipe a hand-over
    writes to; ``units``, the holder, age and queue of each unit. A span's
    ``changed`` paths are read from the store's git, never from a trailer.
    Increment 4b: where a path a tool call names stands (``classify``:
@@ -30,6 +31,8 @@
    Since ADR-032 increment 6 the queue record's data paths include its
    plan page (``core/queue.plan_page``, imported at call time) where both
    are kept in the store (:need:`DEC_ADR_032_I6`).
+   ``store_state`` is the folder a store keeps in its git directory, which
+   ``core/numbers`` uses too (:need:`DEC_ADR_046_D11`).
    Hooks reach the lock on every tool call, so it costs no subprocess: the
    store's git directory is read from disk (``identity.common_dir_of``), and
    the rule and the session domain classify a path against ``read_config``

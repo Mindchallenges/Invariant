@@ -40,9 +40,23 @@ one invalid entry enters nothing (DN-11). One entry:
   moved only its exceptions or ruled entry keeps the pin. At the gate, a recorded ``ruleset`` that is not
   the digest the rule is judged against now, or a rule the change has since
   edited, makes the verdict stale; nothing repins.
-- **``state``** is the state the verdict was checked in, always a review-role
-  state (DN-2). ``record_verdicts`` refuses, with nothing written, a record
+- **``state``** is the state the verdict was checked in: a review-role
+  state (DN-2), or the landing state while the session has not merged
+  (:need:`DEC_ADR_046_D17`). ``record_verdicts`` refuses, with nothing written, a record
   whose state the pipeline has since left.
+- **``point``** (:need:`DEC_ADR_046_D17`) is the commit of the base branch the
+  change stood on when it was judged. A verdict that cites nothing is stale once
+  the change stands on another one and nobody carried it over. A record without the
+  key is read as before.
+- **``after_sync``** is on a verdict, and on a test run, made in the landing state after a
+  ``session sync``: the commit of the base branch that was taken in.
+- **``carried``** is on a record the engine wrote at a ``session sync`` in place of one
+  whose ground did not move: ``{"from", "onto"}``, the base branch's commits before
+  and after. The record is appended; the one it stands for is not touched. It keeps
+  that one's status, note, tests, ruleset, ``change``, state, agent and token. Each citation
+  whose file changed names the new ``lines`` and ``blob`` and, under ``was``, the old ones.
+  All four keys are the engine's: a submission naming one is refused as an unknown key,
+  and the gate's re-check drops them.
 - **No clock time.** The record is evidence about the change, ordered by
   position. A later verdict on a rule is appended beside the earlier one.
   The latest answers the rule at the gate; an earlier one is never brought
@@ -253,10 +267,12 @@ re-derivation. One entry:
   its override row stays in ``overrides``.
 - **A refused advance records nothing**, and nor does a landing with no
   guidelines gate on it (no ruleset configured or pinned).
-- **No clock time, no agent, no reader.** The entry is ordered by position,
-  carries no acting agent (DN-12), and no rule reads it: it is the audit
-  record of why a landing was allowed. ``invariant pipeline status --json``
-  prints it with the rest of the evidence.
+- **No clock time, no agent, one reader.** The entry is ordered by position and
+  carries no acting agent (DN-12). It is the audit record of why a landing was
+  allowed, which ``invariant pipeline status --json`` prints with the rest of the evidence. The
+  session's own landing reads the last one (:need:`DEC_ADR_046_I6`): a rule that a
+  grant passed there, or that the landing was forced past, is not held up a second time
+  at the review and the merge. The grant is spent by then, and it was given for this work.
 
 The key is additive under the round-trip contract (BUG_061): a record older
 than it has none, a build that does not know it writes it back intact, and

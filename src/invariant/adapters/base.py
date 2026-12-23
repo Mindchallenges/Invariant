@@ -381,6 +381,11 @@ class Adapter:
     coverage_applicable: ClassVar[bool] = True
     coverage_reason: ClassVar[str] = ""
 
+    #: Whether this ecosystem's test, coverage and build runs load the whole
+    #: machine, so that they wait for the turn all heavy runs share and are not
+    #: to be typed (ADR-046 D18). One that uses a single core says ``False``.
+    uses_every_core: ClassVar[bool] = True
+
     def claims(self, relative: Path, root: Path) -> bool:
         """Is the project file ``relative`` (under ``root``) this ecosystem's own?
 

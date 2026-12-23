@@ -46,11 +46,9 @@ plugins.override.kit-tests  src/invariant/cli/commands/override  87666bc580bb  1
 plugins.pipeline.kit-tests  src/invariant/cli/commands/pipeline  528077f9b554  1
 plugins.privacy.entry  src/invariant/cli/commands/privacy  14fa8e5b17d1  1
 plugins.privacy.kit-tests  src/invariant/cli/commands/privacy  b1c49528dcfb  1
-plugins.queue.entry  src/invariant/cli/commands/queue  94851d80b360  1
 plugins.queue.kit-tests  src/invariant/cli/commands/queue  c50df16e5936  1
 plugins.rules.entry  src/invariant/cli/commands/rules  1e4bc01282b0  1
 plugins.rules.kit-tests  src/invariant/cli/commands/rules  5d331fcf7e2e  1
-plugins.session.entry  src/invariant/cli/commands/session  0ecf5af24637  1
 plugins.session.kit-tests  src/invariant/cli/commands/session  245059ddb646  1
 plugins.standdown.entry  src/invariant/cli/commands/standdown  4611a13990da  1
 plugins.standdown.kit-tests  src/invariant/cli/commands/standdown  0be942024bc7  1

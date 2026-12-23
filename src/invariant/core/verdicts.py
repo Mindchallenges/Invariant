@@ -111,6 +111,10 @@ SUBMISSION = "submission"
 #: shape problem, and D5's seven predicates. A host, a script or the
 #: conformance harness compares these, never the prose (A4 increment 7).
 PREDICATES = (PRECONDITION, SUBMISSION, SHAPE, "P1", "P2", "P3", "P4", "P5", "P6", "P7")
+#: What a recorded verdict that cites nothing is stale by once the change
+#: stands on another commit of the base branch (ADR-046 D17). Never a
+#: submission's: a new verdict is about the ground it is given on.
+GROUND = "ground"
 
 
 @dataclass(frozen=True)
@@ -218,6 +222,12 @@ class VerdictRecord:
     #: read only to tell whether an overturn is answered; ``None`` where git
     #: could not say.
     change: str | None = None
+    #: The commit of the base branch the change stood on when it was judged
+    #: (ADR-046 D17); ``None`` where git could not say.
+    point: str | None = None
+    #: The commit a ``session sync`` had taken in, on a verdict made after it
+    #: in the landing state.
+    after_sync: str | None = None
 
     def record(self) -> dict[str, Any]:
         recorded: dict[str, Any] = {
@@ -233,6 +243,10 @@ class VerdictRecord:
         }
         if self.change is not None:
             recorded[CHANGE_KEY] = self.change
+        if self.point is not None:
+            recorded[POINT_KEY] = self.point
+        if self.after_sync is not None:
+            recorded[AFTER_SYNC_KEY] = self.after_sync
         if self.agent is not None:
             recorded["agent"] = self.agent
         if self.token is not None:
@@ -309,6 +323,14 @@ class Facts:
     #: ``overturn(rule)``: the user's overturn standing on the rule over the
     #: session's pipelines (:func:`overturn_in_force`), else ``None``.
     overturn: Callable[[str], Overturn | None] = lambda rule: None
+    #: The commit of the base branch the change stands on now, or ``None``
+    #: when git cannot say.
+    point: Callable[[], str | None] = lambda: None
+    #: The pipeline has landed and its session has not merged: a verdict is
+    #: still taken, since the base branch may have come in since (ADR-046 D17).
+    reopened: bool = False
+    #: The commit the last ``session sync`` took in, where ``reopened``.
+    after_sync: str | None = None
 
 
 @dataclass(frozen=True)
@@ -606,7 +628,10 @@ def _pin_problem(rule: Guideline, facts: Facts) -> Problem:
 
 
 def _role_problems(facts: Facts) -> list[Problem]:
-    """P1's role predicate (DN-2, widened by ADR-040 D6), asked at submission only."""
+    """P1's role predicate (DN-2, widened by ADR-040 D6), asked at submission
+    only. A landed pipeline whose session has not merged meets it (ADR-046 D17)."""
+    if facts.reopened:
+        return []
     if facts.roles_problem is not None:
         return [Problem(
             "P1", f"the state's roles cannot be read: {facts.roles_problem}",
@@ -950,7 +975,7 @@ def check(
         rule=rule.id, status=sub.status, citations=citations, tests=sub.tests,
         na_condition=sub.na_condition, note=sub.note,
         ruleset=judged, state=facts.state, surface=facts.surface,
-        change=facts.change(),
+        change=facts.change(), point=facts.point(), after_sync=facts.after_sync,
     ))
 
 
@@ -998,6 +1023,14 @@ OVERTURNED = "overturned"
 OVERTURNED_KEY = "overturned"
 #: The engine-only key of a verdict's change, the digest it was judged over.
 CHANGE_KEY = "change"
+#: The engine-only keys of ADR-046 D17: the commit of the base branch the change
+#: stood on, the one a sync had taken in, and what a sync that carried the
+#: verdict over moved it between.
+POINT_KEY = "point"
+AFTER_SYNC_KEY = "after_sync"
+CARRIED_KEY = "carried"
+#: The engine-only key of a carried citation: its lines and blob before.
+WAS_KEY = "was"
 #: The statuses that answer an overturn, over a change that differs.
 ANSWERS_AN_OVERTURN = ("pass", "na")
 
@@ -1005,7 +1038,8 @@ ANSWERS_AN_OVERTURN = ("pass", "na")
 #: ``signed`` is the retired verdict request's (ADR-037 D17, retired by
 #: ADR-040 I5): nothing writes it now, but a record written before keeps it.
 _RECORD_ONLY_KEYS = frozenset(
-    {"state", "surface", "agent", "token", "model", "signed", OVERTURNED_KEY, CHANGE_KEY})
+    {"state", "surface", "agent", "token", "model", "signed", OVERTURNED_KEY, CHANGE_KEY,
+     POINT_KEY, AFTER_SYNC_KEY, CARRIED_KEY})
 
 
 @dataclass(frozen=True)
@@ -1151,11 +1185,17 @@ def resubmitted(record: Mapping[str, Any]) -> tuple[Submitted | None, tuple[Prob
     """A recorded verdict read back as the submission it was, to check again.
 
     The keys only the engine writes (``state``, ``surface``, ``agent``,
-    ``token``, ``model``) are dropped. The recorded ``ruleset`` and blobs stay, so the checks compare
+    ``token``, ``model``, a carried citation's ``was``) are dropped. The recorded ``ruleset`` and blobs stay, so the checks compare
     them with the tree in hand: that is what makes a drifted ruleset or an
     edited cited file stale.
     """
-    return parse_entry({k: v for k, v in record.items() if k not in _RECORD_ONLY_KEYS})
+    given = {k: v for k, v in record.items() if k not in _RECORD_ONLY_KEYS}
+    if isinstance(given.get("citations"), (list, tuple)):
+        given["citations"] = [
+            {k: v for k, v in c.items() if k != WAS_KEY} if isinstance(c, Mapping) else c
+            for c in given["citations"]
+        ]
+    return parse_entry(given)
 
 
 def _engine_answer(rule: Guideline, facts: Facts) -> NaAnswer | None:
@@ -1243,11 +1283,31 @@ def _standing_of(rule: Guideline, records: Sequence[Any], facts: Facts) -> Stand
     if sub is None:
         return Standing(rule=rule.id, severity=rule.severity, standing=STALE, problems=shape)
     result = check(sub, rule, facts, submitting=False)
-    if result.problems:
+    problems = (*result.problems, *_ground_problems(sub, latest, facts))
+    if problems:
         return Standing(
-            rule=rule.id, severity=rule.severity, standing=STALE, problems=result.problems,
+            rule=rule.id, severity=rule.severity, standing=STALE, problems=problems,
         )
     return Standing(rule=rule.id, severity=rule.severity, standing=CURRENT, status=sub.status)
+
+
+def _ground_problems(sub: Submitted, record: Mapping[str, Any], facts: Facts) -> list[Problem]:
+    """Why a verdict that cites nothing no longer stands on its ground: the
+    change is on another commit of the base branch than the one it was judged
+    on, and no sync carried it over (ADR-046 D17). A verdict that cites is told
+    by the files it cites. One recorded without the key is read as before."""
+    point = record.get(POINT_KEY)
+    if sub.citations or not isinstance(point, str):
+        return []
+    now = facts.point()
+    if now is None or now == point:
+        return []
+    return [Problem(
+        GROUND,
+        f"it cites nothing, so it speaks of the whole change, which stood on {point[:12]} "
+        f"of the base branch when it was judged and stands on {now[:12]} now",
+        f"answer {sub.rule} again: invariant guidelines verdict {sub.rule}",
+    )]
 
 
 def standings(
@@ -1309,6 +1369,143 @@ def unused_grants(
             why = "its latest verdict holds"
         unused.append(Unused(rule=rule_id, reason=reason, why=why))
     return tuple(unused)
+
+
+# -- a base branch that came in (ADR-046 D17) -----------------------------------------------------
+
+
+@dataclass(frozen=True)
+class Ground:
+    """What a ``session sync`` did to the ground verdicts stand on (a value)."""
+
+    #: The commits of the base branch the change stood on, before and after.
+    origin: str
+    onto: str
+    #: The files of the session's own change that is the same as before, that
+    #: is another now, and that is no longer part of it.
+    same: frozenset[str] = frozenset()
+    changed: frozenset[str] = frozenset()
+    gone: frozenset[str] = frozenset()
+    #: The digest of each cited file (``digest_of``), before and after.
+    before: Mapping[str, str | None] = field(default_factory=dict)
+    after: Mapping[str, str | None] = field(default_factory=dict)
+    #: Where each cited file differs: the first line and the count before, then
+    #: after, as ``core/git.line_moves`` answers.
+    moves: Mapping[str, Sequence[tuple[int, int, int, int]]] = field(default_factory=dict)
+
+    @property
+    def whole(self) -> bool:
+        """The session's own change is the same in every file."""
+        return not self.changed and not self.gone
+
+
+@dataclass(frozen=True)
+class CarriedOver:
+    """What a sync does to the recorded verdicts (a value)."""
+
+    #: The records to append, each in place of one whose ground did not move.
+    records: tuple[dict[str, Any], ...] = ()
+    #: The rules whose latest verdict no longer stands.
+    judge_again: tuple[str, ...] = ()
+
+    @property
+    def carried(self) -> tuple[str, ...]:
+        return tuple(str(r.get("rule")) for r in self.records)
+
+
+def _latest_words(rows: Sequence[Any]) -> list[Mapping[str, Any]]:
+    """The latest record on each rule, but for the user's overturns, which
+    stand until they are answered, and for what cannot be read."""
+    latest = {
+        row["rule"]: row for row in rows
+        if isinstance(row, Mapping) and isinstance(row.get("rule"), str)
+    }
+    return [row for row in latest.values()
+            if row.get(OVERTURNED_KEY) is None and resubmitted(row)[0] is not None]
+
+
+def cited_files(rows: Sequence[Any]) -> tuple[str, ...]:
+    """The files the latest verdicts cite: what a sync has to look at."""
+    return tuple(sorted({
+        str(c["path"]) for row in _latest_words(rows) for c in _sequence(row.get("citations"))}))
+
+
+def moved_range(
+    first: int, last: int, moves: Sequence[tuple[int, int, int, int]]
+) -> tuple[int, int] | None:
+    """Where the lines ``first`` to ``last`` went, or ``None`` when they do not
+    read the same any more as one range: one of them was changed or taken out,
+    or something was put between them."""
+    shift = 0
+    for old, taken, _new, put in moves:
+        if not taken:
+            if first <= old < last:
+                return None
+            above = old < first
+        else:
+            if old <= last and first <= old + taken - 1:
+                return None
+            above = old < first
+        if above:
+            shift += put - taken
+    return first + shift, last + shift
+
+
+def carried_over(rows: Sequence[Any], ground: Ground) -> CarriedOver:
+    """Which of the latest verdicts still stand on the same ground, and where.
+
+    One that cites stands when, in every file it cites, the session's change is
+    the same and every cited range still reads the same; a file that is no
+    longer in the session's change is dropped, and one with none left does not
+    stand. One that cites nothing speaks of the whole change, so it stands when
+    that is the same in every file. One nothing touched needs no new record.
+    """
+    records: list[dict[str, Any]] = []
+    again: list[str] = []
+    for row in _latest_words(rows):
+        stands, moved = (_cited_ground if row.get("citations") else _whole_ground)(row, ground)
+        if not stands:
+            again.append(str(row["rule"]))
+        elif moved is not None:
+            records.append({
+                **row, "citations": moved, POINT_KEY: ground.onto,
+                CARRIED_KEY: {"from": ground.origin, "onto": ground.onto},
+            })
+    return CarriedOver(records=tuple(records), judge_again=tuple(again))
+
+
+#: Whether a verdict still stands, and its citations where the sync moved it;
+#: ``None`` for one the sync did not touch.
+_Moved = tuple[bool, "list[dict[str, Any]] | None"]
+
+
+def _whole_ground(row: Mapping[str, Any], ground: Ground) -> _Moved:
+    point = row.get(POINT_KEY)
+    if point is None:
+        return True, None
+    return point == ground.origin and ground.whole, []
+
+
+def _cited_ground(row: Mapping[str, Any], ground: Ground) -> _Moved:
+    kept: list[dict[str, Any]] = []
+    moved = False
+    for citation in row["citations"]:
+        path, (first, last), blob = citation["path"], citation["lines"], citation.get("blob")
+        now = ground.after.get(path)
+        if ground.before.get(path) != blob or path in ground.changed:
+            return False, None
+        if path in ground.gone:
+            moved = True
+        elif now == blob:
+            kept.append(dict(citation))
+        else:
+            place = moved_range(first, last, ground.moves.get(path, ()))
+            if now is None or place is None:
+                return False, None
+            moved = True
+            kept.append({"path": path, "lines": list(place), "blob": now,
+                         WAS_KEY: {"lines": [first, last], "blob": blob}})
+    return bool(kept), kept if moved else None
 
 
 # -- recorded verdicts the change no longer owes (A4.4) ----------------------------------------

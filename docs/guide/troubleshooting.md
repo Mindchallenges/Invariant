@@ -83,6 +83,49 @@ the main checkout and run it there. The same applies to `session teardown`,
 which also refuses to remove the worktree you are standing in while Claude
 Code is still bound to it.
 
+### `session merge` refused: it is not this session's turn to land
+
+Another session of the project is landing, and the message names it. Take a
+place in the line with `invariant session turn --wait 9` and run it again until
+it is yours; `invariant session turn --show` says who lands and who waits. A
+turn whose session is gone frees itself after half an hour at most. You can
+return one yourself: `invariant session turn --give-back --id <that session>`.
+
+### `[BLOCK] session.tested_as_landed`
+
+Work came in from the main branch after your tests ran, so nobody has tested
+the two together. Run the line the message prints, in the session's worktree,
+then merge again. It never asks for the whole suite. If it names `invariant docs
+build`, documents came in and your session changed some too.
+
+### `[BLOCK] session.shared_file_asked`
+
+Another running task holds that file. You can still change it, in your own copy:
+say so first with `invariant session patch ask <file> --why "<one line>"`, and
+send the change with `invariant session patch offer` when it works. It lands with
+the other task's work. This only happens while tasks run side by side.
+
+### `[BLOCK] session.patches_settled` at the review or the merge
+
+The message says which of these it is. Another task sent you a change: look at it
+with `invariant session patch show <id>`, then `apply` or `decline` it. Or your
+session lands after another one: wait until that one has landed, `invariant
+session turn --wait 9` does. Or you changed a file another task holds without
+asking, through the shell for example: ask now.
+
+### `[BLOCK] session.parts_declared` when making the worktree
+
+In a batch, a task that has not said which files it changes says them first:
+`invariant session parts <file or folder>...`, or `--unknown --why "<one line>"`
+where nobody can say it.
+
+### `[BLOCK] guidelines.blocking_verdicts` at the review or the merge
+
+The main branch changed what a verdict rests on, so the rule is judged again.
+The finished pipeline still takes the verdict: `invariant guidelines verdict
+<rule> …` in the worktree, then review and merge. If it fails now, the fix is a
+new pipeline.
+
 ### `session.branch_is_current` warns after every commit
 
 The base moved under the session. `invariant session sync` rebases the session
@@ -195,6 +238,22 @@ as one more pattern, so `pkill -f server -P 123` also matches `123`. When only
 a name can reach the process, `invariant override session.no_machine_wide_kill
 --reason '<why>'` lets one call through; an agent asks you first. The rule
 reads the command's text, so it does not see a kill inside a script.
+
+### `[BLOCK] session.heavy_run_in_turn`
+
+A shell command started the project's own tests, coverage or build directly.
+Such a run uses every core, so one goes at a time on the whole machine, for
+all projects. Start it so that it waits its turn:
+
+```bash
+invariant pipeline test --selector <test>   # a run that is evidence; coverage and build too
+invariant pipeline run -- <command>         # any other run: nothing is recorded, no pipeline needed
+```
+
+One test file without the project's parallel options is free to run as it is.
+"not run, another heavy run is going" after nine minutes means what it says:
+run the same command again. `invariant oracle chain status` shows which run is
+going and who waits.
 
 ### `[BLOCK] privacy.clean` — findings in a document or commit message
 

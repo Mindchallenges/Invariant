@@ -39,6 +39,11 @@
    nothing injected (every builder but the CLI's item commands: the sweep,
    the queue, the oracle) it commits nothing and takes no lock.
 
+**A new item's number** (:need:`DEC_ADR_046_D11`). ``new`` takes it from ``core/numbers`` once
+the fields, the title and the links have been checked, and before it takes the items lock. It does so
+whoever built the domain, so the sweep, the follow-up of an overturned verdict and ``item new`` count
+together. An id given by hand and one made from the title take none.
+
 **Moving into a folder** (:need:`DEC_ADR_047_D7`). ``item migrate`` makes the whole move on a copy of
 each target, reads every item back, and only then writes, new files first. Between two rST stores an
 entry moving into a folder takes its own lines along. What becomes of a page the items leave is

@@ -24,8 +24,10 @@
    the receipt back into a ``Drift``, or ``None`` unless ``docs.adopt.mode`` is
    ``copy``. It writes no configuration: the CLI does. A decision record
    (ADR-018 D7, increment 5) is its fourth write: ``new_decision`` mints the
-   next record page under ``<srcdir>/decisions/``, numbered past every page
-   there (read by ``core/docformat.rst_directives``), and lists it in
+   next record page under ``<srcdir>/decisions/``, with a number from
+   ``core/numbers`` (:need:`DEC_ADR_046_D11`), past every page there (read by
+   ``core/docformat.rst_directives``) and past those of the other worktrees,
+   and lists it in
    ``decisions/index.rst``'s toctree. The migration (D14, increment 6) is its
    fifth: ``migrate_adr`` and ``migrate_prose`` convert Markdown through
    ``core/mdconvert`` with the pandoc of the docs environment (``pandoc_of``,

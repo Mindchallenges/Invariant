@@ -49,6 +49,20 @@
    ``_real_oracle_reaper``): the watcher's reaper with ``hosts/tmux``'s
    ``TmuxSessions``, ``host_close.ReapEnder`` over ``_oracle_host_seams`` and
    ``AuditLog.record``; ``oracle watch`` prints each of its actions as a
-   ``REAP`` line.
+   ``REAP`` line. Since ADR-046 increment 5 (:need:`DEC_ADR_046_I5`),
+   ``_heavy_turn``: the ``HeavyTurn`` of ``core/heavyturn`` in invariant's
+   own folder, saying on stderr what it waits for, which the pipeline domain
+   and, with no end to its wait, the sweep are handed; ``_run_in_turn``,
+   ``pipeline run``'s join, which first asks ``sweep.no_full_run`` about every
+   program the command runs (``_full_run_among``) and works with no managed
+   project; and ``_heavy_runs``, who has the turn and who waits, for the
+   lines of ``session status`` and ``oracle chain status``. Since ADR-046 increment 6
+   (:need:`DEC_ADR_046_I6`), ``Context.landing``: ``domains/landing`` with
+   ``_landing_window``, which reads the oracle's attention record for whether a
+   session's window is gone or at work; the joins of ``session turn`` and ``session sync``; and ``_land_repo``,
+   the merge, run inside the turn. Since increment 7 (:need:`DEC_ADR_046_I7`):
+   ``Context.sharing``, ``Context.patches`` and ``Context.looks``; the joins of ``session patch`` and
+   ``session parts``; the entry a session took up, noted at ``session start``; and the step's hand to the
+   shared files, which answers only while a batch is on.
 
    **Never does:** hold policy of its own; a command asks a domain or a rule.

@@ -102,6 +102,18 @@ invariant session: start to merge
        naming the store's sha and git's reason, once a repo merge failed,
        with the two commands that finish it; and the failed merge alone for
        a session whose docs never landed. An in-repo session prints none.
+       Built (ADR-046 D18, increment 5): a `heavy run` line while a run of
+       this session waits its turn ("waits for the tests of <task>, 40
+       seconds so far") or has it; none otherwise. `--json` carries
+       `heavy_runs`: `{running, waiting}` of the whole machine.
+       Built (ADR-046 D15, increment 7): in a batch, a `lands after` line
+       naming whom this session lands after and what that one waits for, and
+       a line for each change that waits for its answer. `--json` carries
+       `sharing`, null outside a batch.
+       Built (ADR-046 D16, increment 6): a `landing turn` line while this
+       session has the turn to land or waits for it, naming who has it; none
+       otherwise. `--json` carries `landing_turn`: `{held, place, holder,
+       line}` of the project.
    invariant session transition <state> [--reason <text>] [--force]
        The generic edge-walker. The machine's entry and exit gates for the edge
        are evaluated inside the domain, so this route is exactly as gated as
@@ -128,6 +140,25 @@ Review, merge and push
 
 ::
 
+   invariant session turn [--wait <minutes>] | --give-back | --show
+                                         [--id <id>] [--json]
+       Built (ADR-046 D16, increment 6). Take the project's turn to land, or
+       join the line. One session lands at a time, first come, first served,
+       from taking in the base branch to the merge and the steps after it.
+       Exit 0: it is this session's turn. Exit 1: "not your turn yet", with
+       who is landing and how many are before you; the place in the line is
+       kept, so run it again. --wait looks every 2 seconds for that many
+       minutes first; without it the command answers at once. Taking a turn
+       one has already changes nothing. --give-back returns the turn, or
+       leaves the line. --show says who has it and who waits, and takes
+       nothing. --json: {held, place, holder, line}, each entry {session,
+       name, for_seconds}; place counts from 1 in the line, null for none.
+       A turn is given up by itself when the session has landed or ended,
+       reports that it is stuck, blocked or needs the user, or has lost its
+       window, and after 30 minutes with no sign of life.
+       In a batch, a session that lands after another (ADR-046 D15) joins no
+       line until that one has landed or ended: exit 1, naming it. --json
+       carries `after`, the tasks it lands after.
    invariant session review              Evaluate the review gates and advance to
                                          `reviewed`. The gate list is the
                                          machine's, evaluated by the same domain
@@ -138,6 +169,16 @@ Review, merge and push
                                          BEFORE git runs — a refusal after the
                                          irreversible step would be a report,
                                          not a gate.
+       Built (ADR-046 D16, D17, increment 6): the merge needs the turn to
+       land. Without one it takes a free turn, and gives it back if it is
+       refused; if another session has it the merge is refused, exit 1,
+       naming that session, whatever --force says. A merge that lands frees
+       the turn once the steps after it have run. `session.tested_as_landed`
+       is asked at the merge, and on a project with a ruleset
+       `guidelines.blocking_verdicts` at the review and the merge. When the
+       base branch moved, the refusal names `session sync`, and a turn taken
+       with `session turn` is kept. With --json a refused review or merge
+       prints {advanced: false, gates} as `session transition` does.
        Built (ADR-021 increment 1): the project's `session.before_merge`
        steps run first, in the session worktree, and are recorded, so the
        `merged` gates read them; a failing `block` step refuses with

@@ -86,6 +86,9 @@ per repository:
                                the spent nonces (ADR-037 D8); 0600 in a 0700
                                directory, under signing/locks/
      locks/phone-rules.lock    advisory lock for web/phone-rules.json's
+     heavy-turn/               which heavy run is going on this machine, of any
+                               project, and who waits (ADR-046 D18); locks,
+                               each held by a process and free when it is gone
 
    ~/Library/LaunchAgents/dev.invariant.oracle.plist
                                the agent `oracle install` writes; `uninstall` removes it
@@ -212,12 +215,26 @@ Storage layout
                              added, so uninstall is its exact inverse (ADR-014
                              D11, increment 3)
      locks/registry.lock     advisory lock file
+     locks/sessions/<sid>.lock
+                             one per session record, held across its load and save
      locks/<sid>.lock        one per pipeline record, held across its load and save
      locks/sweep.lock        held for the whole of a `sweep run`, so two sweeps
                              cannot file at once
      steps.json              a project's own steps (ADR-021 D3, D4): per step
                              its last 20 runs and its open debts; written
                              under locks/steps.lock. Debts outlive sessions
+     numbers.json            the last number given of each kind of record, one
+                             line each: BUG, IDEA, a decision record. Read and
+                             written under locks/numbers.lock, so two worktrees
+                             never give one number (ADR-046 D11)
+     landing.json            whose turn it is to land, and who waits; written
+                             under locks/landing.lock (ADR-046 D16). Safe to
+                             delete: whoever lands takes the turn again
+     sharing.json            while a batch is on: who holds which file, who
+                             lands after whom, what was asked and offered;
+                             written under locks/sharing.lock (ADR-046 D13)
+     sharing/<id>.patch      a change one task sent another, kept until the
+                             batch is over (ADR-046 D14)
 
 One record lives outside any repository's state root: a store's **docs
 lease** (ADR-014 D5, increment 4a), shared by the sessions of every
@@ -229,13 +246,20 @@ directory, untracked::
                              identity, host, state root, heartbeat and the
                              units it still wants, in key order; per held unit
                              its holder, when and at which store sha it was
-                             taken, and its first-in, first-out queue
+                             taken, and its first-in, first-out queue; and
+                             `owed`: per session what its own record has yet
+                             to take, each a closed span, the store sha its
+                             docs landed at, or a takeover's override, written
+                             with the change it tells of and struck out once
+                             the session's record holds it (BUG_108)
      locks/docs.lock         the advisory lock every change to it holds, so a
                              release and the hand-over to the queue's head are
                              one write
      locks/wake/<lease>.fifo a named pipe while `docs lock --wait` blocks on
                              it; a hand-over writes one byte after the record
                              is written, and the waiter removes it
+     numbers.json            the numbers of the records kept in this store, under
+                             locks/numbers.lock, as in a state root (ADR-046 D11)
 
 The sweep's records are the one exception to "runtime state is never
 committed", and they are not runtime state: they live in the declared store
@@ -264,7 +288,7 @@ than guessed at.
 **Concurrency.** Every write is atomic: a temporary file in the same directory,
 then ``os.replace``, which is atomic on a single filesystem. So a reader never sees
 a half-written file and a plain read takes no lock. Atomicity does not protect a
-read-modify-write, and two kinds of file need more:
+read-modify-write, and four kinds of file need more:
 
 - The **registry** is written by every session, so it is guarded by an advisory
   lock (``flock``) held across its read-modify-write.
@@ -276,15 +300,66 @@ read-modify-write, and two kinds of file need more:
   gate, suite or transcript read runs under it. Domain: pipeline, "The record's
   lock", says how.
 
-The **session record is still unlocked and still exposed.** It has the same
-shape of defect: ``SessionDomain._save`` writes back the whole record its caller
-loaded, from 18 call sites, many of them with a session loaded far up the stack
-and with gates evaluated in between. Taking a lock in those saves alone would not
-close it. So the fix is its own piece of work, and until it lands a parallel
-hook can lose a session's plan entry or declared file. The lock's name also has
-to change for it: a lock file is named for the document's stem, so
-``sessions/<sid>.json`` and ``pipelines/<sid>.json`` would share one, and ``flock``
-across two handles in one process waits out its timeout rather than nesting.
+- A **session record** is the same: one owner, many writers. Every
+  read-modify-write of it holds ``locks/sessions/<sid>.lock`` across its load and
+  its save (BUG_108); :doc:`/architecture/domains/session/record-lock` says how.
+
+- The **numbers** are taken by every worktree, under ``locks/numbers.lock``, which is held
+  for one read and one write and never while a record is written;
+  :doc:`/architecture/components/core/numbers` says how.
+
+.. _the-order-of-the-locks:
+
+**The order of the locks.** ``flock`` does not nest and does not notice two processes that wait for each
+other, so where one command holds more than one lock they are taken in this order and no other
+(:need:`DEC_ADR_046_D13`, :need:`DEC_ADR_046_I7`):
+
+.. mermaid::
+
+   flowchart LR
+       LEDGER["1. the ledger: locks/chain.lock, in the oracle home"]
+       QUEUE["2. the queue: locks/queue.lock"]
+       SHARING["3. the shared files: locks/sharing.lock"]
+       LEDGER --> QUEUE --> SHARING
+       LEDGER --> SHARING
+
+.. list-table::
+   :header-rows: 1
+   :widths: 40 26 34
+
+   * - Who holds more than one
+     - Which
+     - What for
+   * - the chain step, a start by hand, a hand-over, a yield, ``queue done`` of a started entry
+     - 1, then 2; 1, then 3
+     - an entry marked or queued again; a start noted, the starts it follows, a line marked as typed
+   * - ``session parts``
+     - 2, then 3
+     - the entry's parts and the holding, in one write
+   * - everything else
+     - one at a time
+     -
+
+- **Every other lock stands alone:** a session's record, a pipeline's, the registry, the landing's turn,
+  the numbers, a store's lease, the typist's. None of the three is taken while one of these is held, and
+  none of these while ``sharing.json``'s is. A session is read there without a lock, since every write
+  is whole.
+- **Nothing slow runs under the lock of** ``sharing.json``: no git, no wait for a person or another
+  session. The queue's is held while its own write is committed (:need:`DEC_ADR_035_D6`), and while a
+  queue moves house (:need:`DEC_ADR_035_D10`).
+- ``tests/test_adr_046_locks.py`` runs the routes and fails where one breaks this.
+
+A lock file is named for the document's stem, so ``sessions/<sid>.json`` and
+``pipelines/<sid>.json`` would share one, and a hook that writes one record would
+wait for a writer of the other; ``flock`` across two handles in one process waits
+out its timeout rather than nesting. So the locks of the ``sessions/`` documents
+keep their directory. Every other lock keeps the name it had: a process of the
+build before this one still takes the pipeline's by that name, and the two would
+not see each other if it moved.
+
+What no lock here can do is reach a process of an older build, which takes none
+for the session record. The race is closed once every process of a project runs
+this build.
 
 Lock acquisition has a timeout, because a wedged lock must be visible; a holder
 that dies releases its lock with it. What the timeout costs depends on the

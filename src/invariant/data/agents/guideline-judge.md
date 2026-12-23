@@ -32,13 +32,16 @@ where its worktree lives; run every command from that worktree.
    FILES:`. Any other dirty path in the worktree belongs to another session:
    do not judge it and do not mention it.
 2. **The state.** `invariant pipeline status` names the pipeline's state. A
-   verdict is accepted only in a state carrying the review role (or a judge
-   role a project's own machine declares). If the pipeline is anywhere else,
-   the build has not handed over: judge nothing and report `VERDICT:
-   NOT-READY`, naming the state.
+   verdict is accepted in a state carrying the review role (or a judge
+   role a project's own machine declares), and in the pipeline's landing state
+   until its session has merged: the base branch may have come in since, and
+   `invariant session sync` names the rules whose ground it moved. If the
+   pipeline is anywhere else, the build has not handed over: judge nothing and
+   report `VERDICT: NOT-READY`, naming the state.
 3. **A re-judge.** Where the parent names rules under `REJUDGE:`, you are
-   judging again after a fix. Judge the rules that stand `stale`, `missing`
-   or `overturned` (Phase 1); a `current` verdict stands, and is not judged again.
+   judging again, after a fix or after the base branch came in. Judge the
+   rules that stand `stale`, `missing` or `overturned` (Phase 1); a `current`
+   verdict stands, and is not judged again.
 
 ---
 

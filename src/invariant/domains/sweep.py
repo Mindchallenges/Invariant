@@ -29,7 +29,8 @@ from __future__ import annotations
 
 import hashlib
 import subprocess
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from dataclasses import asdict, dataclass, field, replace
 from datetime import date
 from pathlib import Path
@@ -39,6 +40,7 @@ from ..adapters import get_adapter
 from ..core import git, needs
 from ..core import sweep as core
 from ..core.errors import LockTimeout, ManifestError, StateError, UsageError
+from ..core.heavyturn import NoTurn, Run, Turn
 from ..core.manifest import project_relative
 from ..core.privacy import PrivacyScanner
 from ..core.rules import removal_matrix, sweep_below_floor
@@ -109,10 +111,16 @@ class SweepDomain:
         adapter=None,
         adapter_for: Callable[[str], Any] | None = None,
         today: date | None = None,
+        turn: Turn | None = None,
     ) -> None:
         self.manifest = manifest
         self.store = store
+        #: What runs a command in a folder. One handed in beside a real turn
+        #: takes that turn's holding as ``held``, as ``run_command`` does.
         self.runner = runner or run_command
+        #: What each run of a sweep waits for by itself, so that other projects'
+        #: runs come in between (ADR-046 D18). Handed in beside the runner.
+        self.turn = turn or NoTurn()
         #: An ecosystem's adapter, by name: injected by the composition root
         #: beside the runner (``patterns.rst#enterprise.dependency-injection``,
         #: ADR-041 D11), so the domain looks up no concrete adapter for a
@@ -359,16 +367,28 @@ class SweepDomain:
         """A per-run result bundle under the state root; the lock keeps it unshared."""
         return fresh_bundle(Path(self.store.root) / "sweeps" / f"{kind}.xcresult")
 
+    @contextmanager
+    def _in_turn(self, adapter) -> Iterator[Callable]:
+        """The runner for one run of ``adapter``'s ecosystem, once the turn is
+        this sweep's; no turn where such a run leaves the machine free."""
+        turn = self.turn if adapter.uses_every_core else NoTurn()
+        run = Run("the sweep", of=str(self.manifest.get("project.name") or ""),
+                  project=str(self.root))
+        with turn.taken(run) as held:
+            yield held.running(self.runner)
+
     def _run_suite(self, key: str):
         """One run of the configured command, through the shared seam (D4 step 2)."""
         bundle = self._bundle(key)
         command = self.manifest.command_for(key, result_bundle=str(bundle))
         if key == "coverage":
-            run = measure_coverage(
-                self.manifest, self.adapter, command, bundle, self.root, runner=self.runner
-            )
+            with self._in_turn(self.adapter) as runner:
+                run = measure_coverage(
+                    self.manifest, self.adapter, command, bundle, self.root, runner=runner
+                )
             return run.outcome, run.stdout, run.stderr, run.measured, bundle
-        proc = self.runner(command, self.root)
+        with self._in_turn(self.adapter) as runner:
+            proc = runner(command, self.root)
         outcome = self.adapter.command_reading(command).applied(self.adapter.annotate(
             self.adapter.read_run(proc.stdout, proc.stderr, proc.returncode, bundle=bundle),
             self.root,
@@ -453,7 +473,8 @@ class SweepDomain:
     def _read_alone(self, command: str, bundle: Path):
         """One run of ``test_one`` alone, read by the adapter from its output
         and its resolved command (ADR-041 D6)."""
-        proc = self.runner(command, self.root)
+        with self._in_turn(self.adapter) as runner:
+            proc = runner(command, self.root)
         return self.adapter.command_reading(command).applied(
             self.adapter.read_run(proc.stdout, proc.stderr, proc.returncode, bundle=bundle)
         )
@@ -505,7 +526,8 @@ class SweepDomain:
         except ManifestError as exc:
             return "fail", None, f"its command could not be formed: {exc}"
         try:
-            proc = self.runner(command, self.root, timeout=target.timeout)
+            with self._in_turn(adapter) as runner:
+                proc = runner(command, self.root, timeout=target.timeout)
         except subprocess.TimeoutExpired:
             bound = "its bound" if target.timeout is None else f"{target.timeout:g} s"
             return "fail", None, f"stopped after {bound}, past the target's timeout"

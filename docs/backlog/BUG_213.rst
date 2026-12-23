@@ -1,0 +1,231 @@
+Bugs from BUG_213
+=================
+
+.. bug:: No command adds a new plug-in to the ruleset's plug-ins map; it can only be edited by hand
+   :id: BUG_213
+   :status: filed
+   :severity: medium
+   :priority: medium
+   :area: guidelines
+   :affects: COMP_CORE_GUIDELINES,COMP_CMD_GUIDELINES
+
+   **Symptom:** A project's new feature cannot be put on its ruleset's plug-ins map through a command. ``invariant guidelines plugins`` offers ``essential`` and ``approve`` only, and ``guidelines add`` adds a rule, not a plug-in. The map is edited by hand, although the same guidelines forbid an agent to edit the ruleset by hand and the check ``plugins.presence-registry`` refuses a landing while the entry is missing.
+
+   **Expected:** One command adds a plug-in to the map: its id, title, root, paths and entry, and what it requires. It checks them against the folders and the registry, writes the ruleset in place with every comment kept, and adds nothing that loosens a rule, so it needs no signature.
+
+   **Repro:** Register a new command group in a project whose ruleset holds a plug-ins map, then look for a command that puts it on the map: ``invariant guidelines plugins --help`` lists none.
+
+   **Found:** 2026-12-23, while ``invariant ask`` was added (IDEA_097). The user allowed that one entry to be added by hand and asked for this bug.
+
+   **Affected:** ``core/guidelines`` (the map's writer) and the ``guidelines plugins`` commands.
+
+.. bug:: A busy session record can leave a finished step reported as failed, or a decision made on a record behind the docs lease
+   :id: BUG_214
+   :status: filed
+   :severity: medium
+   :priority: medium
+   :area: domains/session
+   :affects: COMP_DOMAINS_SESSION,COMP_CLI_MIGRATE
+   :batch: session-record-followups
+
+   **Symptom:** After BUG_108's fix a few commands can still report a finished step as failed with no way named to finish it, or decide on a session record that lags the docs lease. Each needs a record lock held for 10 seconds, or a process dying, at exactly that step.
+
+   **Cases:**
+
+   - ``session teardown`` in a project with a blocking ``session.before_teardown`` step: the worktree is removed, the record is busy and the command exits 3. The rerun judges a tree that no longer exists, so it is refused. The way out today is ``session transition torn_down --force --reason``.
+   - ``store migrate`` (``cli/migrate.py``) writes the record several times after finished steps and names no command that finishes the move.
+   - ``docs unlock`` succeeds while its note is still owed. ``session transition abandoned`` then reads ``landing.store`` as unset and passes without the override ADR-014 D6 asks for, and ``session merge`` skips the store leg for a unit the lease holds without a recorded span.
+   - If the hand-over cannot start and the record is busy too, a finished teardown exits 3.
+
+   **Expected:** A step that is done is never reported as failed, and one reported as failed can be run again or names the command that finishes it, as :doc:`/architecture/domains/session/record-lock` promises for every command. No merge, transition, reap or repair judges a record that is behind the lease.
+
+   **Repro:** Hold the session's record lock past the wait, or end the process, at the step named in the case. Seen by reading the code. Not reproduced.
+
+   **Suspected cause:** These writes come after a step that cannot be taken back, or a reader judges the record without first entering what the lease owes it.
+
+   **Affected:** :need:`COMP_DOMAINS_SESSION` and :need:`COMP_CLI_MIGRATE`. Design: :need:`DEC_ADR_046_B108`. The guideline judge recorded ``docs.design-before-code`` as a fail (warn) for the gap between the page's promise and these cases, and the change was landed on purpose with this follow-up.
+
+   **Fix sketch / next step:** Run bug-reproducer first. Bring the record level with the lease before a merge, transition, reap or repair judges it; let a teardown whose worktree is gone finish; add the missing rows to the table on the record lock's page. While there, two passages read as a diary and should state the present: in :doc:`/architecture/domains/session/states` the sentences starting "This passage used to allow the row twice", and the "Concurrency" text of :doc:`/architecture/system/where-things-are-kept`.
+
+.. bug:: The registry's line of a session can fall a step behind its record or bring back a torn-down session
+   :id: BUG_215
+   :status: filed
+   :severity: low
+   :priority: low
+   :area: domains/session
+   :affects: COMP_DOMAINS_SESSION
+   :batch: session-record-followups
+
+   **Symptom:** The registry's line of a session is written after its record, from the writer's own copy. Two writers can leave the line a step behind the record, or put a torn-down session back into the registry.
+
+   **Expected:** The registry's line agrees with the record once both writers have returned, and a torn-down session stays out of it.
+
+   **Repro:** Two writers change one session; let the one that saved the record first write the registry last. With a teardown as the other writer, the line returns after it was removed. Seen by reading the code. Not reproduced.
+
+   **Suspected cause:** ``SessionDomain._register`` takes the registry's lock only after the record's lock is released, and writes the fields of the copy its caller holds.
+
+   **Severity reasoning:** Low: only ``state`` commands read the line.
+
+   **Affected:** :need:`COMP_DOMAINS_SESSION`. Related: BUG_108.
+
+   **Fix sketch / next step:** Run bug-reproducer first. Under the registry's lock, write the line from the record as it stands then, and remove it when there is no live record. No lock may be held while another is taken.
+
+.. bug:: session teardown and session isolate change the worktree before they know the state machine takes the step
+   :id: BUG_216
+   :status: filed
+   :severity: medium
+   :priority: low
+   :area: domains/session
+   :affects: COMP_DOMAINS_SESSION
+
+   **Symptom:** ``session teardown`` asks whether its edge exists only after it has removed the worktree and the branch. ``session isolate`` leaves its new worktree behind when a gate refuses the step.
+
+   **Expected:** A step the machine or a gate refuses changes nothing: teardown removes nothing and isolate leaves no worktree or branch.
+
+   **Repro:** (1) Tear down a session from a state with no edge to ``torn_down``. (2) Isolate a session in a project whose gate on ``isolated`` blocks, then run isolate again: the worktree already exists. Seen by reading the code. Not reproduced.
+
+   **Suspected cause:** ``SessionDomain.teardown`` asks the gates before removing but leaves the edge to the advance that follows the removal. ``SessionDomain.isolate`` takes the worktree back only on ``StateError``, which a gate refusal is not.
+
+   **Affected:** :need:`COMP_DOMAINS_SESSION`.
+
+   **Fix sketch / next step:** Run bug-reproducer first. Ask for the edge before anything is removed, and take the worktree back on any refusal of the advance.
+
+.. bug:: Two host sessions binding two sessions at once can break one host, one session
+   :id: BUG_217
+   :status: filed
+   :severity: medium
+   :priority: low
+   :area: domains/session
+   :affects: COMP_DOMAINS_SESSION,COMP_CORE_STORE
+   :batch: session-record-followups
+
+   **Symptom:** Two binds that run at the same moment and touch two different sessions can both succeed where the rule of one host session for one invariant session should refuse one.
+
+   **Expected:** A host session owns at most one session, however the binds are timed.
+
+   **Repro:** One host session binds two sessions from two processes; both read the other sessions before either has saved. Seen by reading the code. Not reproduced.
+
+   **Suspected cause:** The two sessions are two records under two locks, and ``adopt_host_session`` looks up the host's current session before it takes the lock of the record it writes.
+
+   **Affected:** :need:`COMP_DOMAINS_SESSION`, :need:`COMP_CORE_STORE`. Related: BUG_108.
+
+   **Fix sketch / next step:** Run bug-reproducer first. The fix needs a design: one record's lock cannot cover a rule over all records, and no writer may hold two of these locks at once.
+
+.. bug:: A signature is spent before the ruling it allows is written, so a failed write means signing again
+   :id: BUG_218
+   :status: filed
+   :severity: low
+   :priority: low
+   :area: domains/signing
+   :affects: COMP_DOMAINS_SIGNING,COMP_CORE_SIGNINGSTORE
+
+   **Symptom:** A signature is spent before the ruling it allows is written. If that write fails, the user has to sign again.
+
+   **Expected:** A signature is used up only by a ruling that was written, and a failed write can be retried with the same signature.
+
+   **Repro:** Make the write of the signed record fail after a valid signature arrived, then run the command again. Seen by reading the code. Not reproduced. Seen for a grant; the other signed commands use the same route.
+
+   **Suspected cause:** ``domains/signing`` spends the request before it appends the signed record, and a grant is written after that again.
+
+   **Affected:** :need:`COMP_DOMAINS_SIGNING`, :need:`COMP_CORE_SIGNINGSTORE`. Related: BUG_186, another grant that does not serve its purpose, by a different cause.
+
+   **Fix sketch / next step:** Run bug-reproducer first. The fix must keep one signature from allowing two writes.
+
+.. bug:: docs decision split leaves an oversized page inside a record's folder uncut
+   :id: BUG_219
+   :status: filed
+   :severity: low
+   :priority: medium
+   :area: domains/docpages
+   :affects: COMP_DOMAINS_DOCPAGES,COMP_CORE_RECORDCUT
+
+   **Symptom:** ``invariant docs decision split`` looks only at the record's own page. A page inside the record's folder that is over the limit of ``docs.page_size`` is not cut and had to be cut by hand.
+
+   **Expected:** The command cuts every page of the record that is over the limit, the pages in its folder included.
+
+   **Repro:** Grow a page in an already split record's folder past the limit, then run ``invariant docs decision split`` for that record. Seen by reading the code. Not reproduced.
+
+   **Suspected cause:** ``split_records`` and its ``_split`` in ``domains/docpages`` read the record's own page only.
+
+   **Affected:** :need:`COMP_DOMAINS_DOCPAGES`, :need:`COMP_CORE_RECORDCUT`.
+
+   **Fix sketch / next step:** Run bug-reproducer first. A cut of a folder page has to keep the same proof as the first cut: the same ids, labels and increments.
+
+.. bug:: A pipeline takes no verdict once main brings a changed ruleset into its branch
+   :id: BUG_220
+   :status: filed
+   :severity: medium
+   :priority: high
+   :area: core/verdicts, core/rules, domains/pipeline
+   :affects: COMP_CORE_VERDICTS,COMP_CORE_RULES,COMP_DOMAINS_PIPELINE
+   :batch: unsatisfiable-gates
+
+   **Symptom:** A running pipeline takes no verdict any more once main brings a changed ruleset into its branch: every verdict is refused with "the pinned rules cannot be read". The only way out is to abandon the pipeline and record all evidence again, a long test run included.
+
+   **Expected:** A ruleset change taken in from main leaves a legal way to record verdicts, without recording the other evidence again.
+
+   **Repro:** (1) Start a pipeline. (2) Let main change the ruleset and bring main into the session's branch. (3) Submit a verdict: it is refused.
+
+   **Seen:** Met in a real session (cfac9b62), once before its judging. After its commits a second ruleset change made all nine recorded verdicts read stale. The cause below comes from reading the code. Not reproduced by a test.
+
+   **Suspected cause:** The pipeline pins the ruleset's digest at start and nothing repins. The pinned rules are read at the merge base, which by then holds the new ruleset, so the bytes do not match the pinned digest and ``pinned_judgement`` can judge no rule.
+
+   **Affected:** :need:`COMP_CORE_VERDICTS`, :need:`COMP_CORE_RULES`, :need:`COMP_DOMAINS_PIPELINE`.
+
+   **Fix sketch / next step:** Run bug-reproducer first. The fix needs a design: a re-pin that is recorded, or reading the pinned rules where the pinned bytes still are.
+
+   **Related:** BUG_115 (the same refusal when the change itself edits the ruleset, fixed by reading the pinned rules at the merge base). BUG_185 (the hook's line about unreadable pinned rules). BUG_205 and :need:`DEC_ADR_046_D17` (increment 6 of ADR-046 carries verdicts over a landing, judged by the cited files; it says nothing about a moved ruleset pin, so it does not cover this as written).
+
+.. bug:: pipeline run -- xargs <the whole test command> is not asked about by sweep.no_full_run
+   :id: BUG_221
+   :status: filed
+   :severity: low
+   :priority: low
+   :area: core/shell, domains/pipeline
+   :affects: COMP_CORE_SHELL, COMP_DOMAINS_PIPELINE
+
+   **Symptom:** ``invariant pipeline run -- xargs <the whole test command>`` runs the whole suite and ``sweep.no_full_run`` is not asked about it. What ``xargs`` reads from its pipe counts as words behind the command, so the call reads as a scoped run.
+
+   **Expected:** The rule is asked, as for the same command behind any other wrapper. ``functions/heavy-runs.rst`` says it is asked of every program the command runs, which is that much too wide as built.
+
+   **Suspected cause:** ``core/shell.program_of`` puts a stand-in word for the piped arguments at the end of the program that ``xargs`` runs, and ``core/rules.full_run_in`` takes that word for a selector.
+
+   **Also noted, in the same record family:** the drawing of :need:`DEC_ADR_046_D20` leaves out three arrows of ``core/commonfiles``, to ``core/needs``, ``core/pagecheck`` and ``core/signingstore``. ``subsystems/engine.rst`` has them.
+
+.. bug:: An overturned verdict can be answered after a mere take-in of the main branch, with no reworked change
+   :id: BUG_223
+   :status: filed
+   :severity: medium
+   :priority: medium
+   :area: core/verdicts
+   :affects: COMP_CORE_VERDICTS
+
+   **Symptom:** After the user overturns a verdict, a mere take-in of the main branch lets the rule be answered again without a reworked change. What tells whether the change differs from what was overturned reads whole files, so lines that came in from the main branch count as a rework.
+
+   **Expected:** By :ref:`ruling 13 <adr-040-ruling-13>` of ADR-040 an overturn stands until the session's change is reworked and the rule is judged again. Lines another session wrote are no rework.
+
+   **Repro:** (1) Record a passing verdict on a judged rule; the user overturns it. (2) Let the main branch change a file the session also changed, and take it in. (3) Record the rule as passing again, with no change of the session's own. Seen while building ADR-046 increment 6; not yet reproduced by a test. It was so before that increment (:need:`DEC_ADR_046_I6`, Limits).
+
+   **Affected:** :need:`COMP_CORE_VERDICTS`. Related: :need:`DEC_ADR_040_B203`, BUG_205.
+
+   **Next step:** Run bug-reproducer first.
+
+.. bug:: test.all_pass passes on a green run made before the last edit
+   :id: BUG_224
+   :status: filed
+   :severity: medium
+   :priority: medium
+   :area: core/rules
+   :affects: COMP_CORE_RULES
+
+   **Symptom:** ``test.all_pass`` passes on a green run that was made before the last edit. It reads the last recorded run and does not look at what that run ran over.
+
+   **Expected:** A run made before the last edit does not answer for the tree in hand, as for the build, lint and step gates.
+
+   **Repro:** (1) Record a green test run. (2) Edit a source file so that the run would fail. (3) ``invariant check test.all_pass`` still passes. Seen while building ADR-046 increment 7; not yet reproduced by a test.
+
+   **Covered in part:** in a batch, ``session.patches_settled`` asks for a green run after a change was taken in, and ``session.tested_as_landed`` covers what came in from the main branch (:need:`DEC_ADR_046_I6`, :need:`DEC_ADR_046_I7`). Otherwise the case stays open. No decision found says the gate should accept an older run.
+
+   **Affected:** :need:`COMP_CORE_RULES`.
+
+   **Next step:** Run bug-reproducer first.

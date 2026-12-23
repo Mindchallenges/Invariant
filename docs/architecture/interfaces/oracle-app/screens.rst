@@ -5,8 +5,8 @@ The app's screens
 :ref:`ruling 15 <adr-045-ruling-15>`). The oracle becomes a Next.js app; its
 decisions and increments are :need:`DEC_ADR_045`'s. This section describes each
 board of the approved canvas in full, because the canvas is not in the
-repository, and wins where the two disagree. One part is held elsewhere until the
-user has signed for it: what a project's line draws, in :need:`DEC_ADR_045_D24`
+repository, and wins where the two disagree. One part is still held
+elsewhere: what a project's line draws, in :need:`DEC_ADR_045_D24`
 ("The line itself" below). Until an increment lands, the
 sections above describe what the page serves. The boards were drawn with the
 user's own projects; this page uses made-up ones ("Billing", "Website").
@@ -96,14 +96,14 @@ The line itself: held in ADR-045
 whole description of the line and of one project's screen: the rail, each kind of
 stop and its mark, how far the line scrolls, and several running tasks.
 
-It is not here because two of this page's guidelines, as they are in force, say
-that information is counted and that only exceptions are named
-(``oracle.information-is-counted``, ``oracle.only-exceptions-are-named``). The user
-ruled one exception, for a project's line (ADR-045 :ref:`ruling 14
-<adr-045-ruling-14>`), and signs its exact words in increment 1
-(:need:`DEC_ADR_045_D4`). Until then this page may not describe the stops one by
-one, and nothing draws them. ADR-045's increment 6 moves that description here,
-before its code. Everything else on this page is counted.
+Two of this page's guidelines say that information is counted and that only
+exceptions are named (``oracle.information-is-counted``,
+``oracle.only-exceptions-are-named``). The user signed one exception to both on
+2026-12-23 (ADR-045 :ref:`ruling 14 <adr-045-ruling-14>`,
+:need:`DEC_ADR_045_D4`): a project's line may show and name its tasks one by one,
+as stops. So ADR-045's increment 6 may move that description here, before its
+code; until it has, this section holds the pointer and nothing draws the stops.
+Everything else on this page is counted.
 
 Board 3 · A stop, tapped
 ------------------------

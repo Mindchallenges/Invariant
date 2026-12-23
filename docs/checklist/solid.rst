@@ -1,4 +1,4 @@
-.. invariant-managed: 2e2dfd411288
+.. invariant-managed: 897fb3028758
 
 SOLID principles
 ================
@@ -14,7 +14,7 @@ Fix: split the unit along its owners and name each part's owner in the docs; a u
 
 - Severity: blocker
 - Phases: design, review, landing
-- Applies to: ``**/*.py``
+- Applies to: ``**/*.py``, ``**/*.ts``, ``**/*.tsx``
 - Check: judgement: a cited verdict, evidence citation, scope diff; N/A when: no_executable_change
 - Fix: design
 - Owner: user (only the user excepts, loosens or rewords it; an agent proposes)
@@ -29,7 +29,7 @@ Fix: where a change adds a branch on a type or kind tag, introduce or reuse the 
 
 - Severity: blocker
 - Phases: design, review, landing
-- Applies to: ``**/*.py``
+- Applies to: ``**/*.py``, ``**/*.ts``, ``**/*.tsx``
 - Check: judgement: a cited verdict, evidence citation, scope diff; N/A when: no_executable_change
 - Fix: design
 - Owner: user (only the user excepts, loosens or rewords it; an agent proposes)
@@ -44,7 +44,7 @@ Fix: where an implementation narrows input, weakens output or is type-checked by
 
 - Severity: blocker
 - Phases: design, review, landing
-- Applies to: ``**/*.py``
+- Applies to: ``**/*.py``, ``**/*.ts``, ``**/*.tsx``
 - Check: judgement: a cited verdict, evidence citation, scope diff; N/A when: no_executable_change
 - Fix: design
 - Owner: user (only the user excepts, loosens or rewords it; an agent proposes)
@@ -59,7 +59,7 @@ Fix: split the interface by client role; let each caller depend on its own role.
 
 - Severity: blocker
 - Phases: design, review, landing
-- Applies to: ``**/*.py``
+- Applies to: ``**/*.py``, ``**/*.ts``, ``**/*.tsx``
 - Check: judgement: a cited verdict, evidence citation, scope diff; N/A when: no_executable_change
 - Fix: design
 - Owner: user (only the user excepts, loosens or rewords it; an agent proposes)
@@ -74,7 +74,7 @@ Fix: define the abstraction where the policy lives, implement it outward, and in
 
 - Severity: blocker
 - Phases: design, review, landing
-- Applies to: ``**/*.py``
+- Applies to: ``**/*.py``, ``**/*.ts``, ``**/*.tsx``
 - Check: judgement: a cited verdict, evidence citation, scope diff; N/A when: no_executable_change
 - Fix: design
 - Owner: user (only the user excepts, loosens or rewords it; an agent proposes)

@@ -13,8 +13,10 @@ ADR-036 — A backlog write in the main checkout is committed on the base branch
      record's design first stopped on: which of three routes keeps backlog
      writes from dirtying the main checkout. It is recorded as an accepted
      decision need (:need:`DEC_ADR_036_D1`). Every other decision is a
-     *design reading*, marked as such and proposed, built in increment 1 on
-     the ruling's direction to build; the user may overrule any of them.
+     *design reading*, marked as such; the user may overrule any of them.
+     D2 to D8 are built (:need:`DEC_ADR_036_I1`). D9 is taken over by
+     :need:`DEC_ADR_046_D12`, which the user accepted on 2026-12-23: the
+     switch is on, its proof is owed (:need:`DEC_ADR_036_I2`).
    - **Date:** 2026-11-29
    - **Backlog:** :need:`IDEA_081` (re-worded under ruling 1); the work is
      queue entry Q211 (a free label). Related: :need:`DEC_ADR_035`
@@ -99,7 +101,7 @@ Decisions
 
 .. dec:: Owners: domains/workitem commits through an injected committer and lock; the committer protocol is shared with the queue; core/git commits the changed paths
    :id: DEC_ADR_036_D2
-   :status: proposed
+   :status: accepted
    :part_of: DEC_ADR_036
    :affects: COMP_DOMAINS_WORKITEM, COMP_DOMAINS_RECORDCOMMIT, COMP_DOMAINS_QUEUE, COMP_CORE_ITEMS, COMP_CORE_GIT, COMP_CORE_STORES, COMP_CMD_ITEMS
 
@@ -111,7 +113,7 @@ Decisions
 
    - **``domains/recordcommit``** (Use Cases, new) holds the
      ``RecordCommitter`` protocol and ``NoCommit``, its Null Object, which
-     ADR-035 put in ``domains/queue`` (:need:`DEC_ADR_035_I2`). They move
+     ADR-035 put in ``domains/queue`` (:need:`DEC_ADR_035_I2`). They moved
      here unchanged, because ``domains/queue`` imports ``domains/workitem``
      and the work-item domain cannot import the queue's. ``domains/queue``
      imports them from here.
@@ -173,7 +175,7 @@ Decisions
 
 .. dec:: The switch: items.commit_on_write, false by default, refused where a commit on the base branch would be wrong
    :id: DEC_ADR_036_D3
-   :status: proposed
+   :status: accepted
    :part_of: DEC_ADR_036
    :affects: COMP_CORE_MANIFEST, COMP_MANIFEST_FILE, COMP_CORE_ITEMS
 
@@ -197,7 +199,7 @@ Decisions
 
 .. dec:: What is committed: the items store's changed paths, by pathspec, under locks/items.lock, as Backlog: <verb> <id>; the edit never fails because of it
    :id: DEC_ADR_036_D4
-   :status: proposed
+   :status: accepted
    :part_of: DEC_ADR_036
    :affects: COMP_DOMAINS_WORKITEM, COMP_CORE_GIT, COMP_CMD_ITEMS
 
@@ -234,7 +236,7 @@ Decisions
 
 .. dec:: The other writers: a worktree's writes, item migrate, the sweep and the readers keep their behaviour
    :id: DEC_ADR_036_D5
-   :status: proposed
+   :status: accepted
    :part_of: DEC_ADR_036
    :affects: COMP_DOMAINS_SWEEP, COMP_DOMAINS_QUEUE, COMP_DOMAINS_WORKITEM
 
@@ -257,28 +259,28 @@ Decisions
 
 .. dec:: The agents: backlog-curator commits only what an item command left; the reviewer's sync makes no Backlog commit
    :id: DEC_ADR_036_D6
-   :status: proposed
+   :status: accepted
    :part_of: DEC_ADR_036
    :affects: COMP_DATA_AGENTS
 
    *Design reading.*
 
-   - **backlog-curator** files with ``item new`` and then commits by hand
-     as ``Backlog: <ID> — <title>``. Where ``invariant config show``
+   - **backlog-curator** files with ``item new``. Where the switch is off it
+     commits by hand, as ``Backlog: <ID> — <title>``. Where ``invariant config show``
      reports ``items.commit_on_write = True``, each item command has already
      committed its own write in the main checkout. The curator commits only
      what is still dirty under the items store (a hand edit of a body), with
      the same subject, and when nothing is dirty there is nothing to commit.
    - **compliance-reviewer's** memory/config sync (Phase 8c) never took the
-     backlog. Its source gains one sentence saying so: with
+     backlog. Its source says so in one sentence: with
      ``items.commit_on_write`` on, a backlog write in the main checkout is
      already committed, so the sync finds none and makes no ``Backlog:``
-     commit. The agents are re-rendered through the project's render path
+     commit. The agents were re-rendered through the project's render path
      (``invariant agents install``).
 
 .. dec:: What else would keep the sweep from running on main: nothing that recurs, once the queue and the backlog commit their own writes
    :id: DEC_ADR_036_D7
-   :status: proposed
+   :status: accepted
    :part_of: DEC_ADR_036
    :affects: COMP_DOMAINS_SWEEP
 
@@ -297,15 +299,15 @@ Decisions
 
 .. dec:: Plug-in: the item code is host and the composition root; no map entry is added
    :id: DEC_ADR_036_D8
-   :status: proposed
+   :status: accepted
    :part_of: DEC_ADR_036
    :affects: COMP_CMD_ITEMS, COMP_DOMAINS_WORKITEM
 
    ADR-033's rule (:need:`DEC_ADR_033_D8`), read as
    :need:`DEC_ADR_035_D15` reads it.
 
-   - The ``item`` group's code is still in ``cli/main.py`` (the plug-in's
-     root, ``cli/commands/item``, does not exist yet), so it is host and the
+   - The ``item`` group's code is in ``cli/main.py`` (the plug-in's root,
+     ``cli/commands/item``, does not exist), so it is host and the
      composition root. ``core/items``, ``core/git``, ``domains/workitem``,
      ``domains/recordcommit``, ``domains/queue`` and ``domains/sweep`` are
      host.
@@ -314,7 +316,7 @@ Decisions
 
 .. dec:: invariant turns the switch on in increment 2 and proves its main checkout stays clean
    :id: DEC_ADR_036_D9
-   :status: proposed
+   :status: accepted
    :part_of: DEC_ADR_036
    :affects: COMP_MANIFEST_FILE, COMP_CMD_ITEMS
 
@@ -332,7 +334,9 @@ Decisions
      - every entry, its status and its history read the same before and
        after (``item list`` and each ``item show``, compared), since nothing
        moved;
-     - ``invariant sweep run --dry-run`` is not refused for a tracked change;
+     - the sweep's own check before it runs does not refuse the tree for a
+       tracked change (first written as ``sweep run --dry-run``, which runs
+       the whole suite: :need:`DEC_ADR_036_I2`);
      - ``invariant docs build`` strict passes.
 
 Increments
@@ -374,10 +378,11 @@ runs only (:need:`DEC_ADR_010_D10`).
    * - 2
      - invariant turns the switch on and records the proof
        (:need:`DEC_ADR_036_D9`); this record's design readings brought to
-       their as-built text.
+       their as-built text. Built with :need:`DEC_ADR_046`'s increment 2; the
+       proof is owed (:need:`DEC_ADR_036_I2`).
      - none (configuration); host for any source line touched
      - D9's proof: a real item write leaves the main checkout clean, the
-       entries read the same, ``sweep run --dry-run`` is not refused,
+       entries read the same, the sweep's check does not refuse the tree,
        ``invariant docs build`` strict passes.
 
 Consequences
@@ -452,3 +457,24 @@ As built
      (``ADR_036_I1``).
    - **Plug-in.** None added (:need:`DEC_ADR_036_D8`). The change owes the
      ``empty`` removal run for host source.
+
+.. dec:: ADR-036 increment 2 as built: invariant's own switch is on; the proof is run in its main checkout once this is merged
+   :id: DEC_ADR_036_I2
+   :status: accepted
+   :part_of: DEC_ADR_036
+   :affects: COMP_MANIFEST_FILE, COMP_CMD_ITEMS
+
+   Built in :need:`DEC_ADR_046`'s increment 2 (:need:`DEC_ADR_046_D12`). *Design reading.*
+
+   - **The switch** is ``items.commit_on_write: true`` in ``.claude/invariant.yaml``. In a
+     session's worktree it changes nothing (:need:`DEC_ADR_036_D3`).
+   - **The proof is owed.** It needs the main checkout with the switch merged, which no
+     session's worktree is. Whoever lands the increment runs it after the merge and before the
+     session is torn down. This page may only be changed in a session, so the four results are
+     not written here: they are kept as the closing evidence of :need:`IDEA_081`, which can be
+     closed then and stays open until then.
+   - **The write it uses** is a residue added to one open item and cleared again. An ``item set``
+     and its ``--unset`` would leave two rows in the item's history, and the entries would no
+     longer read the same.
+   - **The sweep is asked, not run.** ``sweep run --dry-run`` runs the whole suite and only
+     files nothing. What the proof needs is the check the sweep makes before it runs.

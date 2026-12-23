@@ -373,7 +373,8 @@ ADR-012: D9
      file to a stale save. ``_save`` writes a caller's copy from 18 call sites, many
      holding it across gates, so this is not the small fix this increment's scope
      allows. The doc's "worst case is a duplicated row" is corrected, and the
-     "Concurrency" paragraph names what is still exposed.
+     "Concurrency" paragraph names what is still exposed. *Fixed since:* BUG_108,
+     :need:`DEC_ADR_046_B108`.
    - *What it cannot do until it merges.* The installed build is an editable install
      of the main checkout, so hooks run the unlocked build until this lands, and a
      process of the old build ignores the lock. The race closes for every writer only

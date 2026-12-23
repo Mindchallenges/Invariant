@@ -52,6 +52,15 @@ BUILD_ROLE = "build"
 #: decisions in pipeline evidence (ADR-012 DN-7, A4.6).
 LANDING_ROLE = "landing"
 
+#: The states of a session whose work is on the base branch, and those of one that is over:
+#: it has landed, or it was ended without landing.
+LANDED_STATES = frozenset({"merged", "pushed", "torn_down"})
+OVER_STATES = LANDED_STATES | {"abandoned"}
+
+#: The role of the state a pipeline is REVIEWED in: what it reads is judged as a whole.
+REVIEW_ROLE = "review"
+
+
 def build_states(machine: Machine) -> frozenset[str]:
     """The states ``machine``'s build runs in: those with the ``build`` role,
     or, in a machine naming none, every state with neither the ``design``
@@ -79,6 +88,19 @@ def begins_build(
     if target not in build or source in build:
         return False
     return not entered_build(build, history)
+
+
+def way_back(machine: Machine, source: str, history: Iterable[Any]) -> str | None:
+    """The build state a review in ``source`` goes back to when the tree it judges is
+    changed: the one the pipeline was in last, else the last one its edges name. ``None``
+    outside a review, or where the lane has no such edge (ADR-046 D14)."""
+    if REVIEW_ROLE not in machine.state(source).roles:
+        return None
+    ways = [s for s in machine.next_states(source)
+            if s in build_states(machine)
+            and not {REVIEW_ROLE, LANDING_ROLE} & set(machine.state(s).roles)]
+    been = [str(row.get("from") or "") for row in history if isinstance(row, Mapping)]
+    return next((s for s in reversed(been) if s in ways), ways[-1] if ways else None)
 
 
 def entered_build(build: frozenset[str], history: Iterable[Any]) -> bool:
@@ -256,6 +278,17 @@ GUIDELINES_GATES: dict[str, dict[str, list[str]]] = {
 }
 
 
+#: Attached to the SESSION machine, by state, and only on a project with a
+#: ruleset (BUG_205, ADR-046 D17): the base branch may have come in since the
+#: pipeline landed, so the review and the merge read the verdicts again.
+#: Conditional for the reason ``GUIDELINES_GATES`` is. ``verdicts_complete`` is
+#: not here: at the merge only what blocks a ``standard`` landing is asked.
+SESSION_GUIDELINES_GATES: dict[str, list[str]] = {
+    "reviewed": ["guidelines.blocking_verdicts"],
+    "merged": ["guidelines.blocking_verdicts"],
+}
+
+
 #: Attached to the landing state's ENTRY beside ``GUIDELINES_GATES``, and only
 #: when ``guidelines.baseline`` is configured as well (ADR-012 D6, D12, A3
 #: increment 6). Conditional for the reason ``sweep.fresh`` is: with no
@@ -319,7 +352,7 @@ LINT_GATES: dict[str, dict[str, list[str]]] = {
 #: The roles a state of a lane's own WORK carries none of. A lane whose every
 #: state has one writes in its design state and only reads back and lands:
 #: ``docs`` and ``docs-project``.
-_NOT_WORK_ROLES = frozenset({DESIGN_ROLE, "review", LANDING_ROLE, ABANDON_ROLE})
+_NOT_WORK_ROLES = frozenset({DESIGN_ROLE, REVIEW_ROLE, LANDING_ROLE, ABANDON_ROLE})
 
 
 def lands_code(machine: Machine) -> bool:
@@ -563,10 +596,13 @@ def _require_a_landing_state(machine: Machine) -> None:
 def load_session_machine(manifest=None) -> Machine:
     """The session machine, with the project's session-point steps attached:
     ``session.before_merge`` on ``merged``'s entry and
-    ``session.before_teardown`` on ``torn_down``'s (ADR-021 D2)."""
+    ``session.before_teardown`` on ``torn_down``'s (ADR-021 D2); and, with a
+    guidelines ruleset, the verdict gate of a landing (ADR-046 D17)."""
     machine = load_machine("session", manifest)
     if manifest is None:
         return machine
+    if manifest.get("guidelines.ruleset"):
+        machine = machine.inject_entry(SESSION_GUIDELINES_GATES)
     return machine.inject_entry(steps_reader.session_gates(manifest))
 
 

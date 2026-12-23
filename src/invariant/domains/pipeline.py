@@ -38,11 +38,13 @@ from ..core.errors import (
     UsageError,
 )
 from ..core.fsm import Machine
+from ..core.heavyturn import NOT_HELD, Holding, NoTurn, Run, Turn
 from ..core.machines import (
     ABANDON_ROLE,
     LANDING_ROLE,
     begins_build,
     load_pipeline_machine,
+    way_back,
 )
 from ..core.manifest import Level
 from ..core.rules import (
@@ -66,7 +68,8 @@ from ..core.rules import (
 )
 from ..core.stats import Usage, WatermarkSource
 from ..core.store import LOCK_TIMEOUT_SECONDS, JsonStore, PreservesUnknownKeys
-from ..core.verdicts import Overturn
+from ..core.verdicts import AFTER_SYNC_KEY, CarriedOver, Ground, Overturn, carried_over
+from . import heavyrun
 
 
 def _refuse_chained_coverage(coverage: str, report: str, bundle: str) -> None:
@@ -155,6 +158,7 @@ def run_command(
     *,
     timeout: float | None = None,
     env: Mapping[str, str] | None = None,
+    held: Holding = NOT_HELD,
 ) -> subprocess.CompletedProcess:
     """Run one configured command in ``root``, captured, in the child environment.
 
@@ -164,10 +168,16 @@ def run_command(
     the bound, so a shell's children do not outlive it holding the output
     open. The run then raises :class:`subprocess.TimeoutExpired` carrying
     what it printed. Without either, the run is exactly what it always was.
+
+    ``held`` is the turn this run has among all heavy runs of the machine
+    (ADR-046 D18), if it took one: ``domains/heavyrun`` then runs the command,
+    so that it ends with its holder.
     """
     child = child_env()
     if env:
         child.update(env)
+    if held.lock is not None:
+        return heavyrun.captured(command, root, child, held, timeout=timeout)
     if timeout is None:
         return subprocess.run(
             command,
@@ -467,6 +477,25 @@ def _signed_tree(
     }
 
 
+#: Git's name for the content of each file no commit holds yet, ``None`` for one
+#: that is gone; or ``None`` where git cannot say.
+_Loose = Mapping[str, "str | None"] | None
+
+
+def _tested_tree(signed: dict | None, was: _Loose, now: _Loose) -> dict | None:
+    """``signed`` as a test run's record keeps it (ADR-046 D17).
+
+    ``dirty`` names the content of each file no commit held, so a run made
+    before the commit can be told to have run over what was then committed;
+    ``moved`` the files that changed while it ran. Both are left out where git
+    could not say.
+    """
+    if signed is None or was is None or now is None:
+        return signed
+    moved = {name for name, _blob in {*was.items()} ^ {*now.items()}}
+    return {**signed, "dirty": dict(was), "moved": sorted(moved)}
+
+
 def _scope(selectors: Sequence[str]) -> str:
     """What a run's evidence says it covered: the whole suite, or a subset."""
     return "scoped" if selectors else "full"
@@ -579,8 +608,13 @@ class PipelineDomain:
         host_agent_plan: Callable[[], Sequence[AgentCopy]] | None = None,
         lock_timeout: float = LOCK_TIMEOUT_SECONDS,
         forbidden_models: Sequence[str] = (),
+        turn: Turn | None = None,
     ) -> None:
         self.manifest = manifest
+        #: What a test, a coverage run and a build wait for, handed in by the
+        #: CLI (``patterns.rst#enterprise.dependency-injection``, ADR-046 D18).
+        #: A caller that hands in none waits for nobody.
+        self.turn = turn or NoTurn()
         #: The forbidden-model list in force, handed to every gate on the rule
         #: context (DEC_ADR_030_D4). Injected by the CLI, because its default is
         #: the host adapter's and no domain imports a host.
@@ -1206,6 +1240,59 @@ class PipelineDomain:
             self._save(session_id, pipeline)
         return len(records)
 
+    def carry_verdicts(self, session_id: str, ground: Ground) -> CarriedOver:
+        """Append each verdict whose ground a ``session sync`` left as it was, at
+        its new place (ADR-046 D17). The records there are stay as they are, and
+        which ones stand is ``core/verdicts``' answer, asked under the lock."""
+        done = CarriedOver()
+
+        def apply(pipeline: Pipeline) -> bool:
+            nonlocal done
+            recorded = pipeline.evidence.get("verdicts")
+            done = carried_over(recorded if isinstance(recorded, list) else (), ground)
+            if done.records:
+                _evidence_list(pipeline, "verdicts").extend(done.records)
+            return bool(done.records)
+
+        self._change(session_id, apply)
+        return done
+
+    # -- a change of another task that comes in (ADR-046 D14) ----------------------
+
+    def landing(self, session_id: str) -> bool:
+        """Whether the session's pipeline stands in its landing state."""
+        pipeline = self.current(session_id)
+        return pipeline is not None and self._has_landed(pipeline)
+
+    def back_to_build(self, session: dict, reason: str, cwd: Path) -> str | None:
+        """Out of a review into the build state the lane has for it, since what is judged
+        changes: the state it went to, or ``None`` outside a review. Its gates are asked."""
+        session_id = str(session["id"])
+        pipeline = self.current(session_id)
+        if pipeline is None:
+            return None
+        target = way_back(self.machine_for(pipeline), pipeline.state, pipeline.history)
+        if target is not None:
+            self.advance(session_id, target, reason=reason, session=session, cwd=cwd)
+        return target
+
+    def runs_made(self, session_id: str) -> int:
+        """How many test runs the session's pipelines recorded so far."""
+        return len(self._runs(session_id))
+
+    def last_run(self, session_id: str) -> dict | None:
+        """The session's last test run, as one line says it; ``None`` without one."""
+        runs = self._runs(session_id)
+        if not runs:
+            return None
+        return {key: runs[-1].get(key) for key in ("selectors", "passed", "executed", "failed")}
+
+    def _runs(self, session_id: str) -> list[dict]:
+        pipeline = self.current(session_id)
+        kept = [*self.history(session_id), *([pipeline.to_dict()] if pipeline else [])]
+        return [run for p in kept for run in (p.get("evidence") or {}).get("test_runs") or []
+                if isinstance(run, dict)]
+
     def stamp_verdict_agent(
         self, session_id: str, token: Any, agent: Any, model: Any = None
     ) -> int:
@@ -1358,6 +1445,15 @@ class PipelineDomain:
 
         return bool(self._change(session_id, apply))
 
+    def _in_turn(self, what: str, pipeline: Pipeline, session_id: str, adapter):
+        """The turn for ``what``, waited for and held for as long as this
+        lasts; none for an ecosystem whose runs leave the machine free."""
+        turn = self.turn if adapter.uses_every_core else NoTurn()
+        return turn.taken(Run(
+            what, of=pipeline.task or str(self.manifest.get("project.name") or ""),
+            session=session_id, project=str(self.manifest.root),
+        ))
+
     def _fresh_bundle(self, session_id: str, kind: str) -> Path:
         """A per-run result-bundle path, per SESSION and per KIND, never shared.
 
@@ -1385,7 +1481,7 @@ class PipelineDomain:
         sibling (ADR-010): the figure is a lower bound, and the record says the
         run was scoped so no gate reads it as a whole-scheme measurement.
         """
-        self.require(session_id)
+        pipeline = self.require(session_id)
         root = Path(cwd or self.manifest.root)
         selectors = [s for s in (selectors or ()) if s]
         ecosystem = ecosystem_of(self.manifest, selectors)
@@ -1415,12 +1511,13 @@ class PipelineDomain:
         # The tree the run measured, signed on both sides of it (ADR-026 D1).
         # The record is the gate receipt: `pipeline receipt` compares it with
         # the tree as it is later, so nobody has to write one.
-        before = git.tree_signature(root)
-        run = measure_coverage(
-            self.manifest, adapter, command, bundle, root,
-            selectors=selectors, ecosystem=ecosystem,
-        )
-        after = git.tree_signature(root)
+        with self._in_turn("the coverage run", pipeline, session_id, adapter) as held:
+            before, loose = git.tree_signature(root), git.uncommitted_blobs(root)
+            run = measure_coverage(
+                self.manifest, adapter, command, bundle, root,
+                runner=held.running(run_command), selectors=selectors, ecosystem=ecosystem,
+            )
+        signed = _signed_tree(root, before, git.tree_signature(root))
         outcome = run.outcome
 
         self.record_coverage(session_id, run.measured)
@@ -1438,7 +1535,7 @@ class PipelineDomain:
                 "coverage_one" if selectors else "coverage",
                 ecosystem, result_bundle=str(bundle), **extra,
             ),
-            tree=_signed_tree(root, before, after),
+            tree=_tested_tree(signed, loose, git.uncommitted_blobs(root)),
         )
 
         # The suite's state at the moment of measurement, kept with it. A file
@@ -1484,7 +1581,7 @@ class PipelineDomain:
                 "overstating_hazards": [
                     h.id for h in outcome.hazards if h.may_overstate
                 ],
-                "tree": _signed_tree(root, before, after),
+                "tree": signed,
             }
             self._save(session_id, pipeline)
 
@@ -1664,9 +1761,10 @@ class PipelineDomain:
         # run's is: a fitness rule reads only a run over the tree in hand
         # (ADR-032 D3, DEC_ADR_032_I5).
         root = Path(cwd or self.manifest.root)
-        before = git.tree_signature(root)
-        proc = run_command(command, root)
-        after = git.tree_signature(root)
+        with self._in_turn("the tests", pipeline, session_id, adapter) as held:
+            before, loose = git.tree_signature(root), git.uncommitted_blobs(root)
+            proc = held.running(run_command)(command, root)
+        signed = _signed_tree(root, before, git.tree_signature(root))
         result = adapter.command_reading(command).applied(adapter.annotate(
             adapter.read_run(proc.stdout, proc.stderr, proc.returncode, bundle=bundle),
             Path(cwd or self.manifest.root),
@@ -1682,7 +1780,7 @@ class PipelineDomain:
             discovered=self.manifest.discovered_in(
                 command_key, ecosystem, result_bundle=str(bundle), **extra
             ),
-            tree=_signed_tree(root, before, after),
+            tree=_tested_tree(signed, loose, git.uncommitted_blobs(root)),
         )
 
     def run_builds(
@@ -1700,13 +1798,14 @@ class PipelineDomain:
         through the run-and-read seam in turn, bounded by
         ``methodology.gates.build_timeout``, and is recorded as it ends, so a
         later one failing to start loses nothing already run. With nothing
-        armed nothing runs and the list is empty.
+        armed nothing runs and the list is empty. Each waits for the turn by
+        itself, and its bound begins when it has it (ADR-046 D18).
         """
-        self.require(session_id)
+        pipeline = self.require(session_id)
         armed = self._armed_for("build", ecosystem)
         root = Path(cwd or self.manifest.root)
         timeout = self.manifest.get("methodology.gates.build_timeout")
-        return [self._run_build(session_id, eco, root, timeout) for eco in armed]
+        return [self._run_build(pipeline, session_id, eco, root, timeout) for eco in armed]
 
     def _armed_for(self, name: str, ecosystem: str | None) -> list[str]:
         """The ecosystems whose ``name`` command is armed, in order, or the one
@@ -1732,31 +1831,33 @@ class PipelineDomain:
         return [ecosystem]
 
     def _run_build(
-        self, session_id: str, ecosystem: str, root: Path, timeout: float | None
+        self, pipeline: Pipeline, session_id: str, ecosystem: str, root: Path,
+        timeout: float | None,
     ) -> dict:
         """One armed build, run over ``root`` and recorded, its tree signed on
         both sides of it (ADR-026 D1's shape, as a test run's)."""
         bundle = self._fresh_bundle(session_id, f"build-{ecosystem}")
         command = self.manifest.command_for("build", ecosystem, result_bundle=str(bundle))
-        before = git.tree_signature(root)
+        adapter = get_adapter(ecosystem)
         exit_code: int | None = None
         timed_out = False
         stdout = stderr = ""
-        try:
-            proc = run_command(command, root, timeout=timeout)
-            exit_code, stdout, stderr = proc.returncode, proc.stdout or "", proc.stderr or ""
-            note = "" if exit_code == 0 else last_line(f"{stdout}\n{stderr}")
-        except subprocess.TimeoutExpired as exc:
-            timed_out = True
-            stdout, stderr = _text(exc.output), _text(exc.stderr)
-            note = (
-                f"stopped after {timeout:g} s, past methodology.gates.build_timeout; "
-                f"a timeout is red"
-            )
-        except OSError as exc:
-            note = f"the build could not be started: {exc}"
+        with self._in_turn("the build", pipeline, session_id, adapter) as held:
+            before = git.tree_signature(root)
+            try:
+                proc = held.running(run_command)(command, root, timeout=timeout)
+                exit_code, stdout, stderr = proc.returncode, proc.stdout or "", proc.stderr or ""
+                note = "" if exit_code == 0 else last_line(f"{stdout}\n{stderr}")
+            except subprocess.TimeoutExpired as exc:
+                timed_out = True
+                stdout, stderr = _text(exc.output), _text(exc.stderr)
+                note = (
+                    f"stopped after {timeout:g} s, past methodology.gates.build_timeout; "
+                    f"a timeout is red"
+                )
+            except OSError as exc:
+                note = f"the build could not be started: {exc}"
         after = git.tree_signature(root)
-        adapter = get_adapter(ecosystem)
         reading = adapter.command_reading(command)
         record = builds.build_record(
             ecosystem, command, exit_code=exit_code, timed_out=timed_out,
@@ -1953,13 +2054,33 @@ class PipelineDomain:
             # shape), which a fitness rule matches to the tree in hand.
             "tree": dict(tree) if tree else None,
         }
+        synced = self._last_sync(session_id)
         with self._record_lock(session_id):
             pipeline = self.require(session_id)
+            if synced and self._has_landed(pipeline):
+                record[AFTER_SYNC_KEY] = synced
             _evidence_list(pipeline, "test_runs").append(record)
             self._save(session_id, pipeline)
         return record
 
     # -- internals -----------------------------------------------------
+
+    def _last_sync(self, session_id: str) -> str | None:
+        """The commit of the base branch the session's last ``session sync``
+        took in, read from its record as ``SessionDomain`` reads a pipeline's:
+        the gates want the record, not the operations."""
+        raw = self.store.read(f"sessions/{session_id}.json", {})
+        syncs = raw.get("syncs") if isinstance(raw, dict) else None
+        last = syncs[-1] if isinstance(syncs, list) and syncs else None
+        return _text_or_none(last.get("onto")) if isinstance(last, dict) else None
+
+    def _has_landed(self, pipeline: Pipeline) -> bool:
+        """Whether the pipeline stands in its landing state."""
+        try:
+            state = self.machine_for(pipeline).state(pipeline.state)
+        except InvariantError:
+            return False
+        return LANDING_ROLE in state.roles
 
     def _record_lock(self, session_id: str):
         """The lock every read-modify-write of this session's record holds.

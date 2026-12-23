@@ -74,10 +74,17 @@ once for both of its readers, BUG_074 (c) and IDEA_019's retirement.
 
 Set, the backend's ``taken_ids()`` is the union of the ids in both stores, and
 both questions that need "has this id been spent" ask it: numeric and slug
-minting (``next_id``), and the uniqueness check on an explicit id given to ``item new`` (below). A retired id is therefore never minted again and never accepted
+minting (``next_id``; a number is then taken past the other worktrees' too, below), and the uniqueness check on an explicit id given to ``item new`` (below). A retired id is therefore never minted again and never accepted
 again. A declared closed store that does not exist is an **error**, not an
 empty store: read as empty, a mistyped path would let minting hand out a retired
 id with nothing to say the scan saw nothing.
+
+**A number is given once, whichever worktree asks** (:need:`DEC_ADR_046_D11`). Where ids are
+numbers, ``item new`` takes the number from a counter all worktrees of the repository share
+(:doc:`/architecture/components/core/numbers`): one past the highest of the counter, this
+checkout's two stores and the main checkout's. A filing that fails after that leaves a gap in
+the numbers. An id made from a title (``items.id_strategy: slug``) and one given by hand take
+none.
 
 No transition writes the closed store. The one writer is ``item migrate --closed-path`` (ADR-018 D14, increment 6), which fills a new closed store,
 in any backend, with the items in a terminal state, and reads the source's
@@ -104,7 +111,7 @@ it is given is either honoured or refused — never dropped, never written twice
        P -- yes --> K{"key is status / type /<br/>title / residue / history?"}
        K -- yes --> R2["refused, naming the surface that sets it<br/>(status: item transition)"]
        K -- no --> I{"key is id?"}
-       I -- no --> M["minted id from taken_ids()<br/>(open + closed store)"]
+       I -- no --> M["minted id: a number no worktree has been given,<br/>or the title's words, unspent in taken_ids()"]
        I -- yes --> U{"well-formed, and unspent in<br/>taken_ids(), case-insensitively?"}
        U -- no --> R3["refused, naming the clash<br/>and the store holding it"]
        U -- yes --> X["explicit id replaces the minted one"]

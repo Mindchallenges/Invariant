@@ -1,4 +1,4 @@
-.. invariant-managed: f3ab79209420
+.. invariant-managed: f68ba276a295
 
 Plug-ins
 ========
@@ -14,7 +14,7 @@ Fix: move the feature's files under its own plug-in paths, register it at the co
 
 - Severity: blocker
 - Phases: design, review, landing
-- Applies to: ``**/*.py``
+- Applies to: ``**/*.py``, ``**/*.ts``, ``**/*.tsx``
 - Check: judgement: a cited verdict, evidence citation, scope diff; N/A when: no_executable_change
 - Fix: design
 - Owner: user (only the user excepts, loosens or rewords it; an agent proposes)

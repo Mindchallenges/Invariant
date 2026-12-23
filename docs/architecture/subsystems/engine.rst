@@ -26,7 +26,7 @@ What the engine's modules call, each arrow with what it carries:
            PRIVACY[privacy]
            STATS[stats]
            GIT[git]
-           CSHELL["shell (ADR-025 D2): lex, git_options, working_directories, commands"]
+           CSHELL["shell (ADR-025 D2): lex, git_options, working_directories, commands, program_of, program_lines"]
            CKILLS["kills (ADR-042 D13): machine_wide, WideKill"]
            PLAN[plan]
            CSWEEP["sweep (ADR-010)"]
@@ -61,6 +61,14 @@ What the engine's modules call, each arrow with what it carries:
            CPAGEMOVES["pagemoves (ADR-047 D6): the plan, the cut, the new pages"]
            CRECORDCUT["recordcut (ADR-047 D7): the plan of a long record"]
            CMOVEPROOF["moveproof (ADR-047 D6): nothing was lost"]
+           CNUMBERS["numbers (ADR-046 D11): the last number given of each kind"]
+           CPARTS["parts (ADR-046 D1): a part, and whether two lists meet"]
+           CCOMMON["commonfiles (ADR-046 D3): what two tasks may both change"]
+           CHEAVYTURN["heavyturn (ADR-046 D18): one heavy run on this machine, Turn, HeavyTurn, NoTurn"]
+           CHEAVYCMD["heavycommands (ADR-046 D18): whether a call starts the project's own"]
+           CLTURN["landingturn (ADR-046 D16): whose turn it is to land, and the line"]
+           CSHARE["sharing (ADR-046 D13, D15): who holds a file, who lands after whom, the moves of a patch"]
+           CROOM["room (ADR-046 D19): a reading of this machine, busy or not"]
        end
        AGENTS["data: agents/*.md"]
        CONFDATA["data: conformance/*/"]
@@ -73,6 +81,23 @@ What the engine's modules call, each arrow with what it carries:
        CQUEUE -- "main_checkout, toplevel: one queue per project" --> GIT
        CSTORES -- "commit_changed: commit_paths, a WRITE in a store's main checkout (ADR-035 D6, inc 2; ADR-036 D2)" --> GIT
        ITEMS -- "in_linked_worktree: commits_on_write, the main checkout only (ADR-036 D3)" --> GIT
+       ITEMS -- "Kind: what an item's number is counted by (ADR-046 D11)" --> CNUMBERS
+       CNUMBERS -- "lock, read, write: numbers.json" --> STORE
+       CLTURN -- "lock, read, write: landing.json" --> STORE
+       CSHARE -- "overlap; covers_file, common_file, same_name: whether a file lies in a part (ADR-046 D13)" --> CPARTS
+       CSHARE -- "read: sharing.json and the sessions it names, for a rule" --> STORE
+       RULES -- "session.shared_file_asked, session.patches_settled, session.parts_declared: read_settled (ADR-046 D13, D14, D22)" --> CSHARE
+       RULES -- "changed_since: what a session really changed (ADR-046 D13)" --> GIT
+       CNUMBERS -- "toplevel, worktrees: the copies of a record" --> GIT
+       CNUMBERS -- "store_state: a store's own folder (ADR-046 D11)" --> CDOCLOCK
+       CCOMMON -- "Common: the common files and the ones that never are (ADR-046 D3)" --> CPARTS
+       CCOMMON -- "policy_files, oracle.chain.common_files, project_relative" --> MANIFEST
+       CCOMMON -- "generated_files: the pages render writes, the instruction files" --> RULES
+       CCOMMON -- "srcdir_of: the decision records, the plan page" --> CNEEDS
+       CCOMMON -- "RECORDS_DIR: the decision records' folder" --> CPAGECHECK
+       CCOMMON -- "PLAN_PAGE: the plan page" --> CQUEUE
+       CCOMMON -- "LOG_NAME: the log of signed rulings" --> CSIGNSTORE
+       MANIFEST -- "check, covers: oracle.chain.common_files at load (ADR-046 D3)" --> CPARTS
        CQUEUE -- "digest_of, managed_text, managed_state: the rules page's marker (ADR-032 inc 6)" --> CGUIDE
        CQUEUE -- "srcdir_of: the docs project in the main checkout (ADR-032 inc 6)" --> CNEEDS
        CQUEUE -- "render_lines: each open session's plan (ADR-032 inc 6)" --> PLAN
@@ -100,11 +125,13 @@ What the engine's modules call, each arrow with what it carries:
        CPAGECHECK -- "level_of: the level a page lies on" --> CLEVELS
        CPAGECHECK -- "srcdir_of, tree_files, types_of" --> CNEEDS
        CPAGECHECK -- "split_managed: a page invariant writes" --> CGUIDE
+       CPAGECHECK -- project_relative --> MANIFEST
        CPAGES -- "RstReader, rst_directives: headings and needs" --> CDOCFMT
        CPAGEMOVES -- "sections, need_blocks, labels of an old page" --> CPAGES
        CPAGEMOVES -- "the prose a link stands in" --> CDOCFMT
        CRECORDCUT -- "OldPage, cut, compose: a plan tried until the page fits" --> CPAGEMOVES
        CRECORDCUT -- "pack, length" --> CPAGES
+       CRECORDCUT -- "INCREMENTS_HEADING, normalise_heading: the table that stays" --> CDOCFMT
        CMOVEPROOF -- "Page, Piece, Composed: what a plan and a new page are" --> CPAGEMOVES
        CMOVEPROOF -- "sections, need_blocks, labels, length: the new page read back" --> CPAGES
        CMOVEPROOF -- "RstReader: every link of both pages" --> CDOCFMT
@@ -123,7 +150,9 @@ What the engine's modules call, each arrow with what it carries:
        RULES --> GIT
        RULES -- "lex, git_options: the commit route of privacy.clean" --> CSHELL
        RULES -- "session.no_machine_wide_kill: machine_wide (ADR-042 D13)" --> CKILLS
-       CKILLS -- "commands: the simple commands of a script (ADR-042 D13)" --> CSHELL
+       CKILLS -- "commands, program_of, scripts_of: what a script runs in the end (ADR-042 D13, ADR-046 D18)" --> CSHELL
+       RULES -- "session.heavy_run_in_turn: OwnCommand, started (ADR-046 D18)" --> CHEAVYCMD
+       CHEAVYCMD -- "program_lines: every script of a text, as the programs it runs" --> CSHELL
        MANIFEST --> GIT
        MANIFEST -- "load_user_config: the user level, 5a" --> CHOME
        CIDENT -- "set_local_config: writes invariant.id" --> GIT

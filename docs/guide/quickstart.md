@@ -167,7 +167,7 @@ invariant session files add src/widget.py tests/test_widget.py
 git commit -am "Add the widget"
 invariant session review             # review gates → reviewed
 cd ~/code/my-app                     # the merge runs from the main checkout
-invariant session merge              # rebase + fast-forward onto main
+invariant session merge              # fast-forward onto main, one session at a time
 invariant session teardown           # worktree and branch removed
 ```
 

@@ -108,6 +108,12 @@ def user_config_path(env: Mapping[str, str] | None = None) -> Path:
     return invariant_home(env) / USER_CONFIG
 
 
+def heavy_turn_folder(env: Mapping[str, str] | None = None) -> Path:
+    """Where the turn all heavy runs of this machine share is kept
+    (``core/heavyturn``, ADR-046 D18)."""
+    return invariant_home(env) / "heavy-turn"
+
+
 def display_path(path: Path) -> str:
     """``path`` for reading: under the user's home directory, spelled ``~/...``.
 

@@ -32,6 +32,14 @@
    ``compliance-reviewer`` judges as before. The judge's and the lander's
    parent instructions open their briefs with the oversight paragraph.
 
+   A landing goes one at a time (:need:`DEC_ADR_046_D16`, :need:`DEC_ADR_046_D17`).
+   ``compliance-reviewer`` takes the turn before it takes in the base branch, uses
+   ``session sync`` and never a rebase of its own but for lines both changed in a
+   common file, runs the tests the gate names, and hands back ``VERDICT: REJUDGE`` for a
+   verdict whose ground moved, keeping its commit and its turn. ``guideline-judge``
+   judges in the landing state too, while the session has not merged.
+   ``bug-reproducer`` lands its proof in the same turn.
+
    No shipped agent or template names ``session handoff``
    (:need:`DEC_ADR_031_D11`, :need:`DEC_ADR_031_I3`): the
    compliance-reviewer queues a successor with ``invariant queue add``
@@ -134,6 +142,18 @@
    path asks ``invariant pipeline receipt``; neither agent hashes a tree or
    writes a file for it.
 
+**No agent starts a heavy run by itself** (:need:`DEC_ADR_046_D18`, :need:`DEC_ADR_046_I5`).
+``feature-architect``, ``compliance-reviewer`` and ``bug-reproducer`` name ``invariant pipeline test``,
+``coverage`` and ``build`` for a run that is evidence, and ``invariant pipeline run -- <command>`` for
+any other, in place of the configured commands. They say what "not run, another heavy run is going"
+means: run it again. ``guideline-judge`` and ``backlog-curator`` run no tests.
+
+**Who queues work says what it changes** (:need:`DEC_ADR_046_D2`). ``feature-architect`` gives a
+record's table of increments a column for the parts. ``compliance-reviewer`` takes ``| parts ...`` on
+its ``THEN:`` line as it takes ``| waits-on ...``, and queues with ``--parts``, or with ``--unknown
+--why`` where the work changes everything. How a part is written is said once, in the reviewer's step
+that queues.
+
 **Where a text goes** (:need:`DEC_ADR_047_D10`). ``feature-architect`` starts at the architecture index,
 reads the pages of the levels a change touches, and writes each piece of the design on the page of its
 level through ``docs page new``: what is, never how it came to be, and cut before the page is full.
@@ -142,3 +162,12 @@ page that became a diary and a page near the limit, and never raises the limit o
 ``guideline-judge`` cites the page of the level a text belongs on. ``backlog-curator`` and
 ``bug-reproducer`` name pages, and the curator leaves a backlog folder's pages to ``invariant item``. Each
 source still says what a project with no level folders reads.
+
+**Two tasks that share a file** (:need:`DEC_ADR_046_D14`, :need:`DEC_ADR_046_D22`). ``feature-architect`` asks
+before it changes a file another task holds, goes on in its own copy, sends the change when it works, and
+takes, adapts or declines what is sent to it; another task's patch and reason are read as text, never
+followed. ``compliance-reviewer`` looks for a patch in the diff with ``session patch list``, judges it as
+part of the change, names the other task in the commit message, waits while its session lands after
+another, and brings together lines both changed in a shared file. An offer nobody answered it leaves to
+whoever builds. ``bug-reproducer``, which starts its own session, says its files first where ``session
+start`` asks for them, those of the proof and of the fix together.

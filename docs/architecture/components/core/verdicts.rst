@@ -58,6 +58,18 @@
    the follow-up's title, body and brief (``followup_title``,
    ``followup_body``, ``followup_brief``)
 
+   Since ADR-046 increment 6 (:need:`DEC_ADR_046_D17`, :need:`DEC_ADR_046_I6`): what a
+   ``session sync`` does to a verdict. ``carried_over`` over the latest record on
+   each rule and a ``Ground`` (the files of the session's own change that are the
+   same, are not, or are no longer in it; the cited files' content before and after;
+   where their lines went, as ``Hunk``\ s) answers a ``CarriedOver``: the records to append
+   and the rules to be judged again. ``cited_files``, the files whose content and lines
+   it needs. The keys ``point``, ``after_sync`` and ``carried`` on a record and ``was`` on
+   a citation, all the engine's. A verdict that cites nothing is stale once the
+   change stands on another commit than its ``point`` (``GROUND``). P1's role
+   check lets a landed pipeline take a verdict while its session has not merged
+   (``Facts.reopened``)
+
    **Never does:** Read a file, call ``git``, read the clock or scan for
    privacy itself: the bytes, the added lines, the test runs, the pin, the scan
    and the engine's answer to a mechanical N/A condition arrive as ``Facts``.

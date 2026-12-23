@@ -26,6 +26,11 @@ Every item carries a type, an id minted from the type and `items.id_strategy`
 (`BUG_003`, or `BUG_EXPORT_DROPS_ROW` with `slug`), a status that is a state
 of that type's machine, and a history of transitions with reasons.
 
+Numbers come from one counter that all worktrees of the repository share, so two
+sessions that file at the same time never get the same one. A filing that fails
+leaves a gap, which means nothing. If the counter file is damaged, the command
+says so, names the file and files nothing.
+
 `item set` changes the fields an item was filed with: `--field k=v` replaces a
 value, `--add k=v` and `--remove k=v` edit a comma-separated list such as
 `affects`, and `--unset k` drops a field. `--reason` is required, and each

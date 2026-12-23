@@ -52,3 +52,11 @@ One page per module of ``core/``.
    recordcut
    moveproof
    pages
+   numbers
+   parts
+   commonfiles
+   heavyturn
+   heavycommands
+   room
+   landingturn
+   sharing

@@ -13,12 +13,11 @@
    pattern) or none. What the arguments of ``pkill``, ``killall`` and
    ``kill`` mean, what bounds a pick (a parent, a pid file, a process group or
    a session), which forms signal nothing, the listings a kill can be fed from
-   (``pgrep``, ``pidof``, ``ps``), and the wrappers and shells a command can
-   stand behind, each a table keyed by the program's name
+   (``pgrep``, ``pidof``, ``ps``), each a table keyed by the program's name
    (``patterns.rst#gof.strategy``)
 
    **Never does:** Run, list or signal a process; split a command itself
-   (``core/shell`` does); ask which system it is on; decide the level or word
+   or take off what stands in front of it (``core/shell`` does both); ask which system it is on; decide the level or word
    the refusal (the rule in ``core/rules`` does); claim to see what the text
    does not say (a script, a variable, another language)
 
@@ -26,7 +25,7 @@
 (:need:`DEC_ADR_042_D13`, BUG_202), the ``pre-tool-use`` rule that refuses a
 kill picking its processes by name or command line. ``core/kills`` knows what
 ``pkill``, ``killall``, ``kill`` and the listings before them mean, and asks
-``core/shell.commands`` for the simple commands of the text, on the lexer the
-two callers above share. It is pure: nothing is run, listed or signalled. The
+``core/shell`` for the simple commands of the text and for the program each runs
+in the end. It is pure: nothing is run, listed or signalled. The
 host evaluates the rule as it evaluates every ``pre-tool-use`` rule, so no
 arrow leaves ``hosts/`` for it.

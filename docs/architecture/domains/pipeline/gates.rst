@@ -184,6 +184,14 @@ Details that are load-bearing rather than incidental:
   baseline key is read as the manifest stands, not pinned, because clearing
   it shrinks what is honoured rather than widening it.
 
+- **``guidelines.blocking_verdicts`` is asked once more when the session lands**
+  (:need:`DEC_ADR_046_D17`): at its review and its merge, because the main branch may
+  have come in since the pipeline landed. It is not asked of a lane without a landing
+  state, nor of one that ended in another state, nor once the main branch holds the
+  work. A gate that holds there has a way out without moving the pipeline: its landing
+  state still takes a test run and a verdict until the session has merged. If that verdict
+  is a fail, the fix is another pipeline.
+
 - **``agents.rendered_current`` rides the landing entry where ``host.kind`` has
   an adapter** (ADR-012 D8, the A6 ruling 10, A6 increment 4). It reports
   each library agent whose installed copy is not what the host would render

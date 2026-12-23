@@ -313,6 +313,7 @@ class SphinxAdapter(Adapter):
 
     coverage_applicable: ClassVar[bool] = False
     coverage_reason: ClassVar[str] = "a documentation build executes no measurable lines"
+    uses_every_core: ClassVar[bool] = False
 
     manifest_defaults: ClassVar[dict[str, Any]] = {
         "commands": {

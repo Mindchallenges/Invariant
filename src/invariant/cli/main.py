@@ -25,7 +25,14 @@ from typing import Any
 
 from ..core import plan as plan_reader
 from ..core.agents import AgentSource
-from ..core.errors import GateFailure, InvariantError, ManifestError, UsageError
+from ..core.errors import (
+    GateFailure,
+    InvariantError,
+    LockTimeout,
+    ManifestError,
+    StateError,
+    UsageError,
+)
 from ..core.manifest import (
     DATA_STORE_RECORDS,
     DEFAULTS,
@@ -266,6 +273,57 @@ def explicit_session_id(given: str | None) -> str | None:
     return given
 
 
+def _heavy_turn(endless: bool = False):
+    """The turn all heavy runs of this machine share (ADR-046 D18), what it
+    waits for said on stderr. ``endless`` is a sweep's: nobody's shell ends it,
+    so it waits as long as it takes."""
+    from ..core import heavyturn
+    from ..core.home import heavy_turn_folder
+
+    return heavyturn.HeavyTurn(
+        heavy_turn_folder(), patience=None if endless else heavyturn.PATIENCE_SECONDS,
+        say=lambda line: print(line, file=sys.stderr, flush=True),
+    )
+
+
+def _heavy_runs():
+    """Which heavy run is going on this machine, and who waits for it."""
+    from ..core import heavyturn
+    from ..core.home import heavy_turn_folder
+
+    return heavyturn.state(heavy_turn_folder())
+
+
+def _landing_window(store):
+    """What the host last wrote of the window a session runs in, as
+    ``domains/landing`` asks it: whether its process is gone, and whether it is at
+    work, in its turn or in its background. Read from the attention record the oracle
+    owns, as the docs lock asks it; no record says nothing."""
+    from ..domains.landing import Window
+    from ..oracle.attention import TURN_RUNNING, AttentionStore
+    from ..oracle.scan import lease_host_alive
+
+    def window(host: str) -> Window:
+        alive = lease_host_alive({"host": host, "state_root": str(store.root)})
+        try:
+            record = AttentionStore(store).read(host)
+        except Exception:  # noqa: BLE001 - an unreadable record says nothing
+            record = None
+        busy = record is not None and (record.turn == TURN_RUNNING or bool(record.background))
+        return Window(gone=alive is False, working=busy and alive is True)
+
+    return window
+
+
+def _sharing_of(manifest, store, sessions, lock_timeout: float = LOCK_TIMEOUT_SECONDS):
+    """The one place a ``SharingDomain`` is built: a command's, the hook's, and the hand of
+    the chain step (ADR-046 D13)."""
+    from ..domains.sharing import SharingDomain
+
+    return SharingDomain(manifest, store, sessions, common=project_common_files,
+                         window=_landing_window(store), lock_timeout=lock_timeout)
+
+
 class Context:
     """Everything a command needs, assembled once."""
 
@@ -278,13 +336,14 @@ class Context:
         manifest_start: Path | None = None,
         probe: bool = False,
         crossed_from: Path | None = None,
-        pipeline_lock_timeout: float = LOCK_TIMEOUT_SECONDS,
+        record_lock_timeout: float = LOCK_TIMEOUT_SECONDS,
         manifest: Manifest | None = None,
     ) -> None:
         self.cwd = Path(cwd or Path.cwd())
-        #: How long this context's pipeline writers wait for the record's lock.
-        #: A hook passes the host's budget; see `HOOK_LOCK_SECONDS`.
-        self.pipeline_lock_timeout = pipeline_lock_timeout
+        #: How long this context's writers of a session's or a pipeline's
+        #: record wait for its lock. A hook passes the host's budget; see
+        #: `HOOK_LOCK_SECONDS`.
+        self.record_lock_timeout = record_lock_timeout
         #: ``manifest_start`` separates "which project governs this call" from
         #: "where is this process standing". Hooks pass the host's project
         #: directory here (AUD-04): the host guarantees that to its hooks,
@@ -372,6 +431,7 @@ class Context:
         return SessionDomain(
             self.manifest, self.store, watermarks=self.watermarks,
             host_alive=_lease_host_alive if self.manifest.store is not None else None,
+            lock_timeout=self.record_lock_timeout,
         )
 
     @property
@@ -380,9 +440,55 @@ class Context:
             self.manifest, self.store, watermarks=self.watermarks,
             host_instruction_files=host_instruction_files(self.manifest),
             host_agent_plan=host_agent_plan(self.manifest),
-            lock_timeout=self.pipeline_lock_timeout,
+            lock_timeout=self.record_lock_timeout,
             forbidden_models=host_forbidden_models(self.manifest),
+            turn=_heavy_turn(),
         )
+
+    @property
+    def landing(self):
+        """The use case of a landing: the turn, the sync, what is owed again
+        (ADR-046 D16), handed the two domains and what only this layer may ask."""
+        from ..domains.landing import LandingDomain
+        from ..oracle.scan import pid_exists
+
+        sharing = self.sharing
+        return LandingDomain(
+            self.manifest, self.store, self.sessions, self.pipelines,
+            window=_landing_window(self.store), running=pid_exists,
+            common=project_common_files, lands_after=sharing.lands_after,
+            shared=sharing.shared_files,
+        )
+
+    @property
+    def side_by_side(self) -> bool:
+        """Whether this project's tasks share anything: one look whether a file is there,
+        which is all a hook pays with no batch on (ADR-046 D13)."""
+        from ..core.sharing import RECORD
+
+        return self.store.exists(RECORD)
+
+    @property
+    def sharing(self):
+        """What the running tasks share while a batch is on (ADR-046 D13)."""
+        return _sharing_of(self.manifest, self.store, self.sessions, self.record_lock_timeout)
+
+    @property
+    def patches(self):
+        """The change one task sends another (ADR-046 D14)."""
+        from ..domains.patches import PatchesDomain
+
+        return PatchesDomain(
+            self.sharing, self.sessions, self.pipelines,
+            landing=lambda session_id: self.landing.show(session_id).place is not None)
+
+    @property
+    def looks(self):
+        """A task says which files it changes (ADR-046 D22)."""
+        from ..domains.looks import LooksDomain
+
+        return LooksDomain(self.sharing, lambda: _queue_of(self.manifest, self.store),
+                           self.sessions)
 
     @property
     def items(self):
@@ -401,6 +507,7 @@ class Context:
         return SweepDomain(
             self.manifest, self.store,
             adapter_for=lambda ecosystem: get_adapter(ecosystem, docs_srcdir=srcdir),
+            turn=_heavy_turn(endless=True),
         )
 
     @property
@@ -602,7 +709,7 @@ class Context:
                 manifest_start=foreign.root,
                 probe=self._probe,
                 crossed_from=root,
-                pipeline_lock_timeout=self.pipeline_lock_timeout,
+                record_lock_timeout=self.record_lock_timeout,
             )
 
         if unreadable is not None:
@@ -2919,6 +3026,9 @@ def _lock_lines(out) -> list[str]:
         )
     if out.pending:
         lines.append(f"then      {', '.join(out.pending)}")
+    if out.unwritten:
+        lines.append("unwritten the session's record is busy; it takes this at the next "
+                     "docs command")
     return lines
 
 
@@ -4680,8 +4790,11 @@ def _pull_lines(pull) -> list[str]:
 
 
 def _record_pull(ctx: Context, session_id: str, pull) -> None:
+    """Note how the store's pull went. A note beside a step that is done or about
+    to be taken, so a session record that is busy stops neither (BUG_108)."""
     if pull is not None:
-        ctx.sessions.record_store_pull(session_id, pull.record)
+        with contextlib.suppress(LockTimeout):
+            ctx.sessions.record_store_pull(session_id, pull.record)
 
 
 def _stdin_is_terminal() -> bool:
@@ -4992,6 +5105,7 @@ def cmd_session_start(args) -> int:
     session = ctx.sessions.require(session.id)
     plan = ctx.sessions.isolation_plan(session)
     rank = _start_rank_warning(ctx, args.name)
+    task = _task_lines(ctx, session, args.name)
     return emit(
         args,
         {
@@ -5021,7 +5135,8 @@ def cmd_session_start(args) -> int:
         + "".join(
             f"\n{line}"
             for line in [*_pull_lines(pull), *_command_lines(changed), *_indented(hooks),
-                         *([f"  warning: {rank}"] if rank else [])]
+                         *([f"  warning: {rank}"] if rank else []),
+                         *_indented(task)]
         ),
     )
 
@@ -5034,19 +5149,13 @@ def _start_rank_warning(ctx: Context, name: str) -> str | None:
     ``{ref}-{entry}``) or by a part equal to a queued entry's ref. A warning,
     never a refusal: a queue that cannot be read warns nothing.
     """
-    from ..core.queue import QUEUED, is_entry_id, queue_path, read_queue
+    from ..core.queue import QUEUED, entry_named, queue_path, read_queue
     from ..oracle import chain
 
-    parts = [p for p in re.split(r"[-\s]+", name or "") if p]
     try:
-        queue = read_queue(queue_path(ctx.manifest)) if parts else None
+        entry = entry_named(read_queue(queue_path(ctx.manifest)), name, QUEUED)
     except (InvariantError, OSError, ValueError):
         return None
-    queued = [e for e in queue.entries if e.state == QUEUED] if queue is not None else []
-    entry = (next((e for e in queued if e.id == parts[-1]), None)
-             if queued and is_entry_id(parts[-1]) else None)
-    if entry is None:
-        entry = next((e for e in queued if e.ref in parts), None)
     if entry is None:
         return None
     try:
@@ -5056,6 +5165,19 @@ def _start_rank_warning(ctx: Context, name: str) -> str | None:
     return chain.out_of_rank_warning(inputs.queue, entry.id, inputs.settings, inputs.items)
 
 
+def _task_lines(ctx: Context, session, name: str) -> list[str]:
+    """What a session does first that took up a task of a batch, which its ``name`` names
+    (ADR-046 D22). The session is registered by now, so nothing here may fail it: what
+    cannot be read is said, and the step notes the task when it sees the window."""
+    if not ctx.side_by_side:
+        return []
+    try:
+        task = ctx.sharing.take_up(session, name)
+        return ctx.sharing.turn_lines(session.id) if task is not None else []
+    except InvariantError as exc:
+        return [f"warning: which task of the batch this is could not be noted: {exc}"]
+
+
 def _indented(lines: Sequence[str]) -> list[str]:
     return [f"  {line}" for line in lines]
 
@@ -5063,7 +5185,11 @@ def _indented(lines: Sequence[str]) -> list[str]:
 def cmd_session_isolate(args) -> int:
     ctx = Context(session_id=args.id)
     session = ctx.require_session()
-    plan = ctx.sessions.isolate(session.id, execute=args.execute)
+    try:
+        plan = ctx.sessions.isolate(session.id, execute=args.execute)
+    except GateFailure as exc:
+        _report_refusal(exc.verdicts, args)
+        raise
     if args.execute:
         rendered = _render_local_wiring(ctx, Path(plan["worktree"]))
         plan["rendered"] = rendered
@@ -5116,6 +5242,27 @@ def cmd_session_status(args) -> int:
     ]
     if pipeline:
         text.append(f"  pipeline   {pipeline.methodology} in {pipeline.state}")
+    heavy_runs = _heavy_runs()
+    waits = heavy_runs.of_session(session.id)
+    if waits:
+        text.append(f"  heavy run  {waits}")
+    landing_turn = None
+    try:
+        turn = ctx.landing.show(session.id)
+        landing_turn = turn.to_dict()
+        if turn.place is not None:
+            text.append(f"  landing turn  {turn.own_words()}")
+    except StateError as exc:  # a damaged record stops a landing, not a status
+        text.append(f"  landing turn  {exc}")
+    shared = None
+    try:
+        shared = ctx.sharing.status(session.id)
+    except StateError as exc:
+        text.append(f"  shared files  {exc}")
+    for ahead in shared["waits"] if shared else ():
+        text.append(f"  lands after  {ahead}")
+    if shared and shared["to_answer"]:
+        text.append(f"  to answer    {', '.join(shared['to_answer'])}: invariant session patch list")
     # The plan, where somebody picking the session up will look for it. Only
     # when there IS one: an unplanned session is a legitimate resting state —
     # the same judgement `session.deliverables_complete` makes when it skips
@@ -5163,7 +5310,9 @@ def cmd_session_status(args) -> int:
     text.extend(_debt_lines(ctx))
     return emit(
         args,
-        {"session": session.to_dict(), "pipeline": pipeline.to_dict() if pipeline else None},
+        {"session": session.to_dict(), "pipeline": pipeline.to_dict() if pipeline else None,
+         "heavy_runs": heavy_runs.to_dict(), "landing_turn": landing_turn,
+         "sharing": shared},
         "\n".join(text),
     )
 
@@ -5313,6 +5462,14 @@ def cmd_standdown(args) -> int:
     return emit(args, updated.to_dict(), "\n".join(lines))
 
 
+def _report_refusal(verdicts, args) -> None:
+    """The gates that refused a session command, on stderr or, under ``--json``, as
+    the document a script reads them from."""
+    report_verdicts(verdicts, args)
+    if getattr(args, "json", False):
+        print(json.dumps({"advanced": False, "gates": verdicts_payload(verdicts)}, indent=2))
+
+
 def cmd_session_transition(args) -> int:
     ctx = Context(session_id=args.id)
     session = ctx.require_session()
@@ -5324,9 +5481,7 @@ def cmd_session_transition(args) -> int:
     except GateFailure as exc:
         # The domain evaluates the machine's gates on EVERY route (AUD-05);
         # this command's job is only to show the verdicts it was refused on.
-        report_verdicts(exc.verdicts, args)
-        if getattr(args, "json", False):
-            print(json.dumps({"advanced": False, "gates": verdicts_payload(exc.verdicts)}, indent=2))
+        _report_refusal(exc.verdicts, args)
         _record_cli_refusal(ctx, session, exc.verdicts)
         raise
     _lift_cli_refusal(ctx, session)
@@ -6650,135 +6805,46 @@ def _plan_fraction(session) -> str:
     return f"{session.plan_done_count}/{total}" if total else "-"
 
 
-def cmd_session_sync(args) -> int:
-    """Rebase this session's branch onto its base, from inside its worktree.
-
-    What `session.branch_is_current` names as its fix. The model has always
-    said "rebase onto the local base after every commit"; until this command
-    existed, saying it was all anything did.
-
-    **Every refusal runs before git does**, in the same shape as
-    `cmd_session_merge`: a validation that runs after an irreversible step is a
-    report, not a gate, and a rebase rewrites commits.
-
-    **It refuses to run outside the session's own worktree**, which is the
-    mirror of `session.ff_merge_target`'s reasoning one command over. `git
-    rebase` acts on whatever HEAD the calling tree has checked out, so run from
-    the main checkout it rebases the BASE branch onto itself, reports success
-    and exits zero — the invisible-success shape this library exists to catch.
-    The same argument makes a detached HEAD a refusal: the branch this session
-    owns is what must move, and HEAD is what would.
-
-    **A conflict is reported, never resolved.** The rebase is aborted, which
-    puts the commits back exactly where they were, and the operator is left
-    with the decision. Resolving a conflict is a judgement about two people's
-    intent, and a program that guesses at it produces a merge nobody reviewed.
-    """
-    import subprocess
-
-    from ..core import git
+def cmd_session_turn(args) -> int:
+    """``session turn``: the plug-in's handler over ``domains/landing`` (ADR-046 D16)."""
+    from .commands.session import turn_command
 
     ctx = Context(session_id=args.id)
-    session = ctx.require_session()
+    # Who lands is asked from anywhere, the main checkout included.
+    session = ctx.current_session(strict=False) if args.show else ctx.require_session()
+    return turn_command(
+        args, session=session, landing=ctx.landing, emit=emit,
+        say=lambda line: print(line, file=sys.stderr), refuse=UsageError)
 
-    if not session.branch:
-        raise UsageError(
-            f"session {session.name} owns no branch, so there is nothing to "
-            f"rebase.\n  invariant session isolate --execute  creates one"
-        )
 
-    # Where the caller is standing, answered by the domain rather than by a
-    # second path comparison here: `by_worktree_containing` is what every other
-    # caller asks, and it already excludes a stranded worktree.
-    here = ctx.sessions.by_worktree_containing(ctx.cwd)
-    if here is None or here.id != session.id:
-        where = session.worktree or "(this session never isolated)"
-        raise UsageError(
-            f"a rebase acts on the branch the CALLING tree has checked out, "
-            f"and this is not session {session.name}'s worktree.\n"
-            f"  Run it from: {where}\n"
-            f"  Run from anywhere else it rebases a different branch and "
-            f"exits zero, which is the same invisible success "
-            f"session.ff_merge_target refuses at the merge."
-        )
+def cmd_session_patch(args) -> int:
+    """``session patch``: the plug-in's handler over ``domains/patches`` (ADR-046 D14)."""
+    from ..domains.telling import standing
+    from .commands.session import patch_command
 
-    branch = git.current_branch(ctx.cwd)
-    if branch != session.branch:
-        raise UsageError(
-            f"this worktree has {branch or 'a detached HEAD'} checked out, not "
-            f"{session.branch}. A rebase moves HEAD's branch, so it would move "
-            f"the wrong one.\n  git switch {session.branch}"
-        )
+    ctx = Context(session_id=args.id)
+    # What was asked for is looked at from anywhere, the main checkout included.
+    reads = args.verb in ("list", "show")
+    session = ctx.current_session(strict=False) if reads else ctx.require_session()
+    return patch_command(args, session=session, patches=ctx.patches, emit=emit, standing=standing)
 
-    # Uncommitted work in TRACKED files is what `git rebase` itself refuses on,
-    # and asking first buys a message that names the way out. Untracked files
-    # are deliberately not counted: git only minds them when a replayed commit
-    # would overwrite one, and refusing on scratch files would make this
-    # command unusable in the tree it is meant to be run from.
-    dirty = git.changed_files(ctx.cwd)
-    if dirty:
-        listed = ", ".join(str(path) for path in dirty[:5])
-        raise UsageError(
-            f"{len(dirty)} file(s) carry uncommitted changes: {listed}\n"
-            f"  A rebase replays commits, so it refuses to run over work that "
-            f"is not in one.\n"
-            f"  Commit them, or set them aside with 'git stash', then retry."
-        )
 
-    # The same helper and the same argument order as `session.branch_is_current`
-    # reads, so the number this command acts on and the number that gate
-    # reports cannot disagree.
-    behind = git.commits_ahead(ctx.cwd, session.base, session.branch)
-    if behind == 0:
-        return emit(
-            args,
-            {"rebased": False, "behind": 0, "branch": session.branch},
-            f"{session.branch} already carries everything on {session.base}",
-        )
+def cmd_session_parts(args) -> int:
+    """``session parts``: the plug-in's handler over ``domains/looks`` (ADR-046 D22)."""
+    from .commands.session import parts_command
 
-    proc = subprocess.run(
-        ["git", "rebase", session.base],
-        cwd=str(ctx.cwd),
-        capture_output=True,
-        text=True,
-        check=False,
-        env=git.repository_env(ctx.cwd),
-    )
-    if proc.returncode != 0:
-        abort = subprocess.run(
-            ["git", "rebase", "--abort"],
-            cwd=str(ctx.cwd),
-            capture_output=True,
-            text=True,
-            check=False,
-            env=git.repository_env(ctx.cwd),
-        )
-        detail = (proc.stderr or proc.stdout).strip().splitlines()
-        raise UsageError(
-            f"the rebase onto {session.base} stopped: "
-            f"{detail[-1] if detail else 'git said nothing'}\n"
-            + (
-                "  It was aborted, so the branch and its commits are exactly "
-                "as they were.\n"
-                if abort.returncode == 0
-                else "  The abort ALSO failed; check 'git status' before "
-                "anything else.\n"
-            )
-            + "  Resolve it by hand — a conflict is a decision about two "
-            "people's intent, and this command will not guess at one."
-        )
+    ctx = Context(session_id=args.id)
+    return parts_command(args, session=ctx.require_session(), looks=ctx.looks, emit=emit,
+                         refuse=UsageError)
 
-    return emit(
-        args,
-        {
-            "rebased": True,
-            "behind": behind,
-            "branch": session.branch,
-            "base": session.base,
-        },
-        f"{session.branch} rebased onto {session.base} — it was {behind} "
-        f"commit(s) behind and now carries everything on it",
-    )
+
+def cmd_session_sync(args) -> int:
+    """``session sync``: the plug-in's handler over ``domains/landing`` (ADR-046 D17)."""
+    from .commands.session import sync_command
+
+    ctx = Context(session_id=args.id)
+    return sync_command(args, session=ctx.require_session(), landing=ctx.landing, cwd=ctx.cwd,
+                        emit=emit)
 
 
 def cmd_session_reap(args) -> int:
@@ -6824,7 +6890,7 @@ def cmd_session_review(args) -> int:
             force=args.force, cwd=ctx.cwd,
         )
     except GateFailure as exc:
-        report_verdicts(exc.verdicts, args)
+        _report_refusal(exc.verdicts, args)
         _record_cli_refusal(ctx, session, exc.verdicts)
         raise GateFailure(
             "the review gates refused this session", verdicts=exc.verdicts
@@ -6926,6 +6992,19 @@ def _land_repo(
 ) -> tuple[str, list[str], list[dict]]:
     """Land the session: its store leg first, then its repo leg (ADR-014 D6).
 
+    Run in the session's turn to land (ADR-046 D16): a free turn is taken for it,
+    one another session has refuses it before anything runs, and it is handed on
+    once the steps after the merge are done.
+    """
+    with ctx.landing.merging(session):
+        return _land_in_turn(ctx, session, args, force=force)
+
+
+def _land_in_turn(
+    ctx: Context, session, args, *, force: bool
+) -> tuple[str, list[str], list[dict]]:
+    """:func:`_land_repo`, the turn held.
+
     ``session merge`` runs it, and ``session resume`` runs it to finish a
     session whose repo merge failed. Returns the line to print, the git
     steps performed and the ``session.after_merge`` runs, which an unforced
@@ -6984,7 +7063,7 @@ def _land_repo(
     verdicts = ctx.sessions.pending_gates(session, "merged", cwd=ctx.cwd)
     blocking = [v for v in verdicts if v.blocks]
     if blocking and not force:
-        report_verdicts(verdicts, args)
+        _report_refusal(verdicts, args)
         _record_cli_refusal(ctx, session, verdicts)
         raise GateFailure(
             "the merge gates refused this session — nothing has been merged",
@@ -7041,7 +7120,10 @@ def _land_repo(
                                 *lines,
                                 *carried,
                                 detail,
-                                f"Rebase onto {session.base} first, then retry.",
+                                (
+                                    f"Take in {session.base} first, then merge again: "
+                                    f"invariant session sync   # in the session's worktree"
+                                ),
                                 *_merge_failed_lines(ctx, session, detail, head),
                             ]
                         )
@@ -7065,6 +7147,10 @@ def _land_repo(
         cwd=ctx.cwd,
     )
     _lift_cli_refusal(ctx, session)
+    if not force:
+        # A guideline grant given for this landing passed the review and the merge;
+        # it is spent where the work has landed (ADR-012 ruling 4).
+        _spend_guideline_overrides(ctx, session, verdicts)
     # Asked before the move is recorded finished: a whole move carries the
     # plan page as it stands, so its landing renders none (BUG_173).
     carried_page = migrate.page_carried(merged)
@@ -7453,12 +7539,14 @@ def _ask_before_a_full_run(ctx, session, kind: str) -> None:
     surface, and recorded with surface ``cli`` like any other spend. A warning
     is printed and the run goes ahead. ``ask`` stops it: there is nobody here
     to ask.
+
+    ``pipeline run`` may have no session to give, and then no grant to spend.
     """
-    pipeline = ctx.pipelines.current(session.id)
+    pipeline = ctx.pipelines.current(session.id) if session else None
     rule_ctx = RuleContext(
         manifest=ctx.manifest,
         cwd=ctx.cwd,
-        session=session.to_dict(),
+        session=session.to_dict() if session else None,
         pipeline=pipeline.to_dict() if pipeline else None,
         extra={"full_run": kind},
     )
@@ -7467,7 +7555,8 @@ def _ask_before_a_full_run(ctx, session, kind: str) -> None:
     )
     for verdict in verdicts:
         if verdict.blocks:
-            spent = ctx.sessions.consume_override(session.id, FULL_RUN_RULE, surface="cli")
+            spent = session and ctx.sessions.consume_override(
+                session.id, FULL_RUN_RULE, surface="cli")
             if spent is None:
                 print(verdict.render(), file=sys.stderr)
                 raise GateFailure(
@@ -7685,7 +7774,17 @@ def _spend_guideline_overrides(ctx, session, verdicts) -> None:
                     file=sys.stderr,
                 )
                 continue
-            spent = ctx.sessions.consume_override(session.id, guideline, surface="cli")
+            try:
+                spent = ctx.sessions.consume_override(session.id, guideline, surface="cli")
+            except LockTimeout:
+                # The advance is recorded; only the grant is not.
+                print(
+                    f"[override] {guideline}: passed deliberately, and still held: the "
+                    f"session's record is busy, so it could not be marked spent; withdraw "
+                    f"it with invariant override {guideline} --clear",
+                    file=sys.stderr,
+                )
+                continue
             if spent is None:
                 continue
             print(
@@ -7750,6 +7849,52 @@ def cmd_pipeline_lint(args) -> int:
         unarmed=lambda: unarmed_reason(arming(ctx.manifest, "lint"), "lint"),
         emit=emit,
     )
+
+
+def cmd_pipeline_run(args) -> int:
+    """``invariant pipeline run`` (ADR-046 D18): the ``pipeline`` plug-in's
+    handler, its entry imported only here, handed the turn's own runner."""
+    from .commands import pipeline as pipeline_plugin
+
+    return pipeline_plugin.run_command(
+        args, run=lambda words: _run_in_turn(words, args.id), refuse=UsageError)
+
+
+def _run_in_turn(words, session_id: str | None) -> int:
+    """``words`` run as they are, once the turn is theirs; the exit code.
+
+    A session names the run to whoever waits for it, and neither one nor a
+    managed project is needed. ``sweep.no_full_run`` is asked first: this is
+    the way named to a refused command, and must not be a way round that rule.
+    """
+    from ..core.heavyturn import Run
+    from ..domains import heavyrun
+
+    ctx = Context(session_id=session_id, required=False)
+    session = ctx.current_session(strict=False)
+    kind = _full_run_among(ctx, words)
+    if kind is not None:
+        _ask_before_a_full_run(ctx, session, kind)
+    run = Run("a command", of=session.name if session else ctx.cwd.name,
+              session=session.id if session else "", project=str(ctx.manifest.root))
+    with _heavy_turn().taken(run) as held:
+        return heavyrun.as_it_is(words, ctx.cwd, held)
+
+
+def _full_run_among(ctx, words) -> str | None:
+    """The kind of the first whole run among all that ``words`` run: the words
+    themselves, every program in them behind its wrappers, and every script
+    handed to a shell. Each is read by the rule's own reader, which reads a
+    typed call only as far as its first words."""
+    from ..core import shell
+    from ..core.rules import full_run_in
+
+    line = shlex.join(words)
+    programs = [p for script in shell.program_lines(line) for p in script]
+    texts = [line, *(shlex.join((p.name, *p.args)) for p in programs),
+             *(text for p in programs for text in shell.scripts_of(p))]
+    rule_ctx = RuleContext(manifest=ctx.manifest, cwd=ctx.cwd)
+    return next(filter(None, (full_run_in(rule_ctx, text) for text in texts)), None)
 
 
 def cmd_pipeline_test(args) -> int:
@@ -7881,7 +8026,7 @@ def _queue_of(manifest, store: JsonStore | None = None):
     refuse_unavailable(manifest)
     return QueueDomain(manifest, store if store is not None else JsonStore(manifest.state_root),
                        committer=_queue_committer(manifest), home=_queue_home(manifest),
-                       models=CliEntryModels(manifest))
+                       models=CliEntryModels(manifest), common=project_common_files)
 
 
 def _registered_queue(selector: str):
@@ -7922,6 +8067,8 @@ def _queue_adder(args) -> str:
 def _queue_lines(queue, in_loop: Collection[str] = ()) -> list[str]:
     """One row per entry, its brief below it; an entry ``in_loop`` names is
     marked ``[in a loop]`` (ADR-027 D81)."""
+    from .commands import queue as queue_plugin
+
     if not queue.entries:
         return ["the queue is empty"]
     lines = []
@@ -7932,6 +8079,7 @@ def _queue_lines(queue, in_loop: Collection[str] = ()) -> list[str]:
         extra += f" (serves {entry.serves})" if entry.serves else ""
         extra += f" (increment {entry.increment})" if entry.increment else ""
         extra += f" (waits on {', '.join(entry.waits_on)})" if entry.waits_on else ""
+        extra += queue_plugin.changes_words(entry)
         extra += f" (retry of {entry.retry_of})" if entry.retry_of else ""
         extra += f" (triage of {entry.triage_of})" if entry.triage_of else ""
         extra += f" (resumes {entry.resumes})" if entry.resumes else ""
@@ -8014,11 +8162,14 @@ def cmd_queue_add(args) -> int:
     ``--retry-of`` adds a retry of a failed entry, linked to it (ruling 23, D77).
     ``--model`` names the model the entry's window runs on; at or above the
     user's minimum model the add waits for the user's signature (ADR-037
-    D23), and a refused or unsigned one writes nothing, exit 1.
+    D23), and a refused or unsigned one writes nothing, exit 1. ``--parts``
+    says what the work changes, ``--unknown --why`` that nobody can (ADR-046 D2).
     """
     from ..core.signing import SigningRefused
+    from .commands import queue as queue_plugin
     from .signed_entries import refusal
 
+    parts, unknown = queue_plugin.said_changes(args, UsageError)
     adder = _queue_adder(args)
     domain = (_registered_queue(args.project) if args.project
               else _queue_domain(Context(session_id=args.id)))
@@ -8027,7 +8178,7 @@ def cmd_queue_add(args) -> int:
                            mode="propose" if args.propose else None, serves=args.serves,
                            priority=args.priority, tier=args.tier, increment=args.increment,
                            waits_on=args.waits_on, retry_of=args.retry_of,
-                           model=args.model, by=args.by)
+                           model=args.model, by=args.by, parts=parts, unknown=unknown)
     except SigningRefused as exc:
         return refusal(args, exc)
     _page_notes(domain)
@@ -8088,6 +8239,16 @@ def cmd_queue_increment(args) -> int:
     text = (f"{entry.id} carries {entry.increment}" if entry.increment
             else f"{entry.id} carries no increment")
     return emit(args, {"entry": entry.to_dict()}, text)
+
+
+def cmd_queue_parts(args) -> int:
+    """Say what a queued entry's work changes (ADR-046 D2): the ``queue`` plug-in's
+    handler, its entry imported only here, handed the queue and ``emit``."""
+    from .commands import queue as queue_plugin
+
+    domain = _queue_domain(Context())
+    return queue_plugin.parts_command(
+        args, queue=domain, refuse=UsageError, after=lambda: _page_notes(domain), emit=emit)
 
 
 def cmd_queue_model(args) -> int:
@@ -8832,6 +8993,19 @@ def host_instruction_files(manifest) -> tuple[str, ...]:
     if manifest.get("host.kind") == "claude_code":
         return ClaudeCodeHost.INSTRUCTION_FILES
     return ()
+
+
+def project_common_files(manifest):
+    """The files two tasks of ``manifest``'s project may both change (ADR-046 D3):
+    ``core/commonfiles``' answer with the host's own files, which nothing below the
+    CLI can name. A host kind with no adapter adds none."""
+    from ..core.commonfiles import common_files
+    from ..hosts.claude_code import ClaudeCodeHost
+
+    agents = (ClaudeCodeHost(manifest.root, manifest=manifest).agent_files()
+              if manifest.get("host.kind") == "claude_code" else ())
+    return common_files(manifest, instruction_files=host_instruction_files(manifest),
+                        agent_files=agents)
 
 
 def host_attribution_trailers(manifest) -> tuple:
@@ -11003,6 +11177,22 @@ def cmd_oracle_next(args) -> int:
     return emit(args, document, "\n".join(lines))
 
 
+def _chain_sharing(index, key: str):
+    """The hand the chain step writes a project's shared files through, or ``None`` with no
+    batch on there (ADR-046 D13): the oracle writes no record of a project. ``key`` is the
+    project's state root, so a project with no batch costs one look at one folder."""
+    from ..core.sharing import RECORD
+
+    if not (Path(key) / RECORD).is_file():
+        return None
+    pointed = index.get(key)
+    manifest = Manifest.locate(Path(pointed.root)) if pointed is not None else None
+    if manifest is None:
+        return None
+    store = JsonStore(manifest.state_root)
+    return _sharing_of(manifest, store, SessionDomain(manifest, store))
+
+
 def _real_chain_hands(index):
     """The launch and the queue's writes, for the chain step (ADR-027 D9).
 
@@ -11047,7 +11237,7 @@ def _real_chain_hands(index):
     return ChainHands(start=start, begin=begin, mark=mark, fail=fail, nudge=_chain_typer(),
                       close=_chain_closer(index), requeue=requeue, mirror=mirror,
                       reproduced=reproduced, strand=strand, resume=_chain_resumer(index),
-                      look=_chain_looker(index))
+                      look=_chain_looker(index), sharing=lambda key: _chain_sharing(index, key))
 
 
 def _real_chain_typer():
@@ -11354,6 +11544,8 @@ def cmd_oracle_chain_status(args) -> int:
                      + ("none has run" if watcher["age"] is None else
                         f"the last one wrote {int(watcher['age'] // 60)} minutes ago")
                      + "; see invariant oracle status")
+    heavy_runs = _heavy_runs()
+    lines += heavy_runs.lines()
     config = load_user_config()
     cap = chainstep.machine_cap(config)
     lines.append(f"machine: {ledger['machine_live']} of "
@@ -11371,6 +11563,7 @@ def cmd_oracle_chain_status(args) -> int:
     return emit(args, {"projects": rows, "machine_live": ledger["machine_live"],
                        "machine_cap": cap, "notices_owed": ledger["notices_owed"],
                        "usage": facts, "weekly_usage_max": most,
+                       "heavy_runs": heavy_runs.to_dict(),
                        "watcher": {"stale": watcher["stale"], "age": watcher["age"]}},
                 "\n".join(lines))
 
@@ -11502,7 +11695,14 @@ def cmd_oracle_chain_yield(args) -> int:
     sessions = SessionDomain(
         manifest, JsonStore(manifest.state_root),
         host_alive=_lease_host_alive if manifest.store is not None else None)
-    sessions.transition(session, "abandoned", reason=_YIELD_REASON)
+    try:
+        sessions.transition(session, "abandoned", reason=_YIELD_REASON)
+    except LockTimeout as exc:
+        raise LockTimeout(
+            f"{exc}\n  the start was yielded and its window closed; what is left is the "
+            f"session: invariant session transition abandoned --id {session} --reason "
+            f"{_YIELD_REASON!r}"
+        ) from exc
     return emit(args, {"project": entry.to_dict(), "actions": actions, "abandoned": session},
                 "\n".join([*(_chain_line(a) for a in actions),
                            f"  session {session} is abandoned ({_YIELD_REASON})"]))
@@ -12683,7 +12883,7 @@ def cmd_hook(args) -> int:
             manifest_start=manifest_start,
             manifest=located,
             probe=is_probe(body),
-            pipeline_lock_timeout=HOOK_LOCK_SECONDS,
+            record_lock_timeout=HOOK_LOCK_SECONDS,
         )
     except InvariantError as exc:
         # No manifest found anywhere. A shim only exists where `init` put it,
@@ -13585,7 +13785,75 @@ def build_parser(without: Collection[str] = ()) -> argparse.ArgumentParser:
     q.set_defaults(func=cmd_session_decisions)
 
     q = session.add_parser(
-        "sync", help="rebase this session's branch onto its base", parents=[session_arg]
+        "turn",
+        help="take this project's turn to land, or a place in the line (ADR-046)",
+        description=(
+            "One session of a project lands at a time, from taking in the base branch "
+            "to the merge. Exit 0: it is this session's turn. Exit 1: not yet, so run it "
+            "again; a place in the line is kept. A session that lands after another task "
+            "has no place until that task has landed."
+        ),
+        parents=[session_arg],
+    )
+    q.add_argument("--wait", type=float, default=None, metavar="MINUTES",
+                   help="look again for this many minutes before it answers")
+    way = q.add_mutually_exclusive_group()
+    way.add_argument("--give-back", action="store_true",
+                     help="return the turn, or leave the line")
+    way.add_argument("--show", action="store_true",
+                     help="who is landing and who waits; takes nothing")
+    q.set_defaults(func=cmd_session_turn)
+
+    q = session.add_parser(
+        "parts",
+        help="say which files this session's task changes, before it changes any (ADR-046)",
+        description=(
+            "Said once, before the worktree is made. Exit 0: keep, or by itself: go on. "
+            "Exit 1: put back, so stop; or not yet, so run it again."
+        ),
+        parents=[session_arg],
+    )
+    q.add_argument("parts", nargs="*", metavar="PART",
+                   help="a file, a folder with / at its end, a pattern, or thing:<name>")
+    q.add_argument("--unknown", action="store_true", help="nobody can say which files")
+    q.add_argument("--why", default=None, metavar="LINE", help="with --unknown: why")
+    q.add_argument("--wait", type=float, default=None, metavar="MINUTES",
+                   help="wait this long for the tasks above that still look (default 9)")
+    q.set_defaults(func=cmd_session_parts)
+
+    q = session.add_parser(
+        "patch",
+        help="a file two running tasks need: ask for it, send a change, take one (ADR-046)",
+    )
+    verbs = q.add_subparsers(dest="verb", required=True)
+    for verb, said in (
+        ("ask", "say that this session needs files another task holds"),
+        ("offer", "send the change of this session to the task that holds the files"),
+        ("apply", "take a change into this session's copy, whole or not at all"),
+        ("decline", "leave a change to the task that sent it, which lands after this one"),
+        ("withdraw", "this session does not need it any more"),
+        ("list", "who asked for what, and how it stands"),
+        ("show", "one of them whole, with the change as it was sent"),
+    ):
+        v = verbs.add_parser(verb, help=said, parents=[session_arg])
+        if verb == "ask":
+            v.add_argument("paths", nargs="+", metavar="PATH")
+        elif verb == "offer":
+            v.add_argument("patch", nargs="?", default=None, metavar="ID")
+            v.add_argument("--tests", nargs="+", default=None, metavar="PATH",
+                           help="the test files that come with it")
+        elif verb != "list":
+            v.add_argument("patch", metavar="ID")
+        if verb in ("ask", "decline"):
+            v.add_argument("--why", required=True, metavar="LINE", help="the reason, one line")
+        if verb == "apply":
+            v.add_argument("--adapted", action="store_true",
+                           help="only note that this session made the change in its own words")
+        v.set_defaults(func=cmd_session_patch)
+
+    q = session.add_parser(
+        "sync", help="rebase this session's branch onto its base and keep account of it",
+        parents=[session_arg]
     )
     q.set_defaults(func=cmd_session_sync)
 
@@ -13706,6 +13974,14 @@ def build_parser(without: Collection[str] = ()) -> argparse.ArgumentParser:
     )
     q.set_defaults(func=cmd_pipeline_lint)
 
+    q = pipeline.add_parser(
+        "run", help="run a command once no other heavy run is going, and record nothing "
+        "(ADR-046 D18)", parents=[session_arg],
+    )
+    q.add_argument("words", nargs="*", metavar="-- command",
+                   help="the command, behind --; no shell reads it")
+    q.set_defaults(func=cmd_pipeline_run)
+
     # the queue (ADR-027 D2)
     queue = sub.add_parser(
         "queue", help="the project's queue of work that runs next"
@@ -13736,6 +14012,14 @@ def build_parser(without: Collection[str] = ()) -> argparse.ArgumentParser:
     q.add_argument("--increment", default=None, metavar="REF",
                    help="the decision record's increment this entry carries, "
                         "<record id>#<increment> (ADR-031 D20)")
+    parts_help = ("what the work changes: a file, a folder with / at its end, a pattern such as "
+                  "src/app/report_*.py, or thing:<name> for something only one task can use")
+    unknown_help = "nobody can say what the work changes, or it changes everything; with --why"
+    q.add_argument("--parts", action="append", default=None, metavar="PART",
+                   help=f"{parts_help}; repeatable, each comma-separated (ADR-046)")
+    q.add_argument("--unknown", action="store_true", help=unknown_help)
+    q.add_argument("--why", default=None, metavar="LINE",
+                   help="with --unknown: the reason, one line")
     q.add_argument("--waits-on", action="append", default=None, metavar="REF",
                    help="an entry (Q<n>, or a range Q<a>-Q<b>) or work item this entry waits "
                         "on; repeatable, each comma-separated (ADR-027 ruling 22)")
@@ -13764,6 +14048,15 @@ def build_parser(without: Collection[str] = ()) -> argparse.ArgumentParser:
                    help="entries (Q<n>, Q<a>-Q<b>) and work items; replaces what it waits on")
     q.add_argument("--clear", action="store_true", help="it waits on nothing")
     q.set_defaults(func=cmd_queue_wait_on)
+    q = queue.add_parser("parts", help="say what a queued entry's work changes (ADR-046)")
+    q.add_argument("entry", help="the entry's id, Q<n>")
+    q.add_argument("parts", nargs="*", default=[], metavar="PART",
+                   help=f"{parts_help}; replaces the whole list")
+    q.add_argument("--unknown", action="store_true", help=unknown_help)
+    q.add_argument("--why", default=None, metavar="LINE",
+                   help="with --unknown: the reason, one line")
+    q.add_argument("--clear", action="store_true", help="forget what it said")
+    q.set_defaults(func=cmd_queue_parts)
     q = queue.add_parser("increment",
                          help="say which decision record's increment an entry carries")
     q.add_argument("entry", help="the entry's id, Q<n>")

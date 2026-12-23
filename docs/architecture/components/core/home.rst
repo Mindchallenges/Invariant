@@ -33,6 +33,9 @@
    ``minimum_model_of`` and ``model_ladder_of``, each ``None`` when unset so
    the CLI takes the host adapter's
 
+   Since ADR-046 increment 5 (:need:`DEC_ADR_046_D18`): ``heavy_turn_folder``,
+   where ``core/heavyturn`` keeps the turn all projects share
+
    **Never does:** Merge a level into a configuration (``manifest`` does);
    write ``repos:`` (``stores`` does, for ``store link``); resolve a store
 

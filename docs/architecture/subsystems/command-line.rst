@@ -20,7 +20,9 @@ What the command line calls, each arrow with what it carries:
            CONBOARD["onboarding: init's docs offers, the home's store placed, the plan (ADR-016 D4, D5; ADR-020 D1); the launch host's program offered, ProgramProbe, ProgramInstall (ADR-042 D6, inc 7)"]
            CPROMPTS["prompts (ADR-016 D4)"]
            CCONFIG["configure: asks a questionnaire run (ADR-017 D2, D3)"]
-           CPIPEPLUG["commands/pipeline: pipeline build's and pipeline lint's handlers, the pipeline plug-in (ADR-041 D1, D5, D11)"]
+           CPIPEPLUG["commands/pipeline: pipeline build's, lint's and run's handlers, the pipeline plug-in (ADR-041 D1, D5, D11; ADR-046 D18)"]
+           CQUEUEPLUG["commands/queue: queue parts' handler and words, the queue plug-in (ADR-046 inc 3)"]
+           CSESSPLUG["commands/session: the handlers of session turn, sync, patch and parts, the session plug-in (ADR-046 D14, D16, D17, D22)"]
            CMIGRATE["migrate: store migrate's sequence (ADR-014 D12, inc 7a, 7b)"]
            CSIGNEDE["signed_entries: CliEntryModels, an entry's model signed (ADR-037 D23, D28)"]
        end
@@ -28,6 +30,16 @@ What the command line calls, each arrow with what it carries:
        CBUILDS["core: builds"]
        CC["host: claude_code"]
        CCBREW["host: homebrew"]
+       CCOMMON["core: commonfiles"]
+       CHEAVYTURN["core: heavyturn"]
+       CSHELL["core: shell"]
+       HEAVYRUND["domains: heavyrun"]
+       LANDINGD["domains: landing"]
+       SHARINGD["domains: sharing"]
+       TELLINGD["domains: telling"]
+       CSHARE["core: sharing"]
+       PATCHESD["domains: patches"]
+       LOOKSD["domains: looks"]
        CCLAUNCH["host: claude_code_launch"]
        CCTABS["host: terminal_tabs"]
        CCTALK["host: claude_code_talk"]
@@ -104,7 +116,20 @@ What the command line calls, each arrow with what it carries:
        CLI --> WORKITEM
        CLI --> MEMDOMAIN
        CLI --> STATSDOMAIN
-       CLI -- "injects adapter_for, an ecosystem's adapter (ADR-041 inc 3)" --> SWEEPD
+       CLI -- "injects adapter_for, an ecosystem's adapter (ADR-041 inc 3), and the turn (ADR-046 D18)" --> SWEEPD
+       CLI -- "HeavyTurn, state: made in invariant's folder, injected into PIPELINE and SWEEPD; who has it and who waits, for session status and oracle chain status (ADR-046 D18)" --> CHEAVYTURN
+       CLI -- "heavy_turn_folder: where the turn is kept (ADR-046 D18)" --> CHOME
+       CLI -- "pipeline run: program_lines, every program sweep.no_full_run is asked about (ADR-046 D18)" --> CSHELL
+       CLI -- "common_files with the host's own files, injected into QUEUED (ADR-046 D3)" --> CCOMMON
+       CLI --> CSESSPLUG
+       CLI -- "session turn, sync, merge, resume, status (ADR-046 D16, D17); the window's sign injected from the attention record" --> LANDINGD
+       CLI -- "session start, status, turn; the hook's context (ADR-046 D13); the window's sign injected" --> SHARINGD
+       CLI -- "RECORD: whether a batch is on, one look at a file (ADR-046 D13)" --> CSHARE
+       CLI -- "session patch (ADR-046 D14)" --> PATCHESD
+       CLI -- "standing: how a patch stands, injected into the plug-in's handler" --> TELLINGD
+       CLI -- "session parts (ADR-046 D22)" --> LOOKSD
+       CLI -. "injects the sharing domain of a project with a batch on into ChainHands (ADR-046 D13)" .-> OCHAINSTEP
+       CLI -- "pipeline run: as_it_is, injected into the plug-in's handler (ADR-046 D18)" --> HEAVYRUND
        CLI --> RULES
        CLI --> MANIFEST
        CLI --> PLAN
@@ -158,6 +183,8 @@ What the command line calls, each arrow with what it carries:
        CLI -. "injects ChainHands: start-session's launch, domains/queue's begin, mark, fail; start and resume carry the entry's id, whose model the CLI resolves (ADR-037 D26)" .-> OCHAINSTEP
        CLI -- "chain hands: begin, mark, fail, requeue, mirror, reproduced (inc 5); launch_model (ADR-037 D26)" --> QUEUED
        CLI -- "queue link, queue mirror (inc 5)" --> QUEUED
+       CLI -- "queue parts, add --parts, --unknown: declare and the refusal injected into the plug-in (ADR-046 D2)" --> CQUEUEPLUG
+       CLI -. "injects what is common: common_files with the host's files, agent_files and the instruction files (ADR-046 D3)" .-> QUEUED
        CLI -- "queue render; session merge's re-render of the plan page (ADR-032 inc 6)" --> QUEUED
        CLI -- "hook statusline: reading_from_statusline, statusline_text; hooks statusline: install_statusline" --> CCUSAGE
        CLI -- "hook statusline: record_usage; the read_usage seam; weekly_max" --> OUSAGE

@@ -35,6 +35,10 @@
    fails a leg and leaves a re-run or a removal run untrusted, a leg whose
    template carries the target's device is not asked whether one is named,
    and the reading's notes join the sweep's notes.
+   Each of those runs takes the turn by itself and gives it back
+   (``turn``, a ``Turn``, handed in by the CLI with no end to its wait,
+   :need:`DEC_ADR_046_D18`), so other projects' runs come in between; a
+   further ecosystem's leg that does not use every core takes none.
 
 ``SWEEPD`` and ``CSWEEP`` are the sweep (IDEA_032 increments 3 and 4, ADR-010 D4,
 D6, D9): the whole suite run once on a cadence from the main checkout, its

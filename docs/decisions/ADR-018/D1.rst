@@ -286,7 +286,7 @@ ADR-018: D1 to D12
    page, its need and its table of increments, and its decisions go to pages in a folder
    beside it, ``decisions/ADR-<nnn>/``.
 
-   *Amended 2026-12-23 by* :need:`DEC_ADR_046` (IDEA_098, accepted, not built): the number
+   *Amended 2026-12-23 by* :need:`DEC_ADR_046` (IDEA_098, built in its increment 2): the number
    comes from a counter all worktrees share, not from the highest page in this
    worktree (:need:`DEC_ADR_046_D11`).
 

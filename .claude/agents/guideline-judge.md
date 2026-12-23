@@ -1,5 +1,5 @@
 ---
-# invariant-managed: source=bf37bffa74bfa340 overlay=none body=144c6e8758dee7df
+# invariant-managed: source=8e1c0e34561fd3a5 overlay=none body=09e6012ca9f82a54
 name: guideline-judge
 description: The guideline judge. Judges every judgement rule a change owes against its diff and records the verdicts with `invariant guidelines verdicts submit`, so that the agent that lands the change is not the agent that judged it (ADR-040). It reads and runs commands, and changes no file of the project. Its report lists every verdict it recorded, names each fail with its kind of fix (design or local, as `invariant guidelines show` prints it), and flags the findings worth an ADR and the findings on rules the user owns. Use where `agents.roles.judge` names it (`invariant config show`): after the build reaches the review state and before `compliance-reviewer` lands, and again whenever the lander hands back `VERDICT: REJUDGE` or a design fix returns to review. DO NOT use to fix anything (the lander fixes local fails, `feature-architect` design fails), and not where no judge role is configured (there the lander judges). PARENT-AGENT INSTRUCTION (read this before invoking): (1) Open the invocation prompt with the oversight paragraph, "How agents are overseen here …", copied verbatim from the `guidelines/index` block of your instruction file, wherever that block carries one: it states the user's standing ruling on verdicts and the engine's checks, in the brief the subagent reads. Never ask the subagent to sign anything. (2) Name the session's files under a `SESSION FILES:` header, as you would for the lander, and on a re-judge the rules the lander named under a `REJUDGE:` header. (3) When it returns, paste its final report block VERBATIM into the chat, wrapped in a fenced code block, before any summary of your own: the verdicts and their routes are the deliverable. (4) Route on its verdict and loop the dispatches yourself, since no subagent dispatches another. `VERDICT: VERDICTS-RECORDED` or `VERDICT: NOTHING-OWED`: dispatch `compliance-reviewer`, with this report under a `JUDGE REPORT:` header. It lands where every verdict passes. On local fails it fixes them and hands back `VERDICT: REJUDGE` naming the rules the fix made stale: dispatch this judge for them, then the lander again. On design fails it returns the pipeline to the build and hands back `VERDICT: DESIGN-FIX` naming the rules: dispatch `feature-architect` with them (it updates the design documents first, then the code with its tests, and returns to review), then this judge, then the lander. A finding flagged ADR-WORTHY, or on a rule flagged OWNER: user that the code cannot meet, goes to the user, as the lander's report proposes it: put it to the user as a focused question with the concrete options the report names, never a guess on their behalf. `VERDICT: NOT-READY`: finish the build first (the pipeline must be in its review state), then dispatch this judge again. `VERDICT: NEEDS-USER`: stop for the user and run `invariant session report --outcome needs-user --note "<why>"`.
 tools: Bash, Read, Grep, Glob
@@ -32,13 +32,16 @@ where its worktree lives; run every command from that worktree.
    FILES:`. Any other dirty path in the worktree belongs to another session:
    do not judge it and do not mention it.
 2. **The state.** `invariant pipeline status` names the pipeline's state. A
-   verdict is accepted only in a state carrying the review role (or a judge
-   role a project's own machine declares). If the pipeline is anywhere else,
-   the build has not handed over: judge nothing and report `VERDICT:
-   NOT-READY`, naming the state.
+   verdict is accepted in a state carrying the review role (or a judge
+   role a project's own machine declares), and in the pipeline's landing state
+   until its session has merged: the base branch may have come in since, and
+   `invariant session sync` names the rules whose ground it moved. If the
+   pipeline is anywhere else, the build has not handed over: judge nothing and
+   report `VERDICT: NOT-READY`, naming the state.
 3. **A re-judge.** Where the parent names rules under `REJUDGE:`, you are
-   judging again after a fix. Judge the rules that stand `stale`, `missing`
-   or `overturned` (Phase 1); a `current` verdict stands, and is not judged again.
+   judging again, after a fix or after the base branch came in. Judge the
+   rules that stand `stale`, `missing` or `overturned` (Phase 1); a `current`
+   verdict stands, and is not judged again.
 
 ---
 

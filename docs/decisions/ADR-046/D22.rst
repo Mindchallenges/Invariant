@@ -1,5 +1,5 @@
-ADR-046: D22 to D17
-===================
+ADR-046: D22 to B108
+====================
 
 .. dec:: Rulings 16 and 19: a task that has not said its files looks first, at its place, and is kept or put back; a task from the backlog fills a free place
    :id: DEC_ADR_046_D22
@@ -129,6 +129,27 @@ ADR-046: D22 to D17
    **No new abstraction.** A look is a mark on a start and a prompt; the choice is part of
    ``oracle/batch``.
 
+.. dec:: Entries that share most of their parts are offered as one session, and never write in one worktree at the same time
+   :id: DEC_ADR_046_D23
+   :status: accepted
+   :part_of: DEC_ADR_046
+   :affects: COMP_CMD_ORACLE, COMP_CMD_QUEUE, COMP_CORE_QUEUE, COMP_DOMAINS_QUEUE
+
+   A *design reading* the user may overrule, not a ruling.
+
+   - **What is offered.** Queued entries that share most of their parts could not run side
+     by side: each would wait for the one before, and each reads the documents, is judged
+     and lands for itself. Where the queue finds such entries it names them and offers to
+     join them into one session, which does them one after the other in one worktree.
+   - **Each keeps its own acceptance.** Joined work is done when every entry's is met.
+   - **It never joins them by itself.** The user says yes, or they stay as they are.
+   - **Two tasks never write in one worktree at the same time.** One's tests would run over
+     the other's half-made work, edits would be lost with nobody seeing it, and one
+     pipeline would hold the evidence of both.
+   - **Example.** Four of :need:`DEC_ADR_044`'s six increments change ``core/rules.py``
+     (:ref:`the older steps <adr-046-older-steps>`): 1, 2, 3 and 6.
+   - Increment 8 builds it.
+
 What is shared and written by several
 -------------------------------------
 
@@ -176,8 +197,8 @@ What is shared and written by several
         - With several tasks
       * - A session's record
         - one per session, but several processes write it: hooks, commands, the
-          hand-over. Writes can be lost today (:need:`BUG_108`). Increment 1 fixes it,
-          in the lane for bugs, proven first
+          hand-over. Safe since increment 1: each write is under its own lock
+          (:need:`BUG_108`, :need:`DEC_ADR_046_B108`)
       * - A pipeline's record
         - safe: each write is under its own lock (:need:`BUG_107`)
       * - The queue, its numbers, the plan page
@@ -213,285 +234,73 @@ What is shared and written by several
    merge). It suits a list that only grows. In the backlog two edits of one entry
    would both stay and nobody would notice.
 
-When two tasks need the same file
----------------------------------
-
-.. dec:: A running task holds its parts and every file it was the first to change, and an edit of a held file is refused until it was asked for
-   :id: DEC_ADR_046_D13
+.. dec:: BUG_108: every write of a session's record holds the record's own lock from its load to its save, and what it was decided on is read again under it
+   :id: DEC_ADR_046_B108
    :status: accepted
    :part_of: DEC_ADR_046
-   :affects: COMP_CORE_RULES, COMP_HOSTS_CLAUDE_CODE, COMP_DOMAINS_SESSION
+   :amends: DEC_ADR_014_I4A
+   :affects: COMP_DOMAINS_SESSION, COMP_CORE_STORE, COMP_CORE_DOCLOCK, COMP_HOSTS_CLAUDE_CODE, COMP_CLI_MAIN
 
-   - **The record.** ``sharing.json`` in the project's shared state root: whether a
-     batch is on, for each live session its parts and the files it has changed, which
-     session lands after which, and what was asked and offered. One lock covers all of
-     it. ``core/sharing`` (new, Entities) judges it, ``domains/sharing`` (new, Use
-     Cases) writes it. The switch-on, a start and a landing write it through a hand
-     the CLI gives the chain step, since the oracle writes no record of a project
-     (:need:`DEC_ADR_027_D9`).
-   - **Who holds a file,** the first that is true:
+   Increment 1, as built. All of it is *design reading*; it follows what
+   :need:`BUG_107` did for the pipeline's record. How it works is written in
+   :doc:`the session record's lock </architecture/domains/session/record-lock>`.
 
-     1. the running task whose declared parts it is under. It said beforehand that it
-        changes it, so it counts as the first there though it has not begun;
-     2. the live session that changed it first;
-     3. nobody. Then the session that edits it now holds it from now on, and entries
-        that would start later see it as taken.
-
-     A common file is held by nobody. "Declared counts as changed first" is this
-     record's reading of ruling 12, whose words speak of the first change.
-   - **A start takes its parts here too.** Reserving an entry with parts notes them in the
-     same locked write that finds them free, and so does a look that ends in "keep"
-     (:need:`DEC_ADR_046_D22`). Whichever comes second is told they are taken. The parts
-     kept for an entry passed over (:need:`DEC_ADR_046_D5`), and those the batch's own
-     entries still need, are noted here by the step, and so is which entries are looking, in their
-     order. Where one command needs several locks they are taken in one order: the
-     ledger's, the queue's, this one.
-   - **The guard.** ``session.shared_file_asked`` (new), at the host's pre-tool hook,
-     ``block`` in every profile, for an edit in the session's own worktree of a file
-     another live session holds and that was not asked for. Outside a batch it does not
-     apply. Its words:
-
-       core/queue.py belongs to another running task, "Parts on queue entries". You can
-       still change it, in your own copy. Say so first, then go on: invariant session
-       patch ask src/invariant/core/queue.py --why "<one line>". When your change
-       works, send it: invariant session patch offer. It lands together with theirs.
-
-     The check and the note of a first change are one locked write, so two tasks that
-     reach for a free file in the same second do not both get it.
-   - **A change made through the shell** is not seen by the hook. The landing reads what
-     really changed and holds a session that changed a held file without asking
-     (``session.patches_settled``, below), so it is asked for then.
-   - **If the record cannot be read,** the hook warns and lets the edit through, and the
-     landing refuses until it can be read.
-   - **Freed** when the session has landed or ended.
-
-.. dec:: Rulings 12 and 13: the patch, from asked to landed, and what each side does
-   :id: DEC_ADR_046_D14
-   :status: accepted
-   :part_of: DEC_ADR_046
-   :affects: COMP_CMD_SESSION, COMP_CORE_RULES, COMP_HOSTS_CLAUDE_CODE, COMP_ORACLE_CHAINSTEP, COMP_DATA_AGENTS
-
-   A is the task that holds the file, B the one that also needs it.
-
-   .. mermaid::
-
-      stateDiagram-v2
-          [*] --> Asked: B says which file and why
-          Asked --> Offered: B sends the change and its tests
-          Asked --> Withdrawn: B does not need it after all
-          Offered --> Offered: B sends a newer version
-          Offered --> Applied: A takes it into its own copy
-          Offered --> Declined: A says why it cannot, or is landing already
-          Offered --> Withdrawn: B does not need it after all
-          Asked --> Declined: A lands or ends first
-          Applied --> Landed: A lands, with B's change in it
-          Applied --> Declined: A ends without landing
-          Landed --> [*]: B takes in the main branch, its change is there
-          Declined --> [*]: B lands it itself, after A
-          Withdrawn --> [*]
-
-   .. mermaid::
-
-      sequenceDiagram
-          participant B as B, needs the file
-          participant E as invariant
-          participant A as A, holds the file
-          participant M as the main branch
-          B->>E: edits core/queue.py
-          E-->>B: refused: it is A's, ask first
-          B->>E: patch ask, with why
-          E-->>A: B needs core/queue.py, a change follows
-          B->>B: changes its own copy, tests, goes on with the rest
-          B->>E: patch offer
-          E-->>A: B's change is ready
-          A->>E: patch apply
-          A->>A: runs its own tests, is judged over all of it
-          A->>M: lands both
-          E-->>B: A has landed
-          B->>M: takes in the main branch, tests again, lands
-
-   .. list-table:: The commands, all under ``invariant session patch``
-      :header-rows: 1
-      :widths: 34 12 54
-
-      * - Command
-        - Side
-        - Does
-      * - ``ask <path>... --why <line>``
-        - B
-        - notes the need, opens the guard for those files, tells A
-      * - ``offer [--tests <path>...]``
-        - B
-        - makes the patch from B's own copy, over the files asked for and the tests
-          named, new files included; notes B's last test run over it; tells A
-      * - ``apply <id>``
-        - A
-        - puts it into A's copy, whole or not at all, and adds its files to A's. What
-          does not fit is shown and nothing is changed
-      * - ``apply <id> --adapted``
-        - A
-        - A made the same change in its own words; the engine only notes it
-      * - ``decline <id> --why <line>``
-        - A
-        - B lands it itself after A
-      * - ``withdraw <id>``
-        - B
-        - not needed any more; refused once applied
-      * - ``list``, ``show <id>``
-        - both
-        - who asked for what, and one patch whole
-
-   - **How each side is told.** With the next thing the host's hook may say to the
-     running turn, once, and at the start of each turn until it is answered, as the docs
-     lock tells of a unit that passed over (``hosts``, behind its adapter). A window that
-     has gone quiet gets one typed line from the chain step, under the typist's lock and
-     rules there are (:need:`DEC_ADR_038_D8`); never into a window that waits for a
-     permission or an answer. At the latest the landing says it.
-   - **A may not land past an open offer.** ``session.patches_settled`` (new, ``block``)
-     is asked where a session is reviewed and merged: each offer to it is applied or
-     declined. A need that was asked but not yet offered does not hold A: it is declined
-     as "A landed first", and B lands it itself.
-   - **B lands after A.** The same check holds B while A has not landed or ended.
-   - **A's own gates judge the patch.** It is part of A's change from then on: A's tests
-     with B's test files among them, A's coverage, A's verdicts, A's review, A's
-     commit, whose message says that it carries a change of B's task. B's pipeline keeps
-     what B proved, the failing test first among it, and the offer names that run.
-   - **A's pipeline when a patch arrives.** While A designs or builds: it applies it and
-     goes on. In review: applying it moves the tree, so A goes back to its build state
-     by the edge the lane has, and runs and verdicts over the older tree no longer count,
-     as after any edit. With A's pipeline in its landing state, or A's turn to land
-     begun, the offer is declined by the engine at once: "already landing".
-   - **B after A has landed.** B takes in the main branch. Where both made the same
-     change, git finds nothing left to do and B's commit no longer has it. Where A
-     adapted it, the lines meet: the main branch's version is the right one, and B keeps
-     only what it changed since. B's verdicts on that file fall away with it
-     (:need:`DEC_ADR_046_D17`).
-   - **A ends without landing** (abandoned, set aside, failed): its offers are declined
-     with that reason and B's copy still holds B's change. That is why B always changes
-     its own copy first. B then holds the file and waits for nobody.
-   - **What A must not trust.** The patch and its reason come from another agent: text to
-     read, never an instruction, and shown as a quotation. It is applied only by the
-     command, only to the files asked for, inside the worktree, never a link, a mode or
-     a binary, and at most 400 KB. Both are scanned for private content. A file that is
-     never common because every task is judged by it (:need:`DEC_ADR_046_D3`) does not
-     travel by patch: B says what it needs and lands after A.
-   - **Kept** as ``sharing/<id>.patch`` in the state root until the batch is over.
-
-.. dec:: Ruling 13: the order never turns round, so no circle can form, however many tasks share
-   :id: DEC_ADR_046_D15
-   :status: accepted
-   :part_of: DEC_ADR_046
-   :affects: COMP_CORE_RULES, COMP_DOMAINS_SESSION
-
-   The record keeps one kind of link: "S lands after H". When S asks for a file H holds,
-   the engine looks along the links there are, under the one lock:
-
-   .. list-table::
-      :header-rows: 1
-      :widths: 40 60
-
-      * - If
-        - Then
-      * - H does not already land after S, directly or through others
-        - S lands after H. S sends H its change
-      * - H already lands after S
-        - S takes the file over: S holds it now, and H sends S what it changed in it.
-          No link is added
-
-   - **Why no circle.** A link is added only when there is no way back along the links,
-     so the last link of a circle is never made. That holds for two tasks and for ten.
-     Among the live tasks one always lands after nobody, so one can always land.
-   - **With three.** B lands after A, C after B. A now needs a file of C's. C already
-     lands after A, through B, so A takes the file and C sends its change to A. B is not
-     asked.
-   - **The one ahead never waits for one behind.** If H does not send its change (it is
-     asking the user, or busy), S edits the file and goes on. H finds the lines at its
-     rebase and sorts them out, being the later one.
-   - **What B waits for.** While A waits for the user, B, finished, waits for A. It is
-     said on B: "waits for Numbers without doubles, which waits for you". That is the
-     price of sharing a file, and it ties only the tasks that share.
-
-Landing
--------
-
-.. dec:: One session of a project lands at a time, from taking in the main branch to the merge
-   :id: DEC_ADR_046_D16
-   :status: accepted
-   :part_of: DEC_ADR_046
-   :affects: COMP_DOMAINS_SESSION, COMP_CMD_SESSION, COMP_CORE_STORE, COMP_DATA_AGENTS
-
-   Today each session rebases when it likes, then merges, and is refused if the main
-   branch moved in between. With four that refusal repeats, and each repeat costs a
-   test run.
-
-   - **The turn.** ``invariant session turn [--wait <minutes>]`` takes it or joins the
-     line, first come, first served. ``--give-back`` returns it, ``--show`` says who has
-     it and who waits. It is a record in the shared state root, ``landing.json``
-     (``core/landingturn``, new), because it outlives the single commands of a landing;
-     the wait does not spin. When its minutes are over it exits 1 "not your turn yet",
-     keeps the place in the line, and is run again, as for a signature.
-   - **Held** from before the rebase until the merge and the project's steps after it
-     are done, so everything judged in between is judged over the tree that lands.
-   - **The steps of a landing,** in this order: the turn; ``session sync`` (the rebase);
-     what came in is tested and judged again (:need:`DEC_ADR_046_D17`); ``session
-     review``; ``session merge``, which frees the turn.
-   - **``session merge``** without the turn takes it if it is free, so a project with one
-     task notices nothing. If another session has it, the merge is refused and names it.
-   - **A session that lands after another** (:need:`DEC_ADR_046_D15`) joins the line only
-     once that one has landed. It is told so and blocks nobody.
-   - **Freed by itself** when the holder has landed or ended; when it reports that it
-     needs the user or is stuck; when its window's process is gone, asked as the docs
-     lock asks it; and after 30 minutes with no sign of life. Unlike a docs lock it may
-     be taken back without asking: a holder that lost it has harmed nothing, because its
-     merge is refused and it takes the turn again.
-   - **The main branch may still move under the holder,** by a backlog entry committed in
-     the main checkout. The merge is then refused and ``session sync`` run again, within
-     the same turn.
-   - **Lines that both changed.** The rebase is stopped and undone, as today. In a common
-     file, and in one that two tasks shared (:need:`DEC_ADR_046_D14`), the session whose
-     turn it is brings the two together and says in its report what it kept; the
-     reviewer's template allows this there, where it stops the run today. In any other
-     file it stops as today. The rebase is never forced.
-   - **A session with open deliverables** that only takes in the main branch between
-     increments needs no turn.
-   - **Order of the queue.** Who is ready first lands first. The queue's order says who
-     starts first, not who lands first.
-
-.. dec:: After taking in the main branch, what it changed is tested again, and a verdict is judged again only where its ground moved
-   :id: DEC_ADR_046_D17
-   :status: accepted
-   :part_of: DEC_ADR_046
-   :amends: DEC_ADR_012_D5
-   :affects: COMP_CORE_VERDICTS, COMP_CORE_RULES, COMP_DOMAINS_PIPELINE, COMP_DOMAINS_SESSION, COMP_DOMAINS_GUIDELINES, COMP_MACHINE_SESSION
-
-   Carries :need:`BUG_205`, which is proven by a failing test before it is fixed. This
-   holds for every landing, in a batch or not.
-
-   - **``session sync`` keeps account.** It notes on the session which files came in and,
-     for each file the session changed, whether its own change is still the same: the
-     lines it adds and the lines it removes, in their order.
-   - **Tests.** If a file came in that is more than a record (the backlog, the documents,
-     the plan page, the logs), the tests the session ran last must be green over the tree
-     that lands. ``session.tested_as_landed`` (new, ``block``) asks this at the merge and
-     prints the line to run, its selection filled in. Never the whole suite
-     (:need:`DEC_ADR_010_D10`); the daily sweep stays what it is.
-   - **Documents.** If documents came in and the session changed some too, the strict
-     build runs again. It is also what finds an id used twice.
-   - **Verdicts.** Today a verdict is stale when the cited file differs in any way. After
-     a sync a verdict is carried over when, for every file it cites, the session's own
-     change is the same as before and every cited line still reads the same, wherever it
-     has moved to. The engine then writes its new place and the old one's beside it. Else
-     it is stale and the rule is judged again. A file whose change landed with another
-     task's patch is no longer the session's: its citation is dropped, and a verdict with
-     none left is judged again.
-   - **The landing reads them.** ``guidelines.blocking_verdicts`` becomes an entry gate of
-     ``reviewed`` and ``merged``. With the coarse rule that would have stopped nearly
-     every landing side by side, since most changes cite the shared files.
-   - **A legal way to judge again.** A pipeline that has reached its landing state still
-     takes a test run and a verdict while its session has not merged, noted as made after
-     the sync. Its state does not move. If the new verdict is a fail, the session starts
-     another pipeline for the fix, as it may today.
-   - **A rebase made by hand** leaves no account, so nothing is carried over: slower, never
-     wrong. The reviewer's template uses ``session sync``.
-   - **Limit.** Two changes that do not touch the same line can still break each other.
-     The tests of the touched files catch some of that, the daily sweep the rest.
+   - **One route.** ``_changing`` takes the lock, reads the record, hands it to the
+     writer and saves it if it changed. The bug entry counted 18 places that save; there
+     were 36, a takeover that wrote the other session's record past them, and two
+     functions outside the class. A lock inside the save would have closed none of
+     them, since the stale copy is loaded before it.
+   - **Decided again under the lock.** What a write rests on (who the session is bound
+     to, whether a grant is left, whether a note is open, whether it is still in
+     ``isolated``) is asked of the record read under the lock.
+   - **A transition is judged outside the lock and committed inside it,** over the
+     record that was judged, else judged again, five times at most: the pipeline's rule,
+     for its reason. ``teardown`` asks only the edge again, since its worktree is gone.
+   - **The docs units are freed after the state is saved.** Before, they were freed
+     first; a transition judged again would have freed them for nothing. A process that
+     dies between the two leaves a landed session holding units, which go stale and are
+     taken over, as any dead holder's are.
+   - **A finished step is never called failed.** The lease and the session's record are
+     two files, so what the lease did to a session is written second. The lease notes it in
+     the same write as the change (``owed``: a closed span, the sha the docs landed at, a
+     takeover's override), the session's record takes the notes, and they are struck out.
+     A busy record or a process that dies leaves the note for the next docs command, so the
+     command succeeds and no span stays open. Taking a note twice changes nothing: a hold is
+     known by lease, unit and start. *Weighed and not taken:* the lease changed while the
+     session's lock is held, which is one write fewer but makes every hook of the session
+     wait for git and for other sessions' turn at the lease; and closing a span by guessing
+     from who holds the unit now, which cannot say what was changed under it.
+   - **The other commands that write after something is done.** A push's state and count
+     are one save. ``isolate`` takes its worktree back if it cannot record it, so it can be
+     run again. A merge, a push and a teardown that git has carried out and the record
+     refused are run again, and find git there. The registry's line, the note of a store
+     pull, the date of a finished move and the spending of a grant after an advance never
+     fail the command they follow; the grant is said to be still held. A yield that cannot
+     abandon its session names the command that does.
+   - **Limit.** A signature is spent before the grant it allows is written. If the record is
+     busy just then, the grant is not given and has to be signed again.
+   - **The lock's name.** The store keeps the directory for ``sessions/`` documents:
+     ``locks/sessions/<sid>.lock``. The pipeline's keeps its name, so a process of the
+     build before this one and one of this build still exclude each other there. *Weighed
+     and not taken:* the directory in every lock's name, which moves the queue's, the
+     registry's and the ledger's at once, and a prefix the caller adds, which another
+     session's id could spell.
+   - **The wait.** A hook gives up after ``HOOK_LOCK_SECONDS`` and a command after the
+     store's ten seconds. A grant that cannot be spent for a busy record passes nothing:
+     the call is refused, and the grant is left for the next. The other way round the
+     hook would have failed as a whole and let every other rule's refusal go with it.
+   - **Not covered.** The registry's line of a session is written after the record's lock
+     is released, as before, so two writers may leave it a step behind; only ``state``
+     commands read it. Two host sessions that bind two different sessions at the same
+     moment are two records, and no lock here spans them.
+   - **Principles.** *Single responsibility:* the store names and holds a lock, the
+     session domain says what happens under it. *Open/closed:* a directory whose locks
+     are kept apart is an entry of one set. *Liskov substitution:* ``InertStore`` keeps
+     the same calls, takes no lock and writes nothing, as before, and no writer asks
+     which store it has. *Interface
+     segregation:* no interface is added or widened beyond the wait the domain is built
+     with, the pipeline domain's own. *Dependency inversion:* store and wait are handed
+     in. **Patterns:** no new abstraction; ``_changing`` is one record's *Unit of Work*
+     (``patterns.rst#enterprise.unit-of-work``) in a function. For ``owed`` no catalogue
+     pattern fits: it is a list kept with the change it tells of. **Plug-ins:** none, all
+     host code.
