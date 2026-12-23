@@ -1459,7 +1459,7 @@ def _init_docs_step(prompter, docs: _InitDocs, candidate, *, location: bool = Tr
     if not onboarding_offer:
         return
     assessment, _report = _init_assessment(candidate(docs.choice))
-    if assessment is not None and assessment.gaps:
+    if assessment is not None and assessment.to_write():
         docs.mode = onboarding.offer_onboarding(prompter, assessment)
 
 
@@ -2386,7 +2386,14 @@ def _register_after_init(root: Path) -> dict:
 
 
 def cmd_doctor(args) -> int:
-    from ..domains.docs import adoption_drift, mandate_row, plantuml_row, venv_row
+    from ..domains.docs import (
+        adoption_drift,
+        conf_extensions,
+        mandate_row,
+        plantuml_row,
+        venv_row,
+    )
+    from ..domains.doctheme import theme_row
     from ..hosts.claude_code import ClaudeCodeHost
 
     checks: list[tuple[str, bool, str]] = []
@@ -2499,6 +2506,13 @@ def cmd_doctor(args) -> int:
         plantuml = plantuml_row(ctx.manifest)
         if plantuml is not None:
             checks.append(plantuml)
+        # The look stops nothing: absent or behind is a warning (ADR-047 D5).
+        look = theme_row(ctx.manifest, conf_extensions)
+        if look is not None:
+            label, current, said = look
+            checks.append((label, True, said))
+            if not current:
+                warned.add(label)
 
         # The command rows follow the lanes the project's sessions can run
         # (ADR-015 D2, ruling 5): a command is required where a selectable
@@ -3158,6 +3172,76 @@ def cmd_docs_decision_new(args) -> int:
         ]
     )
     return emit(args, payload, text)
+
+
+def cmd_docs_page_new(args) -> int:
+    """``invariant docs page new`` (ADR-047 D4): the ``docs`` plug-in's
+    handler, its entry imported only here, handed the pages domain's runner,
+    whose writes into a store the docs lock admits, and ``emit``."""
+    from ..domains import docpages
+    from .commands import docs as docs_plugin
+
+    ctx = Context(session_id=args.id)
+    return docs_plugin.new_command(
+        args,
+        run=lambda level, title, group, dry_run: docpages.new_page(
+            ctx.manifest, level, title, group=group, dry_run=dry_run,
+            admit=_store_policy_writes(ctx),
+        ).to_dict(),
+        emit=emit,
+    )
+
+
+def cmd_docs_decision_split(args) -> int:
+    """``invariant docs decision split`` (ADR-047 D7): the ``docs`` plug-in's
+    handler, handed the pages domain's runner and ``emit``."""
+    from ..domains import docpages
+    from .commands import docs as docs_plugin
+
+    ctx = Context(session_id=args.id)
+    return docs_plugin.split_command(
+        args,
+        run=lambda records, everything, dry_run: docpages.split_records(
+            ctx.manifest, records, everything=everything, dry_run=dry_run,
+            admit=_store_policy_writes(ctx),
+        ).to_dict(),
+        emit=emit,
+    )
+
+
+def cmd_docs_move(args) -> int:
+    """``invariant docs move`` (ADR-047 D6): the ``docs`` plug-in's handler,
+    handed the pages domain's runner, which reads the plan from where the
+    command runs, and ``emit``."""
+    from ..domains import docpages
+    from .commands import docs as docs_plugin
+
+    ctx = Context(session_id=args.id)
+    return docs_plugin.move_command(
+        args,
+        run=lambda plan, dry_run: docpages.move_pages(
+            ctx.manifest, docpages.read_plan(ctx.cwd / plan), dry_run=dry_run,
+            admit=_store_policy_writes(ctx),
+        ).to_dict(),
+        emit=emit,
+    )
+
+
+def cmd_docs_theme(args) -> int:
+    """``invariant docs theme`` (ADR-047 D5): the ``docs`` plug-in's handler,
+    handed the docs project, what knows the theme, what reads ``conf.py``'s
+    extensions and ``emit``; a write into a store asks the docs lock first."""
+    from ..domains import doctheme
+    from ..domains.docs import conf_extensions, docs_project
+    from .commands import docs as docs_plugin
+
+    ctx = Context(session_id=args.id)
+    srcdir = docs_project(ctx.manifest)
+    if not args.check:
+        _store_policy_writes(ctx)([srcdir / name for name in doctheme.theme_paths()])
+    return docs_plugin.theme_command(
+        args, srcdir=srcdir, theme=doctheme, extensions=conf_extensions, out=emit
+    )
 
 
 def cmd_docs_migrate(args) -> int:
@@ -8369,9 +8453,11 @@ def cmd_item_residue(args) -> int:
 
 def cmd_item_migrate(args) -> int:
     """Move every item into another backend, read back before it is written
-    (ADR-018 D14). The source store and the manifest are left as they are:
-    the output names the settings the migration session switches last."""
-    ctx = Context()
+    (ADR-018 D14). The manifest is left as it is, and so is the source store
+    but for a page whose items went to a folder of the same docs project: it is
+    a signpost from then on (ADR-047 D7). The output names the settings the
+    migration session switches last."""
+    ctx = Context(session_id=args.id)
     root = Path(ctx.manifest.root).resolve()
 
     def given(value):
@@ -8383,6 +8469,7 @@ def cmd_item_migrate(args) -> int:
         closed_path=given(args.closed_path),
         dry_run=args.dry_run,
         reader=args.reader,
+        admit=_store_policy_writes(ctx),
     )
     path = _spelled_under(root, done.path)
     closed = None if done.closed_path is None else _spelled_under(root, done.closed_path)
@@ -8420,13 +8507,25 @@ def cmd_item_migrate(args) -> int:
             )
         )
         lines += [f"    {u['path']}:{u['line']}  {u['id']}  {u['reason']}" for u in unconverted]
-        lines += [f"    note: {note}" for note in done.notes]
     if done.kept:
         lines.append(f"  the target held {done.kept} item(s) already, kept as they were")
-    lines.append(
-        "  the source store and the manifest are unchanged. The switch, when the "
-        "migration session makes it (delete the source store in the same session):"
-    )
+    left = [_spelled_under(root, page) for page in done.signposts]
+    if left:
+        lines.append(
+            f"  {', '.join(left)}: a signpost to the new pages "
+            f"{'then' if args.dry_run else 'now'}, since an id may not stand twice in one build"
+        )
+    lines += [f"    note: {note}" for note in done.notes]
+    if left and not args.dry_run:
+        lines.append(
+            "  the manifest is unchanged. Switch it in this session, since the old page "
+            "holds no item any more:"
+        )
+    else:
+        lines.append(
+            "  the source store and the manifest are unchanged. The switch, when the "
+            "migration session makes it (delete the source store in the same session):"
+        )
     lines += [f"    {key}: {value}" for key, value in settings.items()]
     payload = {
         "backend": done.backend,
@@ -8439,6 +8538,8 @@ def cmd_item_migrate(args) -> int:
         "dry_run": done.dry_run,
         "converted": list(done.converted),
         "unconverted": unconverted,
+        "signposts": left,
+        "widened": list(done.widened),
         "notes": list(done.notes),
     }
     return emit(args, payload, "\n".join(lines))
@@ -8678,6 +8779,29 @@ _RENDER_STATUS = {
     "edited": "{verb} {rel}: its hand edits were replaced; change the ruleset instead",
 }
 
+#: The parts of a page cut to the limit (ADR-047 D8): how those written are
+#: counted, and what is said of one somebody should look at, in the past and
+#: for a dry run.
+_PARTS_COUNTED = {
+    "new": "new",
+    "stale": "from an older ruleset",
+    "edited": "edited by hand",
+    "current": "current",
+}
+_PART_STATUS = {
+    "edited": (
+        "wrote", "would write", "its hand edits were replaced; change the ruleset instead",
+    ),
+    "removed": ("removed", "would remove", "no rule or pattern is on it any more"),
+    "kept": (
+        "kept", "would keep",
+        (
+            "no rule or pattern is on it any more, and it was edited by hand; move the "
+            "edit into the ruleset, then delete it"
+        ),
+    ),
+}
+
 
 _BLOCK_STATUS = {
     "new": "{verb} the {name} block into {rel}",
@@ -8840,6 +8964,28 @@ def _store_policy_writes(ctx: Context):
     return admit
 
 
+def _part_lines(parts, dry_run: bool) -> list[str]:
+    """What a render says of the parts of one page (ADR-047 D8): how many it
+    wrote and how they stood, then a line for each somebody should look at."""
+    statuses = [part.status for part in parts if part.status in _PARTS_COUNTED]
+    lines = []
+    if statuses:
+        pages = f"{len(statuses)} page{'' if len(statuses) == 1 else 's'}"
+        said = ", ".join(
+            f"{statuses.count(status)} {words}"
+            for status, words in _PARTS_COUNTED.items() if status in statuses
+        )
+        lines.append(
+            f"{'would write' if dry_run else 'wrote'} {pages} in "
+            f"{os.path.dirname(parts[0].relpath)}/: {said}"
+        )
+    for part in parts:
+        if part.status in _PART_STATUS:
+            done, would, why = _PART_STATUS[part.status]
+            lines.append(f"{would if dry_run else done} {part.relpath}: {why}")
+    return lines
+
+
 def _block_line(block, verb: str, overwrite_local: bool) -> str:
     if block.status == "absent":
         return (
@@ -8867,26 +9013,17 @@ def cmd_guidelines_render(args) -> int:
         text = "no guidelines ruleset configured; nothing to render"
     else:
         verb = "would write" if args.dry_run else "wrote"
-        text = _RENDER_STATUS[result.status].format(verb=verb, rel=result.relpath)
-        text += f" (ruleset {result.ruleset})"
-        rules = (
-            [
-                _RENDER_STATUS[result.rules_status].format(verb=verb, rel=result.rules_relpath)
-                + " (the rules as needs)"
-            ]
-            if result.rules_relpath is not None
-            else []
-        )
-        if result.patterns_relpath is not None:
-            rules.append(
-                _RENDER_STATUS[result.patterns_status].format(
-                    verb=verb, rel=result.patterns_relpath
-                )
-                + " (the pattern catalogue)"
-            )
-        text = "\n".join(
-            [text, *rules, *(_block_line(b, verb, args.overwrite_local) for b in result.blocks)]
-        )
+        lines = []
+        for rel, status, note in (
+            (result.relpath, result.status, f"ruleset {result.ruleset}"),
+            (result.rules_relpath, result.rules_status, "the rules as needs"),
+            (result.patterns_relpath, result.patterns_status, "the pattern catalogue"),
+        ):
+            if rel is not None:
+                lines.append(f"{_RENDER_STATUS[status].format(verb=verb, rel=rel)} ({note})")
+                lines += _part_lines([p for p in result.parts if p.of == rel], args.dry_run)
+        lines += [_block_line(b, verb, args.overwrite_local) for b in result.blocks]
+        text = "\n".join(lines)
     return emit(args, {
         "status": result.status,
         "written": result.written,
@@ -8903,6 +9040,9 @@ def cmd_guidelines_render(args) -> int:
             "status": result.patterns_status,
             "written": result.written,
         },
+        "parts": [
+            {"path": p.relpath, "of": p.of, "status": p.status} for p in result.parts
+        ],
         "blocks": [
             {"path": b.relpath, "block": b.name, "status": b.status, "written": b.written}
             for b in result.blocks
@@ -13087,6 +13227,45 @@ def build_parser(without: Collection[str] = ()) -> argparse.ArgumentParser:
     q.add_argument("title", help="the record's title, one line")
     q.add_argument("--dry-run", action="store_true", help="say what it would write")
     q.set_defaults(func=cmd_docs_decision_new)
+    q = decision.add_parser(
+        "split",
+        parents=[session_arg],
+        help="cut a long decision record into its page and a folder beside it (ADR-047 D7)",
+    )
+    q.add_argument("records", nargs="*", metavar="ADR-nnn", help="the records to cut")
+    q.add_argument("--all", action="store_true", help="every record over the page limit")
+    q.add_argument("--dry-run", action="store_true", help="prove it; write nothing")
+    q.set_defaults(func=cmd_docs_decision_split)
+    page = p.add_parser(
+        "page", help="the pages of the documentation, by level (ADR-047 D4)"
+    ).add_subparsers(dest="page_action", required=True)
+    q = page.add_parser(
+        "new", parents=[session_arg], help="write a page from its level's pattern, and list it"
+    )
+    q.add_argument("level", help="the level's id: system, component, function, ...")
+    q.add_argument("title", help="what the page is about, one line")
+    q.add_argument("--in", dest="group", metavar="GROUP",
+                   help="a folder of the level to put it in, made with its first page")
+    q.add_argument("--dry-run", action="store_true", help="say what it would write")
+    q.set_defaults(func=cmd_docs_page_new)
+    q = p.add_parser(
+        "move",
+        parents=[session_arg],
+        help="move the text of pages to new ones by a plan, proving nothing is lost (ADR-047 D6)",
+    )
+    q.add_argument("plan", help="the plan: which piece of which page goes where (YAML)")
+    q.add_argument("--dry-run", action="store_true", help="prove it; write nothing")
+    q.set_defaults(func=cmd_docs_move)
+    q = p.add_parser(
+        "theme",
+        parents=[session_arg],
+        help="write the look of the documentation into the docs project (ADR-047 D5)",
+    )
+    q.add_argument("--check", action="store_true",
+                   help="say how the copy there stands; write nothing")
+    q.add_argument("--force", action="store_true",
+                   help="write over files this project changed")
+    q.set_defaults(func=cmd_docs_theme)
     migrate = p.add_parser(
         "migrate", help="convert Markdown into the docs project through pandoc (ADR-018 D14)"
     ).add_subparsers(dest="migrate_kind", required=True)
@@ -13713,13 +13892,14 @@ def build_parser(without: Collection[str] = ()) -> argparse.ArgumentParser:
     q.set_defaults(func=cmd_item_residue)
 
     q = item.add_parser(
-        "migrate",
+        "migrate", parents=[session_arg],
         help="move every item, open and closed, into another backend (ADR-018 D14)",
     )
     q.add_argument("--to", required=True, choices=["markdown", "json", "sphinx_needs"])
     q.add_argument(
         "--path",
-        help="the target store; for sphinx_needs, default the docs project's backlog.rst",
+        help="the target store; for sphinx_needs a page (<name>.rst) or a folder of pages, "
+        "default the docs project's folder backlog",
     )
     q.add_argument(
         "--closed-path",

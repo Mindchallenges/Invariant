@@ -1,0 +1,453 @@
+Bugs from BUG_033
+=================
+
+.. bug:: The shipped agents' gate receipt hashes an empty diff under zsh
+   :id: BUG_033
+   :status: fixed
+   :severity: high
+   :priority: high
+   :area: data/agents
+   :batch: inert-instruments
+   :slug: gate-receipt-hashes-an-empty-diff-under-zsh
+   :affects: COMP_DATA_AGENTS
+
+   **Symptom.** The gate-receipt step shipped in this library's agent data runs
+
+   .. code:: bash
+
+      SESSION_FILES="<space-separated touched source/test/doc files>"
+      git diff --no-color HEAD -- $SESSION_FILES | shasum -a 256 | cut -d' ' -f1
+
+   **zsh does not word-split an unquoted parameter.** A multi-file set arrives at
+   git as ONE bogus pathspec, the diff comes back empty, and ``diff_sha`` becomes
+   ``e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855`` — the
+   SHA-256 of the empty string — regardless of what changed. **Four separate
+   agents hit this in one session**, each catching it only by recognising that
+   hash; one of them hit it inside a verification script it had written
+   specifically to catch its own mistakes.
+
+   **Reproduced, in a throwaway repository, two modified tracked files, zsh:**
+
+   ::
+
+      unquoted   -> 0 diff lines, sha e3b0c442…b855, exit 0
+      ${=…}      -> 14 diff lines, exit 0
+
+   ``git diff`` exits **0** on a pathspec that matches nothing and prints no
+   diagnostic — unlike ``git add``, which errors. So the failure emits no signal at
+   any layer: no output, no stderr, no non-zero status. Only the constant gives
+   it away, and only to a reader who recognises the constant.
+
+   **Expected.** A receipt over a non-empty file set reflects the diff of that
+   file set. A receipt that cannot be computed is not written.
+
+   **Why this is the dangerous one.** ``compliance-reviewer``'s Phase 5a fast path
+   compares its own ``WANT_DIFF`` against the receipt's ``GOT_DIFF`` and, on a match
+   with ``head``, runs an **incremental smoke build** and **reuses the architect's
+   coverage numbers** instead of re-running its gates. Both sides compute the hash
+   with the same broken expression, so both get the empty-string constant and
+   ``WANT_DIFF == GOT_DIFF`` **always**. ``head`` matches too in the intended workflow,
+   because the architect leaves the tree uncommitted for the reviewer to commit.
+
+   The receipt's entire purpose is stated in the spec — detect "whether anything
+   changed after you (e.g. the main agent edited a file post-handoff)" — and that
+   is precisely the case it cannot see. The short-circuit takes the fast path on a
+   tree that has moved, deterministically, every time.
+
+   **Precise scope, because the two files differ.** The literal unquoted expansion
+   ships in ``src/invariant/data/agents/feature-architect.md`` only.
+   ``src/invariant/data/agents/compliance-reviewer.md`` writes the same command with
+   a ``<SESSION FILE SET>`` placeholder, so its text is not itself broken — it
+   invites the operator to substitute a variable, which is how the reviewer side
+   reached the same empty hash. Both need editing; only one is a defect in the
+   shipped text, and a fix that changes only the architect leaves the reviewer
+   free to reintroduce it.
+
+   **This repository runs the defect against itself.** The installed copies under
+   ``.claude/agents/`` are regenerated from the shipped sources with a content hash
+   that ``doctor`` checks, and ``.claude/agents/feature-architect.md`` carries the
+   same unquoted expansion — regenerated most recently by ``ab8f7f8``. So the fix
+   lands in ``src/invariant/data/agents/`` and is regenerated; hand-patching the
+   installed copy makes ``doctor`` report drift on the repair.
+
+   **Fix.**
+
+   - ``${=SESSION_FILES}`` under zsh, or portably a shell **array** built in the
+     spec and expanded ``"${SESSION_FILES[@]}"``. Prefer the array: it is correct in
+     both shells and it does not depend on knowing which one the host runs.
+   - Give ``compliance-reviewer`` the same concrete construction instead of a
+     placeholder, so the two sides cannot drift.
+   - **A sanity check belongs in the spec, not only in the syntax.** A receipt
+     over a non-empty file set with a zero-line diff is suspicious on its face.
+     The architect should refuse to write a receipt whose diff is empty when it
+     knows it changed files; the reviewer should ignore a receipt whose
+     ``diff_sha`` is the empty-string hash. Naming that constant in the spec costs
+     one line and converts a silent match into a caught one — which matters
+     because the next way to produce an empty diff will not be a quoting bug.
+
+   **Why high and not critical, having been proposed as critical.** The argument
+   for critical is strong: it ships in the library, it is deterministic, it fires
+   on every run, and it turns the review agent's own change-detection into a
+   rubber stamp. Two things hold it at high. First, the consequence is a *missed*
+   gate, and a missed gate is recoverable by running it — nothing is destroyed and
+   nothing escapes, whereas :need:`BUG_027 <BUG_027>`, the other critical proposed in
+   this batch, writes something that cannot be unwritten. Second, the fast path
+   still runs an incremental smoke build and re-runs the touched-file test
+   classes; what is skipped is the full build and the full coverage pass, not
+   every check. That is a serious hole in the receipt's stated purpose and not the
+   disappearance of review. Priority is high regardless: the fix is small, the
+   failure is silent, and it affects every consuming project rather than this one.
+
+   **Rejected — pin the receipt block to bash with a shebang.** The agent spec
+   does not choose the operator's shell; the host runs these commands in whatever
+   shell it uses, and a snippet correct only under one shell has the same defect
+   one layer up. Write it shell-agnostically instead.
+
+   **Rejected — drop the fast path.** It would remove the defect and the feature
+   together. The receipt saves a cold rebuild between two agents sharing a gate
+   directory, which is real; the flaw is in how it computes its signature, not in
+   having one.
+
+   **Fixed: both agent specs build the pathspec as a shell ARRAY and expand it
+   quoted, and both name the empty-string hash as a refusal condition.**
+   ``feature-architect`` computes ``DIFF_SHA`` once, refuses to write a receipt whose
+   diff is empty over a non-empty file set, and says so; ``compliance-reviewer``
+   carries the same concrete construction instead of the ``<SESSION FILE SET>``
+   placeholder that let it reach the same empty hash, and discards a receipt where
+   either side's signature is the empty-string constant. An array is correct in
+   bash and zsh alike, so the fix does not depend on knowing the host's shell.
+
+   Re-verified from scratch in a throwaway repository, two modified tracked files,
+   zsh: unquoted → 0 diff lines and ``e3b0c442…b855``; array → 14 diff lines and a
+   real digest; the same array under bash → 14 lines.
+
+   ``tests/test_assets.py`` now reads the shipped markdown, extracts only its fenced
+   shell blocks — the prose names the broken form deliberately, and a check that
+   could not tell an example from an instruction would forbid documenting the
+   defect — and asserts the construction and the named constant on BOTH agents.
+   That is the answer to the entry's closing thought: the shipped instruction now
+   has a test that runs against it.
+
+   The installed copies under ``.claude/agents/`` were regenerated from the shipped
+   sources rather than hand-patched, so ``doctor`` reports them current.
+
+   **Related:** :need:`BUG_029 <BUG_029>` and :need:`BUG_031 <BUG_031>` are the same
+   family in the engine — an instrument reporting a result for something other
+   than what it was asked about. :need:`BUG_020 <BUG_020>` is the reading half of it.
+   The batch's standing test applies exactly: an instrument that cannot express
+   its own failure has not been shown to work, however green it reads.
+
+   **Provenance.** Found by a consuming project during one long session, by four
+   agents independently recognising the empty-string hash — not by this
+   repository's suite. The zsh behaviour above was re-verified from scratch while
+   filing, in a throwaway repository, on 2026-08-17. **Not reproduced in this
+   repository's tests:** the agent data is markdown and nothing here executes it,
+   which is itself worth a thought — a shipped instruction that no test runs is an
+   instrument nobody self-tested.
+
+   .. invariant-history:
+      - from: filed
+        to: reproduced
+        reason: 'tests/test_assets.py::TestTheGateReceiptCannotHashAnEmptyDiff over the shipped markdown, plus a from-scratch zsh re-verification in a throwaway repo: unquoted expansion gave 0 diff lines and e3b0c442...b855, the array form 14 lines and a real digest'
+        forced: false
+      - from: reproduced
+        to: fixed
+        reason: both shipped agent specs build the pathspec as a shell array expanded quoted, and both name e3b0c442...b855 as a refusal condition — the architect will not write a receipt hashing empty over a non-empty file set, the reviewer discards one. The reviewer's <SESSION FILE SET> placeholder is replaced by the same concrete construction so the two cannot drift. Installed copies regenerated from source; doctor reports 'library agents current'.
+        forced: false
+
+.. bug:: A Swift extension of literal-bound static-let constants gets an unsatisfiable coverage gate
+   :id: BUG_034
+   :status: fixed
+   :severity: medium
+   :priority: high
+   :area: adapters/swift_xcode
+   :batch: unsatisfiable-gates
+   :slug: swift-extension-of-literal-static-lets-gets-an-unsatisfiable-gate
+   :affects: COMP_ADAPTERS_SWIFT_XCODE
+
+   **Symptom.** ``coverage.meets_floor`` (block level) refused a finished, low-risk
+   merge in a consuming project with "1 changed source file(s) have no coverage
+   row". The file was 180 lines of seven bare ``protocol : AnyObject`` declarations
+   plus an ``extension Notification.Name`` of three ``static let`` constants and an
+   ``extension Notification`` of one. No function body anywhere — no test anyone
+   could write would ever produce a row for it, which this project's own doctrine
+   treats as an engine defect rather than a reason to force or lower anything.
+
+   **Confirmed genuinely absent, three independent ways** — not merely "present
+   at 0%":
+
+   - the engine's own recorded pipeline evidence;
+   - a direct ``xcrun xccov view --report --json`` extraction, absent from every
+     one of nine targets' file lists, with sibling files in the same directory
+     present and correctly numbered;
+   - a raw ``grep -c`` over the full 23 MB JSON report, returning 0.
+
+   **Expected.** ``_explain_absent_rows()`` in ``core/rules.py`` already sets a file
+   aside on positive evidence that it can never earn a row, and deliberately
+   keeps every "cannot tell" case blocking. A file of only declarations belongs
+   to that family, and did not read as one.
+
+   **Cause.** One layer below ``_explain_absent_rows()``, in
+   ``adapters/swift_xcode.py``: ``_swift_carries_executable_code()``'s first
+   substantive check was ``if _INITIALISED_BINDING.search(text): return True``, and
+   ``static let x = Notification.Name("…")`` matches it, returning True file-wide
+   before any block is classified. Reaching block classification would not have
+   helped either — ``extension`` is deliberately absent from
+   ``_INERT_BLOCK_HEADER``.
+
+   Compounding cause worth recording: ``_strip_comments_and_strings`` deleted
+   string literals entirely, quotes included, contradicting its own docstring —
+   so after stripping, ``Notification.Name("abc")`` and ``Registry()`` read as
+   identical text, and the zero-argument exclusion the fix needed was
+   unimplementable until that was corrected too.
+
+   **Repro:**
+
+   .. code:: python
+
+      _swift_carries_executable_code(
+          'extension Notification.Name { static let x = Notification.Name("abc") }'
+      )
+
+   returned ``True`` before the fix, ``False`` after. A bare ``protocol`` already
+   answered ``False`` correctly both before and after.
+
+   **Fix, landed in commit ``9cfd372``.** A ``static`` binding whose right-hand side
+   is a bare literal, or a capitalised dotted constructor call with at least one
+   literal argument, is now treated as a declaration rather than code. The
+   ``static`` condition is load-bearing, verified by removing it: an *instance*
+   stored property's initialiser is emitted into every ``init`` the type has, so it
+   is a real coverage line, and dropping the condition breaks the pre-existing
+   ``test_a_stored_property_initialiser_carries_code``.
+
+   **Evidence of tightness, worth recording as the model for this kind of
+   change.** Across the consuming project's 982 Swift files exactly four answers
+   changed, all True→False, all four independently confirmed absent from the real
+   coverage report; and a false-inert check in the dangerous direction found 0 of
+   the 48 files the new reader calls inert have a coverage row, versus 0 of 44
+   for the old reader — the relaxation added no lie. Full suite 1224 passed / 0
+   failed; mutation score with the adapter reverted, exactly 4 fail, and the same
+   controls stay green in both states.
+
+   **Filed after the fact.** The fix landed without a backlog entry. This records
+   it because the family it belongs to — a coverage gate a consuming project
+   cannot satisfy by any amount of work — is this repository's most important
+   one, and its own doctrine says a wedge like this is an engine defect to fix,
+   never a reason to force or lower a gate.
+
+   **Related:** :need:`BUG_025 <BUG_025>` is the sibling shape in the same adapter —
+   a stored-property-only type rather than a static-literal binding — and shares
+   the ``_INITIALISED_BINDING``/``_INERT_BLOCK_HEADER`` mechanism family. Read it
+   first; the "not the same defect as BUG_019" distinction it draws applies here
+   too, for the same reason.
+
+   **Provenance.** Fix authored and merged without a matching backlog entry;
+   filed here as the record, from the recorded fix evidence.
+
+   .. invariant-history:
+      - from: filed
+        to: reproduced
+        reason: 'confirmed absent three independent ways: recorded pipeline evidence, direct xccov JSON extraction absent from all nine targets'' file lists, and grep -c over the full report returning 0; source-read isolated the false True to _INITIALISED_BINDING firing before block classification'
+        forced: false
+      - from: reproduced
+        to: fixed
+        reason: 'static-let-bound-to-a-bare-literal-or-literal-argument-constructor now reads as a declaration in _swift_carries_executable_code (adapters/swift_xcode.py); landed in commit 9cfd372. Mutation-scored: exactly 4 of 982 files flip True to False, all four confirmed absent from the real coverage report; full suite 1224/0'
+        forced: false
+
+.. bug:: invariant pipeline test records a false red when INVARIANT_SESSION_ID collides with its own suite
+   :id: BUG_035
+   :status: fixed
+   :severity: high
+   :priority: high
+   :area: domains/session, domains/pipeline
+   :batch: inert-instruments
+   :slug: session-id-env-var-poisons-this-repos-own-suite
+   :affects: COMP_DOMAINS_SESSION, COMP_DOMAINS_PIPELINE
+
+   **Symptom.** In THIS repository, ``INVARIANT_SESSION_ID=<id> invariant pipeline test`` records a false red. The environment variable is inherited by the
+   spawned ``pytest`` process — ``commands.test`` is ``uv run pytest``, run through
+   ``subprocess.run(..., shell=True)`` with no ``env=`` override — and this
+   repository's own suite exercises session creation, so every test that starts a
+   session collides with the named one and dies on ``UsageError: session '<id>' already exists``. Measured: **25 failures**, all in ``tests/test_domains.py``,
+   against an identical bare ``uv run pytest`` that is fully green (1224 passed).
+   Reproduced independently by two different agents in the same session.
+
+   **Expected.** The documented way to name a session for recording purposes
+   should not change what the suite it records measures. A false red should not
+   be reachable by following the documented workflow.
+
+   **Mechanism, confirmed from source, not merely from the symptom.**
+   ``SessionDomain.start()`` resolves the id to register as
+   ``requested = session_id or os.environ.get("INVARIANT_SESSION_ID")``
+   (``domains/session.py``), and raises ``session '<id>' already exists`` when that
+   id is already registered. Most of ``tests/test_domains.py`` calls ``.start(...)``
+   without an explicit ``session_id``, relying on the derived/uuid fallback — so
+   when ``INVARIANT_SESSION_ID`` is set in the environment the pytest process
+   inherits, every one of those calls resolves to the *real, currently-running*
+   session id instead, and collides with the session already registered under
+   it. ``domains/pipeline.py``'s ``subprocess.run`` calls (``~line 503``, ``~line 655``)
+   pass no ``env=``, so the inheritance is unconditional — nothing in the test
+   command strips the variable before handing the environment to the child
+   process.
+
+   **Why this is the one repository where it fires.** No other project's own
+   suite exercises ``invariant session start``, so nowhere else does inheriting
+   ``INVARIANT_SESSION_ID`` collide with anything. The documented way to name a
+   run for recording purposes is exactly what poisons the recorder, and it does
+   so only in the one repository that tests sessions — which is this one.
+
+   **Already wrote poisoned evidence once.** Two ``"green"``-phase ``test_runs``
+   records in durable pipeline evidence show 1222 executed / 25 failed from this
+   exact collision, later superseded by clean ``refactor``/``coverage``-phase entries
+   at 1224/0, which the gates correctly read as the trustworthy result. Nothing
+   was ultimately blocked this time, but the false counts sat in the durable
+   record until superseded, and an **inflated failure count on a phase that later
+   reads green is the harder of the two mistakes to notice** — a false green
+   hides behind nothing, a false red hides behind a plausible-looking regression
+   that a reader has to actively disprove.
+
+   **Not prescribing the fix.** Plausible directions exist — the CLI could avoid
+   exporting the variable into a spawned test process, or the test fixtures could
+   neutralise it before ``SessionDomain.start()`` sees it — but choosing between
+   them changes behaviour outside this entry's scope. Recorded as a finding, not
+   a repair.
+
+   **Fixed on both routes.** ``domains/pipeline`` strips ``INVARIANT_SESSION_ID`` from
+   the environment it spawns the suite and the coverage run with — the variable
+   names the session a CALLER records against, and the test command is a child
+   program, not a caller. The stripping is declared as ``CHILD_ENV_STRIPPED`` rather
+   than inlined at three ``subprocess.run`` sites, so a fourth spawn cannot
+   reintroduce it silently. The parent's own environment is untouched, which a
+   test pins.
+
+   The other route is a bare ``uv run pytest`` typed in a shell that has the
+   variable exported, which no engine change can reach. ``tests/conftest.py`` gains
+   an autouse fixture that deletes it, alongside the one already there for
+   ``CLAUDE_PROJECT_DIR`` — the same ambient-environment hazard, found the same way.
+
+   Measured after the fix: the full suite is green both with
+   ``INVARIANT_SESSION_ID`` set to a live session id and without it. The entry
+   declined to prescribe between these two directions; both were taken, because
+   they close different routes and neither closes the other.
+
+   **Related:** same family as :need:`BUG_029 <BUG_029>` and
+   :need:`BUG_031 <BUG_031>` — an instrument reporting a result for something other
+   than what it was asked about, here the proof-of-red itself rather than its
+   reader. :need:`BUG_020 <BUG_020>` is the reading half of the same family.
+
+   **Provenance.** Reported from a consuming project's session, reproduced twice
+   independently within it against this repository's own suite. Not yet fixed
+   here.
+
+   .. invariant-history:
+      - from: filed
+        to: reproduced
+        reason: tests/test_domains.py::TestTheSuiteDoesNotInheritTheRecordersIdentity — a suite whose test command asserts the variable is unset failed, proving the spawned process inherits INVARIANT_SESSION_ID
+        forced: false
+      - from: reproduced
+        to: fixed
+        reason: 'both routes closed: domains/pipeline strips INVARIANT_SESSION_ID from the environment of every command it spawns (declared as CHILD_ENV_STRIPPED, applied at all three subprocess sites), and tests/conftest.py deletes it in an autouse fixture for the bare ''uv run pytest'' route. Measured: 1255 passed with the variable exported to a live session id, 1255 passed without it.'
+        forced: false
+
+.. bug:: coverage.meets_floor blocks forever on a committed binary file, and advises a remedy that does not exist
+   :id: BUG_036
+   :status: fixed
+   :severity: high
+   :priority: high
+   :area: core/rules
+   :batch: unsatisfiable-gates
+   :slug: a-committed-binary-file-is-unanswerable-by-every-set-aside-branch
+   :affects: COMP_CORE_RULES
+
+   **Symptom.** A consuming project's session committed a golden PNG as part of a
+   snapshot-test change. ``coverage.meets_floor`` blocked with
+
+   ::
+
+      1 changed source file(s) have no coverage row
+      HeapTests/.../__Snapshots__/StorageScreenSnapshotTests/test_exemptBlock....1.png
+              try: check these files are in the coverage target
+              try: or drop them from the session file set if they are not code
+
+   and nothing the session could do would clear it. There is no test to write
+   for an image, and the advertised remedy does not exist.
+
+   **Expected.** A gate blocks work that could be different. A binary asset
+   cannot be covered by any test in any ecosystem, so demanding a coverage row
+   for one is a gate nobody can clear — the shape :need:`BUG_002 <BUG_002>` was filed
+   against, and the one people learn to route around.
+
+   **Mechanism, traced end to end.**
+
+   1. The PNG is a changed file that is not docs (``_UNMEASURED_SUFFIXES`` lists
+      only text-document suffixes), so it enters ``source_changed``.
+   2. No coverage reporter emits a row for an image, so it lands in ``unmatched``.
+   3. ``_explain_absent_rows`` sets a file aside only on positive evidence, and
+      every branch answered "cannot tell": the file was not deleted; the
+      reporter's configured scope is usually unreadable for an asset directory;
+      and **both adapter hooks are keyed on a language suffix**, so
+      ``Adapter.is_test_file`` and ``Adapter.carries_executable_code`` return ``None``
+      for anything that is not source — ``swift_xcode`` returns ``None`` for any
+      path whose suffix is not ``.swift``. A binary asset was unanswerable by every
+      branch.
+   4. The verdict's own remedy was unreachable: ``invariant session files`` exposes
+      ``add`` only. That absence is deliberate — a remove verb would be a lever for
+      dropping a real source file out of the floor.
+   5. And it would not have worked anyway. ``_changed_set`` is a **union** of
+      ``git.changed_files``, ``git.branch_files(base)`` and the declared set, so a
+      file committed on the session's branch is re-supplied by git however the
+      declared set is edited.
+
+   **Resolution — a fact, not a relaxation.** A binary file positively carries no
+   executable lines. That is a property of the bytes, true in every ecosystem, so
+   it belongs in ``core/rules`` rather than in any one adapter, and it is exactly
+   the kind of positive evidence the other branches already demand.
+   ``_explain_absent_rows`` gained a final branch, asked after every adapter
+   opinion, that names the file in the set-aside list:
+
+   ::
+
+      ... (a binary file; no executable lines to measure)
+
+   ``_is_binary_file`` reads a bounded 8 KiB prefix and answers ``True`` only on a
+   successful read whose content cannot be text — a NUL byte, or a prefix that
+   will not decode as UTF-8. Every other outcome returns ``False`` and leaves the
+   demand standing, because the asymmetry the function documents applies here
+   unchanged: calling a live file inert passes unmeasured code silently, while
+   calling an inert file live costs a visible block that sends someone to look.
+
+   The decode is **incremental**. A bounded read can cut a multi-byte character
+   in half, and a decoder that reported that truncation as an error would call a
+   live UTF-8 source file binary — the one direction that must stay shut. A test
+   constructs a Swift file whose final character begins at the last byte read and
+   asserts it still blocks; it fails against a non-incremental decode.
+
+   Ordering is unchanged: the no-row check still runs before
+   ``_excluded_by_manifest_globs``, so suppressing a path from the reporter still
+   cannot buy a pass (:need:`BUG_026 <BUG_026>`'s guard is untouched).
+
+   **The advice was corrected rather than made true.** The removed line is now:
+
+   ::
+
+      try: or check the reporter and git spell the path the same way
+      try: or teach the ecosystem adapter to answer for this file type
+
+   Both are available and both work. Adding ``session files remove`` to make the
+   old line true was rejected: it would be a documented bypass of the floor.
+
+   **Related.** :need:`BUG_019 <BUG_019>` is the same family from the Python side —
+   a file the reporter is defined never to emit a row for. :need:`BUG_025 <BUG_025>`
+   and :need:`BUG_026 <BUG_026>` are the other two unsatisfiable-gate members. This
+   one differs from all three in that no adapter was even *positioned* to answer:
+   the question was about the bytes, and every hook asked about the language.
+
+   .. invariant-history:
+      - from: filed
+        to: reproduced
+        reason: tests/test_rules.py::TestABinaryAssetHasNoExecutableLinesToMeasure — a changed binary asset with no coverage row blocked the gate, and the verdict's own fixes named an action `invariant session files` does not expose
+        forced: false
+      - from: reproduced
+        to: fixed
+        reason: '_explain_absent_rows gained a binary-file branch keyed on the file''s own bytes (NUL, or a bounded prefix that will not decode as UTF-8), setting the file aside with a named reason; the misleading fix line was replaced. Controls pin both directions: a text file with no row still blocks, a file that cannot be read still blocks, and a text file whose last character straddles the sniff boundary still blocks. Measured: 1270 passed.'
+        forced: false

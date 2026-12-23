@@ -35,7 +35,7 @@ from invariant.core.manifest import Manifest
 from invariant.domains.session import SessionDomain
 
 TOY = "host.example/team/toy"
-DOC = "invariant-docs/architecture/overview.rst"
+DOC = "invariant-docs/architecture/system/index.rst"
 
 
 def git(cwd: Path, *args: str) -> str:

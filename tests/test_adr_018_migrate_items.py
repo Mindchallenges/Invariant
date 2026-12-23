@@ -46,7 +46,9 @@ from invariant.core.items import (
     JsonBackend,
     MarkdownBackend,
     SphinxNeedsBackend,
+    backend_for,
     differences,
+    store_at,
 )
 from invariant.core.manifest import MANIFEST_RELPATH, Manifest
 from invariant.domains import docs as docs_domain
@@ -352,11 +354,12 @@ class TestMigrate:
         with pytest.raises(UsageError, match="disabled"):
             WorkItemDomain(manifest).migrate("json", manifest.root / "x.json")
 
-    def test_sphinx_needs_defaults_to_the_docs_projects_items_page(self, tmp_path):
+    def test_sphinx_needs_defaults_to_the_docs_projects_folder_of_items(self, tmp_path):
+        """Its one items page until ADR-047 D7."""
         manifest = markdown_project(tmp_path, docs=True)
         done = WorkItemDomain(manifest).migrate("sphinx_needs", None, pandoc=Echo())
-        assert done.path == manifest.root / "docs" / "backlog.rst"
-        assert len(SphinxNeedsBackend(done.path).load_all()) == 4
+        assert done.path == manifest.root / "docs" / "backlog"
+        assert len(store_at(manifest, "sphinx_needs", done.path).load_all()) == 4
 
     def test_no_closed_item_writes_no_closed_store(self, tmp_path):
         manifest = project(tmp_path, {"backend": "json", "path": "open.json"}, docs=True)
@@ -647,21 +650,25 @@ class TestCli:
 
 
 def test_this_repositorys_backlog_is_needs_and_moves_as_written(tmp_path):
-    """Increment 7 moved the backlog to docs/backlog.rst; a copy moves again
-    between two sphinx_needs stores as written and reads back exactly."""
-    source = REPO / "docs" / "backlog.rst"
-    expected = SphinxNeedsBackend(source).load_all()
+    """Increment 7 moved the backlog into the docs project, where it is the one
+    page or the folder of pages the manifest names (ADR-047 D7); a copy moves
+    again between two sphinx_needs stores as written and reads back exactly."""
+    source = backend_for(Manifest.locate(REPO))
+    assert source.path.is_relative_to(REPO / "docs")
+    expected = source.load_all()
     assert len(expected) >= 163
-    assert not (REPO / "docs" / "backlog").exists()
+    assert not list((REPO / "docs" / "backlog").glob("*.md")), "the old store is gone"
     for item in expected:
         if item.type == "bug":
             assert item.fields.get("affects"), f"{item.id} links no element"
-    manifest = project(tmp_path, {"backend": "sphinx_needs", "path": "docs/backlog.rst"}, docs=True)
-    shutil.copyfile(source, manifest.root / "docs/backlog.rst")
+    name = f"docs/{source.path.name}"
+    manifest = project(tmp_path, {"backend": "sphinx_needs", "path": name}, docs=True)
+    copy = shutil.copytree if source.path.is_dir() else shutil.copyfile
+    copy(source.path, manifest.root / name)
     done = WorkItemDomain(manifest).migrate(
         "sphinx_needs",
-        manifest.root / "docs/moved.rst",
-        closed_path=manifest.root / "docs/closed.rst",
+        manifest.root / "docs/moved",
+        closed_path=manifest.root / "docs/closed",
         pandoc=Echo(),
     )
     assert len(done.open) + len(done.closed) == len(expected)
@@ -669,7 +676,7 @@ def test_this_repositorys_backlog_is_needs_and_moves_as_written(tmp_path):
     back = {
         i.id: i
         for path in (done.path, done.closed_path)
-        for i in SphinxNeedsBackend(path).load_all()
+        for i in store_at(manifest, "sphinx_needs", path).load_all()
     }
     rows = 0
     for item in expected:

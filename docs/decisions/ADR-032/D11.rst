@@ -1,0 +1,483 @@
+ADR-032: D11 to I4
+==================
+
+.. dec:: The plan page: the queue and the open session plans, rendered into the docs project
+   :id: DEC_ADR_032_D11
+   :status: accepted
+   :part_of: DEC_ADR_032
+   :affects: COMP_CORE_QUEUE, COMP_DOMAINS_QUEUE, COMP_CMD_QUEUE, COMP_CORE_PLAN, COMP_CORE_RULES
+
+   Ruling :ref:`8 <adr-032-ruling-8>`. The generated-page precedent is the
+   rules page (``invariant guidelines render``, ADR-018 D12): one machine
+   source, a managed marker holding the digest, never hand-edited.
+
+   - **The page.** ``<docs project>/plan.rst``, written by ``invariant
+     queue render`` (``core/queue`` renders, ``domains/queue`` writes, under
+     ``records.queue``' home): the queue in order (entry, kind, linked item
+     as a ``:need:`` reference, status), then each open session's
+     deliverable plan (``core/plan``'s rendering) as of the render, dated.
+     A linked item that is not a need is plain text, so the page builds
+     strictly.
+   - **When.** ``queue add``, ``queue`` edits and the mirror re-render the
+     page; ``session merge`` re-renders it as the landing's last docs write.
+   - **Currency.** ``docs.plan_current`` (``warn`` everywhere) fails when the
+     page's queue part does not match the queue record's digest. The session
+     plans are engine state, local to a machine, so their part is a dated
+     snapshot and is not checked for currency.
+   - **Beside a hand-written plan.** A project's own release plan or
+     roadmap (Heap's ``release_plan.rst``) is untouched; the starter's
+     index links the generated page, and a project links both.
+
+.. dec:: invariant adopts first, its packages mapped onto the four layers by package
+   :id: DEC_ADR_032_D12
+   :status: accepted
+   :part_of: DEC_ADR_032
+   :affects: COMP_CORE_GUIDELINES
+
+   Ruling :ref:`11 <adr-032-ruling-11>`. invariant's own ruleset adopts the
+   defaults first (increment 1b): SOLID, patterns,
+   ``docs.design-before-code``, the catalogue, the layer map below and a
+   baseline of its derived findings. Its two oracle bans stay as project
+   rules beside the derived ones.
+
+   - **The map.**
+
+     - Entities: ``src/invariant/core/**``
+     - Use Cases: ``src/invariant/domains/**``
+     - Interface Adapters: ``src/invariant/adapters/**``,
+       ``src/invariant/hosts/**``
+     - Frameworks & Drivers: ``src/invariant/oracle/**``,
+       ``src/invariant/cli/**`` (all of ``oracle/``, chain included)
+
+   - **What it baselines.** The import graph read for this record has
+     about nine inward-pointing imports that the derived rules will find:
+     ``core/rules`` importing ``adapters`` (``get_adapter``, ``Reference``),
+     ``core/manifest`` and ``core/questionnaire`` importing ``adapters`` at
+     call time, ``core/rules``' three call-time imports of ``domains``, and
+     ``domains/pipeline``, ``domains/sweep`` and ``domains/docs`` importing
+     ``adapters``. They are recorded in the baseline and paid down by the
+     Boy-Scout rule, chiefly by moving the adapter seam inward behind an
+     injected interface; the exact entries are whatever ``invariant
+     guidelines baseline`` records in increment 1b.
+   - **Rejected at the interview:** the adapter seam placed in Use Cases
+     (B), ``core/``'s I/O modules placed in Interface Adapters (C), and
+     ``oracle/chain``, ``chainstep`` and ``attention`` placed in Use Cases
+     (O2).
+   - Increment 1b writes the map into :doc:`/architecture/overview`'s
+     Layers section as well as the ruleset.
+
+.. dec:: The rollout: one session per other managed project, in that project
+   :id: DEC_ADR_032_D13
+   :status: accepted
+   :part_of: DEC_ADR_032
+   :affects: COMP_CMD_GUIDELINES, COMP_DATA_AGENTS
+
+   - After invariant's increments land, each other managed project (Heap,
+     Darvag, and the rest) gets one rollout session, started in its own
+     project and queued there (``invariant queue add --project <name>``),
+     never run from this repository.
+   - Its brief: run ``invariant guidelines adopt`` with the project's layer
+     map (Heap names its fitness test as the layer evidence, ruling 6);
+     baseline; fold the hand-written checklist into the ruleset (D9);
+     re-render agents; render the plan page. A project whose docs are not
+     yet Sphinx (Darvag) first takes ADR-018 D14's migration, in its own
+     session.
+   - This repository records no other project's layer map, checklist or
+     content; each brief is written when it is queued, in the project it
+     serves.
+
+As built
+--------
+
+.. dec:: ADR-032 increment 1a as built: ruleset version 2, the catalogue and the starter's default set
+   :id: DEC_ADR_032_I1A
+   :status: accepted
+   :part_of: DEC_ADR_032
+   :affects: COMP_CORE_GUIDELINES, COMP_CORE_FINDINGS, COMP_CORE_RULES, COMP_DOMAINS_GUIDELINES, COMP_DOMAINS_DOCS, COMP_DATA_SCAFFOLD, COMP_ADAPTERS_BASE
+
+   The build settles what D2, D4, D5, D7 and D8 left open for this
+   increment:
+
+   - **Versions.** This build reads versions 1 and 2. A version it does not
+     read is refused by that one problem, before any key is judged, so a later
+     version is never reported as a list of unknown keys. A version-2 key in a
+     version-1 file is an unknown key there, named as a version-2 key.
+   - **Layer membership is one reading.** ``covers`` (under ``applies_to``,
+     outside ``exclude``) is what ``meets``, the evaluators and the baseline
+     scans ask. A derived rule's ``forbid`` lists every outer layer's
+     ``paths`` as D2 says; a reference crosses only when its target is in an
+     outer layer after that layer's ``exclude``, so an exclude moves a file
+     out of a layer for both sides of the rule. A layer derives a rule only
+     when it maps files and an outer layer does.
+   - **Two layers.** A changed file the map places in two layers is one
+     unanswerable finding of each derived rule that covers it, naming the
+     layers and ``exclude`` as the fix. It is mechanical only: a judgement
+     derived rule is answered by its verdict.
+   - **D7's two load-time refusals are built here**: an exception without
+     ``ruled`` and a claim-form ``not_applicable_when`` on an ``owner: user``
+     rule (and an exception on an ``owner: user`` map). They are validation
+     of the keys this increment adds, so a version-2 ruleset that loads now
+     still loads when increment 2 lands. Every other part of D7 is
+     increment 2's.
+   - **The fix guidance is the statement's second paragraph** ("Fix: ..."),
+     for the SOLID rules and the derived rules alike: the schema gains no fix
+     key, and the edit layer and ``guidelines show`` carry the fix with the
+     rule.
+   - **``origin.digest``** is ``origin_digest``: the first twelve hex of the
+     SHA-256 of the rule's mapping as written into the project, ``origin``
+     left out, as canonical JSON. The starter stamps each default rule and
+     the map with it after filling the template, so the digest is of the
+     project's copy.
+   - **The catalogue path** is resolved from the ruleset's own folder
+     (``catalogue: patterns.yaml``), read through the same tree or revision
+     the ruleset is; ``use_when`` and ``avoid_when`` are lists of lines. Its
+     digest is not part of the ruleset's, as a registry's is not.
+   - **The source globs** the default rules apply to are the configured
+     ecosystems' ``Adapter.source_globs``, spelled from ``source_suffixes``,
+     the one list each adapter's ``source_files`` filters on; ``**`` where no
+     ecosystem answers.
+   - **No catalogue, no page.** ``guidelines render`` writes ``patterns.rst``
+     only where the ruleset names a catalogue; the starter always writes one,
+     from no catalogue where the project's own ruleset is kept, because its
+     toctree names it.
+
+.. dec:: ADR-032 increment 1b as built: invariant's ruleset takes the default set through a merge, its layer map and a baseline
+   :id: DEC_ADR_032_I1B
+   :status: accepted
+   :part_of: DEC_ADR_032
+   :affects: COMP_CORE_GUIDELINES, COMP_DOMAINS_GUIDELINES, COMP_DOMAINS_DOCS
+
+   The build settles what D8 and D12 left open for invariant's own
+   adoption:
+
+   - **The defaults are merged, not retyped.** No rule is typed into
+     ``docs/guidelines/ruleset.yaml`` by hand. ``domains/docs``'
+     ``default_ruleset`` is the starter's one fill of the shipped template
+     (the configured ecosystems' source globs, the backlog's path), and the
+     starter now writes from it. ``core/guidelines``' ``merge_defaults`` adds
+     to a project's ruleset text, as text, whatever of that set it lacks:
+     the version raised to the defaults', ``catalogue`` after the
+     ``version`` line, each absent section at the end of ``sections``, the
+     layer block before ``rules`` with each named layer's ``paths`` filled
+     from a given map, and each absent rule at the end of ``rules``. Every
+     byte the project wrote is kept, so its comments and folded statements
+     survive. The added ``origin`` digests are stamped afterwards with
+     ``stamp_origins``, so each is the digest of the project's copy, as in
+     :need:`DEC_ADR_032_I1A`. The result must read back as exactly the
+     project's ruleset plus those additions, or the merge is refused.
+     A map given where the project already has a layer block, and a layer
+     id the defaults do not name, are refused too.
+     ``GuidelinesDomain.merge_defaults`` writes it: handed the defaults' and
+     the catalogue's text by its caller, it validates the result against
+     the rule registry, admits both paths, writes the ruleset, and copies
+     the catalogue beside it only where none is there. It is the seed of
+     increment 2's adopt writer. No command calls it yet: increment 2's
+     ``guidelines adopt`` composes it, and in this increment it was driven
+     once over invariant's ruleset with the map below.
+   - **What the project had stays as it wrote it.** The ``layers`` section
+     keeps its title (Layering), the two oracle bans stay project rules
+     beside the derived ones, and the conduct rule and the two docs rules are
+     kept, as before, without ``origin``: the engine did not copy them, so it
+     makes no claim about where they came from.
+   - **What the copied rules apply to.** The five ``solid.*`` rules,
+     ``patterns.named-or-declined`` and ``docs.design-before-code`` apply to
+     the python adapter's source glob, ``**/*.py``, the same answer the
+     starter gives, which includes tests and ``docs/conf.py``.
+   - **The map** is :need:`DEC_ADR_032_D12`'s, by package, with ``**`` globs:
+     ``src/invariant/core/**``; ``src/invariant/domains/**``;
+     ``src/invariant/adapters/**`` and ``src/invariant/hosts/**``;
+     ``src/invariant/oracle/**`` and ``src/invariant/cli/**``. The overview's
+     Layers section names the same four layers and packages.
+   - **The baseline.** ``guidelines.baseline`` is set to
+     ``docs/guidelines/baseline.txt``, and ``invariant guidelines baseline
+     --record`` recorded the derived rules' findings there: twelve entries,
+     not D12's estimated nine. Seven are Entities findings: five in
+     ``core/rules`` (``adapters`` twice, ``domains`` three times), one in
+     ``core/manifest`` and one in ``core/questionnaire``. Five are Use Cases
+     findings: three in ``domains/docs`` (``adapters`` once, and
+     ``adapters/sphinx`` on two import lines, which D12 counted as one), one
+     in ``domains/pipeline`` and one in ``domains/sweep``. They are left in
+     place here, and the Boy-Scout rule pays them down.
+   - **The catalogue page** is a document of the docs project, so the
+     index's Guidelines toctree names ``patterns`` beside ``rules`` and
+     ``checklist`` and the strict build stays green.
+   - **Severity, until increment 2.** The SOLID rules are copied as
+     ``blocker`` and are owed a cited verdict on every change to a Python
+     file. Their ``fail`` blocks only once increment 2's
+     ``guidelines.blocking_verdicts`` exists. Until then
+     ``guidelines.verdicts_complete``, at ``warn`` in ``standard``, reports
+     it.
+
+.. dec:: ADR-032 increment 2 as built: the user's exceptions and changes, the two gates, and guidelines adopt
+   :id: DEC_ADR_032_I2
+   :status: accepted
+   :part_of: DEC_ADR_032
+   :affects: COMP_CORE_GUIDELINES, COMP_CORE_VERDICTS, COMP_CORE_RULES, COMP_CORE_RULINGS, COMP_DOMAINS_GUIDELINES, COMP_DOMAINS_DOCS, COMP_CMD_GUIDELINES, COMP_CMD_RULES, COMP_DATA_PROFILES
+
+   The build settles what D7 and D8 left open for this increment:
+
+   - **Every edit of a ruleset is text, read back.** ``core/guidelines``
+     writes an exception (``add_exception``), a lowered severity with its
+     ruling (``lower_severity``) and a shipped rule over an updatable copy
+     (``replace_default``) as line edits that keep every other byte, as
+     ``merge_defaults`` does; a result that does not read back as exactly
+     the ruleset meant is refused, and the command prints the entry to add
+     by hand. ``domains/guidelines`` plans each edit, validates the result
+     against the rule registry, and writes it only while the file is still
+     the one the plan read, admitted by the docs lock like every other
+     write into the policy tree.
+   - **Where an exception goes.** On a declared rule, its ``exceptions``;
+     on a rule derived from the layer map, its layer's ``exceptions``, the
+     one place a derived rule's exceptions come from. The exception's
+     ``reason`` and its ruling's ``reason`` are the one ``--reason``; its
+     ``by`` is ``--by``, its ``date`` today. An exception the rule already
+     carries for the same path and fingerprint is refused.
+   - **What loosen lowers.** ``--to warn`` on a declared rule at
+     ``blocker`` writes ``severity: warn`` and the rule's ``ruled``,
+     replacing an older one. The map's severity is the map's, so ``loosen
+     layers --to warn`` lowers it and writes ``layers.ruled``; a derived
+     rule's id is refused naming that route. A rule already at ``warn`` is
+     refused: raising needs nothing. ``--to off`` (ruling 13) writes
+     ``severity: off`` the same way, from ``blocker`` or ``warn``, the map
+     included.
+   - **Paused and retired (ruling 13).** ``off`` is a version-2 severity of a
+     rule or the map; a version-1 ruleset refuses it. A rule at ``off``, and
+     a rule derived from a map at ``off``, is held apart from the rules
+     (``Ruleset.paused``): no gate evaluates it, no verdict is owed on it,
+     ``guidelines show`` and the generated pages leave it out, and
+     ``by_id`` does not find it; ``any_rule`` does, for the edits, the
+     comparison and the baseline. Its baseline entries are kept as they
+     are, never stale and never pruned, so raising it again finds its
+     findings baselined. ``retired`` is a version-2 top-level list of
+     ``{id, ruled}``, both required; an id the ruleset still declares is
+     refused at load. ``guidelines retire`` takes a declared rule out
+     (``core/guidelines.retire_rule``: its lines removed, the entry appended
+     to ``retired``, read back) under the same terminal confirmation; a
+     derived rule's id is refused naming ``loosen layers --to off``.
+   - **The terminal.** ``except``, ``loosen``, ``retire`` and ``adopt`` share ``rules
+     loosen``' confirmation: stdin a terminal, no ``--json``, no ``--yes``;
+     ``adopt --dry-run`` prints its plan anywhere. ``invariant override``
+     naming an ``owner: user`` guideline needs ``--by`` and the same
+     terminal, and the grant records ``by``. That grant is the user's, so
+     ``guidelines.blocking_verdicts`` honours it as ``verdicts_complete``
+     does, and the advance it lets through spends it once.
+   - **N/A.** P5 refuses any ``na`` on an ``owner: user`` rule, at
+     submission and when the gate checks a record again; the engine's
+     mechanical conditions still answer such a rule N/A on their own.
+   - **``config.rulings_by_user``'s reach.** Beside the config levels, the
+     configured ruleset (its policy-tree path, in any checkout) and the
+     catalogue it names. ``core/rulings.changed_ruled`` reads every
+     ``ruled`` mapping in the file, each list item keyed by its ``id``, else
+     its ``path`` and ``fingerprint``, so a reordering is no change, and
+     names each one the edit adds or changes; one removed passes.
+   - **What ``guidelines.user_rules_ruled`` reads as a change.** The base
+     copy is read where ``guidelines.baseline_only_shrinks`` reads the
+     baseline's, at the path the base's own manifest names; no ruleset
+     there is no base rule. ``core/guidelines.unruled_changes`` compares
+     each declared ``owner: user`` rule of the base, and an ``owner: user``
+     map: removed; ``severity`` lowered; ``owner`` made the project's;
+     ``phases`` or ``applies_to`` losing an entry, ``exclude`` gaining one,
+     or ``check`` changed other than by dropping an N/A condition
+     (narrowed); ``title``, ``statement`` or ``rationale`` changed
+     (reworded); for the map, a layer dropped, retitled or moved, losing a
+     path or gaining an exclude, or its ``evidence`` or ``phases``
+     changed. Each needs the rule's (or the map's) ``ruled`` set and
+     different from the base's; severity is ranked ``blocker``, ``warn``,
+     ``off``. An exception added needs its own ``ruled``, equal to none that
+     rule or layer held at the base. Adding a rule, a layer, a path or a
+     phase needs nothing. A removed rule needs a ``retired`` entry for its
+     id whose ``ruled`` is set and is not one the base's ``retired`` held for
+     it (ruling 13).
+   - **What ``guidelines.blocking_verdicts`` covers.** The standings of
+     ``read_standings`` at ``blocker`` severity: missing, stale or a current
+     ``fail``, unless a grant passes it. "A user-ruled exception covers the
+     path" is DN-3's one reading: a path exception sets the file aside, so a
+     rule that only excepted files meet is not owed. It and
+     ``guidelines.user_rules_ruled`` ride the landing entry beside the
+     other guideline gates.
+   - **``adopt``.** With no ruleset it writes the default set at
+     ``ruleset_location(docs_folder)`` (ADR-020 D10), the map filled from
+     ``--layer``, the catalogue beside it, and sets ``guidelines.ruleset``
+     and, where unset, ``guidelines.baseline`` (``baseline.txt`` beside the
+     ruleset) at the project's own level, as ``docs adopt`` writes its
+     settings; then records the whole baseline and renders. With one it is
+     ``merge_defaults``, then ``baseline --record --rule`` for each pattern
+     or boundary rule it added (with none, nothing is recorded), then
+     render. A run that adds and updates nothing writes nothing. Each
+     default the project holds with an ``origin`` is ``current``,
+     ``updatable`` (the copy's digest is its ``origin.digest`` and the
+     shipped rule's, filled for the project, is not) or ``diverged`` (the
+     copy's digest is not its ``origin.digest``); the map's shipped digest
+     is taken with the project's paths. ``--update`` takes an updatable
+     rule; the map holds the project's paths, so it is listed and changed
+     by hand.
+   - **One writer for init and adopt.** ``domains/guidelines.fresh_defaults``
+     is the default set's files as a project with no ruleset gets them: the
+     filled template with its map and stamped origins
+     (``core/guidelines.fill_defaults``), parsed, and the catalogue beside
+     it. The starter's ruleset and catalogue are that (``DOCSD --> GDOM``),
+     and the starter's own parse through ``core/rules`` (``DOCSD -. RULES``)
+     is gone with it.
+   - **``doctor``.** A ``guidelines defaults`` row when the ruleset holds a
+     copied default and the shipped ``origin.version`` is newer than the
+     newest there (a ruleset holding none has adopted nothing to update): "N default
+     rule(s) updatable", naming ``invariant guidelines adopt --update``.
+   - **Ruling 13 in adopt and the hook.** ``merge_defaults`` treats a
+     retired id as held, so ``adopt`` never adds it back; a paused default
+     is present, so it is never added either (its copy reads as diverged).
+     ``config.rulings_by_user`` reads a ``ruled`` inside a ``retired`` entry
+     as it reads every other (``retired[<id>].ruled``).
+
+.. dec:: ADR-032 increment 3 as built: the design snapshot, the early notice and docs.ahead_of_code
+   :id: DEC_ADR_032_I3
+   :status: accepted
+   :part_of: DEC_ADR_032
+   :affects: COMP_CORE_RULES, COMP_CORE_NEEDS, COMP_CORE_MACHINES, COMP_DOMAINS_PIPELINE, COMP_CMD_PIPELINE, COMP_DATA_PROFILES, COMP_DATA_CONFORMANCE
+
+   The build settles what :need:`DEC_ADR_032_D6` left open:
+
+   - **Where the gate rides.** ``core/machines`` injects
+     ``docs.ahead_of_code`` by role, on the entry of every state with the
+     ``review`` role (``DOCS_FIRST_GATES``): tdd's and chore's
+     ``reviewing``, bugfix's ``verifying``, the docs lanes' ``reviewing``.
+     ``docs.updated`` stays on the landing entry. "Evaluated with
+     ``docs.updated``" is read as sharing its reading, not its state: the
+     review entry is where D6 places the judgement, before the reviewer
+     runs. A state reached only by a retreat into review is entered the same
+     way, and the gate answers the same there.
+   - **The record.** ``evidence["design_snapshots"]``, a list. An advance
+     from a state with the ``design`` role into one with neither the
+     ``design`` nor the ``abandon`` role appends one entry, forced or not:
+     ``from``, ``to``, ``step`` (the index of its history row), ``leg``
+     (``repo`` or ``store``), ``answerable`` and ``problem``, ``docs`` (each
+     ``{path, digest}``) and ``source_changed``. It is taken outside the
+     record's lock once the gates have passed or been forced, as a gate
+     evaluation is, and appended in the save that writes the history row. An
+     edge into an ``abandon`` state takes none: no build follows it.
+   - **What differs from the merge base.** On the repository leg, git's
+     working tree with untracked files (``git.dirty_paths``) and the branch's
+     commits since the merge base (``git.branch_files``, at the tip
+     ``_changed_set`` names). Not the session's declared file set: a declared
+     path is one the session means to touch, not one that differs. An
+     unreadable status or commit range makes the snapshot unanswerable,
+     naming why, never empty.
+   - **What a design document is.** A differing file under ``paths.docs`` in
+     the tree in hand, or an ``.rst`` page whose directives
+     (``core/docformat.rst_directives``) include a directive of the decision
+     role (``core/needs.directives_of`` over the project's types). A deleted
+     file under ``paths.docs`` counts with a ``null`` digest; a deleted page
+     elsewhere is not read. The digest is the first twelve hex of the
+     SHA-256 of the file's bytes.
+   - **Under a store docs lock.** With ``records.docs: store`` the design
+     documents are the store leg's, counted exactly as ``docs.updated``
+     counts a store doc, through one function (``_store_docs_counted``):
+     committed under a span of its unit that also holds a read of it, or new
+     in that span. An uncommitted doc, or one with no read, does not count.
+     The path is the store-relative one. "Source changed" is still read on
+     the repository leg.
+   - **One structural reading.** ``_structural_change`` is what
+     ``docs.updated`` used to compute inline: the changed files outside
+     ``paths.docs``, less prose, the declared ``non_source`` globs and the
+     test code an adapter claims. ``docs.updated``, ``docs.area_documented``
+     (whose inline copy it replaces), the snapshot's ``source_changed`` and
+     ``docs.ahead_of_code`` all call it.
+   - **The judgement, in order.** N/A with no pipeline, on a methodology
+     with no ``design`` state (naming it), and on a pipeline that left its
+     design state with no snapshot recorded (begun before this build). An
+     edge leaving a design state straight into review is judged on the
+     snapshot that edge takes, read live. Then, as ``docs.updated``, over
+     its changed set with the untracked files the snapshot reads added (at
+     the review entry a new module may not be added to git yet, and it is
+     structural all the same): an unestablished changed set fails, nothing
+     changed is N/A, and a change with no structural source is clean,
+     naming what was held out. Then the
+     snapshots in order: an unanswerable one fails, naming its problem; the
+     first that shows a design document changed passes, naming them, unless
+     an earlier one showed source changed with none, which fails; none fails,
+     "the design documents were not changed before the build began". The
+     fixes name the docs to update, since ``docs.updated`` still owes them,
+     and a forced advance with a reason.
+   - **Several snapshots.** A lane that can re-enter its design state
+     (spec-first, the docs lanes) records one per exit. A second design pass
+     that writes the docs still passes; source written between two exits is
+     the known limit D6 names, and the reviewer's ``docs.design-before-code``
+     judges it.
+   - **The notice.** ``invariant pipeline advance`` prints the snapshot the
+     advance took (``core/rules.design_snapshot_notice``): the documents
+     changed, or, with none, that a structural change will fail
+     ``docs.ahead_of_code`` at review and to write the doc now, or why it
+     could not be read. ``--json`` carries it as ``design_snapshot``.
+   - **Levels.** ``block`` in ``standard`` and ``strict``, ``warn`` in
+     ``loose``.
+   - **The conformance scenarios are a known-answer change.** The thirteen
+     shipped scenarios that update the architecture doc wrote it while
+     reviewing, after the code, which the gate now refuses. Each writes it in
+     design instead, before ``pipeline advance red``, and pins
+     ``docs.ahead_of_code: pass`` on its reviewing edge; nothing else in them
+     moves.
+   - **``docs.design-before-code``** is in the starter's and invariant's
+     rulesets since increments 1a and 1b, unchanged here.
+
+.. dec:: ADR-032 increment 4 as built: the architect and the reviewer name the layers, each SOLID principle, patterns and docs-ahead, and propose every exception
+   :id: DEC_ADR_032_I4
+   :status: accepted
+   :part_of: DEC_ADR_032
+   :affects: COMP_DATA_AGENTS
+
+   The build settles what :need:`DEC_ADR_032_D10` left open. Only the two
+   sources under ``data/agents`` change, and the installed copies are
+   re-rendered from them; no engine code changes, so the steps quote the
+   engine's names and commands and compute nothing.
+
+   - **Where a layer comes from.** The rules ``guidelines show`` prints at
+     the design phase: each derived ``layers.<layer id>-depends-inward``
+     names its layer's title and paths, and ``guidelines show --phase
+     design --files <path>`` places one file. The titles are the project's
+     (default Entities, Use Cases, Interface Adapters, Frameworks &
+     Drivers). A file no derived rule covers is written "unmapped", and a
+     project with no map or an empty one is told so, never given an
+     invented layer; an unmapped file is the project's to place (D2).
+   - **The architect's design** (Phase 2) gains three items beside the
+     existing ones: the layer column on each affected component and an
+     inward check on each new or changed arrow (an outward arrow is a
+     redesign, or a proposed exception, never a note); a **SOLID** block
+     naming single responsibility, open/closed, Liskov substitution,
+     interface segregation and dependency inversion one by one, each with
+     how the design meets it; and a **Patterns** line per new abstraction,
+     naming its catalogue id (``patterns.rst#<id>``) or one sentence on why
+     none fits, or "no catalogue configured" where the ruleset names none.
+     Its docs item becomes the design documents it edits *before* the
+     first advance out of the design state, which is what
+     ``docs.ahead_of_code`` reads at review and what the advance's notice
+     prints. Phase 7 stays after the code as the reconcile pass: the docs
+     still describe what was built, and the strict docs build.
+   - **The architect's Boy-Scout** (Phase 4) applies the five principles by
+     name to every touched file, beside the rules Phase 1c printed.
+   - **The reviewer's review** (Phase 2) gains a step after the verdicts:
+     the five ``solid.*`` verdicts by id, the derived layer rules' findings
+     out of ``guidelines.mechanical_clean``, ``patterns.named-or-declined``,
+     ``docs.design-before-code``, and ``invariant check
+     docs.ahead_of_code`` pasted as printed. A ``fail`` of
+     ``docs.ahead_of_code`` is never forced past by an agent.
+   - **Propose, never waive.** Both templates say it in the same words: a
+     finding on an ``owner: user`` rule that the agent would otherwise
+     waive is never answered N/A, never downgraded and never left out; it
+     goes under **PROPOSED EXCEPTIONS** in the report with the finding,
+     the reason and the exact ``invariant guidelines except <rule-id>
+     <path> [--fingerprint <fp>] --by <who> --reason <why>`` line, ``--by``
+     left for the user. Where the rule itself looks wrong, route 3 is named
+     the same way (``guidelines loosen``, ``guidelines retire``), as the
+     user's. The agent never runs any of the three.
+   - **Degrading.** With no ruleset, the five principles are reviewed by
+     hand as checklist lines, at the checklist's severity or ``[WARN]``
+     where it names none, and the report names ``invariant guidelines
+     adopt``; nothing can be excepted, so a finding the agent cannot fix is
+     ``[NEEDS-USER]``. With a ruleset that does not carry a ``solid.*``
+     rule (retired, paused or never adopted), that principle is reported as
+     not in the ruleset and owes no verdict: the user's ruleset decides.
+     ``docs.ahead_of_code``'s own N/A (no design state, no snapshot) is
+     pasted as the engine prints it.
+   - **Pinned** by ``tests/test_agent_guideline_steps.py`` over both sources
+     and their rendered form, and by ``tests/test_agent_bodies.py``, whose
+     command scan now reads an optional ``[...]`` group both with and
+     without its contents, so the ``except`` line parses as written.

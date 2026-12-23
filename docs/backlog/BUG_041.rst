@@ -1,0 +1,481 @@
+Bugs from BUG_041
+=================
+
+.. bug:: An Objective-C file xccov measured has its coverage row dropped by the parser
+   :id: BUG_041
+   :status: fixed
+   :severity: medium
+   :priority: high
+   :area: adapters/swift_xcode
+   :batch: unsatisfiable-gates
+   :residue: Not confirmed against a captured xccov sample containing a real non-Swift row. The entry asked for one first and this fix did not have it: the row SHAPE is taken from the genuine Swift sample already in the suite and only the extension is varied, on the reading that xccov's per-file row format carries no language-dependent part. The risk this leaves is bounded and runs one way — if a non-Swift row is laid out differently, the pattern misses it and the file is unmeasured exactly as before, which is the status quo rather than a false relaxation. A consuming project with a mixed ObjC/Swift target should capture one 'xccov view --report' and confirm the shape\; that is the only thing this fix rests on that was not verified here.; The 'all' coverage scope was the open question the entry raised and it is answered: this adapter never computes a whole-project percentage — parse_coverage returns per-file rows and coverage.meets_floor judges each file against the floor in both scopes. So dropped ObjC rows did not skew an aggregate number\; they made ObjC files invisible to the floor entirely under 'all' scope, on top of the unsatisfiable gate under 'touched'. Widening the parser therefore starts enforcing the floor on files that were silently exempt, which will make things go red in mixed projects and is the correct outcome.; Heap cannot supply the missing xccov sample and the search should move elsewhere — definitive negative from the consuming project, 2026-08-23. A completed full-lane coverage run there reports 2,362 files, every one .swift\; find across its three source roots returns 0 non-Swift compiled sources. Its only ObjC/C is inside CocoaPods, and Pods targets are not instrumented into the report. So no xccov run from that repository will ever contain a non-Swift row. The risk analysis is unchanged — a differently laid out row is missed, which is the status quo, not a false relaxation — but the confirming sample must come from a different mixed ObjC/Swift project.
+   :affects: COMP_ADAPTERS_SWIFT_XCODE
+
+   **Symptom.** In a mixed Objective-C / Swift Xcode project, a touched ``.m`` (or
+   ``.mm``) file that ``xccov`` genuinely DID measure, and genuinely has a coverage
+   percentage for, still trips:
+
+   ::
+
+      [BLOCK] coverage.meets_floor: N changed source file(s) have no coverage row
+
+   No test the author can write will ever clear it. The row was not lost by the
+   coverage tool — it was discarded on the way in.
+
+   **Expected.** A file the coverage tool measured arrives at the gate carrying
+   the percentage the tool reported for it, whatever language it is written in.
+   ``coverage.meets_floor`` should then judge that number against the floor — pass
+   or fail on the merits, which is a verdict a test can move.
+
+   **Repro.** Run ``invariant pipeline coverage`` in an Xcode project holding both
+   Swift and Objective-C sources, with a touched ``.m`` file among the changed set
+   and a real ``xccov`` report that lists a row for it. The gate blocks on that
+   file as unmeasured. At the unit layer the same thing shows without Xcode:
+   ``SwiftXcodeAdapter.parse_coverage`` fed report text containing both a ``.swift``
+   row and a ``.m`` row returns only the Swift one.
+
+   **Cause,** verified by source read at ``6e83fd4``. ``parse_coverage`` in
+   ``adapters/swift_xcode.py``:
+
+   .. code:: python
+
+      r"^\s*(?P<file>[\w./+-]+\.swift)\s+(?P<pct>\d+(?:\.\d+)?)%"
+
+   The ``\.swift`` literal is the whole defect: only Swift rows are ever
+   extracted. An ``.m`` row sitting in the very same ``xccov`` output is dropped by
+   the parser, so the file reaches ``core/rules._explain_absent_rows`` looking
+   exactly like a file the tool never measured. The rule then asks
+   ``carries_executable_code`` about it and correctly gets ``None`` — a ``.m`` IS
+   compiled and IS measurable — so it correctly refuses to relax, and the gate
+   blocks permanently. Every layer downstream of the parser behaves correctly on
+   the false picture it was handed.
+
+   **Not a defect in the :need:`BUG_039 <BUG_039>` fix, and not fixable there.** The
+   two are easy to conflate, so the boundary is worth stating:
+
+   - BUG_039 taught the adapter which file KINDS are never compiled. That was
+     correct and is not implicated here.
+   - ``.m`` is compiled and measurable, so ``None`` is the RIGHT answer from
+     ``carries_executable_code``. Adding ``.m`` to the resource allowlist would be
+     precisely the silent-pass mistake that question's contract forbids — it
+     would relax a gate over genuinely unmeasured code. ``_COMPILED_SUFFIXES`` is
+     checked first specifically to make that unreachable, and it should stay
+     unreachable.
+   - The BUG_039 session's own control test in ``tests/test_rules.py``,
+     ``test_a_touched_objective_c_file_still_blocks``, pins this blocking
+     behaviour deliberately, and is RIGHT for that change — it is the one-bit
+     control proving the resource allowlist never swallowed a compiled
+     language. But it means the suite currently pins a state that is itself an
+     unsatisfiable gate for mixed projects. **A session fixing this bug must
+     revisit that test rather than read it as settled intent**: what it should
+     keep pinning is that an ObjC file with no row still blocks; what it can no
+     longer assume is that an ObjC file never HAS a row.
+   - The fix therefore belongs in ``parse_coverage``, at the parsing layer —
+     neither in the adapter's kind tables nor in ``core/rules``.
+
+   **Fix direction** (recorded, not implemented). Widen the row pattern to the
+   compiled kinds ``xccov`` actually reports rather than Swift alone. The natural
+   source is ``_COMPILED_SUFFIXES``, the list BUG_039 already established as
+   compiled and measurable: reusing a reviewed, tested table beats a second
+   pattern that can drift from it — the same "duplication that drifts" reasoning
+   BUG_039 used to keep documentation suffixes out of the adapter.
+
+   Two things to settle during the fix rather than assume:
+
+   - ``_COMPILED_SUFFIXES`` is WIDER than the set this entry's report names. It
+     also holds ``.metal`` and ``.s``. Compiled is not the same claim as "xccov
+     emits a row for it", and asserting a row shape for a Metal shader or an
+     assembly file on no evidence would be a guess in the direction of the
+     parser accepting garbage. Either confirm those two or subset the frozenset
+     explicitly and say why.
+   - Whether ``xccov``'s row format for non-Swift kinds differs beyond the
+     extension — column layout, path spelling, header/target grouping — since
+     the present pattern also anchors on ``^\s*`` and a trailing ``%``.
+
+   Worth measuring too, because it may widen the fix's value beyond this gate:
+   with ObjC rows dropped, a whole-project coverage percentage from this adapter
+   is computed over Swift rows alone. Whether that skews the number the floor is
+   judged against, or only the per-file ``touched`` scope this bug was found
+   through, is a question the fix should answer rather than leave.
+
+   **Affected.** ``SwiftXcodeAdapter.parse_coverage`` in ``adapters/swift_xcode.py``
+   — the ``adapters/`` layer's "how to read a coverage number" duty, per
+   :doc:`overview.md </architecture/overview>`. The gate that surfaces it,
+   ``coverage.meets_floor`` via ``_explain_absent_rows`` in ``core/rules.py``, is
+   correct throughout and should not be touched: ``core/ → adapters/`` is the
+   documented arrow, the rule keeps the policy, and here the adapter supplied a
+   false fact.
+
+   **Provenance, and why it is filed rather than fixed.** Found by a
+   ``feature-architect`` design review of the BUG_039 fix, not by a consuming
+   project. Deliberately not folded into that change — reviewer and finder both
+   judged it a separate defect in adjacent code, owed its own reproduction.
+   Proving it needs a real ``xccov`` output sample containing an Objective-C row,
+   which this repository's own Python suite cannot produce unaided; the same
+   constraint :need:`BUG_038 <BUG_038>` carries for its swift-testing repro. Capture
+   that sample first — the pattern this fix widens is only as good as the row
+   shape it was widened against.
+
+   **Related.** :need:`BUG_039 <BUG_039>` is the immediate sibling: same family, same
+   file, one file kind over, and the change under whose review this was found.
+   :need:`BUG_025 <BUG_025>` and :need:`BUG_034 <BUG_034>` are the wider family — a
+   coverage gate a consuming project cannot satisfy by any amount of work, in
+   this same adapter. Those three are all the answering layer, the
+   ``carries_executable_code`` half; this is the READING layer, and the first of
+   the family to sit in ``parse_coverage``. That distinction also marks its other
+   neighbourhood: the ``inert-instruments`` batch holds :need:`BUG_018 <BUG_018>` and
+   :need:`BUG_011 <BUG_011>`, the node and Python adapters' ``parse_coverage`` failing
+   to produce rows. Same silent-drop site, different mechanism — those two parse
+   nothing at all and refuse visibly, while this one parses successfully and
+   drops a subset, which is why it presents as an unsatisfiable gate rather than
+   an absent instrument.
+
+   .. invariant-history:
+      - from: filed
+        to: reproduced
+        reason: Reproduced at the unit layer, tests/test_adapters.py::TestBUG041CoverageRowsAreNotSwiftOnly::test_an_objective_c_row_survives_the_parser — parse_coverage fed report text holding a .swift row and a .m row returned only the Swift one, exactly as the entry's unit-layer repro predicts. The row shape used is the real captured xccov output already in the suite (TestSwiftCoverageCommand::test_its_output_is_what_parse_coverage_already_reads); only the extension is varied.
+        forced: false
+      - from: reproduced
+        to: fixed
+        reason: 'The fix is at the parsing layer only, as the entry requires — core/rules and the adapter''s kind tables are untouched by it. parse_coverage''s row pattern is built from _COMPILED_SUFFIXES rather than a second list written beside it, so the reviewed table cannot drift from its copy; suffixes are alternated longest-first so Engine.swift cannot backtrack into a .s match. The whole table is used, .metal and .s included, and the reason is that the asymmetry INVERTS between the two uses of that table: for the kind question a wrongly listed suffix would relax a gate, while for the row pattern a wrongly listed suffix matches nothing and an omitted one drops a real measurement. The parser stays an allowlist, so report target lines (Heap.app 78.00%) and resource kinds still do not become coverage rows. As the entry instructed, tests/test_rules.py''s test_a_touched_objective_c_file_still_blocks was revisited rather than read as settled intent: it keeps pinning that an ObjC file with NO row still blocks, and its docstring now says so explicitly, with two siblings added for the state that was previously unreachable — a measured .m judged on the merits, and a measured .m below the floor being caught as under-covered rather than as unmeasured.'
+        forced: false
+
+.. bug:: The Xcode resource-bundle ancestor scan reads an absolute path where its neighbour deliberately reads a relative one
+   :id: BUG_042
+   :status: fixed
+   :severity: low
+   :priority: medium
+   :area: adapters/swift_xcode
+   :batch: unsatisfiable-gates
+   :affects: COMP_ADAPTERS_SWIFT_XCODE
+
+   **Symptom.** ``SwiftXcodeAdapter.carries_executable_code`` can answer ``False`` —
+   "no executable lines, relax the coverage gate" — for a file whose only claim
+   to being a resource is an ancestor directory **above the repository root**.
+   The relaxation is driven by a component of the machine's filesystem layout
+   that has nothing to do with the project.
+
+   Nothing has been observed firing. This entry records a latent hazard and the
+   contract gap underneath it, not an incident: unlike :need:`BUG_040 <BUG_040>` and
+   :need:`BUG_041 <BUG_041>`, no consuming project has hit this and no plausible
+   real-world case could be constructed.
+
+   **Expected.** The directory convention that answers this question is the
+   project's own layout. A path component the project does not own — a checkout
+   parent, a mount point, a home directory — must not decide whether a file
+   inside the repository carries executable code.
+
+   **Repro,** at the unit layer, verified by running it at ``0dde554`` (a
+   demonstration of the mechanism, not a reproduction of any reported failure):
+
+   .. code:: python
+
+      a = SwiftXcodeAdapter()
+      a.carries_executable_code(Path("/checkouts/Vendor.docc/repo/src/Engine.hxx"))
+      # -> False   (relaxes)
+      a.carries_executable_code(Path("src/Engine.hxx"))
+      # -> None    (correctly refuses to relax)
+
+   Same file, same project, opposite answers — decided entirely by which
+   *spelling* of the path the caller happened to pass.
+
+   **Cause.** ``_xcode_resource_kind`` in ``adapters/swift_xcode.py:522`` scans
+   ancestors:
+
+   .. code:: python
+
+      part.lower().endswith(_RESOURCE_BUNDLE_DIR_SUFFIXES) for part in path.parts[:-1]
+
+   ``core/rules._explain_absent_rows`` passes it an ABSOLUTE path, so ``parts[:-1]``
+   includes every component above the project root.
+
+   **The defect worth recording is not that one call used an absolute path.** The
+   same ancestor-scanning idiom already exists TWICE in this adapter, and only
+   one of the two is protected — by a guarantee that lives nowhere in the
+   adapter:
+
+   - ``adapters/swift_xcode.py:135`` — ``any(part.endswith("Tests") for part in path.parts[:-1])``, in ``is_test_file``. Safe **only because**
+     ``core/rules.py:2074`` hands it the repo-relative spelling,
+     ``_is_test_file(adapters, Path(rel))``.
+   - ``adapters/swift_xcode.py:522`` — the resource-bundle scan added by
+     :need:`BUG_039 <BUG_039>`, in ``carries_executable_code``. Exposed **only
+     because** ``core/rules.py:2076`` hands it the absolute one,
+     ``_carries_executable_code(adapters, found)``.
+
+   Two lines apart, deliberately opposite spellings, and the reason for the first
+   is written only as a comment at the call site in a *different layer*, directly
+   above line 2074:
+
+      Asked on the repo-relative spelling, not on ``found``: the directory
+      convention is what carries the answer, and an absolute path can pick up a
+      stray ``tests`` component from somewhere above the project root.
+
+   That comment states the exact hazard, one question over, and the new rule
+   walked into it. The adapter has no way to know which spelling it will be
+   given: ``Adapter.carries_executable_code`` and ``Adapter.is_test_file`` in
+   ``adapters/base.py`` document the answer contract in detail — what ``None`` means,
+   which wrong answer is cheaper — and say nothing about the path spelling.
+   Every future ancestor-based rule in this adapter inherits whichever spelling
+   its caller happens to use, with nothing to catch a mismatch. That is the
+   defect; the wrong answer above is one instance of it.
+
+   **Exploitability — low, and stated plainly.** A wrong relaxation needs BOTH:
+
+   1. a compiled kind ABSENT from ``_COMPILED_SUFFIXES``. The compiled-first check
+      at ``swift_xcode.py:517`` catches every listed kind before the directory rule
+      is reached — ``.m`` and ``.h`` really are unreachable, confirmed by running it
+      — so the exposed set is exactly the unlisted C++ spellings ``.hxx``, ``.ipp``,
+      ``.inl``, ``.cp``, ``.c++`` (absent from ``_RESOURCE_SUFFIXES`` too, so they fall
+      through); AND
+   2. an ancestor **above the repository root** ending in ``.xcassets``, ``.lproj``,
+      ``.docc``, ``.xcodeproj``, ``.xcworkspace``, ``.xcdatamodeld`` or ``.xcdatamodel``.
+
+   Neither the design reviewer nor the finder could construct a plausible
+   real-world case, and the entry should not pretend otherwise. Two things keep
+   it from being zero: a checkout sitting inside a directory named ``*.xcodeproj``
+   or ``*.docc`` is unusual rather than impossible, and condition 1 widens every
+   time someone adds a compiled kind to the resource tables without adding it to
+   ``_COMPILED_SUFFIXES`` — which is a maintenance path, not a hypothetical.
+
+   **Second half — the documentation claim.** ``docs/architecture/overview.md``
+   (updated by BUG_039) now states the safety property absolutely:
+
+      Compiled kinds are listed explicitly and tested first, so neither a later
+      allowlist entry nor the directory rule can reach an ``.m`` or a ``.h`` that
+      ``xccov`` really does measure.
+
+   True for the kinds listed in ``_COMPILED_SUFFIXES``, and not quite true for the
+   unlisted C++ spellings above. Whatever the code fix turns out to be, that
+   sentence must be brought into line with what the code actually guarantees.
+   This half of the item is not optional and does not lapse if the code fix is
+   deferred: an architecture doc overstating a safety property is what the next
+   reader will reason from.
+
+   **Affected.** ``adapters/swift_xcode.py`` — ``_xcode_resource_kind`` (the exposed
+   scan) and ``is_test_file`` (the protected one); ``core/rules._explain_absent_rows``
+   (the two call sites that choose the spellings); ``adapters/base.py`` (where the
+   contract is absent). Per :doc:`overview.md </architecture/overview>` the
+   documented arrow is ``core/ → adapters/``: ``core/rules`` keeps the policy, the
+   adapter supplies the ecosystem fact — and this is a fact the adapter cannot
+   supply correctly without knowing what it was handed.
+
+   **Fix directions** (recorded, not implemented — these are ALTERNATIVES for the
+   code half, not a sequence):
+
+   1. Pass the repo-relative spelling at ``core/rules.py:2076``, matching its
+      neighbour two lines up. Cheapest, but it must be checked against the
+      Swift-contents branch of ``carries_executable_code``, which READS the file
+      and so genuinely needs a resolvable path. That may mean splitting the path
+      argument rather than swapping it — which is precisely why this is its own
+      change and not a one-liner folded into something else.
+   2. Make the adapter defensive: have the ancestor scan stop at the project root
+      rather than trust the spelling it was handed.
+   3. Make the contract explicit in ``Adapter``'s protocol docstrings in
+      ``adapters/base.py`` — state which spelling each question receives, so the
+      guarantee stops living only in a call-site comment in another layer. Worth
+      doing alongside 1 or 2 rather than instead of them: it is the half that
+      prevents the next recurrence, and it is the reason this entry exists at a
+      priority above its severity.
+
+   Independently of which is chosen, settle whether ``.hxx``, ``.ipp``, ``.inl``,
+   ``.cp``, ``.c++`` should simply be added to ``_COMPILED_SUFFIXES`` — that shrinks
+   the exposed set on its own and is decided on its own merits (are they kinds
+   ``xccov`` measures?), not as a substitute for fixing the spelling contract.
+
+   **Provenance.** Found by a ``feature-architect`` design review of the BUG_039
+   fix and confirmed by the reporter's own check; every reference verified
+   against ``master`` at ``0dde554`` and re-verified by this filing.
+
+   **Related.** :need:`BUG_039 <BUG_039>` is the change that introduced the exposed
+   scan — same file, same function, and the design review of that fix is where
+   this surfaced. :need:`BUG_019 <BUG_019>` is where the protected half came from:
+   its ``is_test_file`` fact is consulted on the repo-relative path (its own residue
+   records this), and the call-site comment at ``core/rules.py:2074`` is the reason
+   written down. :need:`BUG_041 <BUG_041>` is the sibling from the same review — that
+   one is the READING layer (``parse_coverage``), this one is the ANSWERING layer,
+   and a session already in this file for BUG_041 is the natural place for this
+   to ride along.
+
+   .. invariant-history:
+      - from: filed
+        to: reproduced
+        reason: 'Reproduced at the unit layer, tests/test_adapters.py::TestCarriesExecutableCode::test_BUG_042_an_ancestor_above_the_project_does_not_decide — carries_executable_code answered False (relax the floor) for src/Engine.hxx sitting under a checkout parent named Vendor.docc. The mechanism, not any reported incident: nothing has been observed firing and the entry says so.'
+        forced: false
+      - from: reproduced
+        to: fixed
+        reason: 'Directions 1, 2 and 3 from the entry, together, because the entry''s own analysis is that the third is what prevents the recurrence. Adapter.carries_executable_code now takes TWO spellings and the base protocol says which answers which: ''path'' is resolvable and is what a contents reader opens; ''relative'' is the project-relative spelling and is the only one a directory convention may be read from. Split rather than swapped, because the Swift contents branch genuinely needs a resolvable path — the trap the entry named. Without a relative spelling the ancestor rule abstains with None, the fail-safe answer the base contract already demands. is_test_file''s docstring now states the same rule, so the guarantee that had lived only as a comment at one call site in core/rules is where an implementer can see it. core/rules._explain_absent_rows passes Path(rel) alongside ''found''. Settled separately and on its merits: .hxx, .ipp, .inl, .cp and .c++ join _COMPILED_SUFFIXES — the same claim as .h/.hpp/.hh already in it, and since that table is checked first and answers None, an entry there can never relax anything. That shrinks the exposed set to nil on its own. The doc half: overview.md''s ''neither a later allowlist entry nor the directory rule can reach an .m or a .h'' was true only of the kinds the table names, and is now stated as exactly that wide, plus a fourth property recording the spelling contract.'
+        forced: false
+
+.. bug:: The compliance reviewer credited its own commit to the user, reasoning from an optional trailer
+   :id: BUG_043
+   :status: filed
+   :severity: low
+   :priority: medium
+   :area: data/agents/compliance-reviewer
+   :residue: DECISION 2026-10-20 (user-approved): Fix directions 1-3 (state that author field / trailer presence does not discriminate\; say 'cannot establish' rather than resolve toward the user\; default commits appearing inside the run window on the session branch to the agent's own). Direction 4 (unconditional trailer) is NOT chosen — it conflicts with privacy.clean blocking the Claude-Session trailer.; 2026-11-16: the privacy conflict named for direction 4 no longer stands. Since BUG_127 (DEC_ADR_024_D3) privacy.clean lets the Claude Code host's Claude-Session trailer through in a repository commit's trailer block (a store commit: BUG_133). Direction 4 stays unchosen\; whether to take it is the user's call.
+   :affects: COMP_DATA_AGENTS
+
+   **Symptom.** A ``compliance-reviewer`` run's final report asserted a false
+   provenance claim — it described a commit made *inside its own run* as work
+   performed by the human user. Finalising the :need:`BUG_039 <BUG_039>` session, the
+   run met a base-drift id collision (a peer session had filed and merged its own
+   ``BUG_036`` while this branch was open) and renumbered ``BUG_036.md`` to
+   ``BUG_039.md``. Its report then presented that renumber as foreign work: the
+   commit "landed directly on my session branch", was "authored by the repo's user
+   account, not carrying my co-author trailer", and — in as many words — "I did
+   not author that correction", "I'm reporting what happened and what I verified
+   about it, not claiming the fix as my own work."
+
+   No human input occurred at any point in that session. The renumber was made by
+   the reviewer or by something it spawned.
+
+   **Expected.** A report claims authorship, or disclaims it, only on evidence
+   that can tell the two apart. Where it cannot, it says so — "this commit
+   appeared during my run and I cannot establish who made it" — rather than
+   resolving the uncertainty in either direction. This is not a new standard for
+   this project; it is the one ``compliance-reviewer.md:540`` already states for the
+   whole run: *"If at any phase you genuinely cannot decide, bail with
+   ``[NEEDS-USER]`` — do not guess."*
+
+   **Repro.** Not step-driven; it is a reasoning pattern that fires whenever a
+   commit appears on the session branch that the reviewer does not remember
+   making — a peer's merged work pulled in by a rebase, a mid-run correction by a
+   spawned agent, a squash that reshaped the branch. The reviewer inspects the
+   commit, finds the user's git identity on it and no co-author trailer, and
+   concludes foreign authorship. The precondition is uncommon; the inference is
+   deterministic once it holds.
+
+   **Cause — the evidence could not support the conclusion, and this is the core
+   of the entry.** Three signals were read; none discriminates.
+
+   1. **The git author field.** Every commit any agent makes in this repository
+      carries the repository's configured git identity. It is the same string for
+      agent and human work, so it can never separate them. Verified: all 14 most
+      recent commits on ``master`` carry one identical author.
+
+   2. **The absent co-author trailer — the load-bearing error.** The reviewer's
+      OWN commit in that same run carries **zero** ``Co-Authored-By`` trailers. On
+      ``master`` the renumber survives only inside ``6e83fd4``, the reviewer's single
+      session commit: it is the commit that adds ``docs/backlog/BUG_039.md``, and
+      its own message explains the renumber in the session's voice ("Filed as
+      BUG_039, not BUG_036: a peer session filed and merged its own BUG_036 …
+      while this branch was still open"). It has no trailer. Across the 14 most
+      recent commits, 11 carry exactly one trailer and 3 carry none — ``6e83fd4``,
+      ``f1396f9``, ``043380a``. Absence recurs, on agent work, and therefore means
+      nothing.
+
+      The shipped definition is what makes this predictable rather than
+      accidental. ``src/invariant/data/agents/compliance-reviewer.md:295``
+      instructs:
+
+         (Append the host's standard agent co-author trailer if the project uses
+         one.)
+
+      Explicitly CONDITIONAL. An agent told the trailer is optional cannot then
+      read its absence as a signal of authorship. The definition supplies the
+      premise that defeats the inference and nowhere warns against taking the
+      step anyway. That is why this is a defect in the agent definition and not
+      merely a bad call by one run.
+
+   3. **Timing.** The renumber fell within the reviewer's own run window, before
+      the merge that same run performed. That is the one signal with real
+      content — and it points the opposite way from the conclusion drawn.
+
+   **What is NOT wrong here** — stated explicitly so a fixing session does not
+   over-correct:
+
+   - **The renumber itself was correct and correctly executed.** The collision was
+     real. Verified independently at this filing: the ``id`` field moved with the
+     file, all three cross-references repoint (:need:`BUG_037 <BUG_037>`,
+     :need:`BUG_038 <BUG_038>` and the ``overview.md`` line the same session added), and
+     no reference to the old id survives outside the peer's own
+     :need:`BUG_036 <BUG_036>`.
+   - **The reviewer was right to surface the event prominently** rather than let
+     it pass silently. The instinct to flag "something happened here that did not
+     go through my normal judgement" is exactly right and must survive any fix.
+   - The failure is narrowly the **provenance inference** — not the disclosure,
+     not the outcome.
+
+   **Why it is filed at all, given nothing broke.** This library's product is
+   trustworthy evidence about who did what. Per
+   :doc:`state_model.md </architecture/state_model>`, the agent-role gates exist
+   "because installing an agent and using one are different events, and only the
+   second changes any outcome" — they are there to record that an *agent*, not a
+   human working inline, did the work. A compliance report that misattributes
+   agent work to the human corrupts that record at the one moment it is most
+   consulted, and it does so in the direction that flatters the agent: it
+   disclaims authorship of an unreviewed change. Had the renumber been wrong
+   instead of right, the same report would have handed the user a defect described
+   as their own work.
+
+   **Affected.** ``src/invariant/data/agents/compliance-reviewer.md`` — the shipped
+   agent definition, ``agents/*.md`` in the shipped-data group of
+   :doc:`overview.md </architecture/overview>`. The fix belongs there and **not in
+   engine code**: no gate is wedged, no rule is wrong, and nothing in
+   ``core/`` or ``domains/`` evaluated anything incorrectly. Specific sites:
+
+   - ``:295`` — the conditional trailer instruction, the premise that defeats the
+     inference.
+   - ``Phase 8b`` (``:306``) — where base drift is handled by rebase, and the phase a
+     mid-run foreign-looking commit is most likely to be met in.
+   - ``Phase 9`` (``:387``) — the report contract, which has slots for review rules,
+     auto-fixes, gates and risk, and no slot for "a change appeared that I did not
+     make".
+   - ``:540`` — the existing fail-closed constraint the inference walked past.
+
+   **Checked and NOT widened.** The same pattern does not appear in the other
+   three shipped definitions: ``backlog-curator.md``, ``bug-reproducer.md`` and
+   ``feature-architect.md`` contain no reference to co-author trailers, git author
+   fields, or authorship attribution of any kind. ``compliance-reviewer.md:295`` is
+   the only occurrence of the trailer instruction in the whole shipped set. The
+   area stays narrow deliberately.
+
+   **Fix directions** (recorded, not implemented):
+
+   1. State that neither the git author field nor the presence or absence of a
+      co-author trailer distinguishes the agent's own commits from a human's in a
+      repository where agents commit under the user's identity. This is the
+      minimum fix and it is the one that closes the reported defect.
+   2. Where provenance cannot be established, require the report to say so, rather
+      than resolve toward the user. Fail closed — the convention ``:540`` already
+      sets for every unanswerable question, applied to this one.
+   3. Consider making "did this appear inside my own run window, on my own session
+      branch" the working signal: default such a commit to the agent's own work
+      absent positive evidence otherwise. This is the only signal in the incident
+      that actually carried information.
+   4. **Option, not recommendation:** make ``:295``'s trailer unconditional, so the
+      trailer BECOMES the discriminator it was mistaken for. Recorded because it
+      is the only change that would make the inference sound rather than merely
+      forbidden — but it touches the project's commit conventions rather than one
+      agent's reasoning, and is a larger decision than this entry should presume.
+
+   Give Phase 9's report shape somewhere to put the result, whichever is chosen —
+   a claim with no slot in the template is a claim that gets improvised.
+
+   **Noticed while filing; deliberately not a second entry.** This was caught only
+   because the human parent session independently checked the claim. No gate
+   covers report accuracy, and nothing in the pipeline would have flagged it. That
+   gap is real, but it is not a defect: no shipped behaviour is failing its own
+   contract, and no rule ever claimed to check report prose. Making a report's
+   prose machine-checkable is a new capability and a hard, possibly unbounded one
+   — if it is ever pursued it belongs in an ``IDEA_``, scoped on its own merits, not
+   as a follow-up smuggled in here.
+
+   **Related.** :need:`BUG_013 <BUG_013>` (fixed) and :need:`BUG_024 <BUG_024>` (fixed) are
+   the standard this entry applies, one artifact over: a rendered claim must be
+   entailed by the data behind it, and "a confidently stated false cause is harder
+   to detect than an absence, because nothing prompts the reader to question it."
+   Those two are the telemetry renderer in ``domains/stats`` — code, with data in
+   hand it declined to consult. This one is an agent's prose report, with a
+   premise its own definition handed it. Same standard, different artifact and
+   different fix layer, which is also why it does not join their
+   ``adr-002-followups`` batch: that batch is constituted by origin (one commit,
+   one review, one telemetry subsystem), and this shares none of them.
+   :need:`BUG_028 <BUG_028>` and :need:`BUG_040 <BUG_040>` are the adjacent neighbourhood
+   — agent dispatches recorded against the wrong pipeline or nowhere. Those are
+   defects in *recording* who acted; this is a defect in *reporting* it. The two
+   halves fail the same promise from opposite ends.
+
+   **Provenance.** Reported by the human parent session of the run in question,
+   after independently checking the report's claim against the repository. Every
+   reference above re-verified against ``master`` at ``6b15e7b`` by this filing.

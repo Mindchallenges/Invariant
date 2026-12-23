@@ -1,0 +1,62 @@
+``domains/pipeline``
+====================
+
+.. comp:: ``domains/pipeline``
+   :id: COMP_DOMAINS_PIPELINE
+   :part_of: SUB_USE_CASES
+
+   one task's progress through the configured methodology.
+   Scoped to a session; a session runs pipelines in sequence. Its evidence
+   holds the judgement verdicts too (``record_verdicts``, append-only, refusing
+   records checked in a state it has since left), which
+   ``guidelines.verdicts_complete`` reads at the landing. The one change a
+   record ever takes is the host's set-once stamp of the acting agent
+   (``stamp_verdict_agent``, by the submission's token, A4 increment 8), which
+   no gate reads. It hands the session's earlier pipelines to every gate's
+   context, and answers for a session the digest of its change and the
+   overturn standing on a rule (``change_of``, ``overturn_of``,
+   :need:`DEC_ADR_040_B203`). Also owns the
+   run-and-read seam — ``run_command``, ``child_env``, ``measure_coverage``,
+   ``joined_selectors`` — module-level, so the sweep (ADR-010) spawns and reads
+   the suite exactly as a recorded run does. ``run_command`` takes a timeout
+   and an environment for a step (ADR-021 D1): with a timeout the command
+   leads its own process group, which is killed whole when it runs past.
+   ``advance`` runs the project's ``pipeline.enter.<target>`` steps first,
+   unless forced (``run_steps``, ADR-021 increment 1), and a ``warn`` step's
+   rule can be acknowledged like any rule (``rule_spec``). The gate receipt
+   (:need:`ADR-026 <DEC_ADR_026>`): ``run_coverage`` signs the tree it
+   measured before and after the run (``core/git.tree_signature``) into
+   ``coverage_run.tree``, and ``gate_receipt`` reads that record against the
+   tree now, the run's suite and ``coverage.meets_floor``, writing nothing.
+   Every ``test_runs`` record is signed the same way (``tree``, ADR-032
+   increment 5, :need:`DEC_ADR_032_I5`), so the ``fitness`` engine can tell a
+   run over the tree in hand from one before the last edit.
+   ``run_builds`` (:need:`DEC_ADR_041_I1`) runs each armed build through
+   ``run_command``, bounded by ``methodology.gates.build_timeout``, signs
+   the tree on both sides of each and appends ``core/builds.build_record``'s
+   entry to ``evidence["build_runs"]`` (``_record_build_run``, under the
+   record's lock), the adapter's output hazards read as a test run's are.
+   Every run it records, a test, a coverage, a build and a lint run, also
+   takes its adapter's reading of the resolved command
+   (``Adapter.command_reading``, ADR-041 D6, :need:`DEC_ADR_041_I6`): its
+   hazards mark the run as an output hazard does, a lint run's included in
+   the ``hazards`` its record gains, and its notes join the run's note.
+   ``run_lints`` (:need:`DEC_ADR_041_I2`) runs each armed lint the same way,
+   with no bound, asks the ecosystem's adapter for its findings
+   (``lint_findings``) and appends ``core/lints.lint_record``'s entry to
+   ``evidence["lint_runs"]`` (``_record_lint_run``); both refuse an
+   ``--ecosystem`` the project does not declare or has not armed through one
+   check (``_armed_for``).
+   The forbidden-model list the CLI injects (``forbidden_models``), handed to
+   every gate on the rule context, and ``unchecked_agents``, the agents that
+   ran with no model known, which ``pipeline status`` names
+   (:need:`DEC_ADR_030_D3`, :need:`DEC_ADR_030_D4`). The design snapshot
+   (:need:`DEC_ADR_032_I3`): ``advance``, on an edge from a ``design``-role
+   state into one with neither the ``design`` nor the ``abandon`` role, asks
+   ``core/rules.design_snapshot`` outside the lock and appends it to
+   ``evidence["design_snapshots"]`` with the history row;
+   ``design_snapshot_taken`` is the one the last advance took, which the CLI
+   prints. ``record_landed`` (:need:`DEC_ADR_040_I3`): the commit a ``session
+   merge`` landed, and when, set on the current pipeline as
+   ``evidence["landed"]`` under the record's lock, which the oracle's Recent
+   reviews feed reads.

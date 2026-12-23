@@ -1,0 +1,481 @@
+ADR-014: D1 to D6
+=================
+
+.. dec:: Each record type has a location: repo or store
+   :id: DEC_ADR_014_D1
+   :status: accepted
+   :part_of: DEC_ADR_014
+   :affects: COMP_CORE_RULES, COMP_CMD_ITEMS
+
+   The manifest gains a ``records`` block. A path key keeps its meaning, a path
+   relative to a root, and the record's location chooses that root:
+
+   .. code:: yaml
+
+      records:              # every key defaults to repo: today's layout exactly
+        docs: store         # paths.docs, read against the store root
+        backlog: store      # items.path, items.closed_path
+        guidelines: store   # guidelines.ruleset, .baseline, .checklist, agents.overlays
+        memory: store       # paths.memory, paths.memory_index
+        reports: store      # paths.reports
+        sweeps: store       # paths.sweeps
+        hooks: local        # repo | local: where the host adapter wires hooks (D11)
+        agents: local       # repo | local: where it installs agents (D11)
+
+   ``user`` for ``hooks`` and ``agents`` is retired by ADR-020 D9 (amended
+   2026-11-10): ``local`` is the project's own ``.claude/``, uncommitted and
+   hidden through ``.git/info/exclude``.
+
+   - **The manifest is not a key.** Its location is answered by the config
+     levels (D3): a project "moves its manifest" by having no repo level.
+   - **Path keys under a ``store`` record are store-relative, with no ``..`` and
+     never absolute.** The store can be shared, so an absolute path would carry a
+     home directory and would break on another machine. At load they are joined
+     onto the store root (``Manifest.path_for`` already resolves absolute paths;
+     run). ``methodology.extra_machines`` and ``methodology.gates.coverage_baseline``
+     follow ``guidelines``, because they are policy files too.
+   - **Everything else stays the repo's.** That covers ``paths.root``,
+     ``paths.state``, ``session.*`` and the commands. Commands run in the session's
+     repo worktree.
+   - **The state root does not move.** It stays the repo's git common directory
+     (``Manifest.state_root``, unchanged). Runtime state stays machine-local and
+     per repo, and the oracle's index key is unchanged (D10).
+
+   Run in the spike: moving ``docs`` and ``backlog`` with only this rewrite was
+   enough for the session flow listed above. ``item new`` wrote into the store and
+   left the repository clean.
+
+.. dec:: Stores, and how a repo finds one
+   :id: DEC_ADR_014_D2
+   :status: accepted
+   :part_of: DEC_ADR_014
+   :affects: COMP_MANIFEST_FILE
+
+   **A store is a git repository at any path** (ruling 3). Its root holds
+   ``invariant.yaml``, the store level of the config (D3), and the records placed
+   there. Its manifest declares the repos it serves:
+
+   .. code:: yaml
+
+      # <store>/invariant.yaml
+      version: 1
+      store:
+        repos:                           # one or many (ruling 2)
+          github.com/mindchallenges/invariant: {}   # an identity (D4); per-repo overrides inside
+          local:inv-3fa91c0e: {name: scratch-notes}
+
+   The default parent is ``~/.invariant/stores/``, which ``$INVARIANT_HOME`` moves
+   (ADR-007). The store path can be any path (ruling 3). The folder name follows
+   ruling 14:
+
+   .. code:: yaml
+
+      store_naming: repo        # repo (default) | url; user level (D3; ruled 2026-11-06)
+
+   - ``repo``: the repo name, the last segment of the normalised origin (D4), or
+     the directory name for a repo with no remote. For this repository that is
+     ``invariant``.
+   - ``url``: the normalised origin with slashes turned into underscores, such as
+     ``github.com_mindchallenges_invariant``.
+   - **On a collision** under ``repo``, when a store of that name already exists
+     for a different identity, the new store takes its ``url`` name instead.
+     ``store init`` and ``store link`` print that they did, naming both stores. A
+     repo with no remote has no URL form, so its collision falls back to its
+     local ID (``local:<slug>-<8 hex>``, with ``:`` written as ``_``).
+   - **The folder name is never the key.** The lookup goes from identity to path
+     through the user level and the store's ``store.repos`` list (below), so
+     renaming or moving a store folder means updating the path, nothing else.
+     The ``<name>`` in a provenance label is the folder name, shown for reading.
+
+   **A repo names its store** (ruling 2), and the first level that answers wins:
+
+   1. The repo pointer, ``.invariant.yaml`` at the repo root (D3), with
+      ``store: <path or remote>``. It is optional.
+   2. The user level, ``~/.invariant/config.yaml``, keyed on the repo's identity:
+      ``repos: {<identity>: {store: ~/.invariant/stores/specs}}``.
+      ``invariant store link`` writes this entry.
+   3. Neither: there is no store, and every record is in-repo.
+
+   A store a repo names must list that repo's identity under ``store.repos``.
+   Otherwise the lookup refuses with both names, so a wrong link cannot make one
+   project's gates read another project's docs.
+
+   **The walk.** ``Manifest.find_root`` and ``Manifest.load`` become
+   ``Manifest.locate(start)``. It walks up from ``start``, and at each level it asks
+   two questions:
+
+   1. Is there a ``.claude/invariant.yaml`` here? If so, this is an in-repo
+      project, exactly as today. This question comes first, so invariant and
+      Heap resolve byte for byte as before.
+   2. Is this level a git top level whose identity has a store (above), or which
+      carries a repo pointer? If so, the project root is here.
+
+   The nearest answer wins. A repo nested inside an in-repo project finds its own
+   store first, before the parent's manifest. That is the failure IDEA_040
+   recorded for the shared-parent layout.
+
+.. dec:: Three config levels, each with its provenance
+   :id: DEC_ADR_014_D3
+   :status: accepted
+   :part_of: DEC_ADR_014
+   :affects: COMP_MANIFEST_FILE
+
+   The ruled order, later wins (ruling 4), replaces layer 5 of "Resolution order":
+
+   +-------+------------------------------+-----------------------------------+
+   | Layer | Source                       | Provenance label                  |
+   +=======+==============================+===================================+
+   | 1–4   | library defaults, adapters,  | ``default``, ``adapter:<eco>``,   |
+   |       | profile (unchanged)          | ``profile:<name>``                |
+   +-------+------------------------------+-----------------------------------+
+   | 5a    | user defaults:               | ``user:~/.invariant/config.yaml`` |
+   |       | ``~/.invariant/config.yaml`` |                                   |
+   |       | ``defaults:``                |                                   |
+   +-------+------------------------------+-----------------------------------+
+   | 5b    | the store:                   | ``store:<name>``,                 |
+   |       | ``<store>/invariant.yaml``,  | ``store:<name>#<identity>``       |
+   |       | then its                     |                                   |
+   |       | ``store.repos.<identity>``   |                                   |
+   |       | block                        |                                   |
+   +-------+------------------------------+-----------------------------------+
+   | 5c    | the repo:                    | ``repo:<file>``                   |
+   |       | ``.claude/invariant.yaml``   |                                   |
+   |       | (in-repo) or                 |                                   |
+   |       | ``.invariant.yaml`` (the     |                                   |
+   |       | pointer)                     |                                   |
+   +-------+------------------------------+-----------------------------------+
+   | 6     | ``INVARIANT_*`` environment  | ``env``                           |
+   |       | (unchanged)                  |                                   |
+   +-------+------------------------------+-----------------------------------+
+
+   - **The repo level is never required.** A store project with no pointer
+     resolves from 5a and 5b alone. The user level may hold no project-specific
+     keys except ``repos:`` (D2), so a project's policy can never be set by one
+     operator's home directory alone.
+   - **An in-repo project gets 5a too** (ruling 19). It sits below the repo's
+     own settings, so a key the repo sets always wins. That is the one change an
+     in-repo project can see, and only if the user writes defaults. ``config show``
+     labels every value from 5a with ``user:~/.invariant/config.yaml``, and
+     ``doctor`` carries one row listing every such value with its key, so an
+     operator's home directory never changes a resolved value unannounced. With
+     no user defaults written, nothing changes and the row says so.
+   - **The pointer is minimal by design.** Its keys are ``store:`` and the
+     ``records`` block. A pointer that sets policy keys is refused, so the policy of
+     a store project lives in its store and is reviewed there.
+   - ``invariant config show`` prints the label for every value. ``--provenance``
+     already exists, and the labels gain the paths.
+
+.. dec:: Repo identity: the normalised origin URL, else a local config ID
+   :id: DEC_ADR_014_D4
+   :status: accepted
+   :part_of: DEC_ADR_014
+   :affects: COMP_CORE_STORES, COMP_CORE_HOME, COMP_CORE_MANIFEST
+
+   As ruled (5):
+
+   - **Origin first.** ``remote.origin.url`` is normalised. The scheme, the
+     userinfo, the port, a trailing ``.git`` and a trailing ``/`` are dropped, and
+     the host is lowercased. Run: four spellings of this repository's origin
+     (the HTTPS form with ``.git``, the scp-like SSH form, the ``ssh://`` form with a
+     port and a trailing slash, and an HTTPS form with userinfo and a capitalised
+     host) all reduced to ``github.com/mindchallenges/invariant`` once the path was
+     lowercased. They are described rather than quoted because the ``links`` and
+     ``emails`` patterns flag them; under ruling 15 that is an engine question,
+     recorded in the session report, not a privacy concern.
+     *Recommended:* lowercase the path too for the hosts known to treat paths
+     case-insensitively (GitHub, GitLab, Bitbucket), and keep the case
+     elsewhere.
+   - **No remote: ``invariant.id`` in the local git config.** ``store link`` writes
+     ``local:<slug>-<8 hex>``. Run: one value in ``.git/config`` is seen by every
+     linked worktree, survives ``mv``, is not copied by ``git clone``, and leaves
+     ``git status`` empty.
+   - **The ID is written even when there is a remote** (*recommended*). Lookup
+     stays origin-first, as ruled. If the origin key misses but the ID matches a
+     store entry, a remote was added or renamed. ``doctor`` says so and offers
+     ``store link --update``. It never re-keys by itself.
+   - **Consequences of the ruling, stated.** Two clones of one repo on one
+     machine share a store, and that is the intent. A fork has a different origin,
+     so it gets its own store unless it is linked to one. The root commit was
+     rejected as a key (run: a ``--depth 1`` clone reports a different root, and a
+     merge of unrelated histories has two).
+   - **Cost.** One read of ``.git/config``, found through the worktree's ``commondir``
+     with no subprocess (D11), and one lookup in the user config.
+
+.. dec:: The store's docs are locked per area for the whole read-design-write cycle
+   :id: DEC_ADR_014_D5
+   :status: accepted
+   :part_of: DEC_ADR_014
+   :affects: COMP_CORE_STORE
+
+   **Ruled (13 and 16, 2026-11-05).** A session takes an exclusive lock on the
+   docs it reads when it starts reading them. It releases the lock only after it
+   has finished updating them. Other sessions that need the same docs wait for
+   the release, then read, update and unlock in turn. The user's reason: agents
+   read the docs, design, write the docs and only then proceed, and that cycle
+   must be atomic, so that no agent ever designs against docs that another
+   session is about to change ("read rumors"). Ruling 16 makes the lock per
+   area, so two sessions working on unrelated parts of one store's docs do not
+   wait for each other. This replaces the per-session store worktree of the
+   earlier draft. There is no store worktree and no store branch. A session reads
+   and writes the docs in the store's main checkout while it holds their lock.
+
+   **Sessions are still a list of legs** (ruling 6), so multi-repo sessions are
+   not blocked. The store leg has no worktree. It records the spans during which
+   the session held each unit of the lock:
+
+   .. code:: yaml
+
+      legs:
+        - {kind: store, root: <store main checkout>,
+           lock_spans: [{lease: <id>, unit: area:architecture,
+                         acquired_at_sha: ..., released_at_sha: ...}]}
+        - {kind: repo, identity: <identity>, root: ..., worktree: ..., branch: session/<id>, base: main}
+      landing: {store: null, repo: null}   # each set to a landed sha (D6)
+
+   - The session lives in the registry of its first repo leg, under that repo's
+     state root, as today. Later repo legs refer to their own repos and are
+     never written, which keeps one owner per session. The existing fields
+     ``worktree``, ``branch`` and ``base`` read the first repo leg, so records written
+     before this change still load. v1 refuses a session with more than one repo
+     leg.
+
+   **What the lock covers.** The store's policy records: the architecture docs,
+   and also the ruleset, the baseline, the overlays and the lane files, because
+   each is something an agent designs against.
+
+   - **Memory is outside the lock** (ruling 20), and outside isolation too
+     (D10). It is written and committed in the store's main checkout at any time.
+   - **The other data records are outside it as well** (*recommended*). The
+     backlog, reports and sweeps are written and committed in the store's main
+     checkout at any time, as an in-repo backlog is today (BUG_008). Run: ``item new`` from inside the session worktree wrote the store and left the repo
+     clean, which avoids BUG_032's shape by construction.
+
+   **Areas** (ruling 16). The store's config declares them as path patterns,
+   relative to the store root:
+
+   .. code:: yaml
+
+      # <store>/invariant.yaml
+      store:
+        docs_lock:
+          areas:                     # name -> path patterns; default: none declared
+            architecture: [docs/architecture/**]
+            guidelines: [docs/guidelines/**, methodology/*.yaml]
+          lease_minutes: 30          # ruled default (16)
+
+   - **The unit of the lock** is a declared area (``area:<name>``), or, for a
+     policy file outside every declared area, that one file (``file:<path>``).
+     With no areas declared, which is the default, every policy file is its own
+     unit. That keeps the ruled atomicity for every file a session reads, and
+     lets sessions that read different files run side by side.
+   - **An area covers files that do not exist yet.** A file created inside an
+     area is under that area's lock. A new file outside every area is its own
+     unit, taken when it is first written. A project whose sessions add docs
+     often declares areas for that reason: a per-file lock cannot stop another
+     session adding a page next to the ones a design read.
+   - **Areas may not overlap** (*recommended*). A path matched by two areas'
+     patterns is refused when the store's config loads, naming both areas, so
+     every path has exactly one unit.
+
+   **The global order** (ruling 16). Every unit has a key, ``area:<name>`` or
+   ``file:<store-relative path>``, and keys are ordered as plain strings. A session
+   may wait for a unit only if its key sorts after every unit it already holds.
+   Two sessions can then never each hold what the other waits for, so the queues
+   can never deadlock. v1 has one store per session. When sessions span several
+   stores (ruling 6, later), the key gains the store's name as its first part, so
+   the order stays total.
+
+   **Taking units** (*recommended*):
+
+   - **Up front, in order.** The design phase begins by naming the units it
+     expects to read, which an agent already decides when it maps its task to
+     docs. ``invariant docs lock <area or path>...`` sorts them and takes them in
+     order. Free units are granted at once. At the first busy one the session is
+     queued, and the rest follow when that one is granted.
+   - **On read.** A session locks the units it reads (ruling 16). The
+     pre-tool-use rule below allows a read of a unit the session holds. A read of
+     a free unit with an empty queue, whose key sorts after every unit the
+     session holds, is granted in the same hook call: a lease write of a few
+     milliseconds, with no waiting. Any other read is refused, naming the unit,
+     its holder, the session's position if it is queued, and the command to run.
+   - **A unit discovered mid-design** that sorts before one the session holds
+     is ruling 21, designed under "Late units and pulled commands" below.
+
+   **The rest of the draft, as ruled (16):**
+
+   - **A lease with a heartbeat.** A session has one lease, which holds all its
+     units. The lease record names the holder session, its repo identity and its
+     host. The holding session's hook calls refresh the heartbeat, at most once
+     a minute, and so do its CLI commands. Its units are freed automatically when
+     the holder lands, tears down or is abandoned. The lease becomes *stale* when
+     the heartbeat is older than ``store.docs_lock.lease_minutes`` (30 by default),
+     or when the holder's host process, read from the attention sidecar's ``pid``,
+     is dead. A stale lease is never freed silently. ``invariant docs lock --take-over <unit> --reason '<why>'`` takes one unit over and records the
+     reason in both sessions' overrides, as ``invariant override`` does.
+   - **Waiting is visible and does not spin.** Each unit keeps its own
+     first-in, first-out queue. ``invariant docs lock`` either grants or queues and
+     returns at once, naming each position and holder. It never loops. On
+     release, ownership passes to the head of the unit's queue inside the same
+     locked write, so no race decides who is next. The new holder is told
+     through the oracle's alert, ``session status`` and its next SessionStart or
+     turn context. ``--wait`` blocks on an OS file lock, with no polling, up to a
+     timeout. ``session status``, ``session list`` and the oracle's list, panel and
+     page show, per unit, the holder, how long it has held it, and the queue.
+   - **Reads and writes require the lock.** A new rule, ``store.docs_lock_held``
+     (pre-tool-use, block), denies a Read, Edit or Write of a store policy path
+     whose unit the session does not hold, after the on-read grant above has had
+     its chance. Reads are included, because a read without the lock is exactly
+     the stale design the ruling forbids. A call that resolves to no session is
+     ungoverned, as now.
+   - **One lease, read and write together.** Each ``docs_read`` evidence row and
+     each store doc commit carries the lease id and the unit.
+     ``docs.read_architecture`` accepts only reads made under a lease the session
+     holds or held. ``docs.updated`` accepts a store doc change in a unit only if
+     it was committed under a span of that unit which also holds a recorded read
+     in the same unit, or the file did not exist when the unit was taken. So a
+     gate can check that the read happened under the same lock as the write. A
+     session that must change a unit again after releasing it takes it again,
+     and reads again under the new span before it writes.
+   - **Code runs in parallel.** The lock covers the docs only. Once the docs
+     are written and the units released, the session's code work in its own repo
+     worktree runs alongside other sessions' doc cycles.
+   - **Releasing.** ``invariant docs unlock [<unit>...]`` releases the named
+     units, or all of them, in any order: releasing never waits, so it cannot
+     deadlock. It refuses a unit whose paths carry uncommitted changes. The
+     session commits its doc update on the store's main line first, which is what
+     makes the next holder read the latest docs. Releasing with no doc change is
+     allowed, and the span records that nothing was written. In a lane with a
+     design state, an exit gate on that state, ``store.docs_lock_released``, holds
+     the move to implementation until every unit is released. The
+     feature-architect's doc update therefore moves from after the code (its
+     Phase 7) to the end of design.
+   - **Machine-local in v1.** The store sync's conflict stop (ruling 9, D6) is
+     the cross-machine guard until a later version.
+
+   **What ``core/store`` offers, and what it lacks.** ``JsonStore.locked`` (``fcntl.flock``
+   on a lock file, then an atomic temp-file write) fits the lease record's
+   read-modify-write exactly, and the record lives in the store's own git
+   directory (``<store>/.git/invariant/locks/docs.json``, untracked). It is in the
+   store, not in a repo's state root, because sessions of several repos share it.
+   The primitive itself is not the docs lock:
+
+   - It is held for one ``with`` block in one process. A session's lock lasts
+     across many short CLI and hook processes, so it has to be a record, not a
+     held ``flock``.
+   - It waits by polling every 50 ms with a non-blocking ``flock``, for up to 10 s
+     (``LOCK_POLL_SECONDS``, ``LOCK_TIMEOUT_SECONDS``). That suits a critical section
+     of a few milliseconds and is wrong for a wait of minutes. The new
+     ``--wait`` blocks instead.
+   - It is not re-entrant, and it has no owner, lease, heartbeat, unit, queue
+     or takeover. All of these are added in the lease record, which holds every
+     unit's holder and queue in one file, not in ``JsonStore``.
+   - It is machine-local. Two operators on two machines who share a store
+     through a remote do not exclude each other.
+
+   **Costs, stated honestly:**
+
+   - **Long design phases serialise sessions on the same docs**, across every
+     repo the store serves. Per-area units (ruling 16) narrow this to sessions
+     that read the same area or file, but a session that holds a unit through a
+     long interview holds up everyone queued for that unit. A broad area, or a
+     doc every design reads (an overview), still makes a queue.
+   - **A back-off costs a re-read.** A session that has to give units back to
+     respect the order (ruling 21) reads them again after it gets them back.
+   - **The docs land before the code is reviewed.** The doc update is committed
+     on the store's main line at release, before the repo change has passed its
+     own review. That relaxes ADR-012 D10 ("policy is reviewed on a branch") for
+     store policy. The review gates still see the change, because the docs leg's
+     changed set is the commits inside the session's lock spans, but they see it
+     after it is already on the base.
+   - **An abandoned session leaves its docs behind.** The docs then describe
+     code that never landed. With no rollback (ruling 8), the abandon names the
+     spans' commits and the operator decides.
+   - **Across machines, the lock does not exclude.** ``docs lock`` fetches the
+     store first (D7), so the read is the latest as of that moment. A unit
+     granted on read inside a hook is not fetched first, because a hook never
+     waits on the network (D7); its freshness is that of the session start's
+     pull. A colleague's
+     concurrent edit on another machine is caught at the next push or pull by
+     ruling 9's same-file check, not prevented. A lease kept on the remote (a ref
+     pushed with ``--force-with-lease``) could extend the lock across machines
+     later. It is not designed here.
+
+   **Attribution (ADR-011, extended).** No store worktree means that a store doc
+   path names no session by itself. A read or edit of one is attributed by the
+   ordinary order (host binding, then the working directory) and is then
+   checked against the holder of the path's unit. Run: a read of the store's main copy was
+   accepted from a host rooted in the session worktree. With two sessions live
+   and a host in the repo's main checkout, the read was refused and the refusal
+   announced ("resolved by 'ambiguous'"). That is BUG_028's rule, and holding the
+   lock does not turn a guess into a proof. ``docs_roots`` includes the store's
+   main checkout. ``_foreign_project`` reaches a store path's repo through the
+   store's ``store.repos`` and the user config. A host rooted in a store with no
+   project is ungoverned, and ``doctor`` says so. D8's git hooks still screen its
+   commits.
+
+.. dec:: Landing: the store's docs land at release, the repo at merge; a half-landed state is normal and resumable
+   :id: DEC_ADR_014_D6
+   :status: accepted
+   :part_of: DEC_ADR_014
+   :affects: COMP_CORE_STORES, COMP_CORE_HOME, COMP_CORE_MANIFEST
+
+   Ruling 8 (store first, then the repo) now holds by construction. The
+   session's doc update reaches the store's main line when its units are released
+   (D5), which is always before the repo's merge.
+
+   1. **At release (the store leg).** If the store has a remote and pull is on
+      (D7), it fetches. If the remote moved since the lock was taken, the files
+      changed on each side since the span's start are compared. If any file
+      changed on both sides, the release stops, shows each such file with both
+      diffs, and keeps the units (ruling 9). *This is stricter than git*, which
+      would merge separate hunks of one file. The ruling says the same file, and
+      that is what is checked. Otherwise the session's span commits are replayed
+      on top. ``landing.store`` is set to the released sha.
+   2. **At ``session merge``.** The gates run over every leg's changed set (D9
+      and ADR-015), then the repo leg runs exactly as today: ``switch``, ``merge --ff-only`` and the containment check. ``landing.repo`` is set to the merged
+      sha. Run: once an item commit lands on the store's main line, a
+      fast-forward of an older store line is refused and a rebase succeeds. That
+      is why the release replays instead of fast-forwarding.
+   3. The session goes to ``merged`` once every leg has landed.
+
+   +----------------------+----------------------+----------------------+
+   | Outcome              | Recorded             | What happens next    |
+   +======================+======================+======================+
+   | Release stops on a   | nothing landed; the  | The conflict is      |
+   | shared file          | units are still held | shown. The operator  |
+   |                      |                      | resolves it in the   |
+   |                      |                      | store's main         |
+   |                      |                      | checkout and         |
+   |                      |                      | releases again.      |
+   +----------------------+----------------------+----------------------+
+   | Docs released, repo  | ``landing.store``    | This is the normal   |
+   | not yet merged       | set                  | state during         |
+   |                      |                      | implementation.      |
+   |                      |                      | ``session status``   |
+   |                      |                      | shows **docs landed, |
+   |                      |                      | code pending**.      |
+   +----------------------+----------------------+----------------------+
+   | Repo merge fails     | ``landing.repo``     | The session is       |
+   |                      | null                 | **half-landed**,     |
+   |                      |                      | naming both.         |
+   |                      |                      | ``session merge`` or |
+   |                      |                      | ``session resume``   |
+   |                      |                      | finishes it. Git     |
+   |                      |                      | containment is       |
+   |                      |                      | checked against the  |
+   |                      |                      | record, and a        |
+   |                      |                      | mismatch stops with  |
+   |                      |                      | both values. No      |
+   |                      |                      | rollback (ruling 8). |
+   +----------------------+----------------------+----------------------+
+   | Both landed          | ``merged``           | As now. Then the     |
+   |                      |                      | store push, if       |
+   |                      |                      | configured (D7).     |
+   +----------------------+----------------------+----------------------+
+
+   A half-landed session is held out of ``abandoned`` unless forced. A forced
+   abandon names the store commits that stay landed. Teardown removes the repo
+   worktree and branch as today and releases every unit the session still holds.
+
+   *Evidence:* reasoned, except the repo leg (run end to end) and the
+   fast-forward behaviour (run).

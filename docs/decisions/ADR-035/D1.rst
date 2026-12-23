@@ -1,0 +1,499 @@
+ADR-035: D1 to D14
+==================
+
+.. dec:: Ruling 1: an in-repo project may keep its queue in a store; configuration, docs and backlog stay in the repository
+   :id: DEC_ADR_035_D1
+   :status: accepted
+   :part_of: DEC_ADR_035
+   :amends: DEC_ADR_020_D3
+   :affects: COMP_CORE_MANIFEST, COMP_MANIFEST_FILE, COMP_CORE_STOREMIGRATE, COMP_CLI_MIGRATE
+
+   Ruling :ref:`1 <adr-035-ruling-1>`, the user's (2026-11-27).
+
+   - ADR-020 D3's "the configuration lives in the repository only while
+     every record does" now reads: while every **policy** record does
+     (``docs``, ``guidelines``), and every data record but those an in-repo
+     project may keep in a **data store** (:need:`DEC_ADR_035_D4`). The
+     configuration still has one home.
+   - ``store migrate`` gains the narrowest route that moves one data record
+     of an in-repo project into a store, the queue, with its history and
+     every byte of the record: ids, states, ``next``, ``mirrored`` and keys
+     this build does not know (:need:`DEC_ADR_035_D10`).
+   - invariant gets a store and moves its queue there
+     (:need:`DEC_ADR_035_D13`). Its docs and backlog stay in the repository.
+
+.. dec:: Ruling 2: the plan page is rendered in the store beside the queue, and leaves the repository's Sphinx build
+   :id: DEC_ADR_035_D2
+   :status: accepted
+   :part_of: DEC_ADR_035
+   :amends: DEC_ADR_032_D11, DEC_ADR_032_I6
+   :affects: COMP_CORE_QUEUE, COMP_DOMAINS_QUEUE, COMP_CORE_RULES
+
+   Ruling :ref:`2 <adr-035-ruling-2>`, the user's (2026-11-27).
+
+   - ADR-032's "the page lives only where ``records.docs`` and
+     ``records.queue`` name the same home" gains one case: with the queue in
+     a data store, the page is written beside the queue in that store
+     (:need:`DEC_ADR_035_D8`).
+   - The repository's copy, ``docs/plan.rst`` for invariant, is removed, and
+     the docs project no longer builds it.
+
+.. dec:: Owners: core/manifest says which records a data store may hold; core/stores finds it; domains/queue writes and commits through an injected seam
+   :id: DEC_ADR_035_D3
+   :status: accepted
+   :part_of: DEC_ADR_035
+   :affects: COMP_CORE_MANIFEST, COMP_CORE_STORES, COMP_CORE_STOREMIGRATE, COMP_CORE_QUEUE, COMP_DOMAINS_QUEUE, COMP_CLI_MIGRATE, COMP_CMD_QUEUE
+
+   *Design reading.* Each behaviour the change needs has an owner already;
+   only one seam is new.
+
+   - **``core/manifest``** (Entities) owns which records an in-repo project
+     may place in a data store (``DATA_STORE_RECORDS``, a table:
+     :need:`DEC_ADR_035_D4`), the lookup of that store at load, and the
+     new attribute ``Manifest.data_store`` (a ``StoreLink``). It sets
+     ``store_root`` from it, so the existing record-path join
+     (``store_record_paths``) and every ``store_root`` reader, each of which
+     asks the record's location first, work unchanged. ``Manifest.store``
+     keeps its meaning, "the configuration lives in a store", and stays
+     ``None`` for an in-repo project: none of its readers changes.
+   - **``core/stores``** (Entities) owns finding a store by identity
+     (``find_store``, unchanged), creating one (``init_store``, which gains
+     the data-store body: no ``project`` block) and the one new write,
+     ``commit_paths(root, paths, message)``: stage exactly ``paths`` with a
+     pathspec and commit them in the store's main checkout, through
+     ``core/git``.
+   - **``core/queue``** (Entities) keeps the format, the path and the page;
+     ``plan_page`` gains the data-store case (:need:`DEC_ADR_035_D8`).
+   - **``domains/queue``** (Use Cases) keeps every edit. It gains two
+     things: it resolves the queue's path under the queue's lock
+     (:need:`DEC_ADR_035_D7`), and after each write and render it hands the
+     written paths to an injected **record committer**
+     (:need:`DEC_ADR_035_D6`). The protocol is the domain's own;
+     ``QueueDomain`` never imports ``core/stores``' writer by name.
+   - **``core/storemigrate``** (Entities) plans the queue's move and its
+     refusals, as it plans the full move; **``cli/migrate``** (Frameworks &
+     Drivers) sequences it, its session and its landing
+     (:need:`DEC_ADR_035_D10`).
+   - **The CLI** composes: where it builds ``QueueDomain`` (the queue
+     commands, ``ChainHands``, the landing's re-render) it injects the
+     store committer when the queue is in a data store, and the no-op one
+     otherwise.
+
+   **Arrows**, each inward or within a layer: ``domains/queue`` →
+   its own ``RecordCommitter`` protocol (same module); ``cli`` →
+   ``core/stores.commit_paths`` (Frameworks & Drivers → Entities), wrapped
+   as the committer it injects; ``core/stores`` → ``core/git`` (same
+   layer); ``core/manifest`` → ``core/stores`` (same layer, an arrow that
+   exists). No arrow into the oracle or the hosts is added; the oracle
+   still reads the queue and writes nothing (:need:`DEC_ADR_027_D9`).
+
+   **SOLID.**
+
+   - *Single responsibility:* ``core/manifest`` answers where a record
+     lives, ``core/stores`` how a store is found, created and committed,
+     ``domains/queue`` what an edit does; the committer only commits.
+   - *Open/closed:* another data record joins a data store as one row of
+     ``DATA_STORE_RECORDS`` plus its own decision, with no branch in a
+     reader; a committer for another backend is another implementation of
+     the protocol.
+   - *Liskov substitution:* the no-op and the store committer share one
+     contract (take the written paths and a message; never raise into the
+     edit; answer a note when they could not commit), and the domain never
+     asks which it holds.
+   - *Interface segregation:* the protocol has one operation, shaped by its
+     one caller.
+   - *Dependency inversion:* the domain owns the protocol; the git detail
+     implements it in ``core/stores`` and is injected by the CLI, the
+     composition root.
+
+   **Patterns.** The record committer is a Strategy
+   (``patterns.rst#gof.strategy``) injected by the composition root
+   (``patterns.rst#enterprise.dependency-injection``); the no-op committer
+   is a Null Object (``patterns.rst#domain.null-object``).
+   ``Manifest.data_store`` is a value the manifest already holds the
+   shape of (``StoreLink``); no other abstraction is added.
+
+.. dec:: Which records: the queue only, as a table open for later rows; policy records never
+   :id: DEC_ADR_035_D4
+   :status: accepted
+   :part_of: DEC_ADR_035
+   :amends: DEC_ADR_020_D3
+   :affects: COMP_CORE_MANIFEST, COMP_MANIFEST_FILE
+
+   *Design reading*, ruling :ref:`1 <adr-035-ruling-1>` ("the queue first").
+
+   - ``DATA_STORE_RECORDS`` in ``core/manifest`` holds ``queue`` alone. An
+     in-repo manifest setting ``records.<record>: store`` for any record
+     outside it is refused at load, as today, the message naming the table,
+     this record, and ``store migrate --to store`` as the route that moves
+     everything.
+   - **Policy records never** (``docs``, ``guidelines``): they are
+     configuration, reviewed with the code on the session branch, and the
+     docs lock exists for them (ADR-014 D5). A data store has no docs lock
+     (:need:`DEC_ADR_035_D9`).
+   - **Another data record later** (``backlog``, ``memory``, ``reports``,
+     ``sweeps``) is one row and its own decision: each has rules of its own
+     (``items.exempt`` for the backlog, the memory check, the sweep record's
+     ``git commit --only`` from the main checkout) that this record does not
+     settle. Ruling :ref:`5 <adr-035-ruling-5>` keeps this record to the
+     queue; moving the backlog is a follow-up idea
+     (:need:`DEC_ADR_035_D18`).
+
+.. dec:: The data store is named by the in-repo manifest's records block and found through the user level by identity; its levels are not layered
+   :id: DEC_ADR_035_D5
+   :status: accepted
+   :part_of: DEC_ADR_035
+   :amends: DEC_ADR_014_D2
+   :affects: COMP_CORE_MANIFEST, COMP_MANIFEST_FILE, COMP_CORE_STORES, COMP_CMD_SETUP
+
+   *Design reading.*
+
+   - **The key** is ``records.queue: store`` in the project's own level, the
+     in-repo manifest, committed and reviewed like any record location
+     (ADR-014 D1). Every clone reads the same answer.
+   - **The store** is found through ADR-014 D2's second level: the user
+     level's ``repos.<identity>.store``, which ``store link`` and ``store
+     migrate`` write, keyed on the repository's identity (ADR-014 D4). An
+     absolute path to a store never enters the committed manifest (it
+     would carry one machine's home directory, and the privacy screen
+     flags it). The repository pointer is not read for an in-repo project,
+     as today: ``locate`` answers at the in-repo manifest.
+   - **The lookup runs only when it is owed.** ``Manifest._in_repo`` asks
+     ``find_store`` only when the loaded records name ``store`` for a
+     record in ``DATA_STORE_RECORDS``; an in-repo project that names none
+     resolves byte for byte as before (ADR-020 D2).
+   - **The guard holds.** The store must list the identity under
+     ``store.repos`` (ADR-014 D2), so a wrong link cannot make one
+     project's queue another's.
+   - **No configuration comes from it.** A data store contributes no level
+     (D3's 5b is not layered): the project's policy stays in the
+     repository (ruling 1). The repository's block in the store must be
+     empty, ``{}``; a key there is refused at load, naming it, since it
+     would load and do nothing. The store's top level is the store's own:
+     ``privacy`` (the store's screen, ADR-014 D8) is read from it as for
+     any store; ``project`` and every other key there are not read for an
+     in-repo project. ``config show`` labels ``records.queue`` with the
+     repository level that set it and prints the data store's path on its
+     own line.
+   - **``doctor``** gains a ``data store`` row: the store found (or not),
+     the identity it lists, its hooks installed, and whether its queue
+     paths are clean (:need:`DEC_ADR_035_D6`).
+
+.. dec:: Each queue write is committed in the data store's main checkout, under the queue's lock; nothing is committed on the repository's base branch
+   :id: DEC_ADR_035_D6
+   :status: accepted
+   :part_of: DEC_ADR_035
+   :amends: DEC_ADR_027_D22
+   :affects: COMP_DOMAINS_QUEUE, COMP_CORE_STORES, COMP_CMD_QUEUE, COMP_DATA_AGENTS
+
+   *Design reading.* Two routes were weighed: leave the store's copy
+   dirty for the reviewer's sync to commit at the next landing (today's
+   shape, moved), or commit each write where it is made. The second is
+   taken: a data store has no session leg, no docs lock and no other
+   writer, so the queue's lock already serialises every commit; the
+   store's commit hooks screen each one (ADR-014 D8); and no state between
+   landings is left for a later agent to reconcile.
+
+   - **What is committed.** After each ``domains/queue`` write and its page
+     render, still under ``locks/queue.lock``, the store committer stages
+     exactly the queue file and the page (a pathspec, never ``-A``) and
+     commits them in the store's main checkout. Every chain write
+     (``ChainHands``: ``begin``, ``mark``, ``fail``, ``mirror``,
+     ``reproduced``) goes through the same domain, so it is committed the
+     same way; ``ChainHands`` itself does not change
+     (:need:`DEC_ADR_027_D18`).
+   - **The message** is ``Queue: <verb> <entry id>[, <entry id>...]``
+     (``add Q212``, ``mark Q149 done``, ``mirror Q213, Q214``), one line,
+     with no clock time, no path and no brief text, since the commit may be
+     pushed later. The git author is the store's configured identity.
+   - **Never fails the edit.** The record is already written when the
+     commit runs. A commit that fails (a hook's privacy finding, git
+     refusing) leaves the paths uncommitted, is kept on the domain's
+     ``notes`` and printed on stderr, as a page refusal is
+     (:need:`DEC_ADR_032_I6`); the next write's commit takes the paths
+     again, so nothing is lost. ``doctor``'s ``data store`` row names
+     uncommitted queue paths. ``--no-verify`` is never passed.
+   - **Nothing on the base branch.** With ``records.queue: store``, the
+     main checkout's ``paths.queue`` is not the queue: the reviewer's
+     memory/config sync, which commits ``paths.queue`` and the page only
+     under ``records.queue: repo`` (:need:`DEC_ADR_027_D22`), finds
+     nothing, and no ``Queue:`` commit is made on the base branch. The
+     compliance-reviewer source gains one sentence saying so, and the
+     agents are re-rendered.
+   - **A home store is unchanged.** A project whose configuration lives in
+     a store keeps today's behaviour for its queue: the committer is the
+     no-op one, because a store holding docs carries the docs lock's spans,
+     which a commit on its main line mid-span would enter. Extending
+     commit-at-write to home stores is a later decision of its own.
+
+.. dec:: Paths: the data store's queue resolves from any worktree, and the domain resolves it under the lock
+   :id: DEC_ADR_035_D7
+   :status: accepted
+   :part_of: DEC_ADR_035
+   :affects: COMP_CORE_QUEUE, COMP_DOMAINS_QUEUE, COMP_ORACLE_CHAINVIEW
+
+   *Design reading.*
+
+   - ``core/queue.queue_path`` keeps its shape: a ``store`` record's path
+     is already joined onto the store root, an absolute path, returned as
+     is; the store root comes from the user level, which every worktree of
+     the clone reads alike. ``paths.queue`` keeps its spelling,
+     ``docs/queue.json``, now store-relative (ADR-014 D1), since the move
+     carries the file to the same relative path (:need:`DEC_ADR_035_D10`).
+   - ``domains/queue`` resolves the path **after** it takes the queue's
+     lock, not before: ``core/queue.editing`` takes a resolver rather than
+     a path. A writer that was waiting on the lock while the queue changed
+     home writes to the new home. The lock stays in the state root, the
+     git common directory, which every worktree and the oracle share.
+   - **The oracle** reads through ``Manifest.locate`` and ``queue_path`` as
+     it does (``oracle/chain``, ``oracle/chainview``), so it follows the
+     move with no change of its own.
+
+.. dec:: The plan page in a data store: beside the queue file, its linked items plain text, read by docs.plan_current there
+   :id: DEC_ADR_035_D8
+   :status: accepted
+   :part_of: DEC_ADR_035
+   :amends: DEC_ADR_032_I6
+   :affects: COMP_CORE_QUEUE, COMP_DOMAINS_QUEUE, COMP_CORE_RULES, COMP_CMD_QUEUE
+
+   Ruling :ref:`2 <adr-035-ruling-2>`; the rest is a *design reading*.
+
+   - **Where.** ``core/queue.plan_page`` answers, for a queue in a data
+     store, ``plan.rst`` in the queue file's own directory
+     (``docs/plan.rst`` in invariant's store, beside ``docs/queue.json``).
+     It belongs to no docs project, so ``docs.format`` and the docs
+     project's source directory are not asked. The existing cases are
+     unchanged: both records in the repository, or both in a home store,
+     give the docs project's page; a queue in the repository with the docs
+     in a store still gives none, with its reason.
+   - **Its links.** The page is built by no Sphinx project, so it is
+     rendered with an empty set of needs: every linked item is plain text,
+     the existing fallback (:need:`DEC_ADR_032_I6`), and nothing in it can
+     fail a build. The ids are still checked where they enter: ``queue
+     add`` and ``queue link`` refuse a work-item ref or a ``serves`` that
+     names no open item (:need:`DEC_ADR_027_D10`). No second validation is
+     added.
+   - **Its format** stays rST under the managed marker and the queue's
+     digest, the same renderer, so one function writes both kinds of page.
+   - **``docs.plan_current``** reads the page where ``plan_page`` says, and
+     judges it as today (marker, hand edit, the digest it names), at
+     ``warn``; the ``plan page`` row of ``doctor`` follows.
+   - **The repository's page** leaves the docs project: the repository leg
+     of the move deletes it and removes ``plan`` from the docs index's
+     toctree where the index carries the starter's line; an index the
+     project wrote otherwise is named for the user to edit
+     (:need:`DEC_ADR_035_D10`). The docs project's own pages keep every
+     ``:need:`` they had; none links into the page.
+
+.. dec:: No docs lock on a data store; its privacy screen is the store's own, and an imported history is screened at a push
+   :id: DEC_ADR_035_D9
+   :status: accepted
+   :part_of: DEC_ADR_035
+   :affects: COMP_CORE_STORES, COMP_CORE_RULES, COMP_CMD_SETUP
+
+   *Design reading.*
+
+   - **No docs lock.** A data store holds no docs record, and data records
+     are outside the lock (ADR-014 ruling 20); ``core/doclock.store_of``
+     keeps answering from ``Manifest.store``, which is ``None`` for an
+     in-repo project, so no session takes a unit and
+     ``store.docs_lock_released`` stays N/A.
+   - **Isolation.** The data store's queue paths lie under none of the
+     project's checkouts, so the isolation rules do not hold them
+     (manifest.rst, "Declared stores are writable stores"); the store is a
+     declared store for its data paths only.
+   - **What is screened.** The ``ref`` and ``brief`` are vetted at ``queue
+     add`` with the repository's patterns, as today; the page's text is
+     privacy-scanned before it is written (:need:`DEC_ADR_032_I6`). The
+     store migrate command installs the store's ``pre-commit`` and
+     ``commit-msg`` hooks when it creates the store, as ``store migrate
+     --to store`` does, so each commit of :need:`DEC_ADR_035_D6` is
+     screened with the store's own ``privacy`` block (scope ``all``,
+     ADR-014 D8).
+   - **The imported history** (``git fast-import``) runs no commit hook;
+     ADR-014 D8's push scan reads every unpublished commit before a first
+     push. With no remote (:need:`DEC_ADR_035_D11`) nothing is pushed.
+     ``privacy.store.scan: false`` is not written.
+
+.. dec:: store migrate --to store --records queue: the store first, the repository leg reviewed, the queue carried at the merge under the queue's lock
+   :id: DEC_ADR_035_D10
+   :status: accepted
+   :part_of: DEC_ADR_035
+   :amends: DEC_ADR_014_D12, DEC_ADR_020_D3
+   :affects: COMP_CORE_STOREMIGRATE, COMP_CLI_MIGRATE, COMP_CMD_SETUP, COMP_CMD_SESSION, COMP_CORE_QUEUE
+
+   Ruling :ref:`1 <adr-035-ruling-1>`; the sequence is a *design reading*.
+
+   ::
+
+      invariant store migrate --to store --records queue [--store <path>] [--dry-run]
+
+   - **Accepted** only in an in-repo project's main checkout, at its top
+     level, and only for records in ``DATA_STORE_RECORDS``. ``--to repo
+     --records`` stays refused (ruling :ref:`4 <adr-035-ruling-4>`,
+     :need:`DEC_ADR_035_D17`), and ``--records`` in a store
+     project stays refused, naming :need:`IDEA_053`.
+   - **Planned before anything is written** (``core/storemigrate``, a
+     ``QueueToStorePlan`` beside ``ToStorePlan``), each refusal named, exit
+     2, nothing written: not in-repo; a record outside the table; the
+     project's own level not committed, or with uncommitted changes (the
+     repository leg edits it); the target store listing this identity with
+     a non-empty block, or as a home; the identity linked to another store;
+     the store behind or diverged from a remote (ADR-014 D7); a queue file
+     absent; and an existing ``plan.rst`` in the store without the marker.
+     The queue's **working** changes in the main checkout are not refused:
+     they are the chain's, and they are carried (below).
+   - **The store leg first** (ADR-014 ruling 8), written at once: the
+     store created at ``--store`` or the default path
+     (:need:`DEC_ADR_035_D11`) with a body of ``version`` and
+     ``store.repos.<identity>: {}``, its hooks installed, its
+     ``invariant.yaml`` committed, and the user level linked. Nothing reads
+     the store yet: the main checkout's manifest still says ``repo``.
+   - **The repository leg**, a commit on a chore-lane session the command
+     starts parked and isolated, as ``store migrate`` does: the project's
+     own level sets ``records.queue: store``; the queue file and the page
+     are deleted; the docs index loses ``plan``
+     (:need:`DEC_ADR_035_D8`). It lands through review like any change.
+     The chain keeps writing the main checkout's queue meanwhile: nothing
+     pauses (only the user pauses the queue, :need:`IDEA_078`).
+   - **The carry, at the merge.** ``session merge`` for the move's session
+     (named by the migrate marker and the session record's ``migrate``)
+     takes ``locks/queue.lock`` before the fast-forward and, holding it:
+
+     1. carries the history of the queue file and the page from the main
+        checkout's ``HEAD`` into the store (``core/storemigrate.transfer``,
+        same relative paths, the original commits);
+     2. writes the main checkout's working bytes of both files over the
+        store's copies when they differ, and commits them in the store
+        (``Queue: carried over at the move``);
+     3. checks ``queue_digest`` of the store's queue against the main
+        checkout's working queue, and that every entry's id and state, the
+        ``next`` counter, ``mirrored`` and every unknown key are equal;
+     4. discards the main checkout's working changes to the two files,
+        which the store now holds, so the fast-forward that deletes them
+        is not refused;
+     5. fast-forwards, as every merge does; the manifest now names the
+        store;
+     6. releases the lock. A writer that waited resolves the new home
+        (:need:`DEC_ADR_035_D7`). The landing's page render then runs in
+        the store and is committed there.
+
+     A failure in steps 1 to 4 moves the store's branch back to the commit
+     it had before step 1 (no one else writes it: the lock is held),
+     restores nothing in the main checkout (step 4 had not run, or ran
+     last), refuses the merge naming the step, and leaves the session to
+     ``session merge`` again. A failure at step 5 is any merge's, and the
+     store's carried copy is harmless: nothing reads it until the manifest
+     names the store, and the next attempt carries again from step 1 over
+     an already-equal copy.
+   - **Rebases.** The move's branch deletes two files the base branch's
+     ``Queue:`` commits may change. A rebase that meets a modify/delete on
+     either keeps the deletion: the merge carries the base branch's
+     content anyway. The reviewer's brief for the move's session says so.
+   - **Re-runnable and reversible in part.** A second run in a project
+     whose queue is already in a data store says so and exits 0. Moving the
+     queue back is not built (ruling :ref:`4 <adr-035-ruling-4>`): a
+     follow-up idea carries it.
+
+.. dec:: invariant's store: the default path, no remote, nothing pushed
+   :id: DEC_ADR_035_D11
+   :status: accepted
+   :part_of: DEC_ADR_035
+   :affects: COMP_CORE_STORES, COMP_CMD_SETUP
+
+   Ruling :ref:`3 <adr-035-ruling-3>` (:need:`DEC_ADR_035_D16`) settles
+   the remote; the path is a *design reading*.
+
+   - **Where.** ``store migrate`` creates the store at ADR-014 D2's
+     default, ``<invariant home>/stores/<name>`` (``$INVARIANT_HOME``
+     moves it), named by the user level's ``store_naming`` (``repo`` by
+     default: the repository's name, with ADR-014 D2's collision rule).
+     ``--store`` picks another path.
+   - **No remote, nothing pushed** (ruling 3). The store is created with no remote;
+     ``sync.push_after_landing`` is not set; ``store push`` has nothing to
+     push to. ``session start``'s pull at start has no remote to fetch and
+     says nothing.
+   - **The consequence, said loudly** by the command's output and by
+     ``doctor``'s ``data store`` row: the queue now lives on one machine.
+     Another clone, on another machine or in CI, reads
+     ``records.queue: store`` and finds no store (:need:`DEC_ADR_035_D12`);
+     before the move, the queue rode with the repository's pushes.
+
+.. dec:: A clone with no data store loads; only the queue's readers refuse, naming how to link it
+   :id: DEC_ADR_035_D12
+   :status: accepted
+   :part_of: DEC_ADR_035
+   :affects: COMP_CORE_MANIFEST, COMP_DOMAINS_QUEUE, COMP_CORE_RULES, COMP_CMD_SETUP, COMP_ORACLE_CHAINVIEW
+
+   *Design reading.* Today a ``store`` record with no store refuses the
+   whole configuration at load. For a data record that would stop every
+   command in every clone without the store, CI and the test suite's own
+   reads of the repository included, over a record most commands never
+   read.
+
+   - **The manifest loads.** When the in-repo manifest names a data store
+     and the lookup finds none (no link), or the link names a folder that
+     is absent, ``Manifest.data_store`` is ``None`` and
+     ``Manifest.unavailable_records`` names ``queue`` with the reason and
+     the command to run (``invariant store link <path>``, or ``store clone
+     <remote>`` once a remote exists).
+   - **The readers refuse**, loudly and never silently: every ``queue``
+     command exits 2 naming the reason; ``ChainHands`` refuses, which the
+     chain step treats as a refusal today (:need:`DEC_ADR_027_D18`); the
+     oracle's chain view shows "queue not on this machine"; ``docs.plan_current``
+     is N/A naming why; ``doctor``'s ``data store`` row warns. Nothing
+     falls back to the repository's ``paths.queue``.
+   - **A store that is found but does not list the identity** is still a
+     refusal at load (ADR-014 D2's guard): that is a wrong link, not a
+     missing store.
+
+.. dec:: invariant moves its own queue in the last increment, and proves the main checkout stays clean
+   :id: DEC_ADR_035_D13
+   :status: accepted
+   :part_of: DEC_ADR_035
+   :affects: COMP_MANIFEST_FILE, COMP_CMD_QUEUE
+
+   Ruling :ref:`1 <adr-035-ruling-1>`; the proof is a *design reading*.
+
+   - Run ``invariant store migrate --to store --records queue`` in
+     invariant's main checkout; the reviewed repository leg sets
+     ``records.queue: store`` in ``.claude/invariant.yaml`` (or
+     ``.invariant/invariant.yaml`` if ADR-034 has landed by then), deletes
+     ``docs/queue.json`` and ``docs/plan.rst``, and removes the Plan
+     toctree from ``docs/index.rst``; the merge carries the queue.
+   - **The proof**, recorded in the increment's as-built decision:
+
+     - the store's queue and the main checkout's queue before the move have
+       the same ``queue_digest``, and the same entries in the same order
+       with the same ids and states, the same ``next`` and ``mirrored``;
+     - ``git log -- docs/queue.json`` in the store shows the repository's
+       original queue commits;
+     - after a real queue write (the chain's next write, or a ``queue
+       link`` and ``--clear`` pair on one queued entry, which burns no id),
+       ``git status --porcelain`` in the main checkout is empty, and the
+       store's log shows the write's commit;
+     - ``invariant sweep run --dry-run`` is not refused for a tracked
+       change made by the queue;
+     - ``invariant docs build`` strict passes without the page.
+   - The guide, ``README.md`` and the architecture pages that name
+     ``docs/queue.json`` or ``docs/plan.rst`` as invariant's are brought
+     level, and the "accepted, not built" notes this record adds are
+     replaced by the as-built text.
+
+.. dec:: Other managed projects: generic, nothing rolled out
+   :id: DEC_ADR_035_D14
+   :status: accepted
+   :part_of: DEC_ADR_035
+   :affects: COMP_CLI_MIGRATE, COMP_CORE_MANIFEST
+
+   *Design reading.*
+
+   - Every part of this record is generic and host-neutral: any in-repo
+     project can run the command, on any host, and the design names no
+     host, project or machine.
+   - A project whose configuration lives in a store already keeps its queue
+     there (``records.queue`` follows ``records.backlog``,
+     :need:`DEC_ADR_027_D10`), and is unchanged
+     (:need:`DEC_ADR_035_D6`).
+   - No rollout is queued: no other project asked for the move. A project
+     that wants it runs the command in its own session.

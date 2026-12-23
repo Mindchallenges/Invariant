@@ -1,0 +1,407 @@
+Bugs from BUG_097
+=================
+
+.. bug:: pipeline test and coverage run only the first declared ecosystem, so a second ecosystem's red test can never be recorded
+   :id: BUG_097
+   :status: fixed
+   :severity: high
+   :priority: high
+   :area: domains/pipeline, domains/sweep, core/rules, core/manifest
+   :batch: unsatisfiable-gates
+   :affects: COMP_DOMAINS_PIPELINE, COMP_DOMAINS_SWEEP, COMP_CORE_RULES, COMP_CORE_MANIFEST
+
+   **Symptom:** In a project whose manifest lists two ecosystems (a consuming
+   project declares ``ecosystems: [python, node]``, node owning its ``web/**``
+   tree), ``invariant pipeline test`` and ``invariant pipeline coverage`` can never
+   record a run for the second ecosystem. A red test written under ``web/**`` has
+   no route through the engine, so ``test.new_test_fails`` blocks for any session
+   whose new test lives in the second ecosystem, and ``--force`` is the only way
+   past it.
+
+   A second face, seen by resolving the manifest at 20c3fea: with no explicit
+   ``commands``, adapter defaults merge in listed order and later wins
+   (docs/architecture/manifest.md, "Resolution order", layers 2-3). For
+   ``[python, node]``, ``commands.test`` resolves to ``npm test``, ``commands.test_one``
+   to ``npm test -- {selector}`` and ``commands.coverage`` to
+   ``npm test -- --coverage``, and the python adapter is the one that reads the
+   output. The primary ecosystem's run is wrong too, with nothing printed to say
+   so, unless the project spells every command out.
+
+   **Expected:** Each ecosystem a manifest declares can record a test and
+   coverage run. The selector (or the touched path) decides which ecosystem a
+   scoped run belongs to. That ecosystem's ``test_one`` / ``coverage_one`` runs, and
+   that ecosystem's adapter reads the result (``read_run``, ``parse_coverage``,
+   ``test_scope_of``). The run path then agrees with classification, which already
+   stacks every declared adapter. Unchanged: the ``sweep.no_full_run`` semantics
+   and the scheduled full-run floor (ADR-010).
+
+   **Repro:** A manifest with ``project.ecosystems: [python, node]``, a node test
+   file under the second ecosystem's tree, ``invariant pipeline test --selector <that test>`` during a red phase. The command substitutes the selector into
+   the single ``commands.test_one`` and reads the run with
+   ``get_adapter(ecosystems[0])``, so the run is either the wrong runner or read
+   by the wrong adapter, and ``test.new_test_fails`` never sees a valid red for
+   the node test. Manifest-level: ``Manifest.from_raw({"project": {"ecosystems": ["python", "node"]}}, ...)`` gives ``commands.test == "npm test"`` while every run
+   site resolves the python adapter.
+
+   **Suspected cause:** Every run-path site resolves only the primary adapter
+   and the single command key:
+
+   - ``src/invariant/domains/pipeline.py`` ``run_tests`` (around line 982) and the
+     coverage run (around line 857): ``get_adapter(self.manifest.ecosystems[0])``
+     plus ``commands.test_one`` / ``commands.coverage_one``.
+   - ``src/invariant/domains/sweep.py:95``: the sweep's adapter is ``ecosystems[0]``.
+   - ``src/invariant/core/rules.py:2928`` ``_full_run_in``: judges a full run with
+     the primary adapter's ``test_scope_of``.
+
+   Classification, by contrast, stacks: ``core/rules.py`` ``_ecosystem_adapters``
+   (around line 4579) returns an adapter for every declared ecosystem, so
+   ``is_test_file`` / ``source_files`` know the node files the run path cannot run.
+   The manifest has one flat ``commands`` block, so it has no place to put a
+   second ecosystem's commands, and the adapter-default merge lets the last
+   ecosystem's defaults overwrite the primary's.
+
+   **Affected:** The pipeline domain's test and coverage runs; the sweep domain;
+   the full-run detector in the rules engine; the manifest's ``commands`` shape and
+   its resolution order (docs/architecture/manifest.md, "Resolution order" and
+   "Adapters"; ``ecosystems: [...]  # selects adapters; first is primary``). The
+   gate that blocks is ``test.new_test_fails`` (docs/architecture/state_model.md).
+
+   **Fix sketch / next step:** Run ``bug-reproducer`` first. A failing test with a
+   two-ecosystem manifest that runs ``pipeline test --selector`` on a
+   second-ecosystem path and asserts that the second adapter reads the run and
+   its command is the one that runs. A second test asserts that the primary's
+   default ``commands.test`` survives a stacked second adapter.
+
+   The fix needs an ADR because it changes the manifest shape. Decisions it
+   owes:
+
+   - Where per-ecosystem commands live, for example ``commands.<eco>.test_one``,
+     or a per-ecosystem block next to ``project.ecosystems``, and how the flat
+     ``commands`` keeps meaning "primary".
+   - How a selector or path resolves to an ecosystem. Use the stacked adapters'
+     own ``is_test_file`` / path ownership; do not add a new glob table unless
+     ownership is ambiguous.
+   - What a run whose selectors span ecosystems does. Probably refuse it, naming
+     both, consistent with BUG_031's refusal in ``run_tests`` (one run per
+     ecosystem would hit the same "test.all_pass reads the LAST run" trap
+     BUG_031 rejected).
+   - Whether adapter defaults for ``commands`` should merge at all past the
+     primary.
+
+   **Not claimed by this fix:** node coverage stays inert until
+   :need:`BUG_018 <BUG_018>` (the node adapter has no ``parse_coverage``) lands. The
+   routing fix makes the node coverage run reachable; it does not make it
+   readable. Adjacent, not a duplicate.
+
+   **Related:** :need:`BUG_031 <BUG_031>` (refusal stance for selectors that cannot
+   be honoured in one run), :need:`BUG_018 <BUG_018>`,
+   :need:`IDEA_033 <IDEA_033>` (several selectors in one scoped run, swift_xcode
+   only). Blocks a consuming project's web privacy rendezvous tests. That
+   project's manifest wiring (node ecosystem, web test commands) follows the
+   engine fix.
+
+   **Repro proof:** ``tests/test_bug_097_repro.py::test_BUG_097_a_stacked_second_ecosystem_keeps_the_primarys_suite_command``
+   and ``::test_BUG_097_a_second_ecosystem_test_is_run_and_read_by_its_own_adapter``,
+   committed (2026-10-28) on the session branch, strict xfail. A
+   ``[python, node]`` manifest with no commands resolves ``commands.test`` to
+   ``npm test`` where python's ``pytest`` is expected. A scoped ``run_tests`` of a node
+   test file under ``web/`` is read by the python adapter where the node adapter is
+   expected. Asserts the resolved primary command and which adapter reads the
+   run, not the merge loop or ``get_adapter(ecosystems[0])``.
+
+   .. invariant-history:
+      - from: filed
+        to: reproduced
+        reason: red test on session 071dc179
+        forced: false
+      - from: reproduced
+        to: fixed
+        reason: 'Fixed in dbbaaa9 (ADR-013): each declared ecosystem runs through its own adapter'
+        forced: false
+
+.. bug:: Oracle Close leaves the Terminal tab open when Claude's child processes outlive it by a moment
+   :id: BUG_098
+   :status: fixed
+   :severity: medium
+   :priority: medium
+   :area: oracle/closehost, hosts/claude_code_launch, oracle/webactions
+   :batch: terminal-tab-close
+   :affects: COMP_ORACLE_CLOSEHOST, COMP_HOSTS_CLAUDE_CODE_LAUNCH, COMP_ORACLE_WEBACTIONS
+
+   **Fixed 2026-10-28** (commit 3ac5c6f).
+
+   **Symptom:** The panel's Close on a leftover Claude window ends Claude but
+   often leaves its Terminal tab open, and the user cannot see why: the result
+   sheet's line ("left open because something else is running in its tab")
+   is held only in the oracle server's memory, and the actions audit log
+   records only that the step exited 0.
+
+   **Expected:** As docs/architecture/oracle.md "Close host (IDEA_027
+   increment 6)" (around line 1395) and docs/architecture/oracle-panel.md's
+   Close row (around line 470) say: "Ends Claude in this window, then closes
+   the Terminal tab." A tab Claude's own short-lived children are still
+   leaving closes once they have gone; when the tab is left anyway, the reason
+   is on record in the audit log's done entry for the action.
+
+   **Repro:** On macOS, in a Terminal.app window, run a Claude host that has
+   started child processes on its tty (Claude Code's ``caffeinate``, a language
+   server). Make it a closeable orphan and press Close on the panel. Claude
+   exits within the 10 s wait; a child outlives it by a moment; the tab stays
+   open. Read the actions audit log: the done entry shows exit 0 and no
+   outcome line.
+
+   **Suspected cause:** ``close_host`` (``src/invariant/oracle/closehost.py``,
+   around lines 190-233) sends one SIGTERM, polls ``kill 0`` up to 10 s, then
+   asks Terminal exactly once, through ``osascript`` and ``TERMINAL_TAB_SCRIPT``
+   (``src/invariant/hosts/claude_code_launch.py``, around lines 897-934), to
+   close the tab on that tty. The script leaves a tab that is ``busy`` or whose
+   ``processes`` hold anything but a login shell, and nothing retries. Claude's
+   children share its tty, so if one is still exiting when the script runs the
+   answer is ``busy <processes>`` and the tab stays. Separately, the outcome
+   line is returned to the server as the step's last stdout line but is never
+   written into the audit entry.
+
+   **Affected:** docs/architecture/oracle.md "Close host (IDEA_027 increment
+   6)" (``closehost``, ``hosts/claude_code_launch`` ``TerminalTabCloser`` /
+   ``TERMINAL_TAB_SCRIPT``); the actions audit written by ``webactions``
+   (docs/architecture/oracle.md "Actions from the page").
+
+   **Related:** BUG_100 (handoff leaves the old window at a shell prompt;
+   should reuse this closer and its polling — same batch), BUG_099 (a window
+   with no per-process record cannot be closed at all), IDEA_035 (launched
+   windows end with Claude, so no tab closer is needed for them; flags
+   polluted hosts), BUG_092, BUG_093, BUG_094, BUG_095, BUG_096 (the current
+   oracle batch, to be fixed first), BUG_068 and BUG_069 (launcher
+   environment scrub, fixed), IDEA_027 (control panel, increment 6 shipped
+   Close), IDEA_030 (start a session; shares the launcher).
+
+   **Batch:** terminal-tab-close — defects where invariant ends a Claude host
+   but its Terminal tab or window is not closed; fixed together through one
+   tab closer with polling (members: this entry, BUG_100).
+
+   **Fix sketch / next step:** Red test first with fake seams: Claude exits,
+   the first tab query answers ``busy caffeinate``, a later one answers only
+   the shell; assert the tab closes and the last line says so. Then in
+   ``close_host``, after Claude has exited, poll the tab for a few seconds
+   until only the shell is left, ignoring processes that were descendants of
+   the Claude pid (read before the SIGTERM), and only then report ``busy``.
+   Keep the one-SIGTERM, no-SIGKILL rule. Write the outcome line into the
+   audit log's done entry.
+
+   **Repro proof:** ``tests/test_bug_098_repro.py::test_BUG_098_close_closes_the_tab_once_claudes_lingering_child_has_gone``,
+   committed (2026-10-28) on the session branch, strict xfail. Fake
+   seams: Claude exits two polls after its one SIGTERM, and the fake tab
+   answers ``busy login,-zsh,caffeinate`` until half a second after Claude has
+   gone, then closes (it answers by the clock, not by how often it is asked).
+   The real ``close_host`` prints "Claude ended; the window was left open because
+   something else is running in its tab (login,-zsh,caffeinate)." where
+   "Claude ended, and its Terminal tab closed." is expected. Red recorded
+   through ``invariant pipeline test`` with the marker removed (1 executed,
+   1 failure, the assertion on the last line). The audit-log face (the outcome
+   line never reaches the actions log's done entry) is separable and not
+   asserted; note that docs/architecture/state_model.md "The web actions'
+   audit log" lists "no ... output" under No secrets, so recording the outcome
+   line there is a documented-contract change for the fix's design.
+
+   .. invariant-history:
+      - from: filed
+        to: reproduced
+        reason: red test on session 675189e4
+        forced: false
+      - from: reproduced
+        to: fixed
+        reason: 'fixed by 3ac5c6f (session 675189e4): Close polls a busy Terminal tab and audits its outcome'
+        forced: false
+
+.. bug:: A live Claude window with no per-process status record can never be closed from the panel
+   :id: BUG_099
+   :status: fixed
+   :severity: medium
+   :priority: medium
+   :area: oracle/scan, oracle/recommend, oracle/closehost
+   :affects: COMP_ORACLE_SCAN, COMP_ORACLE_RECOMMEND, COMP_ORACLE_CLOSEHOST
+
+   **Fixed 2026-10-28** (commit 5e66a5f).
+
+   **Symptom:** A live Claude window that wrote no Claude Code per-process
+   record is never offered Close on the panel. Its leftovers card shows only
+   the info line "start or resume a session from that host's own terminal",
+   so windows the user wants gone cannot be closed from the phone.
+
+   **Expected:** A live, verified Claude host is closeable from the panel
+   whichever source named its pid, with the same pid-reuse safety as today
+   (same ``claude``, same start, same tty at the moment Close acts). Where the
+   oracle truly cannot establish those facts, the card says plainly why this
+   window cannot be closed from the panel, not a generic "start or resume"
+   line.
+
+   **Repro:** Start a Claude host whose environment carries an inherited
+   ``CLAUDE_CODE_CHILD_SESSION=1`` (for example a Terminal.app itself started
+   from a Claude tool shell; see IDEA_035). Claude Code then writes no
+   per-process record for it: its sessions directory holds only the ``.key``
+   file, no ``<pid>.json``. Leave it as an orphan host in a registered project
+   and read the scan: the row has ``pid_source: attention``, ``tty: null``,
+   ``process_start: null``, and recommend gives the info step, not
+   ``oracle close-host``.
+
+   **Suspected cause:** The close guards (docs/architecture/oracle.md
+   ``oracle/recommend``, the paragraph after its table, around line 612) require the pid to come from
+   Claude Code's record (``pid_source`` ``record`` or ``both``) with a start token,
+   and ``close-host`` itself checks the record. With only the attention
+   sidecar's pid, the scan verifies liveness and name (``kill 0`` + name check)
+   but never reads the tty or the start time from ``ps``, so no start token
+   exists and the row falls through to "orphan host, otherwise".
+
+   **Affected:** docs/architecture/oracle.md ``oracle/scan`` (the host pid
+   flowchart, around lines 412-425), ``oracle/recommend`` (the close guards),
+   "Close host (IDEA_027 increment 6)" (the record check in ``closehost``).
+
+   **Related:** IDEA_035 (flags the polluted host environment that causes
+   the missing record), BUG_096 (activity and transcript tracking degrade on
+   the same hosts), BUG_098 (Close leaves the tab open; same Close path),
+   BUG_100 (handoff window left at a prompt), BUG_092, BUG_093, BUG_094,
+   BUG_095 (current oracle batch), BUG_068 and BUG_069 (launcher environment
+   scrub, fixed: windows launched since then are clean), BUG_086 (pid-reuse
+   start comparison, fixed), IDEA_027, IDEA_030.
+
+   **Fix sketch / next step:** Red test first with a scan fixture that has an
+   attention pid, a live ``claude`` in fake ``ps``, and no per-process record;
+   assert the row carries ``tty`` and ``process_start`` and recommend offers
+   close-host. Then, for a live attention pid, take tty and start from the
+   same ``ps`` read the record path uses (TZ=UTC, BUG_086), and let
+   ``close-host`` accept that evidence in place of the record's ``procStart``,
+   keeping every other refusal. Failing that, give the orphan row a specific
+   reason line on the panel.
+
+   **Repro proof:** ``tests/test_bug_099_repro.py::test_BUG_099_a_live_host_with_no_per_process_record_is_offered_close``,
+   committed (2026-10-28) on the session branch, strict xfail. A
+   leftover orphan host in a registered project: its attention record names
+   the pid, a stand-in ``ps`` describes that pid as a live ``claude`` with a start
+   and a tty, and the synthetic Claude Code sessions directory holds only the
+   ``<pid>.<hash>.key`` file. ``oracle list --json`` (``scan_all`` and ``assess``)
+   gives the row ``alive: true``, orphan cause ``leftover``, and recommends info
+   "start or resume a session from that host's own terminal" with no argv,
+   where ``invariant oracle close-host <host> --pid N --start TOKEN --tty ttysNNN`` is expected. Red recorded through ``invariant pipeline test`` with
+   the marker removed (1 executed, 1 failure). The test asserts the step
+   offered, not which ``pid_source`` the close guards accept. Note for the fix:
+   without a record the row also has no ``cwd``, so ``rooted_here`` stays unset
+   and is a third guard the fix must satisfy from some other evidence.
+
+   .. invariant-history:
+      - from: filed
+        to: reproduced
+        reason: red test on session 675189e4
+        forced: false
+      - from: reproduced
+        to: fixed
+        reason: 'fixed by 5e66a5f (session 675189e4): a verified live window with no process record can be closed'
+        forced: false
+
+.. bug:: Handoff ends the old Claude but leaves its Terminal window at a shell prompt
+   :id: BUG_100
+   :status: fixed
+   :severity: low
+   :priority: medium
+   :area: hosts/claude_code_launch, cli/main
+   :batch: terminal-tab-close
+   :affects: COMP_HOSTS_CLAUDE_CODE_LAUNCH, COMP_CLI_MAIN
+
+   **Fixed 2026-10-28** (commit 25c08fe).
+
+   **Symptom:** After a successful ``session handoff``, the old Claude ends 20 s
+   later but its Terminal window stays open at a shell prompt. Every handoff
+   leaves one more idle window behind for the user to close by hand.
+
+   **Expected:** The old session "ends itself" (IDEA_009) including its
+   window: once Claude has exited, its Terminal tab closes under the same
+   rules as the panel's Close (only a Terminal.app tab, only when nothing but
+   its shell is left, never starting Terminal). Note that
+   docs/architecture/cli.md (``session handoff``, around line 591)
+   currently documents "its terminal window stays at a shell prompt", so the
+   fix changes that documented line too.
+
+   **Repro:** On macOS, run ``invariant session handoff --note "<line>"`` from a
+   Claude host in a Terminal.app window. The successor window opens; about
+   20 s later the old Claude exits and the old window remains at a zsh
+   prompt.
+
+   **Suspected cause:** ``close_script`` (``src/invariant/hosts/claude_code_launch.py``,
+   around lines 841-853) is a detached ``sleep 20; <check>; kill -TERM <pid>``
+   that sends SIGTERM only. It never asks Terminal to close the tab, though
+   ``TerminalTabCloser`` / ``TERMINAL_TAB_SCRIPT`` in the same module already do
+   that for the panel's Close.
+
+   **Affected:** docs/architecture/cli.md ``session handoff`` (the
+   old-session-ends paragraph); ``hosts/claude_code_launch`` (``close_script``,
+   ``TerminalTabCloser``), see docs/architecture/oracle.md "Close host (IDEA_027
+   increment 6)".
+
+   **Related:** BUG_098 (the tab closer gives up on a tab whose Claude
+   children are still exiting; its polling is needed here too — same batch),
+   IDEA_035 (an ``exec``-ed launch line would end windows that invariant itself
+   launched when Claude exits, which covers a handed-off successor's own
+   later handoff), BUG_099 (windows that cannot be closed from the panel),
+   BUG_092, BUG_093, BUG_094, BUG_095, BUG_096 (current oracle batch),
+   BUG_068 and BUG_069 (handoff launch environment, fixed), BUG_075 (long
+   note launch, fixed), IDEA_027, IDEA_030.
+
+   **Batch:** terminal-tab-close (with BUG_098) — one tab closer with
+   polling serves both.
+
+   **Fix sketch / next step:** Fix BUG_098 first, then reuse its tab closer:
+   read the tty and whether Terminal.app is in the parent chain before the
+   delay, and after the SIGTERM wait for the pid to exit and run the polling
+   tab close. Red test with fake seams asserting the handoff's close step
+   asks for the tab on the old host's tty only after Claude has exited, and
+   spares a reused pid as today. Update cli.md's handoff paragraph.
+
+   **Repro proof:** ``tests/test_handoff.py::test_BUG_100_handoff_close_closes_the_old_terminal_tab_after_claude_exits``,
+   committed (2026-10-28) on the session branch, strict xfail. It
+   captures what ``DetachedCloser().close(pid, 0)`` starts detached and runs it
+   with the OS faked at its edges: a stand-in ``ps`` first on PATH describes the
+   pid as ``claude`` on a Terminal tab's tty (under ``-zsh``, ``login`` and
+   Terminal.app), a stand-in ``osascript`` only records, the shell's ``kill`` only
+   records and marks the pid gone, and every pid is above macOS's largest.
+   Asserts the symptom: once Claude has been ended, Terminal is asked to close
+   the tab on the host's tty with the panel Close's ``TERMINAL_TAB_SCRIPT``.
+   Today the ending path does only ``kill -TERM <pid>`` and asks for no tab:
+   "the handoff ended the old Claude (pid 7340033) but never asked Terminal to
+   close its tab on ttys042, so the window stays at a shell prompt; the ending
+   path did only: ['kill -TERM 7340033']". Harness note for the fix: a literal
+   ``osascript`` inside a ``sh -c`` string is refused by the suite's osascript
+   backstop, so the tab close should go through a seam or a process that finds
+   ``osascript`` on PATH; if the fix moves the tty read to its own seam, adapt
+   the harness, never the assertion.
+
+   .. invariant-history:
+      - from: filed
+        to: reproduced
+        reason: red test on session 675189e4
+        forced: false
+      - from: reproduced
+        to: fixed
+        reason: 'fixed by 25c08fe (session 675189e4): handoff closes the old Terminal tab once Claude has exited'
+        forced: false
+
+.. bug:: A Stop closeout cancelled at the hook timeout loses its verdict, so a stop that should be refused goes through
+   :id: BUG_101
+   :status: filed
+   :severity: medium
+   :priority: medium
+   :area: hosts/claude_code hooks, cli host bridge
+   :batch: inert-instruments
+   :affects: COMP_HOSTS_CLAUDE_CODE, COMP_CLI_MAIN
+
+   **Symptom:** The Stop hook's closeout (``ClaudeCodeHost._stop``: ``evaluate_event("stop")`` plus ``_spend_overrides``, in ``src/invariant/hosts/claude_code.py``, applied by ``cmd_hook`` in ``src/invariant/cli/main.py``) can run longer than the host's 15 s hook timeout (wired in ``_wire_settings``). The host then cancels the hook. No blocking response is printed, so the host lets the stop through, and no verdict is recorded anywhere. Observed 2026-10-28 in another registered project: the Stop hook took 15.1 s against 15 s and was cancelled. Whether a stop that should be refused is refused therefore depends on timing, not on the evidence.
+
+   **Expected:** A Stop whose closeout gates would refuse is refused, however long the closeout takes. If the closeout cannot finish inside the host's timeout, the outcome fails closed: either a refusal is returned before the deadline, or a "closeout incomplete" gap is recorded that the next transition or landing refuses on until the stop gates rerun. A cancelled closeout is never a silent pass.
+
+   **Repro:** In a bound host, make the Stop closeout slower than 15 s (a project whose stop gates take that long, or a test double whose ``evaluate_event`` outlasts a budget or is cancelled mid-way like the BUG_095 repro) with a state in which a stop gate would block. End the turn: the stop goes through, and neither a verdict nor a gap is on record.
+
+   **Suspected cause:** The closeout runs entirely on the hook's critical path with no budget of its own, and the host's cancellation at its timeout is indistinguishable, to the host, from a hook that printed no blocking response. Nothing records that the closeout started but did not finish.
+
+   **Affected:** docs/architecture/cli.md "Host bridge" (the ``stop`` hook and how ``cmd_hook`` applies its response); ``hosts/claude_code`` (``_stop``, ``_wire_settings``); docs/architecture/oracle.md "``oracle/attention``" (the "A delivered Stop ends the turn" rule once BUG_095 lands). ADR-007 D10 (a sidecar write never changes a verdict), which BUG_095 amends: that guarantee assumes a verdict is computed at all.
+
+   **Related:** BUG_095 (same cancellation; its fix makes the attention record say the turn ended and keeps ``blocked`` at its last value, by user ruling, but does not recover the lost verdict; session 980e0254, not yet merged). BUG_001 (the pre-tool-use hook fails open on an internal error; the same fail-open outcome by another route). BUG_094 (the oracle's turn model). The project's model-agnostic aim: determinism comes from the engine, and a timing-dependent verdict breaks it.
+
+   **Fix sketch / next step:** Run ``bug-reproducer`` first. Red test idea: a Stop closeout that exceeds a budget must produce a refusal or a recorded gap, never a silent pass. Directions for the architect: make the closeout fit the timeout (cheaper evaluation, a cache, or an internal budget that returns a refusal before the deadline when unfinished, i.e. fail closed); and/or record "closeout incomplete" so the next transition or landing refuses until the stop gates rerun; and/or measure closeout duration and have ``doctor`` warn when it approaches the timeout. Weigh fail-closed against BUG_001's rejected self-locking failure: a refusal must still leave a path to rerun the gates.

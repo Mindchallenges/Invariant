@@ -1,0 +1,507 @@
+/* The look of the documents (ADR-047 D5): chapters at the left, the page in the
+   middle, what is on the page at the right.
+
+   Two sets of colours, each under the name its token file gives it. The page's
+   are the oracle's line map (design/oracle/tokens.json). Those that begin with
+   --av- are Archviz's roles (design/archviz/tokens.json): colour says the
+   level, on a need's box, in the chapters and in a drawing. The device chooses
+   light or dark. Nothing here is fetched from another origin. */
+
+/* One file holds every weight. The backtick, the middle dot and the accents that
+   stand alone are left to the system's font: this one gives them no room. */
+@font-face {
+  font-family: "Overpass";
+  src: url("fonts/overpass-latin.woff2") format("woff2");
+  font-weight: 400 800;
+  font-style: normal;
+  font-display: swap;
+  unicode-range: U+0-5F, U+61-A7, U+A9-AE, U+B0-B3, U+B5-B6, U+B9-2C5, U+2C7-2D9, U+2DB, U+2DD-10FFFF;
+}
+
+:root {
+  color-scheme: light dark;
+
+  --bg: #FFFFFF;
+  --panel: #EDF3F8;
+  --rule: #C5D3DF;
+  --ink: #0F2A43;
+  --dim: #4A6177;
+  --edge: #6C869D;
+  --warn: #7A5B00;
+  --pick: #C79A00;
+  --bad: #A8261C;
+  --main: #FFE14D;
+  --main-ink: #0F2A43;
+
+  --av-primary: #2563EB;
+  --av-primary-fill: #E9EFFD;
+  --av-primary-group: #F5F8FE;
+  --av-primary-ink: #2563EB;
+  --av-secondary: #0F9F8F;
+  --av-secondary-fill: #E7F5F4;
+  --av-secondary-group: #F4FBFA;
+  --av-secondary-ink: #0C7F72;
+  --av-tertiary: #7C4DDB;
+  --av-tertiary-fill: #F2EDFB;
+  --av-tertiary-group: #F9F7FD;
+  --av-tertiary-ink: #7C4DDB;
+  --av-accent: #E8710A;
+  --av-accent-fill: #FDF1E6;
+  --av-accent-group: #FEF9F4;
+  --av-accent-ink: #BA5A08;
+  --av-neutral: #5B6B82;
+  --av-neutral-fill: #EFF0F2;
+  --av-neutral-group: #F8F8F9;
+  --av-neutral-ink: #5B6B82;
+  --av-line: #7A8699;
+  --av-focus-ring: #BA5A08;
+
+  --page-width: 720px;
+  --radius-card: 14px;
+  --target-min: 44px;
+  --button-height: 48px;
+  --margin-side: 18px;
+
+  --sans: "Overpass", system-ui, sans-serif;
+  --mono: ui-monospace, Menlo, Consolas, monospace;
+}
+
+@media screen and (prefers-color-scheme: dark) {
+  :root {
+    --bg: #0F2A43;
+    --panel: #17395A;
+    --rule: #3A5F84;
+    --ink: #FFFFFF;
+    --dim: #B9CAD9;
+    --edge: #7FA0BC;
+    --warn: #FFE14D;
+    --pick: #FFE14D;
+    --bad: #FFB4AD;
+    --main: #FFE14D;
+    --main-ink: #0F2A43;
+
+    --av-primary: #6692F1;
+    --av-primary-fill: #192B4E;
+    --av-primary-group: #0F192C;
+    --av-primary-ink: #6692F1;
+    --av-secondary: #57BCB1;
+    --av-secondary-fill: #14383A;
+    --av-secondary-group: #0D1F23;
+    --av-secondary-ink: #57BCB1;
+    --av-tertiary: #A382E6;
+    --av-tertiary-fill: #2C264B;
+    --av-tertiary-group: #18172B;
+    --av-tertiary-ink: #A382E6;
+    --av-accent: #EF9C54;
+    --av-accent-fill: #442E1D;
+    --av-accent-group: #231B16;
+    --av-accent-ink: #EF9C54;
+    --av-neutral: #8C97A8;
+    --av-neutral-fill: #252D37;
+    --av-neutral-group: #151A22;
+    --av-neutral-ink: #8C97A8;
+    --av-line: #8B97A6;
+    --av-focus-ring: #EF9C54;
+  }
+}
+
+@media (min-width: 960px) {
+  :root { --margin-side: 44px; }
+}
+
+/* -- which role a thing takes ----------------------------------------------- */
+
+/* One list for all of it: the page by its level's folder, the chapter that leads
+   there, a need by its type, and a box in a drawing by its class. A type a
+   project invented takes the role of the page it stands on. */
+
+body { --tone: var(--av-neutral); --tone-fill: var(--av-neutral-fill); }
+
+body[data-level="system"], body[data-level="subsystems"], body[data-level="functions"],
+.chapters a:is([href$="system/index.html"], [href$="subsystems/index.html"], [href$="functions/index.html"]),
+.needs_type_sys, .needs_type_sub, .needs_type_func,
+.mermaid :is(.node, .cluster):is(.system, .subsystem, .function, .actor) {
+  --tone: var(--av-primary); --tone-fill: var(--av-primary-fill);
+  --tone-group: var(--av-primary-group); --tone-ink: var(--av-primary-ink);
+}
+
+body[data-level="components"], body[data-level="deployment"],
+.chapters a:is([href$="components/index.html"], [href$="deployment/index.html"]),
+.needs_type_comp, .needs_type_node,
+.mermaid :is(.node, .cluster):is(.component, .deployment) {
+  --tone: var(--av-secondary); --tone-fill: var(--av-secondary-fill);
+  --tone-group: var(--av-secondary-group); --tone-ink: var(--av-secondary-ink);
+}
+
+body[data-level="domains"], body[data-level="hardware"],
+.chapters a:is([href$="domains/index.html"], [href$="hardware/index.html"]),
+.needs_type_dom, .needs_type_hw,
+.mermaid :is(.node, .cluster):is(.domain, .hardware) {
+  --tone: var(--av-tertiary); --tone-fill: var(--av-tertiary-fill);
+  --tone-group: var(--av-tertiary-group); --tone-ink: var(--av-tertiary-ink);
+}
+
+body[data-level="interfaces"], .chapters a[href$="interfaces/index.html"],
+.needs_type_iface, .needs_type_ui, .needs_type_dec,
+.mermaid :is(.node, .cluster):is(.interface, .decision) {
+  --tone: var(--av-accent); --tone-fill: var(--av-accent-fill);
+  --tone-group: var(--av-accent-group); --tone-ink: var(--av-accent-ink);
+}
+
+.needs_type_req, .needs_type_rule, .needs_type_idea, .needs_type_bug,
+.mermaid :is(.node, .cluster):is(.requirement, .external) {
+  --tone: var(--av-neutral); --tone-fill: var(--av-neutral-fill);
+  --tone-group: var(--av-neutral-group); --tone-ink: var(--av-neutral-ink);
+}
+
+/* -- the page --------------------------------------------------------------- */
+
+*, *::before, *::after { box-sizing: border-box; }
+
+html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--ink);
+  font: 400 18px/29px var(--sans);
+}
+
+:focus-visible { outline: 3px solid var(--av-focus-ring); outline-offset: 2px; border-radius: 4px; }
+
+a, a:visited { color: inherit; text-decoration-color: var(--edge); text-underline-offset: 3px; }
+a:hover { text-decoration-color: currentColor; text-decoration-thickness: 2px; }
+
+.skip { position: absolute; left: -9999px; }
+.skip:focus { left: var(--margin-side); top: 8px; z-index: 2; padding: 8px 16px; background: var(--main); color: var(--main-ink); }
+
+.top, .columns { max-width: 1424px; margin: 0 auto; }
+.top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 24px;
+  padding: 16px var(--margin-side);
+}
+.top .name { font-size: 21px; font-weight: 800; text-decoration: none; padding: 7px 0; }
+.find { flex: 1 1 280px; min-width: 0; }
+.find input, .body input[type="text"], .body input[type="submit"] {
+  width: 100%;
+  height: var(--button-height);
+  padding: 0 20px;
+  border: 1px solid var(--edge);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  font-size: 16px;
+}
+.find input::placeholder { color: var(--dim); opacity: 1; }
+.body input[type="text"] { max-width: 420px; }
+.body input[type="submit"] { width: auto; margin: 8px 0; font-weight: 700; cursor: pointer; }
+
+.columns { padding: 0 var(--margin-side) 64px; }
+.page { min-width: 0; max-width: var(--page-width); margin: 0 auto; }
+
+/* The chapters and what is on this page: under one another behind their names,
+   beside the page where there is room. */
+.chapters, .here { max-width: var(--page-width); margin: 0 auto 8px; }
+.chapters > summary, .here > summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: var(--button-height);
+  padding: 0 20px;
+  border: 1px solid var(--edge);
+  border-radius: 999px;
+  font-size: 16px;
+  font-weight: 700;
+  cursor: pointer;
+  list-style: none;
+}
+summary::-webkit-details-marker { display: none; }
+.chapters > summary::after, .here > summary::after {
+  content: "";
+  width: 9px;
+  height: 9px;
+  border: solid currentColor;
+  border-width: 0 2px 2px 0;
+  transform: translateY(-2px) rotate(45deg);
+}
+.chapters[open] > summary::after, .here[open] > summary::after { transform: translateY(2px) rotate(225deg); }
+.chapters nav, .here nav { padding: 8px 0 16px; }
+.chapters ul, .here ul { list-style: none; margin: 0; padding: 0; }
+.chapters a, .here a {
+  display: block;
+  min-height: var(--target-min);
+  padding: 12px 12px 11px;
+  border-radius: var(--radius-card);
+  font-size: 16px;
+  line-height: 21px;
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+.chapters a:hover, .here a:hover { background: var(--panel); }
+.chapters a.current { background: var(--panel); font-weight: 700; }
+.chapters ul ul { padding-left: 14px; }
+.chapters p.caption { margin: 16px 0 0; padding: 4px 12px; color: var(--dim); font-size: 15px; line-height: 20px; font-weight: 700; }
+.chapters p.caption:first-child { margin-top: 0; }
+:is(.chapters, .here) code { padding: 0; background: none; font-weight: inherit; }
+.here a { padding: 12px; color: var(--dim); font-size: 15px; line-height: 20px; }
+.here > nav > ul > li > a { display: none; }
+.here ul ul ul { padding-left: 14px; }
+
+/* A level's chapter begins with a square in its colour. The current page's own
+   level has a link without its folder, so there the page says which it is. */
+.chapters a:is([href$="system/index.html"], [href$="subsystems/index.html"],
+  [href$="components/index.html"], [href$="domains/index.html"], [href$="functions/index.html"],
+  [href$="interfaces/index.html"], [href$="hardware/index.html"], [href$="deployment/index.html"])::before,
+body[data-level] .chapters li.toctree-l2.current > a::before {
+  content: "";
+  display: inline-block;
+  width: 11px;
+  height: 11px;
+  margin-right: 10px;
+  border-radius: 3px;
+  background: var(--tone);
+}
+
+@media (min-width: 960px) {
+  .find { max-width: 320px; }
+  .columns {
+    display: grid;
+    grid-template: "chapters here" auto "chapters page" 1fr / minmax(200px, 272px) minmax(0, var(--page-width));
+    gap: 0 56px;
+    justify-content: space-between;
+  }
+  .chapters { grid-area: chapters; margin: 0 0 0 -12px; }
+  .chapters > summary { display: none; }
+  .chapters nav { padding: 4px 4px 32px 0; }
+  .here { grid-area: here; margin: 0 0 16px; }
+  .page { grid-area: page; margin: 0; }
+  .chapters { position: sticky; top: 0; align-self: start; max-height: 100vh; overflow-y: auto; }
+}
+
+@media (min-width: 1240px) {
+  .columns {
+    grid-template: "chapters page here" auto / minmax(200px, 272px) minmax(0, var(--page-width)) minmax(160px, 232px);
+  }
+  .here { position: sticky; top: 0; align-self: start; max-height: 100vh; margin: 0; overflow-y: auto; }
+  .here nav { padding-bottom: 32px; }
+  .here > summary {
+    min-height: 0;
+    padding: 12px 12px 4px;
+    border: 0;
+    color: var(--dim);
+    font-size: 15px;
+    pointer-events: none;
+  }
+  .here > summary::after { display: none; }
+}
+
+/* -- the text --------------------------------------------------------------- */
+
+.where { min-height: 22px; margin: 12px 0 4px; color: var(--dim); font-size: 15px; line-height: 22px; }
+.where a { text-decoration: none; }
+.where a:hover { text-decoration: underline; }
+
+div.body { min-width: 0; max-width: none; overflow-wrap: break-word; }
+div.body :is(p, dd, li, blockquote) { hyphens: manual; }
+.body :is(h1, h2, h3, h4, h5, h6) { margin: 0; font-weight: 700; text-wrap: balance; }
+.body h1 { margin-bottom: 20px; font-size: 30px; line-height: 36px; font-weight: 800; }
+.body h2 { margin: 48px 0 12px; font-size: 25px; line-height: 32px; }
+.body h3 { margin: 36px 0 8px; font-size: 21px; line-height: 28px; }
+.body :is(h4, h5, h6) { margin: 28px 0 4px; font-size: 18px; line-height: 26px; }
+@media (min-width: 960px) { .body h1 { font-size: 40px; line-height: 46px; } }
+
+.body p { margin: 0 0 18px; }
+.body :is(ul, ol) { margin: 0 0 18px; padding-left: 26px; }
+.body li { margin: 6px 0; }
+.body li > :is(ul, ol) { margin: 6px 0; }
+.body li > p { margin-bottom: 8px; }
+.body dl { margin: 0 0 18px; }
+.body dt { font-weight: 700; }
+.body dd { margin: 4px 0 12px 24px; }
+.body blockquote { margin: 0 0 18px; padding-left: 20px; border-left: 3px solid var(--rule); color: var(--dim); }
+.body hr { height: 1px; margin: 40px 0; border: 0; background: var(--rule); }
+.body img { height: auto; }
+
+/* A heading's own link shows on hover, and for the keyboard. */
+a.headerlink { visibility: visible; opacity: 0; margin-left: 8px; color: var(--dim); font-weight: 400; text-decoration: none; }
+:hover > a.headerlink, a.headerlink:focus-visible { opacity: 1; }
+
+code, kbd, samp, tt, pre { font-family: var(--mono); font-size: 0.86em; }
+.body code { padding: 1px 5px; border-radius: 5px; background: var(--panel); }
+.body a code, .body :is(h1, h2, h3, h4) code { font-weight: inherit; }
+.body a em { font-style: normal; }
+span.pre { white-space: normal; hyphens: manual; }
+.body pre, .body div.highlight { background: var(--panel); color: var(--ink); }
+.body pre { margin: 0 0 18px; padding: 14px 18px; border-radius: var(--radius-card); font-size: 15px; line-height: 23px; overflow: auto; }
+.body div[class*="highlight-"] { margin: 0 0 18px; }
+.body div.highlight { border-radius: var(--radius-card); }
+.body div.highlight pre { margin: 0; background: transparent; }
+.highlight :is(.c, .c1, .ch, .cm, .cs, .cp, .cpf, .go, .gp) { color: var(--dim); }
+.highlight .err { color: var(--bad); }
+
+/* A table scrolls inside itself, never the page: in the box the template puts
+   round it, or without scripts as a box of its own. */
+table.docutils:not(.need) { display: block; max-width: 100%; margin: 0 0 22px; overflow-x: auto; font-size: 16px; line-height: 24px; }
+.scroll { max-width: 100%; margin: 0 0 22px; overflow-x: auto; }
+.scroll > table.docutils:not(.need) { display: table; width: 100%; max-width: none; margin: 0; }
+table.docutils:not(.need) :is(th, td) { padding: 9px 14px 9px 0; border: 0; border-bottom: 1px solid var(--rule); vertical-align: top; }
+table.docutils:not(.need) th { color: var(--dim); font-size: 15px; font-weight: 700; }
+table.docutils :is(th, td) > :last-child { margin-bottom: 0; }
+table.docutils p { margin-bottom: 8px; }
+/* A list of needs keeps all its columns in sight: a long name in a title breaks. */
+.NEEDS_TABLE td.needs_title { overflow-wrap: anywhere; }
+@media (max-width: 959px) { table.docutils:not(.need) :is(th, td) { min-width: 8em; } }
+
+.body :is(div.admonition, aside.topic, div.topic, nav.contents, aside.sidebar, div.sidebar) {
+  margin: 0 0 22px;
+  padding: 14px 18px;
+  border: 0;
+  border-radius: var(--radius-card);
+  background: var(--panel);
+}
+.body :is(p.admonition-title, p.topic-title, p.sidebar-title) { margin: 0 0 4px; font-size: 16px; }
+.body :is(div.warning, div.caution, div.danger, div.error, div.attention) > p.admonition-title { color: var(--bad); }
+.body :is(div.important, div.hint, div.tip) > p.admonition-title { color: var(--warn); }
+.body .system-message { border: 2px solid var(--bad); background: transparent; }
+dt:target, span.highlighted, .footnote:target { background: var(--main); color: var(--main-ink); }
+rect.highlighted { fill: var(--main); }
+table.indextable tr.cap { background: transparent; }
+:is(div.modindex-jumpbox, div.genindex-jumpbox) { border-color: var(--rule); }
+ul.search li p.context { color: var(--dim); margin-left: 0; }
+
+/* The lists of pages on a page that leads to others. */
+.toctree-wrapper > ul { list-style: none; margin: 26px 0; padding: 0; }
+.toctree-wrapper li { margin: 0; }
+.toctree-wrapper > ul > li { border-bottom: 1px solid var(--rule); }
+.toctree-wrapper > ul > li > a { display: block; padding: 10px 0 9px; font-weight: 700; text-decoration: none; }
+.toctree-wrapper a:hover { text-decoration: underline; }
+.toctree-wrapper ul ul { margin: 0 0 12px; font-size: 16px; line-height: 24px; }
+.toctree-wrapper ul ul a { color: var(--dim); }
+
+.beside { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 56px; }
+.beside a {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: var(--button-height);
+  max-width: 100%;
+  padding: 8px 20px;
+  border: 1px solid var(--edge);
+  border-radius: 999px;
+  font-size: 16px;
+  line-height: 21px;
+  text-decoration: none;
+}
+.beside a:hover { background: var(--panel); }
+.beside span { flex: none; color: var(--dim); }
+
+.footer { padding: 0 var(--margin-side) 40px; color: var(--dim); font-size: 14px; line-height: 21px; text-align: center; }
+
+/* -- needs ------------------------------------------------------------------ */
+
+/* The head and the border say the type; the text stays on the page's ground. */
+body {
+  --sn-color-need-bg: transparent;
+  --sn-color-table-label: var(--ink);
+  --sn-color-table-btn-border: var(--edge);
+  --sn-color-table-popover-bg: var(--panel);
+  --sn-color-table-popover-fg: var(--ink);
+  --sn-color-forbidden-dead-link: var(--bad);
+}
+.body table.need.need.need {
+  --sn-width-need-border: 1.5px;
+  --sn-width-need-border-radius: var(--radius-card);
+  --sn-color-need-border: var(--tone);
+  --sn-color-need-bg-head: var(--tone-fill);
+  margin: 0 0 26px;
+  font-size: 17px;
+  line-height: 27px;
+}
+table.need.needs_grid_simple { table-layout: fixed; }
+.body table.need.need.need > tbody > tr > td { padding: 14px 18px; }
+.body table.need.need.need > tbody > tr.head > td { border-radius: 12px 12px 0 0; }
+.body table.need.need.need > tbody > tr:is(.head, .meta) > td:not([rowspan]) { border-bottom: 0; }
+/* The same square as in the chapters. Text on a role's fill is always ink. */
+table.need .needs_type_name::before {
+  content: "";
+  display: inline-block;
+  width: 11px;
+  height: 11px;
+  margin-right: 8px;
+  border-radius: 3px;
+  background: var(--tone);
+}
+table.need .needs-id a { color: var(--dim); font: 400 13px/18px var(--mono); overflow-wrap: anywhere; }
+table.need .needs_collapse { color: var(--dim); }
+.body table.need.need.need > tbody > tr.meta { color: var(--dim); font-size: 15px; line-height: 23px; }
+.body table.need.need.need > tbody > tr.meta > td { padding-bottom: 0; }
+table.need tr.meta .needs_data { color: var(--ink); }
+table.need tr.meta .line:not(:has(a, .needs_data)) { display: none; }
+.body table.need.need.need > tbody > tr.meta:not(:has(a, .needs_data)) { display: none; }
+table.need a { text-decoration: underline; text-decoration-color: var(--edge); }
+table.need tr.content > td > :last-child { margin-bottom: 0; }
+.needs_filter_warning { color: var(--dim); }
+
+/* -- drawings --------------------------------------------------------------- */
+
+/* Mermaid draws in the page, so the sheet gives its drawings the page's own
+   colours, live in light and dark. A colour a drawing sets itself still wins. */
+.body pre.mermaid { margin: 0 0 22px; padding: 0; border-radius: 0; background: transparent; line-height: normal; text-align: center; }
+.mermaid-container > pre.mermaid.mermaid > svg, pre.mermaid.mermaid > svg { width: auto; height: auto; }
+
+@media (max-width: 959px) {
+  /* On a phone a drawing keeps its size and scrolls, or its words are too small. */
+  .body pre.mermaid { overflow-x: auto; }
+  .mermaid-container > pre.mermaid.mermaid > svg, pre.mermaid.mermaid > svg { max-width: none !important; }
+}
+
+:where(.mermaid :is(.node, .actor, .stateGroup, .classGroup, .entityBox)) { --tone: var(--edge); --tone-fill: var(--panel); }
+:where(.mermaid .cluster) { --tone: var(--rule); --tone-group: transparent; --tone-ink: var(--dim); }
+
+.mermaid svg { color: var(--ink) !important; fill: var(--ink) !important; }
+.mermaid :is(.node, .classGroup, .stateGroup) :is(rect, circle, ellipse, polygon, path),
+.mermaid :is(rect, circle, line).actor, .mermaid .actor-man :is(circle, line), .mermaid .entityBox {
+  fill: var(--tone-fill) !important;
+  stroke: var(--tone) !important;
+  stroke-width: 1.5px !important;
+}
+.mermaid .node:not(.hardware) rect, .mermaid .cluster rect { rx: 6px; ry: 6px; }
+.mermaid .cluster :is(rect, polygon, path) { fill: var(--tone-group) !important; stroke: var(--tone) !important; stroke-width: 1.5px !important; }
+.mermaid .cluster-label :is(span, p, text, tspan) { color: var(--tone-ink) !important; fill: var(--tone-ink) !important; font-weight: 700; }
+.mermaid :is(.nodeLabel, .label, .label span, .label text, .messageText, .labelText, .loopText, .noteText, text.actor, .classTitleText, .statediagramTitleText, .flowchartTitleText),
+.mermaid :is(.messageText, .labelText, .loopText, .noteText, text.actor) > tspan { color: var(--ink) !important; fill: var(--ink) !important; stroke: none !important; }
+.mermaid :is(.flowchart-link, .transition, .relation, .relationshipLine, .messageLine0, .messageLine1, .actor-line, .edgePath .path) { stroke: var(--av-line) !important; stroke-width: 1.5px !important; }
+.mermaid marker :is(path, circle, polygon) { fill: var(--av-line) !important; stroke: var(--av-line) !important; }
+.mermaid :is(.edgeLabel, .edgeLabel p, .edgeLabel span, .labelBkg) { background-color: var(--bg) !important; color: var(--dim) !important; }
+.mermaid .edgeLabel rect { fill: var(--bg) !important; opacity: 0.8; }
+.mermaid .node :is(.state-start, .fork-join) { fill: var(--ink) !important; stroke: var(--ink) !important; }
+.mermaid .statediagram-cluster rect { fill: var(--panel) !important; stroke: var(--edge) !important; }
+.mermaid .statediagram-cluster rect.inner { fill: var(--bg) !important; }
+.mermaid :is(.note, .statediagram-note rect) { fill: var(--panel) !important; stroke: var(--rule) !important; }
+.mermaid :is(.labelBox, .loopLine) { fill: var(--bg) !important; stroke: var(--av-accent) !important; }
+.mermaid :is(.activation0, .activation1, .activation2) { fill: var(--panel) !important; stroke: var(--edge) !important; }
+
+/* The button that shows a drawing full screen stands above it, not on it. */
+.mermaid-container.mermaid-container { display: block; padding-top: 34px; margin-top: -8px; }
+.mermaid-container .mermaid-fullscreen-btn.mermaid-fullscreen-btn {
+  top: 0 !important;
+  right: 0 !important;
+  opacity: 1 !important;
+  border-color: var(--edge);
+  border-radius: 8px;
+  background: var(--bg);
+  color: var(--ink);
+  box-shadow: none;
+}
+.mermaid-fullscreen-btn::before { content: ""; position: absolute; inset: -9px; }
+.mermaid-fullscreen-modal.mermaid-fullscreen-modal, .mermaid-container-fullscreen.mermaid-container-fullscreen { background: var(--bg); }
+
+@media print {
+  .top, .chapters, .here, .beside, .footer, a.headerlink { display: none; }
+  .columns { display: block; }
+}

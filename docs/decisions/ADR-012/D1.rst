@@ -1,0 +1,103 @@
+ADR-012: D1 and D2
+==================
+
+.. dec:: The model-agnostic contract
+   :id: DEC_ADR_012_D1
+   :status: accepted
+   :part_of: DEC_ADR_012
+   :affects: COMP_CORE_FINDINGS, COMP_CORE_RULES, COMP_CORE_VERDICTS, COMP_CORE_STATS, COMP_CORE_GUIDELINES
+
+   The guidelines domain is built on five statements. Every later decision is
+   checked against them.
+
+   1. **A gate's verdict is a function of the ruleset, the tree and the recorded
+      evidence.** It is never a function of which model, which host or which
+      capability tier produced that evidence. ``host.kind`` is not an exception,
+      because it does not say who produced anything: it is configuration, an input
+      to which gates apply, as ``agents.rendered_current`` rides a landing only where
+      the kind has an adapter (the A7 ruling 8). The host here is the recorded one.
+   2. **The model and the host are recorded for audit only, and a role gate asks
+      only that a role was filled.** Evidence carries model and host when the host
+      can say, so a reader can see who did what, and no rule reads them.
+      ``agent_type`` does reach a gate: ADR-003's role gates read ``agents_run`` and
+      ask whether a member of the role ran. They need the role filled and do not
+      care what fills it, so a project may name any agent for it (the A7 ruling 7).
+      A7 ships the test that enforces this
+      (``tests/test_conformance_engine.py``): a scan of the source of ``core/rules``,
+      ``core/guidelines``, ``core/verdicts`` and ``core/findings`` (ruling 13), plus
+      replays that rewrite the recorded model, recorded host, tier and verdict
+      stamps under the engine, vary the tier configuration, and rename the role's
+      agents consistently, and require identical outcomes. That proves engine
+      independence only. Whether two models given one brief reach one verdict is
+      the driven layer's question (D11). *Amended 2026-11-21 by*
+      :need:`DEC_ADR_030_D4` *(ruling: user): one fact is derived from the
+      audit record before it is removed, whether the configured forbidden-model
+      list holds an agent's model, and the agent gates read that membership;
+      the test permutes everything else and shows membership alone moving an
+      outcome.*
+      *Amended 2026-12-06 by* :need:`DEC_ADR_040_D6` (ADR-040 ruling 3, the
+      user's; built in its increment 2): a judge role joins the role gates
+      as ``agents.judge_agent_ran``, which asks only that a judge ran;
+      nothing reads who recorded a verdict.
+   3. **What an agent needs from a model is a capability tier, never a model
+      id.** A tier is a hint the host adapter may act on (D9). No shipped asset
+      depends on a model. ``core/stats``' price table names models to put a price on
+      telemetry already recorded. It is outside this item: it asks nothing of a
+      model, it predates this record, and no gate reads it.
+   4. **Judgement stays a model's, and becomes checkable.** A judgement rule is
+      answered by a structured, cited verdict (D5). The engine never reads prose
+      to decide anything. It checks the verdict's structure, its citations against
+      the tree and the diff, and its completeness against the ruleset.
+   5. **Conformance is proved, not asserted.** A harness drives fixed scenarios
+      through the pipeline under different models and hosts, and the gate
+      outcomes must match a known answer on every run (D11).
+
+   This is ADR-001's inversion applied one level down. ADR-001 replaced "remind
+   the model of the workflow" with "record the workflow's state". This record
+   replaces "remind the model of the guidelines" with "record a verdict per
+   guideline that the engine can check".
+
+.. dec:: Ownership: invariant owns format, lifecycle and enforcement; the project owns content
+   :id: DEC_ADR_012_D2
+   :status: accepted
+   :part_of: DEC_ADR_012
+   :affects: COMP_CORE_GUIDELINES, COMP_DOMAINS_GUIDELINES, COMP_CORE_FINDINGS, COMP_CORE_VERDICTS
+
+   *Amended 2026-11-22 by* :need:`DEC_ADR_032_D7` *(ADR-032, ruling: user; not
+   yet built).* Rules a ruleset marks ``owner: user`` (every default ADR-032
+   adds) are excepted, loosened or reworded by the user alone, through a ruling
+   recorded with ``by``, ``date`` and ``reason``; an agent proposes. The
+   defaults are copied into the project's ruleset (:need:`DEC_ADR_032_D8`) and
+   are the project's content from then on.
+
+   +----------------------------------+----------------------------------+
+   | Owned by invariant               | Owned by the project             |
+   +==================================+==================================+
+   | The ruleset schema and its       | Every rule's id, wording,        |
+   | validation                       | rationale, scope and severity    |
+   +----------------------------------+----------------------------------+
+   | The check kinds and their        | The patterns, globs, co-change   |
+   | evaluators                       | pairs and registry entries       |
+   +----------------------------------+----------------------------------+
+   | The verdict schema and its       | The verdicts themselves, written |
+   | validation                       | by the project's agents          |
+   +----------------------------------+----------------------------------+
+   | Rendering: the human checklist   | Everything in the instruction    |
+   | and the managed instruction-file | file outside a managed section   |
+   | sections                         |                                  |
+   +----------------------------------+----------------------------------+
+   | The baseline format and the      | The baseline's entries           |
+   | ratchet                          |                                  |
+   +----------------------------------+----------------------------------+
+   | The lane a ruleset edit must     | Whether to make the edit         |
+   | take                             |                                  |
+   +----------------------------------+----------------------------------+
+   | Host-neutral agent definitions   | Overlays on them, and            |
+   |                                  | project-local agents             |
+   +----------------------------------+----------------------------------+
+
+   The manifest stays the operator's enforcement configuration: which ruleset,
+   how strict each ``guidelines.*`` gate is, which tiers the agents run at. Rule
+   content does not go in the manifest. That keeps one owner per file, which is
+   the reason the manifest says it is "the only project-aware artifact" for
+   configuration rather than for content.

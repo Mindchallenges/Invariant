@@ -41,10 +41,31 @@ myst_enable_extensions = ["colon_fence"]
 # section of a page rather than only to its top.
 myst_heading_anchors = 3
 
-exclude_patterns = [".venv", "_build"]
+exclude_patterns = [".venv", "_build", "_theme"]
 
-html_theme = "alabaster"
 html_title = "invariant"
+
+# -- the look -----------------------------------------------------------------
+
+# The theme every project shares (ADR-047 D5): light and dark by the device, and
+# colour says the level of the documentation. `invariant docs theme` keeps its
+# files in _theme/ and says when one of the lines below is missing. The theme's
+# style sheet colours the drawings too. What only Mermaid's own configuration can
+# give is here: a palette for what the sheet does not name, the font it measures
+# its labels in, and each drawing at its own size.
+html_theme = "invariant"
+html_theme_path = ["_theme"]
+mermaid_light_theme = "neutral"
+mermaid_dark_theme = "dark"
+mermaid_init_config = {
+    "startOnLoad": False,
+    "fontFamily": "Overpass, system-ui, sans-serif",
+    "flowchart": {"useMaxWidth": False},
+    "sequence": {"useMaxWidth": False},
+    "state": {"useMaxWidth": False},
+    "class": {"useMaxWidth": False},
+    "er": {"useMaxWidth": False},
+}
 
 # -- sphinx-needs -------------------------------------------------------------
 
@@ -53,16 +74,24 @@ needs_id_regex = r"^[A-Z][A-Z0-9_]*_[A-Z0-9_]+$"
 needs_build_json = True
 
 # The need types, each mapped to a role by the manifest's docs.needs.types
-# (left unset: the engine's defaults, which these are). The docs.needs_traceable
-# gate names a directive it cannot map.
+# (left unset: the engine's defaults, which these are), and drawn as its level
+# of the documentation is. The docs.needs_traceable gate names a directive it
+# cannot map.
 needs_types = [
-    {"directive": "req", "title": "Requirement", "prefix": "REQ_", "color": "#BFD8D2", "style": "node"},
-    {"directive": "dec", "title": "Decision", "prefix": "DEC_", "color": "#FEDCD2", "style": "node"},
-    {"directive": "comp", "title": "Component", "prefix": "COMP_", "color": "#DF744A", "style": "node"},
-    {"directive": "ui", "title": "UI", "prefix": "UI_", "color": "#DCB239", "style": "node"},
-    {"directive": "rule", "title": "Rule", "prefix": "RULE_", "color": "#9DC3E6", "style": "node"},
-    {"directive": "idea", "title": "Idea", "prefix": "IDEA_", "color": "#C5E0B4", "style": "node"},
-    {"directive": "bug", "title": "Bug", "prefix": "BUG_", "color": "#F4B183", "style": "node"},
+    {"directive": "req", "title": "Requirement", "prefix": "REQ_", "color": "#EFF0F2", "style": "rectangle"},
+    {"directive": "dec", "title": "Decision", "prefix": "DEC_", "color": "#FDF1E6", "style": "file"},
+    {"directive": "comp", "title": "Component", "prefix": "COMP_", "color": "#E7F5F4", "style": "component"},
+    {"directive": "ui", "title": "UI", "prefix": "UI_", "color": "#FDF1E6", "style": "frame"},
+    {"directive": "rule", "title": "Guideline rule", "prefix": "RULE_", "color": "#EFF0F2", "style": "rectangle"},
+    {"directive": "idea", "title": "Idea", "prefix": "IDEA_", "color": "#EFF0F2", "style": "card"},
+    {"directive": "bug", "title": "Bug", "prefix": "BUG_", "color": "#EFF0F2", "style": "card"},
+    {"directive": "sys", "title": "System", "prefix": "SYS_", "color": "#E9EFFD", "style": "rectangle"},
+    {"directive": "sub", "title": "Subsystem", "prefix": "SUB_", "color": "#E9EFFD", "style": "frame"},
+    {"directive": "dom", "title": "Domain", "prefix": "DOM_", "color": "#F2EDFB", "style": "card"},
+    {"directive": "func", "title": "Function", "prefix": "FUNC_", "color": "#E9EFFD", "style": "usecase"},
+    {"directive": "iface", "title": "Interface", "prefix": "IF_", "color": "#FDF1E6", "style": "hexagon"},
+    {"directive": "hw", "title": "Hardware", "prefix": "HW_", "color": "#F2EDFB", "style": "node"},
+    {"directive": "node", "title": "Node", "prefix": "NODE_", "color": "#E7F5F4", "style": "node"},
 ]
 
 _TEXT = {"schema": {"type": "string"}, "nullable": True}
@@ -82,9 +111,12 @@ needs_links = {
     "supersedes": {"incoming": "superseded by", "outgoing": "supersedes"},
 }
 
-# The pages `invariant item` writes work items into (items.path), relative to
-# this file.
-_ITEM_FILES = ["backlog.rst"]
+# Where `invariant item` writes work items (items.path), relative to this file: a
+# page, or a folder of pages (ADR-047 D7).
+_ITEM_FILES = ["backlog.rst", "backlog"]
+
+# The head of a work item: its directive and the options under it.
+_ITEM = re.compile(r"^[ \t]*\.\. (?:idea|bug)::.*\n((?:[ \t]+\S.*\n?)*)", re.MULTILINE)
 
 # The options a need directive owns, which are never declared as fields.
 _DIRECTIVE_OPTIONS = {
@@ -102,9 +134,11 @@ def _item_fields() -> dict:
     """
     names = set()
     for name in _ITEM_FILES:
-        page = Path(__file__).parent / name
-        if page.is_file():
-            names |= set(re.findall(r"^[ \t]+:([\w-]+):", page.read_text(encoding="utf-8"), re.MULTILINE))
+        place = Path(__file__).parent / name
+        for page in sorted(place.glob("*.rst")) if place.is_dir() else [place]:
+            text = page.read_text(encoding="utf-8") if page.is_file() else ""
+            for head in _ITEM.findall(text):
+                names |= set(re.findall(r"^[ \t]+:([\w-]+):", head, re.MULTILINE))
     known = set(needs_fields) | set(needs_links) | _DIRECTIVE_OPTIONS | {"links"}
     return {name: dict(_TEXT) for name in sorted(names - known)}
 

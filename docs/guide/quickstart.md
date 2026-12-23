@@ -26,7 +26,7 @@ repository's working tree:
 | Where | What it is |
 |---|---|
 | `~/.invariant/stores/<name>/invariant.yaml` | the configuration: the project, its profile, and this repository's block, with every record's location |
-| `~/.invariant/stores/<name>/invariant-docs/` | the Sphinx-needs docs project: `conf.py`, `index.rst`, `architecture/overview.rst`, the backlog and the guidelines ruleset |
+| `~/.invariant/stores/<name>/invariant-docs/` | the Sphinx-needs docs project: `conf.py`, `index.rst`, the architecture pages [sorted by level](documentation.md) (`architecture/index.rst`, `architecture/system/`), the backlog pages and the guidelines ruleset |
 | `~/.invariant/config.yaml` | the link from your repository to its store |
 | `.git/config` (local) and `.git/invariant/state/` | your repository's identity and its runtime state, neither tracked |
 
@@ -135,14 +135,14 @@ invariant pipeline gates
 #          try: read the relevant doc under docs/architecture
 ```
 
-In Claude Code the agent reads `docs/architecture/overview.md` with its Read
-tool, the `PostToolUse` hook records that against the pipeline, and the gate
-clears. The evidence comes from the host — a `cat` in a terminal is not seen
-by any hook — so when you drive a pipeline by hand, pass this one gate
-explicitly and say why:
+In Claude Code the agent reads the architecture index and the pages it lists
+for this task with its Read tool, the `PostToolUse` hook records that against
+the pipeline, and the gate clears. The evidence comes from the host — a `cat`
+in a terminal is not seen by any hook — so when you drive a pipeline by hand,
+pass this one gate explicitly and say why:
 
 ```bash
-invariant pipeline advance red --force --reason "read overview.md by hand"
+invariant pipeline advance red --force --reason "read the architecture pages by hand"
 ```
 
 The override lands on the session record with that reason. From here on:
@@ -192,6 +192,8 @@ See [The agents](agents.md) for what each one needs from you.
 
 - [Daily workflow](workflow.md) — sessions, pipelines, deliverable plans,
   picking work up again tomorrow
+- [The documentation](documentation.md) — where a document goes, and how long a
+  page may be
 - [Configuration](configuration.md) — profiles, per-rule levels, commands,
   worktree placement, privacy
 - [Troubleshooting](troubleshooting.md) — every refusal you are likely to

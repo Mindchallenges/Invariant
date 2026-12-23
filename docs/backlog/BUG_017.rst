@@ -1,0 +1,467 @@
+Bugs from BUG_017
+=================
+
+.. bug:: Per-state attribution is absent for every transition from a worktree
+   :id: BUG_017
+   :status: fixed
+   :severity: high
+   :priority: high
+   :area: hosts/claude_code_telemetry
+   :batch: adr-002-followups
+   :slug: worktree-origin-hides-the-parent-projects-transcripts
+   :affects: COMP_HOSTS_CLAUDE_CODE_TELEMETRY
+
+   **Symptom:** No pipeline transition recorded from inside a session worktree
+   carries a spend watermark, so ``invariant stats report`` renders "no breakdown"
+   or ``unknown`` for every state of those pipelines. Measured on one machine, not
+   inferred: ZERO of 19 real recorded transitions carry a watermark and only one
+   of seven pipelines carries a baseline, although ADR-002 telemetry is fully
+   wired, ten of thirteen sessions are host-bound, and the transcript for the
+   host session driving the work is findable.
+
+   **Expected:** A session working the way the methodology MANDATES — inside an
+   isolated worktree — attributes spend per state exactly as a session in the
+   main checkout does. Per-state attribution is a shipped ADR-002 feature; under
+   the only workflow the library permits, it has effectively never functioned.
+
+   **Repro:** From the main checkout, count the transcripts the reader narrows to
+   (``ClaudeCodeTranscripts(origin=<repo root>).paths()``). Then repeat with the
+   origin set to an isolated worktree of the same repository. Measured: 2
+   transcripts visible from the main checkout, 0 from the worktree. Then record a
+   transition from a worktree session and read its stored record — ``usage`` is
+   absent for every state.
+
+   **Suspected cause:** ``ClaudeCodeTranscripts.roots()``
+   (``src/invariant/hosts/claude_code_telemetry.py``) asks git for the repository's
+   linked worktrees ONLY when the origin is the main checkout. From inside a
+   worktree the origin IS the worktree, whose mangled project-directory name is
+   LONGER than the parent project's, so the parent's transcript directory fails
+   the ``startswith`` narrowing in ``_under_origin`` and nothing above the worktree
+   is visible. The source already names this as an open question and declines to
+   settle it by accident — the ``roots()`` docstring says the narrowing is
+   "deliberately asked only from the main checkout" and that what a worktree's
+   own report should contain "is a separate open question about the other
+   direction of this narrowing". This entry is that question, now with a
+   measurement attached.
+
+   **DIRECTION IS THE KEY FACT — this is not BUG_015.** BUG_015 is the
+   OVER-inclusion direction: a sibling checkout whose directory name extends the
+   origin's was being counted. This is UNDER-inclusion: the parent project's own
+   transcripts are not counted from a worktree. BUG_015's **Expected** explicitly
+   WANTS worktrees included, so its fix in a7ebbdc did not fix this — and an
+   equality-based fix to BUG_015 (matching the mangled name exactly) would have
+   DEEPENED it. A fixer must not reach for one.
+
+   **A real asymmetry to preserve in the fix, measured after a7ebbdc.** A
+   torn-down worktree placed by the DEFAULT sibling convention (``<root>-wt-<id>``,
+   beside the repository) loses its attribution permanently once removed: the
+   filesystem no longer holds the path, git no longer lists the worktree, and the
+   hidden-directory naming heuristic does not match a single-dash name. A
+   torn-down worktree under the hidden worktrees directory stays attributed via
+   that heuristic. This is evidence-honest by design and was accepted knowingly;
+   record it here so a fixer does not read it as a second defect, and so that any
+   fix is measured against both placements.
+
+   **Affected:** ``hosts/claude_code_telemetry`` — per ``docs/architecture/overview.md``
+   ("hosts/"), the module that reads back the host's per-project JSONL transcripts
+   and narrows them to one project. The consumers that go blind are ``core/stats``
+   (the arithmetic) and ``domains/stats`` (the rendered report).
+
+   **Fix sketch / next step:** This may warrant revisiting ADR-002 rather than
+   only a code change, and that decision should be taken FIRST. The open question
+   is what a worktree session's report is *for*: its own spend, or the whole
+   project's. Only once that is answered does the code shape follow — resolving
+   the origin up to the repository's main checkout before narrowing, versus
+   keeping per-worktree narrowing and joining upward at report time. Whatever
+   lands must keep BUG_015 red (a sibling checkout stays excluded) and should be
+   proven by a test that narrows from a worktree origin, not from the main
+   checkout, since narrowing from the main checkout is the only case the existing
+   tests cover.
+
+   **Siblings:** BUG_015 (fixed, a7ebbdc) — same function, opposite direction.
+   BUG_016 (reproduced) — this defect was observed and recorded during its repro
+   pass and deliberately left unfiled there. BUG_013 (fixed) — the report's
+   honesty about missing data is why nobody noticed the data was missing.
+
+   .. invariant-history:
+      - from: filed
+        to: reproduced
+        reason: tests/test_host_telemetry.py::TestDiscovery::test_BUG_017_a_worktree_origin_sees_the_whole_projects_transcripts — measured 0 of the parent project's transcripts visible from a worktree origin
+        forced: false
+      - from: reproduced
+        to: fixed
+        reason: 'roots() resolves the origin up to the repository''s main checkout before narrowing; a worktree session''s report is the project''s. Measured on this repo: 0 -> 6 transcripts visible from the worktree. BUG_015 stays red from both directions.'
+        forced: false
+
+.. bug:: The node adapter inherits a no-op parse_coverage
+   :id: BUG_018
+   :status: filed
+   :severity: high
+   :priority: medium
+   :area: adapters/node
+   :batch: inert-instruments
+   :slug: node-adapter-has-no-coverage-parser
+   :affects: COMP_ADAPTERS_NODE
+
+   **Symptom:** ``invariant pipeline coverage`` in ANY Node project runs the whole
+   test suite and then refuses with "produced no per-file measurements" — the
+   identical refusal BUG_011 opened with, and the identical invisibility: the
+   gate cannot pass, and nothing says why.
+
+   **Expected:** An adapter that claims an ecosystem parses that ecosystem's
+   default coverage output. ``node``'s ``commands.coverage`` default is
+   ``npm test -- --coverage``, so the adapter names the reporter it cannot read.
+
+   **Repro:** ``'parse_coverage' in NodeAdapter.__dict__`` is ``False``, and
+   ``NodeAdapter().parse_coverage(<an istanbul text table>)`` returns ``{}``.
+   Verified by execution against ``src/invariant/adapters/node.py`` at a7ebbdc. In
+   a real Node project, ``invariant pipeline coverage`` then reports no measurements
+   for a suite that measured them.
+
+   **Suspected cause:** ``src/invariant/adapters/node.py`` declares no
+   ``parse_coverage`` at all and inherits ``Adapter.parse_coverage``, which returns
+   ``{}`` unconditionally.
+
+   **What makes this a defect rather than a gap.** ``generic`` returning ``{}`` is
+   DECLARED — ``docs/architecture/overview.md`` says ``generic`` "executes literal
+   commands from the manifest and parses nothing", so a project selecting it knows
+   what it bought. ``node`` advertises ecosystem knowledge, ships a coverage command,
+   and silently inherits the no-op. The contract the adapter layer states in the
+   overview ("how to read a coverage number") is unmet without a word to the
+   caller.
+
+   **Sibling: BUG_011 (fixed, 15d309a) — same symptom, DIFFERENT cause.** BUG_011
+   was a parser coupled to one table layout; this is no parser at all. The fix
+   does not transfer and the entry is not a duplicate.
+
+   **Affected:** ``adapters/node`` — per ``docs/architecture/overview.md``
+   ("adapters/"), the layer that supplies "how to read a coverage number".
+   ``coverage.meets_floor`` in ``core/rules`` is the consumer that goes inert.
+
+   **Fix sketch / next step:** Needs a decision BEFORE code: which istanbul
+   reporter to key on — the text table (``--coverage`` default, human-formatted and
+   layout-coupled, which is exactly what made BUG_011 brittle), ``json-summary``
+   (stable, machine-shaped, needs a reporter flag in the default command), or
+   ``lcov`` (universal, but a different parse entirely). Then a repro against a real
+   Node project. Deliberately NOT fixed inline during the 2026-08-14 sweep:
+   writing an istanbul parser with no Node project to test it against would be
+   inference reported as observation. Consider also whether ``carries_executable_code``
+   is owed (the adapter declares none either, so it answers ``None`` — correct, but
+   unexamined).
+
+.. bug:: A Python session declaring its own test files gets an unsatisfiable gate
+   :id: BUG_019
+   :status: fixed
+   :severity: medium
+   :priority: high
+   :area: adapters/python_
+   :batch: unsatisfiable-gates
+   :slug: touched-test-files-can-never-carry-a-coverage-row
+   :residue: COMPLEMENTARY MECHANISM (AUD-40 salvage). A parallel session fixed this independently with a new Adapter.is_test_file fact (python/node/swift), consulted by _explain_absent_rows on the repo-relative path. It answers the conventional half of the question for a project whose coverage configuration measured_scope cannot read (.coveragerc, setup.cfg, non-Python ecosystems), so both mechanisms now coexist: configured scope first, naming convention second. That session also confirmed the entry's fix sketch was right to reject carries_executable_code — a test file is full of executable lines, so answering False there would assert the direction adapters/base.py forbids.
+   :affects: COMP_ADAPTERS_PYTHON
+
+   **Symptom:** A Python session whose change set includes its own test files gets
+   a ``coverage.meets_floor`` verdict it cannot satisfy by any amount of work.
+   Observed on this repository today:
+
+   ::
+
+        2 changed source file(s) have no coverage row — tests/test_adapters.py, tests/test_rules.py
+
+   Nothing the session can do produces those rows, so the gate stays unmet for
+   the life of the change. It fires on essentially every session in this
+   repository.
+
+   **Expected:** A gate reports something the actor it applies to can act on.
+   Either the files it demands rows for are measurable, or the gate does not
+   demand rows for files the configured reporter is defined never to measure.
+
+   **Repro:** In this repository, edit any file under ``tests/`` alongside a source
+   file and run ``invariant pipeline coverage`` (or advance to ``reviewing``, whose
+   exit gates include ``coverage.meets_floor``). The touched test files are reported
+   as changed source files with no coverage row.
+
+   **Suspected cause:** Three correct behaviours meeting badly.
+   ``PythonAdapter.source_files`` counts every ``.py`` as source, so test files enter
+   the touched set. ``[tool.coverage.run] source = ["src/invariant"]`` in this
+   project's config means test files are never measured, so no row can exist for
+   them. And ``PythonAdapter`` declares no ``carries_executable_code`` override
+   (verified: ``'carries_executable_code' in PythonAdapter.__dict__`` is ``False``),
+   so it inherits the base ``None`` — "cannot tell", which per
+   ``docs/architecture/overview.md`` correctly relaxes nothing. The doctrine is
+   behaving EXACTLY as the overview describes it; the consequence is a demand
+   that cannot be met.
+
+   **Visible only because BUG_011's fix (15d309a) made Python coverage record for
+   the first time.** Not a regression of that fix — the fix revealed a
+   pre-existing disagreement between the touched set and the measurable set that
+   no one could see while the parser produced nothing.
+
+   **Affected:** ``adapters/python_`` (``source_files``, the absent
+   ``carries_executable_code``) and ``core/rules`` (``coverage.meets_floor``, which owns
+   the policy). Per ``docs/architecture/overview.md``, ``core/ → adapters/`` is the
+   documented seam for exactly this question — "the rule keeps the policy; the
+   adapter supplies the fact" — and this is a case where the adapter has no fact
+   to supply and the rule has no way to know the reporter's scope.
+
+   **Fix sketch / next step:** Needs a DECISION, not a quiet patch, and the
+   decision is between two defensible answers:
+
+   - **Measure the tests.** Widen the reporter's configured source so test files
+     carry rows. Honest, but changes what the coverage number means and what the
+     floor is measured against.
+   - **Narrow the touched set to what the reporter can cover.** Have the rule (or
+     the adapter) read the reporter's configured source and drop files outside it
+     from the demand. Keeps the number's meaning; needs the rule to learn a fact
+     it does not have today, which is an ``adapters/`` question by the overview's
+     own seam.
+
+   A third answer — a ``carries_executable_code`` override on ``PythonAdapter`` — is
+   tempting and probably wrong: a test file DOES carry executable code, so
+   answering ``False`` would be a lie told to relax a gate, which is the failure
+   mode the base ``None`` exists to prevent.
+
+   **Do not resolve this by silencing the gate.** The shape it produces — a
+   blocking-class gate that no work can satisfy, trained around rather than met —
+   is what BUG_002 (fixed) was filed against.
+
+   .. invariant-history:
+      - from: filed
+        to: reproduced
+        reason: tests/test_rules.py::TestTheReportersScopeIsNotDemandedOfFilesOutsideIt::test_a_touched_test_file_outside_the_reporters_scope_does_not_block — a touched test file blocked with a demand no work could satisfy
+        forced: false
+      - from: reproduced
+        to: fixed
+        reason: New Adapter.measured_scope supplies the reporter's configured directories; coverage.meets_floor stops demanding rows for files outside them. carries_executable_code deliberately NOT overridden. Every 'cannot tell' still blocks.
+        forced: false
+
+.. bug:: A block-level N/A is invisible on pipeline advance
+   :id: BUG_020
+   :status: fixed
+   :severity: medium
+   :priority: high
+   :area: cli/main
+   :batch: inert-instruments
+   :slug: skipped-blocking-gates-are-silent-without-verbose
+   :affects: COMP_CLI_MAIN
+
+   **Symptom:** On ``invariant pipeline advance``, a blocking gate that went
+   inapplicable is completely silent. The reader is not told the gate did not
+   apply, is not told it was a ``block``-level gate, and cannot distinguish that
+   from the gate having passed. A ``warn``-level gate going inert reads identically.
+
+   **Expected:** Two distinctions reach the reader without ``--verbose``:
+
+   - a gate that did not apply is visibly different from a gate that passed, on
+     the ordinary ``pipeline advance`` output; and
+   - a ``block``-level gate going inapplicable is visibly different from a ``warn``-level
+     one, because the first means a gate the project chose to enforce did not run.
+
+   **Repro:** Advance a pipeline in a state whose exit gates include a blocking
+   rule that reports ``skipped`` (e.g. a docs-only or committed-tree shape). Nothing
+   about that gate appears on stdout or stderr. Re-run with ``--verbose`` and the
+   ``[skip]`` line appears.
+
+   **Suspected cause — the renderer is NOT the site; two residual gaps in
+   ``cli/`` and ``domains/pipeline`` are.** BUG_012's entry asked its fixer to decide
+   this; the fixer checked rather than accepting the framing and found the lower
+   layers already correct:
+
+   - ``Evaluated.render`` (``src/invariant/core/rules.py``, near line 112) ALREADY
+     marks ``[skip]`` distinctly from ``[ok]``.
+   - ``summarise`` (``src/invariant/domains/pipeline.py``, near line 690) ALREADY
+     counts "not applicable" separately from passed and failed.
+
+   The gaps are above them:
+
+   - ``report_verdicts`` (``src/invariant/cli/main.py:48``) drops skipped verdicts
+     ENTIRELY unless ``--verbose``:
+     ``if verdict.verdict.skipped and not getattr(args, "verbose", False): continue``.
+     So the distinction the renderer draws never reaches stdout on the default path.
+   - Nothing anywhere distinguishes a ``block``-level N/A from a ``warn``-level one.
+     ``Verdict.skipped`` is a boolean and the level is dropped from the summary
+     counts, so "a gate you chose to enforce did not run" and "an advisory gate
+     did not run" are the same line and the same number.
+
+   **This is why BUG_012 survived undetected as long as it did.** The docs gates
+   went inert on a committed tree and the tool's own output was, by construction,
+   incapable of saying so. Filing it separately because the fix is a reporting
+   change in ``cli/`` and ``domains/pipeline``, not a rules change — a different
+   sitting from the one that fixed BUG_012's rules.
+
+   **Affected:** ``cli/`` (``report_verdicts``) and ``domains/pipeline`` (``summarise``).
+   Per ``docs/architecture/overview.md``, ``core/rules`` keeps the reasoning and
+   level is "a property of the verdict's *delivery*, not of the rule's logic" —
+   which is precisely why the delivery layer is the one that must carry the
+   level through, and today does not.
+
+   **Fix sketch / next step:** Start at ``src/invariant/cli/main.py:48``. Decide
+   what the default (non-verbose) ``pipeline advance`` output owes the reader for a
+   skipped gate — likely: always print a skipped ``block``-level gate, keep skipped
+   ``warn``-level gates behind ``--verbose``. Then decide whether ``summarise``'s
+   "N not applicable" should be split by level. A red test asserting that a
+   skipped blocking gate appears on the default ``pipeline advance`` output is the
+   target. Sibling: BUG_012 (fixed, 15d309a).
+
+   .. invariant-history:
+      - from: filed
+        to: reproduced
+        reason: tests/test_cli.py::TestSkippedGateVisibility::test_a_skipped_blocking_gate_is_reported_without_verbose — a skipped block-level gate produced no output at all
+        forced: false
+      - from: reproduced
+        to: fixed
+        reason: report_verdicts always prints a skipped block-level gate, render marks it [skip:BLOCK], summarise reports 'N not applicable (M blocking)'. cmd_check's drifted copy of the same filter folded into one predicate.
+        forced: false
+
+.. bug:: agents.design_agent_ran cannot be cleared by the agent it names
+   :id: BUG_021
+   :status: fixed
+   :severity: high
+   :priority: high
+   :area: cli/main
+   :batch: unsatisfiable-gates
+   :slug: design-agent-cannot-clear-its-own-gate
+   :residue: CAUSE CORRECTED. The entry's second mechanism does not exist. A probe repo showed a Task PostToolUse firing from the MAIN CHECKOUT records into the WORKTREE session's pipeline (agents_run == ['feature-architect']) with no path in the payload — Manifest.state_root is the git common dir, shared by every worktree, and the host session id resolves the session directly. BUG_010's residue is NOT a precondition and the instruction to settle it first is withdrawn. The entry's 'second inconsistency' is also a misreading: tdd.yaml's designing state declares roles: [design] and the gate is injected onto it by load_pipeline_machine, so there was one enforcement site, not two.; UNEXPLAINED. feature-architect absent from pipeline 67ca8b19's agents_run ENTIRELY, rather than merely late, could not be reproduced — the probe records the dispatch reliably under the same shape. Recorded as residue rather than folded into a cause it does not support.
+   :affects: COMP_CLI_MAIN
+
+   **Symptom:** ``agents.design_agent_ran`` is ``block`` in this project's manifest,
+   and the design agent named by ``agents.roles.design`` cannot clear it. A
+   ``feature-architect`` session cannot advance its own pipeline out of ``designing``
+   without ``--force``.
+
+   **Expected:** A gate that requires an agent to have run is satisfiable by that
+   agent running. Either the dispatch evidence reaches the pipeline the work
+   belongs to, or the gate does not apply to the agent it names.
+
+   **Repro:** Run ``feature-architect`` on a task in a worktree session, then
+   ``invariant pipeline advance red``. The gate refuses. Read
+   ``.git/invariant/state/pipelines/<id>.json`` directly: ``agents_run`` contains
+   ``["compliance-reviewer"]`` and nothing else.
+
+   **Suspected cause — and note this CORRECTS the first explanation offered.** A
+   design agent reported a timing race: PostToolUse for a ``Task`` fires only when
+   the subagent RETURNS, so the agent's own dispatch is recorded after it has
+   already handed back its report and can never precede its own advance. That
+   ordering is real, but it is not what happened here. A compliance reviewer read
+   the pipeline record directly and found ``feature-architect`` appeared nowhere —
+   not in that pipeline, not in any pipeline, not anywhere under the state root.
+   The dispatch evidence never arrived at all.
+
+   Contributing mechanism: the parent dispatches subagents from the MAIN
+   CHECKOUT, so the ``Task`` PostToolUse fires with the host cwd there while the
+   pipeline belongs to a worktree session. A ``Task`` payload carries NO path — that
+   is BUG_010's recorded residue — so nothing can attribute the dispatch to the
+   right project or the right pipeline. Both mechanisms have to be settled: fixing
+   the ordering alone would still record nothing.
+
+   **A second, separate inconsistency worth capturing.** The gate is not wired as
+   an ``exit_gate`` anywhere in ``src/invariant/data/machines/tdd.yaml`` — the
+   ``designing`` state declares ``roles: [design]`` and no ``exit_gates`` at all
+   (verified at a7ebbdc). So the rule blocks ``invariant check`` without blocking
+   pipeline advancement. Whatever the fix, the gate should be enforced in one
+   place with one meaning, not in two places with two.
+
+   **This is the ``--force``-training shape BUG_002 was filed against.** A blocking
+   gate that the correct actor cannot satisfy does not enforce the discipline; it
+   teaches the operator that ``--force`` is the normal way past a gate, which
+   disarms every other gate in the same breath.
+
+   **Affected:** ``hosts/claude_code`` (the ``Task`` PostToolUse payload and what it
+   can carry), ``cli/`` context construction (which project and pipeline a dispatch
+   is attributed to), ``core/rules`` (``agents.design_agent_ran``), and
+   ``src/invariant/data/machines/tdd.yaml`` (the exit-gate wiring). Per
+   ``docs/architecture/overview.md``, deciding which project a hook payload writes
+   to is CLI context construction, not a host adapter's business.
+
+   **Fix sketch / next step:** BUG_010's residue is the precondition — it already
+   records that a cross-root dispatch is attributed to the HOST's pipeline and
+   that a ``Task`` payload carries no path, and calls the wide half ADR-worthy.
+   Settle that first; this entry cannot be fixed around it. Then decide the
+   ordering question separately: whether a design agent's own dispatch can ever
+   satisfy a gate it must pass before returning, or whether the gate belongs at a
+   different point in the pipeline. A red test should assert that a dispatch made
+   from the main checkout against a worktree session's pipeline lands in that
+   pipeline's ``agents_run``.
+
+   **Siblings:** BUG_002 (fixed) — the unsatisfiable-blocking-gate shape.
+   BUG_010 (fixed, residue owed) — the attribution mechanism this depends on.
+
+   .. invariant-history:
+      - from: filed
+        to: reproduced
+        reason: 'Probe repo reproduced the block: a design agent advancing designing->red from inside its worktree gets [BLOCK] agents.design_agent_ran. Red test: test_the_design_gate_does_not_sit_on_the_design_state'
+        forced: false
+      - from: reproduced
+        to: fixed
+        reason: 'ADR-003 D1/D2: AGENT_ROLE_GATES re-keyed so both agent gates hang off the review role''s exit. Verified end-to-end against a probe repo: designing->red no longer blocks, reviewing->committed still does.'
+        forced: false
+
+.. bug:: overview.md states a dependency rule the code no longer keeps
+   :id: BUG_022
+   :status: fixed
+   :severity: low
+   :priority: medium
+   :area: docs/architecture
+   :slug: hosts-hook-schema-claim-is-already-false
+   :affects: COMP_CORE_RULES, COMP_HOSTS_CLAUDE_CODE
+
+   **Symptom:** ``docs/architecture/overview.md``, under "Component responsibilities
+   → ``hosts/``", states: "Nothing above ``hosts/`` is aware of hook schemas." That
+   sentence is already false, and a shipped fix now depends on it being false.
+
+   **Expected:** The authoritative dependency map states a rule the code keeps, or
+   states the rule it actually keeps. A dependency rule readers are told to
+   enforce must not be one the codebase has already, deliberately, departed from.
+
+   **Repro:** Read the sentence, then read the two sites above ``hosts/`` that know
+   hook payload keys: ``Context.session_for_payload`` reads ``tool_input.file_path``,
+   and ``core/rules.RuleContext`` reads ``tool_name``, ``tool_input`` and ``target_path``.
+   Both are above ``hosts/``. Confirmed at a7ebbdc.
+
+   **Suspected cause:** The sentence was accurate when written and was not
+   revisited when the seam was widened. BUG_010's narrow fix (faa4de0) now DEPENDS
+   on that seam — the payload's target path is what lets a hook attribute evidence
+   to the right project — so the claim is materially misleading rather than merely
+   stale. A reader enforcing it as written would read faa4de0 as a layering
+   violation and could "correct" a shipped fix by reverting it.
+
+   **This is a docs/ADR decision, not a code defect.** ``feature-architect``
+   declined to rewrite the sentence on the ground that weakening a stated
+   dependency rule is an architectural decision, not a Boy-Scout edit. That
+   judgement is recorded here as correct: the repair is to DECIDE what the rule
+   now is, and the decision is the deliverable.
+
+   **Proposed wording, recorded as a proposal needing accept/reject — not as the
+   answer:**
+
+      ``hosts/`` own hook *transport* — payload parsing, response shape, settings
+      wiring. A normalised payload dict travels upward and ``cli/`` and ``core/rules``
+      read documented keys from it (``tool_name``, ``tool_input.file_path``); no layer
+      above ``hosts/`` knows the hook *protocol*.
+
+   If accepted, the documented keys become a contract with a name, and a host
+   adapter for a different agent host has an explicit normalisation obligation
+   rather than an implied one. If rejected, the alternative is to restore the
+   original rule by moving the payload reads back below the seam — which means
+   re-opening faa4de0's fix, and that cost belongs in the decision.
+
+   **Affected:** ``docs/architecture/overview.md`` (the "hosts/" responsibilities
+   section and the dependency rule under the layer diagram); possibly a new or
+   amended ADR, since the layer contract is ADR-001 material. ``cli/`` and
+   ``core/rules`` are the layers the decision governs.
+
+   **Fix sketch / next step:** Accept, reject, or amend the proposed wording, then
+   edit ``overview.md`` to match — and if accepted, name the normalised payload keys
+   in one place so both the doc and the host adapters point at the same list. No
+   code change is implied by the accept path. Sibling: BUG_010 (fixed, faa4de0) —
+   the fix whose seam this sentence contradicts.
+
+   .. invariant-history:
+      - from: filed
+        to: reproduced
+        reason: tests/test_rules.py::TestTheNormalisedPayloadContract::test_the_documented_rule_is_the_one_the_overview_states — overview.md stated a dependency rule two sites above hosts/ already broke
+        forced: false
+      - from: reproduced
+        to: fixed
+        reason: 'Proposed wording accepted: hosts/ own hook transport, documented keys travel upward, no layer above knows the protocol. Keys named once as core.rules.NORMALISED_PAYLOAD_KEYS, referenced by the doc and the host module, pinned by a test.'
+        forced: false

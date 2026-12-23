@@ -11,7 +11,16 @@ pass or fail (ruling A):
 - ``areas``: each source area no doc names as a whole word, the areas coming
   from the adapter, from globs or from a declared list (D2);
 - ``links``: each relative link whose target file does not exist, by file and
-  line. Anchors are stripped and external URLs never fetched.
+  line. Anchors are stripped and external URLs never fetched;
+- ``size``: each page of the docs project over ``docs.pages.max_lines``, the
+  longest first (ADR-047 D3);
+- ``levels``: a required level with no page, an architecture page on no level
+  and a level folder with no index, or one line where the project uses no
+  level yet (ADR-047 D3).
+
+The last two judge a page as ``docs.page_size`` and ``docs.page_level`` do at a
+landing, through ``core/pagecheck``: a project that has not been split hears of
+it here without being stopped.
 
 Deterministic by construction (ruling B): files are read in sorted order, and
 the result carries a digest of every input, so two runs over an unchanged tree
@@ -23,7 +32,7 @@ changed file in its area, and :meth:`Assessment.unnamed` and
 :meth:`Assessment.doc_for` answer the rest.
 
 Headings and links are read through ``core/docformat``'s reader for
-``docs.format``. A format with no reader makes ``sections`` and ``links``
+``docs.format``. A format with no reader makes every check but ``areas``
 report "not assessable", never pass; ``areas`` still reads every file's text.
 
 Adoption (D7, D8) is the one part that writes: :func:`plan_adoption` says
@@ -59,7 +68,7 @@ import re
 import shlex
 import shutil
 import subprocess
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from datetime import date, datetime, timezone
 from pathlib import Path, PurePosixPath
@@ -71,9 +80,11 @@ import yaml
 from ..adapters import get_adapter
 from ..adapters.sphinx import HOMES as SPHINX_HOMES
 from ..adapters.sphinx import conf_facts, diagnostics
-from ..core import git, mdconvert
+from ..core import git, mdconvert, pagecheck, pagemoves
 from ..core import guidelines as guidelines_reader
+from ..core import levels as levels_reader
 from ..core import needs as needs_reader
+from ..core import pages as pages_reader
 from ..core import queue as queue_reader
 from ..core.docformat import (
     Link,
@@ -84,6 +95,8 @@ from ..core.docformat import (
     rst_directives,
 )
 from ..core.errors import InvariantError, LockTimeout, StateError, UsageError
+from ..core.levels import Level
+from ..core.machines import load_item_machine
 from ..core.manifest import (
     ADOPT_MODES,
     ASSESS_CHECKS,
@@ -93,6 +106,7 @@ from ..core.manifest import (
     project_relative,
 )
 from ..core.store import JsonStore
+from . import doctheme
 
 #: A link target naming a scheme (``https:``, ``mailto:``) or a network path.
 _EXTERNAL = re.compile(r"^(?:[A-Za-z][A-Za-z0-9+.-]*:|//)")
@@ -116,6 +130,12 @@ class Area:
     path: str
 
 
+#: The checks whose gaps the doctor row names only the first of, and how many:
+#: a project that has not been split has one for nearly every page (ADR-047 D3).
+_COUNTED_CHECKS = ("size", "levels")
+_ROW_NAMES = 3
+
+
 @dataclass(frozen=True)
 class Assessment:
     location: str
@@ -130,6 +150,12 @@ class Assessment:
 
     def by_check(self, check: str) -> list[Gap]:
         return [gap for gap in self.gaps if gap.check == check]
+
+    def to_write(self) -> bool:
+        """Whether a gap is left that writing a document closes, which is what
+        the onboarding offers are about (ADR-016 D4). A long page or one on no
+        level is not written but moved (ADR-047 D3)."""
+        return any(gap.check not in _COUNTED_CHECKS for gap in self.gaps)
 
     def unnamed(self) -> frozenset[str]:
         """The path of each area no doc names."""
@@ -155,12 +181,19 @@ class Assessment:
         return f"{len(self.gaps)} gap(s): {counts}" if self.checks else "every check is off"
 
     def row_detail(self) -> str:
-        """Every gap on one line, grouped by check: the doctor row's detail."""
-        return "; ".join(
-            f"{check}: " + ", ".join(gap.render() for gap in self.by_check(check))
-            for check in self.checks
-            if self.by_check(check)
-        )
+        """The gaps on one line, grouped by check: the doctor row's detail.
+        Every gap is named, but of ``size`` and ``levels`` the first three,
+        with the rest counted."""
+        parts = []
+        for check in self.checks:
+            found = [gap.render() for gap in self.by_check(check)]
+            shown = found[:_ROW_NAMES] if check in _COUNTED_CHECKS else found
+            rest = len(found) - len(shown)
+            if found:
+                parts.append(
+                    f"{check}: " + ", ".join(shown) + (f" and {rest} more" if rest else "")
+                )
+        return "; ".join(parts)
 
     def render(self) -> str:
         where = f"{self.location} ({self.format}, {self.documents} document(s))"
@@ -222,6 +255,11 @@ def assess(manifest: Manifest) -> Assessment:
     if "links" in checks:
         link_gaps, targets = _links(docs_root, texts, reader, fmt)
         gaps.extend(link_gaps)
+    pages = _Pages.read(manifest, docs_root, checks)
+    if "size" in checks:
+        gaps.extend(_size(pages, reader, fmt))
+    if "levels" in checks:
+        gaps.extend(_levels(pages, reader, fmt))
     inputs = {
         "settings": settings,
         "checks": checks,
@@ -232,12 +270,13 @@ def assess(manifest: Manifest) -> Assessment:
         ],
         "areas": [[area.name, area.path] for area in areas],
         "targets": targets,
+        "pages": pages.inputs(),
     }
     digest = hashlib.sha256(
         json.dumps(inputs, sort_keys=True, default=str).encode("utf-8")
     ).hexdigest()[:12]
     return Assessment(
-        location=_spelled(manifest.root, docs_root),
+        location=spelled_from(manifest.root, docs_root),
         format=fmt,
         present=docs_root.is_dir(),
         documents=len(texts),
@@ -249,7 +288,7 @@ def assess(manifest: Manifest) -> Assessment:
     )
 
 
-def _spelled(root: Path, path: Path) -> str:
+def spelled_from(root: Path, path: Path) -> str:
     try:
         return path.relative_to(root.resolve()).as_posix()
     except ValueError:
@@ -331,6 +370,98 @@ def _resolves(path: Path, link: Link, reader: Reader) -> bool:
     return link.document and any(
         path.with_name(path.name + suffix).is_file() for suffix in reader.suffixes
     )
+
+
+@dataclass(frozen=True)
+class _Pages:
+    """What the ``size`` and ``levels`` checks read, once (ADR-047 D3): the
+    pages with their text, where each kind lies, and the settings they are held
+    to. A check that is off adds nothing."""
+
+    homes: pagecheck.DocsHomes
+    texts: Mapping[Path, str]
+    limit: int | None
+    levels: tuple[Level, ...]
+    #: The directives one of whose needs may stand alone at any length.
+    alone: frozenset[str]
+    #: What a page is spelled from: the project's root, or its docs' store.
+    base: Path
+
+    @classmethod
+    def read(cls, manifest: Manifest, docs_root: Path, checks: Sequence[str]) -> _Pages:
+        size, levels = "size" in checks, "levels" in checks
+        homes = pagecheck.homes_of(manifest, docs_root)
+        found = {*(homes.pages() if size else ()),
+                 *(homes.architecture_pages() if levels else ())}
+        return cls(
+            homes=homes,
+            texts={page: pagecheck.read_page(page) for page in sorted(found)},
+            limit=pages_reader.limit_of(manifest) if size else None,
+            levels=levels_reader.levels_of(manifest) if levels else (),
+            alone=pagecheck.alone_directives(manifest),
+            base=needs_reader.docs_store_root(manifest) or manifest.root,
+        )
+
+    def spell(self, path: Path) -> str:
+        return spelled_from(self.base, path)
+
+    def inputs(self) -> list[Any]:
+        """What the digest holds of them."""
+        return [
+            self.limit,
+            [[level.id, level.folder, level.title, level.required] for level in self.levels],
+            [[self.spell(page), hashlib.sha256(text.encode("utf-8")).hexdigest()]
+             for page, text in self.texts.items()],
+        ]
+
+
+def _size(pages: _Pages, reader: Reader | None, fmt: str) -> list[Gap]:
+    """Each page over the limit but those that may have any length, the longest
+    first. Named in every project, also where ``docs.page_size`` has not
+    started yet (ruling 9): until then a project hears of them only here."""
+    if reader is None:
+        return [_not_assessable("size", fmt)]
+    long = []
+    for page, text in pages.texts.items():
+        lines = pages_reader.length(text)
+        if pages.limit is None or lines <= pages.limit:
+            continue
+        if pagecheck.any_length(text, page.suffix, pages.alone) is None:
+            long.append((-lines, pages.spell(page)))
+    return [
+        Gap("size", page, f"{-lines} lines, the limit is {pages.limit}")
+        for lines, page in sorted(long)
+    ]
+
+
+def _levels(pages: _Pages, reader: Reader | None, fmt: str) -> list[Gap]:
+    """What does not fit the project's levels: a required one with no page, a
+    page on none, a folder with no index; one gap where none holds a page."""
+    if reader is None:
+        return [_not_assessable("levels", fmt)]
+    homes, levels = pages.homes, pages.levels
+    held = pagecheck.levels_held(homes, levels)
+    if not held:
+        return [Gap(
+            "levels", pages.spell(homes.docs),
+            "holds no level folder: the documentation template is not in use yet",
+        )]
+
+    def folder(level: Level) -> str:
+        return f"{pages.spell(homes.docs / level.folder)}/"
+
+    def indexed(level: Level) -> bool:
+        index = homes.docs / level.folder / levels_reader.INDEX
+        return any(index.with_suffix(suffix).is_file() for suffix in pages_reader.SUFFIXES)
+
+    return [
+        *(Gap("levels", folder(level), f"the {level.title} level is required and has no page")
+          for level in pagecheck.levels_owed(homes, levels)),
+        *(Gap("levels", pages.spell(page), "lies on no level")
+          for page in pages.texts if pagecheck.off_level(homes, levels, page)),
+        *(Gap("levels", folder(level), "has pages and no index page")
+          for level in levels if level.id in held and not indexed(level)),
+    ]
 
 
 def _naming_texts(manifest: Manifest, texts: dict[str, str]) -> dict[str, str]:
@@ -488,18 +619,6 @@ def plan_deliverables(assessment: Assessment) -> list[str]:
 #: machines are, with ``{{name}}`` placeholders this module fills.
 STARTER_DIR = DATA_DIR / "scaffold" / "sphinx"
 
-#: How each role's type is drawn by sphinx-needs: (title, colour, style).
-_ROLE_LOOK = {
-    "requirement": ("Requirement", "#BFD8D2", "node"),
-    "decision": ("Decision", "#FEDCD2", "node"),
-    "element": ("Element", "#DCB239", "component"),
-    "ui": ("UI", "#F4D6A0", "node"),
-    "rule": ("Guideline rule", "#E8E8E8", "node"),
-    "idea": ("Idea", "#FFF2B3", "node"),
-    "bug": ("Bug", "#FFB3B3", "node"),
-}
-_EXTENSION_LOOK = ("#D7D7D7", "node")
-
 
 #: A new project's docs project: its source directory, a folder only invariant
 #: owns, and ``paths.docs`` inside it (ADR-020 D8). The same relative name is
@@ -535,7 +654,9 @@ class Starter:
 
     ``files`` are ``(path, text)`` with the path relative to ``srcdir``;
     ``settings`` are the manifest keys that make the project enforced on it
-    (D10), relative to ``base``, the root ``records.docs`` names.
+    (D10), relative to ``base``, the root ``records.docs`` names. Beside them
+    stands the theme (ADR-047 D5), whose files ``domains/doctheme`` writes and
+    keeps: they are named by :meth:`paths` and are no part of ``files``.
     """
 
     base: Path
@@ -554,7 +675,8 @@ class Starter:
     catalogue: tuple[str, str] | None = None
 
     def paths(self) -> list[Path]:
-        written = [self.srcdir / rel for rel, _text in self.files]
+        names = [rel for rel, _text in self.files] + list(doctheme.theme_paths())
+        written = [self.srcdir / rel for rel in names]
         for extra in (self.ruleset, self.catalogue):
             if extra is not None:
                 written.append(self.base / extra[0])
@@ -619,6 +741,13 @@ def _existing_project(manifest: Manifest, srcdir: Path, spelled: str) -> str:
     )
 
 
+def conf_extensions(conf: Path) -> tuple[str, ...] | None:
+    """The extensions ``conf`` loads, ``None`` where they cannot be told: the
+    sphinx adapter's one reading of them, for whoever may not ask an adapter
+    (``domains/doctheme``, which is handed this)."""
+    return conf_facts(conf).extensions
+
+
 def adoption_note(manifest: Manifest, *, base: Path, docs: str) -> str | None:
     """What `init` says where ``docs`` (``paths.docs``) already exists inside a
     hand-built sphinx-needs project and the configuration being written does
@@ -652,11 +781,12 @@ def plan_starter(manifest: Manifest, *, project: str, base: Path, docs: str) -> 
 
     The source directory is the directory above ``docs`` (D3: the starter's
     ``docs/`` around ``docs/architecture``). ``manifest`` is the
-    configuration being written, read for the need types, the assessment's
-    sections and the source areas, one ``element`` need each. Nothing is
-    written here. Raises :class:`StarterNotWritten` where the source
-    directory would be ``base`` itself, already holds a ``conf.py``, or holds
-    any file the starter would write.
+    configuration being written, read for the need types, the levels, the
+    assessment's sections and the source areas, a page and an ``element`` need
+    each (ADR-047 D4). Nothing is written here. Raises
+    :class:`StarterNotWritten` where the source directory would be ``base``
+    itself, already holds a ``conf.py``, or holds any page the starter would
+    write.
     """
     rel = project_relative(docs)
     parts = PurePosixPath(rel).parts
@@ -672,52 +802,36 @@ def plan_starter(manifest: Manifest, *, project: str, base: Path, docs: str) -> 
     if (srcdir / "conf.py").exists():
         raise StarterNotWritten(_existing_project(manifest, srcdir, spelled))
     types = needs_reader.types_of(manifest)
-    element = needs_reader.type_of_role(types, "element")
-    rule = needs_reader.type_of_role(types, "rule")
     backlog = f"{spelled}/{_BACKLOG}"
     ruleset, parsed, note, catalogue = _starter_ruleset(
         manifest, Path(base), spelled, backlog
     )
-    source = None if ruleset is None else ruleset[0]
-    areas, _gaps = _assessed_areas(manifest, manifest.get("docs.assess")["areas"])
     fill = {
         "project": json.dumps(project),
         "title": project,
-        "types": _types_literal(types),
+        "types": _types_literal(types, levels_reader.levels_of(manifest)),
         "item_files": json.dumps([_BACKLOG]),
-        "architecture": f"{parts[-1]}/overview",
-        "element": element.directive,
-        "diagram": _diagram(project, areas, element),
-        "elements": _element_needs(areas, element),
-        "sections": _extra_sections(manifest.get("docs.assess.sections")),
+        "architecture": parts[-1],
+        "finished": json.dumps(_finished_statuses(manifest)),
     }
     files = [
-        ("conf.py", _template("conf.py", fill)),
-        ("index.rst", _template("index.rst", fill, f"{project} docs")),
-        ("requirements.txt", _template("requirements.txt", fill)),
-        (".gitignore", _template("gitignore", fill)),
-        (
-            f"{parts[-1]}/overview.rst",
-            _template("architecture/overview.rst", fill, f"{project} architecture"),
+        ("conf.py", scaffold_page("conf.py", fill)),
+        ("index.rst", scaffold_page("index.rst", fill, f"{project} docs")),
+        ("requirements.txt", scaffold_page("requirements.txt", fill)),
+        (".gitignore", scaffold_page("gitignore", fill)),
+        *(
+            (f"{parts[-1]}/{name}", text)
+            for name, text in _architecture_pages(manifest, project, types)
         ),
-        ("requirements.rst", _template("requirements.rst", fill)),
-        ("decisions/index.rst", _template("decisions/index.rst", fill)),
-        ("ui.rst", _template("ui.rst", fill)),
-        (
-            guidelines_reader.RULES_PAGE,
-            guidelines_reader.render_rule_needs(
-                parsed, source=source, directive=rule.directive, prefix=rule.prefix
-            ),
+        ("requirements.rst", scaffold_page("requirements.rst", fill)),
+        ("decisions/index.rst", scaffold_page("decisions/index.rst", fill)),
+        ("ui.rst", scaffold_page("ui.rst", fill)),
+        *_generated_pages(
+            manifest, types, parsed,
+            source=None if ruleset is None else ruleset[0],
+            catalogue=None if catalogue is None else catalogue[0],
         ),
-        ("checklist.rst", guidelines_reader.render_checklist(parsed, "sphinx", source=source)),
-        (
-            guidelines_reader.PATTERNS_PAGE,
-            guidelines_reader.render_patterns(
-                None if parsed is None else parsed.catalogue,
-                source=None if catalogue is None else catalogue[0],
-            ),
-        ),
-        (_BACKLOG, _template("backlog.rst", fill)),
+        *((name, scaffold_page(name, fill)) for name in _BACKLOG_PAGES),
         (queue_reader.PLAN_PAGE, _starter_plan(manifest)),
     ]
     there = [name for name, _text in files if (srcdir / name).exists()]
@@ -743,6 +857,42 @@ def plan_starter(manifest: Manifest, *, project: str, base: Path, docs: str) -> 
         note=note,
         catalogue=catalogue,
     )
+
+
+def _generated_pages(
+    manifest: Manifest,
+    types: Sequence[needs_reader.NeedType],
+    ruleset: Any,
+    *,
+    source: str | None,
+    catalogue: str | None,
+) -> list[tuple[str, str]]:
+    """The rules, the checklist and the patterns as ``guidelines render``
+    writes them: one page each, or an index with a page per section where one
+    would pass the page limit (ADR-047 D8)."""
+    rule = needs_reader.type_of_role(types, "rule")
+    limit = pages_reader.limit_of(manifest)
+    generated = (
+        *guidelines_reader.rule_pages(
+            ruleset, source=source, limit=limit, directive=rule.directive, prefix=rule.prefix
+        ),
+        *guidelines_reader.checklist_pages(ruleset, "sphinx", source=source, limit=limit),
+        *guidelines_reader.pattern_pages(
+            None if ruleset is None else ruleset.catalogue, source=catalogue, limit=limit
+        ),
+    )
+    return [(page.path, page.text) for page in generated]
+
+
+def _finished_statuses(manifest: Manifest) -> list[str]:
+    """Every status an idea or a bug is finished in, by the project's machines:
+    where it ends, and where its work is delivered and only waits to be closed,
+    as a fixed bug's is."""
+    machines = [load_item_machine(item_type, manifest) for item_type in needs_reader.ITEM_ROLES]
+    return sorted({
+        status for machine in machines
+        for status in (*machine.terminal, *machine.states_with_role(queue_reader.DELIVERED_ROLE))
+    })
 
 
 def _starter_plan(manifest: Manifest) -> str:
@@ -835,9 +985,10 @@ def ecosystem_set_rules(ecosystems: Sequence[str]) -> tuple[str, ...]:
 def default_ruleset(manifest: Manifest, backlog: str) -> str:
     """The default set's text (ADR-032 D8): the shipped template filled with
     the configured ecosystems' source globs, their test globs (the plugins
-    block's kit, ADR-033 D6), the backlog page's path and the sections and
-    rules of each ecosystem set they bring (ADR-041 D7,
-    :func:`ecosystem_sets`), its ``origin`` digests not yet stamped.
+    block's kit, ADR-033 D6), the backlog's path, a page or every page of a
+    folder (ADR-047 D7), and the sections and rules of each ecosystem set they
+    bring (ADR-041 D7, :func:`ecosystem_sets`), its ``origin`` digests not yet
+    stamped.
 
     The one fill: the starter writes from it, and it is the text the
     defaults merge is handed (``domains/guidelines``' ``merge_defaults``,
@@ -848,9 +999,11 @@ def default_ruleset(manifest: Manifest, backlog: str) -> str:
     )
     tests = json.dumps(list(default_test_globs(manifest.ecosystems)))
     sets = ecosystem_sets(manifest.ecosystems)
-    return _template(
+    place = PurePosixPath(backlog)
+    items = backlog if place.suffix else f"{place}/**"
+    return scaffold_page(
         "../guidelines/ruleset.yaml",
-        {"items": f"      - {backlog}", "sources": sources, "tests": tests,
+        {"items": f"      - {items}", "sources": sources, "tests": tests,
          "set_sections": "".join(found.sections for found in sets),
          "set_rules": "".join(found.rules for found in sets)},
     )
@@ -912,7 +1065,7 @@ def _starter_ruleset(
             f"ruleset was written; set guidelines.ruleset to it" + by_hand
         ), None
     # The adopt writer's text (ADR-032 D8, ``DOCSD --> GDOM``), imported at
-    # call time: this domain imports no other at load.
+    # call time: at load this domain imports no other but the theme it writes.
     from .guidelines import fresh_defaults
 
     fresh = fresh_defaults(text, default_catalogue(), location=location)
@@ -924,8 +1077,7 @@ def _starter_ruleset(
 
 
 def write_starter(starter: Starter) -> list[Path]:
-    """Write the starter's files; the paths written."""
-    written = []
+    """Write the starter's files and the theme beside them; the paths written."""
     entries = [(starter.srcdir / rel, text) for rel, text in starter.files]
     for extra in (starter.ruleset, starter.catalogue):
         if extra is not None:
@@ -933,16 +1085,23 @@ def write_starter(starter: Starter) -> list[Path]:
     for path, text in entries:
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(text, encoding="utf-8")
-        written.append(path)
-    return written
+    doctheme.write_theme(starter.srcdir)
+    return starter.paths()
 
 
-#: The items store's page in the source directory (``items.path``).
-_BACKLOG = needs_reader.ITEMS_PAGE
+#: The items store's folder in the source directory (``items.path``), and the
+#: two pages a new project has there: what is open, and what is finished. The
+#: second is also why the first may list the folder's pages by a pattern before
+#: any item is filed: a strict build refuses a pattern that matches nothing.
+_BACKLOG = PurePosixPath(needs_reader.ITEMS_PAGE).with_suffix("").as_posix()
+_BACKLOG_PAGES = (f"{_BACKLOG}/index.rst", f"{_BACKLOG}/finished.rst")
 
 
-def _template(name: str, fill: Mapping[str, str], heading: str | None = None) -> str:
-    text = (STARTER_DIR / name).read_text(encoding="utf-8")
+def _shipped(name: str) -> str:
+    return (STARTER_DIR / name).read_text(encoding="utf-8")
+
+
+def fill_pattern(text: str, fill: Mapping[str, str], heading: str | None = None) -> str:
     values = dict(fill)
     if heading is not None:
         values["heading"] = f"{heading}\n{'=' * len(heading)}"
@@ -951,68 +1110,263 @@ def _template(name: str, fill: Mapping[str, str], heading: str | None = None) ->
     return text
 
 
-def _types_literal(types: Sequence[needs_reader.NeedType]) -> str:
-    """``needs_types`` as Python, one type per line."""
+def scaffold_page(name: str, fill: Mapping[str, str], heading: str | None = None) -> str:
+    """A shipped page, filled. The template of a Python page is Python itself:
+    it holds each placeholder as a string, and the value, a literal, takes the
+    string's place."""
+    text = _shipped(name)
+    if name.endswith(".py"):
+        text = re.sub(r'"(\{\{\w+\}\})"', r"\1", text)
+    return fill_pattern(text, fill, heading)
+
+
+def level_pattern(level: Level) -> str:
+    """The pattern a page of ``level`` is written from (ADR-047 D4), its
+    ``{{heading}}``, ``{{directive}}``, ``{{id}}``, ``{{title}}`` and
+    ``{{question}}`` still to be filled: the template's own for one of the
+    eight levels, and a plain page for a level the project invented."""
+    known = levels_reader.by_id(levels_reader.DEFAULT_LEVELS, level.id)
+    return _shipped(f"levels/{'page' if known is None else known.id}.rst")
+
+
+def index_pattern() -> str:
+    """The pattern of the page that leads into a level's folder or a group in
+    it, its ``{{heading}}``, ``{{question}}`` and ``{{entries}}``, the lines of
+    its toctree, still to be filled."""
+    return _shipped("levels/index.rst")
+
+
+def level_type(level: Level, types: Sequence[needs_reader.NeedType]) -> needs_reader.NeedType:
+    """The need type a page of ``level`` is written as: the level's own where
+    the project declares it, else its first element type (ADR-047 D1)."""
+    own = next((kind for kind in types if kind.directive == level.type), None)
+    return own or needs_reader.type_of_role(types, "element")
+
+
+def _types_literal(types: Sequence[needs_reader.NeedType], levels: Sequence[Level]) -> str:
+    """``needs_types`` as Python, one type per line, drawn as its level is."""
     lines = ["["]
     for kind in types:
-        if kind.role is None:
-            title, (colour, style) = kind.directive.capitalize(), _EXTENSION_LOOK
-        else:
-            title, colour, style = _ROLE_LOOK[kind.role]
+        look = doctheme.need_look(kind, levels)
         entry = {
             "directive": kind.directive,
-            "title": title,
+            "title": look.title,
             "prefix": kind.prefix,
-            "color": colour,
-            "style": style,
+            "color": look.colour,
+            "style": look.shape,
         }
         lines.append(f"    {json.dumps(entry)},")
     lines.append("]")
     return "\n".join(lines)
 
 
-def _element_ids(areas: Sequence[Area], prefix: str) -> list[str]:
-    """One need id per area, from its name; from its path where two names
-    would give one id."""
-    stems = [needs_reader.id_stem(area.name) for area in areas]
-    return [
-        prefix + (stem if stems.count(stem) == 1 else needs_reader.id_stem(area.path))
-        for stem, area in zip(stems, areas)
+def _architecture_pages(
+    manifest: Manifest, project: str, types: Sequence[needs_reader.NeedType]
+) -> list[tuple[str, str]]:
+    """The architecture pages a new project starts with, each by its path under
+    ``paths.docs`` (ADR-047 D4): the way in, the system's page, and for the
+    source areas found the components' index with a page each.
+
+    A level is there only with a page on it, so the others are not. Where no
+    area was found, or the project has no level of components, the system's
+    page keeps the section on their responsibilities.
+    """
+    levels = levels_reader.levels_of(manifest)
+    areas, _gaps = _assessed_areas(manifest, manifest.get("docs.assess")["areas"])
+    home = levels_reader.by_id(levels, "system") or next(
+        (level for level in levels if level.required), levels[0]
+    )
+    component = levels_reader.by_id(levels, "component")
+    parts = component if areas and component not in (None, home) else None
+    element = (
+        needs_reader.type_of_role(types, "element") if component is None
+        else level_type(component, types)
+    )
+    ids = _element_ids(areas, element.prefix)
+    pages = [
+        ("index.rst", way_in_page(project, [home] if parts is None else [home, parts])),
+        (f"{home.folder}/index.rst", _system_page(
+            manifest, project, home, types, component,
+            diagram=_diagram(project, home, zip(ids, areas), component),
+            responsibilities=(
+                "" if parts else _responsibilities(zip(ids, areas), element, component)
+            ),
+            taken=ids,
+        )),
     ]
+    if parts is not None:
+        names = _page_names(areas)
+        pages.append((f"{parts.folder}/index.rst", scaffold_page(
+            "architecture/components/index.rst",
+            {"question": parts.question, "directive": element.directive,
+             "entries": "\n".join(f"   {name}" for name in names)},
+            parts.title,
+        )))
+        pages += [
+            (f"{parts.folder}/{name}.rst", _area_page(area, parts, element, need))
+            for name, need, area in zip(names, ids, areas)
+        ]
+    return pages
 
 
-def _diagram(project: str, areas: Sequence[Area], element: needs_reader.NeedType) -> str:
-    def label(text: str) -> str:
-        return text.replace('"', "#quot;")
+def _level_row(level: Level) -> str:
+    return f"   * - {level.title}\n     - ``{level.folder}/``\n     - {level.question}".rstrip()
 
-    if not areas:
-        return f'       PROJECT["{label(project)}"]'
-    return "\n".join(
-        f'       {need}["{label(area.name)}"]'
-        for need, area in zip(_element_ids(areas, element.prefix), areas)
+
+def with_level_rows(text: str, levels: Sequence[Level], there: Sequence[Level]) -> str:
+    """The way in with a row for each level that has pages now and had none:
+    before the row of the first level after it, else at the table's end. A
+    page a project wrote anew, with no such table, is returned as it is."""
+    for level in there:
+        at = {
+            other.id: text.find(f"\n   * - {other.title}\n     - ``{other.folder}/``")
+            for other in levels
+        }
+        if at[level.id] >= 0 or all(found < 0 for found in at.values()):
+            continue
+        order = [other.id for other in levels]
+        later = [at[other] for other in order[order.index(level.id) + 1:] if at[other] >= 0]
+        if later:
+            text = f"{text[:min(later)]}\n{_level_row(level)}{text[min(later):]}"
+            continue
+        last = max(at.values())
+        end = text.find("\n\n", last)
+        end = len(text) if end < 0 else end
+        text = f"{text[:end]}\n{_level_row(level)}{text[end:]}"
+    return text
+
+
+def way_in_page(project: str, there: Sequence[Level]) -> str:
+    """The page that leads into the architecture: each level that has pages,
+    with its question and its index. One without any is left out (ruling 2)."""
+    rows = [_level_row(level) for level in there]
+    entries = [f"   {level.folder}/index" for level in there]
+    return scaffold_page(
+        "architecture/index.rst",
+        {"title": project, "levels": "\n".join(rows), "entries": "\n".join(entries)},
+        f"{project} architecture",
     )
 
 
-def _element_needs(areas: Sequence[Area], element: needs_reader.NeedType) -> str:
-    if not areas:
-        return (
-            "No source area was found when this page was written. Add an element "
-            "need for each component as it appears."
-        )
-    blocks = []
-    for need, area in zip(_element_ids(areas, element.prefix), areas):
-        blocks.append(
-            f".. {element.directive}:: {area.name}\n"
-            f"   :id: {need}\n"
-            f"\n"
-            f"   The ``{area.path}`` source area. Say what it owns, what it never\n"
-            f"   does, and which elements it uses."
-        )
-    return "\n\n".join(blocks)
+def _system_page(
+    manifest: Manifest,
+    project: str,
+    home: Level,
+    types: Sequence[needs_reader.NeedType],
+    component: Level | None,
+    *,
+    diagram: str,
+    responsibilities: str,
+    taken: Sequence[str],
+) -> str:
+    kind = level_type(home, types)
+    need = kind.prefix + needs_reader.id_stem(project)
+    (own,) = _numbered("_", [f"{need}_SYSTEM" if need in taken else need], taken)
+    command = (
+        "" if component in (None, home)
+        else f'; ``invariant docs page new {component.id} "<name>"`` writes it'
+    )
+    fill = {
+        "question": home.question,
+        "directive": kind.directive,
+        "id": own,
+        "diagram": diagram,
+        "responsibilities": responsibilities,
+        "page_command": command,
+        "sections": _extra_sections(manifest.get("docs.assess.sections")),
+        "title": project,
+    }
+    return scaffold_page("architecture/system/index.rst", fill, home.title)
 
 
-#: The sections the overview template already holds, as the assessment
-#: compares them.
+def _area_page(
+    area: Area, level: Level, kind: needs_reader.NeedType, need: str
+) -> str:
+    """The page of one source area: its level's pattern, which names the area."""
+    page = fill_pattern(
+        level_pattern(level),
+        {"question": level.question, "directive": kind.directive, "id": need, "title": area.name},
+        area.name,
+    )
+    option = f"   :id: {need}\n"
+    return page.replace(option, f"{option}\n   The ``{area.path}`` source area.\n", 1)
+
+
+def _page_names(areas: Sequence[Area]) -> list[str]:
+    """One file name per area, from its name as a new page gets one from its
+    title; from its path where two names would give one page, or the folder's
+    index; numbered where two paths would."""
+    stems = [pagemoves.slug(area.name) for area in areas]
+    return _numbered("-", (
+        stem if stem not in ("", levels_reader.INDEX) and stems.count(stem) == 1
+        else pagemoves.slug(area.path) or "area"
+        for stem, area in zip(stems, areas)
+    ), taken=(levels_reader.INDEX,))
+
+
+def _element_ids(areas: Sequence[Area], prefix: str) -> list[str]:
+    """One need id per area, from its name; from its path where two names
+    would give one id, numbered where two paths would."""
+    stems = [needs_reader.id_stem(area.name) for area in areas]
+    return _numbered("_", (
+        prefix + (stem if stems.count(stem) == 1 else needs_reader.id_stem(area.path))
+        for stem, area in zip(stems, areas)
+    ))
+
+
+def _numbered(join: str, wanted: Iterable[str], taken: Sequence[str] = ()) -> list[str]:
+    """``wanted``, each name once: one that is there or ``taken`` already gets
+    the first number that makes it its own."""
+    names: list[str] = []
+    for name in wanted:
+        own, number = name, 1
+        while own in (*names, *taken):
+            number += 1
+            own = f"{name}{join}{number}"
+        names.append(own)
+    return names
+
+
+def _diagram(
+    project: str, home: Level, needs: Iterable[tuple[str, Area]], component: Level | None
+) -> str:
+    """The first drawing of the layers: a box per area, or one for the whole
+    project, in its level's class, which the theme colours."""
+
+    def box(need: str, text: str, level: Level | None) -> str:
+        label = text.replace('"', "#quot;")
+        return f'       {need}["{label}"]' + ("" if level is None else f":::{level.id}")
+
+    boxes = [box(need, area.name, component) for need, area in needs]
+    return "\n".join(boxes or [box("PROJECT", project, home)])
+
+
+def _responsibilities(
+    needs: Iterable[tuple[str, Area]], element: needs_reader.NeedType, component: Level | None
+) -> str:
+    """The section on the components' responsibilities where they have no
+    pages: an element need per area, or how each gets its place later."""
+    blocks = [
+        f".. {element.directive}:: {area.name}\n"
+        f"   :id: {need}\n"
+        f"\n"
+        f"   The ``{area.path}`` source area. Say what it owns, what it never\n"
+        f"   does, and which elements it uses."
+        for need, area in needs
+    ]
+    later = (
+        "Add an element\nneed for each component as it appears." if component is None
+        else "Each component\ngets a page of its own as it appears."
+    )
+    text = "\n\n".join(blocks) or (
+        f"No source area was found when this page was written. {later}"
+    )
+    title = "Component responsibilities"
+    return f"\n{title}\n{'-' * len(title)}\n\n{text}\n"
+
+
+#: The sections the starter's pages already hold, as the assessment compares
+#: them.
 _TEMPLATE_SECTIONS = ("layers", "component responsibilities", "compliance checklist")
 
 
@@ -1073,7 +1427,7 @@ def new_decision(
     srcdir = docs_project(manifest)
     decisions = srcdir / "decisions"
     index = decisions / "index.rst"
-    spelled = _spelled(manifest.root, srcdir)
+    spelled = spelled_from(manifest.root, srcdir)
     _require_index(index, spelled)
     types = needs_reader.types_of(manifest)
     kind = needs_reader.type_of_role(types, "decision")
@@ -1094,7 +1448,7 @@ def new_decision(
             index.write_text(listed, encoding="utf-8")
     return DecisionPage(
         path=path,
-        rel=_spelled(manifest.root, path),
+        rel=spelled_from(manifest.root, path),
         need_id=need_id,
         number=number,
         status=status,
@@ -1359,7 +1713,7 @@ def migrate_adr(
     decisions = srcdir / "decisions"
     index = decisions / "index.rst"
     root = Path(manifest.root).resolve()
-    _require_index(index, _spelled(manifest.root, srcdir))
+    _require_index(index, spelled_from(manifest.root, srcdir))
     sources = _sources(files)
     types = needs_reader.types_of(manifest)
     kind = needs_reader.type_of_role(types, "decision")
@@ -1390,14 +1744,14 @@ def migrate_adr(
     for source, done in converted:
         if done.number in spent:
             raise UsageError(
-                f"ADR-{done.number:03d} ({_spelled(root, source)}): the number is spent "
-                f"already under {_spelled(root, decisions)}; a record is never renumbered "
+                f"ADR-{done.number:03d} ({spelled_from(root, source)}): the number is spent "
+                f"already under {spelled_from(root, decisions)}; a record is never renumbered "
                 "or written over. Nothing was written."
             )
         if done.number in seen:
             raise UsageError(
-                f"ADR-{done.number:03d} is in the batch twice ({_spelled(root, seen[done.number])} "
-                f"and {_spelled(root, source)}). Nothing was written."
+                f"ADR-{done.number:03d} is in the batch twice ({spelled_from(root, seen[done.number])} "
+                f"and {spelled_from(root, source)}). Nothing was written."
             )
         seen[done.number] = source
     pages = []
@@ -1411,9 +1765,9 @@ def migrate_adr(
             listing, listed_any = listed, True
         pages.append(
             MigratedPage(
-                source=_spelled(root, source),
+                source=spelled_from(root, source),
                 path=path,
-                rel=_spelled(root, path),
+                rel=spelled_from(root, path),
                 text=done.text,
                 needs=done.needs,
                 unconverted=done.unconverted,
@@ -1470,18 +1824,18 @@ def migrate_prose(
         out = (target_dir / f"{source.stem}.rst") if target_dir else source.with_suffix(".rst")
         if not _under(out, srcdir):
             raise UsageError(
-                f"{_spelled(root, out)} would lie outside the docs project "
-                f"({_spelled(root, srcdir)}); name a directory in it with --into. "
+                f"{spelled_from(root, out)} would lie outside the docs project "
+                f"({spelled_from(root, srcdir)}); name a directory in it with --into. "
                 "Nothing was written."
             )
         if out in plan.values():
             raise UsageError(
-                f"{_spelled(root, out)} would be written twice, from two sources in "
+                f"{spelled_from(root, out)} would be written twice, from two sources in "
                 "the batch; convert them apart. Nothing was written."
             )
         if out.exists():
             raise UsageError(
-                f"{_spelled(root, out)} exists; a page is never written over. "
+                f"{spelled_from(root, out)} exists; a page is never written over. "
                 "Nothing was written."
             )
         plan[source] = out
@@ -1521,9 +1875,9 @@ def migrate_prose(
                 indexes[index] = listed
         pages.append(
             MigratedPage(
-                source=_spelled(root, source),
+                source=spelled_from(root, source),
                 path=out,
-                rel=_spelled(root, out),
+                rel=spelled_from(root, out),
                 text=done.text,
                 needs=(),
                 unconverted=done.unconverted,
@@ -2003,7 +2357,7 @@ def adoption_drift(manifest: Manifest) -> Drift | None:
     if manifest.get("docs.adopt.mode") != "copy":
         return None
     path = manifest.path_for("docs") / RECEIPT
-    spelled = _spelled(manifest.root, path)
+    spelled = spelled_from(manifest.root, path)
     configured = str(manifest.get("docs.adopt.source"))
     if not path.is_file():
         return Drift(
@@ -2341,7 +2695,7 @@ def build_docs(
         exit_code=done.returncode,
         diagnostics=tuple(found),
         needs_json=None if kept is None else str(kept),
-        srcdir=_spelled(project, srcdir),
+        srcdir=spelled_from(project, srcdir),
         sphinx_build=str(env.sphinx_build),
         command=shlex.join(argv),
         documents=sum(counts) if counts else None,

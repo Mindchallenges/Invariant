@@ -150,6 +150,13 @@ tree has. `teardown` likewise refuses to remove the worktree you are standing
 in while a Claude Code session is still bound to it, because that wedges the
 host; step to the main checkout first.
 
+Once a project's documents are sorted by level, a change also lands only with
+them in order. `docs.page_size` stops one that makes a page longer than the
+project allows (500 lines unless you say otherwise), and `docs.page_level` one
+whose new architecture page lies on no level. [The
+documentation](documentation.md) says where a text goes and which command cuts
+a page that is full.
+
 ### Push, if the project publishes
 
 `session.push: false` is the default. A session that should publish sets it

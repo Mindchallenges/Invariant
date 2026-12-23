@@ -1,0 +1,452 @@
+ADR-035: D15 to I5
+==================
+
+.. dec:: Each increment names its plug-in; the store and queue code is host until its group moves out
+   :id: DEC_ADR_035_D15
+   :status: accepted
+   :part_of: DEC_ADR_035
+   :affects: COMP_CMD_QUEUE, COMP_CMD_SETUP, COMP_CMD_SESSION
+
+   ADR-033's rule (:need:`DEC_ADR_033_D8`, :need:`DEC_ADR_033_D25`),
+   read as :need:`DEC_ADR_034_D12` reads it.
+
+   - The ``queue``, ``store`` and ``session`` groups' code is still in
+     ``cli/main.py`` (IDEA_072 and IDEA_073 move them), so it is host code
+     and the composition root: an increment touching it names that plug-in
+     and owes the ``empty`` removal run for host source.
+   - ``core/manifest``, ``core/stores``, ``core/storemigrate``,
+     ``core/queue`` and ``domains/queue`` are host (Entities and Use
+     Cases): the oracle, the session domain and many commands read them, so
+     no plug-in may own them. ``cli/migrate`` is host too.
+   - No plug-in and no map entry is added.
+
+.. dec:: Ruling 3: invariant's data store has no remote; nothing is pushed
+   :id: DEC_ADR_035_D16
+   :status: accepted
+   :part_of: DEC_ADR_035
+   :affects: COMP_CORE_STORES, COMP_CMD_SETUP
+
+   Ruling :ref:`3 <adr-035-ruling-3>`, the user's (2026-11-27). The store
+   is created with no remote and nothing is pushed; the queue lives on one
+   machine, as :need:`DEC_ADR_035_D11` draws it, and a clone elsewhere reads
+   the queue as unavailable (:need:`DEC_ADR_035_D12`).
+
+.. dec:: Ruling 4: the reverse move is not built now and stays refused
+   :id: DEC_ADR_035_D17
+   :status: accepted
+   :part_of: DEC_ADR_035
+   :affects: COMP_CORE_STOREMIGRATE, COMP_CLI_MIGRATE
+
+   Ruling :ref:`4 <adr-035-ruling-4>`, the user's (2026-11-27). ``store
+   migrate --to repo --records queue`` is refused, naming this record and
+   the follow-up idea filed for it (:need:`DEC_ADR_035_D10`).
+
+.. dec:: Ruling 5: ADR-035 stays queue-only; the backlog's move is a follow-up idea
+   :id: DEC_ADR_035_D18
+   :status: accepted
+   :part_of: DEC_ADR_035
+   :affects: COMP_CORE_MANIFEST
+
+   Ruling :ref:`5 <adr-035-ruling-5>`, the user's (2026-11-27).
+   ``DATA_STORE_RECORDS`` holds ``queue`` alone (:need:`DEC_ADR_035_D4`);
+   moving the backlog into the data store is a follow-up idea, which adds
+   its row and settles the backlog's own rules.
+
+.. dec:: Ruling 6: ADR-035 is accepted, every decision in it with it
+   :id: DEC_ADR_035_D19
+   :status: accepted
+   :part_of: DEC_ADR_035
+   :affects: COMP_CORE_MANIFEST, COMP_DOMAINS_QUEUE, COMP_CLI_MIGRATE
+
+   Ruling :ref:`6 <adr-035-ruling-6>`, the user's (2026-11-27). The record
+   and every decision in it are accepted, the design readings included.
+   The increments below are sized for one session each, in order.
+
+As built
+--------
+
+.. dec:: ADR-035 increment 1 as built: DATA_STORE_RECORDS, the in-repo data store's lookup, unavailable_records, config show's line and doctor's data store row
+   :id: DEC_ADR_035_I1
+   :status: accepted
+   :part_of: DEC_ADR_035
+   :affects: COMP_CORE_MANIFEST, COMP_CORE_STORES, COMP_CMD_SETUP
+
+   The build settles what D4, D5 and D12 left open for this increment.
+   Every item below is a *design reading*; none changes a ruling.
+
+   - **The table.** ``DATA_STORE_RECORDS`` maps each record an in-repo
+     manifest may place in a data store to the decision that admitted it:
+     ``{"queue": "DEC_ADR_035_D4"}``. A later record is one row and its own
+     decision; no reader branches on the record's name.
+   - **When the lookup runs.** Only when the in-repo manifest's own
+     ``records`` place a record of the table in ``store``; the user level
+     may set no ``records`` (``defaults.records`` is refused), so the in-repo
+     file is the one level asked. With none, ``_in_repo`` resolves exactly as
+     before and ``find_store`` is never called.
+   - **Absent, not refused.** ``core/stores`` raises ``StoreAbsent``, a
+     ``ManifestError``, for a named store whose folder does not exist, so the
+     store projects' refusal (naming ``store clone``) is unchanged while the
+     in-repo lookup reads it as not on this machine. A folder that exists
+     with no ``invariant.yaml`` stays a refusal: it is a wrong link, as a
+     store that does not list the identity is. A repository with no identity
+     at all reads as no link.
+   - **No fallback in this increment.** While the queue is unavailable its
+     path key is left as written; the queue's readers refuse in increment
+     2, so until then a reader that does not ask ``unavailable_records``
+     reads the repository's ``paths.queue``. No project sets
+     ``records.queue: store`` before increment 3's move exists.
+   - **``store link`` in an in-repo project.** It was refused in every
+     in-repo project; D12 names it as the command a clone runs, so it is
+     accepted where the in-repo manifest places a record in a data store,
+     read from the file without loading it, so a wrong link can be
+     replaced. ``store init`` stays refused in every in-repo project.
+   - **The doctor row** passes always and warns on a store not on this
+     machine, a hook missing and an uncommitted queue path; a refusal at
+     load is ``manifest valid``'s. The queue's path is checked alone: the
+     plan page beside it is increment 2's (:need:`DEC_ADR_035_D8`). With no
+     remote it says the queue lives on this machine only, without warning,
+     since ruling 3 chose it.
+   - **Plug-in.** The ``store``, ``config`` and ``doctor`` code is in
+     ``cli/main.py``, host and composition root (:need:`DEC_ADR_035_D15`);
+     ``core/manifest`` and ``core/stores`` are host. No plug-in or map entry
+     is added, and the change owes the ``empty`` removal run.
+
+.. dec:: ADR-035 increment 2 as built: the record committer, the path resolved under the lock, the page beside the queue, the readers' refusals
+   :id: DEC_ADR_035_I2
+   :status: accepted
+   :part_of: DEC_ADR_035
+   :affects: COMP_CORE_QUEUE, COMP_DOMAINS_QUEUE, COMP_CORE_STORES, COMP_CMD_QUEUE, COMP_CORE_RULES, COMP_DATA_AGENTS
+
+   The build settles what D3, D6, D7, D8 and D12 left open for this
+   increment. Every item below is a *design reading*; none changes a ruling.
+
+   - **The writer.** ``core/stores.commit_paths(root, paths, message)``
+     takes absolute or store-relative paths and refuses, as a value, one
+     outside the store. It asks ``core/git.changed_under`` first, so an edit
+     that changed nothing (a strand of an entry no longer queued, a render
+     that found the page current) makes no commit, then commits through
+     ``core/git.commit_only``: the paths added by pathspec, ``git commit
+     --only``, the store's hooks run. It answers ``None`` when it committed
+     or had nothing to commit and the reason otherwise; it never raises.
+   - **The seam.** ``domains/queue.RecordCommitter`` is a protocol of one
+     operation, ``commit(paths, message) -> str | None``; ``NoCommit`` is its
+     Null Object and ``QueueDomain``'s default, so every builder that injects
+     nothing (the tests, a reader) commits nothing. The CLI's
+     ``_queue_of(manifest)`` is the one place a ``QueueDomain`` is built for
+     the queue commands, ``ChainHands``, the landing's re-render, ``session
+     brief`` and the yield's position check: it injects ``StoreRecordCommitter`` (the CLI's
+     wrapper of ``commit_paths``) only when ``Manifest.data_store`` is set and
+     ``Manifest.store`` is ``None``.
+   - **The message's ids.** The ids are the entries the edit changed, added
+     or removed, compared under the lock, in id order; an edit that only
+     reorders (``move``) names the entry it moved. ``mark`` adds the state
+     (``Queue: mark Q9 done``); ``render``, which changes no entry, is
+     ``Queue: render``. The verbs are the domain's method names, the chain's
+     ``after_reproduce`` spelled ``reproduced``.
+   - **The note.** A committer's note is kept on ``notes`` as "queue not
+     committed: <reason>" and the CLI prints it on stderr with the page's
+     notes; ``ChainHands`` keeps it on the domain, as it keeps a page
+     refusal. The landing's re-render prints it as one of its lines.
+   - **The resolver.** ``core/queue.editing(resolve, lock_store, after)``
+     calls ``resolve`` once the lock is held; the domain hands it the bound
+     ``queue_path``. ``mirror`` and ``render``, which take the lock
+     themselves, read the path inside it.
+   - **Unavailable.** ``core/queue.queue_path`` raises ``QueueUnavailable``
+     (a ``UsageError``, exit 2) with "queue not on this machine: <reason>",
+     the reason ``Manifest.unavailable_records`` holds, which names
+     ``invariant store link <path>``. Since every reader asks
+     ``queue_path``, this is the one refusal: the CLI's builder asks it
+     before anything else, so every queue command refuses before it vets or
+     reads; ``ChainHands`` refuses through the same builder; the oracle's
+     chain view and chain step show the error they already show for an
+     unreadable queue, which is the line D12 names, so the oracle is
+     unchanged. ``plan_page`` answers no page with the same reason, so
+     ``docs.plan_current`` is N/A naming it; ``session.brief_accounted`` and
+     ``docs.increments_carried``, which read the queue too, are N/A on it
+     rather than failing a review in a clone without the store.
+   - **The page.** ``core/queue.in_data_store`` says the queue is an in-repo
+     project's data store's; ``plan_page`` answers ``plan.rst`` beside the
+     queue file there before ``docs.format`` is asked, and the domain renders
+     it with an empty needs set, creating the file's directory when a render
+     comes before the queue's first write. ``core/doclock.data_paths`` is unchanged: it
+     answers from ``Manifest.store``, which a data store leaves ``None``.
+   - **The agents.** The compliance-reviewer source's memory/config sync
+     says that with ``records.queue: store`` it finds no queue on the base
+     branch and makes no ``Queue:`` commit; the agents are re-rendered with
+     ``invariant agents install``.
+   - **Plug-in.** The ``queue`` code is in ``cli/main.py``, host and
+     composition root (:need:`DEC_ADR_035_D15`); ``core/queue``,
+     ``core/stores``, ``core/rules`` and ``domains/queue`` are host. No
+     plug-in or map entry is added, and the change owes the ``empty``
+     removal run.
+
+.. dec:: ADR-035 increment 3 as built: store migrate --to store --records queue, its plan and refusals, the store leg and the repository leg on a parked session
+   :id: DEC_ADR_035_I3
+   :status: accepted
+   :part_of: DEC_ADR_035
+   :affects: COMP_CORE_STOREMIGRATE, COMP_CLI_MIGRATE, COMP_CMD_SETUP, COMP_CMD_SESSION
+
+   The build settles what D10 and D11 left open for this increment. Every
+   item below is a *design reading*; none changes a ruling.
+
+   - **The plan.** ``core/storemigrate.plan_queue_to_store`` answers a
+     ``QueueToStorePlan`` beside ``ToStorePlan``, or ``QueueAlreadyMoved``
+     when the project's own level already sets ``records.queue: store`` (the
+     command says so, naming the store or why it is not on this machine, and
+     exits 0), or raises ``MigrateRefused`` naming every reason. The checks
+     about where it runs (``_placed``) and a store project's refusal, which
+     names :need:`IDEA_053`, come first and alone; a record outside
+     ``DATA_STORE_RECORDS`` is refused naming the table before anything is
+     read; every other reason is collected and named together.
+   - **Which store.** ``--store``, else the store the user level already
+     links the identity to, else the default path (``plan_store_path``: the
+     user level's ``store_naming``, ADR-014 D2's collision rule, a default
+     already listing the repository refused naming ``--store``). An existing
+     store is refused where it lists the identity with settings, and **as a
+     home**: its own level names a ``project``, or it lists any repository
+     with settings, since a home store's main line carries docs-lock spans a
+     commit at write would enter (:need:`DEC_ADR_035_D6`). An existing store
+     that does not list the identity gains ``store.repos.<identity>: {}``,
+     committed, refused where that rewrite would drop a comment or its
+     ``invariant.yaml`` has uncommitted changes; one that lists it with
+     ``{}`` is written nothing.
+   - **The queue file** must be tracked at ``HEAD`` under ``paths.queue``, a
+     path inside the repository: an absent, untracked or outside file is the
+     "queue file absent" refusal, since the repository leg deletes the
+     committed file and the merge carries its history. The plan page is
+     deleted only where ``HEAD`` tracks it; with ``docs.format`` not
+     ``sphinx`` there is none. The store's page is ``plan.rst`` beside the
+     queue's store path, and one there without the managed marker refuses.
+   - **The key** is set by a text edit of the project's own level, the file
+     ``Manifest.location`` names: ``queue: store`` replaces a ``queue:``
+     line or is inserted under a block-style ``records:``, or a ``records:``
+     block is appended; the result is parsed back and used only when it reads
+     as the file with ``records.queue: store`` and nothing else changed. Any
+     other shape (a flow-style ``records``) is refused in the plan, naming the
+     line to add by hand. So the commit carries the key's lines alone.
+   - **The index line.** Where the docs project's ``index.rst`` holds the
+     starter's toctree line, ``   plan``, the line goes, and a toctree it
+     leaves with no entry goes with it (invariant's ``Plan`` toctree,
+     :need:`DEC_ADR_035_D13`). An index that lists ``plan`` any other way is
+     not edited: the output names it for the user to edit.
+   - **The store leg**, in D10's order: the store created (``git init``,
+     ``version`` and ``store.repos.<identity>: {}``), the privacy hooks
+     installed (``pre-commit``, ``commit-msg``, ``pre-push``, as ``store
+     migrate --to store`` installs them), ``invariant.yaml`` committed through
+     those hooks, the user level linked. No remote is added and nothing is
+     pushed; with no remote the output's second line says the queue will live
+     on this machine only.
+   - **The repository leg** runs on a parked, isolated ``chore``-lane session,
+     ``store migrate queue to store``; the session's ``migrate`` record and
+     the marker carry ``records: [queue]``, and the commit carries exactly the
+     own level, the deleted queue file and page, and the index. The store leg
+     is recorded landed at the store's ``HEAD``.
+   - **Until increment 4.** ``session merge`` and ``session resume`` refuse a
+     queue move's session before git runs, naming increment 4, whatever
+     ``--force`` says: a fast-forward without the carry would delete the
+     queue with nothing in the store. A move already under way (the marker
+     names an unfinished session) refuses a second one (the refusal of the
+     merge and the resume is replaced by the carry,
+     :need:`DEC_ADR_035_I4`). While the move is
+     pending, ``doctor``'s ``config home`` row does not read the linked data
+     store, or the move's target, as a second home.
+   - **``--dry-run``** prints the plan and writes nothing; it is built for
+     ``--records queue`` alone, and refused with a whole move.
+   - **Refused as before.** ``--to repo --records`` names
+     :need:`DEC_ADR_035_D17` and :need:`IDEA_080`.
+   - **Plug-in.** The ``store`` and ``session`` code is in ``cli/main.py``,
+     host and composition root (:need:`DEC_ADR_035_D15`); ``cli/migrate``,
+     ``core/storemigrate`` and ``domains/session`` are host. No plug-in or map
+     entry is added, and the change owes the ``empty`` removal run.
+
+.. dec:: ADR-035 increment 4 as built: the carry at the merge under the queue's lock, its undo, and a waiting writer asking the home under the lock
+   :id: DEC_ADR_035_I4
+   :status: accepted
+   :part_of: DEC_ADR_035
+   :affects: COMP_CLI_MIGRATE, COMP_CORE_STOREMIGRATE, COMP_DOMAINS_QUEUE, COMP_CORE_GIT, COMP_CMD_SESSION
+
+   The build settles what D7 and D10 left open for this increment. Every
+   item below is a *design reading*; none changes a ruling.
+
+   - **Which session.** The move's session is one whose ``migrate`` names
+     ``records`` and is unfinished, and the marker names that session. A
+     records move the marker does not name, or names with other records, is
+     refused before git runs, whatever ``--force`` says: the carry would not
+     know where the move stands. Every other session merges as before.
+   - **Where it runs.** After the ``session.before_merge`` steps and the
+     ``merged`` gates, so a refused gate carries nothing, and immediately
+     before ``git switch`` and ``git merge --ff-only``: ``cli/migrate.carrying``
+     takes the state root's ``locks/queue.lock`` and holds it until the
+     fast-forward returns. A branch the base already contains carries
+     nothing. The carry itself is ``core/storemigrate.carry_queue``; the CLI
+     only sequences it.
+   - **What is carried.** The roots the repository leg deletes (the
+     ``migrate`` record's ``roots``: the queue file and the plan page), at
+     the session's base, which the main checkout must have checked out (step
+     1 refuses otherwise); the queue is ``paths.queue`` as the main checkout
+     resolves it. The page's history and bytes are carried only where the
+     page lies beside the queue, which is where the store keeps it
+     (:need:`DEC_ADR_035_D8`, ``carry_rels``): a page elsewhere would be a
+     copy nothing reads, so the landing's render writes the store's page
+     instead. Its working changes are discarded at step 4 either way. Step 1
+     also refuses where the store's copies of the roots carry an uncommitted
+     change, so the undo never removes what it did not write.
+   - **The working bytes** (step 2) are read once, before step 1 writes
+     anything, and kept: written over the store's copies where they differ, committed through
+     ``core/stores.commit_paths`` with ``Queue: carried over at the move``,
+     the store's hooks run; its note is the step's failure. A queue file
+     missing from the main checkout's working tree refuses the step; a page
+     missing is skipped, since the landing's render writes it.
+   - **The check** (step 3, ``queue_differences``) parses both copies and
+     names each difference: ``queue_digest``, the entries' ids and states in
+     order, ``next``, ``mirrored``, the top-level keys this build does not
+     know and each entry's.
+   - **The discard** (step 4) is one git command, ``restore_paths`` of the
+     roots from the base in the main checkout. D10 says the undo restores
+     nothing there because step 4 had not run or ran last; should git stop
+     part way, the undo writes the bytes step 2 held back where they no
+     longer match, so the main checkout never loses a write.
+   - **The undo** (``_undo``): ``reset_soft`` of the store's branch to the
+     commit before step 1, then ``restore_paths`` of the roots from it, so
+     the branch, the index and the working copy of the two files are as they
+     were. The refusal is a ``CarryRefused`` (exit 2): "refused at step <n>
+     of the queue's carry (<what>)", the reason, the store's commit, and
+     that nothing was merged; an undo that itself fails is named with the
+     commit to reset to by hand. No failed merge is recorded
+     (``landing.failed`` stays unset): the session stays where it was.
+   - **A failed fast-forward** (step 5) is any merge's, recorded as one; the
+     carry writes the working bytes it held back into the main checkout
+     before the lock is released. Step 4 had discarded them, and with the
+     move not merged the main checkout's queue is still the one the chain
+     reads, so without them the chain would read the queue as it was at the
+     base and could, say, start an entry again. The store's copy keeps them
+     too, so nothing is lost on either side.
+   - **Idempotent.** Once step 4 has run, the marker records ``carried``:
+     the base's commit and the store's. The next attempt, after a failure at
+     step 5, carries only ``<carried base>..<base>`` where both recorded
+     commits are still in their branches' histories, else the whole history
+     again; an empty range carries no commit, and step 2 then writes nothing
+     over an equal copy, so a retry with nothing new adds no commit.
+   - **A waiting writer** (D7). Increment 2 resolved the path under the lock
+     from the manifest the writer had loaded, which a writer that waited out
+     the landing would still read as ``records.queue: repo``.
+     ``domains/queue`` now asks an injected ``QueueHome`` factory once the
+     lock is held, in every edit, ``mirror`` and ``render``, and takes the
+     manifest and committer it answers (an Abstract Factory,
+     ``patterns.rst#gof.abstract-factory``: the two must come from one home).
+     The CLI's factory locates the project again from its root and pairs the
+     manifest with its committer; a project that no longer resolves keeps
+     the pair the domain had, and so does one whose configuration changed
+     home (``store migrate`` without ``--records``), whose landing is
+     ADR-014's and leaves a home store's queue as it was
+     (:need:`DEC_ADR_035_D6`). So the waiting writer, and the landing's page
+     render after the merge, write and commit in the store. A writer waits
+     at most the lock's timeout, as for any long edit, and the chain step
+     reads a timeout as a refusal and tries again on its next tick.
+   - **``session resume``.** It has no refusal of its own any more: finishing
+     a failed merge runs the same landing, so it carries as ``session merge``
+     does, over an equal copy; a move's session that never tried to merge
+     resumes as any parked session.
+   - **The finish.** Once merged, ``finish`` records the move complete and
+     removes the marker, saying "store migrate --to store --records queue is
+     complete: the queue resolves from data store <name>". The move's output
+     says the merge carries the queue, in place of increment 3's line.
+   - **Plug-in.** The ``session`` and ``store`` code is in ``cli/main.py``,
+     host and composition root (:need:`DEC_ADR_035_D15`); ``cli/migrate``,
+     ``core/storemigrate``, ``core/git`` and ``domains/queue`` are host. No
+     plug-in or map entry is added, and the change owes the ``empty``
+     removal run.
+
+.. dec:: ADR-035 increment 5 as built: invariant's queue moved into its data store, the proof, and the move's edits keeping every byte outside their lines
+   :id: DEC_ADR_035_I5
+   :status: accepted
+   :part_of: DEC_ADR_035
+   :affects: COMP_MANIFEST_FILE, COMP_CMD_QUEUE, COMP_CORE_STOREMIGRATE, COMP_CORE_GIT
+
+   The build carries out D13 and records its proof. Every item below is a
+   *design reading* or a recorded fact; none changes a ruling.
+
+   - **The run.** ``invariant store migrate --to store --records queue``
+     was run in invariant's main checkout on 2026-11-29. It created data
+     store ``invariant`` at the default path (``<invariant home>/stores/<repo
+     name>``, :need:`DEC_ADR_035_D11`) with no remote, installed its privacy
+     hooks (``pre-commit``, ``commit-msg``, ``pre-push``) and landed the
+     store leg at ``a2bade17a2a4``. The repository leg was a commit on the
+     parked chore session ``36531415``: ``records.queue:
+     store`` in ``.claude/invariant.yaml``, ``docs/queue.json`` and
+     ``docs/plan.rst`` deleted, the ``Plan`` toctree out of
+     ``docs/index.rst``. It was reviewed and merged. The merge said it
+     carried the queue into data store ``invariant`` with 11 commits of
+     history and the working copies committed (``Queue: carried over at the
+     move``), and that the main checkout's working changes to the two files
+     were discarded; then that the move was complete. The landing's page
+     render then committed ``Queue: render`` in the store.
+   - **Digests and ids.** Before the move the main checkout's queue had
+     ``queue_digest`` ``b8b13b7c213b``: 186 entries, ``next`` 237, 102
+     mirrored, top-level keys ``entries``, ``mirrored``, ``next`` and
+     ``version``. The store's queue after the carry has the same digest, the
+     same entries in the same order with the same ids and states, the same
+     ``next`` and the same ``mirrored``.
+   - **History.** ``git log -- docs/queue.json`` in the store shows the
+     repository's 11 queue commits, carried with their messages and content,
+     before ``Queue: carried over at the move``. ``git fast-import`` gives
+     them new ids; the content and the order are the originals'.
+   - **A real queue write.** ``queue link`` of one queued entry to an item,
+     then ``queue link --clear`` of the same entry (which burns no id), each
+     committed in the store (``Queue: link <entry id>``, twice). The store's
+     status was clean after each, the main checkout's ``git status
+     --porcelain`` was empty, and the digest was back to ``b8b13b7c213b``.
+   - **The docs build.** ``invariant docs build`` passes strict without the
+     page (docs digest ``8e3590ac08f1``). ``doctor``'s ``data store`` row is
+     ok (hooks installed, the queue's path clean, no remote: the queue lives
+     on this machine only), and its ``plan page`` row reads the store's page
+     current.
+   - **The sweep.** ``invariant sweep run --dry-run`` in the main checkout
+     at the commit after the move (2026-11-29) was not refused: the queue
+     left no tracked change there. It ran ``commands.coverage``, 14201 tests
+     executed, 7 failing, and exited 0, writing, filing and committing
+     nothing, as a dry run does. Four of the seven, in
+     ``tests/test_adr_014_migrate_to_repo.py``, were on the base branch
+     before this increment and are BUG_173's; one, in the oracle's TLS
+     tests, is unrelated to this record. The other two were this move's
+     own: ``tests/test_adr_032_plan_page.py`` checked the repository's queue
+     and plan page, which the move deleted. They now check what D2, D8 and
+     D13 draw: the repository keeps no queue file and no page, its docs index
+     lists no ``plan`` and its own level sets ``records.queue: store``; where
+     the data store is on this machine, the page ``plan_page`` names lies
+     beside the queue there, is current against it and carries no
+     ``:need:`` role, both read from one commit of the store and nothing
+     written there; where it is not (CI, another clone), that part is
+     skipped naming :need:`DEC_ADR_035_D12`, never failed and never read
+     from the repository instead.
+   - **Observed, not a defect: the page stale at the merge.** The merge
+     printed ``plan page docs/plan.rst: stale``. That line is the landing's
+     page render itself (:need:`DEC_ADR_035_D10`, step 6), saying it found
+     the store's page out of date and wrote it: the ``Queue: render``
+     commit. The carried page was the repository's, rendered with the docs
+     project's needs, so its linked items were ``:need:`` roles; the store's
+     page is rendered with an empty needs set, every linked item plain text
+     (:need:`DEC_ADR_035_D8`). The render's diff changes those cells and the
+     managed digest alone, and both pages name the same queue digest,
+     ``b8b13b7c213b``. So the first render in a data store rewrites a page
+     carried from a docs project whenever an entry links an item, as
+     designed, and ``doctor`` then reads it current.
+   - **The defect the move exposed: the docs index lost its last newline.**
+     The repository leg's commit dropped ``docs/index.rst``'s final newline,
+     restored by hand on the base branch afterwards. ``plan_queue_to_store``
+     read the docs index and the project's own level at ``HEAD`` through
+     ``core/git.file_at``, which answers git's output stripped; the edits
+     (``without_starter_plan``, ``with_record_location``) keep every byte
+     they are handed, so the stripped tail was written back. The starter's
+     index, whose ``plan`` line ends the file, and a manifest the edit
+     appends to hide it; an index with a toctree after ``plan``, as
+     invariant's, and an own level whose ``records`` block is not last do
+     not. The plan now reads both files through ``core/git.blob_at``, the
+     exact bytes, decoded as UTF-8; a blob that does not decode is read as
+     unreadable, as ``file_at`` reads it. ``file_at`` keeps its contract for
+     its other readers (the sweep, the rules), which compare two revisions'
+     text and are not written back. No function is added to ``core/git``.
+   - **Plug-in.** None: the move is configuration and docs. The lines
+     touched in ``core/storemigrate`` are host (:need:`DEC_ADR_035_D15`); no
+     plug-in or map entry is added, and the change owes the ``empty``
+     removal run.

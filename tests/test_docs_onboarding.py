@@ -71,7 +71,7 @@ TODAYS_MANIFEST = (
 STARTER_MANIFEST = TODAYS_MANIFEST.replace(
     "\n# Everything else",
     "\ndocs:\n  format: sphinx\n  needs:\n    state: enforced\n    srcdir: invariant-docs\n"
-    "\nitems:\n  backend: sphinx_needs\n  path: invariant-docs/backlog.rst\n"
+    "\nitems:\n  backend: sphinx_needs\n  path: invariant-docs/backlog\n"
     "\nguidelines:\n  ruleset: invariant-docs/guidelines/ruleset.yaml\n"
     "\n# Everything else",
 )
@@ -81,7 +81,7 @@ STARTER_MANIFEST = TODAYS_MANIFEST.replace(
 STARTER_STORE = {
     "records": {"backlog": "store", "guidelines": "store"},
     "docs": {"format": "sphinx", "needs": {"state": "enforced", "srcdir": "notes"}},
-    "items": {"backend": "sphinx_needs", "path": "notes/backlog.rst"},
+    "items": {"backend": "sphinx_needs", "path": "notes/backlog"},
     "guidelines": {"ruleset": "notes/guidelines/ruleset.yaml"},
 }
 
@@ -595,7 +595,7 @@ class TestNonInteractiveInit:
         if shape == "absent":
             # ADR-018 D11: the docs starter, which documents every area.
             assert written == STARTER_MANIFEST
-            assert (toy / SRC / "architecture" / "overview.rst").is_file()
+            assert (toy / SRC / "architecture" / "system" / "index.rst").is_file()
         else:
             assert written == TODAYS_MANIFEST
             assert tree(toy / SRC) == before
@@ -703,10 +703,10 @@ class TestLocationOffer:
         assert m.get("paths.docs") == "design/arch"
         assert m.source_of("paths.docs") == f"repo:{MANIFEST_RELPATH}"
         # The starter's source directory is the one above the chosen path.
-        assert (unrelated / "design" / "arch" / "overview.rst").is_file()
+        assert (unrelated / "design" / "arch" / "system" / "index.rst").is_file()
         assert (unrelated / "design" / "conf.py").is_file()
         assert m.get("docs.needs.srcdir") == "design"
-        assert m.get("items.path") == "design/backlog.rst"
+        assert m.get("items.path") == "design/backlog"
         # The mandate's ruleset (ADR-018 D8, increment 5) follows the docs
         # project (ADR-020 D10); nothing under the existing directory moves.
         assert m.get("guidelines.ruleset") == "design/guidelines/ruleset.yaml"
@@ -744,7 +744,7 @@ class TestLocationOffer:
         assert m.get("enforcement.profile") == "standard"
         # The starter goes where records.docs resolves (ADR-016 ruling G), and
         # the items store with it (ADR-018 D3).
-        assert (m.store.root / SRC / "architecture" / "overview.rst").is_file()
+        assert (m.store.root / SRC / "architecture" / "system" / "index.rst").is_file()
         assert (m.store.root / SRC / "conf.py").is_file()
         assert m.get("docs.needs.state") == "enforced"
         assert m.get("records.backlog") == "store"
@@ -829,7 +829,7 @@ class TestLocationOffer:
             "records": STORE_HOME_RECORDS,
             "paths": {"docs": "invariant-docs/architecture"},
             "docs": {"format": "sphinx", "needs": {"state": "enforced", "srcdir": "invariant-docs"}},
-            "items": {"backend": "sphinx_needs", "path": "invariant-docs/backlog.rst"},
+            "items": {"backend": "sphinx_needs", "path": "invariant-docs/backlog"},
             "guidelines": {"ruleset": "invariant-docs/guidelines/ruleset.yaml"},
         }
 
@@ -878,7 +878,7 @@ class TestLocationOffer:
         assert [keys for _, keys in scripted.asked] == [
             ["not_now", "incremental", "all_at_once"]
         ]
-        assert (toy / SRC / "architecture" / "overview.rst").is_file()
+        assert (toy / SRC / "architecture" / "system" / "index.rst").is_file()
 
 
 # -- D4.2-3: the assessment and the onboarding offer --------------------------
@@ -973,8 +973,11 @@ class TestOnboardingOffer:
         assert len(scripted.asked) == 1
 
     def test_no_gaps_no_offer(self, half, capsys, interactive):
-        overview = half / SRC / "architecture" / "overview.md"
-        overview.write_text(HALF + "\nbeta too, and invariant-docs.\n", encoding="utf-8")
+        # On a level too: a page on none is a gap of its own (ADR-047 D3).
+        (half / SRC / "architecture" / "overview.md").unlink()
+        index = half / SRC / "architecture" / "system" / "index.md"
+        index.parent.mkdir()
+        index.write_text(HALF + "\nbeta too, and invariant-docs.\n", encoding="utf-8")
         scripted = interactive("reuse")
         assert init(capsys)[0] == 0
         assert len(scripted.asked) == 1

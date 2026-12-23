@@ -39,6 +39,9 @@ SCAFFOLD = Path(guidelines.__file__).resolve().parent.parent / "data" / "scaffol
 CATALOGUE = SCAFFOLD / "guidelines" / "patterns.yaml"
 STARTER_RULESET = SCAFFOLD / "guidelines" / "ruleset.yaml"
 PATTERNS_REL = "docs/patterns.rst"
+#: The shipped catalogue is longer than one page may be, so the patterns page
+#: is an index and each family has a page of its own (ADR-047 D8).
+CREATIONAL_REL = "docs/patterns/creational.rst"
 CATALOGUE_REL = "docs/guidelines/patterns.yaml"
 
 FOUR_LAYERS = """\
@@ -608,15 +611,16 @@ class TestRenderWritesPatternsRst:
     def test_render_writes_patterns_rst_beside_the_rules_page(self, make_manifest, tree):
         result = self.domain(make_manifest, tree).render()
         assert (result.patterns_relpath, result.patterns_status) == (PATTERNS_REL, "new")
-        text = (tree / PATTERNS_REL).read_text(encoding="utf-8")
+        text = (tree / CREATIONAL_REL).read_text(encoding="utf-8")
         assert ".. _gof.abstract-factory:" in text
+        assert "patterns/creational" in (tree / PATTERNS_REL).read_text(encoding="utf-8")
 
     def test_the_drift_gate_reads_it(self, make_manifest, tree):
         assert f"{PATTERNS_REL} is missing" in self.current(make_manifest, tree).message
         self.domain(make_manifest, tree).render()
         verdict = self.current(make_manifest, tree)
         assert verdict.ok, verdict.message
-        assert "3 generated output(s) current" in verdict.message
+        assert "8 generated output(s) current" in verdict.message
         path = tree / PATTERNS_REL
         path.write_text(path.read_text(encoding="utf-8") + "\nmore\n", encoding="utf-8")
         assert f"{PATTERNS_REL} was edited by hand" in self.current(make_manifest, tree).message
@@ -646,7 +650,7 @@ class TestRenderWritesPatternsRst:
         )
         with pytest.raises(RenderRefused) as caught:
             domain.render()
-        assert f"{PATTERNS_REL}:" in str(caught.value) and "privacy" in str(caught.value)
+        assert f"{CREATIONAL_REL}:" in str(caught.value) and "privacy" in str(caught.value)
         assert not (tree / PATTERNS_REL).exists()
 
 
@@ -795,7 +799,7 @@ class TestTheStarter:
         assert copied == CATALOGUE.read_bytes()
 
     def test_it_renders_the_patterns_page_and_names_it_in_the_toctree(self, started):
-        page = (started / SRC / "patterns.rst").read_text(encoding="utf-8")
+        page = (started / SRC / "patterns" / "behavioural.rst").read_text(encoding="utf-8")
         assert ".. _gof.observer:" in page
         assert "\n   patterns\n" in (started / SRC / "index.rst").read_text(encoding="utf-8")
         rules = (started / SRC / "rules.rst").read_text(encoding="utf-8")
@@ -807,6 +811,7 @@ class TestTheStarter:
         rendered = json.loads(text)
         assert rendered["patterns"]["status"] == "current", rendered
         assert rendered["rules"]["status"] == "current", rendered
+        assert {part["status"] for part in rendered["parts"]} == {"current"}, rendered
 
     def test_the_starter_text_names_no_host_or_model(self):
         text = STARTER_RULESET.read_text(encoding="utf-8").lower()

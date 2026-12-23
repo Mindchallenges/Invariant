@@ -1,0 +1,352 @@
+ADR-041: I6 and I7
+==================
+
+As built: increment 6 (2026-12-15)
+----------------------------------
+
+D6 and D7, as the architecture docs describe them (``manifest.rst``, the
+adapter interface, "The targets block" and the Dart and Flutter adapter;
+``overview.rst``, ``adapters/base``, ``adapters/dart``, ``core/guidelines``,
+``core/findings``, ``core/lints`` and the table of guideline engines;
+``state_model.rst``, the runs a hazard on the command marks and the sweep's
+notes; ``cli.rst``, ``doctor``'s ``guidelines ruleset`` row and ``guidelines
+adopt``). Where the build settles what the text left open:
+
+.. dec:: ADR-041 increment 6 as built: hazards read from the resolved command of every recorded run, a declared device checked at load, and added markers counted against the merge base by a markers engine, offered to Dart projects as an ecosystem set
+   :id: DEC_ADR_041_I6
+   :status: accepted
+   :part_of: DEC_ADR_041
+   :affects: COMP_ADAPTERS_BASE, COMP_ADAPTERS_DART, COMP_CORE_MANIFEST, COMP_CORE_GUIDELINES, COMP_CORE_FINDINGS, COMP_CORE_LINTS, COMP_CORE_RULES, COMP_DOMAINS_PIPELINE, COMP_DOMAINS_SWEEP, COMP_DOMAINS_DOCS, COMP_DOMAINS_GUIDELINES, COMP_CLI_MAIN, COMP_DATA_SCAFFOLD
+
+   Every item below is a *design reading*; none changes a ruling.
+
+   - **One reading of a command.** ``Hazard`` gains ``command``, a regex over
+     the resolved command, and ``matches(output, command=None)`` fires on
+     either; an output of ``None`` is not read. ``Adapter.command_reading(
+     command, *, device_named=False)`` is the one question every run site
+     asks (``patterns.rst#gof.template-method``): the adapter's hazards whose
+     ``command`` matches, then its ``command_hazards`` answer, the strategy
+     D6 names (``patterns.rst#gof.strategy``), each hazard once by id. The
+     base ``command_hazards`` answers an empty ``CommandReading``.
+     ``CommandReading`` (``adapters/base``, ``patterns.rst#domain.value-object``)
+     holds the live hazards and the notes, and ``applied(result)`` hands a
+     ``TestResult`` back with the hazards added and the notes joined to its
+     note. ``device_named`` says the run's template carries the target's
+     declared device (below), so an adapter does not ask whether one is
+     named.
+   - **Every recorded run.** A test run (``run_tests``) and a coverage run
+     (``measure_coverage``, which the sweep's coverage run shares) apply the
+     reading to what ``read_run`` read, so ``test_runs``, ``coverage_run``
+     and the sweep record's ``hazards`` carry a command hazard as they carry
+     an output one. A build adds its ids to ``hazards`` and its notes to
+     ``note``. A lint run had no hazards: its record gains ``hazards``, the
+     command reading's ids (a lint's output hazards are still not read, as
+     D5 left them), and ``lint.clean`` fails a run carrying one as
+     ``build.passes`` does; its notes join ``note``. In the sweep, the suite
+     run applies it; a re-run of a new red and a removal run apply it and
+     are now read as ``TestResult.trustworthy`` (passed, no hazard, not zero
+     tests), so a run carrying a hazard is neither proof of green nor a
+     removal pass; a target leg reads it in its leg strategy, a hazard
+     making the leg ``fail``. A sweep leg's ``builds`` entry has no note
+     (D3's shape), so a reading's notes go to the sweep's notes, printed by
+     ``sweep run`` as ``target <t>'s <leg> leg: <note>``.
+   - **Flutter's reading.** ``flutter_test.update_goldens`` is a regex
+     hazard on the command (``Hazard.command``): ``flutter test`` followed in
+     the same simple command by the token ``--update-goldens``, a path to
+     ``flutter`` included, ``can_overstate`` true. A quoted
+     ``--update-goldens`` inside an argument also fires it: that is the
+     overstating direction, which blocks. ``flutter.no_explicit_device`` is
+     ``FlutterAdapter.command_hazards``, which reads shell words:
+
+     - A command that does not read as shell words, or whose first word is
+       neither ``flutter`` nor ``dart`` (a path to either counts), is noted
+       "cannot tell whether a device is named" and raises nothing. A ``dart``
+       command runs on the host VM and chooses no device, so it is not
+       noted.
+     - The subcommand is the first word after ``flutter`` that is not an
+       option or the value of ``-d``/``--device-id``. ``test`` asks the
+       device question when a positional argument's first path part is
+       ``integration_test``; ``drive`` and ``run`` always ask it; ``build``
+       and everything else never do.
+     - A device is named by ``-d``, ``-d<id>``, ``--device-id``,
+       ``--device-id=<id>``, before or after the subcommand.
+     - ``can_overstate`` is unset, so the safe default holds.
+     - ``DartAdapter`` keeps the base answer and neither hazard: a pure Dart
+       project has no ``flutter_test``.
+   - **A declared device at load.** ``targets.<id>.device`` is exactly one
+     placeholder, ``"{name}"``, which ``vars`` or ``discover`` fills, never
+     ``result_bundle``. Load refuses a target that declares one when no leg
+     template contains it. D3's own ``macos`` example builds with ``flutter
+     build macos`` and names the device only on its integration leg, so "its
+     build or integration template" is read as the target's templates
+     together, not each one. The adapter's device question is skipped only
+     for a leg whose template carries the placeholder
+     (``Target.names_device(leg)``); a leg without it falls back to the
+     adapter's reading, so declaring a device never silences a leg that does
+     not use it. A leg template with a lone brace, which no command could
+     fill, is refused at load naming the leg rather than raising out of it
+     (a Boy-Scout fix to increment 3's leg check).
+   - **The markers engine in the schema.** ``pattern`` checks read their
+     keys by engine: ``regex`` needs ``in`` and ``match``, ``markers`` needs
+     ``markers``, a non-empty list from the closed vocabulary
+     ``MARKER_KINDS`` (``suppression``, ``coverage_ignore``,
+     ``update_goldens``), and refuses ``in`` and ``match``. So a misspelt kind
+     is refused rather than loading as a rule that never fires (BUG_050's
+     shape). ``guidelines.ruleset_valid`` refuses a ``markers`` rule no
+     configured adapter offers. ``baselined`` is false for it, a baseline
+     entry naming one is refused, and ``baseline --record``, ``--prune`` and
+     ``baseline_only_shrinks`` evaluate only baselined rules. The edit
+     advisory does not advise it: like a cochange, it describes the change
+     against its base, which an edit alone cannot read.
+   - **Dart's markers** (``adapters/dart_markers``, beside ``dart_lint``).
+     ``DartAdapter.markers`` answers ``.dart`` through the region reader's
+     masks: ``suppression`` from each ``//`` comment's ``ignore:`` or
+     ``ignore_for_file:`` list, one marker per comma-separated name (its
+     first word), the comment read as the analyzer reads it, from ``//`` on;
+     ``coverage_ignore`` from ``coverage:ignore-line``, ``-start``, ``-end``
+     and ``-file`` in any comment; ``update_goldens`` from
+     ``autoUpdateGoldenFiles = true`` in code. A file the reader cannot
+     finish answers ``None``. A file named ``analysis_options.yaml`` is read
+     as YAML with its line numbers: each ``analyzer: errors: <name>:
+     ignore``, each ``linter: rules: <name>: false`` and each ``analyzer:
+     exclude`` glob (named by the glob) is a ``suppression`` marker on its
+     own line; an entry of another shape is not one, and text that is not
+     YAML answers ``None``. Every other file answers ``None``. ``markers``
+     joins ``guideline_engines``.
+   - **Counting** (ruling 10, ``core/findings``). Per changed file present
+     in the tree: its markers now, and at the merge base through
+     ``History`` (``existed``, then ``before``); a file that did not exist is
+     compared with nothing, and a deleted file is never asked. Each marker's
+     fingerprint is of the rule, its kind, its name and its line collapsed.
+     Base markers hold tree markers of the same fingerprint first, in line
+     order; the rest are new by fingerprint. For each ``(kind, name)`` whose
+     count rises by *n*, the first *n* of its new markers, in line order, are
+     findings on their lines, so an exception's fingerprint names a real
+     line. Unanswerable, one finding per file and never a pass: the file
+     unreadable, the markers not readable now or at the base, no history,
+     whether it existed unknown, its base bytes unreadable or not text. A
+     renamed file is a new path compared with nothing: ruling 10's "a line
+     moved to another file counts there", which ``History`` answers by path.
+   - **Set aside** (ruling 11). ``core/rules`` hands ``core/findings`` a
+     ``set_aside(rel, text)`` callable: ``coverage_exclude`` and
+     ``non_source`` by the manifest's globs, and a generated file by the
+     adapters' ``is_generated`` (Dart: a ``.dart`` file whose first non-blank
+     line holds ``GENERATED CODE - DO NOT MODIFY BY HAND``), the base answer
+     ``False``. It is asked only for a markers rule, before any marker is
+     read, and each file set aside is named once in the verdict's detail with
+     its reason.
+   - **Clearing** (ruling 12). An excepted fingerprint is ``excepted``, named
+     and never counted, exactly as a pattern finding's; another finding of
+     the same file stands. An agent's verdict on a markers rule is refused at
+     P1, since the engine answers a pattern rule, and its ``owner: user``
+     refuses an agent's exception and override.
+   - **The ecosystem set.** ``data/scaffold/guidelines/sets/dart.yaml`` holds
+     a section ``dart`` and the three rules, each ``origin: {set: dart,
+     version: 3}``, and names the ecosystems it serves (``dart``,
+     ``flutter``). ``domains/docs.default_ruleset`` inserts its sections and
+     rules into the default set's text for a project declaring one of them
+     (``ecosystem_sets``: a table of data, no pattern). So ``guidelines
+     adopt`` adds them as it adds any absent default, ``doctor``'s
+     ``guidelines defaults`` row offers them by their newer origin version,
+     ``init``'s starter writes them, and nothing else changes for any other
+     project. The one glob matcher's ``**/`` needs a folder above the file,
+     so D7's ``**/*.dart`` and ``**/analysis_options.yaml`` would miss a file
+     at the root, the root's ``analysis_options.yaml`` first of all. The set
+     writes ``*.dart``, whose ``*`` crosses ``/``, and adds the root's
+     ``analysis_options.yaml`` beside ``**/analysis_options.yaml``:
+     ``dart.suppression_added`` applies to all three, the other two rules to
+     ``*.dart``.
+   - **Doctor.** With no ruleset configured, the ``guidelines ruleset`` row
+     of a project whose ecosystems bring a set warns that those rules are not
+     judged, naming them and ``invariant guidelines adopt``.
+   - **The engine seam (the user's ruling, 2026-12-15).** The guideline
+     judge failed ``solid.open-closed``: the markers engine had been wired
+     in by an ``engine == markers`` branch at each engine-blind site
+     (``findings.evaluate``'s per-file dispatch, the reader's ``pattern``,
+     ``_check_summary``, ``baseline_rule_problems`` and the edit advisory)
+     and a third name in ``baselined``'s exclusion, so the next engine
+     would edit the same places again. Of the judge's three options the
+     user picked (a): a full engine Strategy seam, regex, fitness and
+     markers all moved onto it in this increment, so no ``engine == X``
+     branch remains at those sites. As built:
+
+     - ``core/guidelines.Engine`` is one engine of a ``pattern`` or
+       ``boundary`` check (``patterns.rst#gof.strategy``): its ``name`` and
+       ``kind``, the keys it adds to its kind's (``required``,
+       ``optional``), ``read``, which validates the raw check and builds
+       the ``Check``, the adapter question it needs (``needs``) with the
+       refusal said where no configured adapter offers it (``unoffered``),
+       ``summary``, ``unbaselined`` (why no baseline holds its findings, or
+       ``None`` where one can) and ``advised_at_edit``. ``ENGINES`` holds
+       ``regex`` and ``markers`` (``pattern``) and ``imports`` and
+       ``fitness`` (``boundary``), in that order, which is the order a
+       refusal names them in. ``engine_of(kind, name)`` is the one lookup:
+       a name the table lacks, or one of another kind, reads as the kind's
+       first engine (``regex``, ``imports``), after the refusal is
+       recorded, as every unknown engine was read before; ``engines_of``
+       names a kind's engines.
+     - Every engine-blind site asks the descriptor. The reader's ``check``
+       adds the engine's keys and reads ``pattern`` and ``boundary``
+       through one ``engine_check``, which asks the adapter question only
+       for a name the table holds, so an unknown or deferred engine is
+       refused as such and never as unoffered. ``_check_summary``,
+       ``baselined``, ``baseline_rule_problems``, ``core/rules``'
+       ``baseline --record --rule`` refusal and ``_advised_at_edit`` read
+       ``summary``, ``unbaselined`` and ``advised_at_edit``.
+       ``domains/guidelines``' adopt plan names for ``baseline --record``
+       only rules ``baselined`` holds, so a Dart project's adopted markers
+       rules (and a layer map on ``fitness`` evidence) are no longer
+       handed to a record that refuses them.
+     - ``core/findings`` evaluates through tables beside ``_TREE_EVALUATORS``,
+       keyed by the rule's strategy (its engine's name for ``pattern`` and
+       ``boundary``, its kind otherwise): ``_FILE_EVALUATORS``, asked per
+       changed file under ``applies_to`` after a path exception (``regex``,
+       ``markers``, ``imports``, and ``cochange``, which is asked of deleted
+       paths too and keeps its forms inside), and ``_TEST_EVALUATORS``,
+       asked once over the files a rule covers from a recorded test run,
+       each naming the inputs without which its rules are not evaluated
+       (``fitness``: ``Fitness``; ``semver``: ``Fitness`` and ``SdkBase``).
+       The evaluators share one ``_Inputs``, the callables ``evaluate`` was
+       handed and what it reads once.
+     - ``semver`` is not a pattern engine: it is a derived *kind* with no
+       engine. It branched at ``evaluate``'s dispatch and filter exactly as
+       ``fitness`` did, so it moved onto ``_TEST_EVALUATORS``. Its summary
+       and its baselining stay with the kinds (``_check_summary``'s kind
+       cases, ``BASELINE_KINDS``): the kinds are the schema's closed set,
+       which only a schema version changes, while engines arrive within
+       one.
+     - A new engine is one ``Engine`` entry and one evaluator entry; no
+       dispatch site changes, which ``tests/test_adr_041_hazards.py``
+       proves with a toy engine added to both tables. Behaviour of
+       ``regex``, ``imports`` and ``fitness`` is unchanged: their tests run
+       unchanged.
+     - **Patterns.** Each ``Engine`` and each evaluator entry is a strategy
+       (``patterns.rst#gof.strategy``); the tables that hold them are
+       data, not an abstraction, so no catalogue pattern applies and none
+       is added. ``MarkerLike`` is the inner layer's structural view of
+       the adapter's ``Marker`` value object
+       (``patterns.rst#domain.value-object``), defined where the policy
+       lives as ``ReferenceLike`` is. ``Markers`` is a port that
+       ``core/rules``' ``_markers`` adapts the stacked adapters' ``markers``
+       question to (``patterns.rst#gof.adapter``), and ``SetAside`` is a
+       predicate over a file that names its reason
+       (``patterns.rst#domain.specification``); both are injected into
+       ``evaluate`` (``patterns.rst#enterprise.dependency-injection``).
+   - **The tests.** ``tests/test_adr_041_hazards.py`` holds the deliverable:
+     each counting case of ruling 10, each set-aside of ruling 11, an
+     excepted fingerprint clearing one finding and not another, an agent's
+     ``na`` refused, an unreadable side unanswerable, a script command noted
+     "cannot tell", and an undeclared device placeholder refused. The unit
+     tests sit with their modules: ``Hazard.command`` and the reading in
+     ``tests/test_adapters.py``, Flutter's forms and Dart's markers in
+     ``tests/test_adapters_dart.py``.
+   - **Not in this increment:** the proof (increment 7).
+
+As built: increment 7 (2026-12-16)
+----------------------------------
+
+D10 and D12: the proof, on a throwaway app outside the repository. It changes
+no architecture page. Where running it settles what the text left open:
+
+.. dec:: ADR-041 increment 7 as built: the proof on a throwaway five-platform app, each gate failing and clearing through invariant's own commands, the rulings only the user gives left to the user, and the Windows and Linux legs owed
+   :id: DEC_ADR_041_I7
+   :status: accepted
+   :part_of: DEC_ADR_041
+   :affects: COMP_ADAPTERS_DART
+
+   Every item below is a *design reading*; none changes a ruling. What the
+   proof found that needed the user was ruled on 2026-12-22
+   (:ref:`rulings 19 to 25 <adr-041-ruling-19>`), and the changes it ruled
+   are :need:`DEC_ADR_041_D13`, for increment 8.
+
+   - **The increment lands through the docs lane.** The proof changes no
+     code of this repository, so the ``tdd`` pipeline it was started in had
+     no honest red and was abandoned. The record (this decision, its
+     transcript and rulings 19 to 25) lands through the ``docs`` lane.
+     This was the session's own reading, not a ruling.
+
+   - **The proof is a transcript, not a test.** D12 asks for the gates on a
+     real ``flutter create`` app, its builds and its devices, which no test of
+     this repository may depend on. The transcript below is the record, as
+     ADR-019's "What was run" was; the unit tests of increments 1 to 6 hold
+     each reading in this repository.
+   - **Set up through invariant's commands.** The app is its own git
+     repository. ``invariant init --home repo --yes`` with ``--set`` for
+     ``commands:build`` and ``commands:lint`` wrote its manifest, the docs
+     starter and the default guidelines, the Dart set among them (I6: the
+     starter writes them, since it writes the shipped defaults);
+     ``guidelines adopt --dry-run`` then reads all three marker rules
+     ``current`` and says "nothing to adopt". ``configure`` changed the
+     lint command, and ``session start``, ``session isolate`` and
+     ``pipeline start`` set up the change. No question writes ``targets``
+     or ``discover``, so those were written into the manifest by hand.
+   - **The rulings only the user gives stay the user's.** ``guidelines
+     add`` (the sample style rule D10 asks for) and ``guidelines except``
+     (the excepted marker) are the user's rulings (ADR-032 D7, ADR-043 D3).
+     Run by the agent, with no terminal and no signer in the proof's own
+     invariant home, each was refused and wrote nothing. ``add --dry-run``
+     shows that the sample rule validates against the ruleset. The two
+     steps are recorded owed (:ref:`ruling 23 <adr-041-ruling-23>`), to be
+     proven at the consuming project's first real use. Here the mask's
+     reading of the same view file is shown through the adapter, and
+     increments 4 and 6 hold the engine path in their tests.
+   - **The lint command is ``dart analyze``.** With the sample plugin
+     enabled under ``plugins:`` in ``analysis_options.yaml``, ``flutter
+     analyze`` (Flutter 3.47.9) finishes before the plugin's isolate
+     answers, so it prints "No issues found!" over a file the plugin flags,
+     run after run. ``dart analyze`` waits for the plugin and prints its
+     finding in the line format I2 reads for both tools. The proof arms
+     ``commands.lint: dart analyze``, which a Flutter project may use (I2),
+     and :ref:`ruling 22 <adr-041-ruling-22>` makes it the documented
+     command for a project that enables a plugin.
+   - **A device is discovered by the project's script.** Each device target
+     declares ``device`` and fills it through ``discover`` from a script in
+     the app that asks ``flutter devices --machine``, so no identifier is
+     written down (D6).
+   - **An unstartable leg is the runner's to say.** The Windows and Linux
+     targets run a script that exits 75 until the project provisions its
+     VM and container. The script is led by neither ``flutter`` nor
+     ``dart``, so each of its legs is also noted "cannot tell whether a
+     device is named" (ruling 15).
+   - **A device leg is bounded.** A device leg can hang without exiting. In
+     the proof's first sweep the Android integration leg waited on an
+     emulator whose app never drew a frame, and with no ``timeout`` the sweep
+     waited with it until the leg was stopped by hand, which read ``fail``.
+     The proof's device targets then gained ``timeout`` (D3), so the next
+     hang was ``fail`` at its bound and the sweep went on by itself.
+   - **The Android integration leg did not run here.** The only Android
+     image on this Mac (API 37) either never drew a frame headless or lost
+     its package service during the install, on every boot tried. So
+     ``integration:android`` was red in every sweep, and as the first
+     sweep's red it was "still broken", never filed (ADR-010's diff). The
+     Android build leg passed every time. The integration red filed per
+     target is shown on macOS and iOS. The Android integration leg is
+     recorded owed (:ref:`ruling 24 <adr-041-ruling-24>`).
+   - **Found by the proof, ruled by the user.** Each was shown to the user
+     with the options, and nothing was changed in this increment:
+
+     - ``configure`` writes no answer equal to the adapter's default
+       (ADR-017 ruling 4), so ``commands.lint: flutter analyze`` cannot be
+       armed through a command (ruling 8). Ruled by
+       :ref:`ruling 19 <adr-041-ruling-19>`.
+     - ``guidelines.mechanical_clean`` warns in the ``standard`` profile
+       (ADR-012 ruling 7), so an added marker blocks at the landing
+       (ruling 12) only under ``strict`` or a raised level. Ruled by
+       :ref:`ruling 20 <adr-041-ruling-20>`.
+     - The verdict offers ``invariant override <rule>``, the user's
+       one-advance pass (ADR-012 ruling 4), beside the two clears ruling 12
+       names. Ruled by :ref:`ruling 21 <adr-041-ruling-21>`.
+     - ``flutter analyze`` does not report an analyzer plugin's findings
+       (above). Ruled by :ref:`ruling 22 <adr-041-ruling-22>`.
+   - **Not in this increment, and owed.**
+
+     - The Windows and Linux legs, until the consuming project provisions
+       its container and VM (ruling 2).
+     - The Android integration leg (ruling 24).
+     - The sample style rule through ``guidelines add`` and an excepted
+       marker through ``guidelines except`` (ruling 23).
+     - The code for rulings 19 to 22: increment 8 (ruling 25,
+       :need:`DEC_ADR_041_D13`).
+
+     IDEA_091 stays ``accepted``. It is not transitioned here, and it
+     closes only on the user's ruling.

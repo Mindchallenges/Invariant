@@ -2343,6 +2343,289 @@ BUG_203 = {
     ),
 }
 
+#: ADR-047 D10 (with D2, D4 and D7): the design agent reads the index and the
+#: pages of the levels a change touches, writes each piece on the page of its
+#: level, never as a diary, and cuts a page before it is full; the reviewer asks
+#: the two page rules and names text on the wrong level; the curator and the
+#: reproducer name pages, not "the overview", and the curator leaves the pages of
+#: a backlog folder to `invariant item`. Generated from the diff of the sources.
+ADR_047_D10 = {
+    "feature-architect": (
+        (
+            ("Required reading by task signal — the docs set typically has a doc per "
+             "layer; map the signal to the doc that owns it:\n"),
+            ("Start at the architecture index (`index` under `paths.docs`), if there is "
+             "one. Where it sorts the pages by level, a folder each (`system`, "
+             "`subsystems`, `components`, `domains`, `functions`, `interfaces`, "
+             "`hardware`, `deployment`, or the project's own in `docs.levels`), read the "
+             "pages of the levels the change touches, not every page. A page at an old "
+             "address that only lists where its text is now is a signpost and counts as no "
+             "read: open the page it names. A project with no level folders yet typically "
+             "has a doc per layer, given in parentheses below.\n"),
+        ),
+        (
+            ("- **Any UI surface / screen / view-model work** → the UI/view-hierarchy doc\n"
+             "- **Service / store / engine / resolver work** → the service-layer doc\n"
+             "- **End-to-end flow (ingest / transform / delete / swap / import / "
+             "migration)** → the data-flows doc\n"
+             "- **Schema, table, column, migration** → the data-model doc\n"
+             "- **Anything that crosses layers / introduces a new component** → the "
+             "overview doc (system layers + component dependency graph)\n"),
+            ("Required reading by task signal — map the signal to the page that owns it:\n"
+             "\n"
+             "- **Any UI surface / screen / view-model work, a command or a setting** → "
+             "its interface page (the UI/view-hierarchy doc)\n"
+             "- **Service / store / engine / resolver work** → its component page (the "
+             "service-layer doc)\n"
+             "- **End-to-end flow (ingest / transform / delete / swap / import / "
+             "migration)** → its function page (the data-flows doc)\n"
+             "- **State, record, schema, table, column, migration** → its domain page (the "
+             "data-model doc)\n"
+             "- **What it runs on, or where a part runs** → its hardware or deployment page\n"
+             "- **Anything that crosses layers / introduces a new component** → the system "
+             "and subsystem pages (the overview doc: system layers + component dependency "
+             "graph)\n"),
+        ),
+        (
+            ("Read each applicable doc in full — diagrams and prose. If the task spans "
+             "subsystems, read all relevant docs in parallel.\n"),
+            ("Read each applicable page in full — diagrams and prose. If the task spans "
+             "subsystems, read all relevant pages in parallel.\n"),
+        ),
+        (
+            ("project has no layer map, say so and judge direction against the overview's "
+             "layer diagram, if it draws"),
+            ("project has no layer map, say so and judge direction against the layer "
+             "diagram on the system page (with no level folders yet, the overview's), if "
+             "there is"),
+        ),
+        (
+            "itself. Phase 7 then reconciles the docs with what was built.\n",
+            ("itself. Phase 7 then reconciles the docs with what was built.\n"
+             "   - **Each piece goes on the page of its level**, where the pages are "
+             "sorted by level: a new part gets a component page, a new behaviour a "
+             "function page, a new state or record a domain page, a new command, setting "
+             "or screen an interface page, a device it runs on or talks to a hardware "
+             "page, and a place where a part runs, a deployment page. A subject that has a "
+             "page is changed there; one that has none gets it with `invariant docs page "
+             'new <level> "<title>" [--in <group>]`, which writes the page from its '
+             "level's pattern and lists it. With no level folders yet, the text goes in "
+             "the doc that owns the area.\n"
+             "   - **A page says what is.** It describes its one subject as it stands, "
+             'never as a diary of steps: "Built in increment 3" belongs in the decision '
+             "record. Text that was moved kept its words, so where the part of a page you "
+             "change still reads as a diary, put it right.\n"
+             "   - **A page has at most `docs.pages.max_lines` lines.** Once the pages are "
+             "sorted by level, `docs.page_size` blocks the landing of one that grew past "
+             "it, so cut a page before it is full: `invariant docs move <plan.yaml>` puts "
+             "sections on pages of their own, and a page the plan names among the new ones "
+             "too keeps its address and lists what left it; `invariant docs decision split "
+             "<ADR-nnn>` does it for a long decision record.\n"),
+        ),
+        (
+            ("where the code moved from the design, update the docs to match. For every "
+             "structural change identified in Phase 2 sections 3 / 4 / 5, the "
+             "corresponding doc under `paths.docs` must cover:"),
+            ("where the code moved from the design, update the docs to match. Every "
+             "structural change identified in Phase 2 sections 3 / 4 / 5 must be covered "
+             "on the page of its level under `paths.docs` (in parentheses, the doc of a "
+             "project with no level folders yet):"),
+        ),
+        (
+            ("- New component → add to the dependency diagram + component list.\n"
+             "- New / changed / removed dependency arrow → update the diagram (in the "
+             "configured diagram format).\n"
+             "- New / changed end-to-end flow → update the data-flows doc.\n"
+             "- New / changed schema → update the data-model doc.\n"),
+            ("- New component → a component page, and its box in the diagram of the "
+             "subsystem that holds it (the dependency diagram + component list).\n"
+             "- New / changed / removed dependency arrow → update the diagram that draws "
+             "it (in the configured diagram format).\n"
+             "- New / changed end-to-end flow → its function page (the data-flows doc).\n"
+             "- New / changed schema, state or record → its domain page (the data-model doc).\n"
+             "- New / changed command, setting or screen → its interface page (the doc "
+             "that describes it).\n"
+             "\n"
+             "Phase 2, item 8 holds here too: write a page as the thing is, never as a "
+             "diary, and cut it before it is full.\n"),
+        ),
+        (
+            ("  - <paths.docs>/views doc\n"
+             "  - <paths.docs>/services doc\n"
+             "  (etc.)\n"),
+            ("  - <paths.docs>/index\n"
+             "  - component   <paths.docs>/components/management-view-model\n"
+             "  - interface   <paths.docs>/interfaces/settings-screen\n"
+             "  (etc., by level; with no level folders yet, the docs by name)\n"),
+        ),
+        (
+            ("  Design docs (edited before the first advance out of design):\n"
+             "    - <paths.docs>/views doc (add DetailsSheet to view graph)\n"),
+            ("  Design docs, by level (edited before the first advance out of design):\n"
+             "    - component   <paths.docs>/components/details-sheet       [NEW]   what "
+             "it owns, its box and arrow\n"
+             "    - interface   <paths.docs>/interfaces/settings-screen     [EDIT]  opens "
+             "the details sheet\n"),
+        ),
+        (
+            "  Blast radius:   3 UI files, 2 test files, 1 doc\n",
+            "  Blast radius:   3 UI files, 2 test files, 2 docs\n",
+        ),
+    ),
+    "compliance-reviewer": (
+        (
+            ("including the duplication-registry cross-check, if the docs keep one.\n"
+             "\n"),
+            ("including the duplication-registry cross-check, if the docs keep one.\n"
+             "\n"
+             "**The documents the change touches.** Ask the engine for their length and\n"
+             "their place, and paste what it prints:\n"
+             "\n"
+             "```\n"
+             "invariant check docs.page_size docs.page_level\n"
+             "```\n"
+             "\n"
+             "`docs.page_size` fails a page of more than `docs.pages.max_lines` lines that\n"
+             "the change made longer, and names the command that cuts it: `invariant docs\n"
+             "move` for an architecture page, `invariant docs decision split` for a\n"
+             "decision record. `docs.page_level` fails a new architecture page that lies in\n"
+             "no level's folder; `invariant docs page new` puts one where it belongs. Both\n"
+             "start once the project's pages are sorted by level, and their N/A before that\n"
+             "is the engine's. Clear a fail in Phase 3. Never raise the limit and never\n"
+             "lower either rule to get past one: that is the user's ruling, so a page you\n"
+             "cannot cut is `[NEEDS-USER]`.\n"
+             "\n"
+             "Then read those pages for what no rule sees. Each finding is a `[WARN]` with\n"
+             "its page and line, put right in Phase 3:\n"
+             "\n"
+             "- **Text on the wrong level**, where the pages are sorted by level. What a\n"
+             "  part owns belongs on its component page, what the system does from start to\n"
+             "  end on a function page, what it keeps track of on a domain page, where\n"
+             "  something outside meets it on an interface page, a device on a hardware\n"
+             "  page, where a part runs on a deployment page; the layers and what crosses\n"
+             "  them on the system and subsystem pages.\n"
+             "- **A page that became a diary.** A page describes its one subject as it\n"
+             '  stands; "Built in increment 3" belongs in the decision record. Text the\n'
+             "  change only moved keeps its words and is no finding.\n"
+             "- **A page near the limit**, within a tenth of it, where `docs.page_size` has\n"
+             "  started: cut it now, or the next change is stopped.\n"
+             "\n"),
+        ),
+        (
+            ("- For every structural change, update the relevant architecture doc under "
+             "`paths.docs` — diagrams, dependency arrows, data-flow lists. After edits, "
+             "rebuild docs in Phase 6.\n"),
+            ("- For every structural change, update the relevant architecture doc under "
+             "`paths.docs` — diagrams, dependency arrows, data-flow lists. Where the pages "
+             "are sorted by level, that is the page of its level, added with `invariant "
+             'docs page new <level> "<title>"` when the subject has none. After edits, '
+             "rebuild docs in Phase 6.\n"
+             "- Text the change wrote on the wrong level goes to the page of its level, "
+             "and a diary entry to the decision record; the page then says what is.\n"
+             "- A page over or near the limit is cut with `invariant docs move "
+             "<plan.yaml>`, which puts sections on pages of their own and keeps a page the "
+             "plan names among the new ones too, or with `invariant docs decision split "
+             "<ADR-nnn>` for a decision record. Both refuse a cut that loses a line, a "
+             "need or a label, so never cut a page by hand where they serve.\n"),
+        ),
+        (
+            "  [OK]      debug-gating   all debug affordances guarded\n",
+            ("  [OK]      debug-gating   all debug affordances guarded\n"
+             "  [OK]      docs.page_size, docs.page_level   (as printed by invariant check)\n"
+             "  [WARN]    docs.wrong-level   the import flow on a component page — "
+             "<paths.docs>/components/importer:41, belongs on functions/import\n"),
+        ),
+    ),
+    "backlog-curator": (
+        (
+            "new|list|show|transition|residue` is the interface, whatever sits underneath.\n",
+            ("new|list|show|transition|residue` is the interface, whatever sits underneath.\n"
+             "\n"
+             "On the `sphinx_needs` backend `items.path` may name a folder of pages, several\n"
+             "items on each, in the order of their ids. There you never edit or place an item\n"
+             "by page or section, only through `invariant item`: it picks the page, starts a\n"
+             "new one when a page is full, and refuses `--section` and `--after`. What this\n"
+             "file calls a note in an entry's body goes in the transition's `--reason`, which\n"
+             "the item's history keeps, or, where the status stays, in `invariant item\n"
+             'residue <ID> --add "<note>"`. A closed item stays on its page.\n'),
+        ),
+        (
+            ("2. The overview doc at the configured `paths.docs` — the layer / dependency\n"
+             "   map. You will use it to identify which subsystems the item touches and\n"
+             "   which documented components it should cross-link.\n"
+             "3. Any other architecture doc whose subsystem the item obviously touches —\n"
+             "   the UI doc for a screen, the service-layer doc for a service, the\n"
+             "   data-flows doc for an end-to-end flow, the data-model doc for a\n"
+             "   schema/table.\n"),
+            ("2. The architecture index at the configured `paths.docs`, then the system and\n"
+             "   subsystem pages it lists — the layer / dependency map (with no level\n"
+             "   folders yet, the overview doc). You will use it to identify which\n"
+             "   subsystems the item touches and which documented components it should\n"
+             "   cross-link.\n"
+             "3. The page of each subject the item obviously touches — the interface page\n"
+             "   of a screen or command, the component page of a service, the function page\n"
+             "   of an end-to-end flow, the domain page of a state or schema/table (with\n"
+             "   no level folders yet, the UI, service-layer, data-flows and data-model\n"
+             "   docs).\n"),
+        ),
+        (
+            ("the plain name. Prefer linking the whole subsystem's doc when pointing at a\n"
+             "subsystem.\n"),
+            ("the plain name. Link the page or need of the item's own level: a part's\n"
+             "component page, a behaviour's function page, a command's or screen's interface\n"
+             "page, the subsystem's page when pointing at a whole subsystem. Never link the\n"
+             "overview in their place, nor a signpost (an old page that only lists where its\n"
+             "text is now). With no level folders yet, link the doc that owns the area.\n"),
+        ),
+        (
+            "structure depending on the configured format.\n",
+            ("structure depending on the configured format. In a folder of pages they are\n"
+             "fields alone: set `batch` or `tier`, and skip what the steps below say of\n"
+             "sections, order and counts.\n"),
+        ),
+        (
+            "— never `git add -A`; other dirty paths belong to another session — then\n",
+            ("(in a folder, the pages your commands changed or added) — never\n"
+             "`git add -A`; other dirty paths belong to another session — then\n"),
+        ),
+    ),
+    "bug-reproducer": (
+        (
+            ("   single large file, parse it **entry-by-entry** via the CLI, never with a\n"
+             "   regex over the whole file — a whole-file regex over a very large backlog\n"
+             "   backtracks badly and hangs.\n"),
+            ("   single large file or a folder of pages, parse it **entry-by-entry** via the\n"
+             "   CLI, never with a regex over the whole of it — a whole-file regex over a\n"
+             "   very large backlog backtracks badly and hangs.\n"),
+        ),
+        (
+            ("Read the applicable architecture doc at the configured `paths.docs` **in\n"
+             "full** before deciding where the test goes:\n"),
+            ("Find the page that owns the area in the architecture index at the configured\n"
+             "`paths.docs`, and read it **in full** before deciding where the test goes (in\n"
+             "parentheses, the doc of a project with no level folders yet):\n"),
+        ),
+        (
+            ("- Service / store / engine / resolver defect → the service-layer doc\n"
+             "- View / screen / view-model defect → the UI doc\n"
+             "- End-to-end flow (ingest, transform, delete, import, swap) → the data-flows "
+             "doc\n"
+             "- Schema / column / projection defect → the data-model doc\n"
+             "- Crosses layers → the overview doc\n"),
+            ("- Service / store / engine / resolver defect → its component page (the "
+             "service-layer doc)\n"
+             "- View / screen / view-model defect → its component page, and the screen's "
+             "interface page (the UI doc)\n"
+             "- End-to-end flow (ingest, transform, delete, import, swap) → its function "
+             "page (the data-flows doc)\n"
+             "- State / schema / column / projection defect → its domain page (the "
+             "data-model doc)\n"
+             "- Crosses layers → the function page of the flow and the system page (the "
+             "overview doc)\n"),
+        ),
+    ),
+}
+
 
 def source_text(name):
     return (LIBRARY / f"{name}.md").read_text(encoding="utf-8")
@@ -2386,6 +2669,7 @@ def expected_render(name):
         *ADR_040_I1.get(name, ()),
         *ADR_040_I2.get(name, ()),
         *BUG_203.get(name, ()),
+        *ADR_047_D10.get(name, ()),
     ):
         assert text.count(old) == 1, f"{name}: the rewrite no longer matches {old!r}"
         text = text.replace(old, new)

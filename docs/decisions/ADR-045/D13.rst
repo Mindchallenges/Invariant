@@ -1,0 +1,491 @@
+ADR-045: D13 to D20
+===================
+
+.. dec:: The pages Sphinx writes on their own get the same look, from the same tokens, as a theme invariant writes into a project
+   :id: DEC_ADR_045_D13
+   :status: accepted
+   :part_of: DEC_ADR_045
+   :affects: COMP_DOMAINS_DOCS, COMP_DATA_SCAFFOLD, COMP_CMD_SETUP
+
+   *Amended 2026-12-23 by* :need:`DEC_ADR_047_D5`: built now, before the app, and every
+   registered project gets it with the levels (:need:`DEC_ADR_047_D9`), not only when its
+   owner runs the command.
+
+   The user asked that the Sphinx documents' own style follow the new design.
+
+   - A theme of one style sheet, one template and the bundled font, light and
+     dark by the device, made from the app's token file and the Archviz one.
+   - ``invariant docs theme`` writes it into the docs project (``_theme/``)
+     as managed files and says which two lines ``conf.py`` needs. It edits no
+     ``conf.py``. A new project's starter has it from the start.
+   - Files in the project and not a package: the docs environment is pinned
+     and knows nothing of invariant (:need:`DEC_ADR_018_D4`), and it must
+     build on a machine without it.
+   - A Mermaid diagram on such a page keeps its own drawing, in the token
+     colours. No Cytoscape there: that is the oracle's.
+   - Each project takes it when its owner runs the command. No project is
+     changed by this record.
+
+.. dec:: Ruling 12: the app in four layers, its features as plug-ins that own both halves, each principle met by name
+   :id: DEC_ADR_045_D14
+   :status: accepted
+   :part_of: DEC_ADR_045
+   :affects: COMP_CORE_GUIDELINES, COMP_ORACLE_WEB, COMP_CLI_MAIN
+
+   **The layers.** The ruleset's one map gains the app's paths; the four
+   derived rules then hold in TypeScript as in Python, through
+   ``adapters/node``'s import reader (:need:`DEC_ADR_032_D3`).
+
+   .. list-table::
+      :header-rows: 1
+      :widths: 24 38 38
+
+      * - Layer
+        - In the app, under ``oracle-app/src/``
+        - Holds
+      * - Entities
+        - ``entities/``, ``plugins/*/entities/``
+        - the generated contract types and pure values: a line's geometry,
+          a view's graph, a change mark
+      * - Use Cases
+        - ``use-cases/``, ``plugins/*/use-cases/``
+        - polling, a confirmed action, signing, a note; each names the
+          interfaces it needs
+      * - Interface Adapters
+        - ``adapters/``, ``plugins/*/adapters/``
+        - the ``/api/v1`` client, the passkey call, the clock, what a screen
+          shows of a use case's state
+      * - Frameworks & Drivers
+        - ``app/``, ``ui/``, ``plugins/*/ui/``
+        - Next.js routes, React components, Cytoscape.js; ``app/`` is the
+          composition root
+
+   **The Python side** by layer: ``core/settings``, ``core/needviews``
+   (Entities); ``domains/settings`` (Use Cases); ``oracle/contract``,
+   ``oracle/lines``, ``oracle/appfiles`` (what files there are and their
+   policy), ``oracle/documents`` (Frameworks & Drivers, as all of ``oracle/``
+   is).
+
+   **New arrows,** each inward or within a layer: ``core/settings →
+   core/rulings``, ``core/modelline``; ``core/rules → core/settings``;
+   ``core/needviews → core/needs``; ``domains/settings → core/settings``,
+   ``core/manifest``, ``domains/signing``, ``domains/recordcommit``;
+   ``oracle/lines → oracle/chain``, ``oracle/scan``, ``core/queue``;
+   ``oracle/documents → core/needviews``, ``domains/docs``; ``cli →`` each of
+   them, to compose. ``oracle/web`` gains only ``→ oracle/contract`` and ``→
+   oracle/appfiles``: the reads reach it as injected route groups. No arrow
+   reaches ``hosts/``. The app imports no Python and the engine no TypeScript;
+   the schema file is all they share.
+
+   **Plug-ins.** A feature owns its two halves, so taking it out takes out the
+   screen and the reads behind it:
+
+   .. list-table::
+      :header-rows: 1
+      :widths: 22 44 34
+
+      * - Id
+        - Paths
+        - Requires
+      * - ``oracle-queues``
+        - ``oracle-app/src/plugins/queues/**``, ``src/invariant/oracle/lines.py``
+        - (none)
+      * - ``oracle-settings``
+        - ``oracle-app/src/plugins/settings/**``,
+          ``src/invariant/oracle/settings.py``
+        - ``oracle-signing``
+      * - ``oracle-documents``
+        - ``oracle-app/src/plugins/documents/**``,
+          ``src/invariant/oracle/documents/**``
+        - (none)
+      * - ``oracle-signing``
+        - ``oracle-app/src/plugins/signing/**``
+        - (none)
+      * - ``oracle-sessions``
+        - ``oracle-app/src/plugins/sessions/**``
+        - (none)
+      * - ``oracle-reviews``
+        - ``oracle-app/src/plugins/reviews/**``
+        - (none)
+
+   Each entry has its ``root`` in the app, an ``entry`` file on each side, its
+   words and tests with it, no entitlement, the capability ``network`` where
+   it calls the API, and ``storage`` for ``oracle-documents``. The host offers
+   these slots: a header tab, a screen, a card in what waits, a count under
+   the lines, an action on a stop, a block beside a document, a group of API
+   routes. "Read its design" is ``oracle-documents``' contribution to a stop,
+   so without that plug-in the button is simply not there. ``src/sdk/`` is the
+   app's SDK surface, with its version; a plug-in imports the host through it
+   alone. ``src/plugins/registry.ts`` joins the map's composition root, as the
+   one file of the app that imports a plug-in's entry. The Python modules of ``signing``, ``sessions`` and ``reviews`` stay
+   host code, where today's page needs them, and move with the swap.
+
+   **Owed for every plug-in:** its ``absent`` and ``locked`` runs, and
+   ``empty``: the app builds and its tests pass with no plug-in at all, and
+   ``/api/v1/meta`` says which are there.
+
+   **SOLID.**
+
+   - *Single responsibility:* ``oracle/lines`` says what a stop is,
+     ``chainview`` what may be done to it, ``core/settings`` what a setting
+     means, ``domains/settings`` how one changes, a plug-in what one feature
+     shows.
+   - *Open/closed:* a new kind of stop is an entry of the table that
+     :need:`DEC_ADR_045_D3` lists, a new setting an entry of the catalogue, a
+     new screen a plug-in in the registry, a new view a question for
+     ``core/needviews``. No component tests a kind.
+   - *Liskov substitution:* each port of the app has the real client and a
+     recorded one for tests, held to one shared set of tests.
+   - *Interface segregation:* a screen depends on the reads it draws; signing
+     is a port of its own, not part of the client.
+   - *Dependency inversion:* use cases name ports, ``app/`` injects them; on
+     the Python side the CLI does. Nothing below ``adapters/`` calls
+     ``fetch`` or ``navigator``.
+
+   **Patterns.** The API client is an Adapter (``patterns.rst#gof.adapter``).
+   Polling hands its state to the screens as an Observer
+   (``patterns.rst#gof.observer``). An action, planned, confirmed and run, is a
+   Command (``patterns.rst#gof.command``). Each order of a setting is a
+   Strategy (``patterns.rst#gof.strategy``) and a lock a Specification
+   (``patterns.rst#domain.specification``). A page's tree is a Composite
+   (``patterns.rst#gof.composite``), and turning HTML into it a Builder
+   (``patterns.rst#gof.builder``). The kept builds are a Repository
+   (``patterns.rst#enterprise.repository``). Lines, stops, settings and views
+   are value objects (``patterns.rst#domain.value-object``). A route group and
+   a slot name no pattern: each is a declared list the composition root hands
+   over, as the commands' parser is.
+
+.. dec:: Ruling 12: TypeScript is invariant's second ecosystem, with every gate Python has
+   :id: DEC_ADR_045_D15
+   :status: accepted
+   :part_of: DEC_ADR_045
+   :amends: DEC_ADR_013_D6, DEC_ADR_013_D7, DEC_ADR_033_D5
+   :affects: COMP_ADAPTERS_NODE, COMP_DOMAINS_PIPELINE, COMP_DOMAINS_SWEEP, COMP_CORE_SWEEP, COMP_CORE_GUIDELINES, COMP_CORE_LINTS, COMP_CORE_BUILDS
+
+   ``project.ecosystems`` becomes ``[python, node]`` and ``commands.node``
+   names the app's commands (:need:`DEC_ADR_013_D1`), each run in
+   ``oracle-app/``: ``build`` (the export), ``test`` and ``test_one``
+   (Vitest), ``lint`` (the type check and ESLint), ``coverage``,
+   ``coverage_one`` and ``coverage_report``.
+
+   What is missing today, and is built before any screen:
+
+   - **Coverage can be read** (BUG_018). ``adapters/node`` gains
+     ``parse_coverage`` over the JSON summary both Vitest and Jest write, and
+     reads Vitest's counts of tests run.
+   - **The whole suite of every ecosystem** (IDEA_036). A sweep runs each
+     declared ecosystem's suite and keeps a record per ecosystem, and
+     ``test.all_pass`` and ``coverage.meets_floor`` read the one that owns the
+     file. Without it the daily run would never run the app's tests, and
+     nothing would say so.
+   - **Build and lint.** ``build.passes`` and ``lint.clean`` hold the app as
+     they hold any ecosystem with a command (ADR-041); where the node adapter
+     cannot read a tool's findings it gains the reader.
+   - **A registry in more than one file.** ``registries.presence`` takes a
+     list. Python's commands register in ``cli/main.py``; the app's plug-ins in
+     ``oracle-app/src/plugins/registry.ts``. The ids of both together must
+     equal the map's. A single mapping loads as a list of one.
+   - **The removal proof** keeps its one selector
+     (``tests/test_plugin_removal.py``). For a plug-in with a half in the app,
+     that test also type-checks and builds the app from a registry without it.
+   - **The floor** is the project's (85 per cent) for both. Drawing on a
+     canvas is not measured by reading pixels; what is drawn is decided in
+     Entities and tested there.
+   - **On a phone.** Each increment that draws a screen owes a look on the
+     user's phone in both palettes, as today.
+
+   A Mac without Node runs every Python test, the freshness of the built files
+   among them. Changing the app without Node is refused by its own gates, which
+   find no run.
+
+.. dec:: ADR-044's increments 4 and 5 keep their engine half and are drawn once, in the app
+   :id: DEC_ADR_045_D16
+   :status: accepted
+   :part_of: DEC_ADR_045
+   :amends: DEC_ADR_043_D4, DEC_ADR_044_D8, DEC_ADR_044_D9
+   :affects: COMP_ORACLE_SIGNING, COMP_ORACLE_WEBPAGE, COMP_ORACLE_PANEL, COMP_ORACLE_GATES
+
+   :ref:`Ruling 28 <adr-045-ruling-28>`, the user's.
+
+   - **As first queued** both increments draw on ``oracle/webpage``, which this
+     record removes: the same two screens would be built twice.
+   - **Increment 4** (queued) builds what is not drawing: the request's
+     ``choices``, the decline's ``route``, the waiting command's answer, the
+     agents' templates (:need:`DEC_ADR_044_D7` and the first half of
+     :need:`DEC_ADR_044_D8`). Its screen is this record's increment 13.
+   - **Increment 5** (queued) builds the choices in the gate cache and the
+     message the engine words (:need:`DEC_ADR_044_D9`). Its screen is this
+     record's increment 14.
+   - **Increments 1, 2, 3 and 6** are unchanged and need nothing from here. 6
+     waits on 4's engine half as it waited on 4. Its signed ``rules loosen``
+     and the check on a configuration's ruling are what
+     increment 17 here extends to every setting, so it waits on it.
+   - **In the meantime** the page shows a request as it does today, and the
+     terminal and the agents' reports show every way past a check from
+     increments 1 and 2 on. Only the phone's list of them comes later.
+   - **To keep "later" short,** the signature and the stuck session come
+     directly after the queue screens, before the settings, which need the
+     signature sheet anyway.
+   - ADR-044's approved layout and words stand; only the look is the line
+     map's, shown in the second round of the mockup
+     (:need:`DEC_ADR_045_D17`).
+
+.. dec:: Rulings 13 and 15: both pages run side by side, what the mockup does not draw gets a second round, and the old page goes when a written list is true
+   :id: DEC_ADR_045_D17
+   :status: accepted
+   :part_of: DEC_ADR_045
+   :affects: COMP_ORACLE_WEB, COMP_ORACLE_WEBPAGE, COMP_ORACLE_PANEL, COMP_ORACLE_PUSH
+
+   *Amended 2026-12-23 by* :need:`DEC_ADR_046` (IDEA_098, accepted, not built): the second round of
+   the mockup also draws the switch to side by side, and why an entry waits; both
+   are built with increment 26 (:need:`DEC_ADR_046_D21`).
+
+   - **Side by side.** The app is at ``/app/`` and today's page stays at
+     ``/``. A button in the old page's header opens the app, and whatever the
+     app cannot do yet opens the old page at the right place. So nothing is
+     ever unreachable, and nothing is drawn half.
+   - **A second round of the mockup.** The approved boards draw the queues,
+     the settings and the documents. They do not draw, in the new look, the
+     signature, a session, its conversation, a landing and the reviews, the
+     leftovers, a new session or the phone rules. They draw no screen at all for
+     adding a task, for the week's allowance, for pairing a phone, and for the
+     lists of rules and passkeys. Guideline 7 asks for a mockup of each before it
+     is built. Increment 12 makes that round with the user; increments 13 to 15,
+     19 and 26 wait for its approval. Until then "Add a task" is not drawn and the
+     allowance is a number without a link. The boards of a
+     question are approved (:ref:`ruling 24 <adr-045-ruling-24>`) and need no
+     second round.
+   - **The parity list,** checked item by item, on a phone, before the old
+     page goes:
+
+     1. Pairing by link and by code; "not paired"; the plain-HTTP warning; a
+        device removed is out at once.
+     2. The home-screen app opens the app, full screen, with its icon, without
+        pairing again; safe areas; Back.
+     3. It refreshes by itself, says how old the data is, turns red when
+        stale, recovers after a restart, and says when invariant itself is out
+        of date.
+     4. Every card under Needs you and Problems, with its action: a
+        permission, a question, input, a finished session, a signing request,
+        a proposal, a stuck session, free docs, an unknown weekly usage and its
+        Go ahead, a failed check, a broken hook, an unreadable project.
+     5. A session's detail: its last message, suggested step, more actions,
+        recent events, technical details, copying a command, Open in Terminal.
+     6. Every step the page confirms and runs, its result sheet with the
+        reason of a failure and the full output, and a result found again
+        after a reload.
+     7. The conversation: reading, sending with Undo, queued sends, Stop, slash
+        commands, answering a question, answering a permission and "always
+        allow".
+     8. The queue: move, take off, start, pause, resume, add a proposal,
+        dismiss it, a loop of waits and the wait to drop, the waiting window,
+        windows kept open, the day's starts.
+     9. New session, with its model and first prompt, and the window appearing.
+     10. Signing: sign, decline with a note, the other ways (ADR-044),
+         register, approve a further passkey, who the signers are.
+     11. Reviews and one landing, with the ruling it landed under, and an
+         overturn.
+     12. Leftovers, and closing one.
+     13. Alerts on and off for this phone, a test alert, and where a tap leads.
+     14. The phone rules, and removing one.
+     15. Every audit line the old page wrote is still written.
+
+   - **The swap** is the last increment: the app moves to ``/``, the worker
+     and the manifest point at it, ``/app/`` leads there, and
+     ``oracle/webpage``, its tests, the unversioned routes and the words only
+     it used are deleted in the same change. No switch back is kept; the
+     commit before it is the way back.
+   - **The user's word.** The list is shown to the user with what was checked
+     on the phone, and the swap waits for their yes.
+
+.. dec:: Ruling 16: a question is a record the engine keeps, filed with invariant ask; the setting only says where it is shown first
+   :id: DEC_ADR_045_D18
+   :status: accepted
+   :part_of: DEC_ADR_045
+   :amends: DEC_ADR_029_D8
+   :affects: COMP_CORE_SIGNINGSTORE, COMP_CORE_HOME, COMP_CORE_RULES, COMP_CORE_MANIFEST, COMP_HOSTS_CLAUDE_CODE, COMP_DATA_AGENTS, COMP_CMD_SESSION
+
+   .. mermaid::
+
+      stateDiagram-v2
+          [*] --> Refused: something is missing
+          Refused --> [*]: the agent completes it and files again
+          [*] --> Open: filed, whole
+          Open --> Open: you ask back, the agent replies
+          Open --> PutOff: ask me later
+          PutOff --> Open: the reminder, or you open it
+          Open --> Answered: the first answer, from any place
+          Answered --> Answered: you change it, for one minute
+          Answered --> Read: the agent has read it
+          Open --> TakenBack: the agent no longer needs it, and says why
+          Read --> [*]
+          TakenBack --> [*]
+
+   - **The record** holds the project and the session, the question's parts
+     (:need:`DEC_ADR_045_D19`), what is attached, the talk back and forth, the
+     answer with where it came from, and its state. It lives in
+     ``<invariant home>/questions/<id>/``, owner-only, beside ``signing/``: a
+     question comes from any project's worktree and is answered in one place, as
+     a signing request is. Nothing of it is in the host's transcript only, so it
+     outlives its window. No project file holds one, and none is committed.
+   - **The command,** the same for every host:
+
+     .. list-table::
+        :header-rows: 1
+        :widths: 42 58
+
+        * - ``invariant ask``
+          - Does
+        * - ``file <questions.yaml>``
+          - checks and files one question or several; prints each id and the
+            short form to show in the window. Several are shown one after the
+            other ("1 of 3") and answered one by one
+        * - ``wait <id>…``
+          - returns when there is an answer, or when the user asked back; when
+            its time is over, exit 1 "not answered yet", and the same line is
+            run again, as for a signature
+        * - ``reply <id> --file``
+          - the agent's answer to what the user asked back; it may add a choice
+            or an attachment, never take one away
+        * - ``answered <id>``
+          - what the person typed in the window, checked
+            (:need:`DEC_ADR_045_D20`)
+        * - ``withdraw <id> --reason``
+          - the question is no longer needed; the user is shown why
+        * - ``list``, ``show``
+          - what is open, and one whole
+
+   - **The setting,** ``oracle.questions.where``: ``both`` (the default),
+     ``oracle``, or ``window_first`` with ``oracle.questions.window_minutes``
+     (10 by default). It moves only the showing: the agent always files the same way and
+     the record is there from the first moment. Under ``window_first`` the card
+     and the notice come once the minutes are over. Under ``oracle`` the window
+     says only that a question waits there.
+   - **In the window** the short form is text, not the host's dialog: the
+     question, its choices numbered, the one recommended, and "whole in Oracle".
+     A dialog would stop the agent from going on with the rest (ruling 18), and
+     closing one from outside means typing into it.
+   - **The host's own question tool.** A host adapter names it
+     (``AskUserQuestion`` for Claude Code). A new check, ``questions.filed``,
+     refuses a bare call before the tool runs and names ``invariant ask file``.
+     It holds only where the page is set up with a paired device; elsewhere the
+     host's tool works as today, answering by keys included, and ``ask`` prints
+     the question whole. A host with no such tool has nothing to refuse.
+   - **The agents** are told once, in the templates and the rule on interviewing
+     the user (``conduct.interview-when-input-is-needed``): ask with ``invariant
+     ask``. Any agent may file, a subagent too; the answer goes to whoever waits
+     on its id.
+   - **Limit.** A question an agent writes as plain prose at the end of a turn is
+     no tool call, and nothing can refuse it. Its session then shows as waiting
+     for input, with Reply, as today.
+
+   **Not chosen.** *Reading the host's dialog and sending it on*: it holds a line
+   per choice and no picture, and it lives in the transcript. *The project's
+   state root*: two places to look, and a torn-down session would take its
+   question along. *One signing request kind more*: a signature covers a plan
+   that will be written; an answer covers nothing.
+
+.. dec:: Ruling 17: what a complete question holds, and what the engine refuses
+   :id: DEC_ADR_045_D19
+   :status: accepted
+   :part_of: DEC_ADR_045
+   :affects: COMP_CORE_PRIVACY, COMP_CORE_RULES, COMP_DATA_AGENTS
+
+   .. list-table::
+      :header-rows: 1
+      :widths: 20 40 40
+
+      * - Part
+        - Holds
+        - Refused when
+      * - ``question``
+        - the question, one sentence
+        - empty, or more than one line
+      * - ``about``
+        - what this is about, for somebody who has not followed the work
+        - empty
+      * - ``why_now``
+        - why it is asked now and what stands still without it
+        - empty
+      * - ``choices``
+        - two or more, each with a title and ``leads_to``
+        - fewer than two, one without ``leads_to``, or two that say the same
+      * - ``open``
+        - in place of choices, for an answer only the user can word: what kind of
+          answer helps, and an example
+        - neither this nor choices
+      * - ``recommends``
+        - the choice, or for an open question the proposed answer, and why
+        - missing, naming no choice, or without a reason
+      * - ``attached``
+        - each picture, text or page it talks about, with a caption
+        - a file that cannot be read, no caption, or a reference in the text that
+          is not attached
+      * - ``many``
+        - whether several choices may be taken
+        - (no by default)
+
+   - **References.** The engine looks for paths, links, ids of needs and file
+     names in every part. Each must be attached, and then the text says it by its
+     caption. **A link is no attachment**: the page behind it may ask for a login
+     the phone does not have, so a design canvas is attached as pictures. A page
+     of the project's documents is attached by name and read in the app.
+   - **Plain words.** The parts are held to :need:`DEC_ADR_044_D1`'s test: no
+     command, option, id, path or commit outside an attachment
+     (``oracle.plain-words``). Technical ids stay in the record and show under
+     Technical details.
+   - **The answer to a refusal** names every part that is missing or wrong at
+     once, with what would do. Nothing is filed and the user sees nothing.
+   - **A setting,** ``oracle.questions.incomplete``: ``refuse`` (the default) or
+     ``mark``, which shows the question with "Not complete" and what is missing.
+     ``mark`` is looser and asks for the passkey (the board draws it so).
+   - **What the engine cannot judge** is whether the words are clear. The user's
+     way out is asking back, and "I cannot decide from this" is offered as the
+     first words of it.
+
+.. dec:: Rulings 16, 19 and 20: one use case takes every answer, the first one counts, and only a person can give one
+   :id: DEC_ADR_045_D20
+   :status: accepted
+   :part_of: DEC_ADR_045
+   :affects: COMP_ORACLE_WEB, COMP_ORACLE_ATTENTION, COMP_HOSTS_CLAUDE_CODE, COMP_ORACLE_NOTIFY, COMP_ORACLE_PUSH
+
+   - **One port for every place.** ``domains/questions`` owns
+     ``AnswerChannel``: ``offer`` a question, and ``close`` it because it was
+     answered elsewhere, taken back or put off. A channel hands an answer in
+     through one call, ``answer(question, answer, channel, evidence)``. There are
+     three: the oracle, the window, and speaking (:need:`DEC_ADR_045_D23`).
+   - **The first answer counts.** The call holds the question's lock. A second
+     one changes nothing and is told what was answered and where; the other place
+     then says "Answered at the Mac" or "Answered in Oracle", with the answer.
+   - **An answer** is any of: one or more choices, the user's own words, both, and
+     attachments. Their own words alone are a full answer. For one minute the
+     user may change it. The later one stands: an agent that has read the first is
+     told, and cannot land before it has read the second. After that they write
+     to the session.
+   - **Asking back** keeps the question open. The waiting command returns with
+     what was asked, the agent replies, and both stand under the question. Asking
+     for the agent's opinion is this and nothing more: a reply is never an answer.
+   - **Later.** The user picks when to be reminded: in an hour, this evening or
+     tomorrow morning. The card stays among what waits, with its button, below
+     those not put off, and moves up again with a notice at that hour. The question stays open and the agent keeps
+     waiting.
+   - **Only a person answers.** An answer from the page needs the device token,
+     the page's own origin and a nonce, as every action does. An answer from the
+     window is what the person typed: the agent hands in their words and the
+     choice it reads in them, and the engine accepts it only if the prompt hook
+     recorded those words from this window after the question was filed. A line
+     the oracle typed itself never counts. The page shows the words beside the
+     choice, so a wrong reading is seen.
+   - **Nothing decides by itself.** There is no expiry, no default and no button
+     that hands the decision over. The agent may take a question back only with a
+     reason, which the user is shown.
+   - **A ruling is not an answer.** Where the outcome needs the user's signature
+     (an exception, a loosened setting, a rule), the answer tells the agent which
+     way to go, and the agent then files the signing request
+     (:need:`DEC_ADR_037_D1`). No gate takes a question's id as proof of a
+     ruling, and the question says so under a choice that will ask for one.
+   - **Its boards.** The card and the screens are new kinds of row, so the user
+     approves a mockup first (``oracle.new-surface-gets-a-mockup``). Boards 14 to
+     18 draw them (:doc:`oracle-panel.rst </architecture/oracle-panel>`,
+     "Questions from agents"), and the user approved them
+     (:ref:`ruling 24 <adr-045-ruling-24>`).

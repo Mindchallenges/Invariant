@@ -83,9 +83,11 @@ def toy_needs():
 
 
 class TestTypes:
-    def test_the_defaults_are_the_seven_baseline_types(self):
+    def test_the_defaults_begin_with_the_seven_baseline_types(self):
+        """One per role. What follows them is ADR-047 D1's: more elements."""
         types = needs.default_types()
-        assert [(t.role, t.directive, t.prefix) for t in types] == [
+        assert {t.role for t in types[7:]} == {"element"}
+        assert [(t.role, t.directive, t.prefix) for t in types[:7]] == [
             ("requirement", "req", "REQ_"),
             ("decision", "dec", "DEC_"),
             ("element", "comp", "COMP_"),
@@ -96,9 +98,9 @@ class TestTypes:
         ]
 
     def test_the_item_types_follow_the_items_id_prefix(self):
-        types = {t.role: t.prefix for t in needs.default_types("HEAP_")}
+        types = {t.directive: t.prefix for t in needs.default_types("HEAP_")}
         assert types["idea"] == "HEAP_IDEA_" and types["bug"] == "HEAP_BUG_"
-        assert types["element"] == "COMP_"
+        assert types["comp"] == "COMP_"
 
     def test_a_set_list_replaces_the_defaults_whole(self):
         raw = [

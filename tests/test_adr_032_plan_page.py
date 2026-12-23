@@ -536,7 +536,7 @@ class TestTheCommands:
 def test_the_starter_template_names_the_plan_page():
     template = (Path(docs_domain.__file__).resolve().parent.parent / "data" / "scaffold"
                 / "sphinx" / "index.rst").read_text(encoding="utf-8")
-    assert "   backlog\n   plan\n" in template
+    assert "   backlog/index\n   plan\n" in template
 
 
 # -- this repository -----------------------------------------------------------------

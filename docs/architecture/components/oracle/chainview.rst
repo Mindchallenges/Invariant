@@ -1,0 +1,58 @@
+``oracle/chainview``
+====================
+
+.. comp:: ``oracle/chainview``
+   :id: COMP_ORACLE_CHAINVIEW
+   :part_of: SUB_ORACLE
+
+   **Owns:** the chain as the phone reads it (:need:`ADR-027 <DEC_ADR_027>`
+   increment 3, rulings 14 to 16, :need:`DEC_ADR_027_D31` to
+   :need:`DEC_ADR_027_D37`): ``ChainReader``, one read of the chain ledger
+   (``chainstep.read_ledger``, without its lock), each registered project's
+   queue (its path found again once a minute) and the weekly-usage hold
+   through the injected ``usage`` reader; each project's status and the
+   actions it offers now; the action keys
+   (``<project>|chain:<action>[:<entry or item>]``) and ``derive``, the
+   ``invariant`` argv, folder and facts an offered action runs with. Since
+   ADR-031 increment 4 (:need:`DEC_ADR_031_I4`), each project's kept-window
+   count, its chained starts today and its sessions started today, counted
+   by the ``sessions`` reader the CLI injects (the count of
+   ``oracle chain status``), and a landing's ``outcome``. Since ADR-027
+   increment 7 (:need:`DEC_ADR_027_D70`), each entry's unmet ``waits_on``,
+   judged by ``core/queue.waiting`` over the ``standings`` reader (read only
+   when some entry waits), and no Remove offered on an entry another waits
+   on. Since ADR-042 increment 3 (BUG_191, :need:`DEC_ADR_042_D11`), a
+   chain that follows nothing and is not paused offers ``start`` on its first
+   runnable queued entry (no proposal, waiting on nothing), the step
+   ``oracle chain start <project> --entry``. Since ADR-027 ruling 25 and
+   ADR-038 ruling 14 (:need:`DEC_ADR_027_D81`, :need:`DEC_ADR_038_D12`,
+   :need:`DEC_ADR_038_D13`): each project's ``loops`` and whether one holds
+   its chain (``hold``), each entry's ``loop``, ``held`` and ``needs`` (the
+   dependency its wait would start), all judged under the project's own
+   ``oracle.chain`` settings through the injected ``settings`` reader
+   (``chain.read_settings``, read again once a minute while an entry
+   waits); the status ``loop_held`` while a loop holds a chain that runs
+   nothing; and ``first_runnable`` stopping at an entry held by a loop and
+   offering a waiting entry's dependency. Since ADR-043 increment 5
+   (:need:`DEC_ADR_043_D9`, :need:`DEC_ADR_043_I5`): a proposal's three
+   actions whatever the chain does, ``accept`` on a queued entry of the
+   ``propose`` mode (``queue accept --if-queued-at``), ``dismiss`` on a
+   proposed entry no queued entry waits on (``queue remove --if-queued-at``)
+   and ``add_item`` on a backlog proposal (``queue add``), each proposal
+   carrying its entry's ``mode``; ``derive`` builds each action's argv from a
+   table, one entry per action, and the facts its sheet shows from a second
+   one. Since ADR-038 ruling 15
+   (:need:`DEC_ADR_038_D21`, :need:`DEC_ADR_038_D22`): the statuses
+   ``reopening`` and ``stuck`` for a followed job with no window, by whether
+   a try is due, and, for an idle chain, ``starting_soon`` while its ten
+   minutes run, ``window_held`` while an open window holds it,
+   ``limit_held`` while hours or a cap the user set do, and ``not_running``
+   once its starts did not come up;
+   ``current`` carries ``lost`` and its ``tries``; ``renew``, which runs
+   ``oracle chain resume``, is offered in Pause's place once the job's three
+   tries are spent, and for no other reason. Since ADR-046 increment 4
+   (:need:`DEC_ADR_046_I4`): ``current`` and ``landed`` are lists, each start
+   with its own ``standing`` and its session's ``row``, by which the panel files it.
+
+   **Never does:** write anything; run or launch anything; import ``hosts/``;
+   offer an action D29's or D25's verbs would refuse.

@@ -3,7 +3,8 @@
 What the gates key on is a **role**, never a prefix (ruling 11). A role is a
 fixed engine concept; a type is the project's own sphinx-needs directive,
 mapped to one role or to none (an extension type). ``docs.needs.types`` holds
-the map, and the defaults are the seven baseline types.
+the map. The defaults are the seven baseline types, one per role, and one more
+``element`` type for each other level of the documentation (ADR-047 D1).
 
 This module is pure apart from reading a file it is handed:
 
@@ -33,7 +34,7 @@ import json
 import os
 import re
 from collections import Counter
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path, PurePosixPath
 from typing import Any
@@ -45,8 +46,11 @@ ROLES = ("requirement", "decision", "element", "ui", "rule", "idea", "bug")
 #: The roles whose one type is an item type the items backend reads and mints.
 ITEM_ROLES = ("idea", "bug")
 
-#: Each role's default type: (directive, prefix). The item roles' prefixes
-#: are what the items backend mints, so they follow ``items.id_prefix``.
+#: The default types: (role, directive, prefix). The item roles' prefixes are
+#: what the items backend mints, so they follow ``items.id_prefix``. The first
+#: seven are the baseline, one per role. The rest are the other levels'
+#: subjects (ADR-047 D1), all elements and after ``comp``, so the role's first
+#: type, the one a generated need is written as, stays ``comp``.
 _DEFAULT_TYPES = (
     ("requirement", "req", "REQ_"),
     ("decision", "dec", "DEC_"),
@@ -55,6 +59,13 @@ _DEFAULT_TYPES = (
     ("rule", "rule", "RULE_"),
     ("idea", "idea", "IDEA_"),
     ("bug", "bug", "BUG_"),
+    ("element", "sys", "SYS_"),
+    ("element", "sub", "SUB_"),
+    ("element", "dom", "DOM_"),
+    ("element", "func", "FUNC_"),
+    ("element", "iface", "IF_"),
+    ("element", "hw", "HW_"),
+    ("element", "node", "NODE_"),
 )
 
 DEFAULT_DECISION_STATUSES = ("proposed", "accepted", "superseded", "rejected")
@@ -66,8 +77,10 @@ DEFAULT_REQUIRE_LINKS = (
 #: The two states of a project (D10).
 STATES = ("migrating", "enforced")
 
-#: The page under the source directory holding the work items, as the
-#: starter writes it (D11) and ``item migrate`` defaults to (D14).
+#: The folder under the source directory holding the work items, several on a
+#: page (ADR-047 D7): what a new project has and ``item migrate`` defaults to.
+ITEMS_FOLDER = "backlog"
+#: The one page that holds them where a project keeps a single one (D11).
 ITEMS_PAGE = "backlog.rst"
 
 PREFIX = re.compile(r"^[A-Z][A-Z0-9_]*_$")
@@ -108,7 +121,7 @@ def item_prefix(role: str, id_prefix: str = "") -> str:
 
 
 def default_types(id_prefix: str = "") -> tuple[NeedType, ...]:
-    """The seven baseline types, the item types following ``items.id_prefix``."""
+    """The default types, the item types following ``items.id_prefix``."""
     return tuple(
         NeedType(
             directive,
@@ -738,6 +751,29 @@ _UNTREED = frozenset({"_build", "__pycache__"})
 _RECORD_VERSION = 1
 
 
+def _untreed(directory: str) -> bool:
+    """Whether a directory of this name is no part of a source directory's
+    tree: a hidden one (the environment ``.venv``), or build output."""
+    return directory.startswith(".") or directory in _UNTREED
+
+
+def tree_files(srcdir: Path) -> Iterator[Path]:
+    """Every file of the source directory's tree, folder by folder in order."""
+    for dirpath, dirnames, filenames in os.walk(srcdir):
+        dirnames[:] = sorted(d for d in dirnames if not _untreed(d))
+        for name in sorted(filenames):
+            yield Path(dirpath) / name
+
+
+def in_tree(srcdir: Path, path: Path) -> bool:
+    """Whether ``path`` lies where :func:`tree_files` looks under ``srcdir``."""
+    try:
+        parts = Path(path).relative_to(srcdir).parts
+    except ValueError:
+        return False
+    return not any(_untreed(directory) for directory in parts[:-1])
+
+
 def tree_digest(srcdir: Path) -> str:
     """The digest of the source directory's tree: every file's path and bytes.
 
@@ -747,17 +783,14 @@ def tree_digest(srcdir: Path) -> str:
     """
     srcdir = Path(srcdir)
     digest = hashlib.sha256()
-    for dirpath, dirnames, filenames in os.walk(srcdir):
-        dirnames[:] = sorted(d for d in dirnames if not d.startswith(".") and d not in _UNTREED)
-        for name in sorted(filenames):
-            path = Path(dirpath) / name
-            try:
-                content = path.read_bytes()
-            except OSError:
-                continue
-            relative = path.relative_to(srcdir).as_posix()
-            digest.update(relative.encode("utf-8") + b"\0")
-            digest.update(hashlib.sha256(content).hexdigest().encode("ascii") + b"\n")
+    for path in tree_files(srcdir):
+        try:
+            content = path.read_bytes()
+        except OSError:
+            continue
+        relative = path.relative_to(srcdir).as_posix()
+        digest.update(relative.encode("utf-8") + b"\0")
+        digest.update(hashlib.sha256(content).hexdigest().encode("ascii") + b"\n")
     return digest.hexdigest()
 
 

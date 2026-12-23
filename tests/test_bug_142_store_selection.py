@@ -36,7 +36,8 @@ from invariant.domains.session import Session, SessionDomain
 
 SID = "bbbb2222"
 RULE = "docs.items-carry-no-design"
-BACKLOG = f"{SRC}/backlog.rst"
+#: The page the first bug goes to, in the folder a new project's backlog is.
+BACKLOG = f"{SRC}/backlog/BUG_001.rst"
 
 ITEM = """
 .. bug:: A widget breaks on save

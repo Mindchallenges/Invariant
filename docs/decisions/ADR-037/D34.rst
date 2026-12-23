@@ -1,0 +1,478 @@
+ADR-037: D34 to I8
+==================
+
+.. dec:: Owners of increment 8: the decline is the signing home's, the flow's third outcome, a route on the page's Facade, a refusal the queue's domain reads
+   :id: DEC_ADR_037_D34
+   :status: accepted
+   :part_of: DEC_ADR_037
+   :affects: COMP_CORE_SIGNING, COMP_CORE_SIGNINGSTORE, COMP_DOMAINS_SIGNING, COMP_DOMAINS_QUEUE, COMP_ORACLE_SIGNING, COMP_ORACLE_WEB, COMP_ORACLE_WEBPAGE, COMP_ORACLE_PANEL, COMP_CLI_MAIN, COMP_CLI_SIGNED_ENTRIES, COMP_CLI_SESSION_NEXT, COMP_DATA_AGENTS
+
+   *Design reading.* Each behaviour stays with the owner its kind has
+   (:need:`DEC_ADR_037_D6`, :need:`DEC_ADR_037_D19`, :need:`DEC_ADR_037_D28`).
+
+   - **``core/signing``** (Entities): ``Decline``, a decline as a value
+     (``at``, ``note``); ``SigningDeclined``, the refusal carrying the
+     request and the note.
+   - **``core/signingstore``** (Entities): ``decline``, ``declined``;
+     ``put_signature`` and ``open_requests`` read the decline.
+   - **``domains/signing``** (Use Cases): ``SigningDesk`` gains
+     ``declined``; ``RulingSigning.confirm`` answers ``Declined`` beside
+     ``Signed`` and ``Waiting``.
+   - **``domains/queue``** (Use Cases): ``add_continuation`` catches
+     ``SigningDeclined`` (D32).
+   - **``oracle/signing``**: ``SigningPage.decline``, and its audit line;
+     **``oracle/web``** routes ``/api/signing/decline``;
+     **``oracle/webpage``** and **``oracle/panel``** draw and word the
+     button and the field.
+   - **``cli/main``**: ``_signed`` answers a ``Declined``.
+     **``cli/signed_entries``**: ``sign`` raises ``SigningDeclined``,
+     ``refusal`` prints it. **``cli/session_next``**: the claim tells the
+     domain's ``told``.
+   - **``data/agents``**: ``feature-architect`` and ``compliance-reviewer``
+     (D33).
+
+   **Arrows.** None added: ``domains/queue`` → ``core/signing`` and
+   ``cli/signed_entries`` → ``domains/signing`` exist (D28), and so does
+   every other one above. No module under ``core`` or ``domains`` imports
+   the oracle or a host, and the oracle imports no host.
+
+   **SOLID.** *Single responsibility:* the store keeps the decline, the
+   flow reads it, the page takes it, the CLI prints it; each is the owner
+   that already answers for its kind. *Open/closed:* a decline is a new
+   outcome of the existing flow and a new route behind the existing Facade;
+   no command that confirms a ruling changes, since they all share
+   ``_signed`` or ``RulingSigning``. *Liskov substitution:* ``SigningHome``
+   honours the widened ``SigningDesk``, and ``SigningDeclined`` is a
+   ``SigningRefused``, so every caller that handled a refusal still does.
+   *Interface segregation:* ``SigningDesk`` gains only the one read the flow
+   needs; ``decline`` is ``SigningHome``'s own, used only by
+   ``oracle/signing``; ``VerdictDesk`` is unchanged. *Dependency
+   inversion:* the domain owns its port; the store, the clock, the sleep
+   and the audit are injected by the CLI.
+
+   **Patterns.** ``Decline`` and ``Declined`` are value objects
+   (``patterns.rst#domain.value-object``), as ``Returned`` is;
+   ``SigningDesk`` stays a Repository port
+   (``patterns.rst#enterprise.repository``); ``SigningPage.decline`` is one
+   more operation of the Facade (``patterns.rst#gof.facade``).
+   ``SigningDeclined`` names no pattern: it is an error type carrying two
+   values, as ``NotSigned`` is.
+
+   **Plug-in.** None added (:need:`DEC_ADR_037_D10`): every module above is
+   host, so the change owes the ``empty`` removal run.
+
+As built
+--------
+
+.. dec:: ADR-037 increment 1 as built: the signing core, the signing home, the flow behind _confirmed, guidelines signer, the page's Signatures section
+   :id: DEC_ADR_037_I1
+   :status: accepted
+   :part_of: DEC_ADR_037
+   :affects: COMP_CORE_SIGNING, COMP_CORE_SIGNINGSTORE, COMP_DOMAINS_SIGNING, COMP_ORACLE_SIGNING, COMP_CORE_HOME, COMP_CORE_GUIDELINES, COMP_DOMAINS_GUIDELINES, COMP_DOMAINS_SESSION, COMP_CMD_GUIDELINES, COMP_ORACLE_WEB, COMP_ORACLE_WEBPAGE, COMP_ORACLE_PANEL
+
+   Built as D1 to D10 say; what the build settled is recorded here.
+
+   - **The helper.** ``_confirmed(args, shown, payload, question, *, ctx,
+     command, files=(), by=None, log_rel=None)`` answers ``None`` for a
+     refusal or a decline and a ``_Confirmed`` carrying ``signed`` (the
+     record id, or ``None`` at a terminal) otherwise; ``_signed`` is the
+     second route. Each ruling command plans once without ``signed`` (what
+     is shown and digested) and, when signed, plans again with it and
+     writes only if the file the second plan read is the one the first
+     read; otherwise it is refused (exit 2) and nothing is written, the
+     record already in the log. Under ``--json`` a written ruling prints
+     ``{file, entry, written, signed}``.
+   - **The domain.** ``RulingSigning(desk, signers, announce, *, clock,
+     sleep, wait_seconds, poll_seconds, waiting)``: ``announce`` is called
+     for a newly filed request only (a failure becomes the outcome's
+     ``note``), ``waiting`` before every wait, so the CLI prints the request
+     on stderr each run. A found request that expired unsigned is filed
+     again; one that expired with a signature is still checked, and refused
+     when it was signed after the expiry.
+   - **The user config.** ``core/home.signers_of``, ``wait_minutes`` and
+     ``add_signer``; ``wait_minutes`` is at most 120.
+   - **The page.** ``/api/signing/*`` take at most 16 KiB; the signer's name
+     is 1 to 64 characters, asked in the browser's own prompt. Amended
+     2026-12-01 for BUG_175 by :need:`DEC_ADR_037_B175`: an inline field,
+     and the options fetched before the tap.
+   - **cryptography** moved to ``dependencies``; ``oracle/push``'s "not
+     available" line names reinstalling invariant instead of the extra, and
+     ``uv.lock`` was relocked.
+   - **The seams** the suite replaces: ``_signing_clock``,
+     ``_signing_sleep`` and the notice (``_oracle_notifier``, already a
+     seam). The terminal check is ``_stdin_is_terminal``, as before.
+   - **Plug-in.** None added (:need:`DEC_ADR_037_D10`); the change owes
+     the ``empty`` removal run.
+
+.. dec:: ADR-037 increment 2 as built: the landing re-verifies each signed ruling the change adds, and the hook guards the signers and the log
+   :id: DEC_ADR_037_I2
+   :status: accepted
+   :part_of: DEC_ADR_037
+   :affects: COMP_CORE_RULES, COMP_CORE_RULINGS, COMP_CORE_SIGNING, COMP_CORE_SIGNINGSTORE, COMP_CORE_GUIDELINES, COMP_CORE_HOME
+
+   Built as D11's increment 2 row says. What the row left open is settled
+   here, each a *design reading* the user may overrule.
+
+   - **Which rulings.** ``guidelines.user_rules_ruled`` re-verifies every
+     ruling carrying ``signed`` that the change adds or changes: one the
+     base branch's ruleset holds nowhere, compared as a whole (``by``,
+     ``date``, ``reason``, ``signed``), wherever it sits (a rule, an
+     exception, the layer map, a retired entry, the plugins block). With no
+     base ruleset every signed ruling is new. A ruling that landed before
+     is not verified again, so removing a signer later (or revoking a key,
+     increment 3) never fails a change that does not touch its rulings.
+   - **What is checked**, each failure naming the ruling by where it sits
+     and the record: the log (``signed-rulings.jsonl`` beside the
+     configured ruleset, in the policy tree) holds the record exactly once;
+     the record reads as one (``core/signing.read_record``); its plan
+     digests to its ``digest``, so a plan altered after the signature
+     fails; ``who`` is a signer in the user config with the record's
+     ``key_id``, and the assertion verifies with that key against
+     ``challenge(digest, nonce, who, when)`` exactly as at the write
+     (``core/signing.verify_record``); and the plan is the change's own:
+     ``who`` is the ruling's ``by`` and the plan's ``entry`` holds a
+     ``ruled`` with exactly the ruling's ``by``, ``date`` and ``reason``
+     (``core/guidelines.plan_holds_ruling``).
+   - **The file hashes are not recomputed.** The CLI checked them at the
+     write (:need:`DEC_ADR_037_I1`); a later edit of the ruleset in the same
+     change, a second ruling or a render, moves the file's text legitimately,
+     so the plan's ``after`` cannot be matched at the landing. The content
+     check above binds the record to the ruling instead.
+   - **Fail closed.** A signer the user config does not hold, a user config
+     that does not load, or a log that cannot be read fails the gate, naming
+     why: the signature cannot be verified on this machine, and an
+     unverified signature is no ruling. The user config is read only when
+     the change adds a signed ruling, so a project with no signed ruling, or
+     a machine with no user config, is unaffected.
+   - **The hook.** ``config.rulings_by_user`` refuses an Edit, Write or
+     MultiEdit that changes the user config's ``signing`` block in any way
+     (a signer added, changed or removed, ``wait_minutes`` too;
+     ``core/rulings.changed_signing``), naming ``invariant guidelines signer
+     add``; the rest of the user config keeps its own screen. Every edit of
+     ``signed-rulings.jsonl`` beside the configured ruleset, in any checkout
+     or the store's, is refused whatever it writes, an append included: the
+     log is written only by a ruling command, after the signature verified.
+     A shell command writing either is not screened, as for every edit
+     rule.
+   - **Not here.** An override grant's ``signed`` sits in the pipeline's
+     record, not the ruleset, so this gate does not read it.
+   - **New code**, every piece in ``core`` (Entities): ``read_record`` and
+     ``verify_record`` in ``core/signing``; ``RulingLog.records`` in
+     ``core/signingstore``; ``rulings_in`` and ``plan_holds_ruling`` in
+     ``core/guidelines``; ``changed_signing`` and ``is_user_config`` in
+     ``core/rulings``. No new abstraction: each is a function over values
+     that exist, so no pattern applies. ``SignedRecord.from_dict`` refuses a
+     record with a missing or mistyped field as ``SigningRefused`` instead
+     of a ``KeyError``.
+   - **Plug-in.** None added (:need:`DEC_ADR_037_D10`); host code, so the
+     change owes the ``empty`` removal run.
+
+.. dec:: ADR-037 increment 3 as built: a further key approved on the page, guidelines signer revoke, doctor's signing rows
+   :id: DEC_ADR_037_I3
+   :status: accepted
+   :part_of: DEC_ADR_037
+   :affects: COMP_CORE_SIGNING, COMP_CORE_SIGNINGSTORE, COMP_CORE_HOME, COMP_DOMAINS_SIGNING, COMP_ORACLE_SIGNING, COMP_ORACLE_WEB, COMP_ORACLE_WEBPAGE, COMP_ORACLE_PANEL, COMP_CMD_GUIDELINES, COMP_CMD_SETUP, COMP_CORE_RULES
+
+   Built as rulings 5 to 7 and :need:`DEC_ADR_037_D12` to
+   :need:`DEC_ADR_037_D15` say. What the build settled:
+
+   - **The value.** ``core/signing.Registration.from_dict`` refuses a
+     registration missing a text field, with a ``created`` that is no whole
+     number, or a ``nonce`` that is no non-empty string; one with no nonce
+     reads, and its ``challenge()`` refuses. ``SigningHome.add_registration``
+     files a 32-byte nonce; ``spend_nonce`` and ``spend`` share one ledger
+     and one refusal ("... was spent already").
+   - **The domain.** ``SignerApproval(pending, ledger, write).approve(
+     pending_id, assertion, *, signers, revoked, now, today)`` checks, then
+     verifies, spends and writes, in that order; ``ApprovalConflict`` (a
+     ``SigningRefused``) is a state the terminal line still resolves (not
+     approvable now, spent, or the writer refused), and the plain refusal a
+     signature that does not hold. ``approval_refusal`` and ``approvers`` are
+     the one judgement the page, the domain and ``doctor`` share.
+     ``SignerEnrolment.add`` takes ``revoked``.
+   - **The page.** ``SigningPage(desk, signers, clock, *, revoked, write,
+     audit)``; with no writer it approves nothing and every registration is
+     shown with its line only. An approval considers only the signers bound
+     to the RP id it serves. An unreadable registration is not approvable,
+     and an approval of one answers 400. The audit line is ``{event:
+     "signer-approved", device, device_name, pending, name, key_id}``: the
+     registration's id beside D12's fields. The signer's ``added`` is the
+     Mac's local date.
+   - **The CLI.** ``_oracle_signing_page(audit=None)`` composes the page
+     with ``_signer_writer`` (``core/home.add_signer``) and, in ``oracle
+     web``, the audit log's ``record``. ``signer revoke`` also says when the
+     key is its name's last; ``signer list`` prints ``revoked  <key>  on
+     <date>`` lines and ``--json`` carries ``revoked``. ``doctor``'s rows are
+     ``_signing_rows``.
+   - **The hook.** ``config.rulings_by_user``'s refusal of a ``signing``
+     edit now names adding and revoking, and its fixes name ``signer add``,
+     ``signer revoke`` and the page's Approve…; what it refuses is
+     unchanged.
+   - **Not checkable here.** Approving on a real second device with the
+     first's Face ID; the suite signs with ``webauthn_fake``'s keys and
+     drives the page's script against a fake credential API.
+   - **Plug-in.** None added (:need:`DEC_ADR_037_D10`); host code, so the
+     change owes the ``empty`` removal run.
+
+.. dec:: ADR-037 increment 4 as built: feature-architect and compliance-reviewer sign a blocking ruling and wait for it; the guide's Signed rulings page
+   :id: DEC_ADR_037_I4
+   :status: accepted
+   :part_of: DEC_ADR_037
+   :amends: DEC_ADR_027_D22
+   :affects: COMP_DATA_AGENTS
+
+   Built as rulings :ref:`8 <adr-037-ruling-8>` and
+   :ref:`9 <adr-037-ruling-9>` and D11's increment 4 row say. No code
+   changes: the command's own wait (:need:`DEC_ADR_037_D1`) is what the
+   agents run. What the rulings left open is settled here, each a *design
+   reading* the user may overrule.
+
+   - **Where.** ``feature-architect``'s "Propose, never waive" and
+     ``compliance-reviewer``'s Phase 2 step on rules the user owns each gain
+     the same block, "A blocking ruling, signed on the oracle page", and
+     ``compliance-reviewer``'s Phase 3 bail list names it. The other two
+     agents run no ruling command and are unchanged.
+   - **When it applies.** The agent reads ``invariant guidelines signer
+     list``. With ``no signer registered`` nothing changes: the line is
+     proposed and the finding is ``[NEEDS-USER]``. With a signer, a ruling is
+     *blocking* when it is a finding of an ``Owner: user`` rule, at a
+     severity that blocks the landing, that the agent cannot fix in the
+     code. Only the commands that confirm through ``_confirmed`` are run:
+     ``guidelines except``, ``loosen``, ``retire``, ``plugins essential``
+     and ``plugins approve``. ``guidelines baseline --record`` and a hand
+     edit narrowing the plugins block are never the agent's, signed or not.
+   - **``--by``** is the signer's name exactly as ``signer list`` prints it,
+     since ``--by`` naming no registered signer is refused
+     (:need:`DEC_ADR_037_D7`). Where ``signer list`` names more than one
+     signer name (one name's several keys are one signer), which of them
+     rules is not the agent's to choose: the line is proposed and the
+     finding is ``[NEEDS-USER]``, as D7 refuses ``adopt`` with several
+     signers. The ``--reason`` is the agent's, and the user
+     reads it on the page before signing.
+   - **``--json``, always.** The agent runs the command under ``--json``, so
+     it takes the signed route even where its shell has a terminal, and
+     never meets a ``[y/N]`` it could answer: an agent never answers a
+     ruling's question.
+   - **The oracle is told.** Before the first run the agent records
+     ``invariant session report --outcome needs-user --note "waiting for
+     the user's signature: <command> <rule or plug-in>"``. ``needs-user`` is
+     the honest outcome: the session cannot go on without the user. It
+     raises the stuck status on the page and notifies, and the chain waits
+     on the live session with nothing paused (ADR-038 ruling 8). Once
+     signed, ``--outcome working --note "signed: <record id>"`` clears it.
+     ``working`` alone would hide that the user is owed a step.
+   - **The one report a subagent makes** (ruling
+     :ref:`10 <adr-037-ruling-10>`, the user's; amending
+     :need:`DEC_ADR_027_D22`, whose "subagents never report" stands for
+     every other case). D22 leaves stops to the parent because a subagent
+     that stops returns to it; a subagent waiting on a signature neither
+     stops nor returns, so the parent cannot speak for it, and only the
+     waiting agent can say what it waits for. The parent's own reports are
+     unchanged and, being later, take over.
+   - **The wait and the rerun.** The shell call's timeout is set above
+     ``signing.wait_minutes`` (10 by default, at most 120; the command's
+     stderr line ``waiting for a signature: request <id> ... (up to N
+     min)`` names it) where the host allows. A wait that ends unsigned (exit
+     1, ``refused: "not signed yet"`` with the ``request``), or a call the
+     host's timeout ends first, is followed by the same command, the same
+     arguments and nothing it writes edited in between, until it is signed.
+   - **Signed.** Exit 0 with ``signed: <record id>``: the agent renders the
+     guidelines and carries the ruleset, its rendered pages and
+     ``signed-rulings.jsonl`` as files of the change, named in its report.
+   - **Refused.** Any other exit 1 (``refused: <why>``) or an exit 2 is
+     handed back ``[NEEDS-USER]`` with the command's output, never rerun
+     blindly.
+   - **Declining.** The page offers no Decline: a ruling the user will not
+     give is said to the session (in its window, or from the oracle page's
+     session view), which ends the wait. The guide says so. *Amended by*
+     :need:`DEC_ADR_037_D29` and :need:`DEC_ADR_037_D33` (rulings
+     :ref:`25 <adr-037-ruling-25>` and :ref:`30 <adr-037-ruling-30>`): the
+     page offers Decline… on a ruling's request, which ends the wait with
+     ``refused: "declined"`` and the user's note; the agent acts on the
+     note, or hands back ``[NEEDS-USER]`` quoting it.
+   - **The guide.** ``docs/guide/signed-rulings.md``, in the guide's
+     toctree and linked from ``oracle-web.md`` and ``agents.md``: register a
+     passkey, add the signer, approve a further device, revoke, sign, what
+     the agents do while waiting, and what to do on a timeout.
+   - **Words.** Host-neutral: the templates name no host, no device kind
+     beyond the oracle page, and no harness's tool names.
+   - **Plug-in.** None added (:need:`DEC_ADR_037_D10`); the agent sources
+     are package data, host, so the change owes the ``empty`` removal run.
+
+.. dec:: ADR-037 increment 5 as built: the pin judged by statement, applies_to and check; guidelines verdicts propose; the verdict card
+   :id: DEC_ADR_037_I5
+   :status: accepted
+   :part_of: DEC_ADR_037
+   :affects: COMP_CORE_VERDICTS, COMP_CORE_RULES, COMP_CORE_GUIDELINES, COMP_CORE_SIGNING, COMP_CORE_SIGNINGSTORE, COMP_DOMAINS_SIGNING, COMP_DOMAINS_GUIDELINES, COMP_DOMAINS_PIPELINE, COMP_ORACLE_SIGNING, COMP_ORACLE_WEB, COMP_ORACLE_WEBPAGE, COMP_ORACLE_PANEL, COMP_CLI_SIGNED_VERDICTS, COMP_CLI_MAIN, COMP_DATA_AGENTS
+
+   Built as rulings 11 to 14 and :need:`DEC_ADR_037_D16` to
+   :need:`DEC_ADR_037_D20` say. What the build settled:
+
+   - **The judgement.** ``core/verdicts.judged_alike`` compares
+     ``statement``, ``applies_to``, ``exclude`` and ``check``;
+     ``pinned_judgement`` is the one reading, ``judged_against`` and
+     ``refused_on_pin`` its two askers. P1's refusal now says the change
+     edits the rule's "statement, applies_to or check".
+   - **The hook.** ``core/rules._turn_guidelines`` reads the pinned rules
+     only when the tree's digest is not the pin, through ``_pinned_rules``
+     (the merge base and its store), and fills ``TurnIndex.pin_refused`` and
+     ``pin_problem``; ``core/guidelines._pin_line`` words it. A
+     ``TurnIndex`` built with a ``pin`` and no ``pin_refused`` reads as
+     unreadable pinned rules, the line printed before.
+   - **The log.** ``VerdictPlan.tree`` and ``VerdictPlan.pin_judgements``;
+     ``guidelines verdict``, ``verdicts submit`` and ``verdicts propose`` all
+     log through ``PipelineDomain.record_verdicts(..., pin_judgements=)``.
+   - **The request.** ``SigningRequest.kind`` (``ruling`` or ``verdicts``,
+     written on every request since), ``SigningRequest.rules`` (a verdict
+     request's rule ids, read from its plan), ``challenge(kept)``;
+     ``core/signing.kept_digest`` and ``VerdictDecision``;
+     ``SignedRecord.kept``, ``rejected`` and ``signed_digest()``, written
+     only on a verdict request's record, so a ruling's record is unchanged.
+   - **The signing home.** ``signing/rejections/<id>.json`` holds
+     ``{rejected: {rule: note}, returned}``; ``reject``, ``rejections``,
+     ``send_back`` and ``decision``; ``put_signature(kept=)`` keeps the kept
+     set beside the assertion and refuses a request sent back.
+   - **The flow.** ``domains/signing.VerdictSigning.confirm`` answers
+     ``Decided`` (verified, unspent), ``Returned`` (its request spent as
+     ``returned``) or ``Waiting``; ``commit`` raises ``PlanChanged`` (exit 2)
+     before it spends. ``pick_signer`` is the module function both flows ask.
+   - **The domain.** ``GuidelinesDomain.propose_verdicts`` answers a
+     ``VerdictProposal`` (the plan, each verdict's ``read``, the payload and
+     the shown lines); ``read`` is refused as ``shape`` (not 1 to 20 texts
+     of at most 200 characters) or ``P6`` (a privacy finding);
+     ``record_signed`` writes the kept records with one token and
+     ``signed``; ``submit_verdicts`` and both share ``_verdict_session``.
+   - **The CLI.** ``cli/signed_verdicts.propose``; ``cli/main`` gained
+     ``_submission_file`` (shared with ``verdicts submit``),
+     ``cmd_guidelines_verdicts_propose`` and the parser entry. The seams are
+     ``cli/main``'s ``_signing_clock``, ``_signing_sleep`` and
+     ``_signing_announce``.
+   - **The page.** ``SigningPage.reject`` and ``send_back``; the view leaves
+     out a request sent back; ``/api/signing/reject`` and
+     ``/api/signing/return``. The card is ``verdictCard`` in the page's
+     script; a rejected verdict uses the delete inset's colours
+     (``inset deletes``), and after a rejection or a keep Sign waits for the
+     next refresh's challenge (``ui.signing.stale``).
+   - **The reviewer.** ``compliance-reviewer``'s Phase 2 step 4 and its
+     report's ``SIGNED VERDICTS`` block; re-rendered into
+     ``.claude/agents/`` with ``invariant agents install``.
+   - **Not checkable here.** Rejecting and signing on a real phone with Face
+     ID; the suite signs with ``webauthn_fake``'s keys and drives the page's
+     script against a fake credential API.
+   - **Plug-in.** None added (:need:`DEC_ADR_037_D19`); host code, so the
+     change owes the ``empty`` removal run.
+
+.. dec:: ADR-037 increment 7 as built: an entry's model signed at or above the line, verified at every launch
+   :id: DEC_ADR_037_I7
+   :status: accepted
+   :part_of: DEC_ADR_037
+   :affects: COMP_CORE_MODELLINE, COMP_CORE_HOME, COMP_CORE_QUEUE, COMP_DOMAINS_QUEUE, COMP_CLI_SIGNED_ENTRIES, COMP_CLI_MAIN, COMP_CMD_QUEUE, COMP_HOSTS_CLAUDE_CODE, COMP_ORACLE_CHAINSTEP, COMP_CLI_SESSION_NEXT, COMP_DATA_AGENTS
+
+   Built as rulings 16 to 24 and :need:`DEC_ADR_037_D22` to
+   :need:`DEC_ADR_037_D28` say (IDEA_087). What the build settled:
+
+   - **The line.** ``core/modelline.ModelLine(ladder, minimum)`` with
+     ``rung``, ``needs_signature`` and ``why``; a minimum or a model is
+     matched to the highest rung its text holds. ``core/home`` checks
+     ``signing.minimum_model`` and ``signing.model_ladder`` (a rung twice
+     is refused ignoring case) and answers them through
+     ``minimum_model_of`` and ``model_ladder_of``, each stripped, ``None``
+     unset. ``hosts/claude_code`` ships ``MODEL_LADDER`` and
+     ``SIGNED_MINIMUM_MODEL``, which ``cli/main.host_model_line`` reads for
+     ``host.kind: claude_code`` and answers ``((), None)`` for any other.
+   - **The entry.** ``Entry.model`` and ``Entry.signed``; ``Queue.add``
+     takes both; a stored model that is not one word of text is refused at
+     read, naming the entry; ``signed`` is kept as written and judged only
+     at the launch. ``core/queue.session_entry``, ``ENTRY_COMMANDS`` and
+     ``signature_problem`` (a record carried by two entries holds for
+     neither). The plan page's status cell reads ``queued, model <m>``,
+     ``, signed`` when it carries one, and is unchanged for an entry naming
+     no model, so no page goes stale.
+   - **The gate.** ``domains/queue.EntryModels`` and ``LaunchModel``;
+     ``QueueDomain(models=)``; ``add(model=, by=)`` checks before signing
+     through ``_before_signing`` (one unlocked read: the held ref and a
+     retry's failed entry, its brief, mode, model and waits carried over,
+     the model vetted), asks ``_signature`` and writes in the locked add;
+     the held-ref refusal is one helper, ``_refuse_held``, for both reads.
+     ``set_model`` checks again under the lock that the entry is still
+     queued with the ref and brief it signed. ``add_continuation`` asks the
+     continuation's signature only when no continuation of the session is
+     open, so a reused one keeps its own. ``launch_model`` answers none,
+     with a note, for an entry naming a model when no port is injected or
+     the line cannot be read, failing closed. A model is one word, at most
+     ``MODEL_MAX`` (100) characters, not starting with ``-``.
+   - **The CLI.** ``cli/signed_entries.CliEntryModels`` (its ``sign``
+     reads the signers at each call, refuses with none, runs
+     ``RulingSigning`` with ``signing.wait_minutes`` and a log held in hand,
+     ``_Kept``, since the entry carries the record; ``NotSigned`` on a wait
+     that ended unsigned) and ``refusal``; ``_queue_of`` injects it into
+     every ``QueueDomain`` the CLI builds, the chain's and the hand-over's
+     included. ``queue add --model --by``, ``queue model ID (MODEL |
+     --clear) --by`` (``cmd_queue_model``), and ``queue list``'s ``(model
+     <m>, signed by <name>)`` (``_model_words``). ``_entry_model(root,
+     entry)`` asks ``launch_model`` and, for a note, tells the user through
+     the oracle's notifier (``_entry_model_said``, on stderr when the
+     notice fails); the chain hands' ``start`` and the resumer pass the
+     answer as the window's model.
+   - **The launch.** ``ChainHands.start(key, label, prompt, entry)`` and
+     ``resume(key, cwd, host, label, line, entry)``; ``_Reopen.entry``;
+     ``HandOverParts.start`` the same, the hand-over's launch passing its
+     candidate's entry. The suite's hands take the new argument.
+   - **The agents.** ``feature-architect``'s parent instruction (D27),
+     re-rendered into ``.claude/agents/`` with ``invariant agents install``
+     run on this tree; its model and effort lines are unchanged.
+   - **Not checkable here.** Signing on a real phone; the suite signs with
+     ``webauthn_fake``'s keys from the sleep seam, as increments 1 to 5 do.
+   - **Plug-in.** None added (:need:`DEC_ADR_037_D28`); host code, so the
+     change owes the ``empty`` removal run.
+
+.. dec:: ADR-037 increment 8 as built: a ruling's request declined on the page, answered declined by every waiting command
+   :id: DEC_ADR_037_I8
+   :status: accepted
+   :part_of: DEC_ADR_037
+   :affects: COMP_CORE_SIGNING, COMP_CORE_SIGNINGSTORE, COMP_DOMAINS_SIGNING, COMP_DOMAINS_QUEUE, COMP_ORACLE_SIGNING, COMP_ORACLE_WEB, COMP_ORACLE_WEBPAGE, COMP_ORACLE_PANEL, COMP_CLI_MAIN, COMP_CLI_SIGNED_ENTRIES, COMP_CLI_SESSION_NEXT, COMP_DATA_AGENTS
+
+   Built as rulings 25 to 31 and :need:`DEC_ADR_037_D29` to
+   :need:`DEC_ADR_037_D34` say (IDEA_084). What the build settled:
+
+   - **The value and the refusal.** ``core/signing.Decline(at, note)``
+     reads a stored note that is not non-empty text as ``None``;
+     ``SigningDeclined(request, note)`` says "declined on the oracle
+     page[: <note>]", and its ``note`` is ``None`` for an empty one.
+   - **The signing home.** ``SigningHome.decline(request_id, note, *, at)``
+     checks, under the lock and in this order, the request, its kind, its
+     ``spent``, its signature, its expiry and an earlier decline;
+     ``declined`` reads ``declines/<id>.json``; ``put_signature`` refuses a
+     declined request after its sent-back check; ``open_requests`` leaves a
+     declined one out.
+   - **The flow.** ``RulingSigning.confirm`` asks ``declined`` for a found
+     request that has not expired before anything else, and again after
+     each signature read in the wait. ``VerdictSigning`` is unchanged.
+   - **The page.** ``SigningPage.decline(sent, device=None)`` reads the note
+     (``None``, blank or absent is none; not text, or over ``MAX_NOTE``
+     once trimmed, is 400), asks the store (its refusal is 409) and audits
+     through ``_record``, which ``_audit`` now shares, so a failed audit
+     line undoes nothing for either. ``sign`` answers 409 for a declined
+     request before it verifies. The card's script keeps the field's text
+     in ``ui.signing.declining`` and the declined ids in
+     ``ui.signing.declined``, so a declined card offers nothing more until
+     the refresh drops it; a blank note posts ``note: null``.
+   - **The CLI.** ``cli/main.declined_document`` is the one ``--json``
+     shape, used by ``_signed`` and ``cli/signed_entries.refusal``;
+     ``CliEntryModels.sign`` raises ``SigningDeclined``.
+   - **The continuation.** ``QueueDomain.add_continuation`` catches
+     ``SigningDeclined`` around the signature only; its reason and ``told``
+     line read "<model> was declined on the oracle page[: <note>]; it runs
+     on the default model". ``CliHandOverHands.claim`` passes each ``told``
+     line, prefixed with the entry and the ref, to ``_notice``, which
+     ``tell`` now shares.
+   - **The agents.** ``feature-architect``'s and ``compliance-reviewer``'s
+     blocking-ruling block gains step 7, Declined, and step 6 and step 4
+     exclude it; re-rendered into ``.claude/agents/`` with ``invariant
+     agents install`` run on this tree; their model and effort lines are
+     unchanged. ``tests/test_agent_rendering.py`` declares the rewrites as
+     ``ADR_037_I8``.
+   - **Not checkable here.** Declining on a real phone; the suite declines
+     from the sleep seam and drives the page's script against fakes.
+   - **Plug-in.** None added (:need:`DEC_ADR_037_D34`); host code, so the
+     change owes the ``empty`` removal run.

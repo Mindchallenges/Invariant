@@ -25,12 +25,12 @@ must not break every tool call in a project. Check, in order:
 ### `doctor` says `architecture docs exist: FAIL`
 
 The docs-first gate reads `paths.docs` (default `docs/architecture`) and the
-directory is missing. `invariant init` scaffolds a starter `overview.md` there
-when the directory is absent; on a project that already had a `docs/` tree of
-another shape, either create the directory and a first document, or point
-`paths.docs` at where the architecture documents actually live. Setting
-`enforcement.rules.docs.read_architecture: warn` is the third option, and it
-is a policy change, not a repair.
+directory is missing. `invariant init` writes a starter there, an index and a
+`system` page, when the directory is absent; on a project that already had a
+`docs/` tree of another shape, either create the directory and a first
+document, or point `paths.docs` at where the architecture documents actually
+live. Setting `enforcement.rules.docs.read_architecture: warn` is the third
+option, and it is a policy change, not a repair.
 
 ### `invariant: no .claude/invariant.yaml found in this directory or any parent`
 
@@ -124,6 +124,16 @@ The diff adds or removes a component or dependency and nothing under
 `paths.docs` changed. Update the diagram. If the change is genuinely not
 structural, the methodology was the wrong one: a `chore` or `docs` pipeline
 does not carry this gate the same way.
+
+### `[BLOCK] docs.page_size` or `docs.page_level` at the landing
+
+The change made a page longer than `docs.pages.max_lines`, or added an
+architecture page that lies on no level. The verdict names the page and what
+cuts it: `invariant docs move` for an architecture page, `invariant docs
+decision split` for a decision record, and so on
+([the whole list](documentation.md#when-a-page-is-full)). A page that was too
+long before only has to stay no longer than it was. For a new page on no level,
+`invariant docs page new` writes one in its level's folder.
 
 ### `test.new_test_fails`: no red was recorded
 

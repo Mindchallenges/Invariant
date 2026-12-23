@@ -1,0 +1,491 @@
+ADR-045: D7 to D12
+==================
+
+.. dec:: Rulings 4 and 27: a signature from the oracle, or a confirmation at the Mac, is kept beside the change it allows, and the landing refuses a loosened locked setting with neither
+   :id: DEC_ADR_045_D7
+   :status: accepted
+   :part_of: DEC_ADR_045
+   :amends: DEC_ADR_021_D6, DEC_ADR_037_D4
+   :affects: COMP_CORE_RULES, COMP_CORE_RULINGS, COMP_CORE_SIGNING, COMP_CORE_SIGNINGSTORE, COMP_DOMAINS_SIGNING, COMP_CMD_RULES, COMP_CMD_GUIDELINES
+
+   .. list-table::
+      :header-rows: 1
+      :widths: 28 34 38
+
+      * - Who loosens a locked setting
+        - What is asked
+        - What is kept, and the landing accepts
+      * - the user, from the oracle
+        - the passkey
+        - the signed record
+      * - an agent, with ``--to <signer>``
+        - the user's passkey, on the oracle
+        - the signed record
+      * - a person at the Mac's keyboard
+        - the typed confirmation and a name, as today
+        - the confirmation: who, when, why, the key and its value
+      * - anybody, by editing the file
+        - nothing
+        - nothing: the landing refuses it
+
+   - **The signed record** is ADR-037's, in ``signed-rulings.jsonl``, which sits
+     beside the ruleset, or beside the configuration in a project with no
+     ruleset. Its plan holds the key, the level, the value before and after,
+     and the file before and after. A lowered check also keeps its entry under
+     ``enforcement.rulings``, now with ``signed`` (:need:`DEC_ADR_044_D10`).
+   - **One signature over several projects.** Each project's log gets its own
+     plan and the fingerprints of the others, never their names: a repository
+     others can read must not list the user's other projects. The signature
+     covers the list of fingerprints, so each record still verifies alone.
+   - **The confirmation** is ADR-021's, under ``enforcement.rulings``: a loosened
+     check as today, any other locked setting as ``setting.<key>`` with the value it
+     allows beside ``by``, ``date`` and ``reason``. ``config set`` at a terminal
+     shows what it would write, asks ``[y/N]``, needs ``--by`` and ``--reason``, and
+     refuses without a terminal or under ``--json`` unless ``--to`` names a signer,
+     as every ruling command does (:need:`DEC_ADR_021_D7`,
+     :need:`DEC_ADR_037_D1`). ``rules loosen`` and the ``guidelines`` rulings keep
+     the terminal route they have, and their signed one (:need:`DEC_ADR_044_D10`).
+   - **The landing.** ``config.changes_signed`` (new, ``block`` in every
+     profile, never lowered) resolves the configuration at the merge base and
+     as the change leaves it, over the same lower levels, and asks
+     ``core/settings`` which locked keys got looser. Each needs one of the two,
+     new in the change and naming that key and that value: a signed record,
+     verified as :need:`DEC_ADR_037_I2` verifies a ruling, or a confirmation. A tightening, a free key and a
+     value that was already there need nothing.
+   - **A hand edit by an agent.** ``config.rulings_by_user`` asks the same
+     question of the text an edit would leave, and refuses one that loosens a
+     locked key or writes a confirmation itself, naming ``invariant config set …
+     --to <signer>``. An edit through the shell is not seen there, as today, and
+     meets the landing.
+   - **A hand edit by the user** is judged the same way when it lands with a
+     change. The user's own commit straight onto the main branch passes no
+     landing; the Settings screen then shows the value as "changed by hand".
+     A value confirmed at the Mac reads "Confirmed at the Mac by <name>", one from
+     the oracle "Signed by <name>".
+   - **The Mac's own file** passes no landing. ``config set`` keeps the last
+     accepted values of its locked keys beside it, with who confirmed or signed
+     each. Before the chain starts a task, and at every landing, a looser value
+     than the accepted one is a problem: "The weekly allowance was raised and
+     nobody confirmed it", with "Sign it" and "Put it back". This finds a change; it
+     does not prevent one, since whoever may write that folder may write both
+     files, as is true of the list of signers today.
+   - **What this leaves open,** by :ref:`ruling 27 <adr-045-ruling-27>`: whoever
+     types at the Mac can confirm. An agent that gives itself a terminal, or writes
+     a confirmation through the shell, is not told apart from the user by this
+     check. The value and the name stand in the project's history and on the
+     Settings screen, so it can be seen afterwards. A signature is the only proof
+     that it was the user, and it is kept for every change made from the oracle.
+   - **Fail closed.** A log that cannot be read, or a signer this Mac does not
+     know, fails the check and says why.
+
+.. dec:: Ruling 5 applied: every setting, its order and its lock
+   :id: DEC_ADR_045_D8
+   :status: accepted
+   :part_of: DEC_ADR_045
+   :affects: COMP_CORE_MANIFEST, COMP_CORE_HOME, COMP_CORE_RULINGS, COMP_MANIFEST_FILE
+
+   *Amended 2026-12-23 by* :need:`DEC_ADR_046` (IDEA_098, accepted, not built): a new key,
+   ``oracle.chain.common_files``, is locked when it gets looser, which is adding a
+   file (:need:`DEC_ADR_046_D21`).
+
+   "Looser" gives the direction that asks for the passkey in the oracle, and for the typed confirmation at the Mac. The hours are locked by :ref:`ruling 26 <adr-045-ruling-26>`, and
+   ``oracle.chain.failover`` by ruling 5, as the note there says. The board leaves "Usual kind of
+   work", the quiet and health times and alerts free, and so does this table.
+
+   .. list-table::
+      :header-rows: 1
+      :widths: 50 12 38
+
+      * - Key
+        - Lock
+        - Looser is
+      * - **Queue**
+        -
+        -
+      * - ``oracle.chain.queue``, ``oracle.chain.backlog``
+        - looser
+        - off, propose, auto
+      * - ``oracle.chain.mirror``
+        - looser
+        - on
+      * - ``oracle.chain.mirror_states``, ``.delivered_states``
+        - looser
+        - adding a state
+      * - ``oracle.chain.reproduce_first``
+        - looser
+        - off: a bug is no longer proven first
+      * - ``oracle.chain.daily_cap``, ``chain.machine_cap`` (Mac)
+        - looser
+        - higher; no limit is loosest
+      * - ``chain.weekly_usage_max`` (Mac)
+        - looser
+        - higher
+      * - ``oracle.chain.hours``
+        - looser
+        - hours not in the ones before; any time is loosest
+      * - ``oracle.chain.failover`` ("When a task does not start, try others")
+        - looser
+        - higher. The three tries to reopen a lost window have no key
+      * - ``oracle.chain.prompt``, ``.reproduce_prompt``
+        - always
+        - what a session is told to do with nobody there, so treated as a
+          command
+      * - ``oracle.chain.bind_wait``, ``.kill_after``, ``.stall_after``,
+          ``.health_after``, ``.health_reply``, ``.end_window``,
+          ``.end_window_wait``, ``oracle.reviews.days``
+        - free
+        -
+      * - ``oracle.questions.where``, ``.window_minutes``, ``.keep_days``,
+          ``.voice_when``, ``.voice_after``, ``.voice_hours``
+        - free
+        - (new, :need:`DEC_ADR_045_D18`, :need:`DEC_ADR_045_D23`); no value
+          answers a question
+      * - ``oracle.questions.incomplete``
+        - looser
+        - refuse, mark
+      * - ``records.queue``, ``paths.queue``
+        - always
+        - where the queue is kept (ruling 5)
+      * - **Checks before work lands**
+        -
+        -
+      * - ``enforcement.profile``
+        - looser
+        - strict, standard, loose
+      * - ``enforcement.rules.<check>``, each check
+        - looser
+        - block, ask, warn, off; a floored check cannot be lowered at all
+      * - ``enforcement.rulings``
+        - (none)
+        - shown, never edited: a signature or a confirmation at the Mac writes it
+      * - ``methodology.gates.coverage_min``
+        - looser
+        - lower
+      * - ``methodology.gates.coverage_scope``
+        - looser
+        - all, affected, touched
+      * - ``methodology.gates.coverage_exclude``, ``.non_source``,
+          ``.coverage_advisory_paths``
+        - looser
+        - adding a path
+      * - ``methodology.gates.coverage_baseline``, ``guidelines.baseline``
+        - looser
+        - naming a file, or another one
+      * - ``methodology.gates.schedule.cadence_days``
+        - looser
+        - higher; not set is loosest
+      * - ``methodology.gates.schedule.grace_days``
+        - looser
+        - higher
+      * - ``methodology.gates.schedule.gates``
+        - looser
+        - adding a check: it leaves each change for the daily run
+      * - ``methodology.gates.schedule.held_paths``
+        - looser
+        - removing a path
+      * - ``methodology.gates.build_timeout``, ``methodology.pipeline``
+        - free
+        -
+      * - ``methodology.extra_machines``
+        - looser
+        - adding a file: it may replace a built-in lane and its checks
+      * - ``docs.needs.state``
+        - looser
+        - enforced, migrating
+      * - ``docs.require_diagram_update``
+        - looser
+        - off
+      * - ``docs.needs.types``, ``.require_links``, ``.refused_paths``,
+          ``docs.assess.checks``, ``docs.assess.sections``
+        - looser
+        - removing an entry
+      * - ``docs.needs.decision_statuses``, ``docs.assess.areas.exclude``
+        - looser
+        - adding an entry
+      * - ``docs.onboarding``
+        - looser
+        - incremental, all at once, off
+      * - ``docs.format``, ``.diagrams``, ``.index``, ``.adopt.*``,
+          ``docs.assess.areas.from``, ``.globs``, ``.declared``
+        - free
+        -
+      * - ``privacy.enabled``
+        - looser
+        - off
+      * - ``privacy.patterns``, ``.extra``, ``.scope``
+        - looser
+        - removing an entry
+      * - ``privacy.allow``
+        - looser
+        - adding an entry
+      * - ``memory.managed``, ``memory.index_generated``
+        - looser
+        - off
+      * - **Models and agents**
+        -
+        -
+      * - ``host.window_model``, ``host.tier_map``, ``agents.tiers``
+        - looser
+        - a higher rung; a forbidden model is refused
+      * - ``host.window_effort``, ``host.tier_effort``
+        - looser
+        - a higher effort
+      * - ``host.forbidden_models``
+        - looser
+        - removing a model
+      * - ``agents.library``, ``agents.roles.design``, ``.review``,
+          ``.judge``
+        - looser
+        - removing an agent: a check on who did the work goes with it
+      * - ``agents.local``, ``agents.overlays``, ``host.launch``
+        - free
+        -
+      * - ``host.kind``
+        - always
+        - which program the Mac runs
+      * - ``signing.minimum_model`` (Mac)
+        - looser
+        - a higher rung: fewer models ask
+      * - ``signing.model_ladder`` (Mac)
+        - always
+        - it redraws the order itself
+      * - ``signing.wait_minutes`` (Mac)
+        - free
+        -
+      * - **Coding rules**
+        -
+        -
+      * - a rule loosened, retired, reworded, excepted, added, or a plug-in
+          ruling; ``guidelines.ruleset``
+        - always
+        - (ruling 5)
+      * - ``guidelines.checklist``, ``.instruction_files``, ``.injection.*``,
+          ``.verdicts.note_max_chars``
+        - free
+        -
+      * - **Project**
+        -
+        -
+      * - ``commands.*``, ``steps``, ``targets``, ``discover``, ``vars``
+        - always
+        - commands the Mac runs, or text put into them
+      * - ``project.ecosystems``
+        - looser
+        - removing one
+      * - ``project.name``, ``questionnaire.*``
+        - free
+        -
+      * - ``session.push``
+        - looser
+        - on
+      * - ``session.exempt_paths``, ``items.exempt``
+        - looser
+        - adding a path; on
+      * - ``session.plan_stale_days``
+        - looser
+        - higher
+      * - ``session.worktree_dir``, ``.worktree_prefix``, ``items.backend``,
+          ``.path``, ``.closed_path``, ``.id_prefix``, ``.id_strategy``,
+          ``.commit_on_write``
+        - free
+        -
+      * - every other ``records.*`` and ``paths.*``, ``store_naming``,
+          ``repos`` (Mac)
+        - always
+        - where a record is kept; the command that moves it does the change
+      * - ``version``
+        - (none)
+        - the file's format, not a setting
+      * - **Phones and signatures**
+        -
+        -
+      * - alerts on this phone
+        - free
+        -
+      * - paired phones: one more; one fewer
+        - always; free
+        - removing a phone is free, as the board says
+      * - passkeys: add, revoke
+        - always
+        - (ruling 5); the first one is added at the Mac
+      * - phone permission rules: remove one
+        - free
+        - giving one stays :need:`DEC_ADR_029_D9`'s
+
+.. dec:: Rulings 8 and 11: the oracle builds each project's documents itself, landed and draft, in the project's own environment, and keeps the result
+   :id: DEC_ADR_045_D9
+   :status: accepted
+   :part_of: DEC_ADR_045
+   :affects: COMP_DOMAINS_DOCS, COMP_ORACLE_WEB, COMP_CORE_NEEDS
+
+   .. mermaid::
+
+      flowchart LR
+          M[The main branch moved] --> X[Its files, copied out of git]
+          S[A draft is opened] --> T[The session's worktree]
+          X --> B["Sphinx, in the project's own environment"]
+          T --> B
+          B --> P["pages, needs.json, drawings"]
+          P --> C[Cleaned to plain elements]
+          C --> K[("kept under ~/.invariant")]
+          K --> R[Read, search, compare, draw]
+
+   - **How a project becomes data.** The project's own ``.venv`` runs
+     Sphinx's HTML builder through a small driver invariant ships, which
+     listens to ``html-page-context`` and writes each page's title, body and
+     table of contents; ``needs_build_json`` writes ``needs.json`` in the same
+     run. Tried on this repository: 73 pages, no warning, under a minute.
+   - **Why the HTML builder and not the JSON one.** Both gave the same pages
+     here. But a ``needflow`` directive warns under any builder but HTML
+     (:need:`DEC_ADR_018_D5`), and a project's own extensions are proven
+     against the HTML build its landing already demands. The JSON builder
+     would have been one more output nobody checks.
+   - **Landed.** Built when a project's main branch has moved, from the files
+     of that commit copied to a temporary folder, so an unfinished edit in the
+     main checkout never shows and nothing in the project is touched. One
+     build at a time, at low priority. While it runs, and when it fails, the
+     last good one is shown with its age and the reason.
+   - **Draft.** A running session's documents are built from its worktree,
+     only when its branch changed files under the docs source and only once
+     somebody opens the draft; built again when the files changed since. A
+     draft that does not build says so.
+   - **Not strict.** A warning does not hide a page from its reader. The
+     strict build stays the landing's.
+   - **Where it is kept.** Under ``<oracle home>/oracle/documents/``: derived,
+     safe to delete, one landed build per project and the drafts in use.
+   - **It runs project code.** ``conf.py`` is code, as it is for ``invariant
+     docs build``, which this Mac runs for the same projects already. A
+     project that is not registered is never built.
+   - **Who runs it.** ``oracle/documents``, inside the web agent and off the
+     request path. The watcher stays what it is, and a Mac without the page
+     builds nothing.
+   - **A project with no documents project** is listed and says it has none. A
+     missing environment names ``invariant docs venv``.
+
+   **Not chosen.** *Reading the strict build's own output*: it exists only
+   where a session ran it, and a draft or an older landing has none.
+   *Showing Sphinx's finished pages in a frame*: another look, other scripts,
+   no change marks, no notes. *Reading the reStructuredText in the app*: a
+   second Sphinx.
+
+.. dec:: Ruling 8: a page is a tree of allowed elements, never markup; search, "changed" and "draft" are read from it
+   :id: DEC_ADR_045_D10
+   :status: accepted
+   :part_of: DEC_ADR_045
+   :affects: COMP_ORACLE_WEB, COMP_CORE_NEEDS
+
+   - **Untrusted.** A page's text is written by agents and by other people's
+     tools, and it is shown on the origin that can sign. So the engine turns
+     the built HTML into a tree of known elements (headings, paragraphs,
+     lists, tables, code, links, images, needs, diagrams) with known
+     attributes. Anything else is dropped, scripts and event handlers first,
+     and what was dropped is counted and said ("1 part cannot be shown
+     here"). The app draws the tree with its own components. It never sets
+     markup from a string, which keeps :need:`DEC_ADR_008_D5`'s rule.
+   - **Links** inside the documents become links of the app; a link to a need
+     goes to its place; a link outside opens outside, with no referrer. Images
+     are copied and served from the page's origin.
+   - **Reading like a book:** the project's own table of contents, a page, the
+     next and the one before, the place kept on return. A very long page
+     (this repository's backlog is one) is sent in parts.
+   - **Search** over every project is one full-text index in SQLite, the
+     standard library's, filled as builds finish and asked by the engine. It
+     answers per page how often and where. The phone downloads no index, and
+     Sphinx's own is per project and has none of this.
+   - **What changed.** Each block of a page has a fingerprint of its text.
+     "New since you last looked" compares the landed blocks with those kept
+     when the user last had the page open; a draft's marks compare the draft
+     with the landed page. One comparison serves both, and it names words
+     changed, not lines of source. The last look is one per user, shared by
+     their devices, kept under ``<oracle home>/web/`` because it is a record
+     and not derived. There is no count of unread pages anywhere: the list
+     says what is new and stops there (guideline 3).
+   - **What a paired phone can now see** is every registered project's
+     documents, beside the conversations it can read since ADR-029. The gates
+     are the same two, the private network and the pairing, and removing a
+     lost phone is one free tap on any other. Nothing about documents asks for
+     the passkey, which guards changes, not reading.
+
+.. dec:: Ruling 7: structure is drawn by Cytoscape.js from the needs; sequences and states stay as they are, recoloured
+   :id: DEC_ADR_045_D11
+   :status: accepted
+   :part_of: DEC_ADR_045
+   :affects: COMP_CORE_NEEDS, COMP_DOMAINS_DOCS
+
+   - **A view is a question asked of the needs.** ``core/needviews`` (new)
+     answers one from ``needs.json``: its elements, its links, what nests in
+     what. The app draws the answer. Nobody draws a box, as Archviz has it.
+   - **What is drawn first.** The data has links where decisions name what
+     they shape, so the first view is **what a decision changes**: the
+     decision, its parts grouped by where the documents describe them, each
+     saying how many of the decision's points touch it. Then **what shaped a
+     part**: a component with the decisions on it. Both work for every project
+     today.
+   - **The map of parts needs more links.** Three of 149 components here name
+     what they use. A map drawn now would be a scatter of boxes, and a derived
+     one would show imports the documents do not state. So the view is drawn
+     only from links that exist, and a page keeps its hand-drawn diagram until
+     the needs it shows hold those links. Moving a diagram's arrows into
+     ``uses`` links is work on the documents, page by page, each in the change
+     that touches the page; the increment that builds the view does it for one
+     page of this repository, as the example.
+   - **The language is Archviz's:** colour says the layer, shape says the
+     type, the line says the relation, from ``design/archviz/tokens.json``. A
+     project's own need types are mapped by the roles it declares
+     (``docs.needs.types``); a type with no shape is a plain box. The labels
+     use the app's typeface. A view past some forty elements is split
+     (Archviz's own limit), and says so.
+   - **On the phone** a tap marks a part and its neighbours, says what it is
+     and opens its page. Every view is also a list of the same parts, for a
+     screen reader and for a view too large to tap. Moving parts about and
+     keeping their places is not offered.
+   - **Mermaid** is drawn in the browser by the library shipped with the app,
+     in the token colours. It needs inline styles, which the page's policy
+     forbids, and its input is untrusted. So it runs in a frame of its own: no
+     access to the page, no network, its own policy, the whole frame one file.
+     That file is the one path that may be framed, by this origin alone.
+   - **PlantUML** is drawn during the build by the project's own PlantUML with
+     a theme invariant hands it, once per palette. The app shows the pictures.
+     Without Java the page shows the diagram's source and says why.
+   - **A hand-drawn structure diagram** stays readable the same two ways until
+     its page has a view.
+
+   **Not chosen.** *Turning Mermaid's structure diagrams into Cytoscape ones
+   by reading their source*: it would keep two sources of truth for the same
+   picture. *Deriving the map from imports*: it is not the documents' data
+   (ruling 7), and an import graph is not the design.
+
+.. dec:: Rulings 8 and 9: a note is kept first and filed second, and a task and its design are one tap apart
+   :id: DEC_ADR_045_D12
+   :status: accepted
+   :part_of: DEC_ADR_045
+   :affects: COMP_DOMAINS_WORKITEM, COMP_DOMAINS_RECORDCOMMIT, COMP_CMD_ITEMS, COMP_ORACLE_TALK, COMP_CORE_QUEUE
+
+   - **Kept first.** A note, its page, its section and the sentence it is
+     about are written to ``<oracle home>/web/notes.json`` before anything
+     else, so a busy project never loses one.
+   - **Then filed.** ``invariant item new idea`` runs in the project's main
+     checkout, under the lock every item write takes, and commits that one
+     file, whatever ``items.commit_on_write`` says: a note from the phone has
+     nobody beside it to commit it, and a file left changed would block the
+     next landing. The item says what the note says, quotes the sentence, and
+     links to the page, or to the need when the section is one. It carries no
+     design (``docs.items-carry-no-design``). A backlog kept in a store is
+     written there as any item is, by the store's own rules and locks.
+   - **Busy.** If the items file has unsaved changes, git is busy, or the lock
+     is held, the note waits and is tried again. The section says "Not in the
+     backlog yet: the project is busy." Nothing is forced.
+   - **Privacy.** The note goes through the project's privacy scan before it
+     is filed, as every item does. A finding is shown with the words that
+     caused it, and the user changes them.
+   - **Or to the running session**, offered only where one works on that page
+     or that project: one message by ADR-029's ordinary send, with its Undo.
+   - **The mark.** The section shows the note and what became of its item, and
+     says when the work has landed. The mark is found by the section's
+     heading; if the heading went, the note stands at the top of the page.
+   - **From a task to its design:** the item's ``decided_by``, the entry's
+     ``increment`` and the pages its session changed give "Read its design".
+     It is offered only where one of them names a page. **Back:** a page lists
+     the tasks behind it, by the same links read the other way.
+   - Today 36 of 298 items here name their decision, so many tasks will not
+     offer it. Linking more is the documents' work and not this record's.

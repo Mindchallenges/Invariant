@@ -1,0 +1,481 @@
+ADR-029: D15 to D34
+===================
+
+.. dec:: A user entry Claude Code wrote itself is not the person's prompt
+   :id: DEC_ADR_029_D15
+   :status: accepted
+   :part_of: DEC_ADR_029
+   :affects: COMP_HOSTS_CLAUDE_CODE_TALK
+
+   Claude Code writes ``user`` entries the person never typed: a tool's
+   result, its own notes (``isMeta``), a compaction summary, an entry kept
+   only in the transcript, a background task's notice and a local or slash
+   command's echo, which open with one of its own tags
+   (``<task-notification>``, ``<command-name>``, ``<local-command-stdout>``
+   and the rest). ``hosts/claude_code_talk`` skips them, as it skips a
+   subagent's entry (``isSidechain``), bookkeeping records and an entry with
+   no text: none is "You", and none is the conversation. A slash command the
+   person typed is therefore not shown as "You" in increment 1; how a slash
+   command reads in the conversation is increment 4's (D2, D3).
+
+.. dec:: The read stops at the first shape it does not know, and keeps only what is newer
+   :id: DEC_ADR_029_D16
+   :status: accepted
+   :part_of: DEC_ADR_029
+   :affects: COMP_HOSTS_CLAUDE_CODE_TALK, COMP_ORACLE_TALK
+
+   D11's fail-closed rule, made exact for a read that walks backwards. The
+   known shapes are named in the host module: content a string or a list of
+   the blocks Claude Code 2.1 writes (``text``, ``thinking``,
+   ``redacted_thinking``, ``tool_use``, ``server_tool_use``,
+   ``web_search_tool_result`` from Claude; ``text``, ``tool_result``,
+   ``image``, ``document`` from the person). A complete line that is not
+   JSON, not an object, a turn with no message, content of another type, an
+   unknown block, a text block that is not text, or a shown entry with no
+   time stops the read there, as ``Unreadable`` with the reason and the
+   entry's Claude Code version. The entries already read, which are newer,
+   stand; nothing older is read, so an older text is never shown as the
+   newest. A partial last line is the line being written and is left out,
+   not unreadable (D11). For the excerpt, a stop before any text from Claude
+   is no excerpt, never a placeholder.
+
+.. dec:: A window's transcript is found by its host id, and an unchanged one is not read again
+   :id: DEC_ADR_029_D17
+   :status: accepted
+   :part_of: DEC_ADR_029
+   :affects: COMP_HOSTS_CLAUDE_CODE_TALK, COMP_ORACLE_WEB, COMP_CLI_MAIN
+
+   The seam names a window by ``TalkHost(host_id)``. Claude Code's reader
+   finds ``<host id>.jsonl`` in any directory under its home's
+   ``projects/``, not only the directories of the project the oracle filed
+   the window under, so a window rooted in another repository (BUG_040)
+   still shows its own text. An id that could name any other file (anything
+   but letters, digits and dashes, or longer than 128) reads nothing. Each
+   read is kept in memory against the transcript's size and modification
+   time, for at most 64 transcripts, so a page refreshing every few seconds
+   reads a quiet window once; this is the "transcript reader's in-memory
+   tail" ADR-009 D17 allows, and nothing is written. The web server reads
+   only the windows whose liveness is ``True``, the current one of each
+   session row and each orphan host row, each on its own: one that fails
+   shows nothing and costs the others nothing. The CLI's ``_oracle_talk`` is
+   read-only in this increment, like ``_oracle_cache``, and a test that
+   serves the state from the app ``oracle web`` built replaces it; the
+   suite-wide recorder D4 names arrives with ``deliver`` in increment 3.
+
+.. dec:: Where the excerpt is drawn: full and compact cards, a leftover window's row, and the detail
+   :id: DEC_ADR_029_D18
+   :status: accepted
+   :part_of: DEC_ADR_029
+   :affects: COMP_ORACLE_PANEL, COMP_ORACLE_WEBPAGE
+
+   The design of record (:doc:`oracle-panel.md </architecture/oracle-panel>`,
+   "As built for ADR-029 increment 1") draws it on the full card (three
+   lines), the compact card (one line) and the detail. A leftover window's
+   row on the Leftovers screen is where a quiet orphan is closed, and the
+   person reads its last message to decide that (IDEA_029), so it carries
+   the compact card's one line too. A card carries at most the first 600
+   characters, enough for three lines on any phone; the line clamp decides
+   what shows. The text keeps its line breaks and may break a word too long
+   for the line, unlike the panel's own words, which never break mid-word.
+   The page's drop after 60 seconds in the background (ADR-009 D17) is
+   increment 2's, with the conversation it guards, as the increments table
+   has it.
+
+Decisions recorded with increment 2
+-----------------------------------
+
+Increment 2 settled what the plan left to the build. Each is inferred from
+the rulings, the decisions above and the design of record
+(:doc:`oracle-panel.md </architecture/oracle-panel>`, "9 · Conversation"), not
+asked.
+
+.. dec:: One host read serves the excerpt and the conversation; the screen shows the newest 40
+   :id: DEC_ADR_029_D19
+   :status: accepted
+   :part_of: DEC_ADR_029
+   :affects: COMP_HOSTS_CLAUDE_CODE_TALK, COMP_ORACLE_TALK
+
+   D11 asks for the conversation's tool calls as one line each, and for the
+   excerpt to walk back within the 2 MiB budget to Claude's newest text.
+   ``SessionTalk.conversation`` stays the seam's one method and now returns
+   Claude's tool calls too, as entries of the role ``tool`` whose text is
+   their line (D20). Counting those against D11's 40 entries would lose the
+   excerpt behind a long run of tool calls, so the host's read ends once it
+   holds 40 entries **and** Claude's newest text, reading on within its byte
+   budget and its 512 KiB of text until it has one; ``oracle/talk.turns``
+   serves the newest 40 of what was read, each capped again. One read, kept in
+   memory as D17 says, answers both the state read's excerpt and the screen.
+   The page's ``after`` (D21) is the oracle's, not passed to the host: the
+   seam grows nothing in this increment.
+
+.. dec:: A tool call's one line: a verb per Claude Code tool, "Used <name>" for the rest
+   :id: DEC_ADR_029_D20
+   :status: accepted
+   :part_of: DEC_ADR_029
+   :affects: COMP_HOSTS_CLAUDE_CODE_TALK
+
+   ``hosts/claude_code_talk`` words each ``tool_use`` and ``server_tool_use``
+   block by a table of Claude Code's tools: Bash "Ran", Read "Read", Edit,
+   MultiEdit and NotebookEdit "Edited", Write "Wrote", Glob and Grep "Searched
+   for", WebFetch "Fetched", WebSearch and the server's ``web_search``
+   "Searched the web for", Agent and Task "Started an agent:", each with the
+   one input field that says what it acted on; TodoWrite is "Updated the
+   to-do list" and AskUserQuestion "Asked you a question". Any other tool, a
+   Model Context Protocol tool included, or a known one without its field, is
+   "Used <name>": less said, never wrong. A path under the entry's own
+   ``cwd`` is shown from there; an argument shows its first line only, never a
+   line break; the line is at most 160 characters, a path cut in its middle so
+   the file name stays ("Edited src/…/web.py") and anything else at its end.
+   The line is drawn in monospace, so it carries no quotes. A tool call
+   naming no tool, or whose input is not an object, is a shape the module
+   does not know and stops the read (D16).
+
+.. dec:: ``after`` names what was served; the same read answers "unchanged"
+   :id: DEC_ADR_029_D21
+   :status: accepted
+   :part_of: DEC_ADR_029
+   :affects: COMP_ORACLE_WEB, COMP_ORACLE_TALK, COMP_ORACLE_WEBPAGE
+
+   D5 names ``GET /api/session?row=<key>[&after=<cursor>]`` and leaves the
+   cursor open. It is a digest of what the last answer served (whether the
+   window is live, the turns, whether the read stopped among them). A read
+   whose digest equals ``after`` answers ``unchanged: true`` with the head,
+   what is offered and the same cursor, and no turns and no text; any other
+   read is the whole conversation again, which the page draws in place of
+   the old. Appending only what is newer would need entries to have stable
+   identities the transcript does not promise, and a stop that appears, or
+   turns that fall out of the newest 40, would leave the page showing what
+   the read no longer holds. A response is cut to 512 KiB as encoded by
+   dropping its oldest turns. The rest of D5's response waits for the
+   increment that has it: no talk nonce (D2 issues one for a one-tap input,
+   and increment 3 has the first), no sends and no pending prompt; ``offered``
+   is send, answer and interrupt all off, with ``why`` one of
+   ``reading_only``, ``unreadable`` and ``gone``.
+
+.. dec:: A stop shows its notice above the newer turns; a gone window says so in their place
+   :id: DEC_ADR_029_D22
+   :status: accepted
+   :part_of: DEC_ADR_029
+   :affects: COMP_ORACLE_TALK, COMP_ORACLE_WEBPAGE, COMP_ORACLE_WEB
+
+   D11 and D16 make it exact: the read stops at an entry it cannot read, the
+   newer entries stand, and the notice takes the place of what lies beyond.
+   On the screen, oldest first, that is "Can't read this session here — use
+   the Mac." as a quiet card at the top, the newer turns under it, never an
+   older turn. A stop older than the newest 40 shows nothing, as nothing shown
+   depends on it; an entry of a role ``oracle/talk`` does not know stops the
+   turns the same way; a read that raises, for any reason, is unreadable as a
+   whole, never an error page. A row whose window is no longer live reads
+   nothing and shows "The Claude window is gone." in place of the turns, as
+   does a row the document no longer has (404). A live window with no turns
+   yet shows none and no placeholder, as D11 has it for the excerpt.
+
+.. dec:: "Open conversation" on every detail whose window the page reads
+   :id: DEC_ADR_029_D23
+   :status: accepted
+   :part_of: DEC_ADR_029
+   :affects: COMP_ORACLE_PANEL, COMP_ORACLE_WEBPAGE
+
+   The design of record puts the 48 px secondary button at the end of the
+   detail's Last message. It is drawn wherever the web server reads
+   conversations and the row has a live window it would read (``panel``'s
+   ``excerpt_hosts``): at the end of Last message, and alone in the same place
+   when there is no last message, so a session whose read stopped before any
+   text can still be opened to see why. ``/api/session`` serves any row with a
+   live window, an orphan's included (ruling 3), but a leftover window's row
+   on the Leftovers screen has no detail, and the design reaches the
+   Conversation only from a detail (and, with increments 3 and 5, a waiting
+   card), so it gains no entry point here.
+
+.. dec:: The screen asks every 2 s while it is open and seen, keeps to the bottom, and drops every text after a minute away
+   :id: DEC_ADR_029_D24
+   :status: accepted
+   :part_of: DEC_ADR_029
+   :affects: COMP_ORACLE_WEBPAGE
+
+   The page asks ``/api/session`` when the screen opens and 2 seconds after
+   each answer, only while the screen is open and the page visible, and at
+   once when the page is seen again; a failed read keeps what was shown and
+   waits twice as long each time, up to the panel's 60 seconds. It opens
+   scrolled to the bottom; a changed read keeps it there when the view was
+   within 48 px of the bottom, and otherwise leaves the scroll alone and shows
+   the "New messages" pill, which scrolls down and goes away, as does
+   scrolling to the bottom. ADR-009 D17's drop covers every session text the
+   page holds, not only the conversation: after 60 seconds hidden it clears
+   the state read (the view, whose cards carry the excerpts) and the
+   conversation from the screen and from memory, keeping only how fresh the
+   last read was, and shows "Reading again…" until the next read. A browser
+   that suspended the timer has the drop made when the page is seen again.
+
+Decisions recorded with increment 3
+-----------------------------------
+
+Increment 3 settled what the plan left to the build. Each is inferred from
+the rulings, the decisions above and the design of record
+(:doc:`oracle-panel.md </architecture/oracle-panel>`, "9 · Conversation" and
+its Words), not asked; D31 was settled by the session that queued the build,
+from the design of record.
+
+.. dec:: The seam grows four methods for a message; the oracle reads the receipt itself
+   :id: DEC_ADR_029_D25
+   :status: accepted
+   :part_of: DEC_ADR_029
+   :affects: COMP_ORACLE_TALK, COMP_HOSTS_CLAUDE_CODE_TALK, COMP_HOSTS_CLAUDE_CODE_LAUNCH, COMP_CLI_MAIN
+
+   D4 names ``quiet``, ``deliver`` and ``receipt``. A message needs these of
+   the host, and nothing more:
+
+   - ``quiet(host)`` answers **one look** at the tab: a digest of what it
+     shows and whether the input line is empty, why it cannot be typed into
+     (``no_tab``, ``no_claude``, ``not_allowed``), or ``Unreadable``.
+     ``oracle/talk`` repeats it half a second apart and times D6's three
+     seconds and its minute itself, so the timing is the oracle's and one rule.
+   - ``deliver(host, text)`` types it and answers ``(code, detail)``.
+     ``TalkHost`` gains the window's ``tty``, which typing and looking need;
+     the transcript is still found by the host id.
+   - ``digest(kind, text)`` is the hash the host's receipt will carry for
+     that text, normalised as the host reports it, and ``refuses(kind,
+     text)`` the host's reason a text cannot be typed as a message (D26).
+   - The receipt itself is read by the oracle: ``received`` lives on the
+     attention sidecar, which is the oracle's record (ADR-007 D5), so
+     ``oracle/talk`` reads it through an inert store on the row's state root
+     and compares it with ``digest``. ``receipt(host, input, since)``, the
+     transcript's evidence for an input that fires no hook, arrives with
+     increment 4, which has the first such input.
+
+.. dec:: A message is text and line breaks; one that would switch Claude's input mode is refused at the tap
+   :id: DEC_ADR_029_D26
+   :status: accepted
+   :part_of: DEC_ADR_029
+   :affects: COMP_ORACLE_TALK, COMP_HOSTS_CLAUDE_CODE_TALK, COMP_ORACLE_PANEL
+
+   Refused at the tap, before the hold, with a ``talk-refused`` line where a
+   send was made and nothing typed:
+
+   - **Control characters.** A message carries text and line breaks only.
+     Any other control character (Esc, Ctrl-C, a tab, which Claude Code reads
+     as a key) is refused (400), so a message can never act as a key.
+   - **A message starting with "/"** is refused in this increment with
+     "Slash commands are sent from the Mac for now." Ruling 4 puts slash
+     commands in v1, and D3 makes a built-in command's evidence the
+     transcript's next entry, which is increment 4's receipt; typed now, a
+     ``/compact`` would read "not confirmed" and raise an alert every time.
+     Increment 4 lifted this refusal (D37).
+   - **A message starting with "!", "#" or "&"** is refused as a command to
+     Claude Code, not a message: Claude Code 2.1 runs a ``!`` line in the
+     shell, saves a ``#`` line to memory and sends an ``&`` line to a
+     background task. D12's "the input reaches Claude as Claude's input,
+     never a shell's" rules the first out, and the others are not messages.
+     The characters are the host layer's (``MODE_PREFIXES``); leading blanks
+     are not counted.
+   - Line breaks travel inside the text, typed as ``TerminalTyper`` types the
+     chain's nudge (ADR-027 D28: the line, then a lone Return). A message
+     that Claude Code took as two prompts carries another hash in its
+     receipt and reads "not confirmed" (D3): detected, never retried.
+
+.. dec:: The receipt is the prompt's normalised hash, new since the typing, within five seconds
+   :id: DEC_ADR_029_D27
+   :status: accepted
+   :part_of: DEC_ADR_029
+   :amends: DEC_ADR_007_D5
+   :affects: COMP_ORACLE_ATTENTION, COMP_HOSTS_CLAUDE_CODE, COMP_HOSTS_CLAUDE_CODE_TALK, COMP_ORACLE_TALK, COMP_CLI_MAIN
+
+   - **Written by the hook path.** ``UserPromptSubmit``'s signal carries the
+     SHA-256 of its ``prompt`` with line endings made ``\n`` and both ends
+     trimmed (``claude_code_talk.prompt_digest``), and the CLI's one guarded
+     attention write records ``received: {kind: "message", hash, at}`` with
+     the turn it starts. Every prompt does, a prompt typed at the Mac
+     included, so a send overtaken there reads as another hash. A prompt
+     with no text leaves the last receipt as it was.
+   - **Matched by the oracle.** A receipt counts when it differs from the one
+     the sidecar held just before the typing and its ``at`` is no more than 2
+     seconds before the typing (``at`` is to the second). Its hash equal to
+     the message's digest is "Delivered"; another hash is "Not confirmed"
+     (``other_hash``); none within 5 seconds of the typing is "Not confirmed"
+     (``no_receipt``).
+   - **The alert** is one notification through the watcher's notifier seam,
+     so the Mac banner and web push (ADR-027 ruling 17): "invariant:
+     ``<project>``", the session's title, and "A message from the phone was
+     not confirmed". Never the text, and never a second send.
+   - A typer that failed may have typed: its send waits for the receipt like
+     a typed one, with ``reason: failed`` on its ``talk-typed`` line.
+
+.. dec:: A message is typed only while Claude waits for input; a turn's end is read from the record, the fresh scan decides
+   :id: DEC_ADR_029_D28
+   :status: accepted
+   :part_of: DEC_ADR_029
+   :affects: COMP_ORACLE_TALK, COMP_ORACLE_WEBACTIONS
+
+   Typing a message into a question or a permission prompt would answer it
+   (a Return picks the highlighted choice), so "waits for input" is exact:
+
+   - **Ready** is Claude Code's own status, where its per-process record
+     vouched for the pid (BUG_087): ``idle`` or ``shell``; ``busy`` and
+     ``waiting`` (a prompt is open) are not. Otherwise the attention record:
+     its turn ended or it sits at the idle prompt, with no question or
+     permission waiting. A record that says nothing is not ready.
+   - **A send read while ready** is for now: at its due time the fresh scan
+     must show the same window and the same waiting identity, ready, or it
+     is refused, "The session changed since you looked. A new turn began."
+     (D3, and Remote Control overtaking it, per the Consequences).
+   - **A send read mid-turn, or queued,** is for when the turn ends (D7): the
+     fresh scan checks the window, its process and its terminal, and that it
+     is ready; not ready, it goes back to the ring and is looked at again
+     after 5 seconds.
+   - **The loop's cheap read** (D7) is the attention record: a queued send
+     falls due when it reads ready and its ``turn_since`` has moved past the
+     one the last typing into that window saw, so one send goes per turn end.
+     A window whose Stop was missed reads running there for ever, so its
+     queued send waits until it is cancelled or dropped; the page shows it
+     queued, never typed.
+   - The interrupt (increment 4) is not held to this; it is the one input
+     meant for a running turn.
+
+.. dec:: Quiet is Claude Code's input box, unchanged and empty; the lock is taken after it
+   :id: DEC_ADR_029_D29
+   :status: accepted
+   :part_of: DEC_ADR_029
+   :affects: COMP_HOSTS_CLAUDE_CODE_TALK, COMP_HOSTS_CLAUDE_CODE_LAUNCH, COMP_ORACLE_TALK, COMP_ORACLE_CHAINSTEP
+
+   - **What is looked at.** ``TerminalReader`` reads the tab's visible text
+     (``contents``, through ``on run argv``, typing nothing). The host layer
+     finds Claude Code's input box in its last 30 lines: a prompt line (``>``
+     or ``❯``) under a rule of box lines, up to the next rule. The digest is
+     of the box alone, so a status line that changes on its own is not taken
+     for somebody typing; the line is empty when nothing follows the prompt
+     sign, or only its ``Try "…"`` hint, and nothing sits between it and the
+     rule under it. A tab with no box it knows is ``Unreadable``: the send is
+     refused and send is off for that window's process (ruling 11).
+   - **Remembered.** A tab that answered ``no_tab`` or ``no_claude`` turns
+     send off for that window's process, with its line in the composer's
+     place ("Send from here works for Terminal windows only.", "Claude is not
+     running in this window."); a new process starts afresh.
+   - **The typist's lock** is taken after the quiet wait, not before, and
+     held for the fresh scan, the typing and the half second after it, as D6
+     says; a minute of waiting for quiet under it would hold the chain's
+     nudge out of the tab. A typist waits at most 10 seconds for another to
+     leave; the page's send is then refused "Someone is typing on the Mac",
+     and the chain's nudge reads ``busy`` and is said, not typed.
+
+.. dec:: The page keeps its draft, its sends' text and their states, and nothing after a minute away
+   :id: DEC_ADR_029_D30
+   :status: accepted
+   :part_of: DEC_ADR_029
+   :affects: COMP_ORACLE_WEBPAGE, COMP_ORACLE_PANEL, COMP_ORACLE_WEB
+
+   - **The composer** sits in its own element, fixed above the bottom safe
+     area, outside the screen the page redraws every 2 seconds, so a read
+     never takes the person's draft or their place in it.
+   - **A send** shows under the turns as a "You" quiet card with the text the
+     page holds and its state line, worded by the design of record's table.
+     The wait for quiet and the typing show "Sending…" with no Undo: the
+     window for changing one's mind has closed. A delivered send shows its
+     line alone, as its turn arrives in the transcript. A finished send is
+     listed for 10 minutes, and the server keeps at most 64.
+   - **A refusal at the tap** keeps the text in the composer, with "Not sent:
+     ``<reason>``" above it. **Undo** gives the text back to an empty
+     composer.
+   - **The text the page holds** for a send is in memory only, gone with a
+     reload, and dropped with every other session text after 60 seconds in
+     the background (D24); the send's line stays.
+   - **The boot id** rides on ``/api/state``, ``/api/session`` and the tap's
+     answer; a send of this page that the server under a new boot does not
+     list shows "Dropped, not delivered: the oracle restarted" (D7).
+
+.. dec:: "Reply…" is increment 3's: a Needs you card waiting for input opens the composer
+   :id: DEC_ADR_029_D31
+   :status: accepted
+   :part_of: DEC_ADR_029
+   :affects: COMP_ORACLE_PANEL, COMP_ORACLE_WEBPAGE
+
+   Settled by the session that queued the build, from the design of record:
+   :doc:`oracle-panel.md </architecture/oracle-panel>` gives the waiting
+   card's button to "inc 3, 5" and draws Overview to Conversation with
+   "Reply… (inc 3)", while the Increments table below named only "Answer…"
+   (increment 5). "Reply…" opens the composer, which this increment builds,
+   and needs nothing from increment 5, so it lands here and the table's row
+   3 names it; "Answer…" stays in row 5.
+
+   - It is the primary button of a Needs you card whose row waits on the
+     person with no question or permission prompt recorded (the ``waiting``
+     signal's cause ``input``), where the page sends and the row has a live
+     window it reads, with Details beside it. It opens the Conversation with
+     the composer focused.
+   - Claude Code's own ``waiting`` status is what raises that card, and it
+     means a prompt is open (BUG_087), so D28 queues a reply there until the
+     turn ends rather than typing into the prompt. The card's note stays
+     ADR-009 D8's until increment 5 words the prompt.
+
+.. dec:: The ring holds at the tap too; a revoked device's waiting sends are dropped at the next beat
+   :id: DEC_ADR_029_D32
+   :status: accepted
+   :part_of: DEC_ADR_029
+   :affects: COMP_ORACLE_TALK, COMP_ORACLE_WEB, COMP_ORACLE_DEVICES
+
+   - D7's bounds count held sends as well as queued ones, so a burst of taps
+     cannot grow memory either: past 8 for a window or 64 for the server, the
+     oldest queued send is dropped ("Dropped, not delivered: too many were
+     queued"), and when every one is still held the tap is refused, "Too many
+     messages are waiting to be sent."
+   - D12's revocation "drops the device's queued sends at once": ``oracle web
+     revoke`` runs in another process, so the delivery loop asks the device
+     store on each beat while a send waits, and drops the waiting sends of a
+     device no longer paired (``talk-dropped``, reason ``revoked``). A store
+     that cannot be read keeps the send. The phone-rule listing stays
+     increment 6's.
+   - Only the talk routes take D2's 32 KiB body; every other route keeps
+     ADR-008 D10's 4 KiB. The nonce is compared in constant time and replaced
+     by every read, an unchanged one included.
+
+.. dec:: The suite's talk seam types nothing; the delivery loop starts with the first tap
+   :id: DEC_ADR_029_D33
+   :status: accepted
+   :part_of: DEC_ADR_029
+   :affects: COMP_CLI_MAIN, COMP_ORACLE_TALK, COMP_ORACLE_WEB
+
+   - D4's suite-wide recorder is ``oracle/talk.RecordingTalk``, installed for
+     every test by ``conftest.py`` in place of ``_oracle_talk`` (owed since
+     D17): it reads what a test gives it, answers a quiet look, and records
+     each text it would have typed. ``_oracle_talk`` is no longer read-only.
+     The ``osascript`` guard stays the backstop.
+   - ``oracle web`` builds one ``Talker`` beside ``RemoteActions`` and hands
+     it to every listener it makes, so a page served again after a tailnet
+     change keeps the sends. Its loop thread starts with the first tap, so a
+     server nobody sends from runs none.
+   - A restart to a newer build (BUG_089) waits for running actions, not for
+     a send being typed; the sends it drops are D7's.
+
+Decisions recorded with increment 4
+-----------------------------------
+
+Increment 4 settled what the plan left to the build. Each is inferred from
+the rulings, the decisions above and what Claude Code 2.1.291 was seen to do
+in a terminal on 2026-11-20, not asked, except ruling 15, which the user
+answered when the build asked (D37 records it).
+
+.. dec:: The interrupt is Esc in the form Claude Code reads it, typed as a named key
+   :id: DEC_ADR_029_D34
+   :status: accepted
+   :part_of: DEC_ADR_029
+   :affects: COMP_HOSTS_CLAUDE_CODE_LAUNCH, COMP_HOSTS_CLAUDE_CODE_TALK
+
+   Ruling 4 names the Esc key and D4 a typer that sends named keys as
+   ``on run argv`` arguments. Terminal's ``do script`` ends every text it
+   types with a Return, so a bare Esc arrives as Esc and Return together,
+   which Claude Code reads as Option-Return and answers with a line break in
+   the input box, not an interrupt (measured). The key is therefore Esc in
+   its CSI-u form, ``ESC [ 27 u``, which Claude Code 2.1 reads as Esc: it
+   stops a running turn, and on an open permission prompt it declines the
+   tool and stops the turn. The Return after it does nothing in a running
+   turn, on an open prompt or menu, or on an empty input line (measured).
+
+   - ``TerminalTyper.key(tty, name)`` types one key of ``NAMED_KEYS``
+     (``escape``): the name is the script's argument, the key's bytes are
+     built inside ``TERMINAL_KEY_SCRIPT``, and any other name runs nothing.
+     The shell-only refusal is the message's.
+   - *Rejected:* Ctrl-C. Its Return selected the highlighted "Yes" of an open
+     permission prompt and ran the tool (measured), and at an idle prompt it
+     clears the person's draft. *Rejected:* bringing the tab to the front and
+     pressing Esc through System Events. It needs a second macOS permission,
+     takes the Mac's focus from the person, and a keystroke that lands in
+     another application is a misdelivery nothing would detect (ruling 9).

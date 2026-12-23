@@ -1,0 +1,119 @@
+``oracle/chainstep``
+====================
+
+.. comp:: ``oracle/chainstep``
+   :id: COMP_ORACLE_CHAINSTEP
+   :part_of: SUB_ORACLE
+
+   **Owns:** the watcher's chain step (:need:`ADR-027 <DEC_ADR_027>`
+   increment 2, ruling 9, :need:`DEC_ADR_027_D13` to :need:`DEC_ADR_027_D23`):
+   following each project's chained start to its end, the report pause,
+   deciding and reserving under ``locks/chain.lock``, the launch outside the
+   lock, a failure's triage and its one retry, the proposal, cap and pause
+   notices and their delivery; the chain ledger ``oracle/chain.json``
+   (``pause``, ``resume``, ``status``, ``limits``); ``ChainHands``, the shape
+   of what the CLI injects; ``start_now``, a user's start.
+
+   Increment 2b (rulings 10 to 13, :need:`DEC_ADR_027_D24` to
+   :need:`DEC_ADR_027_D30`): the weekly-usage hold judged once a tick through
+   the injected ``usage`` reader, said once per hold, and ``greenlight``; a
+   chained session's stall on ``current.stall``, its one nudge typed outside
+   the lock through ``ChainHands.nudge``, the "still stalled" notice, and
+   ``stall_action`` (Continue, Retry, Close); the ledger's ``released``
+   sessions, which no longer hold their project.
+
+   Ruling 21 (IDEA_062, :need:`DEC_ADR_027_D53` to :need:`DEC_ADR_027_D61`):
+   the landed window of a start that ended done, on ``landed``: asked through
+   ``ChainHands.nudge`` once quiet (``chain.ask_line``), its answer recorded
+   by ``consent``, closed through ``ChainHands.close`` on consent and
+   released, else one notice; ``landed_action`` (Close, Leave open); a window
+   the user typed in since the teardown, told from the attention record's
+   ``prompts``, is never asked or closed; ended ones in ``landings``.
+
+   Since ADR-031 increment 7 (:need:`DEC_ADR_031_D18`): a ``partial`` end
+   fails the entry through ``ChainHands.fail`` with a triage and no retry, and
+   the landed window is still followed; a ``left`` account marks the entry
+   done with a reason naming its carriers, read through the ``brief`` seam.
+
+   Since ADR-027 increment 7, amended by ruling 24 (:need:`DEC_ADR_027_D78`):
+   each ``stranded`` entry of a verdict is marked failed through
+   ``ChainHands.strand``, with one notice; the done reason naming carriers is ``core/queue``'s
+   ``carried_reason``.
+
+   Since ADR-027 increment 8 (ruling 23, BUG_162, :need:`DEC_ADR_027_D73` to
+   :need:`DEC_ADR_027_D76`): an ``abandoned`` end whose session was
+   work-free (its ``work_free`` seam) is a yield: it puts the entry back at its
+   place through ``ChainHands.requeue``, which takes a position, records the
+   start ``yielded``, releases the session and says so quietly, with no
+   triage; ``yield_start``, the user's yield of a work-free chained start
+   (its ``work_free`` seam, the window closed through the hands, the entry
+   requeued at a position); ``drop_done``, the ledger's side of a started
+   entry the user closed done; Retry requeues at 1.
+
+   Since ADR-038 increment 1 (:need:`DEC_ADR_038_D1`,
+   :need:`DEC_ADR_038_I1`): a failure marks its entry failed through
+   ``ChainHands.fail`` and notifies, queuing no triage or retry and pausing
+   nothing (ruling 5); the ledger's side of a finished session's hand-over,
+   under the same lock: ``session_start`` (the finished session's own start
+   followed to its end, then the successor reserved with ``by: session``, or
+   a continuation's window renewed on the start it continues),
+   ``session_launched``, ``session_bound`` and ``session_failed``; each
+   start's ``by``; the landing outcomes ``withheld``, ``unbound`` and
+   ``asked`` keep a landed window, holding nothing.
+
+   Since ADR-038 increment 2 (:need:`DEC_ADR_038_D7` to
+   :need:`DEC_ADR_038_D10`, :need:`DEC_ADR_038_I2`): the step starts nothing,
+   pauses nothing and nudges nothing. The auto start, the report pause, the
+   stall's nudge and ``stall_action``, ruling 21's ask with ``consent`` and
+   ``landed_action``, the timer failures and the step's caps are withdrawn. It
+   lets go a start no launcher owns (its entry requeued), keeps a landed
+   window that did not end itself, types the waiting window's line once per
+   runnable entry and the health check into a long-running session through
+   ``ChainHands.nudge`` under the tab's typist lock, notifies the user on a
+   stuck or missing answer, and reopens a crashed chained window once per
+   host session through ``ChainHands.resume``. ``start_now`` is refused
+   while the project has a live chained window.
+
+   Since ADR-037 increment 7 (:need:`DEC_ADR_037_D26`): ``ChainHands.start``
+   and ``ChainHands.resume`` carry the entry's id (the reserved start's,
+   kept on ``_Reopen`` for a crash), so the CLI launches the window on the
+   entry's model; the step never reads or names a model.
+
+   Since ADR-038 ruling 14 (BUG_195, :need:`DEC_ADR_038_D13`): a ``held``
+   verdict on an idle project is said once per loop, one notice with a sound,
+   remembered in the project's ``loop_said`` until no loop holds the chain;
+   the done reason a carried landing writes is ``core/queue.carried_reason``'s
+   (:need:`DEC_ADR_027_D80`).
+
+   Since BUG_196 (:need:`DEC_ADR_038_D15`): ``settled_inputs``, what the
+   hand-over chooses over: the project's inputs, its queue as it will be
+   once the finished session's own start is followed to its end by the rules
+   ``session_start`` applies in the claim, run over a copy of the ledger and
+   a queue in memory. It writes nothing, takes no lock and owes no notice.
+
+   Since ADR-038 ruling 15 (BUG_201, :need:`DEC_ADR_038_D17` to
+   :need:`DEC_ADR_038_D22`): a followed job whose window is gone, however it
+   ended, is retrieved: three tries further apart each time, renewed by a
+   window that lasted half an hour or by ``oracle chain resume``, each after a
+   second look through ``ChainHands.look``. What cannot be retrieved is kept
+   as ``current.lost`` and said once; ``standing``, a project's chain in one
+   word (the CLI adds the reason), and ``lost_jobs``, the lost jobs nothing will reopen,
+   are read by the CLI, the watcher and the phone's chain read. A ``started``
+   entry nobody follows is settled by its session's record. What differs by
+   who made a start is read from ``oracle/startpolicy``. It ends no window,
+   fails no entry for a lost window and pauses nothing. Since ADR-046
+   increment 4 (:need:`DEC_ADR_046_D8`, :need:`DEC_ADR_046_I4`): the ledger is
+   version 2, its ``current`` and ``landed`` lists, a version 1 ledger read as
+   lists; every start is followed, bound, reopened, settled, let go, failed,
+   yielded and landed on its own, the function told which one. ``standing`` is
+   the project's word, ``start_standing`` a start's, ``tally`` both with a count;
+   ``to_yield`` finds the start a yield is about. Nothing starts while one is
+   followed. Since
+   ruling 16 (:need:`DEC_ADR_038_D21`) it starts the next work of a chain idle
+   for ten minutes, chosen by ``chain.successor`` and reserved ``by: oracle``
+   after a fresh look, tries a start that does not come up once more, then
+   fails its entry and goes on, up to ``1 + oracle.chain.failover`` in a row.
+
+   **Never does:** write a project's record (the CLI's ``ChainHands`` do,
+   through ``domains/queue``); open a window itself; type into or close one
+   itself (the hands do); import ``hosts/``; replace a ledger it cannot read.

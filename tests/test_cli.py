@@ -3061,22 +3061,26 @@ class TestInitScaffoldsTheArchitectureDoc:
     now writes a starter when the directory is absent, and only then: a
     directory that exists, even empty, is the project's. Since ADR-018 D11 the
     starter is a sphinx-needs docs project around the architecture pages
-    (tests/test_adr_018_starter.py holds its own proofs).
+    (tests/test_adr_018_starter.py holds its own proofs), and since ADR-047 D4
+    those are sorted by level (tests/test_adr_047_template.py).
     """
 
+    SYSTEM = "invariant-docs/architecture/system/index.rst"
+
     def scaffold(self, project):
-        return project / "invariant-docs" / "architecture" / "overview.rst"
+        return project / self.SYSTEM
 
     def test_a_fresh_project_gets_a_starter_doc(self, project, capsys):
         import shutil
 
         shutil.rmtree(project / "invariant-docs")
         assert run("init", "--home", "repo", "--host-install", "--ecosystem", "python", "--name", "widgets") == 0
-        assert "invariant-docs/architecture/overview.rst" in out(capsys)
+        assert self.SYSTEM in out(capsys)
         body = self.scaffold(project).read_text(encoding="utf-8")
         assert "widgets" in body
         assert "\nLayers\n------\n" in body
         assert ".. mermaid::" in body
+        # On the components' index once there is a source area to give a page to.
         assert "\nComponent responsibilities\n" in body
         assert "\nCompliance checklist\n" in body
         assert "docs.read_architecture" in body and "docs.updated" in body
@@ -3084,7 +3088,7 @@ class TestInitScaffoldsTheArchitectureDoc:
     def test_an_existing_docs_directory_is_left_alone(self, project, capsys):
         before = (project / "invariant-docs" / "architecture" / "overview.md").read_text(encoding="utf-8")
         assert run("init", "--home", "repo", "--host-install", "--ecosystem", "python") == 0
-        assert "overview.rst" not in out(capsys)
+        assert self.SYSTEM not in out(capsys)
         after = (project / "invariant-docs" / "architecture" / "overview.md").read_text(encoding="utf-8")
         assert after == before
         assert not (project / "invariant-docs" / "conf.py").exists()
@@ -3095,7 +3099,7 @@ class TestInitScaffoldsTheArchitectureDoc:
         shutil.rmtree(project / "invariant-docs")
         (project / "invariant-docs" / "architecture").mkdir(parents=True)
         assert run("init", "--home", "repo", "--host-install", "--ecosystem", "python") == 0
-        assert "overview.rst" not in out(capsys)
+        assert self.SYSTEM not in out(capsys)
         assert list((project / "invariant-docs" / "architecture").iterdir()) == []
 
     def test_dry_run_lists_the_scaffold_and_writes_nothing(self, project, capsys):
@@ -3103,7 +3107,7 @@ class TestInitScaffoldsTheArchitectureDoc:
 
         shutil.rmtree(project / "invariant-docs")
         assert run("init", "--home", "repo", "--host-install", "--dry-run") == 0
-        assert "invariant-docs/architecture/overview.rst" in out(capsys)
+        assert self.SYSTEM in out(capsys)
         assert not (project / "invariant-docs").exists()
 
     def test_force_does_not_touch_existing_docs(self, project, capsys):

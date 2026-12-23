@@ -771,7 +771,7 @@ class TestStarterRuleset:
         assert {"docs.items-carry-no-design", "docs.decisions-are-declared"} <= set(rules)
         for rule in rules.values():
             assert rule["check"]["kind"] == "judgement"
-        assert "invariant-docs/backlog.rst" in rules["docs.items-carry-no-design"]["applies_to"]
+        assert rules["docs.items-carry-no-design"]["applies_to"] == ["invariant-docs/backlog/**"]
         context = RuleContext(manifest=manifest, cwd=toy_python)
         assert get_rule("guidelines.ruleset_valid").fn(context).ok
         assert get_rule("guidelines.generated_current").fn(context).ok
@@ -795,7 +795,7 @@ class TestStarterRuleset:
         assert "rules/own.yaml" in starter.note
         for rule_id in ("docs.items-carry-no-design", "docs.decisions-are-declared"):
             assert rule_id in starter.note
-        assert "      - docs/backlog.rst" in starter.note
+        assert "      - docs/backlog/**" in starter.note
 
     def test_a_configured_ruleset_holding_both_rules_needs_no_note(self, tmp_path):
         write(

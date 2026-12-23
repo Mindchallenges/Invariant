@@ -1,0 +1,484 @@
+ADR-012: D9
+===========
+
+.. dec:: Capability tiers are hints, never gates (A7)
+   :id: DEC_ADR_012_D9
+   :status: accepted
+   :part_of: DEC_ADR_012
+   :affects: COMP_CORE_FINDINGS, COMP_CORE_MANIFEST, COMP_CORE_RULES, COMP_CORE_AGENTS, COMP_CORE_VERDICTS, COMP_CORE_STATS, COMP_CORE_GUIDELINES
+
+   A library agent's source states its tier, ``light``, ``standard`` or ``deep``, as a
+   default, and ``agents.tiers`` is the operator's override (ruling 1). The tier
+   reaches a host only as the hint the host adapter renders. It is read by no rule,
+   and the D1 test enforces that. Model and host are recorded when the host reports
+   them, for audit, in ``evidence.audit`` and on a verdict's stamps. ``pipeline status``
+   prints them, and the driven layer's report will carry them (D11). They never
+   appear in a gate's inputs: ``RuleContext`` removes the audit record before any rule
+   runs, and the gate's re-check drops the stamps.
+
+   The shipped agents lose any model id. ``compliance-reviewer``'s ``model: sonnet``
+   becomes ``tier: standard``, ``backlog-curator`` is ``standard`` too, and
+   ``feature-architect`` and ``bug-reproducer`` are ``deep``. A tier becomes a host-specific model choice only
+   through the operator's optional ``host.tier_map`` (ruling 10), which the host
+   adapter renders into its own field. It is empty by default, so every agent
+   runs on the host's default model, and no host adapter ships a tier-to-model
+   table of its own.
+
+   *Amended 2026-11-21 by* :need:`DEC_ADR_030_D4` *(ruling: user, BUG_159).*
+   Tiers stay hints no gate reads, and the audit record still never reaches a
+   gate's inputs; whether ``host.forbidden_models`` holds an audited agent's
+   model is derived from it first, and the role gates and
+   ``test.new_test_fails`` fail on that. The user set ``host.tier_map`` at the
+   user level (:need:`DEC_ADR_030_D8`); what ships stays empty.
+
+   **A7 rulings (the user's).** The user ruled on all fourteen A7 questions before
+   A7 was built. They bind every A7 increment.
+
+   +----+--------------------------------+--------------------------------+
+   | #  | Question                       | Ruling                         |
+   +====+================================+================================+
+   | 1  | Where a tier is stated         | In the agent source, as a      |
+   |    |                                | default, with ``agents.tiers`` |
+   |    |                                | as the operator's override.    |
+   +----+--------------------------------+--------------------------------+
+   | 2  | ``compliance-reviewer``'s      | ``standard``.                  |
+   |    | default                        |                                |
+   +----+--------------------------------+--------------------------------+
+   | 3  | The other shipped agents'      | ``feature-architect`` and      |
+   |    | defaults                       | ``bug-reproducer`` default to  |
+   |    |                                | ``deep``; ``backlog-curator``  |
+   |    |                                | to ``standard``.               |
+   +----+--------------------------------+--------------------------------+
+   | 4  | What ships in ``tier_map``     | The shipped ``tier_map`` is    |
+   |    |                                | empty. The docs show           |
+   |    |                                | placeholders and no model      |
+   |    |                                | names. This repository's own   |
+   |    |                                | manifest stays empty.          |
+   +----+--------------------------------+--------------------------------+
+   | 5  | The ``MODEL:`` prose in        | Deleted.                       |
+   |    | ``feature-architect`` and      |                                |
+   |    | ``bug-reproducer``             |                                |
+   +----+--------------------------------+--------------------------------+
+   | 6  | Is a tier hint change drift    | Not in                         |
+   |    |                                | ``agents.rendered_current``:   |
+   |    |                                | an intact copy differing only  |
+   |    |                                | in its model line reads as     |
+   |    |                                | current, the install still     |
+   |    |                                | applies it, and a ``doctor``   |
+   |    |                                | row outside any gate names it. |
+   +----+--------------------------------+--------------------------------+
+   | 7  | The role gates and the D1 test | Role gates stay. The D1 test   |
+   |    |                                | permutes model, host, tier and |
+   |    |                                | verdict stamps and adds a      |
+   |    |                                | consistent rename. D1 item 2's |
+   |    |                                | wording is amended.            |
+   +----+--------------------------------+--------------------------------+
+   | 8  | Which host is permuted         | Only the recorded host.        |
+   |    |                                | ``host.kind`` is               |
+   |    |                                | configuration, an input to     |
+   |    |                                | which gates apply.             |
+   +----+--------------------------------+--------------------------------+
+   | 9  | What Claude Code records       | Asked and observed models      |
+   |    |                                | separately, with observed from |
+   |    |                                | a bounded read of the run's    |
+   |    |                                | transcript.                    |
+   +----+--------------------------------+--------------------------------+
+   | 10 | Where the record lives         | In ``evidence.audit``, and it  |
+   |    |                                | is removed from                |
+   |    |                                | ``RuleContext``.               |
+   +----+--------------------------------+--------------------------------+
+   | 11 | How far the record reaches     | Subagents, plus a per-verdict  |
+   |    |                                | model stamp. Not the main      |
+   |    |                                | loop.                          |
+   +----+--------------------------------+--------------------------------+
+   | 12 | How the permutations are made  | A fixed hostile set plus       |
+   |    |                                | seeded stdlib random, with no  |
+   |    |                                | new dependency.                |
+   +----+--------------------------------+--------------------------------+
+   | 13 | What the scan covers           | ``core/rules``,                |
+   |    |                                | ``core/guidelines``,           |
+   |    |                                | ``core/verdicts`` and          |
+   |    |                                | ``core/findings``.             |
+   +----+--------------------------------+--------------------------------+
+   | 14 | Keys that load and do nothing  | Unknown ``host.*`` keys, and   |
+   |    |                                | ``agents.tiers`` on a local    |
+   |    |                                | agent, are refused.            |
+   +----+--------------------------------+--------------------------------+
+
+   **Three readings of those rulings (the design pass's, not the user's).** The
+   user did not rule on these. Each can be overruled without reopening a ruling.
+
+   - *Ruling 1 amends D9.* D9 gives ``agents.tiers`` as the map and shows
+     ``compliance-reviewer`` taking ``tier: standard``, without saying that a source
+     states a default or that the manifest overrides it. The reading is that this
+     is an amendment to D9 and not a restatement of it.
+   - *D1 item 2's new wording waits for A7.4.* Ruling 7 says the wording is amended
+     and does not say when. The reading is that it changes with the test it
+     describes, so the ADR never describes a test that does not exist yet. A7.4
+     made the change.
+   - *``core/stats``' price table is an older exception to D1 item 3.* It names models
+     for the telemetry, it predates this ADR, and no gate reads it. Ruling 13's scan
+     does not list it. The reading is that A7 leaves it alone. Its code did not
+     change, and A7.4 wrote the exception into D1 item 3.
+
+   A7 was built in four increments, recorded on its session's plan: the tier
+   vocabulary and the manifest keys (A7.1), the renderer and the classifier
+   (A7.2), the audit record (A7.3), and the D1 test with A7's closure (A7.4). The
+   user added a fifth before A7 merged, the record's lock (A7.3b).
+
+   **As built: A7 increment 1, the tier vocabulary and the manifest keys.** Built
+   to D9, D13's ``agents.tiers`` and ``host.tier_map``, ruling 10, and the A7 rulings
+   1, 4 and 14. For this one increment a tier is validated and otherwise unread:
+   no shipped source carries a tier line yet, and nothing renders one. Those are
+   A7.2.
+
+   - *``core/agents``.* ``TIERS`` is ``light``, ``standard`` and ``deep``. They are names
+     with no order and no comparison, so "at least deep" cannot be expressed. The
+     tuple is there to be named in a refusal, and nothing indexes it. A test scans
+     the module for any such use.
+   - *The source key.* ``tier`` is an optional frontmatter key, kept on
+     ``AgentSource.tier`` and unchanged by an overlay. A value outside the three is
+     refused naming them, an empty one included, and a repeated key is refused as
+     any other is. ``model``, ``tools`` and ``roles`` stay refused by name.
+   - *An overlay.* It still refuses ``tier``, at the top level, as an operation and
+     beside one. The fix now names ``agents.tiers`` as the route. The other refused
+     keys keep their own fixes.
+   - *``agents.tiers``.* A mapping of library agent to tier. A value outside the
+     three is refused naming them. An agent outside ``agents.library`` is refused
+     with the fix to add it there or remove its tier, and a local agent with the
+     fix to remove it, because the project owns that agent's file. The "arrives
+     with A7" refusal is gone.
+   - *``host.tier_map``.* A mapping whose keys must be tiers and whose values are
+     each one line of text, with no line break of any kind, a trailing one
+     included. The engine checks that shape and never reads what a value says.
+     The default is empty. No module this increment touches holds a list of model
+     names, and a test scans ``core/agents`` and ``core/manifest`` for that.
+     ``core/stats``' price table names models and is untouched here (the third
+     reading above).
+   - *Unknown ``host.*`` keys are refused at load.* This closes a gap the design pass
+     found: ``host.tier_map`` and a mistyped host key both loaded silently, the
+     BUG_050 shape. ``host`` must be a mapping whose keys are ``kind`` and ``tier_map``.
+     ``host.kind`` is not judged at load, because which kinds have an adapter is the
+     host layer's answer. **A downstream manifest with a stray host key now fails
+     at load.** Two real manifests were checked and neither breaks: the downstream
+     project's host section holds only ``kind: claude_code``, and this repository's
+     has no host section.
+   - *The one new arrow.* ``core/manifest`` imports ``TIERS`` from ``core/agents``, so
+     the manifest and the source cannot disagree about the vocabulary. ``core/agents``
+     stays free of anything doing I/O and imports nothing back. Tests scan for both.
+   - *What is not here.* No shipped source, manifest or installed agent changed,
+     and the ``MODEL:`` prose is still in the descriptions; those are A7.2. How a
+     value is written into a host's file is A7.2's too. D1 item 2's wording is
+     amended with its test, in A7.4 (the second reading above).
+   - *Tests.* ``tests/test_agents.py`` covers the vocabulary, each acceptance and
+     refusal of the source key, the overlay's route at all three places, and the
+     arrow's direction. ``tests/test_manifest.py`` covers both keys, every refusal,
+     a section with only ``kind``, no section at all, a kind with no adapter, the
+     opaque values, and this repository's manifest staying empty.
+
+   **As built: A7 increment 2, the tier renderer and the classifier state.** Built to
+   D9, D8's "unless the operator's ``host.tier_map`` supplies one", and the A7 rulings
+   1 to 6. This repository's manifest and installed agents are untouched: its
+   ``tier_map`` stays empty (ruling 4), and reinstalling is a post-merge chore.
+
+   - *The renderer.* ``render_agent(source, model=None)`` writes ``model: <value>`` after
+     ``tools:``, the only line a hint changes. The value is opaque, so the one thing
+     asked of it is whether it reads back as itself. It is written bare where YAML
+     returns the same string, because the host and ``assets.frontmatter`` read these
+     lines one at a time, and as a double-quoted scalar otherwise, so ``x: y``, ``a #b``
+     and ``true`` all stay valid frontmatter and stay text.
+   - *Resolution.* ``ClaudeCodeHost.tier_hint`` answers a ``TierHint`` (tier, origin,
+     value): ``agents.tiers``, then the source's, then none; then ``host.tier_map``.
+     ``ClaudeCodeHost.render`` is the render with its hint, which the plan, the removal
+     plan and ``agents show`` all use. A tier with no entry, or no tier, gives no line.
+     So an empty map leaves the bytes alone, apart from the deleted prose below.
+   - *The sources (rulings 2, 3 and 5).* ``feature-architect`` and ``bug-reproducer``
+     state ``tier: deep``, ``compliance-reviewer`` and ``backlog-curator`` ``tier: standard``.
+     The ``MODEL:`` prose is gone from both descriptions, and the golden test declares
+     each deletion as a pair (``A7_2``). The ``tier:`` line never reaches the render.
+   - *The classifier state (ruling 6).* ``assets.classify(..., tier_hints=True)`` adds
+     ``TIER_MOVED``, "tier hint moved": a copy whose witness is intact and whose text,
+     minus its frontmatter model line, equals the render minus its model line. Only
+     the agent kind asks. A command or skill carries no tier, so a change to a ``model:``
+     line in one stays "older". The check follows the witness, so a hand-edited model
+     line is still ``edited locally``. A line in the body is body.
+   - *Who reads it.* ``agent_copies`` answers ``current=True`` for it, so ``agents_currency``,
+     ``agents.rendered_current`` and the ``library agents current`` row read it as current
+     and ``core/rules`` never holds the state's name, which a test scans for. The plan
+     still writes it, with ``why`` = ``TIER_CHANGED``, "the tier hint changed", whatever
+     the marker says moved, and both install commands print that. The dry-run agreement
+     test declares this as its one exception.
+   - *The ``doctor`` row.* ``agent tier hints`` is the host's own row and no gate reads it.
+     It names each copy with the install as the fix.
+   - *The fix text.* The edited-copy fix and the install's hint now add "or a model
+     line into agents.tiers and host.tier_map", because an overlay refuses a model.
+     The text is unconditional: telling whether an edit touched the model line would
+     mean a second classifier for a sentence that is true of every edit.
+   - *The commands.* ``agents show`` prints the render with its model line. ``agents list``
+     adds ``tier``, ``tier_from`` (``source`` or ``agents.tiers``) and ``mapped``, and says
+     ``no tier``, ``tier deep (source), not mapped`` or ``tier deep (source) -> <value>``.
+   - *Three readings (the design pass's, not the user's).* Each can be overruled
+     without reopening a ruling. The row exists only while a hint has moved, as
+     there is nothing to name otherwise. It carries the warned flag, so it is seen
+     and ``doctor`` still exits clean. And ``uninstall --remove-assets`` removes such a
+     copy, since the witness says it is the library's own.
+   - *After the merge.* In this repository ``feature-architect`` and ``bug-reproducer``
+     read as older until reinstalled, because their descriptions changed. The other
+     two render the same bytes, so they read as current.
+   - *Not here.* The audit record is A7.3. D1 item 2's wording and the permutation
+     test are A7.4.
+   - *Tests.* ``tests/test_agent_tiers.py`` covers the line and a hostile set of values
+     read back through a YAML parser, the resolution order, the sources, the lint that
+     no shipped agent, scaffold or profile names a model, every classifier case, the
+     rule, both ``doctor`` rows, install, dry run, uninstall, the hand-edited line and
+     both commands. ``tests/test_agent_rendering.py`` declares the deletions.
+     ``tests/test_agents_current.py`` adds the moved tree and its exception to the
+     agreement test, and pins the new fix text. Every concrete value is a placeholder
+     (ruling 4). The lint's own word list and its red examples name model families,
+     as ``tests/test_manifest.py``'s scan already does. They are never ``tier_map`` values.
+
+   **As built: A7 increment 3, the audit record.** Built to D1 item 2, D9, DN-12, the
+   A4.8 token route and the A7 rulings 9, 10 and 11. No gate was added and no gate's
+   inputs changed. D1 item 2's wording and the permutation test and scan are A7.4.
+
+   - *Where (ruling 10).* ``evidence.audit``, written by the host through
+     ``PipelineDomain.record_audit``, with the shape state_model.md gives. Every value
+     is an opaque string, anything else counts as not known, and a null never clears
+     a fact. ``RuleContext.__post_init__`` removes the key from a copy of the record,
+     so no rule can see it whoever builds the context. The oracle's gate cache
+     evaluates through ``evaluate_gates``, and a test watches that context. An audit
+     write moves the record's write time, which is part of the cache's fingerprint,
+     so the cache evaluates once more and gets the same answer. The landing record
+     copies none of it.
+
+   - *The verdict stamp (ruling 11).* ``VerdictRecord.model``, written only when set,
+     joins ``_RECORD_ONLY_KEYS``, so the gate's re-check drops it and a submitted
+     ``model`` is still an unknown key. ``stamp_verdict_agent`` takes it on the A4.8
+     route in the same save: set once, and only on a record of that token whose
+     agent is this agent, because the stamp says what the record's own agent ran on.
+     The return value still counts agents stamped. A main-loop turn stamps neither.
+
+   - *Asked and observed (ruling 9).* Kept apart, and neither is derived from the
+     other.
+
+     - *Observed* comes from ``claude_code_telemetry.subagent_model``, which runs
+       ``last_model`` over ``<main transcript's stem>/subagents/agent-<agent_id>.jsonl``,
+       the layout BUG_096 recorded. It is the newest complete ``assistant`` line
+       within ``last_turn``'s budget, and ``_scan_tail`` now takes the line parser, so
+       both readers share one set of tail rules.
+     - *Asked* is ``tool_input.model`` from the dispatch's ``PostToolUse``, or else the
+       ``model`` line of the installed copy, which is the file the host acted on.
+     - *The new arrow.* ``claude_code`` imports ``subagent_model`` from
+       ``claude_code_telemetry``. The hook owns when to ask and what the answer is
+       for, and the reader owns the undocumented format, so the reason the two
+       modules are kept apart still holds. overview.md draws it.
+
+   - *A4.8 and transcripts.* Increment 8 rejected reading transcripts (its Option D)
+     as the way to link a submission to its agent. That ruling does not bind this
+     use: the token still makes that link, and here a transcript only gives up a
+     model value for a run already identified by the payload's ``agent_id``. Nothing
+     is attributed from it, and being wrong or absent can change no gate.
+
+   - *What the payload was checked for.* No fixture in the code or tests shows a
+     tool payload carrying a model, so none is read, and a test feeds one and shows
+     it ignored.
+
+     - ``agent_id`` and ``agent_type`` have fixtures (``tests/test_oracle_attention.py``).
+     - ``tool_input.model`` has a fixture only on the transcript's own record of the
+       Agent call (``tests/test_host_telemetry.py``).
+     - ``transcript_path`` has no fixture. Its only record is ADR-011's table, as
+       measured under BUG_010, so the fixture in ``tests/test_audit_record.py`` pins
+       this code's reading and not the host's.
+
+     No live payload was inspected. Each of these missing gives a null, so a wrong
+     reading shows as an empty ``models`` in ``pipeline status``, and never as a wrong
+     value.
+
+   - *When.* On ``PostToolUse``: the first time a run acts in a pipeline, asked first
+     through ``audit_unread`` so a later call opens nothing; when a dispatch resolves
+     here, which is rare; and at a verdict stamp, which reads again because a run can
+     change model. A failure records nothing and never reaches the hook's answer.
+
+   - *Who reads it.* ``invariant pipeline status``: ``--json``, plus one line from
+     ``audit_line``.
+
+   - *Readings taken where the rulings are silent (the design pass's, not the
+     user's).* Each can be overruled without reopening a ruling.
+
+     - *The dispatch is a third moment.* The accepted design names the first act and
+       the verdict stamp as when to read, and asks for the model requested at
+       dispatch. A dispatch's own ``PostToolUse`` is the only event that holds that
+       value, so it writes ``asked`` and the tier, and reads no transcript.
+     - *``asked`` is per agent.* The accepted shape has no per-run slot, so of an agent
+       dispatched twice the last dispatch naming a model answers. One naming none
+       clears nothing.
+     - *A run is read once even when the read found nothing.* If the first read comes
+       before the transcript holds a complete line, ``models`` stays empty until a
+       verdict stamp reads it again.
+     - *A host with no run id reads once per agent per pipeline*, so it stays off the
+       every-call path.
+
+   - *One defect fixed in a touched file.* ``_resolves_under`` called ``Path.is_dir``,
+     which raises on a permission error under this project's Python, against its own
+     docstring. So ``test_an_unreadable_directory_narrows_the_scan_and_never_raises``
+     was failing before this increment. It now asks ``os.path.isdir``.
+
+   - *Tests.* ``tests/test_audit_record.py`` covers the bounded read, ``subagent_model``
+     and hostile ids, the context, every rule of the record, ``audit_unread``, the line,
+     the status command, and the hook through ``_post_tool_use`` with fixture payloads:
+     the first act, later calls, a second run, a main-loop call, a guess, an unplaced
+     call, no way to the transcript, a failure at each step, the dispatch, the hints,
+     the stamp, and the hook over the real domain.
+     ``tests/test_guidelines_verdict_agent.py`` adds the record, the model stamp and the
+     DN-12 pin: the gate's verdict, standings and landing record stay equal across
+     every stamp and two disagreeing audit records, for a current pass, a current fail
+     and a missing verdict.
+
+   **As built: A7 increment 3b (BUG_107), the pipeline record's lock.** Added to the
+   plan by the user's ruling that the race be fixed before A7 merges, because A7.3's
+   ``evidence.audit`` adds saves at the moment a subagent starts, typically during
+   parallel doc reads. The race predates A7. No gate was added, and no gate's
+   inputs or verdict changed. state_model.md, Domain: pipeline, "The record's lock",
+   has the writer list, the advance diagram and the timeout table.
+
+   - *The lock.* ``JsonStore.lock`` is the existing lock with the read and the write
+     left out, and ``locked`` is now built on it. The reason for the split: most hook
+     writes change nothing, and ``locked`` always writes back, which moves the write
+     time the oracle's gate cache fingerprints. Every failure to open or take it is
+     now a ``StateError``. A bare ``OSError`` from ``open`` was already possible in ``locked``
+     and would have reached a hook's outer net instead of its ``except InvariantError``.
+     An ``InertStore`` overrides ``lock`` and inherits ``locked``.
+   - *Writers.* Eleven, all under the lock across load and save. The four a hook
+     calls go through ``_change``, which answers "nothing to do" from a plain read, so
+     the usual call takes no lock and cannot wait behind one.
+   - *Advance (the design pass's reading, not a ruling).* Gates stay outside the
+     lock. Under it the record is re-read and compared with what the evaluation
+     started from, and any difference re-decides the edge and the gates, up to
+     ``ADVANCE_ATTEMPTS`` (5), then refuses with nothing written. Comparing the state
+     alone would close the backwards step and leave a fail-open: a red run landing
+     during the evaluation would be kept on the record and passed over by the green
+     verdict. The comparison covers everything but the audit record, through the
+     same ``_without_audit`` that removes it from every gate's ``RuleContext``, so an
+     audit write costs no second evaluation and is kept. Behaviour is unchanged on an
+     uncontended record: one evaluation, one save.
+   - *Hooks (also the design pass's reading).* A hook waits ``HOOK_LOCK_SECONDS`` (2)
+     instead of the store's 10, through a ``lock_timeout`` on the domain that ``Context``
+     sets. Four writes at 10 seconds each would pass the 15 the host cancels a hook
+     at. The wait applies to the pipeline record only.
+   - *One defect found on the way.* A failing unlock in ``locked``'s ``finally`` would have
+     replaced whatever the body raised. It is now suppressed, since closing the handle
+     releases the lock anyway.
+   - *The session record.* Checked as the curator asked: it has the same race and it
+     is not fixed here. A forced interleave over a temporary root lost a declared
+     file to a stale save. ``_save`` writes a caller's copy from 18 call sites, many
+     holding it across gates, so this is not the small fix this increment's scope
+     allows. The doc's "worst case is a duplicated row" is corrected, and the
+     "Concurrency" paragraph names what is still exposed.
+   - *What it cannot do until it merges.* The installed build is an editable install
+     of the main checkout, so hooks run the unlocked build until this lands, and a
+     process of the old build ignores the lock. The race closes for every writer only
+     once they all run this code.
+   - *Tests.* ``tests/test_bug_107_repro.py`` lost its strict markers, with its
+     assertions unchanged. ``tests/test_pipeline_record_lock.py`` covers each writer's
+     load and save under the lock, with scans for an unlisted writer in the domain
+     and for any writer outside it; nothing slow
+     under it; the lost red run and the lost fail verdict; an advance over a record
+     that moves; a timeout for each kind of writer and hook path; and who gets the
+     short wait. ``tests/test_store.py`` and ``tests/test_cross_root_attribution.py`` add
+     the store's ``lock`` and the crossing.
+
+   **As built: A7 increment 4, the D1 test and A7's closure. This closes A7.** Built
+   to D1 items 1 and 2, D11, and the A7 rulings 7, 8, 12 and 13. It discharges A1
+   increment 4's owed test. The test found one real read, and the fix was the user's
+   choice. No gate was added, and no gate's inputs changed.
+
+   - *The scan (ruling 13).* An AST walk of ``core/rules``, ``core/guidelines``,
+     ``core/verdicts`` and ``core/findings``. It refuses an import of ``hosts``, the tier
+     vocabulary, the audit key, and any attribute or whole-string literal naming
+     model, tier, audit, agent or token, a literal ``agents_run_how``, and
+     ``agents.tiers`` and ``host.tier_map`` anywhere in a string. A comment or a docstring is not read.
+     Everything it finds must match ``ALLOWED_READS`` exactly, by module, definition
+     and count, so a second read in a listed definition fails, and so does an entry
+     that stopped matching. There are thirteen entries, all of them the audit key's
+     own removal, fix text an operator reads, a verdict writing itself out, and the
+     keys a verdict's re-check drops. Two parametrized tests hold the scan to
+     refusing each kind of read and to leaving prose alone. It looks for honest
+     reads, not for evasion: a key built by concatenation or a module named to
+     ``importlib`` gets past it, and the replays are what stand behind that.
+   - *The replays (ruling 12).* ``PermutingCli`` is the real CLI with the state record
+     rewritten before each call, so the engine only ever reads hostile values. It
+     rewrites the audit record, ``agents_run_how`` and each verdict's ``agent``, ``model``
+     and ``token``, either field by field or by replacing the record whole. The values
+     are a fixed set of ten kinds plus stdlib random under fixed seeds, with no new
+     dependency and no real model name (ruling 4). Each replay must match the known
+     answer and every gate the plain replay of that scenario saw.
+   - *The configuration.* Four valid manifests: nothing set, ``agents.tiers`` only,
+     ``host.tier_map`` only, and both, with values awkward as YAML. Installed copies
+     rendered under one configuration and landed under another cover ruling 6.
+   - *The rename (ruling 7).* The role's agents renamed consistently, in the manifest
+     and the dispatches, change no outcome, across a landing that passes, a refused
+     one and one with a verdict. Rename the roles and not the dispatches, and neither
+     role gate passes, so the rename is not passing because the gates read nothing.
+   - *The harness's own proof.* One test shows the hostile value is on disk when the
+     last call reads it, on every field the rulings name. Another empties
+     ``agents_run``, which a gate is meant to read, and the outcome changes.
+   - *The matrix chosen (the design pass's reading, not a ruling).* Fifteen replays,
+     one per shipped scenario, each under a chosen value kind, all but one under a
+     non-default configuration, and nine of them over installed copies from a
+     different configuration, plus ``clean`` from the first hook to the landing under
+     each of the fourteen permutations. Replays are the slow part, so tests that only
+     read a scenario's plain replay now share one, and the file runs in about 300
+     seconds.
+   - *What the matrix leaves out.*
+
+     - The full product of scenario, value and configuration, about 600 replays. That
+       would only add a scenario reading one value kind differently from another,
+       which takes a gate reading the field, and that is what the scan looks for.
+     - Role membership. ADR-003's gates are meant to read it.
+     - ``host.kind``, which is configuration (ruling 8). Only ``audit.host`` is permuted.
+     - Hand-edited agent bytes. That is a change the project made, and
+       ``agents.rendered_current`` answers for it. Only the model line is covered.
+     - An invalid ``agents.tiers`` or ``host.tier_map`` value, which is refused at load,
+       so it never reaches a gate.
+
+   - *The finding, and the user's choice.* The test failed on one real read, four
+     tests with one cause. ``record_agent_run`` read an ``agents_run_how`` that was on
+     the record and was not a mapping, and raised. The ``agents_run`` append went with
+     the failed save, the hook still exited 0, and both role gates moved from pass to
+     warn at the landing. So a malformed field that says how an agent got here could
+     change a verdict. The user ruled to fix the writer, so the field reads as empty,
+     and the test stayed as it was. No test assertion was edited to pass.
+   - *The same read in the other writers.* The user asked for each to be checked.
+     ``_evidence_list`` and ``_evidence_mapping`` are the one rule: a field of the wrong
+     shape reads as empty and is replaced, because it says nothing a reader could use
+     and raising costs the write the caller came to make.
+
+     - ``agents_run``, ``docs_read``, ``test_runs``, ``verdicts`` and ``guidelines_landings``
+       each raised on a non-list, and ``acknowledged``, which was not on the list asked
+       for, on a non-mapping. All six now read as empty. A landing was the worst of
+       these: the advance raised after its gates had passed.
+     - A text ``docs_read`` was a quieter form: ``in`` matched a substring, so a path
+       could read as recorded and nothing was written.
+     - ``stamp_verdict_agent`` raised on a number or a boolean. A malformed list holds
+       nothing to stamp, so it stamps nothing and leaves the field as it was.
+     - ``coverage`` and ``coverage_run`` read nothing before they write, so they had no
+       such failure. A test pins that.
+     - ``record_audit``, the pattern the ruling named, is unchanged. Neither raises,
+       and they differ in one point (a reading, not a ruling): it records nothing and
+       leaves the malformed value in place, where these replace it, as "reads as
+       empty" requires. An audit is read by nobody who decides anything, and these
+       fields hold what a gate waits for.
+
+   - *The readers.* Readers were outside the fix. A rule that raises on a malformed
+     field is caught by ``evaluate`` and answers as a failure at that gate's level,
+     naming the exception. ``apply_acknowledgements`` is not a rule and had no such
+     net: a truthy non-mapping ``acknowledged`` raised out of the gate evaluation, which
+     stopped a landing with a traceback and sent every pre-tool-use and stop hook down
+     the degraded path, enforcement off. It now returns the verdicts as they were,
+     because such a field acknowledges nothing, so a warning stays a warning. That
+     one-line guard was the commit review's call. It is not a ruling.
+   - *After the merge.* Reinstalling this repository's agents is a post-merge chore.
+   - *Tests.* ``tests/test_conformance_engine.py`` holds the D1 test.
+     ``tests/test_pipeline_malformed_evidence.py`` pins each writer on every wrong JSON
+     shape, that the fact is kept for a fresh reader, and that a well-formed field
+     keeps what it holds.

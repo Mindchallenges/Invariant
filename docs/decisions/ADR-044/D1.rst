@@ -1,0 +1,302 @@
+ADR-044: D1 and D2
+==================
+
+.. dec:: Ruling 1: a route is declared once, in core/routes, and every surface draws what it answers
+   :id: DEC_ADR_044_D1
+   :status: accepted
+   :part_of: DEC_ADR_044
+   :affects: COMP_CORE_RULES, COMP_CORE_GUIDELINES
+
+   The one description is *design reading* in its shape.
+
+   - **``Route``** is one way to settle a blocked decision, declared once in
+     ``core/routes.ROUTES``, in the order it is shown. Its fields:
+
+     .. list-table::
+        :header-rows: 1
+        :widths: 16 84
+
+        * - Field
+          - Holds
+        * - ``id``
+          - a short name for machines (``once``, ``line``), never shown as
+            a title
+        * - ``title``
+          - the choice in plain words
+        * - ``does``
+          - what it does, exactly
+        * - ``reach``
+          - how far it goes: one change, one line, one file, the project
+        * - ``skips``
+          - what is not checked because of it
+        * - ``recorded``
+          - where the decision is kept, and who can see it there
+        * - ``who``
+          - who may take it: the session, the user by signature or at the
+            Mac, or the user at the Mac only
+        * - ``undo``
+          - how it is taken back
+        * - ``good``, ``cost``
+          - its pros and its cons, a sentence each; the first of ``cost``
+            is the main one
+        * - ``when``
+          - "Right when …", on every route but the fix
+        * - ``recommended``
+          - true on the fix alone
+        * - ``command``
+          - the exact line or lines, with the rule, path and fingerprint
+            filled in; the only field a surface draws as a line to copy
+        * - ``undo_command``
+          - the exact line that takes it back, where one exists (``once``);
+            printed by the CLI, not drawn by the page
+        * - ``how``
+          - on the fix alone: the gate's own fix lines, commands included;
+            printed by the CLI, not drawn by the page
+        * - ``offer``
+          - the rule that decides, for one case, whether it is open, and
+            why not
+
+   - **Plain words and commands never share a field.** ``title``, ``does``,
+     ``reach``, ``skips``, ``recorded``, ``who``, ``undo``, ``good``,
+     ``cost``, ``when``, a way's note, the reason a way is not offered, the
+     sentence of what follows and a check's title are read by a person on a
+     phone. None of them holds a command, an option, a rule's or a gate's
+     id, a configuration key or markup, and nothing of the case is filled
+     into them but titles and counts. What a person or an agent types stands
+     in ``command``, ``undo_command`` and ``how`` alone. So a surface can
+     draw any plain field as it is, and guideline 5
+     (``oracle.plain-words``) is held where the words are written and not at
+     each place that draws them.
+   - **``Case``** is what stopped: the gate, the step it stopped, the rule
+     or guideline with its title and owner, how the rule is checked, what
+     stands against it (new, unreadable, no verdict, a fail, overturned),
+     the places, and ``found``, what was found in plain words: the judge's
+     note for a judged fail, else one sentence per kind of standing ("Nobody
+     has judged this rule for this change yet."). The gate's own message
+     names rule ids and states, so it is carried beside ``found`` and never
+     in its place. A judge's note is a quotation, drawn as the page draws it
+     on a landing's screen today.
+   - **``Choices``** is the answer for one case: the case, the open routes
+     with their words filled in, the routes not offered with the reason of
+     each, and what follows if the work lands without a fix
+     (:need:`DEC_ADR_044_D3`). It is plain data (``to_dict``), and the CLI,
+     the signing request and the page each draw that data.
+   - **Nothing is copied.** No surface holds a route's words. A test fails
+     when a fix line, a refusal or a page string outside ``core/routes``
+     names a route's command. A new route is one entry in ``ROUTES``; a
+     change to which rules allow a route is one change in its ``offer``.
+   - **The recommended mark** (ruling 3) is a field only the fix sets, and
+     a test holds every other route to a ``when`` and to no mark.
+
+.. dec:: The routes, in the words the user reads
+   :id: DEC_ADR_044_D2
+   :status: accepted
+   :part_of: DEC_ADR_044
+   :affects: COMP_CORE_RULES
+
+   *Design reading*; the approved mockup draws several of these texts
+   (:ref:`ruling 7 <adr-044-ruling-7>`). The text is the same wherever it is
+   shown, and every line below but *How* is a plain-word field, held to
+   :need:`DEC_ADR_044_D1`'s rule. Where the text depends on the case, or on
+   what is built, the variants are given and the note after them is the
+   design's, never shown.
+
+   **1. Fix the cause** (``fix``) — *Recommended*
+
+   - *Does:* The session changes the work until the rule holds. Nothing is
+     let through and no rule changes.
+   - *Reach:* This change.
+   - *Skips:* Nothing.
+   - *Recorded:* In the change itself. No ruling is needed.
+   - *Who:* The session does it. You sign nothing.
+   - *Undo:* Nothing to undo.
+   - *Good:* The rule keeps its meaning, and the next change starts clean.
+   - *Cost:* It takes the session more time, and sometimes a change of
+     design.
+   - *How* (``how``, the CLI's): the gate's own fix lines.
+
+   **2. Mark it as safe to write down** (``mark``), the privacy check only
+
+   - *Does:* Adds a note beside the text that says it may be written down.
+   - *Reach:* That line, or the block the note stands over.
+   - *Skips:* The privacy check, there only.
+   - *Recorded:* In the file, where every reader sees it.
+   - *Who:* The session does it.
+   - *Undo:* Take the note out.
+   - *Good:* It settles a false alarm where it stands.
+   - *Cost:* Real personal data marked this way goes into the history for
+     good.
+   - *When:* Right when the text only looks like personal data.
+
+   **3. Let it through once** (``once``)
+
+   - *Does:* Lets this change pass this one rule, once. The rule stays as
+     it is.
+   - *Reach:* This rule, in this one landing. Every other rule still holds.
+   - *Skips:* What this rule found, or its missing or failing judgement. A
+     file nobody could read is never let through.
+   - *Recorded:* On the session, on this Mac, and named under Reviews once
+     the work lands. When you sign it, the project's log of signed rulings
+     keeps it too. The project's rules do not show it.
+   - *Who:* "You sign it." for a rule that is the user's; "The session may
+     do it itself." for one that is the project's.
+   - *Undo:* Before the landing it can be taken back. After it, only a new
+     change repairs the work.
+   - *Good:* It is the smallest step: one landing, and no rule changes.
+   - *Cost:* The project's rules do not show it. If the rule is wrong it
+     stays wrong and stops the next change too.
+   - *When:* Right when the rule is right and this one change has to go
+     first.
+
+   **4. Allow this one line** (``line``)
+
+   - *Does:* The rule stops asking about this exact text in this file.
+   - *Reach:* This rule, this text, this file, in every change from now on,
+     wherever in the file the text stands. If the text changes, the rule
+     asks again.
+   - *Skips:* This finding only.
+   - *Recorded:* In the project's rules, with your name, the date and your
+     reason. It lands with this change.
+   - *Who:* You sign it.
+   - *Undo:* A later change takes it out, with no signature.
+   - *Good:* The narrowest exception that stays on record where everyone
+     reads the rules.
+   - *Cost:* The exception outlives its reason until somebody removes it.
+   - *When:* Right when the rule is right and this one line is a real
+     exception to it.
+
+   **5. Allow this file** (``file``)
+
+   - *Does:* The rule stops asking about this file.
+   - *Reach:* This rule, the whole file (or every file a pattern names), in
+     every change from now on.
+   - *Skips:* Everything this rule would find there, later findings
+     included.
+   - *Recorded:* In the project's rules, with your name, the date and your
+     reason. It lands with this change.
+   - *Who:* You sign it.
+   - *Undo:* A later change takes it out, with no signature.
+   - *Good:* It says openly that the rule does not fit this file.
+   - *Cost:* It also hides mistakes nobody has made yet.
+   - *When:* Right when the rule does not fit what this file is for.
+
+   **6. Make the rule only warn** (``warn``)
+
+   - *Does:* The rule still looks and still reports, but stops nothing.
+   - *Reach:* The whole project, every change from now on.
+   - *Skips:* Nothing is hidden; nothing is held either.
+   - *Recorded:* On the rule in the project's rules, with your name, the
+     date and your reason. It lands with this change.
+   - *Who:* You sign it.
+   - *Undo:* Raise the rule again in a later change, with no signature.
+   - *Good:* The rule keeps reporting, so you can see what it would have
+     stopped.
+   - *Cost:* Every change may now break it. A warning is easy to pass by.
+   - *When:* Right when the rule is too strict as it stands, for this
+     project and not only for this change.
+   - *Note:* A rule can also be switched off and kept. To have that instead,
+     say so when you ask.
+
+   **7. Remove the rule** (``retire``)
+
+   - *Does:* Takes the rule out of the project's rules.
+   - *Reach:* The whole project, for good.
+   - *Skips:* Everything the rule asked, in every change.
+   - *Recorded:* In the project's list of removed rules, with your name,
+     the date and your reason. It lands with this change.
+   - *Who:* You sign it.
+   - *Undo:* Only by adding it again as a new rule.
+   - *Good:* A rule that is wrong stops costing time.
+   - *Cost:* Nothing asks the question any more.
+   - *When:* Right when the rule itself is wrong for this project.
+
+   **8. Make this check only warn** (``check``), an engine gate
+
+   - *Does:* The check still runs and reports, but stops nothing.
+   - *Reach:* The whole project, every change from now on.
+   - *Skips:* Nothing is hidden; nothing is held either.
+   - *Recorded:* In the project's configuration, with your name, the date
+     and your reason. It lands with this change.
+   - *Who:* "You sign it."; "Only you, at the Mac."; or "The session may
+     change it, and the change shows it."
+   - *Undo:* Raise the check again in a later change, with no signature.
+   - *Good:* It fits a project the check was not made for.
+   - *Cost:* Every session after this one works without the check.
+   - *When:* Right when the check does not fit this project at all.
+
+   The first *Who* is :ref:`ruling 9 <adr-044-ruling-9>`'s, once increment 6
+   builds it; the second stands until then. The third is for a check this
+   project had raised above its shipped level: going back down is a plain
+   setting and needs no ruling.
+
+   **9. Record today's findings as known** (``baseline``)
+
+   - *Does:* Writes down what this rule finds today, so only new findings
+     stop the work.
+   - *Reach:* This rule, every finding in the project today.
+   - *Skips:* The findings written down, until each is fixed.
+   - *Recorded:* In the project's list of known findings. It lands with
+     this change, and the list can only shrink after it.
+   - *Who:* Only you, at the Mac. A session must not do it for itself.
+   - *Undo:* Each entry goes when its finding is fixed.
+   - *Good:* A new rule can start on old code without a clean-up first.
+   - *Cost:* The old findings stay until somebody touches them.
+   - *When:* Right when this change adds or rewrites the rule and the code
+     is older than it.
+
+   **10. Approve what the plug-in needs** (``approve``) and
+   **11. Keep the plug-in in every build** (``essential``)
+
+   - *Does:* Approves what an outside plug-in says it uses (10), or says no
+     build may leave this plug-in out, so it is never tested as locked
+     (11).
+   - *Reach:* This plug-in, from now on. An approval ends when the plug-in
+     asks for more.
+   - *Skips:* The question of its approval (10); its "locked" test (11).
+   - *Recorded:* In the project's list of plug-ins, with your name, the
+     date and your reason.
+   - *Who:* You sign it.
+   - *Undo:* A later change takes it out, with no signature.
+   - *Good:* It answers the question the rule asks, and is no way round it.
+   - *Cost:* You vouch for code from outside the project (10); the plug-in
+     can no longer be sold apart (11).
+   - *When:* Right when you have looked at what it uses (10), or the
+     product makes no sense without it (11).
+
+   **12. Let everything through, this once** (``force``)
+
+   - *Does:* Takes this one step past every check that stops it.
+   - *Reach:* Every check of this step, not only this one. The project's
+     own steps due there do not run at all.
+   - *Skips:* All of them. The ones that stop it now are listed by title.
+   - *Recorded:* On the run's record on this Mac, with your reason and each
+     check it passed, and named under Reviews once the work lands. The
+     project's rules do not show it.
+   - *Who:* "Only you, at the Mac."; or "You sign it. A session never does
+     it on its own.", once :need:`DEC_ADR_044_D10` is built.
+   - *Undo:* None. Only a new change repairs the work.
+   - *Good:* It always works, even when a check is itself broken.
+   - *Cost:* It lets through what you were not asked about too.
+   - *When:* Right when a check is itself broken and the work cannot wait.
+
+   **Leave it stopped** (``refuse``) is always possible and is no way to
+   clear the check, so it is no row of the list: it is Decline… on a
+   signature, and doing nothing elsewhere. Its words: "Nothing is written.
+   The work stays stopped until it is fixed or you choose otherwise. The
+   session can also be dropped."
+
+   Two cases change the words, still plain ones (*design reading*):
+
+   - A rule derived from the layer map carries its exception on the layer,
+     and lowering it lowers the whole map. ``reach`` then says "Every rule
+     about which layer may use which, not only this one", with the rest of
+     the sentence unchanged. That the command names the map is in
+     ``command`` alone.
+   - A judgement rule after ``file`` adds the note: "If other files of this
+     change fall under the rule, it is judged again over those." A fail
+     already recorded still stands while any such file is left.
+
+   The commands behind them, which no plain field repeats: ``undo_command``
+   on ``once`` withdraws the grant (``invariant override <rule> --clear``),
+   and ``warn``'s ``command`` has a second line that switches the rule off
+   and keeps it (``--level off``).

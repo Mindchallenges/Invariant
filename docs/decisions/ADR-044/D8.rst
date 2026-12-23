@@ -1,0 +1,285 @@
+ADR-044: D8 to D12
+==================
+
+.. dec:: Ruling 4: the signature screen shows the other routes, and asking for one declines this request with its name
+   :id: DEC_ADR_044_D8
+   :status: accepted
+   :part_of: DEC_ADR_044
+   :amends: DEC_ADR_043_D4, DEC_ADR_037_D30, DEC_ADR_037_D31, DEC_ADR_037_D33
+   :affects: COMP_ORACLE_SIGNING, COMP_ORACLE_WEB, COMP_ORACLE_WEBPAGE, COMP_ORACLE_PANEL, COMP_CORE_SIGNING, COMP_CORE_SIGNINGSTORE, COMP_DATA_AGENTS
+
+   *Amended 2026-12-23 by* :need:`DEC_ADR_045` (IDEA_097, accepted, not
+   built): the request's other routes are built as written here, and their
+   screen is drawn once, in the new app (:need:`DEC_ADR_045_D16`,
+   :ref:`ruling 28 <adr-045-ruling-28>`).
+
+   The layout is the approved mockup's (:ref:`ruling 7
+   <adr-044-ruling-7>`), copied into :doc:`oracle-panel.rst
+   </architecture/oracle-panel>`, "Every way to settle it"; where the two
+   disagree, that page wins. The behaviour is this decision's.
+
+   - **Always visible**, with nothing opened: the title, naming the rule by
+     its title ("Let “Open/closed” through once?"); "What it does" with the
+     route's ``does`` and ``reach``; the sentence of what follows, on its
+     own line and in the attention colour when it is permanent; where it is
+     recorded; Sign and Decline…. A permanent effect is never behind a tap
+     and never only in a chip.
+   - **Under a tap:** skips, undo, good, cost and when, of the route asked
+     for.
+   - **What the page draws of a route** is its plain-word fields as they are,
+     and ``command`` as a line to copy in its own monospace block, never in
+     a sentence. ``undo_command`` and ``how`` are not drawn
+     (:need:`DEC_ADR_044_D1`).
+   - **An opened way's labels** are the mockup's, in this order: "How far it
+     reaches", "What is not checked", "Where it is recorded", "How it is
+     undone", "For" and "Against". They are the page's words for the fields
+     ``reach``, ``skips``, ``recorded``, ``undo``, ``good`` and ``cost``.
+   - **Other ways to settle this**, a list after the buttons. One row per
+     open route, the fix first with "Recommended". A closed row shows the
+     title and one line, its ``when`` (for the fix, "The session fixes it.
+     You sign nothing."). Opened, it shows the rest and the button "Ask for
+     this instead" over an optional note, the field Decline… has. A route
+     only at the Mac has its line to copy and no button. Routes not offered
+     are one closed row, "Not possible here", over "What you might look for
+     and will not find, and why.", with each reason.
+   - **The list is not folded.** Guideline 4 folds like items; these are
+     the alternatives of one choice, five to seven of them, and a fold would
+     hide some of the answer (*design reading*).
+   - **Asking for another route** is a decline that names it. ``POST
+     /api/signing/decline`` takes ``route`` beside ``note``: the id of an
+     offered route of that request that the page may ask for, else 400. The
+     decline's file, its audit line and the command's answer carry it. It
+     takes no passkey, over HTTP too, and signs nothing.
+   - **What the agent is told.** The waiting command exits 1 with
+     ``refused: "declined"`` as before; ``declined`` is ``{note, route}``,
+     ``route`` being ``{id, title, command}`` or null. Its text ends with
+     the next step: "The user asks for “Allow this file” instead. Run:
+     invariant guidelines except …", or for the fix, "The user wants it
+     fixed." The route is an instruction, not a ruling: a route the user
+     signs is asked for in a new request, and nothing is written before its
+     signature.
+   - **No loop.** A declined plan answers "declined" for its 24 hours. If
+     the user asks for route A, then on A's request for B again, B's first
+     plan would still be declined. The command line the engine gives
+     therefore carries a reason naming the request that asked for it, so it
+     is a new plan and a new request.
+   - **The words move.** The title and "What it does" of ``except``,
+     ``loosen``, ``retire``, ``override`` and the two plug-in rulings come
+     from the request's route. The panel's table keeps the commands that are
+     no route. This also mends today's "Sign an exception for one session",
+     which calls an override an exception and gives it a session's reach; it
+     passes one landing.
+
+.. dec:: Ruling 6: a stuck session's card names what stops it, and its detail screen offers the routes as a reply
+   :id: DEC_ADR_044_D9
+   :status: accepted
+   :part_of: DEC_ADR_044
+   :affects: COMP_ORACLE_GATES, COMP_ORACLE_PANEL, COMP_ORACLE_WEBPAGE, COMP_ORACLE_WEB
+
+   *Amended 2026-12-23 by* :need:`DEC_ADR_045` (IDEA_097, accepted, not
+   built): the choices and the message are built as written here, and the
+   screen is drawn once, in the new app (:need:`DEC_ADR_045_D16`,
+   :ref:`ruling 28 <adr-045-ruling-28>`).
+
+   - **What stops it** is read where it is read today: the refusal the
+     session met (its attention record), and the gate cache's answer for a
+     session whose turn has ended. The cached answer gains ``choices``. The
+     cache still writes nothing, never evaluates during a turn, and raises
+     no alert.
+   - **The card.** One more sentence on the card the session already has
+     (:ref:`ADR-043 ruling 12 <adr-043-ruling-12>`): "Stopped by
+     “Open/closed”.", or "Stopped by “Open/closed” and 2 more." Its buttons
+     are unchanged.
+   - **The detail screen.** After the first line, a card per rule that
+     stops it: its title, what was found (the case's ``found``; the gate's
+     own message is under Technical details), what follows if it lands
+     without a fix, then the same list of routes as the signature screen,
+     drawn by the same code. Past three rules, "<n> more".
+   - **Choosing one.** An opened route has the button "Tell the session to
+     do this". It sends one message through ADR-029's ordinary send, with
+     its one tap, its five seconds of Undo and its receipt, and opens the
+     Conversation, where the send is shown. The text, worded by the engine:
+     "About “Open/closed”: I choose “Allow this file”. Do it now. If it
+     needs my signature, file the request and wait. Take no other way past
+     this rule.", then what the user wrote in the field, if anything.
+   - **The reply names the rule and the way by their titles, never by id.**
+     It is the user's own turn, drawn in the Conversation, and guideline 5
+     (``oracle.plain-words``, a blocker) keeps a rule id off every surface
+     but Technical details. A message is not the exception it makes for a
+     command shown in its own block. The agent loses nothing: like a refusal
+     with two readers (:need:`DEC_ADR_044_D4`), the plain words are the
+     user's and the ids are in what the command prints. The block that
+     stopped the session, which ``invariant check <rule>`` prints again,
+     gives each rule and each way its title beside its id
+     (:need:`DEC_ADR_044_D6`), so a title finds one line there. Where two
+     rules that stop the session share a title, the message adds each one's
+     section ("“Open/closed”, under SOLID").
+   - **A reply is no signature.** It tells the agent which route to take. A
+     route the user must rule on is still signed, and the screen says so
+     under the button: "A choice that needs your signature comes back here
+     for you to sign."
+   - **Where the page cannot write to the window**, each route has its line
+     to copy, and the screen says to answer in the session's own window on
+     the Mac.
+   - **A session with an open request** shows its request's card as today;
+     its detail names the request and does not offer the routes a second
+     time.
+   - **The layout** is the approved mockup's (:ref:`ruling 7
+     <adr-044-ruling-7>`), copied into :doc:`oracle-panel.rst
+     </architecture/oracle-panel>`, which wins where the two disagree.
+   - **When the cache has no answer** (a turn runs, it timed out), the rules
+     the refusal named are shown from their declarations alone, and the
+     screen says that what was found cannot be read now.
+
+.. dec:: Rulings 5 and 9: a forced advance is signed on the page, over exactly the checks it was shown to pass, and so is lowering a check
+   :id: DEC_ADR_044_D10
+   :status: accepted
+   :part_of: DEC_ADR_044
+   :amends: DEC_ADR_037_D21, DEC_ADR_021_D7
+   :affects: COMP_CMD_PIPELINE, COMP_CMD_RULES, COMP_DOMAINS_PIPELINE, COMP_DOMAINS_SIGNING, COMP_CORE_SIGNING, COMP_CORE_RULINGS, COMP_CORE_RULES, COMP_DATA_AGENTS
+
+   IDEA_086 and :ref:`ruling 9 <adr-044-ruling-9>`, built last. The points
+   are *design readings*.
+
+   **The forced advance.**
+
+   - **The command** is unchanged: ``invariant pipeline advance <state>
+     --force --reason <why>``, with ``--to <signer>``. With no terminal, or
+     under ``--json``, and a signer registered, it files a request and waits
+     as every ruling command does. At a terminal it runs as today. With no
+     signer registered nothing changes.
+   - **What is signed:** the project, the session, the step, the reason, the
+     tree's signature, and each check it passes with what that check said.
+     It writes no file, so the plan lists none.
+   - **It passes what was shown and no more.** After the signature the
+     advance evaluates its gates again under its own rules and goes ahead
+     only if the checks that stop it are among those signed. Another check,
+     or another tree, is another plan. An edge the methodology does not
+     have, and the project's steps a forced step skips, are named in the
+     lines signed.
+   - **The record.** The pipeline's override entry gains ``by``, ``signed``
+     and the request, and the signed record joins the project's log. The log
+     is a file of the tree, so it is appended after the gates were judged
+     again and before the advance is written: appended first, it would
+     itself be the other tree, and would age every run recorded over this
+     one.
+   - **The agents.** A forced advance joins the rulings an agent may ask the
+     user to sign when the work cannot land without it. It never forces one
+     otherwise.
+   - **Only the pipeline's step.** Forcing a merge, a session's move or an
+     item's move stays at the Mac; the route says so. ``session merge
+     --force`` also takes no reason, which its route says.
+
+   **Lowering a check** (``rules loosen``).
+
+   - **The route** is every ruling command's: with no terminal, or under
+     ``--json``, and a signer registered, it files a request, waits and
+     writes the level and its ruling once signed. At a terminal it asks as
+     today, and with no signer registered it refuses as today.
+   - **The spelling.** ``rules loosen`` takes its level as ``--to`` today,
+     and ``--to`` names the signer on every signed route. It changes as
+     ``guidelines loosen`` did (ADR-040 ruling 12, :need:`DEC_ADR_040_D4`):
+     the level is ``--level``, ``--to`` names the signer, and the old
+     spelling is refused naming ``--level``, with no alias.
+   - **What is signed** is the configuration file before and after, the
+     lines written, and the sentence that every session after this one works
+     without the check.
+   - **The record.** The ruling under ``enforcement.rulings`` gains
+     ``signed``, and the signed record joins the log every signed ruling
+     joins. A signed lowering the change adds is verified against its
+     record at the landing, as ADR-037 increment 2 verifies the ruleset's;
+     where that check sits is the increment's design.
+   - **The agents** may ask for it only when the work cannot land without
+     it, as for every blocking ruling.
+   - **Not included:** a floored check, which no ruling lowers;
+     ``rules carry-over``, the profile and a shadowed lane, which stay at
+     the terminal.
+
+.. dec:: No configuration key is added
+   :id: DEC_ADR_044_D11
+   :status: accepted
+   :part_of: DEC_ADR_044
+   :affects: COMP_CORE_RULES
+
+   *Design reading.* What a project can change about a decision it changes
+   already: which checks stop the work (the profile and
+   ``enforcement.rules``), a rule's severity and exceptions, who signs and
+   how long a command waits (the user's ``signing`` block), and now a rule's
+   own sentence.
+
+   - A key that hid a route would undo ruling 1: the user would see a list
+     that is not every way past the check, and nothing would say so.
+   - A key that reworded one would make two descriptions of one command.
+   - A project's own lane, step or rule needs nothing: its gates are the
+     same registered checks, a step answers ``change``, and a rule answers
+     by its kind.
+
+.. dec:: Owners: core/routes declares and derives, core/blocked reads the case, the surfaces draw
+   :id: DEC_ADR_044_D12
+   :status: accepted
+   :part_of: DEC_ADR_044
+   :affects: COMP_CORE_RULES, COMP_CORE_GUIDELINES, COMP_CORE_SIGNING, COMP_CORE_SIGNINGSTORE, COMP_DOMAINS_SIGNING, COMP_DOMAINS_PIPELINE, COMP_ORACLE_GATES, COMP_ORACLE_SIGNING, COMP_ORACLE_PANEL, COMP_ORACLE_WEBPAGE, COMP_CLI_MAIN
+
+   *Design reading.* No component owns this today: each gate words its own
+   way out.
+
+   - **``core/routes``** (Entities, new, pure): ``Route``, ``Returns``,
+     ``Case``, ``Offer``, ``Withheld``, ``Choices``, the table ``ROUTES``,
+     ``choices(case)`` and ``lines(choices)``, the text the CLI and a host's
+     denial print. It reads no file and imports no rule.
+   - **``core/blocked``** (Entities, new): what stopped, as cases. It turns
+     an evaluated gate into its cases and gathers the facts a route's
+     ``offer`` asks: the override's refusal, the loosening's, whether the
+     known list may hold a finding.
+   - **``core/rules``**: ``Verdict`` gains ``stopped``, the rules a gate
+     failed on with what stands against each and where, set by the family
+     gates; ``RuleSpec`` gains ``title`` and ``returns``.
+     **``core/guidelines``**: each ``Engine`` and each kind declares its
+     ``returns``; the ``consequence`` key.
+   - **``core/signing``**, **``core/signingstore``**: the request's
+     ``choices``, the decline's ``route``. **``domains/signing``** passes
+     both. **``domains/pipeline``**: a forced advance over a named set of
+     checks.
+   - **``oracle/gates``** carries the choices of what is owed;
+     **``oracle/signing``** serves a request's; **``oracle/panel``** words
+     the screens from that data and **``oracle/webpage``** draws one route
+     list for both. **The CLI** composes and prints.
+
+   **Arrows**, each inward or within a layer: ``core/blocked`` →
+   ``core/routes``, ``core/rules``, ``core/guidelines``, ``core/rulings``;
+   ``core/rules`` and ``core/guidelines`` → ``core/routes`` (``Returns``);
+   ``domains/pipeline``, ``oracle/gates``, ``hosts`` and ``cli`` →
+   ``core/blocked`` or ``core/routes``. ``oracle/panel`` gains no arrow: it
+   words data it is handed. No module under ``core`` or ``domains`` imports
+   the oracle, and the oracle imports no host.
+
+   **SOLID.**
+
+   - *Single responsibility:* what a route is, what stopped, and how a
+     surface draws it are three owners.
+   - *Open/closed:* a new route is an entry of ``ROUTES`` with its own
+     ``offer``; a new engine or gate declares its answer beside itself. No
+     surface and no gate gains a branch.
+   - *Liskov substitution:* no interface has a second implementation;
+     ``SigningHome`` honours the widened ``SigningDesk``, whose new
+     argument is optional.
+   - *Interface segregation:* a surface receives ``Choices``, not the
+     evaluated gate; ``SigningDesk`` gains one optional argument and no
+     operation.
+   - *Dependency inversion:* the facts reach ``core/routes`` as a ``Case``;
+     it looks nothing up.
+
+   **Patterns.** A route's ``offer`` is a Specification
+   (``patterns.rst#domain.specification``): a named rule over a case,
+   declared beside what it governs. ``Case``, ``Offer``, ``Withheld`` and
+   ``Choices`` are value objects (``patterns.rst#domain.value-object``).
+   ``SigningPage`` stays the Facade it is (``patterns.rst#gof.facade``).
+   ``Route`` and ``Returns`` name no pattern: a declared row of data and an
+   enumeration.
+
+   **Plug-ins.** None added. The modules of ``core``, ``domains`` and
+   ``oracle`` are host code, and so are the command groups touched, which
+   still sit in the composition root; ``guidelines consequence`` joins the
+   ``guidelines`` group (:need:`DEC_ADR_037_D10`). Each increment owes the
+   ``empty`` removal run and whatever ``invariant check
+   plugins.removal_proven`` adds.

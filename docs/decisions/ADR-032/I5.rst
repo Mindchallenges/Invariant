@@ -1,0 +1,337 @@
+ADR-032: I5 to B173
+===================
+
+.. dec:: ADR-032 increment 5 as built: the imports engine for Dart and TypeScript, and the fitness engine
+   :id: DEC_ADR_032_I5
+   :status: accepted
+   :part_of: DEC_ADR_032
+   :affects: COMP_ADAPTERS_DART, COMP_ADAPTERS_NODE, COMP_ADAPTERS_BASE, COMP_CORE_GUIDELINES, COMP_CORE_FINDINGS, COMP_CORE_RULES, COMP_DOMAINS_PIPELINE
+
+   The build settles what :need:`DEC_ADR_032_D3` left open. The seam is the
+   one the Python adapter answers, ``Adapter.references``; no adapter, core
+   or domain gains an import of an outer layer.
+
+   - **Where the readers live.** ``adapters/dart_imports`` and
+     ``adapters/node_imports`` read and resolve; ``DartAdapter.references``
+     (``FlutterAdapter`` inherits it) and ``NodeAdapter.references`` ask them,
+     each for its own suffixes only, and both list ``imports`` in
+     ``guideline_engines``. For a file no adapter answers,
+     ``Adapter.can_import`` tells one that cannot import from one that is
+     unanswerable (:need:`DEC_ADR_012_B188`). Each module reads only what its language says, so
+     the mask half of IDEA_038 and IDEA_047 can later share the lexers.
+   - **Dart directives.** Read from the top of the file to the first
+     declaration, since Dart allows directives nowhere else: ``library``,
+     ``import``, ``export`` and ``part`` (``part of`` names no file), after
+     any annotations. Adjacent string literals are one URI, and every URI of a
+     conditional import counts (IDEA_047's open question: both targets are
+     references). An unfinished comment or string, or a URI holding an
+     interpolation, makes the file unanswerable.
+   - **Dart resolution.** ``dart:`` is the SDK's, outside the project. The
+     project's packages are the ``pubspec.yaml`` files in the tree (no dot
+     folder, no ``build/`` or ``node_modules/``), each by its ``name:``; ``package:<name>/<path>``
+     of one of them is ``<its folder>/lib/<path>``, a name two of them claim
+     is unresolvable, and any other name is a dependency, outside the
+     project. A relative URI resolves from the file's folder; one leaving the
+     project is outside it. Any other scheme is unresolvable. A project target
+     that is not a file makes the file unanswerable, a generated ``part``
+     not yet built included.
+   - **TypeScript and JavaScript forms.** One lexer reads comments, the three
+     quotes, template literals with nested substitutions, a regular
+     expression told from a division by the token before it, and in
+     ``.tsx`` and ``.jsx`` JSX text, attributes and expression containers; a
+     file it cannot finish is unanswerable. Every static ``import`` (with
+     ``type``, default, named, namespace or for its effect alone), ``export
+     ... from``, ``require('x')`` and ``import('x')`` counts, at any depth; a
+     template literal without a substitution is a string literal. A
+     ``require`` or ``import()`` of anything but a literal is not a reference,
+     as Python's ``importlib.import_module`` is not; nor are ``import.meta`` and
+     a member named ``require`` or ``import``.
+   - **TypeScript resolution.** A specifier starting ``./`` or ``../`` (or
+     ``.`` or ``..``) is relative. Any other is read through the nearest
+     ``tsconfig.json``, else ``jsconfig.json``, at or above the file inside
+     the project, as JSON with comments and trailing commas, its relative
+     ``extends`` chain followed (a package's ``extends`` contributes nothing):
+     ``compilerOptions.paths`` by the longest matching prefix, each
+     substitution tried in order from ``baseUrl``, else from the config's
+     folder; then ``baseUrl``. A matched pattern other than the bare ``*`` that
+     resolves to no file makes the file unanswerable, since an alias is the
+     project's own; a bare specifier nothing resolves is a dependency or a
+     ``node:`` builtin, outside the project. A candidate is the file itself,
+     the TypeScript source a ``.js``, ``.jsx``, ``.mjs`` or ``.cjs`` specifier
+     names, the candidate with ``.ts``, ``.tsx``, ``.d.ts``, ``.js``, ``.jsx``,
+     ``.mts``, ``.cts``, ``.mjs`` or ``.cjs`` appended, then a folder's
+     ``index`` with each. A relative specifier that resolves to nothing makes
+     the file unanswerable. **Known limit:** a workspace package imported by
+     its package name resolves through ``node_modules`` and is read as
+     outside the project, and ``package.json``'s ``exports`` and ``main`` are
+     not read.
+   - **``fitness``, as a check.** ``{kind: boundary, engine: fitness, test:
+     <selector>}``: a version-2 engine and key, ``test`` in place of
+     ``forbid`` and ``only`` (giving either is refused, so is ``test`` on
+     ``imports``), needing no adapter. As the layer's evidence, ``layers:
+     {evidence: fitness, test: <selector>}``: ``test`` is required with
+     ``fitness`` and refused without it, and every derived rule carries it. A
+     file the map places in two layers stays an unanswerable finding of the
+     derived rules (D2), whatever the evidence. The map's ``test`` changed is
+     a narrowing ``guidelines.user_rules_ruled`` reads as it reads its
+     ``evidence``.
+   - **Which run answers.** Every ``test_runs`` record now signs its tree as
+     ``coverage_run`` does (ADR-026 D1, ``git.tree_signature`` before and
+     after the run). A run includes the selector when its ``selectors`` name
+     it exactly or it ran the whole suite; it is over the final tree when the
+     tree held still during it and the tree the gate judges has its commit
+     and digest now, the reading a step's run gets (ADR-021 D3). The latest
+     such run decides: passed, with tests executed and no hazard, is clean for
+     every file the rule applies to; failed is one ``new`` finding of the
+     rule, on its first changed file, naming the selector as its target;
+     passed with nothing executed or with a hazard is unanswerable, naming
+     why; none is unanswerable, its fix ``invariant pipeline test --selector
+     <selector>``, saying whether runs of it exist over an older tree. A
+     commit moves the tree, as it does for a step, so at the landing a run
+     recorded after the commit answers; ``guidelines.mechanical_clean`` warns
+     in ``standard``.
+   - **Patterns.** ``FitnessAnswer`` is a value object (``patterns.rst#domain.value-object``):
+     frozen, equal by its outcome and note. The ``Fitness`` callable is
+     dependency injection (``patterns.rst#enterprise.dependency-injection``):
+     ``core/findings`` owns the shape and ``guidelines.mechanical_clean``
+     supplies the reader. The two import readers are plain functions behind
+     the existing ``Adapter.references`` seam, so they add no abstraction of
+     their own.
+   - **Not baselined.** A fitness finding has no fingerprint, so no baseline
+     entry can hold it; ``baseline --record`` skips a fitness rule,
+     ``--rule`` naming one is refused, and an entry naming one fails the
+     baseline's reading, each saying the test keeps its own ratchet.
+   - **Who asks.** Only ``guidelines.mechanical_clean`` hands the runs to
+     ``core/findings`` (``fitness_answer`` over ``evidence["test_runs"]`` and
+     the tree's signature, taken once and only when a fitness rule is asked).
+     The edit-time advisory and the baseline scans hand none, and a fitness
+     rule is then not evaluated: no test is run for them, and a finding
+     reported at every edit would say nothing the run does not.
+   - **The refusals name the alternatives.** ``guidelines.ruleset_valid``'s
+     refusal of an ``imports`` rule no configured adapter answers names the
+     adapters that do (python, dart, flutter, node) and both alternatives,
+     judgement and ``fitness`` with a test; the layer map's refusal names
+     ``evidence: judgement`` and ``evidence: fitness`` with ``layers.test``.
+
+.. dec:: ADR-032 increment 6 as built: the plan page, its re-renders and docs.plan_current
+   :id: DEC_ADR_032_I6
+   :status: accepted
+   :part_of: DEC_ADR_032
+   :affects: COMP_CORE_QUEUE, COMP_DOMAINS_QUEUE, COMP_CMD_QUEUE, COMP_CMD_SESSION, COMP_CMD_SETUP, COMP_CORE_PLAN, COMP_CORE_RULES, COMP_CORE_GUIDELINES, COMP_CORE_DOCLOCK, COMP_DOMAINS_DOCS, COMP_DATA_SCAFFOLD, COMP_DATA_PROFILES, COMP_DATA_AGENTS
+
+   The build settles what :need:`DEC_ADR_032_D11` left open. ``core/queue``
+   renders and ``domains/queue`` writes, as D1 placed them; the marker and its
+   digest are the rules page's, not a second copy.
+
+   - **The queue's digest.** The record exposed none, so
+     ``core/queue.queue_digest`` is ``core/guidelines.digest_of`` (twelve hex)
+     of the record as canonical JSON: ``to_dict`` with its keys sorted and no
+     whitespace. A reformatted file is no change; every field the record
+     holds, ``next``, ``mirrored`` and unknown keys included, is.
+   - **The page** (``core/queue.render_page``). The managed marker line
+     (``core/guidelines.managed_text``, the line and digest ``guidelines
+     render`` writes, so ``split_managed`` reads both pages), then an rST
+     comment ``.. invariant-queue: <digest>`` naming the queue it was
+     rendered from, the title, and a line naming the queue file and the
+     command. **Queue:** every entry in the record's order, done and failed
+     ones included, as a list table: position, entry id, ref, kind, linked
+     item, status. The kind is ``triage`` (``triage_of`` set), ``retry``
+     (``retry_of`` set), ``item`` (the ref is a work item id) or ``label``.
+     The linked item is the ref when it is a work item id, else ``serves``,
+     else ``none``; it is a ``:need:`` reference when that id is declared as
+     a need in the docs project the page is built in, else plain text. The
+     status is the entry's state, with ``, proposed`` for an entry in
+     ``propose`` mode. Every free text (a ref, a label, a session's name) is
+     written with each punctuation character escaped and its whitespace
+     collapsed, so no ref can open inline markup or a reference and the page
+     builds strictly whatever was queued. An empty queue is one sentence.
+     **Session plans:** "as of" an ISO date (no clock time), each live
+     session that records at least one deliverable, ordered by name then id,
+     under a heading of its name and id, its plan as ``core/plan.render_lines``
+     writes it, in a literal block. With none, one sentence; rendered with
+     no date (the starter), a sentence saying the part was not read.
+   - **Which ids are needs.** ``domains/queue`` reads the docs project's
+     ``.rst`` files (hidden folders and ``_build`` skipped) and collects the
+     ``:id:`` of every directive of a declared need type
+     (``core/needs.types_of``, ``core/docformat.rst_directives``). Whether a
+     ref is a work item id is the domain's own test (``_item_shaped``),
+     handed to the renderer as a predicate.
+   - **Where the page lives** (``core/queue.plan_page``). ``plan.rst`` in the
+     docs project's source directory read against the main checkout
+     (``core/needs.srcdir_of`` at ``main_root``), the checkout
+     ``queue_path`` reads: the page sits beside the queue it renders and is
+     committed with it. Under ``records.docs: store`` that is the store's
+     docs project, and there the page is a data path of the queue record
+     (``core/doclock.data_paths``), written at any time outside the docs
+     lock as the queue file and the backlog page are (ADR-014 ruling 20).
+     The page lives only where ``records.docs`` and ``records.queue`` name
+     the same home: with the two apart, the page would be written into a
+     tree nothing commits it from, so there is none, and the reason names
+     both settings. With ``docs.format`` other than ``sphinx`` or no source
+     directory there is none either.
+   - **The write** (``QueueDomain.render``, ``PageRendered``,
+     ``core/queue.PageRefused``). The queue is read and the page written
+     under the queue's lock, so a page and the record it names cannot
+     interleave with another edit. The text is privacy-scanned and refused
+     whole on a finding. A file there without the marker is refused, never
+     overwritten: a hand-written ``plan.rst`` is the project's. A current
+     page is not written; a stale or hand-edited one is, and the result
+     names which (``core/guidelines.managed_state``, which ``guidelines
+     render``'s statuses now read too).
+   - **When.** Every write of ``domains/queue`` (``add``, ``link``,
+     ``begin``, ``mark``, ``fail``, ``requeue``, ``remove``, ``move``,
+     ``after_reproduce``, and ``mirror`` when it wrote) renders again inside
+     the same lock, after the record is written. The render never undoes or
+     fails the edit: a refusal is kept on the domain (``notes``) and the CLI
+     prints it on stderr. ``invariant queue render [--project]`` renders on
+     demand. ``session merge``, and ``session resume`` finishing a landing,
+     render after the merge and the ``session.after_merge`` steps, from the
+     main checkout's queue as it stands once the branch is merged: the
+     landing's last docs write, which never fails the landing and prints one
+     line.
+   - **``docs.plan_current``.** Registered at ``warn`` in ``loose``,
+     ``standard`` and ``strict``, bound to no event and injected into no
+     pipeline: the page lives in the main checkout and moves with queue
+     edits a session's change does not make. It is reached as
+     ``docs.assessment`` is, through a ``doctor`` row (``plan page``, one of
+     ``DOCTOR_ROW_RULES``, absent where the rule is N/A), and ``invariant
+     check`` reports it. N/A with no page home (naming why) and with neither a queue record
+     nor a page. It fails when the queue exists and the page does not, when
+     the page carries no marker, when it was edited by hand, and when the
+     digest it names is not the queue's (stale). The session-plan part is
+     not checked.
+   - **Committed with the queue.** The reviewer's memory/config sync, which
+     commits ``paths.queue`` under ``records.queue: repo``
+     (:need:`DEC_ADR_027_D22`), commits the page with it; the
+     compliance-reviewer source says so and the agents are re-rendered. A
+     session branch does not commit the page once it is on the base branch,
+     as it does not commit the queue.
+   - **The starter** writes ``plan.rst`` from the empty queue with no
+     session part, and its index's toctree names ``plan`` after
+     ``backlog``. A hand-written release plan or roadmap is not touched.
+   - **invariant's page** is ``docs/plan.rst``, rendered in this change from
+     the committed ``docs/queue.json`` and named by a Plan toctree in
+     ``docs/index.rst``. The landing that brings this build runs the build
+     before it, so the main checkout's page is rendered again at the next
+     queue edit; until then ``docs.plan_current`` warns.
+   - **Patterns.** ``SessionPlan`` and ``PageRendered`` are value objects
+     (``patterns.rst#domain.value-object``). The work-item test handed to the
+     renderer is dependency injection
+     (``patterns.rst#enterprise.dependency-injection``): ``core/queue``
+     cannot import a domain. No other abstraction is added.
+
+.. dec:: BUG_169: the design snapshot is taken where the build begins, at the first edge into a state with the build role
+   :id: DEC_ADR_032_B169
+   :status: accepted
+   :part_of: DEC_ADR_032
+   :amends: DEC_ADR_032_D6, DEC_ADR_032_I3
+   :affects: COMP_CORE_MACHINES, COMP_CORE_RULES, COMP_DOMAINS_PIPELINE, COMP_MACHINE_BUGFIX, COMP_MACHINE_SPEC_FIRST
+
+   BUG_169. :need:`DEC_ADR_032_I3` recorded the snapshot on the edge
+   leaving the ``design``-role state, and :need:`DEC_ADR_032_D6` names that
+   edge "the boundary" where the build begins. In ``tdd`` they are the same
+   edge: ``red`` is where the first code, the failing test, is written, and
+   a doc written there is written with the code. In ``bugfix`` they are not:
+   the design state is ``triaging``, the lane reads the docs and records
+   red against the proof in ``reproducing``, and the design documents
+   naturally land there, before any source edit and before ``fixing``.
+   Those documents were never counted, so every bugfix landing with a
+   structural change was refused at ``verifying`` and needed a force. The
+   ``spec-first`` lane had the same shape: its spec is written in
+   ``specified``, after the design state is left.
+
+   *The design pass's readings*, each the fix's:
+
+   - **The boundary is named, not inferred.** A lane whose build does not
+     begin on the edge out of design names the state it does begin in with
+     the ``build`` role (``core/machines.BUILD_ROLE``): ``bugfix``'s
+     ``fixing`` and ``spec-first``'s ``implementing``. A machine naming none
+     keeps the reading before this fix: every state with neither the
+     ``design`` nor the ``abandon`` role is a build state
+     (``core/machines.build_states``), so ``tdd`` (whose design exit is its
+     edge into ``red``, as ``tests/test_adr_032_docs_ahead.py`` pins: a doc
+     written beside source in ``red`` does not count), the docs lanes,
+     ``chore`` (no design state, N/A) and a project's own machines are
+     unchanged. The role adds no guidelines phase: a state with no role
+     ``core/guidelines.ROLE_PHASES`` knows already sees the build phases.
+   - **The build begins once.** ``PipelineDomain.advance`` records the
+     snapshot on the edge ``core/machines.begins_build`` names: into a build
+     state from a state that is not one, when no earlier history row entered
+     a build state. A retreat back into the build (``verifying -> fixing``,
+     ``reviewing -> refactor``) takes none, so a document written after the
+     build began is never counted by a later crossing. This replaces the
+     "Several snapshots" reading of :need:`DEC_ADR_032_I3`: a second design
+     pass before the build begins (``spec-first``'s ``specified ->
+     designing``) still counts, because the boundary is crossed after it;
+     one after it (a docs lane's ``reviewing -> drafting``) is judged on the
+     live snapshot below, as before.
+   - **What the gate judges.** ``docs.ahead_of_code`` reads only the
+     recorded snapshots taken on an edge into a build state. It adds the live
+     snapshot, the tree now, while the pipeline sits in a design state or
+     has not yet begun its build (a lane that goes from design, or from
+     before its build, straight to review). A pipeline whose build began
+     with no snapshot recorded there, one started before this fix such as
+     BUG_167's, whose only snapshot is its ``triaging -> reproducing`` exit,
+     is N/A, as :need:`DEC_ADR_032_I3` made a pipeline begun before the
+     snapshots existed: an unanswered question, and ``docs.updated`` still
+     owes the documents at the landing.
+   - **The known limit moves with it.** Source edited before the build
+     begins (in the design state or, in ``bugfix``, while reproducing) is
+     not judged by this gate; ``docs.design-before-code``, the reviewer's
+     judgement rule, covers it, as D6 says.
+   - **Unchanged.** What a design document is, the snapshot's shape and
+     ``source_changed``, the store leg, the notice (now printed by the
+     advance that begins the build), the gate's levels and where it rides.
+     ``store.docs_lock_released`` still holds the exit of the design state.
+   - **Patterns.** None added: ``build`` is a role, a data entry on the
+     machines the existing role injection already reads, so a new lane names
+     its build state without a code change (open/closed).
+
+.. dec:: BUG_173: the landing of a whole store migrate move renders no plan page; the move carries the page as it stands
+   :id: DEC_ADR_032_B173
+   :status: accepted
+   :part_of: DEC_ADR_032
+   :amends: DEC_ADR_032_I6
+   :affects: COMP_CMD_SESSION, COMP_CLI_MIGRATE
+
+   BUG_173. :need:`DEC_ADR_032_I6` has every landing render the plan page
+   last, from the main checkout's queue once the branch is merged. Under
+   ``records.queue: repo`` that write is left in the main checkout for the
+   reviewer's memory/config sync to commit, as a queue edit is. The landing
+   of ``store migrate --to repo`` (:need:`DEC_ADR_014_I7B`) is the one
+   landing where that leaves the move incomplete: the move carries the page
+   back from the store with its history, as ``invariant init`` or the last
+   queue edit rendered it, and the render then writes a page that differs
+   only in its session part (a dated snapshot, or the starter's "rendered
+   without the session plans"), so the completed move leaves
+   ``plan.rst`` modified in the working tree. The ``--to store`` move's
+   landing rendered nothing only because its context still read the
+   repository's moved-away docs.
+
+   *The design pass's readings*, each the fix's:
+
+   - **Skipped, not committed.** A whole move (``store migrate --to repo``
+     or ``--to store``: the session's ``migrate`` names no ``records``)
+     moves records, it edits none: "the same relative paths, nothing
+     rewritten" (:need:`DEC_ADR_014_I7A`), and the queue is the one it
+     carried, so the page's queue part, the part ``docs.plan_current``
+     judges, is current. Its landing therefore renders no plan page and
+     prints one line, "plan page not rendered: store migrate --to <home>
+     carries it as it stands; the next queue edit renders it again". The
+     alternative, a commit on the base branch at the landing, was weighed
+     and declined: no landing commits on the base branch, and a repository
+     queue's page is committed by the reviewer's sync, not by the queue.
+     Rendering the page into the move's branch was declined too: its
+     session part is dated and reads the live sessions, so the landing's
+     render could still differ from it.
+   - **Who answers.** ``cli/migrate`` knows what a move is, so it answers
+     whether the landing's render is carried instead
+     (``migrate.page_carried(session)``: the line, or ``None``); ``session
+     merge`` and ``session resume`` ask it, through ``_land_repo``, before
+     the move is recorded finished, and otherwise render as before.
+   - **Unchanged.** A queue move (``--to store --records queue``,
+     :need:`DEC_ADR_035_I4`) still renders at its landing, written and
+     committed in the data store with the queue. Every other landing, every
+     queue edit and ``queue render`` are as :need:`DEC_ADR_032_I6` says.
+   - **Patterns.** None added: one query on an existing module, no new
+     abstraction.

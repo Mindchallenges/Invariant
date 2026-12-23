@@ -1,0 +1,470 @@
+Bugs from BUG_092
+=================
+
+.. bug:: Oracle panel's "N live sessions" reads as running but counts paused sessions in every section
+   :id: BUG_092
+   :status: fixed
+   :severity: low
+   :priority: low
+   :area: oracle/panel
+   :affects: COMP_ORACLE_PANEL
+
+   **Fixed 2026-10-28** (commit 53e5e3d). The Projects line now reads open sessions with a paused count.
+
+   **Symptom:** On the mobile panel a project's line under Projects read
+   "2 live sessions" while the user saw only one of that project's sessions
+   under Working/Idle, and read the count as wrong. Reported 2026-10-28. The
+   count was right by its own definition: the second session (state
+   ``isolated``, host ``host_ended``, failing tests) was on the panel under
+   Problems, and its own card said "Paused" and "Its Claude window closed".
+   "Live" reads as "running", so a paused session counted as live contradicts
+   the card beside it.
+
+   **Expected:** The Projects line names what it counts in the panel's plain
+   language: "N open sessions" / "1 open session" / "No open session", with
+   "· N paused" appended when one or more of the counted sessions has no live
+   host (``host_ended`` or ``parked``). A reader can match the number to the
+   session cards in Needs you, Problems, Working and Idle.
+
+   **Repro:** Register a project with two sessions in non-ended states, one of
+   them with its host ended (so it groups under Problems or Idle, not
+   Working). Open the panel's Projects section or the New session sheet: the
+   project line reads "2 live sessions" with no hint that one is paused.
+
+   **Suspected cause:** Wording, not counting. ``_start_projects`` in
+   ``src/invariant/oracle/panel.py`` (around lines 1173-1182) counts every
+   ``ROW_SESSION`` row of the project, and the scan emits one such row per
+   session whose state is not ended (``src/invariant/oracle/scan.py``, around
+   lines 642-647). Host attachment plays no part, by design. The strings are
+   ``sessions_none`` / ``sessions_one`` / ``sessions`` in the ``_START`` word list
+   (panel.py around lines 435-437): "No live session", "1 live session",
+   "{n} live sessions". Those rows are spread over four groups by ``group_of``
+   (panel.py around lines 101-107 and 601-611, first match wins), so the
+   count is the sum of session cards across Needs you, Problems, Working and
+   Idle, which the doc never says.
+
+   **Affected:** The oracle panel's Projects section and New session sheet —
+   docs/architecture/oracle-panel.md, "7 · New session (IDEA_030)" (line 260),
+   "Groups and tiles" (lines 410-415), "Fixed strings" (line 495), and "As
+   built in IDEA_030 increment 2" (line 627). The live-session definition —
+   docs/architecture/oracle.md, the ``session`` row (line 316).
+
+   **Fix sketch / next step (agreed with the user):** Red test first on
+   ``_start_projects``: a project document with two session rows, one whose
+   host is ended; assert the line reads "2 open sessions · 1 paused". Keep
+   cases for zero ("No open session"), one ("1 open session") and none paused
+   (no suffix). Rename the three ``_START`` strings from "live" to "open"; add
+   the "· N paused" suffix counted from session rows whose host is
+   ``host_ended`` or ``parked``. Update oracle-panel.md at lines 260, 495 and 627,
+   and state that the count equals the sum of session cards in Needs you,
+   Problems, Working and Idle, and that open means not ended, not "a Claude
+   window is attached". Wording and one derived count; no scan, schema or
+   grouping change.
+
+   **Impact / why low:** Nothing is miscounted or hidden; the paused session
+   is shown, under Problems. The cost is a reader doubting a correct number.
+
+   **Related.** :need:`IDEA_027 <IDEA_027>` — the mobile control panel this
+   wording belongs to. :need:`IDEA_030 <IDEA_030>` — the New session sheet that
+   introduced the Projects line.
+
+   **Repro proof:** ``tests/test_bug_092_repro.py::test_BUG_092_projects_line_separates_paused_from_open_sessions``,
+   committed (2026-10-28) on the session branch, strict xfail. A
+   project document holds two session rows, one working (``turn_state`` ``busy``,
+   a live host) and one whose host ended (``host_ended``, its host not alive);
+   the real ``panel.view`` with acting and starting on groups the first under
+   Working (asserted, so the scenario is the reported one) and renders the
+   project's Projects line as "2 live sessions" where "2 open sessions ·
+   1 paused" is expected. Red recorded through ``invariant pipeline test`` with
+   the marker removed (1 executed, 1 failure, the assertion on the line).
+
+   .. invariant-history:
+      - from: filed
+        to: reproduced
+        reason: red test on session 980e0254
+        forced: false
+      - from: reproduced
+        to: fixed
+        reason: 'fixed by 53e5e3d (session/980e0254): Projects line reads open sessions with a paused count'
+        forced: false
+
+.. bug:: Oracle "Re-run tests" can't resolve a session's own discovered values and runs the whole suite
+   :id: BUG_093
+   :status: fixed
+   :severity: medium
+   :priority: medium
+   :area: oracle/actions
+   :affects: COMP_ORACLE_ACTIONS
+
+   **Fixed 2026-10-28** (commit faee8b5). Re-run now replays the session's own scoped run and values. Flagged discovered values are masked on the phone (user ruling: use it, but mask it). Records written before the fix can still show the resolved command in the snapshot.
+
+   **Symptom:** On the mobile panel the user pressed "Re-run tests…" on a
+   Problems card for a session in another registered project (state
+   ``isolated``, its Claude window closed, failing tests). Reported 2026-10-28.
+   It failed after about 1 s with "Failed, exit 2", and the WHY line read
+   "invariant could not find a value for destination_id." The same action is
+   also unscoped: it runs ``invariant pipeline test`` with no selector, so had
+   it resolved it would have run that project's whole suite.
+
+   **Expected:** The phone's re-run resolves the session's own values (here,
+   the simulator that session's own shell pinned) and runs only the session's
+   own scoped tests, the selector its last recorded ``pipeline test`` used,
+   never the whole suite (ADR-010, ``sweep.no_full_run``). Where the session has
+   no such values on record, the panel does not offer "Re-run tests…" (or
+   offers Resume instead) and says why. Where a discovery does fail, the WHY
+   line says the value was ambiguous or unset and names the environment
+   variable to export, rather than "could not find a value".
+
+   **Repro:** A project whose manifest discovers ``destination_id`` with a script
+   that echoes ``INVARIANT_DESTINATION_ID`` if set, else the single booted
+   simulator, else exits 1 on purpose (two or more booted, nothing exported).
+   Each session of that project exports its own ``INVARIANT_DESTINATION_ID`` in
+   its own shell. Boot two or more simulators, leave a session of that project
+   with failing tests on a Problems card, and press "Re-run tests…" on the
+   phone: exit 2 in about a second, WHY "could not find a value for
+   destination_id". Reproduced identically from a normal shell running the
+   same argv with the same environment, so it is not a launchd PATH or
+   DEVELOPER_DIR issue, and the manifest behaves as designed.
+
+   **Suspected cause:** The action never carries the session's own context.
+   ``src/invariant/oracle/recommend.py`` (around lines 239-243) builds argv
+   ``invariant pipeline test``, cwd the session worktree, env pinned to
+   ``INVARIANT_SESSION_ID`` only; ``src/invariant/oracle/actions.py`` (around
+   lines 179-191 and 240-247) runs it with child_env = the oracle's own
+   environ plus ``step.env``. The per-session ``INVARIANT_DESTINATION_ID`` lives
+   only in the session's own shell, so the action cannot succeed for such a
+   project while two or more simulators are booted. No selector is passed,
+   hence the whole-suite run. The exit code and wording are each correct on
+   their own terms: ``_discover`` in ``src/invariant/core/manifest.py`` (around
+   lines 717-745) raises ``ManifestError``, a ``UsageError`` (exit 2,
+   ``src/invariant/core/errors.py`` around lines 38-47); line 743 already
+   appends the discovery script's stderr. But ``src/invariant/oracle/panel.py``
+   (around lines 459-460) maps "discovery for 'X' produced nothing" to "could
+   not find a value for X", hiding that the choice was ambiguous.
+
+   **Affected:** The oracle's recommendations and actions —
+   docs/architecture/oracle.md, "``oracle/recommend``", "Confirm-first
+   actions" and "Actions from the page". The panel's action sheet and WHY
+   strings — docs/architecture/oracle-panel.md, "3 · Confirm (a safe step)",
+   "5 · Result (failed)", "Steps" (the ``pipeline test`` row) and "As built in
+   increment 5" (the discovery wording). The no-full-run ruling —
+   docs/adr/ADR-010-whole-suite-evidence-moves-to-a-scheduled-sweep.md.
+   Manifest discovery itself (``_discover`` in ``core/manifest.py``) is not
+   documented in docs/architecture/manifest.md.
+
+   **Fix sketch / next step (agreed with the user):**
+
+   1. Each session records its discovered values (or a declared env
+      allowlist, e.g. ``INVARIANT_DESTINATION_ID``) in session state when its
+      own ``pipeline test`` runs; the oracle's ``pipeline test`` step replays them
+      in ``step.env`` alongside ``INVARIANT_SESSION_ID``, so the action resolves
+      the session's own simulator, never a guess.
+   2. Honest fallback: until a session has those values on record, the panel
+      does not offer "Re-run tests…" (or offers Resume instead) and says why.
+      The WHY line for a failed discovery says the value was ambiguous or
+      unset and names the variable to export, passing the discovery stderr
+      through rather than rewording it away.
+   3. Scope (user ruling): the step carries the selector of the session's last
+      recorded ``pipeline test``, so the phone's re-run is the session's own
+      scoped tests, never the whole suite.
+
+   Red tests first: a recommend test asserting the ``pipeline test`` step's env
+   carries the session's recorded values and its argv the recorded selector;
+   a panel test asserting no re-run is offered when none are recorded; a
+   wording test for the ambiguous-discovery WHY line. Docs to update with the
+   fix: oracle.md (recommend, actions) and oracle-panel.md (Steps, the
+   discovery wording).
+
+   **Observation (not in scope):** Web actions and their output are not
+   written to the oracle web log; jobs live in memory only, so a failed phone
+   action leaves no trace after the oracle restarts.
+
+   **Prior sighting.** :need:`IDEA_023 <IDEA_023>` recorded the same exit 2 at its
+   live verification and attributed it to the target project's discovery,
+   not the oracle; the oracle's missing per-session context is the half that
+   note did not name.
+
+   **Related.** :need:`IDEA_027 <IDEA_027>` — the mobile control panel this action
+   lives on. :need:`IDEA_030 <IDEA_030>` — the panel's session flows.
+   :need:`BUG_092 <BUG_092>` — sibling panel defect on the same Problems card,
+   unrelated mechanism (wording of a count).
+
+   **Repro proof:** ``tests/test_oracle_rerun_session_values.py::test_BUG_093_phone_rerun_reaches_the_sessions_own_destination``,
+   committed (2026-10-28) on the session branch, strict xfail. A real
+   project in a git repository discovers ``destination_id`` from
+   ``INVARIANT_DESTINATION_ID`` and exits 1 when it is unset; its fake suite
+   records the destination it was handed and fails. The session's own
+   ``pipeline test --selector …``, run with its value exported, reaches the
+   suite on that value (asserted, so the scenario is the reported one). The
+   real scan, ``assess`` and ``step_for`` then give the Problems card's step, and
+   ``Actions.perform`` runs it in-process from an oracle environment without the
+   variable: it exits 2 with "discovery for 'destination_id' produced nothing"
+   and never reaches the session's tests on its own destination. Red recorded
+   through ``invariant pipeline test`` with the marker removed (1 executed,
+   1 failure, the assertion on the destination reached). The step's argv is
+   also unscoped (``invariant pipeline test``, no selector); that half is not
+   asserted by this test.
+
+   .. invariant-history:
+      - from: filed
+        to: reproduced
+        reason: red test on session 980e0254
+        forced: false
+      - from: reproduced
+        to: fixed
+        reason: 'fixed by faee8b5 (session/980e0254): re-run replays the session''s own scoped run and values'
+        forced: false
+
+.. bug:: Oracle shows a session as Idle and "your turn" while its background agents or commands are still working
+   :id: BUG_094
+   :status: fixed
+   :severity: medium
+   :priority: medium
+   :area: oracle/signals, oracle/panel, hosts/claude_code hooks
+   :affects: COMP_ORACLE_SIGNALS, COMP_ORACLE_PANEL, COMP_HOSTS_CLAUDE_CODE
+
+   **Fixed 2026-10-28** (commit d3658c3). Background agents and commands now keep a session under Working. Accepted gap, carried by follow-up IDEA_037: a hung background agent is not flagged stuck, and the background-work ledger lapses at 20 minutes.
+
+   **Symptom:** On the mobile panel (reported 2026-10-28) sessions that were
+   waiting on their own background subagents were listed under Idle. One card
+   read ``your_turn`` ("Claude finished its turn and is waiting for you") though
+   it was not the user's turn; another showed "active now" while sitting under
+   Idle. In one observed instance a session's background test command (an
+   ``xcodebuild`` run) had been going for about 1 h 39 min, probably hung, and
+   nothing on the panel flagged it.
+
+   **Expected:** A host whose main turn has ended but which still has
+   background work in flight (a background subagent, or a Bash command started
+   with ``run_in_background``) reads as working, not idle: no ``your_turn``, grouped
+   under Working, with card text such as "Waiting on 1 agent" or "Waiting on 1
+   background command". When that background work goes silent past the stuck
+   threshold, the card says so (``stuck``), so a hung background command is
+   visible.
+
+   **Repro:** In a Claude Code host bound to an invariant session, dispatch a
+   subagent in the background (or start a long Bash command with
+   ``run_in_background``) and let the main turn end. Open the oracle panel while
+   the background work runs: the session sits under Idle and carries
+   ``your_turn``. When the background agent completes, its task-notification
+   arrives as a user turn and is read as a fresh prompt.
+
+   **Suspected cause:** ``turn_state`` models only the main turn.
+
+   - The installed hooks (``src/invariant/hosts/claude_code.py`` around lines
+     55-63) are SessionStart, UserPromptSubmit, PreToolUse, PostToolUse, Stop,
+     SessionEnd and Notification; there is no SubagentStart/SubagentStop.
+     Attention mapping is in ``claude_code.py`` around lines 1017-1052 and
+     ``src/invariant/oracle/attention.py`` around lines 129-155.
+   - ``turn_state`` (``src/invariant/oracle/signals.py`` around lines 153-190) uses
+     the host's per-process status only when it is one of ``_STATUSES``
+     (busy/waiting/idle, line 82, checked at 178). Claude Code reports ``shell``
+     when the main turn has ended but a background shell is running, and
+     invariant discards it. ``your_turn`` follows at lines 244-245.
+   - Panel grouping (``src/invariant/oracle/panel.py`` around lines 101-106,
+     579-582, 601-611) puts a host under Working only on ``turn_state`` busy.
+   - Background-agent completions arrive as task-notification user turns,
+     which fire UserPromptSubmit and are read as new prompts. A subagent's own
+     PreToolUse/PostToolUse carry ``agent_id`` but refresh nothing.
+
+   Second harm: the oracle gate cache (``src/invariant/oracle/gates.py`` around
+   line 153) skips evaluation only while the host is mid-turn, so it can run
+   read-only git rule checks in a worktree that a background reviewer is
+   committing or merging in.
+
+   **Affected:** docs/architecture/oracle.md: "``oracle/attention``" and "What
+   writes it" (the hook list and attention schema), "``oracle/scan``" (Claude
+   Code's per-process statuses, around line 440), "``oracle/signals``" (the
+   ``stuck`` and ``your_turn`` rows, around 528/531, and the Mid-turn table around
+   536-560), and "``oracle/gates``" (the gate cache, around 776).
+   docs/architecture/oracle-panel.md: "Groups and tiles" (around 412-413),
+   "States (chips and sentences)" (card wording, around 434-435) and the
+   mid-turn row in "As built in increment 6" (around 610).
+
+   **Related:** BUG_095 (a timed-out Stop hook leaves the turn record at
+   ``running``; same turn model, opposite failure), BUG_096 (subagent transcripts
+   never reach last activity, which the ``stuck`` reuse below depends on),
+   BUG_087 (the Mid-turn ruling this extends), BUG_092 and BUG_093 (sibling
+   panel defects reported the same day), IDEA_027 (the control panel).
+
+   **Fix sketch / next step (agreed with the user):**
+
+   1. A new ``turn_state`` value ``background``: taken from the host's ``shell``
+      status when the host is verified alive, plus a per-host ledger of
+      background work: count up on PostToolUse of Agent/Task, or of Bash with
+      ``run_in_background``; count down on a task-notification with a terminal
+      status (unless it says background work is still running), and on
+      SubagentStop where available; clear at SessionEnd; entries expire after
+      ``orphan_idle_minutes``.
+   2. ``background`` counts as mid-turn: it suppresses ``your_turn``, the gate
+      cache skips the host, and the panel groups it under Working with "Waiting
+      on N agent(s)" / "Waiting on N background command(s)".
+   3. Reuse ``stuck`` when background work goes silent past the threshold.
+
+   Red tests first: a signals test where the host status is ``shell`` (and one
+   where the ledger holds an open agent) asserting ``turn_state`` ``background``,
+   no ``your_turn``, Working group; a gates test asserting the cache skips such a
+   host; a test that a terminal task-notification decrements rather than
+   starting a new turn. Docs to update with the fix: the oracle.md and
+   oracle-panel.md sections above.
+
+   **Repro proof:** ``tests/test_bug_094_repro.py::test_BUG_094_a_host_waiting_on_its_background_agent_is_working_not_your_turn``,
+   committed (2026-10-28) on the session branch, strict xfail. Through
+   the real ``invariant hook`` command a bound host gets a prompt, a PostToolUse
+   of ``Agent`` with ``run_in_background`` (the agent launched, not finished), the
+   main turn's Stop and an ``idle_prompt`` Notification, with no task-notification
+   after it; the real ``scan_all``, ``assess`` and ``panel.group_of`` then put the
+   session under Idle with ``your_turn`` (``turn_state`` ``idle``) where Working and
+   no ``your_turn`` are expected. A control run of the same harness without the
+   Stop and the Notification reads Working, so the harness can tell the two
+   apart. Asserts the panel group and the signal, not ``_STATUSES`` or a ledger.
+   The Claude Code ``shell`` status path is not covered by this test; the
+   fix's own red tests should add it.
+
+   .. invariant-history:
+      - from: filed
+        to: reproduced
+        reason: red test on session 980e0254
+        forced: false
+      - from: reproduced
+        to: fixed
+        reason: 'fixed by d3658c3 (session/980e0254): background agents and commands keep a session under Working; follow-up IDEA_037'
+        forced: false
+
+.. bug:: Stop hook exceeding its 15 s timeout leaves the oracle turn record stuck at running
+   :id: BUG_095
+   :status: fixed
+   :severity: medium
+   :priority: medium
+   :area: hosts/claude_code hooks, oracle/attention
+   :affects: COMP_HOSTS_CLAUDE_CODE, COMP_ORACLE_ATTENTION
+
+   **Fixed 2026-10-28** (commit bac2215). A Stop now records the turn's end before its closeout runs.
+
+   **Symptom:** In another registered project, invariant's Stop hook
+   (``invariant-stop.sh``) took 15.1 s against its 15 s hook timeout and was
+   cancelled by the host (the transcript records ``hook_cancelled``). ``turn: ended`` was therefore never written to the attention record, which stayed at
+   ``running`` until a later idle Notification happened to correct it. In the
+   meantime the oracle read the host as mid-turn. Recurs whenever the Stop path
+   is slow. Observed 2026-10-28.
+
+   **Expected:** Every Stop the host delivers records ``turn: ended`` in the
+   attention record, however long the rest of the Stop path (the closeout
+   checks) takes, and whether or not the hook is cancelled at its timeout.
+
+   **Repro:** Make the Stop path slow in a bound host (a project whose closeout
+   checks take longer than 15 s, or a test double that sleeps past the
+   timeout), end a turn, and read the attention record: ``turn`` is still
+   ``running`` and ``turn_since`` is the prompt's time.
+
+   **Suspected cause:** The Stop hook's timeout is 15 s (wired in
+   ``src/invariant/hosts/claude_code.py`` ``_wire_settings``, around line 518), and
+   the ``turn-ended`` attention write is not done before the slow work on the
+   Stop path, so a cancellation at the timeout loses it.
+
+   **Affected:** docs/architecture/oracle.md: "``oracle/attention``", "What
+   writes it" (the ``Stop`` → ``turn-ended`` row) and "The two guarantees"; and the
+   ``stuck`` / Mid-turn rules in "``oracle/signals``", which a stale ``running``
+   misleads. The hook wiring in ``hosts/claude_code``.
+
+   **Related:** BUG_094 (the oracle's turn model misses background work; this
+   is the opposite failure of the same record), BUG_096 (subagent activity
+   never reaches last activity), BUG_087 (a stale running turn outranking the
+   host's own status, fixed), BUG_092 and BUG_093 (sibling oracle panel
+   defects), IDEA_027 (the control panel these states feed).
+
+   **Fix sketch / next step:** Write ``turn-ended`` first and cheaply, before any
+   slow work on the Stop path; and/or move the slow closeout work off the
+   hook's critical path; and/or raise the Stop hook's timeout. Red test first:
+   a Stop whose closeout work outlasts the timeout (or is killed mid-way) still
+   leaves ``turn: ended`` in the attention record. Update oracle.md "What writes
+   it" / "The two guarantees" with the ordering guarantee.
+
+   **Repro proof:** ``tests/test_bug_095_repro.py::test_BUG_095_a_stop_cancelled_at_its_timeout_still_records_the_turn_ended``,
+   committed (2026-10-28) on the session branch, strict xfail. A
+   ``user-prompt-submit`` hook leaves the attention record at ``turn: running``;
+   then a ``stop`` hook runs with its closeout step (``evaluate_event``) replaced
+   by one that is cancelled at the timeout, modelled as a ``BaseException`` the
+   hook command cannot catch, as it cannot catch the host's cancel. The record
+   still says ``turn: running`` where ``ended`` is expected. A control with the
+   same slow step returning normally records ``ended``, and the inverted
+   assertion (``running`` after a cancelled Stop) passes, so the cancellation
+   before the ``turn-ended`` write is the one input that flips it. Asserts the
+   ``turn`` the record holds after a cancelled Stop, not the order of writes in
+   ``cmd_hook`` / ``_stop`` or the 15 s timeout.
+
+   .. invariant-history:
+      - from: filed
+        to: reproduced
+        reason: red test on session 980e0254
+        forced: false
+      - from: reproduced
+        to: fixed
+        reason: 'fixed by bac2215 (session/980e0254): a Stop records the turn''s end before its closeout runs'
+        forced: false
+
+.. bug:: Subagent transcripts are never read, so subagent work doesn't count as session activity
+   :id: BUG_096
+   :status: fixed
+   :severity: low
+   :priority: medium
+   :area: hosts/claude_code_telemetry, oracle/scan
+   :affects: COMP_HOSTS_CLAUDE_CODE_TELEMETRY, COMP_ORACLE_SCAN
+
+   **Fixed 2026-10-28** (commit d100b5d). Subagent transcripts now count as host activity.
+
+   **Symptom:** Work done by a subagent never counts as session activity: a
+   host whose main turn is quiet while its subagent works shows a last activity
+   as old as the main transcript's last turn, so it can read as silent or
+   ``stuck`` while it is busy.
+
+   **Expected:** As docs/architecture/oracle.md documents (around lines
+   482-483, "A subagent's (``isSidechain``) entry counts too"), a subagent's
+   turns move the host's last activity.
+
+   **Repro:** Dispatch a subagent that works for several minutes while the
+   main transcript gets no new turn; read the scan row's ``last_activity``: it
+   stays at the main transcript's last turn.
+
+   **Suspected cause:** Claude Code writes subagent transcripts to separate
+   ``<host transcript dir>/subagents/agent-*.jsonl`` files, but the reader
+   (``src/invariant/hosts/claude_code_telemetry.py`` ``paths()``, around lines
+   485-504) only globs ``*.jsonl`` one level deep in each project directory. So
+   subagent entries never reach ``last_activity`` (``src/invariant/oracle/scan.py``
+   around lines 688-691), contradicting the doc.
+
+   **Affected:** docs/architecture/oracle.md "``oracle/scan``" (the Last activity
+   paragraph); ``hosts/claude_code_telemetry``.
+
+   **Related:** BUG_094 (background agents not modelled in ``turn_state``; its
+   ``stuck`` reuse needs subagent activity to be seen), BUG_095 (Stop timeout
+   leaves the turn record at ``running``), BUG_078 (last activity read from
+   mtime, fixed), BUG_082 (subagent doc reads credited to the parent host),
+   BUG_092 and BUG_093 (sibling oracle defects), IDEA_027.
+
+   **Fix sketch / next step:** Read ``subagents/agent-*.jsonl`` in the activity
+   reader and include their last turns in ``last_activity``; alternatively a
+   throttled ``subagent_seen`` stamp written from subagent hook calls (at most
+   every 30 s). Red test first with a fixture host directory holding a main
+   transcript and a newer subagent transcript, asserting the later turn wins.
+
+   **Repro proof:** ``tests/test_bug_096_repro.py::test_BUG_096_subagent_turn_moves_the_hosts_last_activity``,
+   committed (2026-10-28) on the session branch, strict xfail. A fixture
+   Claude Code home holds a host's main transcript (last turn two hours ago) and
+   ``<host id>/subagents/agent-<id>.jsonl`` (last turn one minute ago); through the
+   real ``ClaudeCodeProbe`` and ``scan_project``, the host row's ``last_activity`` is
+   the main transcript's turn where the subagent's is expected ("host reads idle
+   for 120 min; its subagent's last turn was 1 min ago"). Asserts the row's
+   value, not the glob. Note for the fix: ``activity()`` keys by ``path.stem``, and a
+   subagent file's stem is ``agent-<id>``, so its turn must be credited to the
+   parent host id; ``paths()`` also feeds ``sessions()``/``find()``, which should not
+   gain subagent files as hosts by accident.
+
+   .. invariant-history:
+      - from: filed
+        to: reproduced
+        reason: red test on session 980e0254
+        forced: false
+      - from: reproduced
+        to: fixed
+        reason: 'fixed by d100b5d (session/980e0254): subagent transcripts count as host activity'
+        forced: false

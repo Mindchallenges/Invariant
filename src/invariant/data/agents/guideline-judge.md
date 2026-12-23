@@ -86,6 +86,15 @@ Then judge each owed rule against what you read, one at a time:
   free-text N/A, and a rule marked `Owner: user` is never answered `na`
   unless the engine's own mechanical condition answers it.
 
+A rule about the documents (`docs.design-before-code` is one) is cited on
+the page of the level the text belongs on, where the architecture is sorted
+by level: what a part owns on its component page, what the system does from
+start to end on its function page, what it keeps track of on its domain
+page, where something outside meets it on its interface page. Where the
+change wrote it on another level's page, cite the lines where they stand and
+name the page it belongs on, in the note and on the verdict's line of the
+report, so the lander can move it.
+
 Then give each fail its route:
 
 - **Its kind of fix.** The rule's `- Fix:` line in `guidelines show` says it,

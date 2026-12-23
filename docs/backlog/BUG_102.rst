@@ -1,0 +1,483 @@
+Bugs from BUG_102
+=================
+
+.. bug:: A test-only bugfix change owes docs.updated, and its only route past it is --force
+   :id: BUG_102
+   :status: fixed
+   :severity: medium
+   :priority: high
+   :area: core/rules
+   :batch: unsatisfiable-gates
+   :slug: test-only-change-owes-docs-updated
+   :affects: COMP_CORE_RULES
+
+   **Symptom.** A ``bugfix`` pipeline whose fix touches only test code (plus the
+   backlog record) cannot leave ``verifying`` for ``committed`` without ``--force``.
+   ``docs.updated`` reads the test files as "source changed" and demands an
+   architecture-doc edit that nobody could honestly write, since no component,
+   seam or dependency changed. Observed 2026-10-28 in a Heap ``bugfix`` session,
+   state ``verifying``, commit fixing BUG_UPLOAD_RETRY_REPRO_BLIND. The
+   fix's changed set:
+
+   ::
+
+      HeapTests/Helpers/ReachabilityMirrorRestore.swift   (new, 41 lines)
+      HeapTests/NetworkReachabilityEnvironmentTests.swift
+      HeapTests/NetworkReachabilityExpensiveTests.swift
+      HeapTests/UploadRetryRemoteActiveLibraryReproTests.swift
+      docs/backlog.rst
+
+   No app source was touched. ``invariant pipeline advance committed`` refuses:
+
+   ::
+
+      [BLOCK] docs.updated: source changed but no architecture doc did
+              try: update the relevant doc under docs/architecture
+              try: invariant pipeline advance <state> --force --reason 'no structural change'
+      [skip:BLOCK] docs.diagrams_current: no doc changed
+      invariant: 1 gate(s) block 'verifying' -> 'committed'
+
+   The only offered route is ``--force``. The permission classifier denies it, and
+   the user's standing rule is never to force. So the session has no lawful
+   landing at all.
+
+   **Expected.** A change confined to test code is not a structural change to
+   the documented architecture. It reaches ``committed`` through a declared or
+   recorded route that is not ``--force``. Same principle as BUG_002 and BUG_064:
+   a blocking gate with no question to ask of this change should not be
+   satisfiable only by bypass. Bugs whose defect lives in the test harness (a
+   blind repro, a leaky test fixture) are exactly this case, and the ``bugfix``
+   lane is where they land.
+
+   **Repro.** In a project whose adapter classifies test files (any shipped
+   ecosystem): ``invariant session start``, ``invariant pipeline start --methodology bugfix``, isolate, and walk to ``verifying`` with a committed change that touches
+   only files the adapter's ``is_test_file`` claims (optionally plus a backlog
+   file). ``invariant pipeline advance committed`` blocks on ``docs.updated`` as
+   above. A minimal engine-level red: evaluate ``docs.updated`` over a changed set
+   of only test files and expect a non-blocking verdict, with a control that one
+   non-test source file and no doc change still FAILS.
+
+   **Suspected cause.** ``docs.updated``'s source/non-source split (BUG_064 half
+   (b)) holds out prose suffixes, extensionless repository metadata and
+   ``methodology.gates.non_source`` globs, and nothing else. Test files are none
+   of those, so they count as source. The adapters already expose
+   ``is_test_file``, which coverage classification and selector routing use, but
+   ``docs.updated`` does not consult it. Not yet pinned by a failing test.
+
+   **Affected.** ``core/rules.py`` (``docs.updated``, ``_changed_set``, the non-source
+   classification it shares in part with ``coverage.meets_floor``); the adapters'
+   ``is_test_file``. Documented in ``docs/architecture/state_model.md`` (the
+   "is it structural" bullet under the docs-first gates, BUG_064),
+   ``docs/architecture/overview.md`` (non-source classification) and
+   ``docs/architecture/manifest.md`` (``methodology.gates.non_source``).
+
+   **Candidate directions (none settled).**
+
+   - Hold test paths out of "source changed" in ``docs.updated``, by the
+     adapter's ``is_test_file``, the way prose, metadata and ``non_source`` are.
+     Open question: test helpers and harness seams can be documented
+     architecture in some projects.
+   - An acknowledgement / override route short of ``--force`` for this gate
+     (BUG_049 added one for blocking hook verdicts; pipeline ack refuses block-level gates by design).
+   - Applicability declared rather than inferred, per BUG_002's principle: e.g.
+     the pipeline or session declares "test-only change" and the gate abstains,
+     as ``docs.diagrams_current`` does for the ``docs`` methodology.
+   - Interim workaround to evaluate, not to adopt as the fix: declaring the test
+     tree in ``methodology.gates.non_source``. It is semantically wrong for that
+     key ("no run could produce a row for it"), and it would also change what
+     ``coverage.meets_floor`` holds out.
+
+   **Impact.** Blocks the Heap session's merge and teardown, and
+   BUG_TAG_AUDIT_SYNC_DRAINER queued after it in that project.
+
+   **Related.** BUG_002 (docs-only change blocked on inapplicable gates; the
+   declared-not-inferred principle), BUG_064 (half (b) taught ``docs.updated`` the
+   prose / metadata / ``non_source`` hold-outs; this is the test-code case it did
+   not cover), BUG_066 (repro-only session could not land its proof), BUG_026
+   (the coverage floor's analogue for a test target).
+
+   **Fix sketch / next step.** ``bug-reproducer`` first: a strict-xfail red over
+   ``docs.updated`` with a test-files-only changed set, controlled by a
+   source-file case that must still FAIL. Then ``feature-architect`` picks among
+   the directions above; whichever lands should be stated beside the BUG_064
+   bullet in ``state_model.md``.
+
+   **Repro proof:** ``tests/test_bug_102_repro.py::test_BUG_102_a_test_only_change_lands_without_an_architecture_doc``,
+   committed on session bc406920 (2026-10-28), strict xfail, parametrized
+   over ``python`` and ``swift_xcode`` — asserts that ``docs.updated``, evaluated on the
+   session branch's committed change of only adapter-claimed test files
+   (``tests/**`` / ``HeapTests/**``) plus ``docs/backlog.rst``, does not block. Today it
+   returns the block-level fail "source changed but no architecture doc did",
+   with ``--force`` as the only non-doc route. The suspected cause (``is_test_file``
+   not consulted) is deliberately not asserted. Control
+   ``test_BUG_102_control_source_beside_tests_still_needs_a_doc`` (not wrapped,
+   green today): one non-test source file beside the same tests must still
+   block. Red recorded through ``invariant pipeline test --phase reproducing``.
+
+   .. invariant-history:
+      - from: filed
+        to: reproduced
+        reason: null
+        forced: false
+      - from: reproduced
+        to: fixed
+        reason: fixed in 1e30b5f
+        forced: false
+
+.. bug:: In a stacked-ecosystem project the coverage floor reads a real code change in a non-primary file as comment-only
+   :id: BUG_103
+   :status: fixed
+   :severity: medium
+   :priority: high
+   :area: core/rules, adapters/base, adapters/swift_xcode
+   :batch: inert-instruments
+   :affects: COMP_CORE_RULES, COMP_ADAPTERS_BASE, COMP_ADAPTERS_SWIFT_XCODE
+
+   **Symptom:** In a project that declares stacked ecosystems with ``swift_xcode`` first (``[swift_xcode, node]``, Heap's shape per ADR-013, or ``[swift_xcode, python]``), ``coverage.meets_floor`` excuses a real code change in a ``.ts`` or ``.py`` file as a comment-only edit, and its verdict says nothing about it. Example: changing the line ``x = 'http://a' + b`` to ``x = 'http://zzz' + c`` reduces, on both revisions, to ``x = 'http:``, so the comment-only exclusion (BUG_026) holds the file out of the floor.
+
+   **Expected:** A change to executable code in a file of any declared ecosystem is held to the coverage floor. A file is reduced only by the adapter of the ecosystem it belongs to; when no declared adapter can reduce it, the reduction is ``None`` and nothing is relaxed. A comment-only exclusion applies only where the file's own language rules say the changed text was a comment.
+
+   **Repro:** Declare ``[swift_xcode, node]`` (or ``[swift_xcode, python]``). Change ``x = 'http://a' + b`` to ``x = 'http://zzz' + c`` in a ``.ts`` (or ``.py``) file and evaluate ``coverage.meets_floor`` against a coverage row below the floor for that file: the file is excused as comment-only instead of blocking. Confirmed so far only by an in-process snippet the feature-architect ran while designing IDEA_031 A3; no committed test exists yet.
+
+   **Suspected cause:** ``Adapter.executable_text(source)`` takes no path, so it cannot tell which ecosystem a file belongs to. ``core/rules._executable_text`` asks the declared adapters in order and takes the first non-``None`` answer, and the ``swift_xcode`` reducer answers for any text. Swift's lexer does not treat single quotes as a string delimiter and treats ``//`` as the start of a comment, so everything after the ``//`` in a single-quoted JS/TS or Python string is discarded on both revisions and the two compare equal. This is the "reducing too much calls a real code change cosmetic" direction that the overview's adapters section warns about.
+
+   **Affected:** docs/architecture/overview.md "``adapters/``" (stacking: "Classification asks every declared adapter, and the first with an opinion answers"; the ``executable_text`` paragraph); ``core/rules`` (``_executable_text``, ``coverage.meets_floor``'s comment-only exclusion); ``adapters/base`` and ``adapters/swift_xcode`` (``executable_text``). ADR-013 (each declared ecosystem runs through its own adapter: the run half routes by ecosystem, but this classification half still takes the first answer). ADR-012 (the model-agnostic contract: gates must be deterministic, and a gate that silently passes on a lexer mismatch is not).
+
+   **Related:** IDEA_031 (A3, mechanical checkers, rewrites this seam). BUG_026 (introduced the comment-only exclusion and the Swift reducer). BUG_097 (same stacked-ecosystem shape on the run half, fixed by ADR-013). Batched with ``inert-instruments``: a rule whose input is silently wrong, returning a non-verdict that reads as a pass.
+
+   **Fix sketch / next step:** By user ruling (IDEA_031 A3, DN-11): run ``bug-reproducer`` now. Red test: in a ``[swift_xcode, node]`` and a ``[swift_xcode, python]`` manifest, the single-quoted ``//`` change above is still held to the floor. The fix then lands inside IDEA_031 A3 increment 1 (session 864db3ee), which rewrites the seam: ``executable_text`` gains the file's path and answers ``None`` outside its own ecosystem, so ``_executable_text`` reaches the owning adapter or relaxes nothing.
+
+   **Repro proof:** ``tests/test_rules.py::TestBug103AStackedProjectHoldsANonPrimaryCodeChangeToTheFloor::test_BUG_103_a_real_change_in_a_non_primary_file_is_held_to_the_floor``, parametrized over ``[swift_xcode, python]`` with ``app/mod.py`` and ``[swift_xcode, node]`` with ``app/mod.ts``. Committed 708f77b (2026-10-28) on ``session/864db3ee``, not yet on main; it lands with the A3 increment 1 merge. It asserts the symptom: changing ``x = 'http://a' + b`` to ``x = 'http://zzz' + c`` with the file at 30% against a 90% floor must block, and must not be excused as "altered no code". Today both cases pass the gate, with the detail "app/mod.ts 30% (this change altered no code in it)". The control: with ``swift_xcode`` undeclared, the same assertions pass, so stacking is the only variable. It is wrapped in a strict xfail; the fix deletes that marker and keeps the assertions. Red was recorded against session 864db3ee's tdd pipeline at ``designing``, via ``pipeline test --phase red``; the pipeline was not advanced.
+
+   .. invariant-history:
+      - from: filed
+        to: reproduced
+        reason: 'strict-xfail repro in tests/test_rules.py on session/864db3ee (708f77b): a real change in a non-primary .py/.ts file is excused as comment-only'
+        forced: false
+      - from: reproduced
+        to: fixed
+        reason: Fixed by A3.1 increment commit 6478fe3 on session/864db3ee (path-aware executable_text)
+        forced: false
+
+.. bug:: A file whose name has leading or trailing whitespace is invisible to the guidelines gates, which read it as clean
+   :id: BUG_104
+   :status: filed
+   :severity: low
+   :priority: medium
+   :area: core/manifest, core/rules, guidelines domain
+   :batch: inert-instruments
+   :affects: COMP_CORE_MANIFEST, COMP_CORE_RULES, COMP_DOMAINS_GUIDELINES
+
+   **Symptom:** A file whose name has leading or trailing whitespace (for example ``mod.py`` at the project root, or ``mod.py`` with a trailing space) is invisible to the whole guidelines family of gates. A guideline violation in such a file is never reported, and the gates read the empty result as clean. ``invariant guidelines baseline --record`` likewise leaves the file out of the baseline.
+
+   **Expected:** Every file the session changes is in the subject of every gate that reads the changed set, whatever its name. A name the normaliser cannot carry faithfully is either kept with its exact spelling or makes the changed set unestablished, so the gate fails rather than passing; it is never silently dropped.
+
+   **Repro:** Not reproduced yet. Sketch: in a project with a guidelines ruleset, commit a change to a file named with a leading or trailing space that violates a mechanical guideline, then evaluate the guidelines gate (and run ``guidelines baseline --record``). Expected red: the violation is reported. Suspected today: the gate passes and the baseline omits the file. A control with the same content under a plain name should report it.
+
+   **Suspected cause:** ``core/manifest.project_relative`` strips leading and trailing whitespace from the path it normalises. That normaliser is right for a declared path or glob in the manifest, but it is also applied to target paths, so a real file name with edge whitespace is respelled to a name that does not exist on disk or in git's output. ``core/rules._changed_set`` and the guidelines baseline record lose the file on that respelling. This predates IDEA_031 A3: ``project_relative`` has always stripped.
+
+   **Possible reach (suspicion, not verified):** other rules that compare targets through ``project_relative`` or read ``_changed_set`` may share the drop: ``docs.updated``, ``docs.diagrams_current``, ``coverage.meets_floor``, and ``session.own_file_set_only``. Each should be checked by the reproducer before it is claimed.
+
+   **Affected:** docs/architecture/manifest.md (the ``project_relative`` normaliser section, and the ``_changed_set`` paragraph that names the rules reading it); docs/architecture/overview.md (``manifest`` row: "the one canonical spelling of a declared path (``project_relative``)"; ``CGUIDE -- project_relative --> MANIFEST``). ``core/manifest`` (``project_relative``), ``core/rules`` (``_changed_set``), the guidelines domain (``guidelines baseline --record``). ADR-012 (the model-agnostic contract: gates must be deterministic, and a gate that silently passes on a dropped input is not).
+
+   **Related:** IDEA_031 (A3, mechanical checkers; found by the feature-architect while building A3 increment 5 in session 864db3ee; does not block A3). BUG_103 (also a silent pass on the change-reading seam). BUG_071 (introduced the single normaliser for declared paths). Batched with ``inert-instruments``: a rule whose input is silently wrong, returning a non-verdict that reads as a pass.
+
+   **Fix sketch / next step:** Run ``bug-reproducer`` first: a strict-xfail test in tests/test_rules.py (and one for the baseline record) with a committed file named with a trailing space carrying a guideline violation, plus a plain-name control. The fix likely separates the two uses of ``project_relative``: whitespace stripping belongs to parsing a declaration, not to spelling a target that git or the filesystem already named. Then check each rule in the reach list above against the same fixture.
+
+.. bug:: An untracked new file is invisible to the guidelines gates and to verdict submission, which read it as clean
+   :id: BUG_105
+   :status: filed
+   :severity: low
+   :priority: medium
+   :area: core/rules, core/git, guidelines domain
+   :batch: inert-instruments
+   :affects: COMP_CORE_RULES, COMP_CORE_GIT, COMP_DOMAINS_GUIDELINES
+
+   **Symptom:** A brand-new file that was never staged, in a tree with uncommitted changes, is invisible to every gate that reads ``core/rules._changed_set``: ``guidelines.mechanical_clean``, ``guidelines.verdicts_complete``, the cochange and baseline checks, and the verdict submission's P1, which refuses a citation into such a file as "not touched". A guideline violation in that file is not reported, and the gates read the empty result as clean. It surfaced in the valid-ruleset conformance scenario: its new ``app.py`` is untracked until the scenario's commit step, so the verdict-submission step had to be placed after the commit.
+
+   **Expected:** A new file in the working tree counts as changed, subject to ``.gitignore``, for every guidelines gate and for verdict submission. An untracked, non-ignored file the session created is in the subject the same way a modified tracked file is.
+
+   **Repro:** Not reproduced yet. Sketch: in a project with a guidelines ruleset, make a tracked change (so the tree is dirty), then create a new file with a shell command (not a declared edit) that violates a mechanical guideline, and leave it unstaged. Evaluate ``guidelines.mechanical_clean`` and submit a verdict citing the new file. Expected red: the violation is reported and the citation is accepted. Suspected today: the gate passes and the citation is refused as "not touched". Controls: the same file after ``git add`` is seen; a file matched by ``.gitignore`` stays out.
+
+   **Suspected cause:** ``_changed_set`` is the union of ``git diff``, ``git diff --cached``, the branch's commits against its base, and the session's declared files. None of these lists an untracked file. A real host usually declares the files it edits through hooks, so the gap shows mainly when a file is created outside a declared edit: by a shell command, a script, or a scenario's write step. Note the inconsistency inside the same family: ``git.changed_lines``, which the cochange kind reads, already counts untracked files whole.
+
+   **Design tension the fix must resolve:** docs/architecture/manifest.md states the untracked exclusion as one of three deliberate limits of ``_changed_set`` for ``privacy.clean`` at the review boundary ("nothing untracked goes into the base branch, and the moment it is added the index carries it here"), and ``test_an_untracked_file_is_not_in_the_subject`` pins it. Widening ``_changed_set`` for everyone changes that documented limit for ``privacy.clean``, ``docs.updated``, ``docs.diagrams_current`` and ``coverage.meets_floor`` too. The fix must either widen it deliberately and update that paragraph and test, or give the guidelines family (and verdict submission) its own untracked-inclusive view; that is a design call for ``feature-architect``, not settled here.
+
+   **Affected:** docs/architecture/manifest.md (the ``_changed_set`` paragraph and its "three limits are deliberate" list); docs/architecture/overview.md (``RULES --> CFIND``, ``guidelines.mechanical_clean`` reading the changed files through ``_changed_set``; the ``git`` row's ``changed_lines``, "untracked files counted whole"). ``core/rules`` (``_changed_set``), ``core/git`` (the queries it unions), the guidelines domain (gates, baseline, verdict submission P1).
+
+   **Related:** IDEA_031 (umbrella; found by the compliance-reviewer while reviewing A4 increment 3 in session c181f22d). BUG_104 (whitespace filenames invisible to the guidelines gates), the same family of changed-set blind spot. BUG_047 and BUG_057 (where the untracked limit was decided for ``privacy.clean``). Batched with ``inert-instruments``: a rule whose input is silently incomplete, returning an empty result that reads as a pass.
+
+   **Fix sketch / next step:** Run ``bug-reproducer`` first: a strict-xfail test in tests/test_rules.py with a dirty tree plus an untracked new file carrying a guideline violation, asserting ``guidelines.mechanical_clean`` reports it, plus the ``git add`` and ``.gitignore`` controls; and one for verdict submission P1 accepting a citation into the untracked file. The fix likely adds ``git ls-files --others --exclude-standard`` to the source union (or to a guidelines-specific view), with the scoping decision above recorded in manifest.md.
+
+.. bug:: An operator's edit to an agent copy installed by an earlier release is silently overwritten on upgrade
+   :id: BUG_106
+   :status: fixed
+   :severity: medium
+   :priority: medium
+   :area: hosts/claude_code
+   :affects: COMP_HOSTS_CLAUDE_CODE
+
+   **Symptom:** An agent or other managed asset that was installed by an earlier invariant release and then hand-edited by the operator is silently overwritten on upgrade. ``classify_installed`` reads any installed copy whose managed marker differs from the digest this release ships as "installed from an older version", and both install paths (``invariant agents install`` and ``invariant assets install``) rewrite every file in that class. The operator's edit is lost without being named. This is the harm BUG_051 fixed for a copy edited under the current release, still present for a copy edited under an earlier one.
+
+   **Expected:** A copy whose body no longer matches its own marker is classified as edited locally, then skipped and named, whatever release installed it. Only an unedited copy from an older release is rewritten. ``--overwrite-local`` remains the only way to replace an edited copy, and ``--dry-run`` names it as skipped.
+
+   **Repro:** Not reproduced yet; found by reading the code. Sketch: install an asset rendered with a digest that differs from the current shipped digest (simulating an earlier release), then edit its body while leaving the marker in place. Run ``invariant agents install`` (and, separately, ``invariant assets install``). Expected red: the edit survives and the output names the file as skipped (edited locally). Suspected today: the file is rewritten and counted as installed. Control: the same older-release copy with no edit is rewritten, as designed.
+
+   **Repro proof:** ``tests/test_authority.py::TestAnEditSurvivesWhicheverReleaseInstalledTheCopy::test_BUG_106_an_edited_older_release_copy_survives_and_is_named`` (parametrized over ``assets install`` and ``agents install``), committed cb035a7 (2026-11-01) — asserts the symptom: the operator's appended line survives the install and the output names the copy as skipped (edited locally). The copy is an older body rendered with that body's own digest, then edited with the marker left in place. Today both commands rewrite the file to the shipped version (the edit is gone; the first assertion fails). Wrapped in strict xfail: delete the marker with the fix and the assertion must pass unchanged. Control ``test_BUG_106_control_an_unedited_older_release_copy_is_rewritten`` (unwrapped, green) holds the designed rewrite of an unedited older-release copy.
+
+   **Suspected cause:** The marker already verifies itself: it equals the digest of the marker-stripped text exactly when the file is unedited. ``classify_installed`` asks two questions in the wrong order for this case. It first asks whether the body reconstructs to what this release ships, then whether the marker holds this release's digest. A copy that fails the first check and carries another release's digest goes to "older version" without anyone checking whether its body still matches its own marker. The missing question is: does the body still hash to the digest its own marker records? If not, the copy is edited, whichever release wrote the marker.
+
+   **Affected:** docs/architecture/cli.md, the section "A managed file the operator has edited" and its classifier diagram. That diagram currently documents the faulty edge: a marker naming "some other release" leads straight to "rewritten". ``hosts/claude_code.py`` (``classify_installed`` and the install paths that act on it). The ``assets install`` and ``agents install`` commands in the same doc.
+
+   **Fix sketch / next step:** Run ``bug-reproducer`` first: a strict-xfail test next to the BUG_051 tests, with an older-release marker on an edited body, asserting the edit survives both install commands and is named as skipped, plus the unedited older-release control. The user's ruling: the fix is COMBINED into IDEA_031 A6 increment 1 (one asset classifier and install plan), because ``classify_installed`` is being rewritten there. The fix should add the self-consistency check (does the stripped body hash to its own marker's digest) before the "older version" branch, and update the cli.md diagram to match.
+
+   **Related:** BUG_051 (fixed): the same-release case, whose fix introduced the three-way rule this entry corrects. IDEA_031 (umbrella; A6 "host-neutral agent definitions", whose increment 1 carries the fix). Found by source reading during the IDEA_031 A6 design pass in session 58e4b6c1, 2026-11-01. Unbatched: no open batch shares this mechanism (an asset classifier that cannot tell an operator's edit from an older release).
+
+   **Fixed in 3b52b34:** one asset classifier asks whether the body still hashes to its own marker, so an edit to an older-release copy is kept and named.
+
+   .. invariant-history:
+      - from: filed
+        to: reproduced
+        reason: 'strict-xfail repro committed cb035a7: edited older-release copy is rewritten by assets install and agents install'
+        forced: false
+      - from: reproduced
+        to: fixed
+        reason: null
+        forced: false
+
+.. bug:: Concurrent evidence writers in one session lose each other's writes, because the pipeline record has no lock
+   :id: BUG_107
+   :status: fixed
+   :severity: medium
+   :priority: high
+   :area: domains/pipeline, core/store
+   :affects: COMP_DOMAINS_PIPELINE, COMP_CORE_STORE
+
+   **Fixed 2026-11-03** (commit cfd0891). Landed on main as IDEA_031 A7.3b, with proof commit 3dcf848. The two proof tests in ``tests/test_bug_107_repro.py`` pass with their strict-xfail markers removed. The session record's sibling race is BUG_108, which this fix does not close.
+
+   **Symptom:** Two evidence writers running at once in one session can lose each other's writes. An ``agents_run``, ``docs_read``, test run or verdict that was recorded disappears from the pipeline record, and a stale save can carry the pipeline state backwards, undoing an advance. A stale save can also drop a landing record, an override or an acknowledgement. The effect mostly fails closed and loud: a lost ``agents_run`` re-records on that agent's next call, and a lost ``docs_read`` or test run blocks at the gate and is cured by repeating it. Rarely it fails open: a lost red ``test_runs`` entry leaves an older green run as the latest, and a lost fail verdict leaves an older pass.
+
+   **Expected:** Concurrent evidence writers in one session never lose each other's writes, and no save carries the pipeline state backwards.
+
+   **Repro:** Not yet recorded as a committed test. The compliance-reviewer's reproduction, on a temporary state root:
+
+   - With a forced interleave, ``record_agent_run`` and ``record_docs_read`` landed between another writer's load and save, and both were lost. A stale save also undid an advance.
+   - With forked processes released on a barrier (a worst case, not a live rate), ``docs_read`` was lost 62 of 150 times against another ``docs_read``, and 96 of 150 against an audit write.
+   - The window is about 2.4 ms median on an 18 KB record.
+
+   **Repro proof:** ``tests/test_bug_107_repro.py::test_BUG_107_a_second_writers_evidence_survives_the_first_writers_save`` and ``tests/test_bug_107_repro.py::test_BUG_107_a_stale_save_does_not_undo_an_advance``, strict xfail, committed 3dcf848 on session 5cb38a2f (2026-11-02). One writer is parked between its load and its save while a real second process writes over the same temporary state root. They assert that the second writer's ``docs_read`` and ``agents_run`` survive the first writer's save, and that an advance to ``red`` still reads ``red``. Today the record ends with both lost and the state back at ``designing``. Each fix-path run waits a bounded 3 seconds for the blocked writer, then releases the first; a hang or crash fails outside the marker.
+
+   **Suspected cause:** The pipeline record has no lock. ``PipelineDomain``'s ``current()`` loads the whole record and ``_save`` writes the whole record. The store module's docstring says per-session files need no locking because only the owning session writes them. Parallel hooks in one session break that assumption: the owner is one session, but not one writer.
+
+   **Affected:** ``domains/pipeline`` and ``core/store``. See ``docs/architecture/state_model.md``, "Domain: pipeline", and "Storage layout", whose "Concurrency" paragraph documents the assumption this defect disproves; and the ``store`` row in ``docs/architecture/overview.md``, "Component responsibilities". Not checked here: ``docs/architecture/state_model.md``, "The one edge a hook walks: the first edit", relies on the same owner-only argument for the session record, with hooks racing on a first edit.
+
+   **Fix sketch / next step:** Run ``bug-reproducer`` first: a two-writer test on a temporary state root, using the forced interleave so it does not depend on timing. Planned fix: hold the store's existing lock across load and save for the pipeline record. The user ruled to fix this before A7 merges, as an added increment (A7.3b) in session 5cb38a2f. The fix also has to correct the store docstring and the "Concurrency" paragraph.
+
+   **Why now:** The race predates A7, but A7.3's ``evidence.audit`` adds saves at the moment a subagent starts, which is typically during parallel architecture-doc reads.
+
+   **Related:** IDEA_031 (umbrella; found by the compliance-reviewer while reviewing A7 increment 3 in session 5cb38a2f, 2026-11-02). BUG_082 (filed) and BUG_040 (fixed) are the hook attribution family and do not overlap: they are about which session a write is credited to, and this is about writes to the right session being lost. Fixing BUG_082 does not close this. Unbatched: no open batch shares this mechanism (``unsatisfiable-gates`` holds gates no work can satisfy, ``inert-instruments`` holds rules whose input set is empty by construction, and this is a lost-update race on a record).
+
+   .. invariant-history:
+      - from: filed
+        to: reproduced
+        reason: 'strict-xfail repro committed 3dcf848 on session 5cb38a2f: a stale save loses a second writer''s docs_read and agents_run and undoes an advance'
+        forced: false
+      - from: reproduced
+        to: fixed
+        reason: 'fix cfd0891 on main (IDEA_031 A7.3b), proof 3dcf848: both repro tests pass with the strict-xfail markers removed'
+        forced: false
+
+.. bug:: Parallel writers lose session record writes: SessionDomain._save writes back a stale whole record
+   :id: BUG_108
+   :status: reproduced
+   :severity: medium
+   :priority: medium
+   :area: domains/session, core/store
+   :affects: COMP_DOMAINS_SESSION, COMP_CORE_STORE
+
+   **Symptom:** Two processes writing one session's record at once can lose each other's writes. A file declared with ``add_files`` while another process is between its load and its save is gone from the record once that save lands. Plan entries and bindings go through the same save, so they are exposed in the same way, but only ``add_files`` was exercised.
+
+   **Expected:** Concurrent writers in one session never lose each other's writes to the session record.
+
+   **Repro:** Checked with a forced interleave on a temporary state root, not yet with a committed test:
+
+   1. A process loads the session record.
+   2. A second process calls ``add_files``.
+   3. The first process saves. The declared file is no longer in the record.
+
+   Status stays ``filed`` until a committed test shows this.
+
+   **Severity reasoning:** Medium, and the impact is limited on what is known. A lost declared file or plan entry is mostly visible, and repeating the action repairs it. No gate result has been shown to flip because of this. A lost binding has not been exercised, so its effect is unknown, and that is the main reason not to rate this lower.
+
+   **Suspected cause:** The session record has the same load-then-save-the-whole-record shape BUG_107 fixed for the pipeline record, and it has no lock. ``SessionDomain._save`` writes back whatever record its caller loaded earlier, so a stale copy overwrites anything written since. Parallel hooks and commands in one session are separate processes: the owner is one session, but not one writer.
+
+   **Affected:** ``domains/session`` and ``core/store``. See ``docs/architecture/state_model.md``, "Domain: session", "The one edge a hook walks: the first edit", and "Storage layout", "Concurrency".
+
+   **Doc state:** On main, both of those passages still argue that an owner is one writer, so the worst case they describe (a duplicated ``isolated -> working`` row) understates this defect. The A7 work in session 5cb38a2f rewrites both to name this exposure. That text was not yet on main when this was filed.
+
+   **Fix sketch / next step:** Run ``bug-reproducer`` first: a two-writer test on a temporary state root, using the forced interleave so it does not depend on timing. Then two things constrain the design:
+
+   - **Call sites.** ``_save`` has 18 call sites, many holding a session loaded far up the stack, some across gates. A lock taken only inside ``_save`` would not close this, because the stale copy was loaded before it. This size is why it was not fixed with BUG_107.
+   - **Lock name.** The store names a lock ``locks/<stem>.lock``, so ``sessions/<sid>.json`` and ``pipelines/<sid>.json`` would share one, and ``flock`` does not nest across handles. A fix must change the lock name.
+
+   The fix also has to correct the "Concurrency" paragraph and "The one edge a hook walks: the first edit".
+
+   **Related:** BUG_107 (the pipeline-record sibling). IDEA_031 (found by the feature-architect while fixing BUG_107, increment A7.3b, session 5cb38a2f, 2026-11-02). BUG_082 (filed) and BUG_040 (fixed) are about which session a write is credited to, not about writes being lost, and do not overlap. Unbatched: no open batch shares this mechanism, and BUG_107, the only other instance, is being fixed separately, so the two will not be fixed together.
+
+   **Scheduling:** Not scheduled. The user will decide when to take it.
+
+   **Repro proof:** ``tests/test_bug_108_repro.py::test_BUG_108_what_two_processes_write_at_once_is_all_on_the_record``, under a strict xfail that expects only a failed assertion. Two processes change one session's record through the public methods; the second one's change is made at the moment the first, which has loaded the record, is about to save it. The test asserts that the record holds both changes. Today the second one's is gone, and both writers have returned without an error, in each of the three cases: a declared file (``add_files``), a plan entry (``plan_add``) and a binding (``adopt_host_session``). Checked with throwaway copies of the source: the test passes unchanged once those three methods hold a lock across their load and their save, and stays red with a lock taken only inside ``_save``.
+
+   **What a lost binding does (observed 2026-12-23, not asserted):** the window's session is no longer found by its host session, only guessed from where it was registered, which is not proof of who is writing; another host session can then bind the session without ``force``, and the first is refused after that. Observed for a session whose id is not derived from the host's; from the source, one whose id is would still be found by that short form, and a later edit inside the worktree binds an unbound session again.
+
+   **Not covered by the proof:** the other methods that save the record, among them ``resume``, ``end_host_session``, the overrides and the state transitions; a first writer other than ``add_files``; the lock name a session's record and a pipeline's share, confirmed on 2026-12-23 by holding one and timing out on the other.
+
+   .. invariant-history:
+      - from: filed
+        to: reproduced
+        reason: tests/test_bug_108_repro.py fails on 927c8cc under a strict xfail, for a file, a plan entry and a binding
+        forced: false
+        evidence: 48cce07f6a1cee8dfba1856a9a2586ffe12651ed
+
+.. bug:: The privacy scan reads image scale suffixes, a portrait aspect ratio, the 24:00 bound and a manifest's own allow values as findings
+   :id: BUG_110
+   :status: fixed
+   :severity: medium
+   :priority: high
+   :area: privacy
+   :affects: COMP_CORE_PRIVACY
+
+   **Symptom.** A consuming iOS project cannot widen privacy.scope to its whole tree, because the scan reports four things that are not personal data. Each is a false finding on real source lines, from that project's manifest with the default patterns plus durations and device_ids.
+
+   .. invariant: allow-privacy
+
+   1. emails reads an image scale suffix as an address: name@2x.png in an asset catalog Contents.json (26 matches on the 2x and 3x variants). The domain position holds a scale factor and an image extension, which is no top-level domain.
+   2. clock_times and durations both read the portrait video aspect ratio 9:16 as a string literal in a crop view model (a chip label list, and a switch case on the line after it). A clock-time excuse alone would only move the finding to durations, which matches the same span.
+   3. durations reads the midnight bound 24:00 (a date parser's comment), and on the T24:00:00Z form clock_times also reads the tail 00:00 as a time. Hour 24 names no moment that anything observed.
+   4. A value in a path-scoped privacy.allow entry is flagged when the manifest that declares it is scanned, because the entry's paths do not reach the manifest. So the allow list cannot be clean once the scope covers the manifest. The match is the IPv4 loopback in a values list scoped to the test tree.
+
+   **Must stay findings.** A real address on a domain shaped like a scale (someone at 2x.com); a time in prose at the same value, unquoted or zero-padded; other durations such as 24:10; a value that is not declared, elsewhere in the manifest.
+
+   **Blocks** the consuming project's scope-widening step, its config extraction and its comment and fixture wipe.
+
+   **Repro proof:** tests/test_privacy.py::TestBUG110Repro, committed on this bug's session branch (2026-11-02), one strict-xfail test per symptom. test_BUG_110_an_image_scale_suffix_is_not_an_email asserts no finding on an asset catalog filename line and an icon filename. test_BUG_110_a_quoted_aspect_ratio_is_not_a_time asserts no finding on a quoted portrait ratio with clock_times and durations both on. test_BUG_110_the_midnight_bound_names_no_moment asserts no finding on hour 24, in a comment and in the timestamp form. test_BUG_110_a_manifest_does_not_flag_the_values_it_declares asserts no finding on a scoped entry's values line when the manifest itself is scanned.
+
+   .. invariant-history:
+      - from: filed
+        to: reproduced
+        reason: red at the PrivacyScanner seam, one test per symptom
+        forced: false
+      - from: reproduced
+        to: fixed
+        reason: 'fixed by 685a7c8: four narrow excuses in the scanner; strict xfails deleted, repro green, must-stay guards added'
+        forced: false
+
+.. bug:: A doctor test expects no warning row on a current project and fails on main
+   :id: BUG_111
+   :status: fixed
+   :severity: medium
+   :priority: medium
+   :area: guidelines,tests
+   :affects: COMP_DOMAINS_GUIDELINES
+
+   **Symptom.** tests/test_guidelines_current.py::TestTheCommands::test_doctor_json_carries_no_warning_on_a_current_row fails on unchanged main at 9ae2f91, alone and in a full run. The guidelines generated row is not the failure: the assertion that fails is the one that every doctor row has warn False, so some other row warns in the fixture project. Which row was not established.
+
+   **Why it matters.** It fails test.all_pass for every session on this machine. BUG_110 landed past that gate with a forced advance by user ruling, citing this failure on the main baseline.
+
+   **Next step.** Print the row that warns. It may read something from the host environment rather than the fixture; that is a guess, not a finding.
+
+   **Repro proof:** tests/test_guidelines_current.py::TestTheCommands::test_doctor_json_carries_no_warning_on_a_current_row, committed 8bf6e82 (2026-10-27), red run recorded 2026-11-02 — asserts every doctor row has warn false once the guidelines outputs are rendered. No new test: this one is the proof.
+
+   **Finding 2026-11-02: a test defect, no product defect.** The row that warns is library agents current, with all four library agents reported absent. It reads the fixture, not the host: the fixture project never installs them, and the row stays red with HOME pointed at an empty folder. Warning on an absent agent is the row's documented contract (cli.md, "The library agents current row", the A6.4 ruling). The test has been red since ce4f277 (A6.4, which added that warning and updated other doctor tests but not this one) and is green at its parent. With only the fixture changed it goes green either way: agents install before doctor, or an empty agents.library. **Fix site:** this test's fixture, not the doctor.
+
+   .. invariant-history:
+      - from: filed
+        to: reproduced
+        reason: 'red at the existing test; the warning row is library agents current, absent in the fixture: a test defect'
+        forced: false
+      - from: reproduced
+        to: fixed
+        reason: 'fixed by 1c28719: the test fixture installs the library agents before doctor; the assertion that no row warns is unchanged'
+        forced: false
+
+.. bug:: The oracle web page clipboard test fails on main: the copy falls back to selecting the text
+   :id: BUG_112
+   :status: fixed
+   :severity: medium
+   :priority: medium
+   :area: oracle,tests
+   :affects: COMP_ORACLE_WEBPAGE
+
+   **Symptom.** tests/test_oracle_webpage.py::TestCopy::test_over_https_the_clipboard_gets_the_command fails on unchanged main at 9ae2f91, alone and in a full run. Over the simulated HTTPS page the command lands in selected rather than copied, and the label stays Copy command, so the page took its plain HTTP fallback or the clipboard promise rejected in the harness.
+
+   **Why it matters.** It fails test.all_pass for every session on this machine. BUG_110 landed past that gate with a forced advance by user ruling, citing this failure on the main baseline.
+
+   **Next step.** The harness assigns globalThis.navigator under Node 24, which has its own navigator global; check whether that assignment takes effect. That is a suspicion, not a finding, and whether the real page is affected is not known.
+
+   **Repro proof:** tests/test_oracle_webpage.py::TestCopy::test_over_https_the_clipboard_gets_the_command, committed d6debdb (2026-10-24), red run recorded 2026-11-02 — asserts the command reaches the clipboard and the label reads Copied. No new test: this one is the proof.
+
+   **Finding 2026-11-02: a harness defect, the real page works.** Node 21 and later define navigator on the global as a getter with no setter, so the harness's plain assignment at tests/test_oracle_webpage.py:153 is silently dropped in a sloppy script: navigator.clipboard stays undefined and the page takes its plain HTTP branch. The test engine is the first node on PATH, else macOS's jsc (tests/test_oracle_web.py, \_javascript). Unchanged, the test passes under jsc and fails under Node 24. With only that line changed to Object.defineProperty, it passes under Node, page unchanged. The real page, in headless Chrome on a secure localhost origin, clicked with a real mouse event: label Copied, and the clipboard read back the command. Safari was not driven. The onset looks like the node on PATH: the link to Node 24 is dated 2026-10-28, after the test was added; that link's date is the evidence, not a recorded run. **Fix site:** the harness line, not src/invariant/oracle/webpage.py.
+
+   .. invariant-history:
+      - from: filed
+        to: reproduced
+        reason: 'red at the existing test under Node only; the harness navigator assignment does not take: a harness defect, the real page copies'
+        forced: false
+      - from: reproduced
+        to: fixed
+        reason: 'fixed by 1c28719: the page harness sets navigator with Object.defineProperty, so the test reaches the clipboard branch under Node and jsc'
+        forced: false
+
+.. bug:: A work item id minted in a worktree can collide with one minted on main or in another worktree, and the clash surfaces only at rebase
+   :id: BUG_113
+   :status: filed
+   :severity: medium
+   :priority: high
+   :area: items,session
+   :affects: COMP_CORE_ITEMS, COMP_DOMAINS_SESSION
+
+   **Symptom:** ``invariant item new`` mints the next id by looking only at the checkout it runs in. A session filing an item in its worktree cannot see an id another session has since put on main or holds in its own worktree, so both spend the same number. Nothing refuses it at filing time. The clash surfaces as an add/add rebase conflict on ``docs/backlog/BUG_NNN.md`` at landing, or, if the two files never meet, as two unrelated bugs under one id.
+
+   **Expected:** Two live sessions never get the same id, or the clash is refused when filed rather than at landing.
+
+   **Repro:** Observed twice in one session on 2026-11-02:
+
+   1. A privacy bug filed in session acdc0d63 took BUG_107 while session 5cb38a2f put a different BUG_107 on main, and that session's landing stopped on the conflict.
+   2. After renumbering, its BUG_108 clashed with a new BUG_108 on main.
+
+   The fix landed as :need:`BUG_110 <BUG_110>`, with its two test bugs as :need:`BUG_111 <BUG_111>` and :need:`BUG_112 <BUG_112>`. The shape to reproduce: from one commit, file an item in each of two worktrees of one repository, and both are given the same id. Status stays ``filed`` until a committed test shows this.
+
+   **Cost:** Renumbering means rewriting the session's unpushed commits (commit messages, test names, code comments citing the id), which changes every hash, including the repro proof commit an item may cite. A pipeline's task text still carries the old id, which now names another session's bug, because pipeline state is not rewritten.
+
+   **Suspected cause:** ``_next_id`` in ``src/invariant/core/items.py`` computes from the ids it is handed, and ``taken_ids`` supplies only those in this checkout's ``items.path`` and ``items.closed_path``. Nothing outside that working tree is consulted.
+
+   **Affected:** ``core/items``, which owns "the ids a backend has spent ... and minting from them" (``docs/architecture/overview.md``), and ``item new`` as described in ``docs/architecture/cli.md``. On the session side, the same-number spend is only possible because each worktree holds its own copy of the store; the shared state root is described in ``docs/architecture/state_model.md``, "Storage layout".
+
+   **History:** Not the first instance. :need:`BUG_043 <BUG_043>` records the same base-drift collision on BUG_036, renumbered to BUG_039 at finalising; that entry is about the reviewer's provenance claim and never tracked the collision itself. :need:`BUG_074 <BUG_074>` (fixed) widened the same uniqueness check to the closed store, and left it scoped to one checkout.
+
+   **Fix sketch / next step:** Run ``bug-reproducer`` first. The fix is not prescribed. Options to record for the designer:
+
+   - Mint against every worktree and branch of the repository.
+   - Reserve ids in the shared state root rather than the working tree.
+
+.. bug:: The docs assessment counts the architecture docs directory as an undocumented source area under the generic adapter
+   :id: BUG_114
+   :status: filed
+   :severity: low
+   :priority: medium
+   :area: domains/docs, adapters
+   :affects: COMP_DOMAINS_DOCS
+
+   **Symptom:** On a project using the generic adapter, the docs assessment counts the committed architecture docs directory (the resolved ``paths.docs``) as a source area. ``invariant docs assess`` and the doctor row report that directory as an undocumented area, and ``invariant docs assess --plan`` records a ``Document docs`` deliverable for it.
+
+   **Expected:** The resolved docs location is never a source area, under any ``docs.assess.areas.from`` (``adapter``, ``globs`` or ``declared``), so neither ``docs assess``, the doctor row, the plan nor the incremental rule ``docs.area_documented`` names it.
+
+   **Repro:** A project on the generic adapter with no ``measured_scope``, whose architecture docs are committed in a top-level directory holding files ``source_files`` accepts. Run ``invariant docs assess``: the docs directory appears among the areas and as an ``areas`` gap. Run ``invariant docs assess --plan``: the plan carries ``Document <docs dir>``. Status stays ``filed`` until a committed test shows this.
+
+   **Suspected cause:** The base ``source_areas`` hook (ADR-016 D2), with no ``measured_scope``, falls back to the top-level directories holding a tracked file ``source_files`` accepts. The generic adapter accepts the docs files, so the docs directory qualifies. Neither the hook nor ``_derive_areas`` in ``src/invariant/domains/docs.py`` subtracts the docs location; only dot-directories are held out. Behaviour from increment 1 (commit 21ea1c5), unchanged by increment 2 (commit 9a487f7).
+
+   **Affected:** ``domains/docs`` (assessment and ``plan_deliverables``) and the ``source_areas`` hook in ``adapters/``, both described in ``docs/architecture/overview.md``; the decisions are ADR-016 D1, D2 and D5 (``docs/adr/ADR-016-the-architecture-docs-are-assessed-and-init-offers-to-reuse-relocate-or-write-them.md``). Part of the work tracked by :need:`IDEA_043 <IDEA_043>`.
+
+   **History:** Found by feature-architect while building ADR-016 increment 2 (session 965d8391), open question (3) in its report. Workaround: list the docs directory in ``docs.assess.areas.exclude``.
+
+   **Fix sketch / next step:** Run ``bug-reproducer`` first: a red test with the generic adapter, a top-level docs directory set as ``paths.docs``, asserting it is absent from the assessment's areas and from ``plan_deliverables``. The likely fix point is ``_derive_areas``, subtracting the resolved docs location after every source (so ``globs`` and ``declared`` are covered too), rather than each adapter's hook. Whether other non-source trees invariant owns (records, reports, sweeps paths) should be held out by default is a design question for the fix.

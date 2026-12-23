@@ -1,0 +1,489 @@
+Bugs from BUG_028
+=================
+
+.. bug:: A dispatched agent is recorded against the wrong pipeline, or nowhere
+   :id: BUG_028
+   :status: fixed
+   :severity: high
+   :priority: high
+   :area: hosts/claude_code, domains/pipeline, domains/session, cli/main
+   :batch: inert-instruments
+   :slug: agent-dispatch-recorded-against-the-wrong-pipeline
+   :residue: Fix part (3), untouched: reorder SessionDomain.teardown so the transition is attempted before the worktree and branch are removed, and make build_context/cmd_context distinguish 'nothing to say' from 'cannot tell who you are'.; Phantom ownership: SessionDomain.resolve returns an 'origin' guess as an ordinary Resolution and build_context renders it identically to a bound owner. Evidence writes now refuse it\; DISPLAY still does not distinguish it. Live in this repository right now — session a3ee3426 displays as owned while its host_session_id reads None.; Second foreign-write mechanism, unfixed: a pathless DISPATCH from a host that owns a session is filed against that session regardless of where the agent works. Confirmed source of the backlog-curator/general-purpose rows on d5c8605b and c143efd8. The actor route now refuses this shape\; the dispatch route still accepts it.
+   :affects: COMP_HOSTS_CLAUDE_CODE, COMP_DOMAINS_PIPELINE, COMP_DOMAINS_SESSION, COMP_CLI_MAIN
+
+   **Symptom.** A subagent dispatch is recorded as evidence on a pipeline that did
+   not dispatch it, or on no pipeline at all — and either way nothing says so.
+   Cross-tabulating five sessions of one consuming project by two axes, whether
+   the session was bound to a host and whether it had a pipeline:
+
+   ::
+
+      bound   + pipeline     -> correct: each session's own agents recorded (2 sessions)
+      unbound + pipeline     -> agents_run key NEVER WRITTEN, or a sink for a
+                                FOREIGN session's agent
+      bound   + no pipeline  -> the dispatch lands somewhere else entirely
+
+   ``agents.design_agent_ran`` and ``agents.review_agent_ran`` are ``block`` in this
+   repository's own manifest. So this misses in both directions: a session whose
+   agent really ran cannot clear the gate, and a session whose agent never ran
+   can have it cleared by somebody else's.
+
+   **Expected.** A dispatch is recorded against the session that made it, or the
+   attempt to record it fails loudly. Evidence that silently lands elsewhere is
+   worse than evidence not collected, because the gate reading it is confident.
+
+   **This supersedes a weaker diagnosis.** The first framing was "the hook cannot
+   disambiguate between concurrently live sessions and silently drops the
+   payload". That is not the mechanism, and the cross-tabulation is what refutes
+   it. The two unbound cases failed **differently** — one never had the key
+   written at all, the other received a foreign session's ``backlog-curator`` while
+   its own two agents were absent. One deterministic wrong destination would not
+   produce both.
+
+   **The decisive cell.** A session that was correctly **bound** but had **no
+   pipeline** — a backlog filing needs none — had its dispatch recorded against a
+   *different* session's pipeline. So **the pipeline is the write destination and
+   the binding is only the lookup.** Fixing the lookup does not help when there is
+   nothing at the end of it.
+
+   **Cause — the drop is source-confirmed; the destination is not.**
+   ``_post_tool_use`` resolves an owner with ``ctx.session_for_payload(payload)`` and
+   then calls ``ctx.pipelines.record_agent_run(session.id, agent_type)``. An agent
+   dispatch carries no path, so it cannot use the payload-attribution route that
+   BUG_010 added for reads and edits; it falls all the way through
+   ``SessionDomain.resolve``. And ``record_agent_run`` opens with:
+
+   .. code:: python
+
+      pipeline = self.current(session_id)
+      if pipeline is None:
+          return
+
+   Its docstring calls this deliberate — "unrecorded outside a pipeline, like a
+   docs read: dispatching an agent before starting one is allowed, it just cannot
+   be evidence for a gate that does not exist yet". That reasoning is sound for
+   ``record_docs_read`` and wrong here, because an agent gate is ``block``: the
+   session that dispatched the agent has no way to learn that its evidence was
+   dropped, and discovers it at the gate, at the end of the phase.
+
+   **Repro — and it needs no concurrency at all.** Record this verbatim; it is
+   far cheaper than reproducing a race.
+
+   1. Register a session. Do NOT start a pipeline.
+   2. Dispatch any agent.
+   3. Diff every ``pipelines/*.json`` under the state root
+      (``<git common dir>/invariant/state`` by default; ``invariant config show``
+      resolves ``paths.state``).
+
+   If any ``agents_run`` grew, the write did not fail closed and the destination is
+   somebody else's. If none did, the write was dropped silently — which is the
+   other half of the defect and is provable in the same run.
+
+   **A distinction that matters for the repro.** One session's ``agents_run`` key
+   was **absent**, not an empty list. A test asserting ``== []`` passes against a
+   dropped write and fails against a never-written key, or the reverse, depending
+   on which state it happens to meet — they are different states with different
+   causes. Assert on key presence and on contents separately.
+
+   Methodology note worth keeping: an analysis script written as
+   ``d.get('agents_run') or []`` erases exactly this distinction. It did, and the
+   analysis had to be redone.
+
+   **Counter-evidence, so this is not overstated.** ``backlog-curator`` appears in
+   ``agents_run`` for seven other pipelines, where it is almost certainly
+   legitimate — sessions where a curator really did run, listed alongside
+   ``feature-architect`` and ``compliance-reviewer``. Its presence is not inherently
+   anomalous. It is anomalous *for the one pipeline where the session's own two
+   agents are missing*. Without that context a reviewer will find those seven and
+   dismiss the finding.
+
+   **Open question — where does a homeless dispatch go?** The foreign agent landed
+   on the one session that was unbound *and* had a pipeline. If the fallback
+   prefers an unowned pipeline, that explains the destination. But it is ONE
+   observation and these are not excluded:
+
+   - "most recently touched" or "first enumerated";
+   - the ``origin`` step of ``SessionDomain.resolve`` — its fifth and last resort
+     returns ``Resolution(candidates[0], "origin")`` when exactly one *attributable*
+     session is registered at or above the working directory, and ``attributable``
+     excludes sessions bound to a different host, which would leave precisely the
+     unbound one standing. This is a reading of the code, offered as an
+     alternative and not as the answer; note it explains the foreign-agent cell
+     but not the never-written cell, where the same path returns
+     ``Resolution(None, "ambiguous")`` or ``"none"``.
+
+   Whichever it is, the fix is the same shape: a write that cannot find its
+   pipeline must say so, not choose.
+
+   .. rubric:: Three further faces, all source-confirmed
+
+   The first shares the root cause. The second and third share the family — an
+   instrument that cannot express its own failure — and may well be split into
+   their own entries by whoever picks this up.
+
+   **``invariant context`` prints nothing and exits 0 when the host owns no
+   session.** ``cmd_context`` calls ``build_context(ctx)`` with the default
+   ``greeting=False``; when a host identifier is present and owns nothing, that
+   returns ``""``. ``emit`` prints nothing for empty text and unconditionally returns
+   ``EXIT_OK``. So "context has nothing to say" and "context could not resolve you"
+   are the same output and the same exit status — on the command whose entire job
+   is to answer "where am I". **Independently observed by two sessions that had
+   not compared notes**, which is worth recording: the same silence read as the
+   same false reassurance twice.
+
+   **Phantom ownership: the hook DISPLAYS an owner the engine never BOUND.** One
+   session's hook reported its host as owning an invariant session across three
+   different ids in one conversation, always naming whichever was live, while the
+   persisted ``host_session_id`` read ``None`` throughout. ``SessionDomain.resolve``
+   returns its last-resort guess as an ordinary ``Resolution`` carrying
+   ``how="origin"``, and ``build_context`` prints
+   ``invariant — session <id> (<name>) is <state>`` without ever branching on
+   ``resolution.how``. So a guess renders identically to an explicit
+   ``INVARIANT_SESSION_ID`` match. **Record the precise distinction: displaying a
+   wrong owner is confirmed, binding a wrong owner is not** — the record said
+   ``None`` the whole time.
+
+   **Teardown cannot record its own transition.** ``session.yaml`` declares
+   ``torn_down`` reachable only from ``merged`` and ``pushed``; ``working`` lists
+   ``[working, reviewed, abandoned]``. ``SessionDomain.teardown`` removes the worktree
+   and deletes the branch and *then* calls ``_advance(session, "torn_down")``. When
+   that raises — which it must, from ``working`` — the following ``_deregister`` never
+   runs, leaving a session record claiming ``working`` against a worktree that no
+   longer exists and still holding its host binding. Two things follow, and only
+   the second is a defect: refusing to tear down an unmerged session is correct;
+   doing the irreversible half first and the recordable half second is not.
+   ``session reap`` is the existing escape and works.
+
+   **Fix.** Three separable changes, in the order they pay off:
+
+   1. **A dispatch that cannot be recorded must fail loudly.** Either buffer it on
+      the SESSION record (where it can be replayed into a pipeline started later,
+      which is the legitimate case ``record_agent_run``'s docstring is protecting),
+      or return a verdict the hook surfaces. Silence is the one option to remove.
+   2. **Never write evidence to a pipeline the resolution did not prove.** Carry
+      ``Resolution.how`` to the write site and refuse to record on a guess, the
+      same way ``Verdict.na`` is refused as a pass elsewhere in this tracker.
+   3. **Reorder ``teardown``** so the transition is attempted before anything
+      irreversible happens, and make ``build_context`` and ``cmd_context`` distinguish
+      "nothing to say" from "cannot tell who you are".
+
+   .. rubric:: Resolution — the open question is answered, and it changed the fix
+
+   **An agent-type identifier DOES reach a hook.** The entry's fix sketch did not
+   know this and the consuming project asked for it to be investigated rather
+   than assumed. It is confirmed from the host binary, not inferred: Claude Code
+   builds every hook payload through one helper that emits
+   ``{session_id, transcript_path, cwd, prompt_id, permission_mode, agent_id, agent_type, effort}``, where ``agent_type`` is the dispatched agent's own type
+   (``feature-architect``, ``compliance-reviewer``, …) for any call made *inside* a
+   subagent, and absent in an ordinary main-loop turn. The subagent's tool-use
+   context is constructed with ``agentId``/``agentType`` set from the agent
+   definition, and it carries the PARENT's ``session_id`` — which is also why a
+   subagent's ``invariant session start`` binds the session it creates to the
+   parent host. Corroborated in the host's own transcript store, where each
+   subagent run is written to ``<project>/<parent-session>/subagents/agent-*.jsonl``
+   with a sibling ``.meta.json`` naming its ``agentType``.
+
+   **Fix parts (1) and (2) were necessary and NOT sufficient**, which is the
+   consuming project's reading and it is correct. They make the record honest —
+   (2) stops the foreign write, (1) stops the silence — but the reported wedge is
+   not a misresolution at all. A ``feature-architect`` was dispatched, and *it* ran
+   ``session start``, ``session isolate`` and ``pipeline start`` before authoring
+   anything: at the moment the dispatch was observed there was no session to
+   attribute it to and no pipeline to be evidence for. An honest recorder records
+   nothing there, and the gate still refuses. The positive control confirms the
+   other direction independently — create session and pipeline first, *then*
+   dispatch, and the write lands first try with three other sessions live.
+
+   **So the load-bearing change is a third one: record the ACTOR, not only the
+   dispatch.** The dispatch and the run are different events at different times,
+   and the second one is attributable when the first is not. Landed:
+
+   1. ``hosts/claude_code._record_acting_agent`` — on every post-tool-use event
+      carrying ``agent_type``, the acting agent is recorded against the resolved
+      session's current pipeline. The architect that starts a pipeline and then
+      writes into it records itself in the pipeline it made.
+   2. ``Resolution.proven`` (``domains/session.PROVEN_ROUTES``) — evidence is written
+      only on a route that IDENTIFIED the session. ``origin``, the last-resort
+      "only session registered at or above here", is excluded. This is the cell
+      the cross-tabulation above found: an UNBOUND session with a pipeline, left
+      standing as the sole attributable candidate, acting as a sink. Display and
+      enforcement still use ``origin``; recording does not.
+   3. ``_actor_is_placed_here`` — an actor row requires the call to be PLACED in the
+      session, which is a higher bar than ``proven``. See the second mechanism
+      below; without this the actor route would have opened a third contamination
+      channel, and a worse one, because an actor row asserts the stronger thing.
+   4. ``record_agent_run`` returns ``recorded`` / ``already`` / ``no-pipeline`` instead of
+      dropping silently, and the hook surfaces a dispatch it could not file — in
+      the turn it happened, not at the gate at the end of the phase. The
+      permission the old docstring protected is kept exactly: dispatching before
+      starting a pipeline is still allowed and still raises nothing.
+   5. ``agents_run_how`` records WHY each agent is in ``agents_run`` — ``dispatch``
+      (somebody asked, and it resolved here) or ``actor`` (this agent demonstrably
+      worked here). An actor reading is never downgraded by a later dispatch.
+      ``agents_run`` keeps its shape, so no stored record and no gate changes.
+   6. ``NORMALISED_PAYLOAD_KEYS`` gains ``agent_type``, which is a deliberate widening
+      of the layer contract, recorded as such.
+
+   .. rubric:: A SECOND foreign-write mechanism, found while checking the first
+
+   The cross-tabulation above attributes the foreign write to the ``origin`` guess,
+   and an early reading of the fix claimed part (2) closed it. **That was
+   overstated, and the correction matters more than the claim did.** Two
+   contaminated pipelines in the consuming project were re-examined against its
+   state directory and its host transcript store, and both victims are **bound**,
+   not unbound:
+
+   - ``d5c8605b`` — bound; ``agents_run`` accumulated ``backlog-curator`` and
+     ``general-purpose`` alongside one legitimate ``compliance-reviewer``, while
+     recording none of its own design work.
+   - ``c143efd8`` — bound; carries a ``backlog-curator`` belonging to a different
+     task.
+
+   The host's own record names the source. The parent session that owns
+   ``d5c8605b`` dispatched, in one afternoon: two ``backlog-curator``\ s, three
+   ``general-purpose`` agents, a ``feature-architect``, a ``bug-reproducer`` and a
+   ``compliance-reviewer``. So the foreign rows did not arrive by a guess at all.
+   They arrived by the **host route**, which identified the session correctly —
+   and then filed against it every agent the host dispatched, including the ones
+   working in the shared checkout on unrelated tasks.
+
+   ``origin_candidates`` excludes sessions bound to a different host, so a stranger
+   could not have reached these pipelines by ``origin`` even in principle. Two
+   mechanisms, not one:
+
+   +----------------------+------------+----------------------------------+
+   | Victim               | Route      | Cause                            |
+   +======================+============+==================================+
+   | unbound + pipeline   | ``origin`` | sole attributable candidate left |
+   |                      |            | standing                         |
+   +----------------------+------------+----------------------------------+
+   | **bound + pipeline** | ``host``   | the binding is a scalar; one     |
+   |                      |            | host, many tracks                |
+   +----------------------+------------+----------------------------------+
+
+   Only the first is closed by refusing guesses. The second is the 1:1 binding
+   meeting a parent that drives several tracks at once, and the dispatch event
+   genuinely cannot tell where the agent will work — which is precisely why the
+   ACTOR route is the better instrument, and precisely why it must not inherit
+   the same flaw. ``_actor_is_placed_here`` is that guard: the host route is asked
+   a second question, for the location it deliberately ignores.
+
+   **Still open:** the dispatch route continues to bank a pathless dispatch on the
+   host's binding. That is honest as far as it goes — at dispatch time there is no
+   better evidence — but it is how these rows got written, and the actor route
+   does not remove them. Recorded as residue rather than silently carried.
+
+   **The mitigation is not what it looks like.** In the consuming project one
+   session stayed unbound while a sibling was bound, and the natural reading was
+   that driving a session through ``INVARIANT_SESSION_ID`` keeps it out of the host
+   route's blast radius. It does not: ``session start`` runs through Bash and
+   ``_bind_started_session`` fires on it regardless of any environment variable. That
+   session stayed unbound because the host **already owned another one** and
+   ``adopt_host_session`` refuses a second — the 1:1 rule working, its ``UsageError``
+   swallowed by the caller as designed. Being unbound is a side effect of the rule,
+   not a technique, and it cuts both ways: an unbound session cannot receive its
+   own pathless dispatches either. What actually works is naming the target
+   worktree in the brief (the ``prompt`` route), and — once the actor route is live —
+   simply having the agent work in the right worktree.
+
+   **Buffer-and-replay was considered and not taken.** It is the shape fix part
+   (1) suggests and the consuming project's second message favours it, but for
+   the reported case it has nowhere honest to buffer: at dispatch time no session
+   existed, so the buffer would have to hang off the HOST record and replay into
+   "the first pipeline this host creates" — a guess by construction, and the same
+   guess-shaped write that part (2) exists to forbid. The actor route records a
+   proven fact instead of deferring an unproven one. It is not ruled out for some
+   future case; it is unnecessary for this one.
+
+   **Reproduced in this repository's suite**, which the provenance note below
+   said was not yet done. ``TestBUG028TheAgentThatCreatedThePipelineIsInIt`` walks
+   the reported order — dispatch with nothing live, subagent registers, isolates,
+   starts a pipeline, then works — and asserts ``agents.design_agent_ran`` goes
+   from failing to clean. Six of its eight cases are red without the fix; the two
+   that are green either way are deliberate controls (an ordinary turn carries no
+   actor; the positive control still lands). Key PRESENCE and contents are
+   asserted separately throughout, per the methodology note above.
+
+   **Still open from this entry, untouched here:** the third fix part — reorder
+   ``SessionDomain.teardown`` so the transition is attempted before anything
+   irreversible happens, and make ``build_context`` / ``cmd_context`` distinguish
+   "nothing to say" from "cannot tell who you are". The phantom-ownership face is
+   also unfixed, and visible in this repository's own state right now: a live
+   session displays as owned while its ``host_session_id`` reads ``None``. These are
+   the "same family, different mechanism" faces and are better split out than
+   carried by this entry.
+
+   **A record already written cannot be repaired by this.** The fix records
+   actors from the moment it lands; it does not reconstruct the past. A pipeline
+   already wedged by this defect needs a separate, justified data repair, not a
+   gate retune — and the host's ``subagents/agent-*.meta.json`` is primary evidence
+   for what actually ran, so such a repair can be grounded rather than asserted.
+
+   **Related:** :need:`BUG_010 <BUG_010>` added payload attribution for reads and
+   edits and explicitly noted that "agent dispatches carry no path, so they
+   resolve exactly as before" — this is what "as before" costs.
+   :need:`BUG_017 <BUG_017>` and :need:`BUG_023 <BUG_023>` are the neighbouring
+   attribution defects in the ``adr-002-followups`` batch, and BUG_023's "two routes
+   to the host session id, one silent" is the lookup half of this.
+   :need:`BUG_009 <BUG_009>` is teardown's other ordering hazard.
+   :need:`BUG_021 <BUG_021>` is the same gate seen from the other side: an agent
+   that cannot clear the gate it exists to clear.
+
+   **Provenance.** Found by a consuming project during one long session, by
+   cross-tabulating five of its own sessions against the state directory — not by
+   this repository's suite. Reported 2026-08-17. **Nothing here is reproduced in
+   this repository's tests yet**; the no-concurrency repro above is the cheapest
+   first step and it tests the drop, not the destination.
+
+   .. invariant-history:
+      - from: filed
+        to: reproduced
+        reason: 'Reproduced in this repository''s suite: TestBUG028TheAgentThatCreatedThePipelineIsInIt walks the reported order (dispatch with nothing live, subagent registers/isolates/starts a pipeline, then works) and agents.design_agent_ran refuses the pipeline the design agent created. Six of eight cases red without the fix.'
+        forced: false
+      - from: reproduced
+        to: fixed
+        reason: Actor recording (agent_type from the hook payload) plus a proven-resolution rule for evidence writes, plus a recorder that reports instead of dropping. The headline symptom and the foreign-write cell are closed; the teardown-ordering and cmd_context faces are recorded as residue.
+        forced: false
+
+.. bug:: test.new_test_fails accepts a run whose failure count could not be parsed
+   :id: BUG_029
+   :status: fixed
+   :severity: high
+   :priority: high
+   :area: core/rules, domains/pipeline
+   :batch: inert-instruments
+   :slug: proof-of-red-accepts-an-unparseable-failure-count
+   :affects: COMP_CORE_RULES, COMP_DOMAINS_PIPELINE
+
+   **Symptom.** ``test.new_test_fails`` is the TDD pipeline's sole proof-of-red. It
+   accepted a run recorded as:
+
+   ::
+
+      executed: 1, exit_code: 65, failed: null
+      note: "exit 65 says the run failed, but no failure count could be parsed from
+             its output — the count is unknown, not zero."
+
+   and reported ``[ok] a red run is on record``. The adapter said in as many words
+   that it could not tell what failed; the gate keyed off the non-zero exit and
+   called it proof.
+
+   **Expected.** The gate's name is a claim about a TEST. "A test failed on the
+   symptom under investigation" and "the command exited non-zero" are different
+   facts, and only the first licenses a fix session.
+
+   **Cause — confirmed by source reading.** ``_test_new_test_fails`` filters the
+   recorded runs to ``phase == "red"`` and then asks one question:
+
+   .. code:: python
+
+      if any(not r.get("passed", True) for r in red):
+          return Verdict.clean("a red run is on record")
+
+   ``passed`` is derived from the exit status. ``failed``, ``executed`` and ``hazards``
+   are all in the same record and none is consulted. So the rule's real predicate
+   is **"something failed"** — satisfiable by a compile error, a signing failure,
+   a provisioning failure, a missing simulator, or a host crash. In the observed
+   case the likely truth was a **compile error**, which would have licensed a fix
+   session against a red that proved nothing about the defect.
+
+   **The distinction already exists in this file, one rule below.**
+   ``test.all_pass`` carries three guards that ``test.new_test_fails`` has none of:
+
+   - ``failed is None`` is rendered as "an unknown number of", with the comment
+     *"Rendering that as '0 failing' would read as green prose attached to a red
+     verdict."*
+   - ``executed == 0`` fails outright: *"A filter that matches nothing exits zero.
+     'The suite is green' and 'the suite did not run' are the same exit status,
+     and only the executed count separates them."*
+   - a hazard on a passing run fails it, because a pass with a live hazard is not
+     a trustworthy pass.
+
+   Read those next to each other and the asymmetry is stark: **the same file
+   refuses a green that executed nothing, and accepts a red that executed
+   nothing.** A compile error executes zero tests.
+
+   **The fact exists one layer up and never reaches the rule.**
+   ``TestResult.trustworthy`` is deliberately narrower than ``passed`` for exactly
+   this reason, and ``_record_test_run`` does not persist it — the record keeps
+   ``passed``, ``exit_code``, ``executed``, ``failed``, ``failed_tests``, ``source``,
+   ``device``, ``skipped``, ``hazards``, ``note``. The adapter computes the judgement the
+   rule needs and the recording boundary drops it. Whatever else is done here,
+   that gap is worth closing: a rule cannot consult a fact that was never written
+   down.
+
+   **The consuming project's own docs already carry the rule this gate was meant
+   to mechanise:** *"count by the ``Executed N tests`` trailer, never the exit
+   code."* The engine is doing the thing that project wrote down not to do.
+
+   **Fix.** Require a parsed, non-zero failure count attributable to the selector
+   under test. Concretely:
+
+   - ``failed is None`` is **inconclusive**, never red — the same asymmetry the
+     adapter layer already states, where "cannot tell" relaxes nothing.
+   - ``executed == 0`` is inconclusive too, and for the identical reason
+     ``test.all_pass`` already gives.
+   - Say which run was rejected and why. An inconclusive verdict that does not
+     name the run sends the session looking for a second red rather than at the
+     compile error it actually has.
+
+   **Rejected — accept a non-zero exit when the note is empty.** Tempting because
+   it costs nothing and the observed run had a note. It makes the gate's
+   correctness depend on how chatty an adapter is, which is the wrong axis: a
+   silent adapter is not a more trustworthy one, and a future adapter that parses
+   nothing and says nothing would sail through.
+
+   **Rejected — hard-fail an unparseable count.** It would convert a bad red into
+   a wedge, and this tracker already carries three entries for gates no correct
+   work can satisfy. Inconclusive is the honest verdict: the session can produce a
+   real red, and until it does the gate has not passed.
+
+   **Fixed: the gate's predicate is now a parsed, non-zero failure count, and a
+   run that cannot supply one is INCONCLUSIVE rather than proof.** ``executed == 0``,
+   ``failed is None`` and ``failed == 0`` each reject the run, and the verdict names
+   the rejected run's resolved command, its reason and its exit code — so a
+   session meets "go read the build output" instead of "go find a second red".
+   ``executed is None`` still passes, because that means the adapter does not count
+   tests rather than that none ran, which is the distinction
+   ``TestResult.trustworthy`` already documents.
+
+   Two decisions worth recording against the entry's own text.
+
+   **Hazards are deliberately not a rejection, and the asymmetry with
+   ``test.all_pass`` is the point.** A hazard casts doubt on a GREEN because the
+   doubt is "tests may not have run"; against a counted, non-zero failure there is
+   positive evidence that a test ran and failed. Rejecting on one would have made
+   the gate unsatisfiable under ``xcodebuild``'s exit-65 hazard — in the ecosystem
+   it was written for — which is the failure mode this tracker files most often.
+
+   **``TestResult.trustworthy`` was NOT persisted, contrary to the entry's
+   suggestion.** The reasoning does not survive contact with the definition:
+   ``trustworthy`` is ``passed and not hazards and total != 0``, so it is ``False`` for
+   every failing run and tells the red rule nothing. What the rule needs —
+   ``executed``, ``failed``, ``hazards`` — was already in the record all along. The
+   recording boundary was not the gap; the predicate was. Adding a field no rule
+   can read would have been a change that looks like a fix.
+
+   **Related:** :need:`BUG_030 <BUG_030>` is the same rule seen from the other side —
+   this one accepts evidence it should not, that one refuses evidence it should
+   accept, and a single session should fix both while it has the rule open.
+   :need:`BUG_031 <BUG_031>` is the same epistemic family in the CLI: a run reporting
+   success for something other than what was asked. :need:`BUG_018 <BUG_018>` and
+   :need:`BUG_011 <BUG_011>` are the batch's parsing cousins — a reader that cannot
+   read is invisible until someone checks whether the instrument can fail at all.
+
+   **Provenance.** Found by a consuming project during one long session, from the
+   gate's own verdict sitting beside the adapter note that contradicted it — not
+   by this repository's suite. Reported 2026-08-17. **Not reproduced here yet:**
+   the repro is a fabricated ``test_runs`` record with ``passed=False, failed=None, executed=0`` and an assertion that the verdict is NOT clean.
+
+   .. invariant-history:
+      - from: filed
+        to: reproduced
+        reason: tests/test_rules.py::TestProofOfRedIsAProofAboutATest — a red run recorded as exit 65 / executed 0 / failed None is accepted by _test_new_test_fails and reported as 'a red run is on record'; four assertions red before the fix
+        forced: false
+      - from: reproduced
+        to: fixed
+        reason: 'core/rules._test_new_test_fails now requires a parsed non-zero failure count; executed==0, failed is None and failed==0 each reject the run as inconclusive and the verdict names the rejected run''s command, reason and exit code. executed is None still passes (adapter cannot count != nothing ran). Hazards deliberately not a rejection: it would make the gate unsatisfiable under xcodebuild''s exit-65 hazard. TestResult.trustworthy NOT persisted — it is False for every failing run, so it cannot inform this rule; the predicate was the gap, not the recording boundary.'
+        forced: false

@@ -182,6 +182,8 @@ _OPTIONAL = ("brief", "session", "reason", "mode", "triage_of", "retry_of", "ser
 #: An increment reference (ADR-031 D20): a decision record's need id, ``#``,
 #: then the increment's id as its row names it (``DEC_ADR_035#2``).
 INCREMENT_RE = re.compile(r"^[A-Za-z][A-Za-z0-9_]*#[^#\s][^#]*$")
+#: A run of one record's increments that one session builds: ``<record>#<a>-<b>``.
+_INCREMENT_RUN = re.compile(r"^([^#]+)#(\d+)-(\d+)$")
 _ID = re.compile(r"^Q(\d+)$")
 #: A range of entry ids, ``Q<a>-Q<b>`` (ruling 22).
 RANGE_RE = re.compile(r"^Q(\d+)\s*-\s*Q(\d+)$")
@@ -453,6 +455,17 @@ def check_increment(ref: str) -> str:
             f"got {ref!r}"
         )
     return ref
+
+
+def increments_of(ref: str | None) -> tuple[str, ...]:
+    """The increments ``ref`` names: itself, or each of a run of whole numbers
+    (``DEC_ADR_045#2-3``, one session for both), so that an entry for several
+    increments carries every one of them (ADR-031 D20)."""
+    run = _INCREMENT_RUN.match(ref or "")
+    if run is None:
+        return (ref,) if ref else ()
+    record, first, last = run.group(1), int(run.group(2)), int(run.group(3))
+    return tuple(f"{record}#{n}" for n in range(first, last + 1)) or (str(ref),)
 
 
 def serving_session(queue: Queue, session_id: str | None) -> Entry | None:

@@ -115,6 +115,11 @@ DOCS_FIRST_GATES: dict[str, dict[str, list[str]]] = {
     "landing": {
         "entry": [
             "docs.updated",
+            # How long a page of the docs is, and which level a new one lies
+            # on (ADR-047 D2): on every lane, N/A where the change touches no
+            # page, and on a project with no limit or no levels yet.
+            "docs.page_size",
+            "docs.page_level",
             "docs.diagrams_current",
             # The docs project's strict build and its traceability (ADR-018
             # D5, D6): on every lane, N/A where the change touches neither the

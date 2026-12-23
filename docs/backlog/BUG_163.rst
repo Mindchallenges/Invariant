@@ -1,0 +1,490 @@
+Bugs from BUG_163
+=================
+
+.. bug:: A chained start with a user-written brief fails at the 10-minute bind timeout while its window is alive and in use
+   :id: BUG_163
+   :status: fixed
+   :severity: medium
+   :priority: medium
+   :area: oracle/chain
+   :affects: COMP_ORACLE_CHAINSTEP, COMP_ORACLE_CHAIN
+
+   **Symptom:** A chained start of a queue entry whose brief is a user-written one that talks to the user first was marked failed with "no invariant session was bound 10 minutes after the window appeared", although its window was alive and in active use. Seen 2026-11-24 on Q160 (ref plugin-modularity-default-rule, added_by user): the user held the interview the brief asked for in that window and kept working there (IDEA_067 was filed from it; the queue was edited there: the retry Q164 and Q166 removed, Q169 added). The failure queued triage Q165.
+
+   **Expected:** A start whose window is alive and in use is not declared failed for lack of a bound session. A brief-carrying start is bound, or the chain does not fail it while its window is working.
+
+   **Repro:** Queue an entry with a user-written brief that has the window interview the user before any edit and that carries no ``invariant session start`` line (Q160's brief: "make 'features are plug-ins' a default guideline rule ... interview the user before writing it; no app-specific content"). Let the chain start it on auto. Work in the window for more than 10 minutes without editing a file. The chain step fails the start at 600 s with the bind-timeout reason and queues triage and a retry; the window carries on, unbound.
+
+   **Evidence:** ``invariant queue list`` on 2026-11-24 showed Q160 failed with the bind-timeout reason (user), Q165 started as triage of Q160 (oracle), Q169 queued (user), and no Q164 row (the user's window removed the retry). Q160's queue entry has no session field and its brief has no session-start instruction. ``invariant oracle chain status`` showed invariant running, following Q165 as the triage window, 2 of 20 starts today, 1 of 10 chained sessions live.
+
+   **Suspected cause:** Two things combine. (1) ``render_prompt`` in ``src/invariant/oracle/chain.py`` returns an entry's brief verbatim when it has one, so the ``oracle.chain.prompt`` template, which tells a window to bind a session, is bypassed; the triage template does say so. (2) ``src/invariant/oracle/chainstep.py`` (``UNBOUND_SECONDS`` = 600, the check near line 932) fails a started entry with no bound session 600 s after ``appeared_epoch`` whatever its window is doing. Binding normally happens only when the window first edits (the SessionStart hook tells it to start a session before editing), so any brief that talks to the user first is exposed. This is the sibling of BUG_158, which fixed the default prompts only.
+
+   **Exposure:** Of the entries now queued with briefs, Q169, Q149, Q150, Q151, Q153, Q154, Q155, Q156 and Q157 carry no session-start line; Q157 and Q154 involve the user interactively, so the failure can recur on them.
+
+   **Impact:** A working session is declared failed, a triage window is spent and a retry is queued for work that is in fact under way. The live window then works unbound: no session, no worktree, edits on the main checkout. Not data-corrupting.
+
+   **Affected:** :need:`COMP_ORACLE_CHAIN` (``render_prompt``), :need:`COMP_ORACLE_CHAINSTEP` (``_follow``, ``UNBOUND_SECONDS``).
+
+   **Next step:** bug-reproducer first: a red test that a brief-carrying start whose window is alive and interviewing the user is not failed at the bind timeout.
+
+   **Related:** BUG_158 (fixed: the default prompts omitted the session start; this is the brief-carrying variant), BUG_162 (a work-free session counted as a failure), BUG_160 (the chain follows a start whose host ended), ADR-027, IDEA_064 / ADR-031. Filed from triage session abf28f06 (queue entry Q165, triage of Q160).
+
+   **Repro proof:** tests/test_bug_163_repro.py::test_BUG_163_a_brief_start_whose_window_is_alive_is_not_failed_at_the_bind_timeout (2026-11-24) — asserts that a start on a user-written brief with no session-start line, its window alive on every tick, is not failed and not triaged; today it is failed at 600 s with "no invariant session was bound 10 minutes after the window appeared" and triage plus retry are queued. Wrapped in a strict xfail. Note for the fix: the documented contract (oracle.rst, "The start" and the failure table) currently prescribes this failure ("A brief ... must carry the same step to bind"), so the fix needs a design change first.
+
+   .. invariant-history:
+      - field: affects
+        was: COMP_ORACLE_CHAINSTEP
+        now: COMP_ORACLE_CHAINSTEP, COMP_ORACLE_CHAIN
+        reason: link the chain component the body names
+        date: '2026-11-24'
+      - from: filed
+        to: reproduced
+        reason: 'red: tests/test_bug_163_repro.py, failed at 600 s with the bind-timeout reason while its window was alive'
+        forced: false
+      - from: reproduced
+        to: fixed
+        reason: null
+        forced: false
+
+.. bug:: A subagent's hand-back is not seen as its background work ending, and counts as the person's prompt, so a final landing never ends its window
+   :id: BUG_164
+   :status: fixed
+   :severity: high
+   :priority: high
+   :area: hosts/claude_code/attention
+   :affects: COMP_HOSTS_CLAUDE_CODE,COMP_ORACLE_ATTENTION
+
+   **Symptom:** A finished background subagent's hand-back is not seen as its background work ending, and it counts as the person's prompt. Observed 2026-11-26 on the first live run of ADR-031 increment 1, the landing of that increment itself: this Claude Code version delivers a finished background subagent's result to the main turn as a user prompt that begins "Another Claude session sent a message:" followed by an agent-message element naming the agent and a "[Subagent hand-back]" text, not as a prompt that begins with the task-notification marker (that notice appears only attached elsewhere). Two effects followed. First, both finished agents stayed in the attention record's background map for good. Second, each hand-back incremented the prompt count (2 at teardown, 4 later, with one real user message between). The landing record then got outcome ongoing 20 s after the teardown, because the stale feature-architect entry counted as other work at the landing; had it not, the reviewer's later hand-back would have read as the person typing (users). The window stayed open, and the chain would have been held too.
+
+   **Expected:** A subagent hand-back (an agent-message from a background agent the ledger holds) closes that agent's ledger entry and is not counted as a person's prompt. A finished agent leaves the background ledger however its completion reaches the host.
+
+   **Repro:** On this Claude Code version, run a session whose landing is driven by background subagents (a design agent and a compliance reviewer). Let both finish and hand back. Read the session's attention record: both agents are still in the background map and the prompt count includes the hand-backs. A killed agent (stopped with TaskStop) does leave the ledger, so only the hand-back path is affected.
+
+   **Suspected cause:** The host adapter's task-notification reader accepts only prompts that start with the task-notification marker, so a hand-back delivered in the agent-message form matches neither the ledger-close path nor the not-a-person-prompt path.
+
+   **Affected:** COMP_HOSTS_CLAUDE_CODE (the attention record: background ledger and prompt count); COMP_ORACLE_ATTENTION reads the record. Breaks ADR-031 D5, which assumes a completion notice never counts as the person's prompt and that a finished agent leaves the ledger. Related: IDEA_064, BUG_087.
+
+   **Fix sketch / next step:** Red test first: feed the attention reader a prompt in the agent-message hand-back form for an agent the ledger holds, and assert the entry closes and the prompt count does not move. Then widen the reader to recognise that form, keyed on the agent id the ledger holds, so an unknown sender is still a person's prompt. Keep the wording host-neutral where the engine consumes the result.
+
+   **Severity note:** high for IDEA_064 and ADR-031: with every landing run by a background compliance reviewer, no window ends itself.
+
+   **Repro proof:** ``tests/test_bug_164_repro.py::test_BUG_164_a_subagent_hand_back_closes_its_ledger_entry_and_is_not_the_persons_prompt``, committed bf21cfe (2026-11-26) under a strict xfail — drives the real hook command (prompt, background Agent launch, Stop, then a UserPromptSubmit in the agent-message hand-back form from the launched agent's id) and asserts the attention record no longer holds the agent and prompts stays 1. Today the agent is still in the background ledger and prompts reads 2.
+
+   .. invariant-history:
+      - from: filed
+        to: reproduced
+        reason: 'red: tests/test_bug_164_repro.py, the hand-back left the agent in the ledger and moved prompts 1 -> 2'
+        forced: false
+        evidence: bf21cfe30d6f59cda630f5d770412f7f909bf1b9
+      - from: reproduced
+        to: fixed
+        reason: null
+        forced: false
+
+.. bug:: The every-command-a-rule-names parse test fails on main: the removal-proof rule's command text carries an unrendered template
+   :id: BUG_165
+   :status: fixed
+   :severity: medium
+   :priority: medium
+   :area: core/rules
+   :affects: COMP_CORE_RULES
+
+   **Symptom:** tests/test_cli.py::TestEveryCommandARuleNamesCanBeRun::test_every_command_the_rules_name_parses fails on unchanged main (ADR-033 increment 4). The parser rejects the command text with "unrecognized arguments: or )}".
+
+   **Expected:** Every command a rule names parses. The test passes on main.
+
+   **Repro:** On main, run the single test: tests/test_cli.py::TestEveryCommandARuleNamesCanBeRun::test_every_command_the_rules_name_parses. Verified red on 2026-11-26.
+
+   **Suspected cause:** core/rules.py names the command text as "pipeline test --selector {shlex.quote(run.selector or '')}". Either the f-string template is read literally by the test (the source text is scanned instead of the rendered message), or the rule's command text is never rendered, so the placeholder reaches the parser.
+
+   **Affected:** COMP_CORE_RULES (the removal-test rule's command text); the test in tests/test_cli.py that parses every command the rules name. Related: ADR-033 increment 4.
+
+   **Fix sketch / next step:** Find where the test collects command text and whether the removal_proven message is rendered before it is collected. Fix the collector or the rule so a rendered command is what gets parsed. Scoped runs have been deselecting this test, so re-run it by id after the fix.
+
+   **Repro attempt 2026-12-03:** passes on the main branch; fixed (BUG_172, 2026-11-28), which moved the shlex.quote call out of the f-string into a precomputed quoted mapping, so the source-scanning collector no longer reads template text as command arguments. Revert-red: yes. Restoring only that rules.py hunk turns the test red again with "unrecognized arguments: or )}" (the full commit does not revert cleanly on head; the hunk is the whole of its rules.py change for this rule). The repro test is the existing test named above; no new test was written.
+
+   .. invariant-history:
+      - from: filed
+        to: reproduced
+        reason: red the rules.py hunk reverted; passes on head
+        forced: false
+        ruling: Mohsen Sadeghipour, 2026-12-04
+        intermediate: true
+      - from: reproduced
+        to: fixed
+        reason: red the rules.py hunk reverted; passes on head
+        forced: false
+        ruling: Mohsen Sadeghipour, 2026-12-04
+
+.. bug:: Finished or stopped background work stays in the attention ledger, so a final landing never ends its window
+   :id: BUG_166
+   :status: fixed
+   :severity: high
+   :priority: high
+   :area: hosts/claude_code/attention
+   :affects: COMP_HOSTS_CLAUDE_CODE,COMP_ORACLE_ATTENTION,COMP_CLI_HOST_CLOSE
+
+   **Symptom:** Background work that has finished or been stopped stays in the session's attention ledger. Observed live 2026-11-26 in the BUG_164 fix session (installed build predates the BUG_164 fix). Two entries stayed: (a) a background design agent whose completion notice reached the main turn while that turn was running a tool call, so no prompt event fired and nothing closed the entry; (b) a background shell command that the main turn stopped with TaskStop, which stays in the ledger, unlike a stopped agent, which did leave it. The landing stamp copies every open ledger entry; the landing counts every stamped entry except the carrier as other work, and the landing closer reads the turn state with no last-activity time, so stale entries never lapse. The landing outcome becomes ongoing and the window does not end itself.
+
+   **Expected:** A finished or stopped background task leaves the ledger however its completion reaches the host (a notice absorbed mid-turn, a TaskStop of a shell command), so a final landing is judged only on live work and the window ends.
+
+   **Repro:** In a session, launch a background agent and let it finish while the main turn is running a tool call; launch a background shell command and stop it with TaskStop. Read the session's attention record: both entries remain in the background map. Land the session as the final landing: the landing outcome reads ongoing and the window stays open.
+
+   **Suspected cause:** The ledger closes entries only on a prompt-time event (a task-notification prompt, or the agent-message hand-back once BUG_164 is fixed). A completion absorbed mid-turn raises no such event, and a TaskStop of a command is not mapped to a ledger close. Closing needs completion evidence outside the prompt event, for example the host transcript (IDEA_037 territory; BUG_094 describes the absorbed case under "What the ledger misses"). The BUG_164 design named this as its other blocker and judged it large.
+
+   **Affected:** COMP_HOSTS_CLAUDE_CODE (attention record: background ledger), COMP_ORACLE_ATTENTION (reads the record), COMP_CLI_HOST_CLOSE (the landing closer). Breaks ADR-031 D5. Related: BUG_164, BUG_094, IDEA_037, IDEA_064.
+
+   **Fix sketch / next step:** Run bug-reproducer first: a red test that holds a finished agent and a TaskStop'd command in the ledger and asserts a final landing judges only live work. Then feature-architect designs how completion evidence reaches the ledger (transcript evidence per IDEA_037, plus the TaskStop-of-a-command mapping). Keep the wording host-neutral where the engine consumes it.
+
+   **Severity note:** high for IDEA_064 and ADR-031: every landing whose window ran earlier background work stays open.
+
+   **Repro proof:** ``tests/test_bug_166_repro.py::test_BUG_166_finished_and_stopped_background_work_leaves_the_ledger_so_the_landing_ends`` (2026-11-26) under a strict xfail — drives the real hook command (prompt, a background Agent and a background Bash launch, the agent's completion absorbed mid-turn and written only to the transcript as Claude Code writes it, a PostToolUse of TaskStop on the command, Stop), stamps the landing with the teardown's own reader and judges it with the landing closer over an idle ``claude``; asserts the ledger and the stamp are empty and the outcome is ``ended``. Today both entries stay in the ledger and the stamp, and the outcome is ``ongoing`` ("other work was open at the landing"). A control run with both completions delivered as prompt-time task-notifications reaches ``ended``, so the harness can go green.
+
+   .. invariant-history:
+      - from: filed
+        to: reproduced
+        reason: 'red: tests/test_bug_166_repro.py, an absorbed agent completion and a TaskStop''d command stay in the ledger; the final landing reads ongoing'
+        forced: false
+      - from: reproduced
+        to: fixed
+        reason: null
+        forced: false
+
+.. bug:: BUG_164's hand-back reader requires the transcript's rendered preamble, which the hook's prompt does not carry
+   :id: BUG_167
+   :status: fixed
+   :severity: high
+   :priority: high
+   :area: hosts/claude_code/attention
+   :affects: COMP_HOSTS_CLAUDE_CODE,COMP_ORACLE_ATTENTION
+
+   **Symptom:** A subagent's hand-back is still counted as the person's prompt and its ledger entry stays, after the BUG_164 fix is merged and live. Observed 2026-11-26 on the landing of BUG_164's fix itself: the compliance reviewer's hand-back moved the prompt count from 3 to 4 and left the reviewer in the ledger. The landing record read exit scheduled, carrier task the reviewer, outcome ongoing (also driven by stale entries, BUG_166). The window did not end itself.
+
+   **Expected:** The hand-back is recognised in the form the hook receives: an agent-message element at the very start of the prompt, whose sender is an agent the ledger holds. It closes that agent's ledger entry and is not the person's prompt. An unknown sender stays the person's prompt, and a mid-text mention stays the person's prompt.
+
+   **Repro:** Run a session landed by a background compliance reviewer on a build carrying the BUG_164 fix. Let the reviewer hand back. Read the attention record: the reviewer is still in the background map and the prompt count includes the hand-back. Evidence: the record's received hash for the reviewer's hand-back equals the digest of the transcript's queue-operation enqueue content, which begins with the agent-message element directly; it does not equal the digest of the rendered transcript text. Run through the fixed readers, that enqueued text matches neither reader.
+
+   **Suspected cause:** The BUG_164 reader requires the preamble "Another Claude session sent a message:" before the agent-message element and the "[Subagent hand-back]" text. That preamble is how the transcript renders the message; the prompt the hook receives starts directly with the agent-message element (sender id attribute, then a newline and "[Subagent hand-back]"), with no preamble. The red tests (tests/test_bug_164_repro.py and tests/test_bug_164_hand_back.py) feed the rendered form, so they passed against the wrong input shape.
+
+   **Affected:** COMP_HOSTS_CLAUDE_CODE (the attention record: background ledger and prompt count); COMP_ORACLE_ATTENTION reads the record. Breaks ADR-031 D5. Related: BUG_164 (this is the incomplete part of its fix; BUG_164 stays fixed, moving it back is the user's call), BUG_166, IDEA_064.
+
+   **Fix sketch / next step:** Reproduce first with the hook's real form (no preamble): feed the hook command a UserPromptSubmit prompt that begins with the agent-message element from a ledger-held agent id, and assert the entry closes and prompts does not move. Then widen the reader to the form the hook receives, sender held by the ledger, and change both BUG_164 tests to feed that form. Keep unknown sender and mid-text mention as the person's prompt.
+
+   **Severity note:** high: every landing by a background reviewer still fails to end its window.
+
+   **Repro proof:** ``tests/test_bug_167_repro.py::test_BUG_167_a_hand_back_in_the_hooks_form_closes_its_ledger_entry_and_is_not_the_persons_prompt`` (2026-11-26) under a strict xfail — drives the real hook command (prompt, a background Agent launch, Stop, then the agent's hand-back as a UserPromptSubmit whose prompt has the enqueued shape copied from a real transcript's queue-operation enqueue record: the agent-message element first, a newline, "[Subagent hand-back]", no preamble; placeholder report body); asserts the agent leaves the ledger and prompts stays 1. Today the agent stays in the ledger and prompts moves to 2. tests/test_bug_164_repro.py, the same harness fed the rendered form with the preamble, passes in the same run, so the harness can go green.
+
+   .. invariant-history:
+      - from: filed
+        to: reproduced
+        reason: 'red: tests/test_bug_167_repro.py, a hand-back in the hook''s form (agent-message first, no preamble) from a ledger-held agent leaves the entry and counts as a prompt'
+        forced: false
+      - from: reproduced
+        to: fixed
+        reason: null
+        forced: false
+
+.. bug:: A stale background ledger entry never lapses at the landing, so a final landing stays ongoing
+   :id: BUG_168
+   :status: fixed
+   :severity: high
+   :priority: high
+   :area: cli/host_close
+   :affects: COMP_CLI_HOST_CLOSE,COMP_ORACLE_ATTENTION
+
+   **Symptom:** The landing closer reads the session's attention turn state with no last-activity time. A stale background ledger entry that was never closed therefore never lapses at the landing either. Any completion form the host does not report (a future host row shape, a crash, a lost hook) keeps a final landing reading "ongoing", and the window never ends itself.
+
+   **Expected:** The landing judges ledger entries against a last-activity time or lapse, the same way the oracle's attention reading lapses them, so stale work cannot hold a final landing open forever (ADR-031 D5).
+
+   **Repro:** Leave a background ledger entry open with no completion evidence reaching the host (a lost hook, a crash, an unreported row shape), let it go stale, then land the session as the final landing. The landing outcome reads ongoing and the window stays open indefinitely.
+
+   **Suspected cause:** The landing closer (cli/host_close, watch_landing) reads the turn state without passing a last-activity time, so the lapse the oracle's attention reading applies is never applied here. This is the "Also" line BUG_166's fix (session 0bb85887, DEC_ADR_007_B166, not landed yet) deliberately left out.
+
+   **Affected:** COMP_CLI_HOST_CLOSE (the landing closer), COMP_ORACLE_ATTENTION (the lapse the landing should share). Breaks ADR-031 D5. Related: BUG_166 (closes entries on completion evidence; this is the fallback), BUG_094, IDEA_037, IDEA_064.
+
+   **Fix sketch / next step:** Run bug-reproducer first: a red test with a stale, never-closed ledger entry and a final landing that asserts the outcome is ended once the entry is past the lapse. Then feature-architect designs how the landing passes the last-activity time into the shared lapse rule, reusing the oracle's rule rather than a second copy. Land after BUG_166's fix, which touches the same reader.
+
+   **Repro attempt 2026-12-05:** passes on the main branch; fixed (ADR-031 inc 6, ruling 14 / :need:`DEC_ADR_031_D15`: the landing closer no longer reads the background ledger or the turn), (ADR-038 inc 1) later replaced that closer with ``end_landed_window``, which reads only the prompt guard and never returns ongoing. Revert-red: yes, by tree: a symptom test (a never-closed ledger entry open at a final landing, expecting ended) is red on the parent (outcome ongoing) and green; a literal git revert on today's tree conflicts and was not run. Today's tree pins it in ``tests/test_adr_031_landing_closer.py::TestEnded::test_the_ledger_carrier_and_turn_decide_nothing``. The two surviving ledger readers (the chain step's ongoing for an older record, and the panel's background count) both read the turn state from ``recommend.assess`` with the row's last activity and lapse at ``stuck_minutes``: an end-to-end test (a scanned row with a stale, never-closed agent entry fed to the chain step) holds while the host is fresh and lets the landing go past the lapse; its inverted assertion fails.
+
+   .. invariant-history:
+      - from: filed
+        to: reproduced
+        reason: 'already fixed (ADR-031 inc 6): symptom test red on its parent, green on it; bug-reproducer verdict ALREADY-FIXED, session 48392c1e'
+        forced: false
+        ruling: Mohsen Sadeghipour, 2026-12-05
+        intermediate: true
+      - from: reproduced
+        to: fixed
+        reason: 'already fixed (ADR-031 inc 6): symptom test red on its parent, green on it; bug-reproducer verdict ALREADY-FIXED, session 48392c1e'
+        forced: false
+        ruling: Mohsen Sadeghipour, 2026-12-05
+
+.. bug:: docs.ahead_of_code refuses a bugfix whose design docs were written while reproducing, so every bugfix landing needs a force
+   :id: BUG_169
+   :status: fixed
+   :severity: high
+   :priority: high
+   :area: core/rules (docs.ahead_of_code, design snapshot), bugfix machine
+   :batch: unsatisfiable-gates
+   :affects: COMP_CORE_RULES,COMP_MACHINE_BUGFIX,COMP_DOMAINS_PIPELINE
+
+   **Symptom:** In the bugfix lane, docs.ahead_of_code blocks the advance fixing to verifying with "the design documents were not changed before the build began", although the design documents were written before the first source edit. Observed 2026-11-26 in the BUG_167 bugfix session: the feature-architect wrote the hand-back paragraph in docs/architecture/oracle.rst and a new decision in docs/decisions/ADR-007 while the pipeline was in reproducing, before advancing to fixing and before any source edit. The only way through is pipeline advance verifying --force --reason, which an agent's auto mode refuses, so every bugfix-lane run stops for the user. The user reports this has happened several times.
+
+   **Expected:** Design documents written before the first source edit, or at least before the advance into the build state (fixing), satisfy docs.ahead_of_code in the bugfix lane. The lane's natural order (triage, read docs, record red, write design docs, fix) passes without a force.
+
+   **Repro:** Start a bugfix pipeline. Advance triaging to reproducing. Edit a document under docs/architecture or docs/decisions. Record red. Advance to fixing. Edit source. Record green. Advance to verifying: docs.ahead_of_code refuses.
+
+   **Suspected cause:** The design snapshot is recorded on the exit of the state with the design role (triaging in the bugfix machine, DESIGN_ROLE in core/machines.py), and docs.ahead_of_code, which rides the entry of the review-role state, judges that snapshot only. Docs written after that exit, in reproducing, are never counted. In the bugfix lane the architect must read the docs and record red first, so the design naturally lands in reproducing. The design role is placed where the tdd lane designs, not where the bugfix lane does. A fix needs either the snapshot taken on leaving the last pre-build state (the edge into the build state), or the gate also comparing the tree at the first source edit; this is a design decision for the feature-architect.
+
+   **Affected:** COMP_CORE_RULES (design_snapshot, docs.ahead_of_code), COMP_MACHINE_BUGFIX (where the design role and snapshot edge sit), COMP_DOMAINS_PIPELINE (records the snapshot on the edge). Introduced by ADR-032 increment 3 (commit 4e9f88d). Related: BUG_167 (blocked by this), BUG_064 and BUG_102 (earlier bugfix/chore lane gates that were unsatisfiable without a force).
+
+   **Fix sketch / next step:** Run bug-reproducer first: a red test driving the real bugfix machine through the repro order above and asserting the advance to verifying passes. Then feature-architect decides where the snapshot is taken for the bugfix lane (and whether the tdd and chore lanes are affected), checks that a doc written only after the first source edit still fails, and records the decision.
+
+   **Repro proof:** ``tests/test_bug_169_bugfix_docs_ahead.py::test_BUG_169_docs_written_while_reproducing_let_the_fix_reach_verifying``, committed 638db33 (2026-11-26) under a strict xfail — drives the real PipelineDomain and bugfix machine on a real repository: docs read in triaging, a design doc under docs/architecture written in reproducing, red recorded, advance to fixing, source edited, green recorded, advance to verifying; asserts docs.ahead_of_code is not among the blockers. Today it is the only blocker, with "the design documents were not changed before the build began". The same flow with the doc written in triaging instead reaches verifying in the same harness, so the harness can go green.
+
+   .. invariant-history:
+      - from: filed
+        to: reproduced
+        reason: 'red: tests/test_bug_169_bugfix_docs_ahead.py, design doc written in reproducing, source only in fixing; the advance to verifying is refused by docs.ahead_of_code'
+        forced: false
+        evidence: 638db33c16a1a4e7e3b30f6db07c6c493a49c5af
+      - from: reproduced
+        to: fixed
+        reason: design snapshot taken at the first edge into a build-role state (DEC_ADR_032_B169)
+        forced: false
+
+.. bug:: The oracle conversation view shows Claude's replies as raw markdown instead of rendering it
+   :id: BUG_170
+   :status: filed
+   :severity: medium
+   :priority: medium
+   :area: oracle/webpage
+   :affects: COMP_ORACLE_WEBPAGE,COMP_ORACLE_TALK
+
+   **Symptom:** On the oracle web page, a live window's Conversation view shows Claude's replies as raw markdown: literal asterisks, hash headings, backticks, list markers and fenced code appear as typed, in one pre-wrapped paragraph per turn. Reported by the user 2026-11-26.
+
+   **Expected:** Claude's reply turns render as markdown: headings, emphasis, lists, inline code, fenced code blocks and links. Markup in a transcript is never turned into live HTML: no raw HTML, no script, no javascript: links, and the page's nonce-only Content-Security-Policy stays as it is.
+
+   **Repro:** Open the oracle page, open a live window's detail, choose "Open conversation", and read a turn where Claude replied with a heading, a bold phrase, a bullet list and a fenced code block. The turn text shows the markup characters instead of the formatting.
+
+   **Suspected cause:** The conversation view sets each turn with textContent in a paragraph styled white-space: pre-wrap (the turn-text paragraph in the page script), and nothing converts markdown. The page builds every element with textContent by design (its module docstring), so any fix must render markdown by building elements, not by assigning HTML. A second paragraph of the same class carries another text surface (the sent-message echo) and should be checked for whether it is the person's own text, which stays plain.
+
+   **Affected:** COMP_ORACLE_WEBPAGE (src/invariant/oracle/webpage.py: the .turn-text style and the two h("p", {cls: "turn-text"}) builders in the conversation view); the turn text itself comes from COMP_ORACLE_TALK and the Claude Code reader (COMP_HOSTS_CLAUDE_CODE), which stay plain text. Feature: IDEA_060, ADR-029 (DEC_ADR_029_D23, the conversation view; DEC_ADR_029_D21 turns), ADR-009 D17.
+
+   **Fix sketch / next step:** Reproduce first with a test over the page script (or a pure helper it exposes) that feeds markdown and asserts element output plus that raw HTML in the input appears as text. Then add a small markdown-to-elements renderer in the page script for Claude's turns only (heading, emphasis, strong, inline code, fenced code, lists, links restricted to http and https), no innerHTML, no external library (the page is inline with default-src none). Update docs/architecture/oracle-panel.rst before code. Mind long-line wrapping and horizontal scroll for code blocks on a phone.
+
+   **Severity note:** medium: a display defect on a shipped feature, no data loss, readable as raw text; priority medium. No closed or open bug covers it (checked the open and closed lists).
+
+.. bug:: Oracle queue proposals have no Approve or Approve-and-run action, so they can only be run by hand
+   :id: BUG_171
+   :status: fixed
+   :severity: medium
+   :priority: high
+   :area: oracle/queue
+   :affects: COMP_ORACLE_CHAINVIEW,COMP_ORACLE_PANEL,COMP_ORACLE_WEBACTIONS
+
+   **Symptom:** A queue entry in propose mode (one an agent added on its own) cannot be approved into the queue. The oracle panel and web page offer such a proposal no Approve button and no Approve-and-run button, and the queue command has no approve verb (it offers add, link, mirror, render, list, remove, move). Today the only ways to act on a proposal are Start, which runs it right away and only when the project's chain has no current start, and Remove. A proposal the user wants therefore has to be run by hand, and it never becomes an ordinary queue entry.
+
+   **Expected:** Every proposal offers two actions: Approve, which turns it into a normal queue entry that the chain runs in its turn, and Approve and run, which approves it and starts it now. Both are available on the panel, the web page (phone included) and the queue command, whatever state the chain is in.
+
+   **Repro:** Add a propose-mode entry to a project's queue (queue add --propose, or let an agent add one). Open the oracle panel or web page. The proposal shows no Approve control and no Approve-and-run control, and queue has no verb to approve it.
+
+   **Suspected cause:** The proposal flow was never built: ADR-027 gives a propose entry only Start and Remove, and Start is offered only when the chain has no current start. Unknown beyond that; needs investigation.
+
+   **Affected:** the oracle chain view and panel (COMP_ORACLE_CHAINVIEW, COMP_ORACLE_PANEL), the web actions (COMP_ORACLE_WEBACTIONS), the queue command, per ADR-027 and the oracle architecture docs.
+
+   **Fix sketch / next step:** bug-reproducer first: a red test that a propose entry is offered Approve and Approve-and-run on the panel, and that approving changes its mode so the chain treats it as a queue entry. The wider proposal flow (defer, send to backlog bottom, position on a proposal, retries not inheriting propose mode) is IDEA_066 and the design belongs to its ADR; this item is the missing approve actions the user hit.
+
+   **Related:** IDEA_066 (proposal flow: accept, defer, backlog bottom, overlaps on accept), BUG_160 (proposal cards with no action), ADR-027.
+
+   .. invariant-history:
+      - from: filed
+        to: reproduced
+        reason: 'red run first: 46 of 55 tests in tests/test_adr_043_inc5.py failed before the code'
+        forced: false
+        evidence: 504274f3a8b531927ca2fec26ad04c9d80181e38
+      - from: reproduced
+        to: fixed
+        reason: a proposal offers Add to queue, Start now and Dismiss on panel and web page, and the queue verb promotes it in place; accepted record DEC_ADR_043_D9
+        forced: false
+        evidence: 504274f3a8b531927ca2fec26ad04c9d80181e38
+
+.. bug:: A chained session that lands part of its brief marks its queue entry done, and an accepted decision's increments need not be queued
+   :id: BUG_172
+   :status: fixed
+   :severity: high
+   :priority: high
+   :area: oracle/chain
+   :affects: COMP_ORACLE_CHAINSTEP
+
+   **Symptom:** A chained session can land with less than its queue entry's brief asked for, and the oracle marks the entry done anyway with nothing on the queue or backlog carrying the rest. Seen 2026-11-27: entry Q149 (free label "Move the oracle queue into invariant's store"; brief: set records.queue to store, carry the existing entries over with their ids and states, prove a queue write leaves main clean). Its session wrote its own plan with one deliverable (an accepted ADR-035) and landed only that decision record, then was torn down. The chain step marked Q149 done because the session was torn down. Nothing was moved: config show still reports records.queue as repo. The commit message says "increments queued" and ADR-035's Increments table lists five increments accepted with the record, but none was on the queue, and the ADR still says "the work is queue entry Q149". The next entry, Q150 (nightly sweep LaunchAgent, brief: start only after the queue has moved into the store), was started on a dirty main and its window had to stop. The increments were queued by hand afterwards as Q215 to Q219.
+
+   **Expected:** (1) An entry whose session lands only part of its brief is not marked done unless the rest is carried by queued work; the session declares what it left, or the entry stays open. (2) An accepted decision record that lists build increments does not land unless each increment is on the queue or the backlog; a claim such as "increments queued" that is false does not pass review.
+
+   **Repro:** Queue an entry whose brief asks for a decision record plus the work it decides. Let the chained session write and accept only the decision record, land it, and tear down. The chain marks the entry done and starts the next entry, which assumed the work was finished. Compare the entry's brief with what landed, and the decision record's increment list with the queue.
+
+   **Suspected cause:** The chain's done transition keys on the session being torn down, not on the entry's brief being met or the unmet remainder being carried by other queued work. Separately, no review check compares a decision record's increment list with the queue and backlog, so a false "increments queued" claim passes. Both unverified.
+
+   **Affected:** :need:`COMP_ORACLE_CHAINSTEP` (the done transition after teardown, around _done), the landing in ADR-031, and the review of decision records. Related: ADR-027, ADR-031, ADR-035, IDEA_078, BUG_163, BUG_162.
+
+   **Fix sketch / next step:** Run bug-reproducer first: a red test where a chained session lands part of its brief with no remainder queued, expecting the entry not to be marked done; and a review-side test where an accepted decision's increment list names increments absent from the queue and backlog. Design of the declaration and the check is for feature-architect.
+
+   **Repro proof:** tests/test_bug_172_repro.py::test_BUG_172_partial_landing_does_not_mark_the_entry_done and ::test_BUG_172_accepted_decision_with_unqueued_increments_does_not_land (2026-11-27), both strict xfail. The first asserts that a chained entry whose torn-down session landed one deliverable of a three-part brief, with nothing queued for the rest, is not marked done; today the entry reads done. The second asserts that some gate on the way to the landing blocks and names the increments of an accepted decision record that are on neither the queue nor the backlog; today every docs gate passes and none mentions increments.
+
+   .. invariant-history:
+      - from: filed
+        to: reproduced
+        reason: 'red repro: tests/test_bug_172_repro.py, two strict-xfail tests'
+        forced: false
+      - from: reproduced
+        to: fixed
+        reason: null
+        forced: false
+
+.. bug:: A store to repo move leaves the plan page modified in the working tree, so four ADR-014 migrate tests fail on main
+   :id: BUG_173
+   :status: fixed
+   :severity: medium
+   :priority: high
+   :area: core/stores, domains/queue (store migrate --to repo, plan page render)
+   :affects: COMP_CMD_QUEUE,COMP_CORE_STORES
+
+   **Symptom:** After a store project's store migrate --to repo move, the plan page (invariant-docs/plan.rst) is left modified in the repository's working tree, so git status is not clean. Four tests in tests/test_adr_014_migrate_to_repo.py fail on main, each with the same assertion, that the porcelain status equals the empty string but is " M invariant-docs/plan.rst": test_an_edited_local_agent_is_committed_as_edited_and_named, test_the_round_trip_resolves_the_same_values_labelled_store_then_repo, test_a_project_with_no_wiring_installed_gets_none, test_a_failed_repo_merge_is_half_landed_and_resume_finishes_it. Found 2026-11-29 during ADR-035 increment 5 (session f06d4677); not caused by it.
+
+   **Expected:** A completed store to repo move leaves the working tree clean: whatever the move re-renders is either committed with the move or not rewritten at all.
+
+   **Repro:** Run the module with the host handoff unset, Python 3.14 and PYTHONPATH=src: pytest tests/test_adr_014_migrate_to_repo.py. The four tests above fail; the rest of the module passes.
+
+   **Suspected cause:** Unverified. The plan page render added or changed by ADR-035 increment 2 or 4 (the landing's re-render, or the QueueHome factory re-locating the project; DEC_ADR_035_I2, DEC_ADR_035_I4) may run after the --to repo move and write the page without it being committed. ADR-032's plan page (DEC_ADR_032_I6) is the other candidate. A bisect between those commits and the module's last green commit would settle it.
+
+   **Affected:** COMP_CMD_QUEUE (queue plan page render), COMP_CORE_STORES (store migrate --to repo landing). The ADR-014 --to repo landing in the migrate command.
+
+   **Fix sketch / next step:** Run bug-reproducer first: the four existing tests are already red on main, so confirm and record one as the proof. Bisect to the commit that introduced the dirty page, then feature-architect decides whether the re-render belongs inside the move's commit or must be skipped for a project that has just left the store. Red suite on main; the next sweep will report it too.
+
+   **Repro proof:** tests/test_bug_173_repro.py::test_BUG_173_a_completed_move_to_repo_leaves_the_working_tree_clean, committed 5ae31f1 (2026-12-04), one strict-xfail test: a project init'ed in-repo (no wiring), clean, moved to a store and landed, then moved back with store migrate --to repo (walked in the move's worktree, merged from the main checkout) expects git status --porcelain to be empty; today it reads " M invariant-docs/plan.rst". Confirmed (2026-12-04): the same four tests in tests/test_adr_014_migrate_to_repo.py still fail with that line (33 run, 4 failed). Not bisected.
+
+   .. invariant-history:
+      - from: filed
+        to: reproduced
+        reason: 'red repro committed 5ae31f1: tests/test_bug_173_repro.py, one strict xfail'
+        forced: false
+        evidence: 5ae31f1341c0ca015e6a236436aac9e8260d7726
+      - from: reproduced
+        to: fixed
+        reason: null
+        forced: false
+
+.. bug:: The test suite writes into the caller's repository when GIT_DIR is exported, as under git bisect run
+   :id: BUG_174
+   :status: fixed
+   :severity: high
+   :priority: high
+   :area: tests/conftest.py, test git helpers, core/git.py
+   :affects: COMP_CORE_GIT
+
+   **Symptom:** Running the test suite under git bisect run, which exports repository-locating GIT_* variables such as GIT_DIR to the script it runs, makes the tests' own throwaway git repositories write into the real repository. A stream of commits titled init landed on the bisect worktree's detached HEAD, and the main repository's .git/config got core.bare = true, after which the main checkout refused every git command with "this operation must be run in a work tree". The assistant restored core.bare to false; no refs, tags or stashes leaked. Observed 2026-12-01 in session eba92f24 with tests/test_adr_014_migrate_to_repo.py::test_a_project_with_no_wiring_installed_gets_none, at many commits between 72a03af, while bisecting BUG_173.
+
+   **Expected:** The suite isolates every git subprocess it spawns from the caller's git environment, so running it from a git hook, git bisect run, git rebase --exec or similar can never touch the repository it runs in.
+
+   **Repro:** From a git bisect run script (or any shell that exports GIT_DIR and GIT_WORK_TREE for a real repository), run pytest tests/test_adr_014_migrate_to_repo.py. Check the real repository afterwards for stray commits titled init on the checked-out HEAD and for core.bare = true in its config. A simpler probe: export GIT_DIR to a scratch repository's git directory and run any test that does git init in a temporary directory; the commits land in the scratch repository.
+
+   **Suspected cause:** The test git helpers (one per module, each a def git(cwd, *args) around subprocess) and the product's core/git.py inherit os.environ, so GIT_DIR, GIT_WORK_TREE, GIT_INDEX_FILE and GIT_COMMON_DIR override the cwd-based repository discovery and every git init, commit and config call in a temporary directory acts on the caller's repository. tests/conftest.py strips CLAUDE_PROJECT_DIR and INVARIANT_SESSION_ID but no GIT_* variable (the same kind of gap as BUG_058, one variable family over).
+
+   **Affected:** tests/conftest.py (autouse environment fixtures) and the per-module git helpers in the tests. Product exposure to check: core/git.py (COMP_CORE_GIT) builds its environment as os.environ plus GIT_OPTIONAL_LOCKS in _env(), and the remote helper does the same, so a product call that targets another repository by cwd or -C while invoked from a git hook inherits the hook's GIT_DIR and acts on the hook's repository. Other git spawners to check: domains/session.py, core/shell.py, core/rules.py, oracle/launchd.py, cli/conformance.py, cli/main.py.
+
+   **Fix sketch / next step:** Run bug-reproducer first: a test that sets GIT_DIR and GIT_WORK_TREE to a scratch repository, runs a helper that initialises a temporary repository, and asserts the scratch repository is untouched. Then feature-architect: add an autouse fixture in tests/conftest.py that deletes every repository-locating GIT_* variable (GIT_DIR, GIT_WORK_TREE, GIT_INDEX_FILE, GIT_COMMON_DIR, GIT_OBJECT_DIRECTORY, GIT_ALTERNATE_OBJECT_DIRECTORIES, GIT_NAMESPACE, GIT_PREFIX), and decide whether core/git.py scrubs them for a call that names a different repository than the caller's. Related: BUG_173 (its bisect surfaced this), BUG_058.
+
+   **Repro proof:** tests/test_bug_174_repro.py::test_BUG_174_suite_git_helpers_never_write_into_the_callers_repository, committed d0a218d (2026-12-04), one strict-xfail test: a scratch caller repository in tmp_path (one commit, seed), GIT_DIR exported at its git directory through monkeypatch, then an inner pytest session that loads tests/conftest.py and runs the suite's new_repo helper (git init and commit init in its own temporary directory). Expects the scratch repository untouched; today its history reads ['init', 'seed']. Asserts the suite-level symptom, not core/git.py's _env(). With GIT_WORK_TREE also exported the helper's commit finds nothing to commit, so the proof exports GIT_DIR alone. The test goes green with a conftest autouse scrub of GIT_DIR (checked locally, not committed). core.bare = true was not reproduced by this probe.
+
+   .. invariant-history:
+      - from: filed
+        to: reproduced
+        reason: 'red repro committed d0a218d: tests/test_bug_174_repro.py, one strict xfail'
+        forced: false
+        evidence: d0a218d4d711f2bee8996ea76cf9fd027f1acc11
+      - from: reproduced
+        to: fixed
+        reason: null
+        forced: false
+
+.. bug:: Register passkey shows a name prompt and then does nothing: the credential create runs after the tap's user activation is spent
+   :id: BUG_175
+   :status: fixed
+   :severity: high
+   :priority: high
+   :area: oracle web page signing section (registerPasskey)
+   :affects: COMP_ORACLE_WEBPAGE, COMP_ORACLE_SIGNING
+   :decided_by: DEC_ADR_037_I1
+   :residue: iPhone leg after the fix: on an iPhone in Safari (or the home-screen app) paired to the oracle over HTTPS with signing available and no passkey registered, tap Register... in the Signatures section\; the iOS passkey sheet must open from that tap, Face ID must create the passkey, and the row must show the pending registration and its guidelines signer add line. Then, with a signing request open, tap Sign... on its card\; the Face ID sheet must open from that tap and the card must say Signed. Any failure must be shown prominently with its reason.
+
+   **Symptom:** On the iPhone oracle page, tapping Register... in the signing section shows a name prompt; after a name is entered no passkey sheet (Face ID) appears and nothing visible happens. Observed 2026-12-01 on the first real use of ADR-037 increment 1. Two registration challenges issued on the one evening sit in the signing challenges folder, one per attempt, and no pending registration was ever posted, so the GET of the registration options succeeded and the flow stopped at the browser's credential create call.
+
+   **Expected:** Register... opens the iOS passkey sheet on the tap, Face ID creates the passkey, and the page shows the pending registration and the exact guidelines signer add line for it. Any failure is shown prominently, with its reason.
+
+   **Repro:** Open the oracle page on an iPhone in Safari with signing available, tap Register..., enter a name. No sheet appears and no pending registration is recorded.
+
+   **Suspected cause:** registerPasskey in the oracle page script (around line 2280 of src/invariant/oracle/webpage.py) calls the modal name prompt, then awaits a network fetch of the registration options, and only then calls the credential create. WebKit requires a WebAuthn create or get to run inside the transient user activation of the tap; the modal prompt and the awaited round trip spend it, so Safari rejects with NotAllowedError or never shows the sheet. The failure is also hardly surfaced: the error lands only in the small passkey row line (local.error, signing_failed), which the user did not notice. signRequest (Sign...) calls the credential get directly in the tap and is probably fine, but should be checked against the same rule.
+
+   **Affected:** The signing section and registerPasskey in src/invariant/oracle/webpage.py (COMP_AGENT_ORACLE_WEB); decision DEC_ADR_037_I1 (ADR-037 increment 1, signed rulings). The terminal fallback for rulings still works.
+
+   **Fix sketch / next step:** Run bug-reproducer first, then feature-architect. Fetch the registration options before the gesture (on page load or when the signing section renders, refreshed when used), or split into two taps with an inline name field so the create call is the first thing the second tap does. No modal prompt. Show errors prominently with their reason. Tests must cover that the create call is made with no await before it in the tap handler, and that the Sign... handler obeys the same rule.
+
+   **Repro proof:** ``tests/test_bug_175_passkey_user_activation.py::test_BUG_175_credential_call_runs_inside_the_taps_user_activation`` (2026-12-01), the register case under a strict xfail — a static check over the served page script: the tap handler must reach the credential call with no await, no modal prompt (prompt, confirm, alert) and no .then before it. Today registerPasskey reaches navigator.credentials.create after ['await #1', 'await #2', 'modal prompt()'] (window.prompt for the name, the awaited options fetch and its json). The signRequest case (navigator.credentials.get) passes in the same run, so the check can go green. Real Safari behaviour is not provable in-target; the iPhone leg is recorded as residue.
+
+   .. invariant-history:
+      - field: affects
+        was: COMP_AGENT_ORACLE_WEB
+        now: COMP_AGENT_ORACLE_WEB, COMP_ORACLE_WEBPAGE
+        reason: point at the page component
+        date: '2026-12-01'
+      - field: affects
+        was: COMP_AGENT_ORACLE_WEB, COMP_ORACLE_WEBPAGE
+        now: COMP_AGENT_ORACLE_WEB, COMP_ORACLE_WEBPAGE, COMP_ORACLE_SIGNING
+        reason: signing component
+        date: '2026-12-01'
+      - field: affects
+        was: COMP_AGENT_ORACLE_WEB, COMP_ORACLE_WEBPAGE, COMP_ORACLE_SIGNING
+        now: COMP_ORACLE_WEBPAGE, COMP_ORACLE_SIGNING
+        reason: wrong component, the page owns it
+        date: '2026-12-01'
+      - from: filed
+        to: reproduced
+        reason: 'red: tests/test_bug_175_passkey_user_activation.py, registerPasskey reaches navigator.credentials.create only after a modal prompt and two awaits (the options fetch and its json), so the tap''s user activation is spent; signRequest reaches the credential get with none'
+        forced: false
+      - from: reproduced
+        to: fixed
+        reason: inline name field, options fetched before the tap, prominent failures, typing hold ends on any touch off the field (DEC_ADR_037_B175)
+        forced: false
+
+.. bug:: A permission wait cut off by a second window taking over the session stays on the Needs you card for days
+   :id: BUG_176
+   :status: fixed
+   :severity: medium
+   :priority: medium
+   :area: oracle/scan, hosts/claude_code_telemetry, oracle/panel
+   :affects: COMP_ORACLE_SCAN,COMP_HOSTS_CLAUDE_CODE_TELEMETRY,COMP_ORACLE_PANEL,COMP_ORACLE_ATTENTION
+
+   **Symptom:** The oracle keeps a "waiting on a permission" signal for days after the question it came from was cut off. On 2026-11-29 a chained window called AskUserQuestion and the host's attention record went to waiting (kind permission, message "Claude needs your permission"). Within seconds the same Claude session was resumed in a second window; the transcript records the interrupted tool call ("the session ended before this call's result was recorded"), then "No response requested.", then "Remote Control disconnected, another connection took over this session". No prompt has been pending since, yet on 2026-12-02 the oracle snapshot still shows the row's signal as waiting, cause permission, alert true, and the host's pid source reads "conflict" with both pids alive. The phone page shows a false Needs you card ("Claude needs your permission (2877 min)").
+
+   **Expected:** (a) A wait whose tool call was interrupted, or whose session was taken over by another window, is cleared, or shown as something else (for example "two windows hold this session"), never as a pending permission. (b) A wait that came from AskUserQuestion is shown as a question, not as a permission.
+
+   **Repro:** In a Claude Code window let the session call AskUserQuestion and leave it unanswered. Resume the same session in a second window so the first window's call is interrupted. Open the oracle page: the Needs you card for the session stays, its minute count keeps growing, and the host shows a pid conflict.
+
+   **Suspected cause:** Unknown, needs investigation. Candidates: the waiting signal is set from the notification or permission hook and is cleared only by a later prompt, stop or tool-result event, none of which arrives for an interrupted call; the pid conflict (two live pids for one host session) is not treated as a reason to drop or downgrade the wait; the notification message is mapped to cause permission without looking at which tool asked.
+
+   **Affected:** oracle/scan (COMP_ORACLE_SCAN), the host telemetry reader (COMP_HOSTS_CLAUDE_CODE_TELEMETRY), the oracle panel (COMP_ORACLE_PANEL), and the attention record (COMP_ORACLE_ATTENTION), per docs/architecture/overview.rst.
+
+   **Fix sketch / next step:** bug-reproducer first: a red test that a host record whose waiting signal predates an interrupted-tool-call marker, or whose pid source is "conflict", does not render a pending-permission Needs you card; and a red test that an AskUserQuestion wait carries kind question. Start from where scan sets and clears the waiting signal and how the panel turns it into a card. The Darvag session of 2026-11-29 is the live evidence.
+
+   **Repro proof:** tests/test_bug_176_repro.py, committed ff0c75b (2026-12-04), two strict-xfail tests asserting the Needs you cards the panel shows. (a) test_BUG_176_a_session_taken_over_by_a_second_window_shows_no_pending_permission: a session whose host has a two-day-old permission wait and two live per-process records (the scan reads pid_source conflict) expects no "Waiting for your permission" card; today it shows one. (b) test_BUG_176_an_ask_user_question_wait_is_shown_as_a_question: the real hooks, in order prompt, PreToolUse of AskUserQuestion, then a Notification (permission_prompt, "Claude needs your permission"), expect the card "Waiting for your answer"; today it reads "Waiting for your permission". Live evidence note: the attention record's wait is dated two seconds after the transcript's interrupted-tool-call marker, not before it, so a fix keyed on "wait predates the marker" would not have cleared the live case.
+
+   .. invariant-history:
+      - from: filed
+        to: reproduced
+        reason: 'red repro committed ff0c75b: tests/test_bug_176_repro.py, two strict xfail'
+        forced: false
+        evidence: ff0c75b9670dbda2387e421be80af46c04f908a9
+      - from: reproduced
+        to: fixed
+        reason: Fixed; DEC_ADR_007_B176
+        forced: false

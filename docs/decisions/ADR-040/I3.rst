@@ -1,0 +1,426 @@
+ADR-040: I3 to I5
+=================
+
+.. dec:: ADR-040 increment 3 as built: the Recent reviews feed, read-only
+   :id: DEC_ADR_040_I3
+   :status: accepted
+   :part_of: DEC_ADR_040
+   :affects: COMP_ORACLE_REVIEWS, COMP_ORACLE_PANEL, COMP_ORACLE_WEBPAGE, COMP_ORACLE_WEB, COMP_ORACLE_SIGNING, COMP_DOMAINS_PIPELINE, COMP_CORE_MANIFEST, COMP_CLI_MAIN
+
+   Every item is a *design reading* within D8 and ruling 7.
+
+   - **The record survives teardown, in every records mode** (D8's open
+     check). ``records.*`` places a project's committed records (``repo``,
+     ``store``, ``local``; an in-repo project's data store, ADR-035 D4) and
+     never its runtime state: ``pipelines/<id>.json`` lives under
+     ``Manifest.state_root``, the repository's git common directory unless
+     ``paths.state`` or ``INVARIANT_STATE_ROOT`` says otherwise, whatever the
+     records say. ``session teardown`` removes the worktree, the branch and
+     the registry entry, and nothing under ``pipelines/``.
+     ``tests/test_adr_040_pipeline_survives_teardown.py`` proves it in each
+     mode: every record in the repository, the wiring ``local``, the queue in
+     a data store, and a store home. The one placement that loses a record is
+     not a records mode: a relative ``paths.state`` read from a linked
+     worktree resolves inside that worktree, "a state root per checkout"
+     (:doc:`state model </architecture/state_model>`), where a session's
+     state was never shared to begin with. The feed reads each registered
+     project's state root from the root the index holds, its main checkout.
+   - **The landed commit.** An in-repo session recorded no commit: ADR-014
+     D6 writes ``landing.repo`` for a store project only. ``session merge``
+     now writes it into the session's pipeline once the merge is verified:
+     ``PipelineDomain.record_landed`` sets ``evidence["landed"]`` to
+     ``{commit, at}`` on the current pipeline, under the record's lock, the
+     base's commit after the merge. A record that cannot be written costs the
+     merge nothing: it is said in the merge's output. The feed reads the commit
+     there, else a store project's ``landing.repo``, else says it was not
+     recorded (a landing made before this increment).
+   - **The port.** ``oracle/reviews`` holds ``Reviews``, the read-only port
+     the page reads through (``read`` for every state read, ``verdicts`` for
+     one landing's), and ``ReviewReader``, its implementation over each
+     registered project's state root through an ``InertStore``, which the CLI
+     composes and hands the page (``_oracle_review_reader``). A landing is a
+     session whose history reached ``merged``; its verdicts are every
+     pipeline's of the record, the completed ones first, in the order
+     recorded. Its time is ``landed.at``, else the pipeline's ``finished``,
+     else the session's heartbeat. Only a session file written inside the
+     window is opened, each parsed once per change (its path and modification
+     time), and a project's state root and window are found again once a
+     minute. ``verdict_view`` is one verdict as an inset shows it (rule,
+     status, evidence lines, note, what was read, judged-by), shared with the
+     verdict card of ADR-037 D18 so the two cannot word a verdict apart.
+     ``Reviews`` is a port of the Repository pattern
+     (``patterns.rst#enterprise.repository``), implemented by
+     ``ReviewReader`` and injected by the composition root
+     (``patterns.rst#enterprise.dependency-injection``).
+   - **The window.** ``oracle.reviews.days``, a manifest key, default 14, a
+     whole number of at least 1, refused otherwise. It resolves through the
+     levels as ``oracle.chain`` does (the user's ``defaults:``, the store,
+     the repository), so each project's window is its own.
+   - **The cards.** ``oracle/panel.reviews_view`` words the read: one card
+     per landing, newest first, the project as the kicker with the landing's
+     age, the session's name as the title, and a line with the commit (12
+     characters) and the verdicts' count and fails. Opened, the card reads
+     ``GET /api/review?id=<landing>`` and draws one inset per verdict, the
+     verdict card's inset (``verdictInset``): "<rule> · <status>", the
+     evidence lines in monospace, the note, "Read: …", and "Judged by <agent>
+     on <model>" from the host's stamp. The overview's Recent reviews section
+     follows Projects; each project's Chain screen shows its own cards after
+     its Queue.
+   - **The unseen count.** A fifth summary tile, "Reviews", while the server
+     reads reviews (four tiles, as before, when it does not). Its count is
+     the cards this browser has not opened: the page keeps the opened
+     landings in its own storage, so nothing is written on the Mac, nothing
+     is acknowledged and nothing is held. The panel gives the tile its cards'
+     ids (``unseen``), and the strip counts the unseen ones for any tile that
+     carries them; the Leftovers tile names the screen it opens (``opens``).
+     The strip tests no tile's id, so a tile added later draws with no new
+     branch (``solid.open-closed``). An unseen card carries a "New"
+     chip. The strip keeps its geometry with five tiles: the tile's side
+     padding narrows to 6 px and a label does not wrap.
+   - **Failed reads.** A reader that raises gives the view ``reviews.error``,
+     said in the section, and the rest of the page draws as before; a
+     project whose state cannot be read is named with the reason. A verdict
+     read that fails is a problem inset in the card, and the next opening
+     reads again. The page keeps refreshing as it does.
+   - **Plug-ins.** None added: every module is host code (D11), and the
+     change owes the ``empty`` removal run.
+
+.. dec:: ADR-040 increment 4 as built: Overturn… before the merge and after it, the command, the feed's action, the sentence
+   :id: DEC_ADR_040_I4
+   :status: accepted
+   :part_of: DEC_ADR_040
+   :affects: COMP_CMD_GUIDELINES, COMP_DOMAINS_OVERTURN, COMP_CORE_VERDICTS, COMP_CORE_RULES, COMP_CORE_GUIDELINES, COMP_ORACLE_REVIEWS, COMP_ORACLE_REVIEWACTIONS, COMP_ORACLE_WEBACTIONS, COMP_ORACLE_WEB, COMP_ORACLE_PANEL, COMP_ORACLE_WEBPAGE, COMP_CLI_MAIN, COMP_DATA_AGENTS
+
+   Every item is a *design reading* within D9, D2 and ruling 6, except
+   four the user ruled on 2026-12-09, answering this increment's interview:
+   the follow-up is an ``idea`` (ruling 6's "chore item": the backlog has
+   no chore type); the page's Overturn… takes the after-landing route
+   only, the before-the-merge route staying the command's; the user's fail
+   is superseded by the next verdict on the rule (*amended by* :ref:`ruling
+   13 <adr-040-ruling-13>`: only by a pass or N/A on a change that differs);
+   and a pipeline committed but not yet merged is refused, "overturn it once
+   it has landed".
+
+   - **The command.** ``invariant guidelines verdicts overturn <session>
+     <rule> --note <text> [--json]``, run in the project: the project is
+     the one the working directory resolves, as a Chain screen action runs
+     in its project's main checkout, so the page reaches every managed
+     project and a person at a terminal runs it there. The session is named
+     by its id and read from the project's state root, a torn-down one
+     included. The note is one line of 1 to 280 characters after its ends
+     are trimmed (ruling 6, not ``guidelines.verdicts.note_max_chars``), and
+     the privacy scan finds nothing in it, whatever ``privacy.scope`` says.
+     No passkey: it only tightens.
+   - **Which verdict.** The latest recorded on the rule in that session,
+     the one the change stood on: before the merge, the running pipeline's;
+     after it, every pipeline's of the session, the completed first, in the
+     order recorded (the feed's order). Refused, exit 1, nothing written:
+     no verdict on the rule; a latest that is a ``fail`` already ("it only
+     tightens"); a latest that is the user's overturn already.
+   - **Before the merge** (the session's history never reached ``merged``,
+     and it is neither ``abandoned`` nor ``torn_down``): the user's fail is
+     appended to the running pipeline's ``evidence["verdicts"]`` through
+     ``PipelineDomain.record_verdicts``, in the state the pipeline is in:
+     the overturned verdict's citations (with their blobs), tests and
+     ``ruleset``, ``status: fail``, the user's note, ``surface: cli``, and
+     ``overturned``, the status it overturned, an engine-only key a
+     submission may not carry. A pipeline in a terminal state (committed,
+     waiting only for its merge) or none is refused, "overturn it once it
+     has landed"; a session that ended without a merge is refused, "it
+     never landed".
+   - **It holds the landing.** ``core/verdicts``: a rule whose latest record
+     carries ``overturned`` stands ``overturned`` (``OVERTURNED``), a fail
+     at any severity, read without the predicates' re-check and set aside
+     by no engine N/A, since it is the user's word and not an agent's
+     judgement. The standing carries what follows as data, set where the
+     standing is read (``_standing_of``), so no caller tests its kind
+     (``solid.open-closed``): ``holds_any_severity``, true for an overturned
+     rule, and ``fix``, its own fix line naming the note and the rework
+     routed by the rule's fix kind. ``guidelines.blocking_verdicts`` counts
+     a rule at ``blocker`` or one whose standing ``holds_any_severity``, so
+     the user's fail holds the landing at ``warn`` as at ``blocker``; its
+     message names the guidelines that hold the landing, not their
+     severity, and both it and ``guidelines.verdicts_complete`` give a
+     standing's own ``fix`` where it has one, the default fix otherwise. The
+     session reworks the change, routed by the rule's fix kind (D7), and the
+     judge judges the rule again.
+     *Amended 2026-12-22 for BUG_203 by* :need:`DEC_ADR_040_B203`, twice.
+     This item said the overturn "is superseded by the next verdict recorded
+     on the rule", as every verdict is: by :ref:`ruling 13
+     <adr-040-ruling-13>` only a pass or N/A on a change that differs from
+     what was overturned answers it. And it ended "A live grant passes it as
+     it passes any failure", a design reading that let a session pass the
+     user's word with a grant of its own: a grant passes an overturned rule
+     only where the user gave it over that overturn.
+   - **After the landing:** an ``idea`` item, since the backlog's item types
+     are ``idea`` and ``bug`` and an overturned verdict owes no
+     reproduction, titled "Overturned verdict: <rule> on <commit>" (the
+     landed commit's first 12 characters, else "on session <id>" for a
+     landing made before the commit was recorded), its body the note, the
+     overturned verdict's status and evidence lines, and the session (who
+     judged it is the feed's to show: ``core/verdicts`` reads no acting
+     agent);
+     then a queue entry naming it, auto, at position 1, added by ``user``,
+     its brief one line naming the rule, the commit, the note and the fix
+     kind's route. Refused, exit 1, nothing written, where an open item of
+     that title exists: overturned already, named. The item and the entry
+     are written through ``domains/workitem`` and ``domains/queue`` with the
+     committers the CLI injects, as ``item new`` and ``queue add`` are.
+   - **Audited.** Each route leaves its record where it acts: the user's
+     fail in the pipeline's evidence, with ``overturned``; the item and the
+     queue entry, each committed as a backlog and a queue write are. A run
+     from the page is also the actions log's start and done lines, as every
+     page action is.
+   - **The domain.** ``domains/overturn.OverturnDomain`` decides the route
+     and writes through the pipeline domain and the ``FollowUp`` port it
+     owns (``filed``, ``file``, ``queue``); the CLI's ``BacklogFollowUp``
+     implements it over the work-item and queue domains, a Facade
+     (``patterns.rst#gof.facade``) injected by the composition root
+     (``patterns.rst#enterprise.dependency-injection``). ``Overturned`` is
+     its answer, a value (``patterns.rst#domain.value-object``).
+   - **The page.** In an opened review card, the latest verdict of each rule
+     whose status is ``pass`` or ``na`` carries "Overturn…" where the page
+     may act. It opens a field under the verdict ("Why, for the session",
+     1 to 280 characters) with an "Overturn…" pill, which opens the confirm
+     sheet: ``GET /api/confirm?row=<key>&note=<text>``, the key
+     ``<project>|review:overturn:<session>:<rule>``. The server reads the
+     landing again through the ``Reviews`` port the CLI hands
+     ``RemoteActions``, derives the step itself (``oracle/reviewactions``:
+     ``invariant guidelines verdicts overturn <session> <rule> --note
+     <text>`` in the project's root) and binds the note with it in the
+     nonce; ``POST /api/act`` carries the key and the nonce only, and a step
+     derived differently at the press is not run. One overturn per landing
+     at a time. The oracle writes nothing itself. The feed shows landings
+     only (ruling 7), so the page's overturn takes the after-landing route;
+     the before-the-merge route is the command's, for a session still in
+     flight.
+   - **The words.** An overturn record's inset reads "Overturned by the
+     user" in place of its judged-by line (``verdict_view``'s ``by``). The
+     command's confirm and deed words are one more row of ``panel``'s step
+     table: ``("guidelines", "verdicts", "overturn")`` in ``_COMMANDS``,
+     keyed ``overturn`` in ``_STEPS``, so ``step_words`` maps it as it maps
+     every other command.
+   - **The sentence** (D2): ``core/guidelines.OVERSIGHT_OVERTURN``, "The
+     user sees every recorded verdict on the oracle page afterwards and may
+     overturn any; an overturn reopens the work.", ends the verdicts line in
+     every project, after the judged sentence where it is said; the block,
+     ``verdicts submit``'s line and the agents' briefs carry it on their
+     next render.
+   - **Plug-ins.** None added: every module is host code (D11), and the
+     change owes the ``empty`` removal run.
+
+.. dec:: BUG_203: an overturn stands until the change differs and the rule passes again, and no override of the session's own passes it
+   :id: DEC_ADR_040_B203
+   :status: accepted
+   :part_of: DEC_ADR_040
+   :amends: DEC_ADR_040_I4, DEC_ADR_012_D5, DEC_ADR_032_D7
+   :affects: COMP_CORE_VERDICTS, COMP_CORE_RULES, COMP_CORE_GIT, COMP_DOMAINS_SESSION, COMP_DOMAINS_PIPELINE, COMP_DOMAINS_OVERTURN, COMP_CLI_MAIN, COMP_CMD_RULES, COMP_CMD_GUIDELINES, COMP_DATA_AGENTS
+
+   BUG_203. An overturn reopens the work (ruling 6), but the gate let a live
+   grant pass an ``overturned`` standing as it passes any failure, and on a
+   rule the project owns a session grants itself that override, unsigned. So
+   the user's fail could be landed over with nothing reworked. The user
+   ruled it a hole to be fixed (:ref:`ADR-044 ruling 10
+   <adr-044-ruling-10>`). An agent's fail is a judgement an override may
+   pass; the user's overturn is the user's word, and only the user's later
+   word or a new judgement answers it.
+
+   *The user's rulings it is built to:* rulings 6 and :ref:`13
+   <adr-040-ruling-13>` here; ruling 10 of ADR-044, and
+   :need:`DEC_ADR_044_D4`, which offers no ``once`` for an overturned
+   judgement "on a rule the project owns". The rest is *design reading*.
+
+   *What clears an overturn (ruling 13).*
+
+   - **A pass or N/A on a change that differs.** Both halves, and nothing
+     else. A fail the session records is kept as any verdict is, and the
+     overturn stands under it, so it opens no override.
+   - **"The change" is every file the change touches, by content:** each path
+     that differs from the merge base, or that git does not track yet, with
+     its content, its executable bit, or that it is gone
+     (``core/git.change_digest``, the paths ``changed_lines`` answers with).
+     The whole change, not the cited files and not only the files the rule
+     applies to, because rework may land anywhere: a test that was missing is
+     a new file the rule does not name, and a verdict resting on tests, or an
+     N/A, cites no file at all. A cited file deleted is a difference; where
+     no file of the change meets the rule any more, no verdict is owed and
+     nothing is held.
+   - **Content alone counts.** A commit, a squash or a rebase that leaves
+     every such file as it was is the same change; so is an edit made and
+     then reverted. ``tree_signature`` was weighed and not used: it names the
+     commit, so a commit would have cleared an overturn. An edit to a file
+     outside the change makes that file part of the change, as every gate
+     reads it. The session's declared file set does not count: declaring a
+     file edits nothing.
+   - **Recorded by the engine, never claimed.** A verdict's record gains
+     ``change``, the digest of the change it was judged over, and so does the
+     user's fail, the change as it stood when the user overturned. Cited
+     blobs were weighed first and cannot carry this: they cover the cited
+     files only. A submission naming ``change`` is refused, as one naming
+     ``state`` is.
+   - **What was overturned** is the change the overturned verdict was judged
+     over and the change as it stood at the overturn, for every overturn on
+     the rule in the session. Going back to any of them is the change the
+     user overturned again, so the overturn stands again, whatever pass was
+     recorded in between.
+   - **Refused at the door, and read again at the gate.** A pass or N/A on an
+     overturned rule over a change that does not differ is refused at
+     submission, a seventh predicate, ``P7``, naming the note and the rework,
+     with nothing written. The gate does not trust that: it reads the
+     recorded ``change`` and the change now (``overturn_in_force``), so a
+     record that reached the evidence another way clears nothing.
+   - **A new pipeline does not drop it.** The reading runs over the session's
+     pipelines in order (``RuleContext.earlier_pipelines``, handed in with
+     the running one). It starts afresh after a pipeline that reached its
+     landing (``evidence["guidelines_landings"]``): there the overturn was
+     answered by the rework, or by the user's own word over it, a grant or a
+     forced advance. An abandoned pipeline answered nothing.
+   - **Unknown is not different.** A change git cannot read, or a verdict
+     recorded with no ``change``, clears nothing. An overturn that carries
+     none, one an older invariant recorded or one made while the change could
+     not be read, says nothing to compare with, so no verdict clears it; the
+     way out is the user's, who may overturn that rule again, which records
+     the change as it then stands. Every other second overturn is refused as
+     before.
+   - *Limit.* The engine sees that the change differs, not that it is better.
+     A trivial edit satisfies it, and so does a rebase that brings another's
+     edit into a file the change touches. The change is measured from the
+     session's base, as in every gate, so work committed straight onto the
+     base is in no change any more. What stays is the judge, and the
+     user, who sees the new verdict on the Reviews screen and may overturn it.
+
+   *What an override may do.*
+
+   - **A rule the project owns: refused.** ``invariant override <rule>`` is
+     refused while the user's overturn stands on the rule, at any severity,
+     with nothing written and no signing request filed. The refusal is ``core/rules.guideline_override_refusal``'s,
+     the one place that says why a guideline takes no override, so ADR-044
+     increment 1 asks it and holds no copy. It names the overturn's note,
+     the rework by the rule's fix kind, and the verdict to record then.
+     Once the overturn is answered, an override is granted as on any verdict.
+   - **A rule the user owns: the user may still pass it.** Its override is
+     the user's own ruling already, at a terminal or signed
+     (:need:`DEC_ADR_032_D7`, :need:`DEC_ADR_037_D4`), so one given after the
+     overturn is the user's later word. What the user confirms or signs names
+     the overturn and its note, and the grant records it.
+   - **A grant given before the overturn passes nothing.** Refusing the
+     command is not enough: a grant can be held when the user overturns. So
+     the gate decides by what the grant was given over. A grant carries
+     ``over``, naming the overturn the user was shown when it was given, and
+     an ``overturned`` standing is passed only by a grant whose ``over``
+     names that very overturn. Every other grant, one recorded by an older
+     invariant included, is named as unused with the reason, and it stays
+     held until ``--clear``, as any unused grant does.
+   - **How an overturn is named.** By the start of the pipeline that holds it
+     and the place of the user's fail in ``evidence["verdicts"]``, which is
+     append-only and ordered by position. No clock time is compared: a
+     verdict record carries none, and two clocks would decide a race. An
+     overturn recorded while the user was being asked is not the one the
+     grant names, so the grant does not pass it. The next overturn on the
+     same rule is another place, and the name holds across a new pipeline,
+     so the user's grant does too.
+   - **What is said.** The gates' fix lines give an overturned rule its own
+     rework line, which says that a pass on the same change is refused and a
+     fail clears nothing, and no ``invariant override`` line. The judge's
+     template names the standing ``overturned`` among those it judges, and the
+     lander's routes it as the user's fail, by the rule's kind of fix. ``guidelines verdicts
+     show`` and the gate name the unused grant and why; ``session status``
+     says of it that it passes nothing, in place of what it would pass;
+     ``pipeline ack``'s refusal says an overturned verdict is reworked first.
+   - **The behaviour is data on the standing** (``solid.open-closed``).
+     ``Standing.refuses_grant`` holds why a grant not given over it passes it
+     nothing, empty for every other standing. ``_standing_of`` sets it where
+     it sets ``holds_any_severity`` and ``fix``; ``standing_of``,
+     ``unused_grants`` and the fix lines read it and test no kind.
+   - **Who owns what.** ``core/verdicts``: ``overturn_in_force``, the one
+     reading of whether the user's overturn stands on a rule, answering an
+     ``Overturn`` (its note, its name, the changes overturned, its fix line),
+     a value (``patterns.rst#domain.value-object``), and P7, which asks it.
+     ``core/git``: ``change_digest``. ``core/rules``: ``session_change``, that
+     digest for a session's tree; ``user_overturn``, the reading over the
+     session's pipelines and the change now, handed to ``core/verdicts`` in
+     ``Facts``; ``grants_over_overturn``, the held grants given over the
+     overturn that stands; the refusal. ``domains/pipeline`` hands the
+     earlier pipelines in and answers ``change_of`` and ``overturn_of`` for
+     ``domains/overturn``, which records the change with the user's fail. ``domains/session.grant_override`` records ``over``
+     and hands the refusal the running pipeline, which it did not see before.
+     ``cli/main`` reads the overturn before it asks the user, so the grant
+     names what the user was shown.
+   - **Not decided here.** Nothing is left open: whether a bare re-judgement
+     counts, which this record first left to the user, is ruling 13.
+   - **Plug-ins.** None added: every module is host code (D11), and the
+     change owes the ``empty`` removal run.
+   - **Tests.** ``tests/test_bug_203_repro.py``, unchanged with its marker
+     removed, ``tests/test_bug_203_override_of_an_overturn.py`` and
+     ``tests/test_bug_203_what_clears_an_overturn.py``;
+     ``tests/test_adr_040_overturn.py``'s ``test_a_grant_passes_it_as_any_failure``,
+     which held the amended sentence, is replaced by its opposite.
+
+.. dec:: ADR-040 increment 5 as built: verdicts propose, the verdict request and its card retired, no shim
+   :id: DEC_ADR_040_I5
+   :status: accepted
+   :part_of: DEC_ADR_040
+   :affects: COMP_CLI_SIGNED_VERDICTS, COMP_CLI_MAIN, COMP_CMD_GUIDELINES, COMP_DOMAINS_SIGNING, COMP_DOMAINS_GUIDELINES, COMP_DOMAINS_PIPELINE, COMP_CORE_SIGNING, COMP_CORE_SIGNINGSTORE, COMP_CORE_VERDICTS, COMP_ORACLE_SIGNING, COMP_ORACLE_WEB, COMP_ORACLE_WEBPAGE, COMP_ORACLE_PANEL, COMP_ORACLE_REVIEWS
+
+   Ruling 10 (:need:`DEC_ADR_040_D10`), the user's; what counts as "the
+   verdict flow" and what stays are *design readings*. The flow is the
+   whole of what :need:`DEC_ADR_037_D19` gave each owner for the verdict
+   request, so each owner loses its part and nothing is left for a caller
+   that no longer exists. No alias, no deprecation, no shim.
+
+   - **The command.** ``cli/signed_verdicts`` is deleted, and ``cli/main``
+     loses ``guidelines verdicts propose``'s parser entry and its delegate.
+     The ``verdicts`` group keeps ``submit``, ``overturn`` and ``show``.
+     BUG_183 is closed with it: the parser walk of
+     ``tests/test_idea_042_session_id_arg.py`` finds no command carrying the
+     shared ``--id`` that resolves no session.
+   - **``domains/signing``.** ``VerdictSigning``, its port ``VerdictDesk``,
+     its outcomes ``Decided`` and ``Returned``, ``RETURNED`` and
+     ``PlanChanged`` go. ``RulingSigning``, ``Waiting``, ``Declined``,
+     ``pick_signer``, ``SignerEnrolment``, ``SignerApproval`` and
+     ``revocable`` stay: the rulings, the queue entry's model
+     (``cli/signed_entries``) and a Fable entry still sign through them.
+   - **``domains/guidelines``.** ``propose_verdicts``, ``record_signed``,
+     ``VerdictProposal`` and the ``read`` checks (``READ_MAX_ITEMS``,
+     ``READ_MAX_CHARS``, ``_read_problems``) go; ``submit_verdicts`` is
+     unchanged. **``domains/pipeline``**: ``record_verdicts`` loses
+     ``signatures``, which only ``record_signed`` passed.
+   - **``core/signing``.** ``VERDICTS``, ``RULING``, ``kept_digest``,
+     ``VerdictDecision``, a request's ``kind``, ``rules`` and
+     ``challenge(kept)``, and a record's ``kept``, ``rejected`` and
+     ``signed_digest`` go: every request is a ruling's, its challenge is
+     over the plan's digest, and ``verify_record`` verifies over the
+     record's digest. **``core/signingstore``**: ``file(kind=)``,
+     ``put_signature(kept=)``, ``reject``, ``rejections``, ``send_back``
+     and ``decision`` go, and ``decline`` no longer asks a request's kind.
+   - **The page.** ``oracle/signing`` loses the verdict request's view,
+     ``reject``, ``send_back`` and the kept challenge in ``sign``;
+     ``oracle/web`` loses ``POST /api/signing/reject`` and ``POST
+     /api/signing/return``, which now answer as any unknown path does;
+     ``oracle/webpage`` loses ``verdictCard`` and its handlers, and
+     ``oracle/panel`` its twelve words. ``verdictInset`` stays: the Recent
+     reviews feed draws each verdict in it, and ``oracle/reviews``'
+     ``verdict_view`` is now its one wording.
+   - **What stays, read only** (*design reading*). Evidence is append-only,
+     so a verdict the retired command recorded keeps its ``signed`` key and
+     a pipeline keeps its ``evidence["signatures"]``. ``signed`` stays among
+     ``core/verdicts``' engine-only keys, so a submission naming it is still
+     refused and the gate's re-check still drops it; ``VerdictRecord`` no
+     longer carries the field, since nothing writes it. Nothing reads
+     ``evidence["signatures"]``.
+   - **Data already on the Mac.** A request file in ``<home>/signing/``
+     still carrying ``kind`` reads as before, the key ignored; no verdict
+     request is open (each expired after its 24 hours), and an expired
+     request is never shown, signed or declined, so nothing is migrated.
+     ``signing/rejections/`` is left as written and read by nothing; the
+     signing home is the user's live data, which the change does not touch.
+   - **Tests.** The pin's tests of ADR-037 increment 5 (ruling 11, D16),
+     which stay, move with the shared fixtures to
+     ``tests/test_adr_037_pin_judgement.py``; the verdict request's tests
+     are deleted with ``tests/test_adr_037_signed_verdicts.py``, and
+     ``tests/test_idea_084_decline.py`` drops its verdict cases.
+     ``tests/test_adr_040_retired_verdict_request.py`` proves the command,
+     the routes, the module and the words gone, and an old request file
+     still read.
+   - **Plug-ins.** None added: every module is host code (D11), and the
+     change owes the ``empty`` removal run.

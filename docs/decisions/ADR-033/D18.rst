@@ -1,0 +1,493 @@
+ADR-033: D18 to I1
+==================
+
+.. dec:: Each plug-in declares its data policy; the default keeps data dormant and restores it; deletion only by explicit user action
+   :id: DEC_ADR_033_D18
+   :status: accepted
+   :part_of: DEC_ADR_033
+   :affects: COMP_CORE_GUIDELINES, COMP_DATA_SCAFFOLD
+
+   Ruling :ref:`17 <adr-033-ruling-17>`.
+
+   - ``data: {on_remove, on_lock, migrations}``. ``on_remove`` and
+     ``on_lock`` are ``dormant`` (the default: data stays where it is,
+     unread, and is read again when the plug-in returns) or ``none`` (the
+     plug-in keeps no data). There is no automatic ``delete``: deletion is a
+     user action the plug-in offers through its own feature, and the rule's
+     statement says so.
+   - ``migrations: [glob]`` names the plug-in's own migrations, inside its
+     paths; a migration file in host paths that names the plug-in's
+     namespace is a judgement finding, and a migration in another plug-in's
+     paths is already an import or path finding.
+   - **Proof.** The ``absent`` mode's contract, for a ``dormant`` plug-in,
+     includes the restore: seed the plug-in's data, build without it, build
+     with it again, read the data back. The project's harness carries it.
+
+.. dec:: Build profiles: present plug-ins plus a tier bundle; each builds and tests; all and none implied
+   :id: DEC_ADR_033_D19
+   :status: accepted
+   :part_of: DEC_ADR_033
+   :affects: COMP_CORE_GUIDELINES, COMP_CORE_SWEEP
+
+   Ruling :ref:`18 <adr-033-ruling-18>`.
+
+   - ``build_profiles: [{id, plugins: [id] | all, tier: <tier id>}]``. The
+     profiles ``all`` (every plug-in, every tier's grants) and ``none`` (the
+     empty host) are implied and may not be redeclared.
+   - **Refused at load:** a profile naming an unknown plug-in or tier; a
+     profile that keeps a plug-in but leaves out one it requires; a profile
+     that leaves out an essential plug-in; a profile containing a plug-in
+     whose ``sdk`` range excludes the current SDK version (D22).
+   - **Proof.** Each profile is a selector run (the removal selector with
+     ``{mode}`` ``profile`` and ``{profile}`` filled) on the daily sweep
+     (D16); a change that edits ``build_profiles`` owes the edited profiles'
+     runs.
+   - *Amended 2026-12-06 by* :need:`DEC_ADR_033_D26` *and*
+     :need:`DEC_ADR_033_D27` *(ruling 27):* a profile now enables or resolves
+     each plug-in it keeps. A kept plug-in's requirement must be enabled or
+     resolved, not only kept; a plug-in it enables must have each plug-in
+     it extends enabled.
+
+.. dec:: External plug-ins are supported now: a package source and a version range in the map entry
+   :id: DEC_ADR_033_D20
+   :status: accepted
+   :part_of: DEC_ADR_033
+   :affects: COMP_CORE_GUIDELINES, COMP_ADAPTERS_BASE, COMP_ADAPTERS_PYTHON, COMP_ADAPTERS_DART, COMP_ADAPTERS_NODE
+
+   Ruling :ref:`20 <adr-033-ruling-20>`.
+
+   - A map entry with ``source: {package, version}`` is external: no
+     ``root``, ``paths`` or ``kit``; it carries ``sdk``, ``entitlements``,
+     ``capabilities``, ``contributes``, ``offers``, ``data`` and ``requires``
+     like any other, and needs ``approved`` (D23).
+   - **The import rule sees packages.** ``Reference`` gains an external form
+     carrying the import's package name; each adapter with ``references``
+     reports it. ``plugins.host-imports-entry-only`` forbids the package
+     outside the composition root; ``imports-declared`` lets a plug-in
+     import an external plug-in's package only when it ``requires`` it.
+   - **The version.** The range is checked against the project's lock file
+     where the adapter reads one; elsewhere the removal test's run is the
+     evidence that the resolved package builds.
+
+.. dec:: Essential, with a recorded reason: in every profile, never tier-locked, still proven removable
+   :id: DEC_ADR_033_D21
+   :status: accepted
+   :part_of: DEC_ADR_033
+   :amends: DEC_ADR_032_D7
+   :affects: COMP_CORE_GUIDELINES, COMP_DOMAINS_GUIDELINES, COMP_CMD_GUIDELINES, COMP_CORE_RULES
+
+   Ruling :ref:`19 <adr-033-ruling-19>`.
+
+   - ``essential: {reason, ruled: {by, date, reason}}`` on a map entry. Only
+     the user marks it: ``invariant guidelines plugins essential <id>
+     --reason <why> --by <who>`` writes it at a terminal (no ``--yes``,
+     ``--json`` refuses), as ``guidelines except`` does, and
+     ``guidelines.user_rules_ruled`` fails an ``essential`` added without a
+     new ``ruled``.
+   - **Effects.** In every build profile (D19 refuses one without it); no
+     ``entitlements`` (refused at load); in the presence registry, not the
+     tier registry (D5). Still owes ``absent`` and passes ``empty`` (D16).
+   - *Amended 2026-12-06 by* :need:`DEC_ADR_033_D27` *(ruling 28):* "in
+     every build profile" means enabled in every one: a profile resolving
+     an essential plug-in is refused, and it owes no ``resolved`` run.
+
+.. dec:: The SDK is semver: plug-ins declare a range, a surface break needs a major bump, a profile outside the range is refused
+   :id: DEC_ADR_033_D22
+   :status: accepted
+   :part_of: DEC_ADR_033
+   :affects: COMP_CORE_GUIDELINES, COMP_CORE_RULES
+
+   Ruling :ref:`21 <adr-033-ruling-21>`.
+
+   - ``host.sdk.version`` is the surface's semantic version, and each plug-in
+     declares ``sdk: <range>`` (a semver range). A mapped plug-in with no
+     range, or a range excluding the current version, is a finding of
+     ``plugins.<id>.sdk-range`` and refuses every profile containing it.
+   - **A break.** No engine reads an API surface across languages, so the
+     evidence is the project's own compatibility check, named by
+     ``host.sdk.compat_test`` and answered by the ``fitness`` engine: Python,
+     Dart, TypeScript and Swift each have such tools, and the project picks.
+     A change touching the surface owes a passing run of it against the
+     surface at the last released version. ``plugins.sdk-semver`` fails when
+     that run is red and the major version did not rise in the same change;
+     a red run with a major bump passes, and every plug-in whose range now
+     excludes the version becomes a finding.
+   - **Without a compat test**, ``plugins.sdk-semver`` is a judgement rule:
+     the reviewer cites the surface diff and the version change.
+
+.. dec:: Capabilities: every plug-in declares them, the SDK hands out only those, undeclared use is a finding, external plug-ins need the user's approval
+   :id: DEC_ADR_033_D23
+   :status: accepted
+   :part_of: DEC_ADR_033
+   :affects: COMP_CORE_GUIDELINES, COMP_DOMAINS_GUIDELINES, COMP_CMD_GUIDELINES, COMP_CORE_RULES
+
+   Ruling :ref:`22 <adr-033-ruling-22>`.
+
+   - ``capabilities`` (block) is the project's vocabulary; the starter writes
+     ``network``, ``storage``, ``files``, ``purchases``, ``notifications``,
+     ``location``, ``camera``, ``microphone``. ``capability_surfaces`` maps a
+     capability to the SDK globs that hand it out. A map entry declares
+     ``capabilities: [name]`` from the vocabulary (refused at load otherwise).
+   - **Mechanical, where the SDK separates them.** D7's ``only`` list holds
+     the SDK surface minus every capability surface, plus the surfaces of the
+     plug-in's declared capabilities: importing an undeclared capability's
+     surface is a finding. A platform API imported directly (outside the
+     project) is outside the import kind; the judgement rule names it.
+   - **External plug-ins.** ``approved: {capabilities: [name], ruled: {by,
+     date, reason}}`` is written only by the user through ``invariant
+     guidelines plugins approve <id>`` at a terminal. An external plug-in
+     whose declared capabilities are not all approved is a finding of
+     ``plugins.<id>.approved``; widening its capabilities voids the approval
+     until the user approves again.
+   - **Not invariant's:** sandboxing and runtime enforcement stay with the
+     platform and the SDK's own code; invariant checks the declarations and
+     the imports.
+
+.. dec:: An optional runtime-flag port that only narrows presence or entitlement
+   :id: DEC_ADR_033_D24
+   :status: accepted
+   :part_of: DEC_ADR_033
+   :affects: COMP_CORE_GUIDELINES, COMP_DATA_SCAFFOLD
+
+   Ruling :ref:`23 <adr-033-ruling-23>`.
+
+   - ``host.ports.flags`` names the port's globs when a project has one; it
+     sits in the SDK surface like the entitlement port.
+   - **A judgement rule**, ``plugins.flags-only-narrow``, derived only when
+     the port is named: a flag may hide a present plug-in or withhold a
+     granted entitlement, never show an absent plug-in or grant an
+     entitlement. ``severity`` from the block, phases design and review,
+     citation, scope diff.
+   - Flags never stand in for removal (D15) or for a tier (D17).
+
+.. dec:: feature-architect and compliance-reviewer name the plug-in steps
+   :id: DEC_ADR_033_D25
+   :status: accepted
+   :part_of: DEC_ADR_033
+   :amends: DEC_ADR_032_D10
+   :affects: COMP_DATA_AGENTS
+
+   *Design reading*, following ADR-032 D10. The rules reach every agent
+   through the ruleset; these steps make the two roles that answer for them
+   say so. No host and no model is named.
+
+   - **feature-architect**, Phase 2: which plug-in each change belongs to, or
+     the new map entry it adds (id, root, paths, entry, surface, requires,
+     slots, entitlements, capabilities, data policy, kit parts); the
+     registries and composition root it touches; the removal runs the change
+     will owe. A finding it would otherwise waive is a proposed exception
+     with the command for the user, never an N/A.
+   - **compliance-reviewer**, Phase 2: a cited verdict on
+     ``plugins.features-are-plugins``, the derived rules' findings,
+     ``plugins.removal_proven``'s result, and the same proposal shape.
+   - Re-rendered with ``invariant agents install`` in the same increment.
+
+.. dec:: extends: a child drawing inside its parent's slot needs the parent enabled, and goes with it
+   :id: DEC_ADR_033_D26
+   :status: accepted
+   :part_of: DEC_ADR_033
+   :amends: DEC_ADR_033_D7, DEC_ADR_033_D11, DEC_ADR_033_D13, DEC_ADR_033_D19
+   :affects: COMP_CORE_GUIDELINES, COMP_CORE_RULES
+
+   Rulings :ref:`27 <adr-033-ruling-27>`, part (1), and
+   :ref:`28 <adr-033-ruling-28>`, answers (1) and (2). Items marked *design
+   reading* are inferred from the rulings and the decisions above.
+
+   - **Two ways to be in a profile** (design reading, the frame of D26 and
+     D27). A build profile holds a plug-in *enabled* (its code built and its
+     own surfaces on: its composition-root registration, its slot
+     contributions and offered slots, its screens, commands and settings) or
+     *resolved* (D27: its code built, none of its surfaces on). *Kept* means
+     either. ``requires`` is about code: a kept plug-in needs each plug-in it
+     requires kept. ``extends`` is about surfaces: an enabled plug-in needs
+     each plug-in it extends enabled.
+   - **The key** (ruled). A map entry's ``extends``, beside ``requires``: a
+     list of the plug-ins (the parents) whose offered slots the entry (the
+     child) draws in. Every parent must be enabled wherever the child is;
+     removing any parent removes the child. In-repo and external entries
+     take it alike.
+   - **Imports** (ruled, ruling 28 (1)). ``extends`` grants no import: the
+     child's ``imports-declared`` rule (D7) is unchanged by it. A child that
+     needs its parent's code also names the parent in ``requires``, and both
+     keys may name the same parent. D11's "optional integration never
+     imports" holds.
+   - **Refused at load** (design reading), each naming its cause: an
+     ``extends`` naming no plug-in in the map, as for ``requires`` (D7); a
+     child that contributes to no slot a parent offers, naming the parent's
+     offered slots, since the ruling defines the relation by that
+     contribution; a plug-in extending itself, which is a cycle of one.
+   - **Cycles** (design reading, amends D13). The cycle check runs over
+     ``requires`` and ``extends`` together and names each edge by its key
+     (``a extends b requires a``): the cascade follows both keys, so such
+     plug-ins could never be removed apart, which is what ruling 12
+     forbids.
+   - **Chains** (design reading). ``c extends b`` and ``b extends a`` is
+     allowed. The profile check holds for every enabled plug-in, so enabling
+     ``c`` needs ``b`` enabled, which needs ``a`` enabled; the cascade is
+     transitive as ``requires``' is.
+   - **The profile check** (ruled, amends D19). A build profile that enables
+     a child and does not enable a plug-in it extends is refused, naming
+     both and the slots the child draws in: "profile <p> enables <child>
+     but not <parent>, which it extends (it draws in <slot>)". A parent the
+     profile only resolves does not satisfy it, and the refusal says so: a
+     parent reached only through ``extends`` cannot be resolved (D27).
+   - **The cascade** (ruled, amends D7). Removing a parent removes each
+     child, as with ``requires``: ``PluginMap.dependants_of`` follows both
+     keys, transitively, so ``absent`` for a parent builds without its
+     children and their own dependants, and a change touching a parent owes
+     its children's runs as dependants (D16, :need:`DEC_ADR_033_D28`).
+   - **Slots** (design reading, amends D11). A contribution to another
+     plug-in's offered slot without ``extends`` stays optional integration,
+     present when both are and silent otherwise. ``extends`` is the
+     declared, required form of it.
+   - **A resolved child** (design reading). A child the profile only
+     resolves draws nothing, so its ``extends`` asks nothing of the profile;
+     the code it needs is its ``requires``', which the profile keeps.
+   - **Essential plug-ins** (design reading). No new refusal. An essential
+     child of a parent that is not essential leaves every profile that does
+     not enable the parent refused by the check above, as an essential
+     plug-in's requirement already does.
+   - **Not a ruling** (design reading). ``extends``, like ``requires``, is
+     the project's description of its features. Adding or removing it needs
+     no ``ruled`` (:need:`DEC_ADR_033_I5`).
+   - **Rendered** (design reading). The plug-in map section of the rules
+     page and the checklist names each plug-in's ``extends`` after its
+     ``requires``.
+   - **The schema** (design reading). The ruleset stays version 3. A build
+     that does not know the key refuses it by name as a map entry's unknown
+     key (:need:`DEC_ADR_033_I1`), so an older invariant cannot misread a
+     map that uses it.
+
+.. dec:: resolves: a build profile names the plug-ins it builds without enabling, there only for what a kept plug-in requires
+   :id: DEC_ADR_033_D27
+   :status: accepted
+   :part_of: DEC_ADR_033
+   :amends: DEC_ADR_033_D19, DEC_ADR_033_D21
+   :affects: COMP_CORE_GUIDELINES, COMP_CORE_RULES, COMP_CORE_SWEEP
+
+   Rulings :ref:`27 <adr-033-ruling-27>`, part (2), and
+   :ref:`28 <adr-033-ruling-28>`, answer (3). Items marked *design reading*
+   are inferred from the rulings and the decisions above.
+
+   - **The key.** ``build_profiles: [{id, plugins, resolves, tier}]``:
+     ``plugins`` are the profile's enabled plug-ins (or ``all``),
+     ``resolves`` a list of plug-in ids, default empty. A resolved plug-in's
+     code is in the build and none of its own surfaces is: no
+     composition-root registration, no slot contribution or offered slot,
+     no screen, command or setting of its own. It is there only because a
+     plug-in the profile keeps requires it. Nothing is resolved implicitly:
+     a profile names what it resolves.
+   - **Refused at load** (ruled, amends D19): a profile that keeps a plug-in,
+     enabled or resolved, one of whose requirements it neither enables nor
+     resolves, naming both ("profile <p> keeps <a> but neither enables nor
+     resolves <b>, which it requires"); a profile resolving a plug-in that a
+     plug-in it enables extends (D26); and the implied ``all`` resolves
+     none.
+   - **Essential plug-ins** (ruled, ruling 28 (3), amends D21). D21's "in
+     every profile" means enabled in every profile: a profile that resolves
+     an essential plug-in is refused ("profile <p> only resolves <id>, which
+     is essential; an essential plug-in is enabled in every profile"), as
+     one leaving it out is. An essential plug-in owes no ``resolved`` run
+     (:need:`DEC_ADR_033_D28`).
+   - **Refused at load** (design reading), each naming its cause:
+     ``resolves`` naming no plug-in in the map; a plug-in both enabled and
+     resolved; a declared profile with ``plugins: all`` and a non-empty
+     ``resolves`` (nothing is left to resolve); a resolved plug-in that no
+     plug-in the profile enables requires, directly or through other
+     resolved ones, which is the ruling's "there only because an enabled
+     plug-in requires them" and the shape of D17's refusal of a tier grant
+     no plug-in declares. The implied ``none`` resolves none.
+   - **A resolved plug-in's own requirements** (design reading). Its code is
+     in the build and imports what it requires (D7), so the ruled refusal
+     above covers it: each of its requirements is enabled or resolved too.
+   - **The SDK range** (design reading, D22). It holds for every kept
+     plug-in, resolved ones included: their code builds against the SDK.
+   - **Tier** (design reading). A resolved plug-in's entitlements are not
+     the profile's concern: none of its features can be reached.
+   - **Edited profiles** (design reading, D16). A profile whose
+     ``resolves`` differs from the base branch's is edited and owes its
+     run, as one whose ``plugins`` or ``tier`` differs does.
+   - **Rendered** (design reading). The rules page and the checklist name a
+     profile's resolved plug-ins after its enabled ones ("resolves a, b"),
+     and the removal contract's ``profile`` line says that the resolved
+     plug-ins' code is built with their surfaces off. The starter's comment
+     on ``build_profiles`` names the key; the block's digest is over its
+     data, so no project's block reads as changed.
+   - **Not a ruling** (design reading). A profile is the project's own list;
+     editing ``resolves`` needs no ``ruled``.
+
+.. dec:: The removal runs learn extends and resolves: the cascade follows both keys, and a resolved run proves a required plug-in's code builds with its surfaces off
+   :id: DEC_ADR_033_D28
+   :status: accepted
+   :part_of: DEC_ADR_033
+   :amends: DEC_ADR_033_D15, DEC_ADR_033_D16
+   :affects: COMP_CORE_GUIDELINES, COMP_CORE_RULES, COMP_CORE_SWEEP, COMP_DOMAINS_SWEEP
+
+   Rulings :ref:`27 <adr-033-ruling-27>`, "carry both through ... the
+   removal test's selector modes", and :ref:`28 <adr-033-ruling-28>`,
+   answers (3) and (4).
+
+   - **The cascade** (ruled, D26). ``absent`` builds without the plug-in and
+     its transitive dependants through ``requires`` and ``extends``; per
+     change, each such dependant of a touched plug-in owes its runs
+     (``removal_owed`` reads ``dependants_of``). The contract on the rules
+     page says "its dependants, through requires and extends".
+   - **The resolved run** (ruled, ruling 28 (4)). A fourth mode,
+     ``resolved`` (key ``resolved:<id>``), for every plug-in another one
+     names in ``requires``, unless it is essential (ruling 28 (3)). The
+     build: every plug-in enabled but this one, whose code is in the
+     build's inputs while its composition-root registration, slot
+     contributions, offered slots and own screens and commands are off; the
+     plug-ins that extend it, and their dependants through both keys, are
+     left out as ``absent`` leaves them out. It builds and its tests pass,
+     so a profile resolving it can be built.
+   - **When it is owed** (ruled). Wherever the plug-in's ``absent`` is
+     owed: the plug-in touched, or a dependant of a touched one (D16). The
+     daily matrix runs it after the plug-in's ``absent`` and ``locked``.
+   - **The selector** (design reading). Its fields stay ``{plugin}``,
+     ``{mode}`` and ``{profile}``; ``resolved`` is a new value of
+     ``{mode}``, filled from the plug-in's own ``removal_test`` or the
+     block's, as ``absent`` is. Each project's harness learns it,
+     invariant's own included (``tests/test_plugin_removal.py``, generated
+     from the matrix, which owes ``resolved:configure``). The sweep record's
+     ``removal`` entries take any mode as a value, so the mode is additive
+     there and the record stays version 1 (:need:`DEC_ADR_033_I4`).
+   - **The profile run** (design reading, D27). Unchanged in shape; its
+     contract names the resolved plug-ins.
+
+As built
+--------
+
+.. dec:: ADR-033 increment 1 as built: ruleset version 3, the plugins block's schema and load-time validation, the judgement rule, adopt and the rules page
+   :id: DEC_ADR_033_I1
+   :status: accepted
+   :part_of: DEC_ADR_033
+   :affects: COMP_CORE_GUIDELINES, COMP_DOMAINS_GUIDELINES, COMP_CMD_GUIDELINES, COMP_DATA_SCAFFOLD, COMP_DOMAINS_DOCS, COMP_ADAPTERS_BASE, COMP_ADAPTERS_PYTHON, COMP_ADAPTERS_DART, COMP_ADAPTERS_NODE, COMP_ADAPTERS_SWIFT_XCODE
+
+   The build settles what D1, D2, D6, D9, D11 to D13, D17 and D19 to D23
+   left open for this increment. Every item below is a *design reading*;
+   none changes a ruling.
+
+   - **Versions.** This build reads versions 1, 2 and 3. Version 3 is
+     version 2 plus the top-level ``plugins`` block, read only there; a
+     ``plugins`` key in a version-1 or version-2 file is an unknown key named
+     as a version-3 key ("set version: 3"). A version this build does not
+     read is still refused by that one problem, before any key is judged.
+   - **One owner, no new arrow.** The block's model (``PluginMap``,
+     ``PluginHost``, ``Plugin``, ``PluginSource``, ``Slot``, ``Tier``,
+     ``BuildProfile``, ``Namespace``, ``PluginRegistry``, ``Essential``,
+     ``Approval``, ``DataPolicy``), its reader and its semantic-version
+     ranges (``SemVer``, ``SemverRange``) live in ``core/guidelines`` beside
+     the layer map, as D1 places them; the reader is a method family of the
+     one validation pass, so every problem is collected and the ruleset is
+     refused whole. No module and no arrow is added.
+   - **The tier words.** ``core/guidelines`` is one of the modules the
+     model-agnostic scan (ADR-012 D11, ruling 13) keeps free of the agent-tier
+     vocabulary, and the block's ``tiers`` and a profile's ``tier`` are that
+     word for a different thing: a project's sales bundles of entitlements.
+     So each key is named once (``PLUGIN_TIERS_KEY``, ``PROFILE_TIER_KEY``),
+     those two definitions are the scan's named exceptions, and the model's
+     attributes are ``PluginMap.tier_bundles`` and ``BuildProfile.tier_id``.
+   - **Shape.** Every key of D2's block is optional with D2's value as its
+     default, except ``map``, which is required as the layer block's is.
+     ``owner`` defaults to ``project``, as the layer block's does; the
+     starter writes ``owner: user``. ``severity`` is ``blocker``, ``warn``
+     or ``off``; ``evidence`` is ``imports``, ``fitness`` or ``judgement``.
+     ``separator`` is a non-empty string with no whitespace. An empty
+     ``map`` derives nothing and adds the note "the plugins map names no
+     plug-in"; the starter's block loads with that one note.
+   - **Ids.** A plug-in, tier, build-profile and host-slot id is lowercase
+     letters and digits in hyphen-joined runs (``[a-z0-9]+(-[a-z0-9]+)*``),
+     unique within its list; a plug-in's offered slot id, and each of its
+     entitlements, is its id, the separator, and such a run
+     (``example-feature.panel``).
+   - **A map entry** takes ``id``, ``title``, ``root``, ``paths``,
+     ``exclude``, ``entry``, ``surface``, ``requires``, ``sdk``,
+     ``entitlements``, ``runtime_only``, ``capabilities``, ``contributes``,
+     ``offers``, ``data``, ``removal_test``, ``kit_skip``, ``ruled``,
+     ``essential``, ``source`` and ``approved``, and nothing else. An in-repo
+     entry needs ``root`` and a non-empty ``paths``. An external one
+     (``source: {package, version}``, D20) refuses ``root``, ``paths``,
+     ``exclude`` and ``kit_skip``, the paths' and kit's own keys; its
+     ``version`` is a range. ``approved`` (D23) belongs to an external entry
+     only; its shape is ``{capabilities, ruled}``, and recording it is
+     increment 5's command. ``kit_skip`` names kit parts and needs the
+     entry's ``ruled`` (D6). ``data`` is ``{on_remove, on_lock,
+     migrations}``, each policy ``dormant`` (the default) or ``none``.
+   - **Refused at load, each naming its cause:** a duplicate id; a
+     ``requires`` naming no plug-in (D7); a ``requires`` cycle, named in
+     order with the first id repeated, a self-requirement included (D13);
+     a contribution to a slot neither the host nor any plug-in declares, and
+     an offered slot not namespaced by its plug-in's id (D11); an
+     entitlement not namespaced by its plug-in's id, an entitlement no tier
+     grants on a plug-in without ``runtime_only: true``, and a tier granting
+     an entitlement no plug-in declares (D17); ``essential`` without its
+     ``reason`` and ``ruled``, and an essential plug-in with entitlements
+     (D21); a capability outside the block's vocabulary, in an entry, an
+     approval or ``capability_surfaces`` (D23); an ``sdk`` range, a source
+     ``version`` or ``host.sdk.version`` that does not parse (D22); a
+     build profile naming an unknown plug-in or tier, keeping a plug-in but
+     not one it requires, leaving out an essential plug-in, or, where
+     ``host.sdk.version`` is set, holding a plug-in with no ``sdk`` range or
+     one excluding that version, and a profile declared as ``all`` or
+     ``none`` (D19, D22); a removal selector naming a field other than
+     ``{plugin}``, ``{mode}`` and ``{profile}``, or missing ``{plugin}`` or
+     ``{mode}`` (D3); a registry with a ``path`` and no ``entry`` or the
+     reverse, or an ``entry`` with no named group ``id`` (D5); a namespace
+     ``key`` with no named group ``key`` (D14).
+   - **Build profiles.** ``tier`` is optional and, when given, names a
+     declared tier. The implied ``all`` and ``none`` are not checked at
+     load: a plug-in outside the SDK range is its own derived finding
+     (increment 5), and refusing ``all`` for it would refuse the ruleset
+     for a finding.
+   - **The composition root inside a plug-in (D9)** is checked at load only
+     for a composition-root entry that names a file outright (no glob
+     character): a file inside a plug-in's paths, outside its ``exclude``,
+     is refused. A globbed root can only be compared with the plug-ins'
+     paths over the files of the tree, so that check moves to increment 2,
+     where the derived import rules read the tree.
+   - **Semantic versions (D22).** A version is ``MAJOR.MINOR.PATCH`` with an
+     optional pre-release; a range is ``||``-joined alternatives of
+     space-joined comparators, each ``>=``, ``>``, ``<=``, ``<``, ``=`` or
+     bare, ``^`` or ``~`` before a full version, or ``*``. Pre-release
+     versions order as semantic versioning orders them.
+   - **The judgement rule** is D2's statement and fix guidance verbatim (the
+     fix as the statement's second paragraph, "Fix: ...", as
+     :need:`DEC_ADR_032_I1A` writes it) in a new starter section
+     ``plugins`` titled Plug-ins. The rule and the block carry ``origin:
+     {set: defaults, version: 2}``; the defaults shipped before them keep
+     version 1, since they did not change. So ``doctor``'s defaults row,
+     which reads the block's origin too, tells a project that adopted the
+     version-1 set that ``adopt`` has something new.
+   - **The kit's tests part (D6) is in this increment**, because the starter
+     writes it. ``Adapter.test_globs`` is ``source_globs``' sibling: the
+     globs, relative to a plug-in's root, that the adapter's
+     ``is_test_file`` convention names, spelled for the one glob matcher
+     (``*`` crosses ``/``): Python's ``test_*.py``, ``*/test_*.py``,
+     ``*_test.py``, ``conftest.py``, ``*/conftest.py``, ``tests``,
+     ``*/tests``, ``test`` and ``*/test``; Dart's three test directories;
+     TypeScript and JavaScript's ``.test.`` and ``.spec.`` files and
+     ``__tests__``; Swift's ``*Tests`` and ``*Tests.swift``. ``domains/docs``'
+     ``default_source_globs``' sibling ``default_test_globs`` fills the
+     template's ``{{tests}}``; where no configured ecosystem names any, the
+     part is written empty, never ``**``, which would call every file a
+     test.
+   - **Adopt.** ``merge_defaults`` adds the block, when absent, before
+     ``rules`` and after the layer block, stamps its origin, and raises the
+     version to 3; a present block is never rewritten. ``DefaultsMerged``
+     and ``Adoption`` say whether it was added and that its map names no
+     plug-in yet. The judgement rule is not a baselined kind, so no
+     baseline is recorded for it. ``default_standings`` lists the block as
+     ``plugins``: current while untouched, diverged once filled, and never
+     offered to ``--update``, since its map is the project's.
+   - **The rules page and the checklist** end with a "Plug-in map" section
+     whenever the ruleset has the block: the host's composition root, SDK
+     surface and version, slots, capability vocabulary, tiers, build
+     profiles and each plug-in's id, title, paths or source, requirements
+     and entitlements, or the sentence that the map names no plug-in yet.
+   - **invariant's own ruleset is left at version 2.** Its adoption is
+     increment 7's; nothing here renders or edits it.
+   - **Not in this increment:** derived rules (2, 3), the ``listed`` and
+     ``exists`` kinds (3), the removal gate (4), the terminal commands and
+     ``guidelines.user_rules_ruled`` over the block (5), the agent steps
+     (6), invariant's map (7).

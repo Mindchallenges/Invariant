@@ -58,9 +58,9 @@ The rules:
 - **An id that matches a shipped machine shadows it.** Forking `tdd` to drop
   one state never means forking the library.
 
-The complete format is in [the state model page](../architecture/state_model.rst), under "Declarative FSM format",
-and the shipped machines under `src/invariant/data/machines/` are the examples
-to copy from.
+The complete format is in the [architecture pages](../architecture/index.rst),
+under "Declarative FSM format", and the shipped machines under
+`src/invariant/data/machines/` are the examples to copy from.
 
 ## Commands for an ecosystem the library does not know
 
@@ -101,14 +101,14 @@ one is a contribution to the library rather than a project setting. The
 shipped ones — `python_.py`, `node.py`, `swift_xcode.py`, `dart.py` (which
 also holds `flutter`, ADR-019), `sphinx.py` (a documentation repository,
 coverage declared not applicable, ADR-015 D1) — are the templates,
-and the interface is documented in
-[the manifest page](../architecture/manifest.rst), under "Adapters". Tests live in
+and the interface is documented in the
+[architecture pages](../architecture/index.rst), under "Adapters". Tests live in
 `tests/test_adapters.py`; the coverage floor applies to the adapter too.
 
 ## A work-item backend
 
 `items.backend` selects how work items are stored: a directory of markdown
-files, one JSON document, or `need` directives in a reStructuredText page. The
+files, one JSON document, or `need` directives in reStructuredText pages. The
 lifecycle machines live above the backend, so a new one only has to read and
 write `Item` records — see `core/items.py`, where each shipped backend is a
 few dozen lines against the `Backend` protocol. Also a contribution.

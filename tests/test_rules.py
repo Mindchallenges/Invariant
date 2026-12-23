@@ -7058,16 +7058,16 @@ class TestTheNormalisedPayloadContract:
         )
         assert ctx.target_path == Path("/tmp/n.ipynb")
 
-    def test_the_documented_rule_is_the_one_the_overview_states(self):
+    def test_the_documented_rule_is_the_one_the_hosts_page_states(self):
         """The doc and the constant are the two halves BUG_022 found apart."""
-        overview = (
-            Path(__file__).resolve().parents[1]
-            / "docs"
-            / "architecture"
-            / "overview.rst"
-        ).read_text(encoding="utf-8")
-        assert "NORMALISED_PAYLOAD_KEYS" in overview
-        assert "Nothing above ``hosts/`` is aware of hook schemas." not in overview
+        architecture = Path(__file__).resolve().parents[1] / "docs" / "architecture"
+        hosts = (architecture / "subsystems" / "hosts.rst").read_text(encoding="utf-8")
+        assert "NORMALISED_PAYLOAD_KEYS" in hosts
+        assert not [
+            page.name for page in architecture.rglob("*.rst")
+            if "Nothing above ``hosts/`` is aware of hook schemas."
+            in page.read_text(encoding="utf-8")
+        ]
 
 
 class TestProofOfRedIsAProofAboutATest:

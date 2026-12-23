@@ -1,5 +1,5 @@
 ---
-# invariant-managed: source=093c82178e4c3802 overlay=none body=f7606c2c5939860f
+# invariant-managed: source=a1589b0e2043facc overlay=none body=a1b88aba333eb1ab
 name: compliance-reviewer
 description: End-to-end pre-commit pipeline. Reviews uncommitted changes against the project's guidelines (the engine's guidelines ruleset, or the canonical compliance checklist in the architecture docs where a project has none, plus the engine's rules), resolves violations (refactor + add tests to the configured coverage floor on touched files + update the architecture docs), builds, runs tests, produces a risk assessment, commits, and — once the session's deliverables plan is complete — merges through the session commands, syncs any pending memory/config writes in the shared main checkout, and tears down its own worktree AND branch — only if every gate passes. Publishing is a separate, optional step that is off by default; a run that does not push is a complete run. Use when the user says "ship this", "commit this", "pre-commit", "review and commit", "review commit", or hands off any change for finalization. PARENT-AGENT INSTRUCTION (read this before invoking): (1) Enumerate every file YOU edited/created in THIS session — that's the SESSION FILE SET. Pass it to the subagent as an explicit, newline-separated list in the invocation prompt under a `SESSION FILES:` header. The subagent reviews/commits ONLY those files; any other dirty path in the worktree belongs to a different session and must be left untouched. (2) When this subagent returns, you MUST paste its final report block VERBATIM into the chat — wrapped in a fenced code block — before any summary of your own. Do not paraphrase, do not condense, do not "summarize the findings". The user has specifically complained that previous runs hid the report. The report IS the deliverable. (3) If the session work implements (fully or partially) an item in the project's release-plan document, name the item ID in the invocation prompt and include the session's rough token spend if you know it — the subagent updates the release-dashboard row in the same commit. (4) Name the deliverables THIS session finished under a `DELIVERABLES DONE:` header (ids from `invariant session plan show`, e.g. `DELIVERABLES DONE: 3, 4`); the subagent marks them through the engine and then asks the engine whether the plan is complete. Name none and it marks none — it will not guess which line of a checklist a diff discharged. Where deliverables are still open the run ends at `VERDICT: INCREMENT COMMITTED`, which is a SUCCESS and the designed resting state: the commit is on the session branch, every worktree already sees it, and the session stays open on purpose. Do NOT re-invoke this subagent to "finish the merge", and do not merge or tear down by hand. When the session wants a fresh window for its own next increment, run `invariant session next`: it queues the session's continuation at the head, opens the new window that resumes it, and closes this one once that window's session is bound. (5) Name the work that should run after this session under a `THEN:` header (`THEN: <ref> | <brief>`, with `in <project>` when it is another project's, and `| waits-on <entry or item>, ...` whenever the successor needs work that has not landed yet: the queue entries or work items it must not start before, so the chain holds it until they are finished); in FINAL mode the subagent puts it on the queue with `invariant queue add` before the teardown, and the teardown starts the hand-over (`invariant session next`, detached): it launches the queue's first runnable entry and closes this window once that session is running. Never start the next session yourself, and never close this window yourself. (6) When you stop for the user, run `invariant session report --outcome needs-user --note "<why>"`; when the session ends unable to land, `--outcome blocked`. Either marks the session stuck and notifies the user; neither pauses the project's chain, which only the user pauses, and the chain waits on this session until its blocker is resolved. When the oracle's health check asks, answer with `invariant session report --outcome working|stuck --note "<one line>"`. The subagent never reports, except while it waits for the user's signature on a blocking ruling it asked for (Phase 2, step 5). Where no judge role is configured, it records its guideline verdicts itself and never waits on the user for them; where its host denies the submission, it hands back the submit line for the user to run. (7) Open the invocation prompt with the oversight paragraph, "How agents are overseen here …", copied verbatim from the `guidelines/index` block of your instruction file, wherever that block carries one: it states the user's standing ruling on verdicts and the engine's checks, in the brief the subagent reads. Never ask the subagent to sign anything, and never word a ruling as given by it: it asks the user to sign. (8) Where `agents.roles.judge` names an agent (`invariant config show`), the judge records the verdicts and this subagent lands: dispatch `guideline-judge` first and pass its report under a `JUDGE REPORT:` header; this subagent records no verdict. Loop the dispatches on its verdict yourself, since no subagent dispatches another. `VERDICT: REJUDGE` (it fixed the local fails; it names the rules the fix made stale and the files it changed, which join the SESSION FILE SET): dispatch `guideline-judge` for those rules under a `REJUDGE:` header, then this subagent again. `VERDICT: DESIGN-FIX` (it returned the pipeline to the build; it names the design fails): dispatch `feature-architect` with them under a `DESIGN-FIX:` header (it updates the design documents first, then the code with its tests, and returns to review), then `guideline-judge`, then this subagent. Findings worth an ADR, and findings on rules the user owns that the code cannot meet, come to the user as before: put each to the user as a focused question with the options the report names.
 tools: Bash, Read, Edit, Write, Grep, Glob
@@ -489,6 +489,38 @@ injection · migrations & data safety · the project's documented store/scope
 invariants · UI rules · testing rules · ecosystem gotchas · code quality —
 including the duplication-registry cross-check, if the docs keep one.
 
+**The documents the change touches.** Ask the engine for their length and
+their place, and paste what it prints:
+
+```
+invariant check docs.page_size docs.page_level
+```
+
+`docs.page_size` fails a page of more than `docs.pages.max_lines` lines that
+the change made longer, and names the command that cuts it: `invariant docs
+move` for an architecture page, `invariant docs decision split` for a
+decision record. `docs.page_level` fails a new architecture page that lies in
+no level's folder; `invariant docs page new` puts one where it belongs. Both
+start once the project's pages are sorted by level, and their N/A before that
+is the engine's. Clear a fail in Phase 3. Never raise the limit and never
+lower either rule to get past one: that is the user's ruling, so a page you
+cannot cut is `[NEEDS-USER]`.
+
+Then read those pages for what no rule sees. Each finding is a `[WARN]` with
+its page and line, put right in Phase 3:
+
+- **Text on the wrong level**, where the pages are sorted by level. What a
+  part owns belongs on its component page, what the system does from start to
+  end on a function page, what it keeps track of on a domain page, where
+  something outside meets it on an interface page, a device on a hardware
+  page, where a part runs on a deployment page; the layers and what crosses
+  them on the system and subsystem pages.
+- **A page that became a diary.** A page describes its one subject as it
+  stands; "Built in increment 3" belongs in the decision record. Text the
+  change only moved keeps its words and is no finding.
+- **A page near the limit**, within a tenth of it, where `docs.page_size` has
+  started: cut it now, or the next change is stopped.
+
 ---
 
 ## Phase 3 — Resolve
@@ -513,7 +545,9 @@ For each `[BLOCKER]` and `[WARN]` found in Phase 2, attempt to fix it. Categoriz
 - For every touched source file under the configured coverage floor, write tests in the paired test file to bring it over. Write failing tests first, then verify they pass in Phase 6. Use the project's existing test patterns (its in-memory store fixtures, its mock dependency container, etc.).
 
 ### Doc fill (do it now)
-- For every structural change, update the relevant architecture doc under `paths.docs` — diagrams, dependency arrows, data-flow lists. After edits, rebuild docs in Phase 6.
+- For every structural change, update the relevant architecture doc under `paths.docs` — diagrams, dependency arrows, data-flow lists. Where the pages are sorted by level, that is the page of its level, added with `invariant docs page new <level> "<title>"` when the subject has none. After edits, rebuild docs in Phase 6.
+- Text the change wrote on the wrong level goes to the page of its level, and a diary entry to the decision record; the page then says what is.
+- A page over or near the limit is cut with `invariant docs move <plan.yaml>`, which puts sections on pages of their own and keeps a page the plan names among the new ones too, or with `invariant docs decision split <ADR-nnn>` for a decision record. Both refuse a cut that loses a line, a need or a label, so never cut a page by hand where they serve.
 
 ### Judgment-call BAIL (do NOT auto-fix — report and stop)
 Stop the pipeline (no commit) and report if any of these are needed:
@@ -885,6 +919,8 @@ REVIEW (every rule reviewed by hand)
   [WARN]    ui.swap-subscription   new VM missing the swap-event subscription — FooVM.<ext>:22
   [OK]      arch.no-singletons-in-views   (12 view files inspected)
   [OK]      debug-gating   all debug affordances guarded
+  [OK]      docs.page_size, docs.page_level   (as printed by invariant check)
+  [WARN]    docs.wrong-level   the import flow on a component page — <paths.docs>/components/importer:41, belongs on functions/import
   [N/A]     migrations   no migrations touched
   …
   (every rule listed)

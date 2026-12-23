@@ -1,0 +1,225 @@
+ADR-046: D18 to D21
+===================
+
+The Mac
+-------
+
+.. dec:: Rulings 5 and 17: one heavy run at a time on the whole Mac, always
+   :id: DEC_ADR_046_D18
+   :status: accepted
+   :part_of: DEC_ADR_046
+   :amends: DEC_ADR_042_D13
+   :affects: COMP_DOMAINS_PIPELINE, COMP_DOMAINS_SWEEP, COMP_CORE_HOME, COMP_CORE_RULES, COMP_CORE_SHELL, COMP_CORE_KILLS, COMP_CMD_PIPELINE, COMP_DATA_AGENTS
+
+   - **Heavy** is what uses every core: the tests, the coverage and the builds that go
+     through invariant, a sweep's among them. Not a lint, not a documents build, which
+     uses one core for about a minute.
+   - **The turn** is a lock file in invariant's own folder on the Mac
+     (``core/heavyturn``, new), shared by all projects. The run's own processes keep it
+     open, so it is free the moment they are gone, however they ended. Nothing has to
+     notice a dead holder.
+   - **Always on,** for all projects, in a batch or not (:ref:`ruling 17
+     <adr-046-ruling-17>`). The night that made this record had no batch: it was several
+     projects testing at once. One task alone never waits.
+   - **Waiting.** Who waits says so beside the lock file: "waits for the tests of Numbers
+     without doubles, 40 seconds so far", in the command, in ``session status`` and in
+     ``oracle chain status``. Who comes next is not promised. After 9 minutes, below the
+     limit agents' shells have, the command ends with "not run, another heavy run is
+     going; run it again" and records nothing. A sweep waits as long as it takes and
+     gives the turn back between its suites.
+   - **A run inside a run.** The holder's processes carry a mark in their environment, and
+     a run that sees it goes ahead. A project whose tests call invariant would otherwise
+     wait for itself.
+   - **A heavy command typed by an agent** takes its turn too, always, since the ruling makes
+     no exception. ``session.heavy_run_in_turn`` (new, ``block`` in every profile), at the
+     pre-tool hook, in every session of a managed project, in a batch or not, refuses a
+     command that begins with the project's own test, coverage or build command and names the
+     two ways:
+
+     - ``invariant pipeline test --selector ...`` (or ``coverage``, ``build``) where the run
+       is evidence;
+     - ``invariant pipeline run -- <command>`` (new) for anything else. It takes the turn,
+       runs the command as it is and records nothing. It needs no pipeline, so it serves
+       before one is started as well.
+
+     A single test file on one core, without the project's parallel options, does not begin
+     so and is free. Where a project's own command has no parallel option to leave out, every
+     run of it begins so and takes its turn.
+   - **What the check reads.** The text of one shell call. It looks through what stands in
+     front of the command (variables, ``env``, ``nohup``, ``timeout`` and the like), as the
+     rule on kills does (:need:`DEC_ADR_042_D13`), with the same reader, which moves to
+     ``core/shell``. Without that nearly every such command here would pass, since they are
+     run behind ``env``.
+   - **The agents' templates** tell three agents to run the configured commands themselves.
+     They name the two ways instead, in the same increment, so no agent is sent into a
+     refusal.
+
+.. dec:: Ruling 10: the Mac is measured before each start of a batch
+   :id: DEC_ADR_046_D19
+   :status: accepted
+   :part_of: DEC_ADR_046
+   :affects: COMP_ORACLE_CHAINSTEP, COMP_CLI_SESSION_NEXT
+
+   .. list-table::
+      :header-rows: 1
+      :widths: 34 33 33
+
+      * - What
+        - Busy when
+        - On 2026-12-23
+      * - work waiting for a core, over the last minute, per core
+        - more than 1.5
+        - 0.3 in the day; 5 to 14 the night before
+      * - memory pressure, as the system itself judges it
+        - it says anything but normal
+        - normal, with 65 % free
+
+   - **1.5** because one heavy run by itself is about 1: it alone does not hold a start,
+     two at once or another program at full power do.
+   - **Busy:** nothing starts in a batch, by the step or by a hand-over. The place stays
+     free, the status says "waits until the Mac is less busy (2.3 per core)" and it is
+     measured again at the next tick. A finished session does not wait for it: it ends its
+     window while others run, and the step starts the next entry later.
+   - **What cannot be read counts as busy, with one exception:** while nothing of the batch
+     runs, one entry may start. So a Mac that cannot be measured works one at a time
+     instead of standing still. It is said once.
+   - **Not in a batch,** nothing is measured, as today.
+   - ``core/room`` (new, Entities) holds the reading and the judgement. ``hosts/machine``
+     (new) reads it, macOS and Linux each in their way, and a system it does not know
+     reads as unknown. The numbers are constants, like the chain's other times.
+
+Where it lives, and what is seen
+--------------------------------
+
+.. dec:: The modules by layer, the arrows, the principles and the patterns
+   :id: DEC_ADR_046_D20
+   :status: accepted
+   :part_of: DEC_ADR_046
+   :affects: COMP_ORACLE_CHAIN, COMP_ORACLE_CHAINSTEP, COMP_DOMAINS_SESSION, COMP_DOMAINS_PIPELINE, COMP_CORE_QUEUE
+
+   .. mermaid::
+
+      graph TD
+          subgraph ent["Entities"]
+              PARTS["core/parts: a part, and overlap"]
+              NUM["core/numbers: one counter per kind"]
+              SHARE["core/sharing: who holds a file, who lands after whom"]
+              LTURN["core/landingturn: the line to land"]
+              HTURN["core/heavyturn: one heavy run on the Mac"]
+              CROOM["core/room: a reading of the Mac, busy or not"]
+              QUEUE["core/queue"]
+              RULES["core/rules: the new checks"]
+          end
+          subgraph use["Use Cases"]
+              DSHARE["domains/sharing: ask, offer, apply, decline"]
+              DLAND["domains/landing: sync, what is owed again, the turn"]
+              DPIPE["domains/pipeline, domains/sweep"]
+              DQUEUE["domains/queue"]
+              DITEM["domains/workitem, domains/docs"]
+          end
+          subgraph ada["Interface Adapters"]
+              MACH["hosts/machine: reads the Mac"]
+              HOOK["hosts/claude_code: tells the running turn"]
+          end
+          subgraph drv["Frameworks and Drivers"]
+              BATCH["oracle/batch: which entry starts, and why not the others"]
+              STEP["oracle/chainstep: the ledger, the fill"]
+              CLI["cli: the composition root, session next, the commands"]
+          end
+          QUEUE --> PARTS
+          SHARE --> PARTS
+          RULES --> SHARE
+          DSHARE --> SHARE
+          DLAND --> LTURN
+          DLAND --> SHARE
+          DQUEUE --> QUEUE
+          DITEM --> NUM
+          MACH --> CROOM
+          HOOK --> DSHARE
+          BATCH --> PARTS
+          BATCH --> QUEUE
+          BATCH --> CROOM
+          STEP --> BATCH
+          CLI --> STEP
+          CLI --> DSHARE
+          CLI --> DLAND
+          CLI -. "injects the heavy turn" .-> DPIPE
+          CLI -. "injects room and sharing as hands" .-> STEP
+          CLI --> MACH
+          CLI --> HTURN
+
+   Every arrow points inward or stays in its layer. The oracle imports no host and
+   writes no project record.
+
+   - **Single responsibility** (``solid.single-responsibility``). Each new module answers
+     one question, the one in the drawing. The choice is not in the step: the step
+     follows, reserves and starts. The two turns are two modules, since one outlives
+     many commands and the other lives as long as a process.
+   - **Open/closed** (``solid.open-closed``). The reasons an entry is passed over are a
+     table of checks in one order, a further one an entry in it. A new starter is an entry
+     of ``STARTERS``. Common files are data. ``oracle/batch`` stands beside
+     ``chain.successor`` and does not grow it by a mode: the caller asks the one or the
+     other by whether the ledger has a batch, in one place each.
+   - **Liskov substitution** (``solid.liskov-substitution``). A reader of the Mac answers a
+     reading or "unknown", never raises, and nobody asks which one it holds. The heavy
+     turn that does nothing (a project's tests) keeps the same promise as the real one.
+   - **Interface segregation** (``solid.interface-segregation``). ``ChainHands`` gains two
+     optional roles, ``room`` and ``sharing``; hands built without them start one at a time
+     and note nothing. The pipeline is given one thing, a turn to wait for.
+   - **Dependency inversion** (``solid.dependency-inversion``). The step and the pipeline
+     depend on what they declare; the lock file, the Mac's readings and git are handed in
+     by the CLI.
+   - **Patterns.** A part, a reading, a holding and a passed-over reason are *Value
+     Objects* (``patterns.rst#domain.value-object``). The reasons are *Specifications*
+     (``patterns.rst#domain.specification``) asked in order. ``hosts/machine`` is an
+     *Adapter* (``patterns.rst#gof.adapter``). The heavy turn is handed in
+     (``patterns.rst#enterprise.dependency-injection``) with a *Null Object*
+     (``patterns.rst#domain.null-object``) where there is none. A patch's states are a
+     small table of allowed moves in ``core/sharing``, not the State pattern: no
+     behaviour differs by state beyond which move is legal. ``domains/sharing`` is a
+     *Mediator* (``patterns.rst#gof.mediator``): two tasks never speak to each other, each
+     speaks to it. ``domains/landing`` is a *Service Layer*
+     (``patterns.rst#enterprise.service-layer``): ``session turn``, ``session sync`` and
+     ``session merge`` run the same operations, and what is stale stays judged in ``core``. For the
+     counter and the line to land no catalogue pattern fits: each is a record under a lock.
+   - **Plug-ins** (``plugins.features-are-plugins``). No new plug-in. The commands belong to
+     the groups ``oracle``, ``queue``, ``session`` and ``pipeline``, whose plug-ins are on
+     the map; new command code goes into the group's folder under
+     ``src/invariant/cli/commands/`` with one line in ``cli/main.py``, which also keeps the
+     common file from growing. ``core``, ``domains``, ``hosts`` and ``oracle`` are host, so
+     each increment owes the ``empty`` removal run, and what the check names for a plug-in
+     whose folder it touches.
+   - **Another project** managed by invariant gets all of it: no project, host or model is
+     named anywhere. ``host`` facts come through the adapters there are.
+
+.. dec:: Ruling 14: the Mac's commands say everything, the present page lists the running tasks, the new app gets the switch
+   :id: DEC_ADR_046_D21
+   :status: accepted
+   :part_of: DEC_ADR_046
+   :amends: DEC_ADR_045_D8, DEC_ADR_045_D17
+   :affects: COMP_CMD_ORACLE, COMP_ORACLE_CHAINVIEW, COMP_ORACLE_PANEL
+
+   - **At the Mac,** ``oracle chain status`` says it whole:
+
+     .. code-block:: text
+
+        Example: side by side, 4 of 4 places taken, 6 to go
+          running   Numbers without doubles, 24 minutes
+          running   Parts on queue entries, 11 minutes, tests wait for another run
+          asks you  The ledger follows several starts
+          next      Heavy runs one after the other: core/rules.py is being changed
+          looking   The Sphinx theme: which files it changes
+          next      Every module renamed: by itself, when the ones above have landed
+
+   - **The present page** draws, on the project's Chain screen, the card it draws for the
+     running task once per running task, those that ask or are stuck first. More than
+     three that are alike fold into one row that opens the list (ADR-043 guideline 4).
+     The project's line counts them: "3 tasks running". No button, no reason, no batch.
+     The card and the fold are approved kinds of row, so guideline 7 asks no mockup.
+   - **The new app** draws several running stops already (:need:`DEC_ADR_045_D3`). It
+     gains the switch: the choice of entries, the limit, the plan and the passkey, and
+     beside each waiting stop why it waits. No board shows that, so it joins the second
+     round of the mockup (ADR-045's increment 12) and is built with the remaining screens
+     (its increment 26).
+   - **Settings.** ``oracle.chain.common_files`` gets its entry in ADR-045's table: looser
+     when a file is added, since more then runs together. The limit is no setting.

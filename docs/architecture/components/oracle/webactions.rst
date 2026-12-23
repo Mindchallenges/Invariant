@@ -1,0 +1,28 @@
+``oracle/webactions``
+=====================
+
+.. comp:: ``oracle/webactions``
+   :id: COMP_ORACLE_WEBACTIONS
+   :part_of: SUB_ORACLE
+
+   **Owns:** The page's confirm-first actions over ``actions``: the confirm view, the
+   single-use nonce bound to device and row, the action re-derived from a fresh
+   scan, one at a time per row, its polled result, and the audit log
+   ``web/actions.log``. Since ADR-027 increment 3, a chain action on the same
+   path: named by its chain key, derived by ``chainview`` from a fresh read
+   through the injected ``ChainReader``, one per project at a time. A start's
+   nonce binds the model and the effort level its confirm showed
+   (:need:`DEC_ADR_030_D6`, :need:`DEC_ADR_039_I1`). Since ADR-040 increment
+   4 (:need:`DEC_ADR_040_I4`), an overturn on the same path: named by its
+   key with the note the confirm carries, derived by ``reviewactions`` from
+   the landing read again through the ``Reviews`` port the CLI injects, the
+   note bound into the nonce with the step, one per landing at a time.
+   A keyed action, a chain action's, an overturn's or, since ADR-042
+   increment 5 (:need:`DEC_ADR_042_I5`), an Open in Terminal's, is found in
+   one table of key parsers and their confirm and act (``_keyed``), and every
+   confirmed step runs through one reserve, audit and spawn (``_launch``).
+   Open in Terminal's step is derived by ``attach`` from the fresh read
+   alone, and its job is keyed by its row
+
+   **Never does:** Run an ``argv``, ``cwd`` or environment a client sent; add a
+   refusal of its own; answer a prompt

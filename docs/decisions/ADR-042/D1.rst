@@ -1,0 +1,420 @@
+ADR-042: D1 to D12
+==================
+
+.. dec:: The agent that carried a final teardown is held by the background ledger until it hands back
+   :id: DEC_ADR_042_D1
+   :status: accepted
+   :part_of: DEC_ADR_042
+   :amends: DEC_ADR_007_B164
+   :affects: COMP_HOSTS_CLAUDE_CODE, COMP_ORACLE_ATTENTION
+
+   BUG_189, :ref:`ruling 3 <adr-042-ruling-3>`. The ``PostToolUse`` of a
+   subagent's shell call that ran ``session teardown`` and whose output
+   names the session it tore down is the landing's carrier
+   (:need:`DEC_ADR_031_D5`): the host adapter already names it there, ``task``
+   with the call's ``agent_id``. From the same evidence it now also leaves
+   ``background-started`` for that id, of the kind ``agent``, so the
+   attention store opens a ledger entry for the carrier as it does for an
+   agent the host answered as launched. The carrier's hand-back then names a
+   sender the ledger holds: its entry closes and no prompt is counted, by
+   :need:`DEC_ADR_007_B164`'s own judgement, which is unchanged.
+
+   *The design pass's readings*, each the fix's:
+
+   - **Why the ledger, not the end.** The attention record's ``prompts``
+     counts the person's turns, and the panel, the chain's "the person typed"
+     and the hand-over all read it. Opening the entry where the carrier is
+     evidenced keeps that count true for every reader; discounting the
+     hand-back only in the hand-over's end, by the landing record's carrier,
+     would leave the record saying the person typed, need the end to read a
+     second record and count twice, and fix one reader of four.
+   - **Why only the carrier.** A subagent's tool call proves the agent is
+     running, but ``PostToolUse`` fires on every call: opening an entry on
+     each would write on every call, against the record's read-first rule,
+     and an agent whose report returns as its tool result, not as a
+     hand-back, would leave an entry to lapse. The teardown's call is the one
+     place an agent's later hand-back decides anything, and it fires once.
+   - **A reader in the sequence.** ``PostToolUse``'s launch evidence is a
+     sequence of readers the handler asks in turn (``_LAUNCH_READERS``: the
+     host's asynchronous launch, then the teardown's carrier), each answering
+     a ``background-started`` signal or nothing, the way ``_PROMPT_READERS``
+     and ``_ENDED_READERS`` are; a further form is an entry, not a branch. The
+     carrier's form is one helper (``_teardown_carrier``) that the carrier's
+     write and the reader share. No arrow is added.
+   - **Unchanged.** A hand-back from a sender the ledger does not hold still
+     counts as the person's prompt; the window's own teardown (``main``)
+     opens nothing; the landing's stamp is taken by the teardown before this
+     hook runs, and the hand-over's end reads neither the ledger nor the
+     carrier. A carrier nested under another agent hands back to that agent,
+     not to the window: its entry lapses as any unheard entry does
+     (``signals.background_work``) and the prompt count does not move.
+
+.. dec:: Once the successor is bound, the finished window's Claude is ended for sure, and so is the page's confirmed Close: SIGTERM, then a hard kill after a bound
+   :id: DEC_ADR_042_D2
+   :status: accepted
+   :part_of: DEC_ADR_042
+   :amends: DEC_ADR_038_D6, DEC_ADR_009_D15
+   :affects: COMP_ORACLE_CLOSEHOST, COMP_CLI_HOST_CLOSE, COMP_CLI_SESSION_NEXT, COMP_CORE_MANIFEST, COMP_ORACLE_CHAIN, COMP_CLI_MAIN
+
+   :ref:`Ruling 1 <adr-042-ruling-1>`, and :ref:`ruling 9
+   <adr-042-ruling-9>` for the page's Close. The hand-over's end
+   (``cli/host_close.end_landed_window``), once every guard of
+   :need:`DEC_ADR_038_D6` holds (a bound successor, the landing's prompt
+   stamp readable and not exceeded, the same ``claude`` by pid, start and
+   tty), sends the one SIGTERM, waits ``oracle.chain.kill_after`` seconds for
+   it to exit, and, still alive, sends SIGKILL to that one pid and waits up
+   to ``KILL_WAIT_SECONDS`` again. Exited, the outcome is ``ended`` and its
+   lines say it was forced; still alive after the kill, ``failed``.
+
+   The oracle page's confirmed Close is forced the same way
+   (:ref:`ruling 9 <adr-042-ruling-9>`): ``oracle close-host``, once every
+   check it makes again has passed, sends the one SIGTERM, waits
+   ``oracle.chain.kill_after`` seconds and, Claude still running, sends
+   SIGKILL to that one pid and waits up to ``KILL_WAIT_SECONDS``. Exited, it
+   says so with the line that it was killed, then closes the tab as before;
+   still alive after the kill, it exits 1 ("Claude did not exit within 5 s
+   of being killed; nothing else was done") and the window is left.
+
+   *The design pass's readings*, each the fix's:
+
+   - **Where the force lives.** ``oracle/closehost.end_then_close_tab``
+     stays the one way invariant ends a Claude window and takes the bound
+     as an argument, ``force_after``: none, the default, is the one SIGTERM
+     and the grace it always had; a number is the forced end. The SIGKILL is
+     a seam beside the SIGTERM (``HostSeams.kill``, ``send_sigkill``: one
+     pid, never a group); a seam set without one cannot force and keeps the
+     grace. ``close_host`` takes the same ``force_after`` and hands it on
+     after its checks. Two callers pass a bound: the hand-over's end and
+     ``oracle close-host``.
+   - **The page's bound.** ``oracle close-host`` reads
+     ``oracle.chain.kill_after`` from the project it runs in
+     (``Manifest.locate`` from the working directory, not required): the
+     page runs it in the host's project root, so it is that project's
+     setting; run outside any project, it is the user level's or the default,
+     10. The composition root (``cli/main.cmd_oracle_close_host``) reads it
+     and passes it; the oracle reads no setting of its own for it. A
+     manifest that does not load refuses the close before anything is
+     signalled, as every command in that project refuses.
+   - **What stays unforced.** The close of a successor that never bound
+     (an idle window, ruling 5 and D9) and the user's yield of a work-free
+     chained start (``_chain_closer``, close-host's path without the
+     command) keep the one SIGTERM: ruling 9 names the page's Close, and
+     ruling 1 the finished session's end after the bind, and nothing else.
+     A busy window that never bound is not ended at all (D9).
+   - **What still keeps the window.** Every doubt the end had keeps it, as
+     before: an unreadable stamp or record (``unread``), a changed process
+     (``failed``), and a prompt above the stamp (``users``, then ``asked``,
+     :ref:`ruling 3 <adr-042-ruling-3>`). The force acts only after all of
+     them pass.
+   - **The setting.** ``oracle.chain.kill_after``, whole seconds of at least
+     1, default 10, the grace the single SIGTERM always had; a boolean, zero
+     or text is refused at load. Read into ``oracle/chain.ChainSettings``
+     and passed by the composition root (``cli/main._hand_over_hands``).
+     The landing outcome stays ``ended``: whether it was forced is in the
+     hand-over's lines, not a new outcome every reader would have to learn.
+
+.. dec:: A launch runs in a detached tmux session by default, behind the launcher port
+   :id: DEC_ADR_042_D3
+   :status: accepted
+   :part_of: DEC_ADR_042
+   :amends: DEC_ADR_031_D16
+   :affects: COMP_HOSTS_CLAUDE_CODE_LAUNCH, COMP_HOSTS_TERMINAL_TABS, COMP_CORE_MANIFEST, COMP_CLI_MAIN
+
+   *Design reading, accepted as written by* :ref:`ruling 8
+   <adr-042-ruling-8>`, increment 4, :ref:`rulings 1 and 2 <adr-042-ruling-1>`.
+   Every window invariant opens (``oracle start-session``, the hand-over,
+   the crash resume) goes through ``hosts/claude_code_launch.Launcher``,
+   the port the CLI is handed. A new adapter, ``hosts/tmux``'s
+   ``TmuxLauncher`` (``patterns.rst#gof.strategy`` beside
+   ``TerminalLauncher``), runs the plan's line as the command of a detached
+   tmux session, ``tmux new-session -d -s invariant-<label>``, so the
+   session ends when its ``claude`` exits and nothing is left on a screen.
+   The ``invariant-`` prefix is what marks a session as invariant's own
+   (:ref:`ruling 4 <adr-042-ruling-4>`). Remote Control is passed as today.
+   The launch host is a setting, ``host.launch`` (``tmux`` or
+   ``terminal``), default ``tmux``; ``terminal`` keeps today's Terminal
+   window and its self-closing tab. The tab-bound seams (the typer, the
+   reader, the tab close) gain tmux adapters keyed by the session name, so
+   the oracle's talk path and the hand-over's typed lines reach a tmux
+   window too (``tmux send-keys``, ``tmux capture-pane``); the oracle keeps
+   importing none of them.
+
+.. dec:: Open in Terminal attaches a Terminal window to a running session
+   :id: DEC_ADR_042_D4
+   :status: accepted
+   :part_of: DEC_ADR_042
+   :affects: COMP_CMD_ORACLE, COMP_ORACLE_WEBACTIONS, COMP_HOSTS_CLAUDE_CODE_LAUNCH
+
+   *Design reading, accepted as written by* :ref:`ruling 8
+   <adr-042-ruling-8>`, increment 5, :ref:`ruling 1 <adr-042-ruling-1>`.
+   ``invariant oracle attach <session or host>`` opens a Terminal window
+   running ``tmux attach -t <name>`` for a session invariant launched in
+   tmux, and refuses any other (it names the window it cannot attach). The
+   oracle page offers the same action as "Open in Terminal" on such a row,
+   run through the page's action path. Closing the attached window detaches
+   it; it never ends Claude.
+
+.. dec:: A reaper ends invariant's own launched Claude once its invariant session has ended
+   :id: DEC_ADR_042_D5
+   :status: accepted
+   :part_of: DEC_ADR_042
+   :affects: COMP_ORACLE_CHAINSTEP, COMP_CLI_HOST_CLOSE, COMP_DOMAINS_SESSION
+
+   *Design reading, accepted as written by* :ref:`ruling 8
+   <adr-042-ruling-8>`, increment 6, :ref:`rulings 1, 3 and 4
+   <adr-042-ruling-1>`. A step of the oracle's watcher lists invariant's own
+   tmux sessions (the ``invariant-`` prefix, through a port the CLI
+   injects) and the ``claude`` each runs, and ends (SIGTERM, then
+   ``oracle.chain.kill_after``, then SIGKILL, then the tmux session) one
+   whose invariant session is torn down, abandoned or no longer on record,
+   unless the person typed into it after its landing (ruling 3). A Claude
+   in a Terminal window, or in a tmux session invariant did not name, is
+   never touched (ruling 4). It runs on the watcher's cadence and writes
+   one line per reaped session to the actions audit log.
+
+   *Narrowed by* :ref:`ruling 10 <adr-042-ruling-10>`: a window whose
+   session is no longer on record is kept, not ended; an abandoned session's
+   window is ended whatever ``oracle.chain.end_window`` says, unless the
+   person typed into it after the abandon.
+
+.. dec:: init and doctor know tmux
+   :id: DEC_ADR_042_D6
+   :status: accepted
+   :part_of: DEC_ADR_042
+   :affects: COMP_CLI_ONBOARDING, COMP_CMD_SETUP
+
+   *Design reading, accepted as written by* :ref:`ruling 8
+   <adr-042-ruling-8>`, increment 7, :ref:`ruling 2 <adr-042-ruling-2>`.
+   Where ``host.launch`` is ``tmux``, ``doctor`` has a ``tmux`` row: found
+   (with its version), or missing with the fix line ``brew install tmux``.
+   ``init`` asks "Install tmux with Homebrew now?" and runs ``brew install
+   tmux`` only on yes; with no Homebrew it prints the manual step. A launch
+   with tmux missing refuses, naming the same fix, rather than falling back
+   silently.
+
+.. dec:: The bind reads only the line its own command printed, and a bind that fails is said, never swallowed
+   :id: DEC_ADR_042_D7
+   :status: accepted
+   :part_of: DEC_ADR_042
+   :affects: COMP_HOSTS_CLAUDE_CODE
+
+   BUG_192. The ``PostToolUse`` of a shell call that ran ``session start``
+   or ``session resume`` binds the window to the session the command
+   printed. Its output is read as the command prints it: the JSON
+   document's ``session.id`` first; else only a line that *is* the result,
+   ``session <id> (<name>) registered`` or ``session <id> (<name>)
+   resumed``, anchored at the start of a line, and the last such line when
+   a compound call printed more than one. Any other "session X (" text in
+   the output (a diff, a log, a queue ref) is not read. When adopting the
+   id raises (the session is another window's, or this window holds
+   another), the hook no longer swallows it silently: its response tells
+   the window, as the hook's ``additionalContext``, that it was not bound,
+   why, and the command that binds it (``invariant session resume <id>``).
+   The command's own result is never changed.
+
+.. dec:: A window that finds its task's session already started resumes it, which binds it
+   :id: DEC_ADR_042_D8
+   :status: accepted
+   :part_of: DEC_ADR_042
+   :affects: COMP_CORE_MANIFEST, COMP_CLI_SESSION_NEXT
+
+   BUG_192, :ref:`ruling 6 <adr-042-ruling-6>`. A window carries on an
+   existing session only through ``invariant session resume``, the command
+   that binds a window to a session it did not start. The shipped chain and
+   reproduce-first prompts (``DEFAULT_CHAIN_PROMPT``,
+   ``DEFAULT_REPRODUCE_PROMPT``) still open with "First run invariant
+   session start" (BUG_158), and now say: when this task's session already
+   exists, run ``invariant session resume <its name>`` instead. The line the
+   hand-over types into an unbound busy window (D9) says the same. A
+   project's own prompt template is taken as written.
+
+.. dec:: A successor not bound in the wait whose window is busy is told to bind and waited for again, then left running and marked as needing attention
+   :id: DEC_ADR_042_D9
+   :status: accepted
+   :part_of: DEC_ADR_042
+   :amends: DEC_ADR_038_D3
+   :affects: COMP_CLI_SESSION_NEXT, COMP_CLI_MAIN, COMP_ORACLE_ATTENTION
+
+   BUG_192, :ref:`rulings 5 and 6 <adr-042-ruling-5>`. When the bind wait
+   runs out, the hand-over asks whether the successor's window is busy
+   before it does anything to it (``HandOverHands.busy``). Busy: the window
+   is alive and its host has recorded any activity, a prompt, a turn, a
+   wait on the person or background work, in its attention record, which
+   its hooks write from its first prompt on. Idle: no live process, no host
+   session for the pid, or no record. An idle window is closed and launched
+   once more, as before. A busy window is never ended:
+
+   1. it is told, by a line typed into it (``HandOverHands.nudge``), that
+      its invariant session is not bound and what binds it: ``invariant
+      session resume <name>`` as a command of its own when its task's
+      session exists, else ``invariant session start`` (D8); then the
+      hand-over waits ``oracle.chain.bind_wait`` once more;
+   2. bound in that wait, the hand-over goes on as for any bound successor;
+   3. still not bound, the entry is marked ``failed`` with the reason
+      "unbound, needs attention" and the busy line as its detail, through
+      the ledger's ``session_failed``, which notifies the user; the window
+      is left running, and the finished window stays, its outcome
+      ``unbound`` (ADR-038 ruling 4).
+
+   *The design pass's readings*, each the fix's:
+
+   - **Where the fact comes from.** The pid's host session id is the host's
+     per-process records (``host_of``, already a hand); the activity is the
+     attention record of that host under the project's state root, read
+     through the composition root (``cli/main._hand_over_hands``,
+     ``host_close.window_seams``). The judgement of a record,
+     ``session_next.busy_window``, is pure over the document; the oracle
+     imports nothing of ``hosts/``.
+   - **Telling is host-neutral.** The line goes through the hand-over's
+     ``type`` hand, the one the finished window's lines take, keyed by what
+     the host gives the window (today the Terminal tab's tty, under the
+     oracle's typist lock). Terminal's typing needs macOS's Apple Events
+     permission and fails without it ("Access not allowed", -10003), so it
+     is not reliable; increment 4's tmux launch host types with ``tmux
+     send-keys`` into the session's pane, which needs no such permission,
+     behind the same hand (D3). A line that cannot be typed, or a window
+     waiting on a permission or a question, where typed text would answer
+     the prompt, is not typed; the notice says so, and the wait goes on.
+   - **Why "failed" carries it.** The queue has no state between
+     ``started`` and ``failed`` that the chain leaves alone; ``failed`` is
+     never relaunched and shows its reason, which is what "needs attention"
+     asks. A queue state of its own is the user's call, not this fix's.
+   - **Not built here.** The oracle's health check (ADR-038 D9) telling an
+     unbound window the same; it already types its one message into a live
+     session's window.
+
+.. dec:: A failed hand-over goes on to the next runnable entry once, then leaves the chain visibly idle
+   :id: DEC_ADR_042_D10
+   :status: accepted
+   :part_of: DEC_ADR_042
+   :amends: DEC_ADR_038_D3
+   :affects: COMP_CLI_SESSION_NEXT, COMP_CORE_MANIFEST, COMP_ORACLE_CHAIN
+
+   *Amended 2026-12-23 by* :need:`DEC_ADR_046` (IDEA_098, accepted, not built): in a batch a
+   hand-over that failed leaves its place to the step (:need:`DEC_ADR_046_D7`).
+
+   BUG_191. When an entry fails in the hand-over (its launch raised twice, or
+   its idle window never bound twice, ADR-038 D3), the entry is marked
+   failed as before, and the hand-over chooses again: the next runnable
+   entry, by the same ``oracle/chain.successor``, is claimed, launched and
+   waited for as the first was. It goes on to at most
+   ``oracle.chain.failover`` further entries (whole number, at least 0,
+   default 1): a failure that is the machine's, not the entry's (no
+   ``claude``, a broken launch), would otherwise fail the whole queue. Once
+   a further entry binds, the hand-over ends as any bound one does. When
+   the failovers are spent, or nothing else is runnable, the chain follows
+   nothing: one notice and the line typed into the finished window say
+   that the project's chain is idle and how to start it (the oracle page's
+   Chain screen, or ``invariant oracle chain start <project>``); the
+   finished window stays, its outcome ``unbound``. A busy window left
+   running (D9) is not failed over: its work goes on beside nothing else,
+   and the user is already asked to attend to it.
+
+   *Amended by* :need:`DEC_ADR_038_D21` (ADR-038 ruling 16, 2026-12-22): the
+   chain left idle so is started again by the oracle after ten quiet
+   minutes, with its own bound.
+
+.. dec:: The oracle page starts an idle chain at its first runnable entry
+   :id: DEC_ADR_042_D11
+   :status: accepted
+   :part_of: DEC_ADR_042
+   :amends: DEC_ADR_027_D34
+   :affects: COMP_ORACLE_CHAINVIEW, COMP_ORACLE_PANEL, COMP_ORACLE_WEBACTIONS
+
+   *Amended 2026-12-23 by* :need:`DEC_ADR_046` (IDEA_098, accepted, not built): in a batch the page
+   offers no Start (:need:`DEC_ADR_046_D7`).
+
+   BUG_191, :ref:`ruling 7 <adr-042-ruling-7>`. A chain that follows
+   nothing, is not paused and has a queued entry that is no proposal and
+   waits on nothing offers ``start`` on that first runnable entry
+   (``chainview._offers``), the action the page already runs for a
+   proposal: the server derives ``invariant oracle chain start <project>
+   --entry Q<n>`` from a fresh read, the confirm names it, and the step runs
+   as every chain action does (``webactions``), so the oracle runs a CLI
+   step and imports nothing of ``hosts/``. The Chain screen shows it on a
+   "Nothing is running" card with a Start button, and beside a landed or
+   waiting window's card when one is shown. A paused chain offers Resume,
+   not Start.
+
+   *The design pass's readings*, each the fix's:
+
+   - **The rule it replaces.** ADR-027 increment 3 offered Start only for a
+     propose-mode entry and a backlog proposal, since the oracle then started
+     every auto entry itself (:need:`DEC_ADR_027_D34`). Since
+     ADR-038 nothing starts an idle chain, so that rule left the user with no
+     start (ruling 7). The suite's ``test_the_queue_offers_up_down_and_remove_by_position``
+     (``tests/test_adr_027_inc3.py``) asserted the old rule for an idle auto
+     entry and now asserts this one; a chain following a start still offers
+     no Start (``test_a_running_start_offers_no_start_and_no_stall_action``).
+   - **Only the first runnable entry.** Start begins the chain where it would
+     have gone on; a later entry is reached by moving it up first, so the
+     page offers one way to start, not a second queue order.
+
+.. dec:: A launched window's command lines carry no user id and no word a common pattern hits
+   :id: DEC_ADR_042_D12
+   :status: accepted
+   :part_of: DEC_ADR_042
+   :affects: COMP_HOSTS_CLAUDE_CODE_LAUNCH, COMP_HOSTS_TMUX
+
+   BUG_202. On 2026-12-22 an agent ran ``pkill -f 'cat$' -U <uid>`` to end a
+   stray ``cat`` of its own, and the windows of other sessions, in two
+   projects, ended. BSD ``pkill`` stops reading options at the first pattern,
+   so the user id was one more pattern, and with ``-f`` it was searched in
+   every whole command line. Two lines of each launched window outlive its
+   start, and both held the id: the launch shell's (``/bin/sh <launch
+   file>``), in a folder named ``invariant-handoff-<uid>``, and the tmux
+   server's, which keeps the first launch's typed line for as long as it runs.
+
+   The folder is now named by sixteen capital letters derived from the user
+   id, and each launch file by eight random ones: ``<temporary
+   directory>/<16 letters>/<8 letters>``. No digit, no lower-case letter and
+   no word is in either name.
+
+   *The design pass's readings*, each the fix's:
+
+   - **Private to one user without naming them.** On a shared temporary root
+     a fixed name would be the first user's and refuse every other, so the
+     name still differs per user. It is the first 64 bits of a SHA-256 over a
+     fixed text and the user id, each half-byte written as one of sixteen
+     consonants. The same user gets the same folder every time, which is what
+     the sweep and the preview need; two users do not collide in practice, and
+     if they did, or if somebody made the folder first, the launch is refused
+     as before. The digest hides nothing and need not: a user id is no secret,
+     it only must not be there to match.
+   - **Letters only is what makes it hold for every user.** A digest in
+     hexadecimal, or the digits ``mkstemp`` puts in a random name, would hold a
+     short id such as ``20`` or ``501`` by chance. With no digit in either
+     name no user id can be in them.
+   - **Capitals, no vowels, no suffix.** ``handoff-`` and ``.sh`` are gone from
+     the file's name, and ``invariant-handoff-`` from the folder's: each is a
+     word somebody ends processes by. ``pkill`` compares case unless given
+     ``-i``, and the words people give it are lower-case; with no vowel the
+     letters form no word under ``-i`` either, though a pattern of two or three
+     consonants can still meet one by chance. ``X`` is left out of the
+     alphabet, so a preview's ``XXXXXXXX`` is never a real file's name and is
+     exactly as long as one.
+   - **The checks stay.** The folder is outside every project, made mode 0700,
+     and refused when it is a link or not this user's. The file is created
+     exclusively, mode 0600, never through a link, by this module rather than
+     ``mkstemp``, whose random part has digits; a name already taken is drawn
+     again. The typed line is shorter than it was, so ``MAX_CANON`` holds.
+   - **Old folders are still swept.** Each staging also sweeps
+     ``invariant-handoff-<uid>`` beside today's folder, for launch files older
+     than ``LAUNCH_FILE_TTL_SECONDS``. It is never created and never followed
+     when it is a link, and one another user owns is left alone. In both
+     folders only this module's own names are touched, in either spelling, and
+     the age read is the entry's own, not that of a file it links to. The
+     folder itself is left, empty.
+   - **What cannot be taken out**, and what :need:`DEC_ADR_042_D13` covers
+     instead: the ``invariant-`` prefix of the tmux session, which marks a
+     session as invariant's own (:ref:`ruling 4 <adr-042-ruling-4>`), and the
+     window's name after it; the checkout's path, tmux's ``-c``; the names of
+     the variables the typed line sets and unsets, and the claim token, a
+     session id and a time, whose digits can hold a short id by chance; the
+     temporary directory's own path, which is the system's or the user's
+     (``TMPDIR``) and on some systems holds the id; ``claude``'s own command
+     line, with its name, flags and first prompt; and the names ``sh``,
+     ``tmux`` and ``claude``. A tmux server already running keeps the line it
+     was started with until it ends.
+   - **No new abstraction.** A name function, a file creation and a sweep over
+     two folders; no catalogue pattern is applied and none is needed.

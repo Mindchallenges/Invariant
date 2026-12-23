@@ -103,6 +103,9 @@ Decisions
    :part_of: DEC_ADR_036
    :affects: COMP_DOMAINS_WORKITEM, COMP_DOMAINS_RECORDCOMMIT, COMP_DOMAINS_QUEUE, COMP_CORE_ITEMS, COMP_CORE_GIT, COMP_CORE_STORES, COMP_CMD_ITEMS
 
+   *Amended 2026-12-23 by* :need:`DEC_ADR_047_D7`: ``store_paths()`` of a ``sphinx_needs``
+   store may be a folder too; a write that cuts a page changes two files, committed together.
+
    *Design reading.* Each behaviour has an owner already; one module is
    new, and holds what two domains share.
 

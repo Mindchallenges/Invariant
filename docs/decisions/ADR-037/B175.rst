@@ -1,0 +1,80 @@
+ADR-037: B175 and S1
+====================
+
+.. dec:: BUG_175: a passkey's credential call is the tap's first deed; the name is typed in an inline field and the creation options are fetched before the tap
+   :id: DEC_ADR_037_B175
+   :status: accepted
+   :part_of: DEC_ADR_037
+   :amends: DEC_ADR_037_D9, DEC_ADR_037_I1
+   :affects: COMP_ORACLE_WEBPAGE, COMP_ORACLE_SIGNING, COMP_CORE_SIGNINGSTORE, COMP_ORACLE_PANEL
+
+   BUG_175. Register… asked for the name in the browser's modal prompt,
+   then awaited the fetch of the creation options and its body, and only
+   then called ``navigator.credentials.create``. WebKit opens the passkey
+   sheet only for a credential call made inside the tap's transient user
+   activation, which the prompt and the round trip spent, so on an iPhone
+   no sheet appeared, and the reason landed only in the passkey row's small
+   line.
+
+   *The design pass's readings*, each the fix's:
+
+   - **The rule.** A tap handler on the page reaches its
+     ``navigator.credentials`` call with no ``await``, no ``.then`` and no
+     modal prompt, confirm or alert before it; anything it needs is in hand
+     before the tap. Sign… already obeyed it (the request's challenge is in
+     the view) and keeps it.
+   - **The name** is typed in an inline field in the Signatures section,
+     beside the Register… pill, never in a modal prompt. While it has focus
+     a refresh does not redraw the overview, as an "Other" answer's field.
+   - **The options before the tap.** The page fetches ``GET
+     /api/signing/register`` when the field takes focus or a name is typed,
+     and on a refresh once the options it holds could not outlast the
+     passkey sheet: they carry the challenge's life (``seconds``,
+     ``CHALLENGE_SECONDS``), the sheet's timeout is 2 minutes, and options
+     are held only while 30 seconds more remain. A tap takes them once and
+     drops them, so every attempt has its own challenge; with no name or no
+     fresh options it says so under the field and creates nothing. Two taps
+     (one to fetch, one to create) were the alternative; prefetching keeps
+     Register… one tap.
+   - **The challenges.** A challenge is single use and stays until it is
+     taken or expires; one an attempt left behind (a cancelled sheet, a
+     page closed with a name typed) is never taken. ``SigningHome.
+     issue_challenge`` drops every expired challenge before it keeps the
+     new one, so ``signing/challenges/`` holds only the live few however
+     often the page prefetches. Verification is unchanged: the challenge is
+     taken at the POST, as before.
+   - **A failure is prominent.** A registration's failure and a signature's
+     are each shown as a problem-coloured inset with ``role=alert`` (the
+     delete inset's colours), with the reason: the browser error's name and
+     message, or the Mac's refusal. The passkey row's line no longer carries
+     an error. New words: ``signing_name`` (the field's label, replacing
+     ``signing_name_prompt``), ``signing_name_needed``,
+     ``signing_preparing`` and ``signing_register_failed``.
+   - **Not checkable here.** Real WebKit behaviour; the suite proves the
+     rule statically and drives the script against a fake credential API
+     that records whether it was called within the tap. The iPhone leg is
+     the item's residue.
+
+.. dec:: The Signatures section names the registered signers
+   :id: DEC_ADR_037_S1
+   :status: accepted
+   :part_of: DEC_ADR_037
+   :amends: DEC_ADR_037_D9
+   :affects: COMP_ORACLE_WEBPAGE, COMP_ORACLE_SIGNING, COMP_ORACLE_PANEL
+
+   User ask 2026-12-02. After ``invariant guidelines signer add`` the
+   pending registration's line left the page and nothing took its place:
+   the passkey row still read "Register a passkey to sign rulings from
+   here.", as if no key were registered, which invites a second
+   registration. ``SigningPage.view`` already counted the signers; the page
+   ignored the count.
+
+   - **The view** carries ``registered``: each signer's name and the date
+     it was added, in the user config's order. Never the key, its id or
+     its RP id: the page has no use for them, and a key id is an
+     ``allowCredentials`` entry only inside a request.
+   - **The passkey row's line**, when signing is offered, the browser can
+     use passkeys and no tap is in flight, reads ``signing_registered``
+     ("Signs as {names}. Register… adds another device.") with each signer
+     as "name (added date)"; with none it keeps ``signing_passkey_line``.
+     Register… stays, since increment 3 approves a further device's key.

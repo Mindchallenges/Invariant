@@ -4,10 +4,12 @@ Where `paths.docs` resolves to nothing, `init`, interactive or not, writes a
 sphinx-needs docs project in the directory above it (the source directory,
 `invariant-docs/` for a new project's `invariant-docs/architecture`, ADR-020
 D8): `conf.py`, `index.rst`, a fully
-pinned `requirements.txt`, a `.gitignore` holding `.venv`, the architecture
-overview with one element need per source area and the three sections the
-assessment requires, the requirements, decisions and ui pages, the two
-generated guidelines pages, and `backlog.rst` as the items store. The manifest
+pinned `requirements.txt`, a `.gitignore` holding `.venv`, the architecture by
+level with a page and an element need per source area and the three sections the
+assessment requires (ADR-047 D4, whose own tests are in
+`test_adr_047_template.py`), the look (ADR-047 D5), the requirements, decisions
+and ui pages, the generated guidelines pages, and `backlog/` as the items
+store. The manifest
 says `docs.needs.state: enforced`. Only an interactive `init` creates the
 docs environment; `--dry-run` and a run with no terminal name the same files,
 create nothing, and name `invariant docs venv`.
@@ -39,32 +41,47 @@ from test_docs_onboarding import Scripted
 from invariant.cli import main as cli_main
 from invariant.cli.main import main
 from invariant.core.docformat import RstReader
+from invariant.core.guidelines import PATTERN_FAMILIES
 from invariant.core.manifest import DATA_DIR, Manifest
 from invariant.domains import docs as docs_domain
+from invariant.domains import doctheme
 
-#: Every file the default starter writes, relative to the project root: the
-#: guidelines ruleset with the mandate's two judgement rules since increment 5,
-#: inside the docs project (ADR-020 D10), and the docs project in
-#: invariant-docs/ (ADR-020 D8).
-STARTER = sorted(
-    [
-        "invariant-docs/.gitignore",
-        "invariant-docs/architecture/overview.rst",
-        "invariant-docs/backlog.rst",
-        "invariant-docs/checklist.rst",
-        "invariant-docs/conf.py",
-        "invariant-docs/decisions/index.rst",
-        "invariant-docs/guidelines/patterns.yaml",
-        "invariant-docs/guidelines/ruleset.yaml",
-        "invariant-docs/index.rst",
-        "invariant-docs/patterns.rst",
-        "invariant-docs/plan.rst",
-        "invariant-docs/requirements.rst",
-        "invariant-docs/requirements.txt",
-        "invariant-docs/rules.rst",
-        "invariant-docs/ui.rst",
-    ]
-)
+
+def starter_files(*areas: str) -> list[str]:
+    """Every file the default starter writes in a project with these source
+    areas, relative to the project root: the guidelines ruleset with the
+    mandate's two judgement rules since increment 5, inside the docs project
+    (ADR-020 D10), the docs project in invariant-docs/ (ADR-020 D8), a page per
+    area (ADR-047 D4), the theme (ADR-047 D5) and the pattern catalogue on a
+    page per family, since it is too long for one (ADR-047 D8)."""
+    return sorted(
+        f"invariant-docs/{path}" for path in (
+            ".gitignore",
+            *doctheme.theme_paths(),
+            "architecture/index.rst",
+            "architecture/system/index.rst",
+            *(f"architecture/components/{page}.rst" for page in ("index", *areas)),
+            "backlog/finished.rst",
+            "backlog/index.rst",
+            "checklist.rst",
+            "conf.py",
+            "decisions/index.rst",
+            "guidelines/patterns.yaml",
+            "guidelines/ruleset.yaml",
+            "index.rst",
+            "patterns.rst",
+            *(f"patterns/{family}.rst" for family in PATTERN_FAMILIES),
+            "plan.rst",
+            "requirements.rst",
+            "requirements.txt",
+            "rules.rst",
+            "ui.rst",
+        )
+    )
+
+
+#: What it writes for the toy Python project below.
+STARTER = starter_files("alpha", "beta")
 
 #: The link options the starter declares: dang's set, plus D7's two.
 LINKS = {"satisfies", "implements", "uses", "decided_by", "affects", "part_of", "amends", "supersedes"}
@@ -163,7 +180,7 @@ class TestNonInteractiveInit:
         assert m.get("docs.needs.state") == "enforced"
         assert m.get("docs.format") == "sphinx"
         assert m.get("items.backend") == "sphinx_needs"
-        assert m.get("items.path") == "invariant-docs/backlog.rst"
+        assert m.get("items.path") == "invariant-docs/backlog"
         assert m.get("paths.docs") == "invariant-docs/architecture"
 
     def test_dry_run_names_the_same_files_and_writes_nothing(self, toy_python, capsys):
@@ -201,13 +218,13 @@ class TestNonInteractiveInit:
         assert assessment["format"] == "sphinx"
         assert all(not gaps for gaps in assessment["checks"].values()), assessment
 
-    def test_an_item_lands_in_the_backlog_page(self, toy_python, capsys):
+    def test_an_item_lands_in_the_backlog_folder(self, toy_python, capsys):
         run(capsys, "init", "--home", "repo", "--host-install", "--ecosystem", "python")
         code, text = run(
             capsys, "item", "new", "bug", "--title", "It breaks", "--field", "severity=high"
         )
         assert code == 0, text
-        backlog = (toy_python / SRC / "backlog.rst").read_text(encoding="utf-8")
+        backlog = (toy_python / SRC / "backlog" / "BUG_001.rst").read_text(encoding="utf-8")
         assert ".. bug:: It breaks" in backlog
         assert "severity" in conf_namespace(toy_python)["needs_fields"]
 
@@ -224,6 +241,9 @@ class TestTheStartersFiles:
         assert {(t["directive"], t["prefix"]) for t in conf["needs_types"]} == {
             ("req", "REQ_"), ("dec", "DEC_"), ("comp", "COMP_"), ("ui", "UI_"),
             ("rule", "RULE_"), ("idea", "IDEA_"), ("bug", "BUG_"),
+            # A type for the subject of every other level (ADR-047 D1).
+            ("sys", "SYS_"), ("sub", "SUB_"), ("dom", "DOM_"), ("func", "FUNC_"),
+            ("iface", "IF_"), ("hw", "HW_"), ("node", "NODE_"),
         }
         assert set(conf["needs_links"]) == LINKS
         assert conf["needs_id_required"] is True
@@ -261,23 +281,26 @@ class TestTheStartersFiles:
         lines = (root / SRC / ".gitignore").read_text(encoding="utf-8").splitlines()
         assert ".venv/" in lines
 
-    def test_the_overview_has_one_element_need_per_area(self, root):
-        text = (root / SRC / "architecture" / "overview.rst").read_text(encoding="utf-8")
-        assert ".. comp:: alpha" in text and "   :id: COMP_ALPHA" in text
-        assert ".. comp:: beta" in text and "   :id: COMP_BETA" in text
-        assert "``pkg/alpha``" in text
-        headings = [h.text for h in RstReader().headings(text)]
+    def test_the_architecture_has_one_element_need_per_area(self, root):
+        home = root / SRC / "architecture"
+        texts = [page.read_text(encoding="utf-8") for page in sorted(home.rglob("*.rst"))]
+        alpha = (home / "components" / "alpha.rst").read_text(encoding="utf-8")
+        assert ".. comp:: alpha" in alpha and "   :id: COMP_ALPHA" in alpha
+        assert "``pkg/alpha``" in alpha
+        beta = (home / "components" / "beta.rst").read_text(encoding="utf-8")
+        assert ".. comp:: beta" in beta and "   :id: COMP_BETA" in beta
+        headings = [h.text for text in texts for h in RstReader().headings(text)]
         for section in ("Layers", "Component responsibilities", "Compliance checklist"):
-            assert section in headings
-        assert ".. mermaid::" in text
+            assert headings.count(section) == 1
+        assert ".. mermaid::" in (home / "system" / "index.rst").read_text(encoding="utf-8")
 
     def test_the_index_toctree_names_every_page(self, root):
         links = {link.target for link in RstReader().links(
             (root / SRC / "index.rst").read_text(encoding="utf-8")
         )}
         assert links == {
-            "architecture/overview", "requirements", "decisions/index", "ui",
-            "rules", "checklist", "patterns", "backlog", "plan",
+            "architecture/index", "requirements", "decisions/index", "ui",
+            "rules", "checklist", "patterns", "backlog/index", "plan",
         }
 
     def test_the_generated_pages_carry_the_managed_marker(self, root):
@@ -297,11 +320,9 @@ class TestFlutter:
         code, text = run(capsys, "init", "--home", "repo", "--host-install", "--name", "app")
         assert code == 0, text
         assert Manifest.locate(toy_flutter).get("project.ecosystems") == ["flutter"]
-        assert written(toy_flutter) == STARTER
-        overview = (toy_flutter / SRC / "architecture" / "overview.rst").read_text(
-            encoding="utf-8"
-        )
-        assert "   :id: COMP_LIB" in overview
+        assert written(toy_flutter) == starter_files("lib")
+        page = toy_flutter / SRC / "architecture" / "components" / "lib.rst"
+        assert "   :id: COMP_LIB" in page.read_text(encoding="utf-8")
 
 
 class TestWhereTheStarterIsNotWritten:
@@ -583,12 +604,7 @@ class TestTheStarterBuildsStrictly:
 def test_the_conf_py_template_parses():
     """A template edit that breaks Python fails here, not in a project's build."""
     template = DATA_DIR / "scaffold" / "sphinx" / "conf.py"
-    ast.parse(
-        template.read_text(encoding="utf-8")
-        .replace("{{types}}", "[]")
-        .replace("{{project}}", '"x"')
-        .replace("{{item_files}}", "[]")
-    )
+    ast.parse(template.read_text(encoding="utf-8"))
 
 
 class TestForceKeepsTheMandate:
@@ -600,7 +616,7 @@ class TestForceKeepsTheMandate:
         m = Manifest.locate(toy_python)
         assert m.get("docs.needs.state") == "enforced"
         assert m.get("items.backend") == "sphinx_needs"
-        assert m.get("items.path") == "invariant-docs/backlog.rst"
+        assert m.get("items.path") == "invariant-docs/backlog"
         assert m.get("paths.docs") == "invariant-docs/architecture"
         assert m.get("guidelines.ruleset") == "invariant-docs/guidelines/ruleset.yaml"
         assert written(toy_python) == before
@@ -842,10 +858,11 @@ class TestPlanStarter:
         starter = docs_domain.plan_starter(
             manifest, project="t", base=tmp_path, docs="docs/architecture"
         )
-        overview = files_of(starter)["architecture/overview.rst"]
-        assert 'PROJECT["t"]' in overview
-        assert ".. comp::" not in overview
-        assert "No source area was found" in overview
+        assert "architecture/components/index.rst" not in files_of(starter)
+        system = files_of(starter)["architecture/system/index.rst"]
+        assert 'PROJECT["t"]' in system
+        assert ".. comp::" not in system
+        assert "No source area was found" in system
 
     def test_two_areas_of_one_name_take_their_paths(self, tmp_path):
         declared = [{"path": "a/core"}, {"path": "b/core"}]
@@ -855,8 +872,9 @@ class TestPlanStarter:
         starter = docs_domain.plan_starter(
             manifest, project="t", base=tmp_path, docs="docs/architecture"
         )
-        overview = files_of(starter)["architecture/overview.rst"]
-        assert ":id: COMP_A_CORE" in overview and ":id: COMP_B_CORE" in overview
+        files = files_of(starter)
+        assert ":id: COMP_A_CORE" in files["architecture/components/a-core.rst"]
+        assert ":id: COMP_B_CORE" in files["architecture/components/b-core.rst"]
 
     def test_a_further_required_section_is_written(self, tmp_path):
         manifest = starter_manifest(
@@ -870,7 +888,7 @@ class TestPlanStarter:
             manifest, project="t", base=tmp_path, docs="docs/architecture"
         )
         headings = [h.text for h in RstReader().headings(
-            files_of(starter)["architecture/overview.rst"]
+            files_of(starter)["architecture/system/index.rst"]
         )]
         assert headings.count("Data flows") == 1 and headings.count("Layers") == 1
 

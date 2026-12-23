@@ -1,0 +1,20 @@
+The command line's modules
+==========================
+
+One page per module of ``cli/``.
+
+.. toctree::
+   :maxdepth: 1
+
+   migrate
+   onboarding
+   configure
+   main
+   conformance
+   prompts
+   pipeline
+   host_close
+   signed_verdicts
+   signed_entries
+   session_next
+   docs

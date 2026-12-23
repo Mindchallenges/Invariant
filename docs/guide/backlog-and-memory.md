@@ -80,19 +80,25 @@ format:
 |---|---|---|
 | `markdown` (default) | a directory | one `BUG_003.md` per item, frontmatter plus body |
 | `json` | one file | a single document |
-| `sphinx_needs` | one `.rst` page | `need` directives, for projects that already publish a requirements page |
+| `sphinx_needs` | a folder of `.rst` pages, or one page | `need` directives in the docs project, several items on a page |
 | `none` | — | an external tracker holds the records; the machine and the agents still apply |
 
 Switching backends changes nothing about what a status means.
 
-The `sphinx_needs` backend edits a hand-written page surgically: a transition
-rewrites the entry's `:status:` line and leaves every other byte alone —
-wrapped options, inline roles, blank lines, line endings (LF, CRLF or CR).
-A save that would not read back as the item saved is refused and the file
-left unchanged. It does not yet persist an item's transition history, so
-`item.history_matches_status` reports every item past its initial status
-there. See the manifest reference
-(`docs/architecture/manifest.md`, "The `sphinx_needs` round trip").
+On `sphinx_needs` a new project's backlog is a folder: `backlog/index` lists what
+is open, and the other pages hold the items in the order of their ids, ideas and
+bugs apart. The commands choose the page and start a new one when a page is
+full, so `item new --section` and `--after`, which place an item in a one-page
+backlog, are refused there. [The documentation](documentation.md#the-backlog)
+says how a backlog in one page becomes a folder.
+
+The backend edits a hand-written page surgically: a transition rewrites the
+entry's `:status:` line, adds its row to the history kept in a comment under the
+entry, and leaves every other byte alone — wrapped options, inline roles, blank
+lines, line endings (LF, CRLF or CR). A save that would not read back as the
+item saved is refused and the file left unchanged. The details are in the
+[architecture pages](../architecture/index.rst), under "The `sphinx_needs`
+round trip".
 
 ## Memory
 

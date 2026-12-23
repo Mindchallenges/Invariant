@@ -1,0 +1,10 @@
+{
+ "note": "What 'invariant docs theme' wrote here. A file whose digest is another one was changed in this project, and is kept.",
+ "files": {
+  "layout.html": "7a598794c84ac28d6f4befb1ba4bcb63fd511d8876503b8bd98fad0f3f32f9b2",
+  "static/fonts/OFL.txt": "5ff1c6612b4d67f72709d3ef7585037bd07f6a35f638fff375d81289798f07a9",
+  "static/fonts/overpass-latin.woff2": "29217ef8adef5f6c059feb461bdb029348205fc233dc9b6ca8604b0d068ac086",
+  "static/invariant.css": "5d624640576477e8863210415a165f5205031c26c999b521ebea95e676d49e39",
+  "theme.toml": "a20faac9975b3d55c71ec7955c637644bf69aec41caa801970f2599c52b7c13d"
+ }
+}

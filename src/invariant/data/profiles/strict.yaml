@@ -62,6 +62,11 @@ rules:
   # never injected into a pipeline.
   docs.assessment: warn
   docs.updated: block
+  # A page of the docs keeps to docs.pages.max_lines or gets no longer than it
+  # was, and a new architecture page lies on a level (ADR-047 D2). Block in
+  # standard and strict, warn in loose.
+  docs.page_size: block
+  docs.page_level: block
   # The design documents changed before the build began (ADR-032 D6): the
   # snapshot the advance that begins the build took, judged entering review.
   docs.ahead_of_code: block

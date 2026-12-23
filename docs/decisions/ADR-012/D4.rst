@@ -1,0 +1,942 @@
+ADR-012: D4
+===========
+
+.. dec:: Five check kinds; v1 ships four of them in full and one in part
+   :id: DEC_ADR_012_D4
+   :status: accepted
+   :part_of: DEC_ADR_012
+   :affects: COMP_CORE_FINDINGS, COMP_CORE_GIT, COMP_CORE_MANIFEST, COMP_CORE_MACHINES, COMP_CORE_RULES, COMP_CORE_GUIDELINES, COMP_DOMAINS_GUIDELINES, COMP_HOSTS_CLAUDE_CODE, COMP_CLI_MAIN, COMP_MANIFEST_FILE
+
+   *Amended 2026-11-22 by* :need:`DEC_ADR_032_D3` *(ADR-032, ruling: user; not
+   yet built).* The ``boundary`` kind gains a ``fitness`` engine that reads a
+   project's own recorded test run, and the Dart and node adapters answer
+   ``imports``.
+
+   *Amended 2026-12-22 for BUG_188 by* :need:`DEC_ADR_012_B188`: a file whose
+   kind cannot import has no references, rather than being unanswerable.
+
+   +---------------+-----------------+-------------------+-----------------+
+   | Kind          | Question it     | Evaluated by      | v1              |
+   |               | answers         |                   |                 |
+   +===============+=================+===================+=================+
+   | ``engine``    | none of its     | that rule         | yes             |
+   |               | own; it points  |                   |                 |
+   |               | at an existing  |                   |                 |
+   |               | registry rule   |                   |                 |
+   +---------------+-----------------+-------------------+-----------------+
+   | ``pattern``   | does a match    | ``core/findings`` | regex: yes.     |
+   |               | exist in the    | (A3.3) with the   | Syntax tree:    |
+   |               | changed files,  | adapter's lexical | deferred        |
+   |               | in scope?       | mask              | (ruling 3)      |
+   +---------------+-----------------+-------------------+-----------------+
+   | ``boundary``  | does code under | an adapter        | import graph    |
+   |               | ``applies_to``  | dependency        | where the       |
+   |               | reference a     | question          | adapter can     |
+   |               | project file    |                   | answer: yes.    |
+   |               | its ``forbid``  |                   | Symbol index:   |
+   |               | list names, or  |                   | deferred        |
+   |               | one its         |                   | (ruling 3)      |
+   |               | ``only`` list   |                   |                 |
+   |               | leaves out?     |                   |                 |
+   +---------------+-----------------+-------------------+-----------------+
+   | ``cochange``  | if X changed    | ``core/findings`` | yes             |
+   |               | (or is listed   | (A3.4) over the   |                 |
+   |               | in registry R), | one changed set,  |                 |
+   |               | did Y change    | with git's        |                 |
+   |               | too?            | account of the    |                 |
+   |               |                 | change            |                 |
+   +---------------+-----------------+-------------------+-----------------+
+   | ``judgement`` | does the change | a model, through  | yes             |
+   |               | honour this     | a cited verdict   |                 |
+   |               | rule?           | (D5)              |                 |
+   +---------------+-----------------+-------------------+-----------------+
+
+   **``engine``** removes duplication rather than adding a kind of check. Four of
+   the 39 items restate gates the engine already runs. The entry renders the
+   project's wording into the checklist and points at the rule
+   (``check: {kind: engine, rule: coverage.meets_floor}``). There is no second
+   implementation to drift, which is the single-source rule the checklist itself
+   states.
+
+   **``pattern``** runs a regex over the text of each changed file in
+   ``applies_to``. Three properties come from B1:
+
+   - **Comment and string aware.** The adapter supplies a lexical mask that
+     blanks comments and string literals, or keeps only them. The Swift adapter
+     already has the string-literal reader ``carries_executable_code`` uses, so the
+     mask reuses one reader rather than adding a second. A rule chooses
+     ``in: code | comments | strings | any``: an inline-TODO rule reads comments, an
+     emoji rule reads everything. An adapter that cannot mask answers ``None``, and
+     a rule needing a mask then fails as unanswerable rather than matching raw
+     text. A silent widening of scope is the defect the adapter seam exists to
+     prevent.
+   - **Path scoped**, through the same ``project_relative`` and glob matcher every
+     other declared glob uses, so the ruleset cannot disagree with the manifest
+     about what a pattern names.
+   - **Reasoned exceptions.** An exception names a path (and optionally a line
+     fingerprint, as in D6) and a reason. Every exception that applied is named
+     in the verdict, in the way ``non_source`` and ``coverage_exclude`` already name
+     what they set aside.
+
+   **Where regex stops** (IDEA_031's open question). Regex is the right engine
+   when the violation is a token sequence inside one file, after masking, and its
+   scope is a path glob. It stops when the rule needs any of three things:
+
+   1. **Structure**: which declaration encloses the match. "``Text(name)`` inside a
+      view body must be tappable" and "an eager loop over a full collection" need
+      a syntax tree.
+   2. **Type resolution**: whether ``.shared`` belongs to a concrete service type.
+   3. **Cross-file reference**: which layer a referenced symbol is declared in.
+      This is the downstream project's boundary case.
+
+   The first needs a syntax tree. The second and third need a symbol index. The
+   ruleset says which engine a rule uses (``engine: regex | syntax | imports | symbols``), so a rule that has outgrown regex is visible in the file, not
+   hidden in a regex that approximates structure. ``ruleset_valid`` refuses an
+   engine the configured adapters do not offer, and in v1 that is every ``syntax``
+   and ``symbols`` rule (ruling 3). Until a deferred engine ships, a rule needing
+   it is written as ``judgement`` with the same ``applies_to``, so it is still
+   evaluated, with citations.
+
+   **``boundary``** in v1 is the import graph, answered by an adapter question
+   (``Adapter.references(path) -> set[str] | None``). The Python adapter can answer
+   from ``import`` statements. This repository's own layering ("nothing in ``core/``
+   imports ``oracle/``", "no ``hosts`` to ``oracle`` arrow") is checked today by
+   hand-written import scans in the suite; those become ruleset entries, so the
+   library uses this kind on itself first (ADR-001, Notes). A Swift module's
+   folder-to-type boundary needs ``symbols`` and is deferred (ruling 3). A rule
+   states one polarity: a ``forbid`` deny-list, or an allow-only ``only`` list, never
+   both and with no carve-out (DN-A3). The amendment below gives its keys.
+
+   **``cochange``** is the fourth kind B1 found. Two forms:
+
+   - **Pair:** ``when`` (a touched glob, or a pattern match added in a glob) and
+     ``then`` (globs that must also be touched, or a path template derived from the
+     trigger). The form is explicit (``form: pair | registry``, DN-A4), and so is
+     the trigger's ``when.change`` (``any``, ``added`` or ``executable``, DN-A6). It is evaluated over ``core/rules._changed_set``, the one answer to
+     "what changed" (BUG_012, BUG_047), and an unestablished changed set fails as
+     it does for ``docs.updated``. "A production edit needs a test diff" uses the
+     adapter's ``executable_text``, so a comment-only edit owes no test (BUG_026's
+     seam).
+   - **Registry:** ``when`` a touched file is listed in an open entry of a
+     machine-readable registry file the ruleset names, the outcome is chosen by
+     the entry's ``class``. The file is invariant's own versioned YAML, with
+     entries ``id``, ``paths``, ``status``, ``class`` and ``note`` (DN-A7). A class maps
+     to ``blocker`` or ``warn``, with an optional fix: open and contained gives
+     blocker, open and advisory gives warn, and a scoped refactor gives a blocker
+     whose fix says to stop and ask (DN-A8). The engine does not parse a prose
+     table; a project with its registry in prose converts it once, in the
+     ruleset-edit lane.
+
+   **``judgement``** is D5.
+
+   **As built: A3 increment 1, lexical masks and a path-aware
+   ``executable_text``.** Built to D4 ("Comment and string aware") and to the A3
+   design rulings the user accepted (DN-1 to DN-17, option A each time). Those that bind this increment:
+
+   - *DN-9.* ``node`` and ``generic`` gain nothing here. A node lexer is IDEA_038.
+   - *DN-10.* Python's mask and ``executable_text`` go through ``tokenize``. An
+     f-string or a t-string is one string region, replacement fields included,
+     on every interpreter from 3.10, so a verdict does not depend on which one
+     ran. ``executable_text`` drops comments, blank lines and layout and keeps
+     docstrings, which reduces too little rather than too much. A comment-only
+     Python edit is therefore excused from ``coverage.meets_floor`` in every Python
+     project, this repository included.
+   - *DN-11.* ``executable_text`` takes the file's path and answers ``None`` outside
+     its adapter's ecosystem; ``core/rules._executable_text`` passes the path.
+     That is the fix for BUG_103.
+
+   What landed:
+
+   - *The seam.* ``Adapter.lexical_mask(relative, text, keep)`` returns the same
+     lines and columns with every region outside ``keep`` (``code``, ``comments`` or
+     ``strings``) blanked, and ``None`` for a file outside the adapter's ecosystem
+     or one it cannot read to the end. ``Adapter.guideline_engines`` is a
+     ``ClassVar`` subset of ``{mask, imports}``. The base offers nothing and
+     answers ``None``, which relaxes nothing. ``python`` and ``swift_xcode`` offer
+     ``mask``. In a stacked project the first adapter with an answer wins, as
+     with ``is_test_file`` (``core/rules._lexical_mask``, for A3.3 to consume).
+   - *One Swift reader.* ``_swift_regions`` is the one reader of Swift comments
+     and literals. ``_strip_comments_and_strings``, ``_swift_executable_text`` and
+     the mask all consume it, so they cannot disagree. ``executable_text`` is
+     restricted to ``.swift``. The known limits stay: ``#"raw"#`` strings, and
+     quotes inside a ``\( )`` interpolation.
+   - *Validation.* ``guidelines.ruleset_valid`` hands ``core/guidelines.load`` the
+     engines the configured adapters offer, and refuses a ``pattern`` rule whose
+     ``in:`` is not ``any`` unless one of them offers ``mask``. ``parse`` without
+     ``engines`` asks the schema question alone. A cochange ``when.in`` and a
+     ``no_added_match.in`` are not refused here: the ruling names pattern rules,
+     and those keys are evaluated by A3.4 and A4, where a file without a mask
+     is unanswerable.
+   - *Text.* A file that does not decode as UTF-8 is not text, and no adapter
+     is asked about it.
+   - *Tests.* ``tests/test_adapters_lexical.py`` (the seam, both lexers, the
+     pre-3.14 t-string tokens, stacking), ``tests/test_adapters.py`` (the Swift
+     reducer, now path-aware), ``tests/test_guidelines_kinds.py`` (the mask
+     refusal) and ``tests/test_rules.py`` (BUG_103's repro, its marker removed,
+     and the Python comment-only regression).
+
+   **As built: A3 increment 2, Python import references and the imports-offered
+   check.** Built to the check-kind amendment (DN-A2, DN-A14) and to the A3
+   rulings that bind it: ruling 3 for Swift, DN-9 for node and generic, and
+   DN-14 for Python's resolution.
+
+   - *The seam.* ``Adapter.references(path, relative, root)`` answers a list of
+     ``Reference(target, line, text)``: the referenced file, project-relative in
+     POSIX spelling, the line the import starts on, and that line's text without
+     its line end, which D6's fingerprint is taken from. It refines D4's
+     ``references(path) -> set[str] | None`` as the amendment asked. An import
+     that resolves outside the project is outside the kind and is not
+     reported, so an empty list is a file that imports nothing of the
+     project's. ``None`` is a file the adapter cannot answer for, and a boundary
+     rule then fails rather than passes, unless the file's kind cannot import
+     (amended for BUG_188, :need:`DEC_ADR_012_B188`). The base answers ``None``.
+     ``core/rules._references`` is the stacking rule, the first answer winning,
+     for A3.3 to consume.
+   - *Who answers.* ``python`` offers ``imports`` beside ``mask``. ``swift_xcode``
+     gets no references, because a Swift module's boundaries are folder-to-type
+     references that need ``symbols`` (ruling 3). ``node`` and ``generic`` get
+     nothing (DN-9).
+   - *Python's resolution (DN-14), through ``ast``.*
+
+     - Every import statement counts, wherever it sits: in a function, under
+       ``if TYPE_CHECKING:``, in a ``try``.
+     - A relative import resolves by the file's package, its directory climbed
+       once per extra dot. Climbing out of the project, or naming nothing, makes
+       the file unanswerable.
+     - An absolute import resolves against the roots the tree implies: the
+       first ancestor of the file with no ``__init__.py`` (a src layout's ``src``),
+       then the project root. The first root where the first segment is a
+       project package is the one used. A name whose first segment is a project
+       package but which does not resolve to a file makes the file
+       unanswerable.
+     - ``import a.b.c`` references the file of ``a.b.c`` alone, not the packages
+       it passes through, so an ``only`` list does not have to admit every
+       parent ``__init__.py``.
+     - ``from pkg import name`` resolves to the submodule's file when ``name`` is
+       one, and to the package's ``__init__.py`` otherwise. A statement naming
+       one file twice reports it once.
+     - A file with a syntax error, one that is not UTF-8, and one that cannot
+       be read are unanswerable.
+
+   - *Choices the rulings left open, taken in the strict direction.*
+
+     - A project package is a regular package, a module, or a directory holding
+       Python directly, a namespace package. A namespace package's own name
+       holds no file, so ``import ns``, or ``from ns import x`` where ``x`` is no
+       submodule, is unanswerable. A directory with no Python in it is not a
+       project package, so an import that shares its name stays third-party.
+     - A multi-line import is reported at its first line, with that line's
+       text.
+
+   - *Validation (DN-A14).* ``guidelines.ruleset_valid`` refuses a ``boundary``
+     rule with the ``imports`` engine unless a configured adapter's
+     ``guideline_engines`` offers ``imports``. The refusal names the missing
+     engine, and the fix: declare an ecosystem whose adapter offers it, or
+     write the rule as judgement. ``symbols`` is still refused as deferred, by the
+     schema, and not as unoffered. ``parse`` without ``engines`` asks the schema
+     question alone, as in increment 1.
+   - *What is not here.* No boundary rule is evaluated. ``mechanical_clean``'s
+     evaluation of both polarities over ``references`` is increment 3.
+   - *Fixtures.* The kinds tests' gate fixture declares ``ecosystems: [python]``,
+     because its ruleset carries two boundary rules; the assertions are
+     unchanged. Two lexical-seam assertions that read "python offers exactly
+     ``mask``" now read the ruled set.
+   - *Tests.* ``tests/test_adapters_references.py`` (the seam, relative,
+     absolute, package ``__init__``, submodule-from, outside-project,
+     unresolvable project name, syntax error, src layout, every import
+     counting, stacking) and ``tests/test_guidelines_kinds.py`` (the
+     imports-offered refusal).
+
+   **As built: A3 increment 3, findings and ``guidelines.mechanical_clean`` over
+   ``pattern`` and ``boundary``.** Built to D4, D5, D6, D11, D12 and the A3 rulings
+   that bind it: DN-2 (one finding per matching masked line), DN-3 (the boundary
+   fingerprint), DN-12 (the seeded-pattern scenario), DN-13 (a pure module beside
+   ``core/guidelines``) and DN-16 (printed, kept nowhere).
+
+   - *``core/findings`` (DN-13).* The working name is kept. It holds ``Finding``,
+     its record in D5's shape, ``fingerprint``, and the ``pattern`` and ``boundary``
+     evaluators. It is pure: the bytes, the mask and the references arrive as
+     callables, and it makes no file read and no ``git`` call. ``core/rules`` makes
+     every read, from the tree in hand, and ``core/guidelines`` stays ``git``-free.
+     D12's diagram below drops its ``CGUIDE --> GIT`` arrow: the baseline and diff
+     reads are ``core/rules``' when they land.
+   - *The fingerprint.* The first twelve hex digits of SHA-256 over the rule id
+     and a kind-specific key, the parts joined by a NUL so no two pairs can
+     hash one text. A pattern's key is the matched raw line, whitespace
+     collapsed; a boundary's is the referencing line, collapsed, and the target
+     (DN-3). No line number is in it. An exception's ``fingerprint`` is this
+     function's answer.
+   - *Pattern (DN-2).* The masked text and the raw text are split on line feeds
+     and matched line by line with ``re.search``, one finding per matching line.
+     ``in: any`` is the raw text and asks no mask. A mask answer of ``None`` makes
+     the file unanswerable, and so does a mask that does not keep the file's
+     line count. A file that does not decode as UTF-8 is not text. No pattern
+     applies to it, and the verdict names it.
+   - *Boundary (DN-A1 to DN-A3).* Each reference a changed file under
+     ``applies_to`` makes is checked: under ``forbid``, a target matching a glob is
+     a finding; under ``only``, a target matching none is. A references answer
+     of ``None`` makes the file unanswerable. (Since BUG_188 the stack answers
+     an empty list, not ``None``, for a kind that cannot import,
+     :need:`DEC_ADR_012_B188`.)
+   - *The rule.* ``guidelines.mechanical_clean`` evaluates the changed files only
+     (D4, ``_changed_set``), in their ``project_relative`` spelling. It is N/A with
+     no ruleset. It fails on a ruleset that does not load, on a changed set that
+     cannot be established, and on a new or unanswerable finding of a blocker
+     guideline. A warn guideline's findings, the exceptions that applied and the
+     files that are not text are named in the detail of a passing verdict. The
+     levels are D12's: ``loose`` warn, ``standard`` warn, ``strict`` block.
+     ``GUIDELINES_GATES`` carries it at the landing state's entry beside the
+     other two, only with a ruleset configured.
+   - *Printed, not kept (DN-16).* ``Verdict`` gains ``findings``, the records, which
+     only this rule sets. The CLI's verdict payload carries the key only when a
+     rule set it, so ``invariant check guidelines.mechanical_clean --json``, and
+     the ``--json`` of ``pipeline gates`` and ``pipeline advance``, print them. No
+     record is written, and no ``guidelines`` verb was added.
+   - *Conformance (DN-12, A1 increment 3 in part).* The ``seeded-pattern``
+     scenario is the clean change with one ``print(`` added to ``app.py``, under a
+     ruleset whose blocker pattern forbids it in code. Its manifest sets
+     ``guidelines.mechanical_clean: block``, so the finding is the one refusal at
+     ``committed`` (D11), and the refusal names ``style.no-print app.py:2``.
+     ``valid-ruleset``'s known answer gains ``mechanical_clean: pass``. A known
+     answer is compared exactly, so ``malformed-ruleset``'s gains
+     ``mechanical_clean: warn``: a ruleset that does not load fails it, and
+     ``standard`` holds it at warn.
+   - *Small points the rulings left open, taken in the strict direction.*
+
+     - The one matcher. ``glob_matches`` was lifted out of ``core/rules``'
+       ``_first_matching_glob`` into ``core/manifest``, beside ``project_relative``,
+       so a guideline's globs match exactly as every other declared glob does:
+       the path itself or anything beneath it, through ``fnmatch``. Two
+       consequences a ruleset author must know. ``*`` crosses ``/``, so ``app/*.py``
+       names every Python file under ``app``. ``**/`` needs at least one directory,
+       so ``src/invariant/core/**/*.py``, the amendment's own example, does not
+       name ``core``'s top-level modules. A rule over every module of a
+       directory writes ``src/invariant/core/*.py``, and A3.9's dogfood ruleset
+       must.
+     - A path exception with no fingerprint sets the whole file aside for its
+       rule. The file is not read, and the verdict names it with the reason. A
+       fingerprint exception passes the findings with that fingerprint alone,
+       and never excuses an unanswerable file, which has no fingerprint.
+     - A file that cannot be read is unanswerable, like one no adapter can
+       answer for.
+     - A changed set that cannot be established fails the rule even when the
+       working tree has changes. ``docs.updated`` reads such a partial set, but
+       a finding in a committed file nobody can list would pass unseen here.
+     - A deleted file is read by nothing. It has no line to match and imports
+       nothing.
+     - A declared absolute path is spelled against the project's checkouts,
+       and the tree in hand.
+     - A finding's citation carries no blob. A finding is computed afresh at
+       every evaluation and kept nowhere, so nothing can go stale against it.
+     - ``cochange`` rules are not evaluated, and the verdict's rule count names
+       the pattern and boundary rules alone (increment 4).
+
+   - *Tests.* ``tests/test_guidelines_findings.py`` (the fingerprint, the matcher,
+     both kinds, exceptions, unanswerable and non-text files, the record, the
+     rule and its levels, the injection, and ``check --json`` through ``main``) and
+     ``tests/test_conformance_engine.py`` (the seeded pattern and the two amended
+     known answers).
+
+   **As built: A3 increment 4, ``cochange`` evaluation.** Built to D4, the
+   check-kind amendment's cochange rulings (DN-A4 to DN-A9) and the A3 rulings
+   that bind it: DN-4 (a cochange finding is never baselined), DN-12 (the
+   missing-test scenario) and DN-13 (``core/findings`` stays pure).
+
+   - *New ``git`` queries, in ``core/git`` (D12, ``RULES --> GIT``).* ``core/rules``
+     makes every call, and ``core/findings`` makes none.
+
+     - ``merge_base(cwd, base, tip)``: the commit the branch left its base at.
+       Every other read is measured from it, as ``_changed_set``'s commit leg is.
+     - ``exists_at(cwd, rev, path)``: ``True``, ``False``, or ``None``, so "the path was
+       absent" is kept apart from "the revision could not be read", the two
+       answers ``file_at`` merges. A directory is not a file, and the path is read
+       literally, never as a pathspec glob.
+     - ``blob_at(cwd, rev, path)``: the exact bytes, unstripped. ``file_at`` strips
+       and decodes, which a reduction to executable text should not have to
+       tolerate.
+     - ``changed_lines(cwd, base)``: every file the change touched, from the merge
+       base to the working tree, each with the line numbers it added there.
+       Committed, staged and unstaged work all count; what the base gained after
+       the branch left does not. An untracked file is counted whole
+       (``AddedLines.whole``), without being read. A file touched with no added
+       line (deleted, binary, lines only removed) is a key with no lines, so the
+       keys are git's own account of what changed. Any leg git cannot answer
+       makes the whole answer ``None``, never a smaller one.
+
+   - *``core/findings`` evaluates both forms.* ``EVALUATED_KINDS`` is all three
+     mechanical kinds. ``History`` carries what git knows as callables (whether a
+     path existed at the merge base, its bytes there, the added lines, the
+     adapters' ``executable_text``), and ``evaluate`` takes the changed paths that
+     are gone from the tree and the registries as the change leaves them.
+
+     - *Pair (DN-A4 to DN-A6).* ``any`` is a path in the changed set; ``added`` is a
+       file in the tree that was no file at the merge base; ``executable`` is the
+       adapters' ``executable_text`` differing between the merge base and the tree,
+       path-aware since A3.1 (DN-11), so a comment-only edit triggers nothing.
+       ``when.match`` then narrows the trigger to a file where a line the change
+       added matches, through the mask its ``in`` names, line by line as a pattern
+       is (DN-2). ``then`` is ``all_of``, ``any_of`` or ``each``, and a finding names
+       what did not change.
+     - *Registry (DN-A7, DN-A8).* A changed file under ``applies_to`` listed in an
+       open entry is one finding per entry, at the outcome the entry's class
+       maps to, with the class's fix or a default naming the entry and the
+       registry. The registry is the one ``load_ruleset`` read from the tree in
+       hand, so the change that strikes the file, or resolves the entry, clears
+       the finding.
+     - *Unanswerable, never a pass.* No base recorded, a merge base git cannot
+       find, an existence or a blob it cannot read, lines it cannot give, a mask
+       or an ``executable_text`` answering ``None``, a mask that moves lines, a file
+       that cannot be read, a derived path naming nothing in the project, and a
+       registry that was not read. Each is a failing finding that names why.
+
+   - *DN-4.* A cochange finding describes the change, not the tree. It has no
+     line and no fingerprint (``null`` in the record), so it sits outside the
+     (rule, path, fingerprint) key a baseline entry is made of, and no baseline
+     can hold it. Increment 5 refuses a baseline entry naming a cochange rule.
+   - *``guidelines.mechanical_clean``.* It counts cochange findings with the same
+     semantics: a new or unanswerable finding at blocker fails it, a warn one
+     is reported inside a pass. A registry finding's severity is its class's
+     outcome. The pass message counts "mechanical guideline(s)". A blocking
+     finding's fix joins the verdict's fixes. The record in D5's shape gains
+     ``fix``, empty for a pattern or boundary finding.
+   - *Validation (A3.1 deferred it here).* ``guidelines.ruleset_valid`` refuses a
+     cochange ``when.in`` of ``code``, ``comments`` or ``strings`` unless a configured
+     adapter offers ``mask``, naming the rule. ``no_added_match.in`` stays with A4.
+   - *Conformance (DN-12, A1 increment 3 in part).* The ``missing-test``
+     scenario is the clean change under a ruleset whose blocker pair says an
+     executable change to ``X.py`` touches ``tests/test_X.py``. Its manifest sets
+     ``guidelines.mechanical_clean: block``, so the finding is the one refusal at
+     ``committed``, naming ``tests.module-has-test app.py``. ``valid-ruleset`` still
+     passes: its warn pair finds ``app.py`` changed without ``check.sh``, which is
+     reported inside the pass, and its registry lists no changed file.
+   - *Small points the rulings left open, taken in the strict direction.*
+
+     - A file satisfies ``then`` only when it is in the changed set AND git shows
+       it changed (``changed_lines``' keys). The changed set holds declared
+       files, and declaring a file is not changing it. An untracked file nobody
+       declared is not in the changed set, so it satisfies nothing until it is
+       declared, staged or committed.
+     - The trigger side reads the changed set as ruled, unwidened. A changed
+       path that is gone from the tree is still a change: ``any`` triggers on it,
+       ``executable`` compares its executable text at the merge base with an empty
+       file's, and a registry still listing it is a finding. A gone path that
+       was never a file at the merge base triggers no ``added``, ``executable`` or
+       ``when.match``; ``any`` still triggers on it, because it is in the changed
+       set.
+     - With no base recorded, every fact git would give is unanswerable. An
+       ``added`` or ``executable`` trigger, or a ``when.match``, is then unanswerable,
+       and so is any triggered pair, because ``then`` needs git's account.
+     - A file that is not UTF-8 text cannot be reduced, so an ``executable``
+       trigger on it is unanswerable. A ``when.match`` does not apply to it, and
+       the verdict names it, as for a pattern.
+     - ``{dir}`` is ``.`` for a file at the top, so ``{dir}/test_{name}`` names
+       ``test_m.py`` beside ``m.py``. A derived path is spelled canonically, and
+       one naming nothing inside the project is unanswerable.
+     - Renames are not followed. A moved file's every line is added at its new
+       path, and the old path is a key with no lines.
+     - A path git prints quoted is unquoted, octal escapes included. A patch
+       header the reader cannot spell makes ``changed_lines`` answer ``None``, not
+       file lines under a wrong name.
+     - ``ruleset_valid`` refuses a fingerprint exception on a cochange rule,
+       because no cochange finding has a fingerprint and the exception could
+       never apply. A path exception sets the trigger file aside, as for the
+       other kinds.
+     - A new cochange finding's fix names what to change. The fingerprint
+       exception advice is given only for a pattern or boundary finding.
+     - The queries run in the tree in hand, the session's worktree when there
+       is one, from its ``HEAD``.
+
+   - *Tests.* ``tests/test_guidelines_cochange.py`` (each trigger, each ``then``
+     shape, the template tokens, the registry, every unanswerable fact, the
+     record, and the rule over real repositories), ``tests/test_git.py`` (the four
+     queries, the patch reader, quoting, and every failing leg),
+     ``tests/test_guidelines_kinds.py`` (the ``when.in`` mask refusal and the
+     fingerprint-exception refusal), ``tests/test_guidelines_findings.py`` (the
+     record's ``fix``) and ``tests/test_conformance_engine.py`` (``missing-test``).
+
+   **As built: A3 increment 5, the baseline file and ``guidelines baseline``.**
+   Built to D6, D13's ``guidelines.baseline``, ruling 5 (always a pure ratchet),
+   ruling 13 (the generated-file write class) and the A3 rulings that bind it:
+   DN-1 (null is no baseline), DN-4 (no cochange entry), DN-5 (stale entries
+   are increment 6's to fail), DN-6 (admission of additions is increment 6's)
+   and DN-12 (the baselined scenario).
+
+   - *The manifest (DN-1).* ``guidelines.baseline`` is accepted: null or a
+     non-empty path, refused at load otherwise. Null means no baseline, and every
+     pattern or boundary finding is new. A configured path whose file does not
+     exist is an error at every gate that reads it, and ``--record`` and
+     ``--prune`` refuse until the key names a path. ``verdicts`` and
+     ``injection.on_edit`` are still refused by name.
+   - *The format (D6), in ``core/guidelines``.* ``BaselineEntry``,
+     ``parse_baseline``, ``render_baseline`` and ``baseline_rule_problems``. One entry
+     per line, ``rule-id  path  fingerprint  count``: the rule id is the first
+     field, the fingerprint and count the last two, and everything between is
+     the path. A line is a comment only when its first non-blank character is
+     ``#``, and blank lines are ignored. The writer sorts by path, rule and
+     fingerprint under one header comment, and writes no managed marker. Read in
+     full or not at all: fewer than four fields, a bad fingerprint, a count that
+     is not a positive integer, a duplicate, a path outside the project, a rule
+     the ruleset lacks, and a rule that is not pattern or boundary (DN-4) each
+     fail every gate that reads the file. Every problem is collected and named
+     by line, as a ruleset's are.
+   - *The ratchet, in ``core/findings``.* ``ratchet`` takes the findings and the
+     entries ``core/rules`` read. For each touched file and rule, F findings of
+     one (rule, path, fingerprint) against N recorded give min(F, N)
+     ``baselined``, F - N new when F > N, and N - F stale when N > F. A
+     baselined finding is never counted, so it does not block, and the
+     baseline protects it whether or not its file is touched (ruling 5). Only
+     changed files are scanned. ``guidelines.mechanical_clean`` reads the
+     baseline after the ruleset, fails on one that does not read, names the
+     baselined findings in its message and detail, and names the stale entries
+     in its detail with ``invariant guidelines baseline --prune`` as the fix. A
+     stale entry does not fail the rule here (DN-5). The record's ``finding`` is
+     ``baselined`` and its status ``pass``.
+   - *``invariant guidelines baseline``.* ``--record [--rule <id>]...``, ``--prune``
+     and ``--dry-run``. ``--record`` scans every file the index tracks
+     (``core/git.tracked_files``) under each pattern and boundary rule's
+     ``applies_to``, with the reads ``mechanical_clean`` hands ``core/findings``
+     (``_finding_reads``, now shared), so a record holds exactly what the gate
+     then finds. With ``--rule`` it replaces only those rules' entries. ``--prune``
+     recomputes the touched files: it lowers counts, and drops an entry whose
+     count reaches zero, whose file is deleted, or whose rule is gone. The plan
+     is ``core.rules.plan_baseline``, the shape of ``plan_render``, and
+     ``domains/guidelines`` writes what it decided. Admission of what ``--record``
+     adds is increment 6's gate (DN-6); here it just writes.
+   - *The write class (ruling 13), landed.* The baseline is the third generated
+     file. Nothing is written when the plan refuses: an exempt target, a target
+     outside the project, a target that is the ruleset or the checklist, and a
+     privacy finding in the text, scanned whatever ``privacy.enabled`` and
+     ``privacy.scope`` say. The engine never writes the baseline at the landing;
+     the gates only read it. cli.md's Conventions name the class as landed.
+   - *``doctor``.* A ``guidelines baseline`` row: "no guidelines ruleset
+     configured" and "no baseline configured" pass, a baseline that reads
+     passes with its counts (entries, findings, files, guidelines, path), and an
+     unreadable or malformed one warns and never fails.
+   - *Conformance (DN-12, A1 increment 3 completed).* The ``baselined`` scenario:
+     the base branch's ``app.py`` already prints once, and the baseline records
+     that line. The change keeps it and adds a second print. The gate holds the
+     recorded finding as baselined and blocks on the new one alone, named
+     ``style.no-print app.py:3``, so the one refusal at ``committed`` is
+     ``mechanical_clean``'s. The fixture baseline is the writer's own output.
+   - *Small points the rulings left open, taken in the strict direction.*
+
+     - The format lives in ``core/guidelines``; the arithmetic, which reads
+       ``Finding``, lives beside it in ``core/findings``. D12's "baseline
+       arithmetic" in ``core/guidelines`` is refined so, and the diagram's
+       ``CFIND`` label says it. Both modules stay pure: ``core/rules`` reads the
+       file.
+     - A count is a positive integer in its plain spelling: ``01``, ``+1`` and
+       ``1.0`` are refused.
+     - A path is kept in its canonical spelling, as ``coverage_baseline``'s is,
+       so ``./x`` and ``x`` recorded together are one entry twice and refused.
+     - The writer refuses a path it cannot write as one line: one with a line
+       break, or with whitespace at either end.
+     - Of F findings sharing one fingerprint, the first N in file order are the
+       baselined ones. They carry one fingerprint, so no other order can be
+       told apart.
+     - A (rule, path) with an unanswerable finding has no stale entries, since
+       nothing can say what the file holds. ``--record`` refuses on any
+       unanswerable file, because a record of part of the tree is no record,
+       and ``--prune`` refuses on one that has entries.
+     - An excepted finding consumes no entry, so an entry for it is stale.
+     - A warn rule's findings are recorded and baselined like a blocker's.
+     - The gates' read fails on a baseline isolation exempts, as well as the
+       write refusing one: an exempt baseline could gain entries unreviewed.
+     - The write also refuses a target that is an instruction file or a
+       registry the ruleset names, beside the ruleset and the checklist.
+     - ``--prune`` also drops an entry whose rule is no longer pattern or
+       boundary, and one whose rule's ``applies_to`` no longer covers its file,
+       wherever the file is. Neither can protect anything.
+     - ``--prune`` refuses a missing file (it shrinks; ``--record`` creates), a
+       file that does not parse, and a changed set that cannot be established.
+     - ``--record --rule`` needs the existing file to read in full, because it
+       keeps the other rules' entries; an entry whose rule is gone is dropped
+       and named, since the file would not load with it. A full ``--record``
+       replaces whatever the file held.
+     - ``--rule`` with ``--prune`` is refused rather than ignored.
+     - ``tracked_files`` is the index (``ls-files --cached``): a staged new file
+       counts, an untracked one does not, and a path deleted from the working
+       tree but not the index is skipped.
+     - The status is ``new`` (no file), ``current`` (text unchanged, still
+       written, as render rewrites a current checklist) or ``changed``.
+     - The ``doctor`` row warns, rather than passes, on a ruleset that does not
+       load ("cannot be checked"), as the ``guidelines generated`` row does.
+
+   - *Tests.* ``tests/test_guidelines_baseline.py`` (the format, the writer, the
+     rules an entry may name, the ratchet, the rule, the ``doctor`` row, and a
+     record the gate then honours), ``tests/test_guidelines_domain.py`` (record,
+     prune, every refusal, and the command through ``main``),
+     ``tests/test_guidelines.py`` (the manifest key), ``tests/test_git.py``
+     (``tracked_files``) and ``tests/test_conformance_engine.py`` (``baselined``).
+
+   **As built: A3 increment 6, ``guidelines.baseline_only_shrinks``.** Built to
+   D6 ("Only shrinks"), ruling 5 (always a pure ratchet), ruling 7 and the A3
+   rulings that bind it: DN-5 (a stale entry fails here), DN-6 (which growth is
+   admitted), DN-7 (renames) and DN-12 (two scenarios).
+
+   - *The rule.* ``guidelines.baseline_only_shrinks`` is graded ``block`` in
+     ``loose``, ``standard`` and ``strict``. It is N/A with no ruleset and with no
+     baseline. A ruleset or a baseline that does not load fails it, and so do a
+     changed set that cannot be established, no base recorded, a merge base git
+     cannot find and a rename listing git cannot give.
+
+   - *Injection.* ``core/machines`` adds ``BASELINE_GATES`` to the landing state's
+     entry when the guidelines gates are injected (a ruleset configured, or
+     pinned) and ``guidelines.baseline`` is configured, on the ``sweep.fresh``
+     precedent. The baseline key is read as the manifest stands, never pinned.
+     Clearing it leaves no baseline to honour, which makes every pattern or
+     boundary finding new (DN-1). That shrinks the record, so it is no amnesty.
+
+   - *The base copy.* It is read through git at the merge base of the
+     session's base and ``HEAD``, from the tree in hand. The path is the one the
+     base's own ``.claude/invariant.yaml`` names, read there for its two
+     ``guidelines`` paths and nothing else. Pointing the key at a new file
+     therefore compares the new file with the old one.
+
+     - A base with no manifest, or with no ``guidelines.baseline``, has no base
+       copy.
+     - The base copy is read in full or not at all. Each of these fails the rule
+       with a message naming the base branch, never admitting everything:
+
+       - a base manifest that does not parse, or gives a ``guidelines`` value
+         that is not a mapping or a path;
+       - a configured baseline missing at the merge base;
+       - one git cannot read;
+       - one that is not UTF-8;
+       - one with a line that does not parse.
+
+     - The base copy is not checked against any ruleset. Its entries are only
+       counted.
+
+   - *The arithmetic, in ``core/findings``.* ``growth(base, tip, renames)`` keys
+     both sides by where a path ends up after the change's renames and sums the
+     counts. A key the tip holds more of is a ``Growth``, either ``added`` (the
+     base held none) or ``raised``. Deleting entries and lowering counts are
+     shrinking, and deleted comment or blank lines change nothing.
+
+   - *Admission (DN-6), in ``core/rules``.* Growth is admitted when one of these
+     holds:
+
+     - the base configured no baseline;
+     - the entry's rule is absent from the base's ruleset;
+     - the entry's rule has a different ``applies_to``, ``check`` or ``exceptions``
+       there.
+
+     The base ruleset is read only when there is growth to judge. It is parsed
+     from the merge base, with its registries read there too, through the new
+     ``read`` parameter of ``core/guidelines.parse``, for the schema question alone.
+     A base with a baseline and no ruleset has no rules, so every rule is
+     absent from it. A base ruleset that does not parse, or is missing, fails
+     the rule. ``definition_of`` compares the validated model, not the text, so
+     YAML style, quoting, key order and a ``./`` before a glob compare equal.
+     Every admitted growth is named, with its reason, in the detail of a
+     passing verdict. A8 adds the lane and ADR requirement; nothing of it is
+     built here.
+
+   - *Stale entries (DN-5).* The ratchet's arithmetic is the one
+     ``mechanical_clean`` reports in its detail. The pattern and boundary rules
+     are evaluated over the changed files, and an entry of a touched file
+     whose count exceeds what the file holds now is stale. Each stale entry is
+     named, and the fix is ``invariant guidelines baseline --prune``.
+
+   - *Renames (DN-7).* ``core/git.renamed_files(cwd, base)`` answers old path to
+     new for every rename git detects (``-M``) from the merge base to the working
+     tree. Committed, staged and unstaged renames all count. It answers ``None``
+     when git cannot say, or when the listing cannot be read, and never gives a
+     smaller answer.
+
+     - ``only_shrinks`` accepts a moved entry while rule, fingerprint and count do
+       not grow.
+     - ``--prune`` rewrites a moved entry's path. It merges the entry with one
+       already recorded at the new path, then lowers or drops it there like any
+       other. Each move is a change with ``moved_to``, printed as "moved ... to
+       ...", and ``--json`` carries the key on every change (null for the
+       others).
+
+   - *Conformance (DN-12).* Two new scenarios, each run under the clean change's
+     steps with ``mechanical_clean`` at block:
+
+     - ``baseline-grown``: the change adds a second print and writes its entry
+       into the baseline by hand. ``mechanical_clean`` holds both prints as
+       baselined and passes, and ``baseline_only_shrinks`` is the one refusal at
+       ``committed``, naming the added entry.
+     - ``fixed-not-pruned``: the change removes the recorded print and leaves the
+       baseline as it was. The entry is stale, so ``baseline_only_shrinks`` is the
+       one refusal, and it names ``--prune`` as its fix.
+
+     ``baselined``'s known answer gains ``baseline_only_shrinks: pass``, because a
+     known answer is compared exactly.
+
+   - *Small points the rulings left open, taken in the strict direction.*
+
+     - Injection needs a ruleset (configured or pinned) and a baseline. With a
+       baseline and no ruleset every ``guidelines.*`` rule is N/A (D3), and a
+       ``[skip:BLOCK]`` on every landing would be noise.
+     - The base copy is read at the merge base, not at the base branch's tip,
+       so an entry the base gained after the branch left is still the change's
+       growth if the change adds it too. This matches ``changed_lines``.
+     - A file the change renamed away counts as touched for the stale check,
+       so an entry left at the old path is stale whatever ``diff.renames`` says.
+       ``_changed_set`` lists only the new path when git's rename detection is
+       on, so without this the answer would depend on configuration.
+     - ``growth`` keys an entry left at the old path and one at the new path to
+       one budget. Keeping both is never more than the base held.
+     - An exception's ``reason`` is not part of the definition. An exception is
+       its path and fingerprint, and rewording the reason sets nothing else
+       aside. Wording, severity and phases are not part of it either. Globs,
+       exceptions, boundary targets, ``then`` globs, outcomes and fixes compare
+       as sets, because their order means nothing.
+     - A base that configures a baseline its tree does not hold fails the rule
+       rather than reading as empty, as D6 says of a configured file that does
+       not exist. The fix names repairing the base, or ``invariant override``
+       for one evaluation.
+     - An untracked destination is not a rename until it is staged, because
+       git's diff does not see it. A move that is not detected reads as an
+       added entry, which blocks.
+     - ``--prune`` asks git about renames only when an entry's file is gone and
+       a base is recorded. With no base it drops a gone file's entry as
+       deleted, as before. With a base, an answer git cannot give refuses the
+       prune rather than dropping a moved entry.
+     - Every git path of the family is project-relative, so the project root is
+       taken to be the repository's top, as every git read of the family since
+       A3.4 assumes. The base manifest is read at ``.claude/invariant.yaml``.
+
+   - *Tests.* ``tests/test_guidelines_ratchet.py`` (growth, ``definition_of``,
+     ``parse`` with a reader, the rule over real repositories, admission, stale
+     entries, renames, every failure, the injection, the levels and ``check --json``), ``tests/test_git.py`` (``renamed_files``),
+     ``tests/test_guidelines_domain.py`` (``--prune`` following a rename, merging,
+     dropping out of scope, the refusal and ``moved_to`` through ``main``),
+     ``tests/test_rules.py`` (reachability through ``BASELINE_GATES``) and
+     ``tests/test_conformance_engine.py`` (``baseline-grown``, ``fixed-not-pruned``
+     and the amended ``baselined``).
+
+   *Amended 2026-12-22 by* :need:`DEC_ADR_044_D6` (IDEA_096; its increments
+   1 and 2, not built): the fixes named below keep only how the cause is
+   fixed; the override and the exception are named from that record's
+   description of the routes.
+
+   **As built: A3 increment 7, override by guideline id.** Built to ruling 4,
+   D12 ("A single guideline's level"), DN-15 and the four properties of the
+   override token in manifest.md. No new record shape: a guideline grant is held
+   in ``session.pending_overrides`` and spent into ``session.overrides`` in the
+   shape a rule's grant already has, with the guideline id as its ``rule``.
+
+   - *DN-15.* ``core/guidelines.parse`` refuses a guideline whose id is a
+     registered rule id, naming the collision. ``guidelines.ruleset_valid`` and
+     every gate that loads the ruleset refuse it with it, so
+     ``invariant override <id>`` never means both.
+   - *The grant.* ``invariant override <guideline-id> --reason`` is held when the
+     id names no registered rule and names a guideline in the ruleset of the
+     tree in hand, read through ``load_ruleset`` as the gate reads it
+     (``core/rules.guideline_override_refusal``). An unknown id is refused with
+     the nearest guideline id, and so is any id when no ruleset is configured
+     or the ruleset does not load. ``--reason`` stays required.
+   - *The effect.* ``guidelines.mechanical_clean`` reads the live grants
+     (``core/rules.guideline_grants``) and ``core/findings.overridden`` turns each
+     granted guideline's ``new`` finding at ``blocker`` into ``overridden``, after
+     the ratchet, so a baselined finding stays baselined. An overridden finding
+     is named and never counted. Its record is ``status: pass``,
+     ``finding: overridden``, and its note carries the grant's reason. The
+     message counts them, and the detail names each one with the grant and its
+     reason. A gate that still fails on another guideline names them in its
+     message too. A new blocker finding's fixes name
+     ``invariant override <guideline-id> --reason '<why>'``, and the refusal
+     ``pipeline ack`` gives for the family gate names the same route beside the
+     forced advance.
+   - *Spending (manifest.md's four properties).* ``cli/main`` spends the grant
+     after a ``pipeline advance`` that succeeded, when the family gate's level
+     blocks or asks and its verdict passed with the guideline's findings
+     overridden. That is the one case where the grant decided the advance. The
+     spend goes into ``session.overrides`` with surface ``cli``, and the command
+     prints what the gate would have blocked on. ``pipeline gates``, ``check``,
+     ``doctor`` and the oracle's gate cache evaluate the gate and never reach the
+     spend. A hook spends grants by rule id, and no guideline id is one, so no
+     hook spends a guideline grant either. An unspent grant is loud:
+     ``session status`` prints it as a guideline grant, and every evaluation of
+     the family gate names it, used or unused.
+   - *``guidelines.baseline_only_shrinks`` is not overridable by guideline id.*
+     Its growth and stale failures concern the baseline, not a guideline, and it
+     reads no grant. A3.6's fix text named ``invariant override guidelines.baseline_only_shrinks`` for a base copy that cannot be read. No
+     surface spends a rule grant at a transition, so that advice could not
+     help. It now names the route that can:
+     ``invariant pipeline advance <state> --force --reason '<why>'``, recorded as
+     every forced advance is.
+   - *Small points the rulings left open, taken in the strict direction.*
+
+     - A grant does not cover the guideline's unanswerable findings. D12 says a
+       grant passes the guideline's findings. An unanswerable file is not a
+       finding about the code: nothing could say what it holds, and "an
+       unanswered file never passes" (A3.3).
+     - A grant is refused when nothing could ever spend it, as an override
+       naming no rule is (ADR-001 D25, BUG_050). That covers:
+
+       - an ``engine`` guideline, whose refusal names the rule to override instead;
+       - a ``judgement`` guideline, until A4 builds the gate that evaluates
+         verdicts (A4 increment 5 lifted this; see "As built: A4 increment 5");
+       - a ``warn`` guideline, since a registry class's outcome never exceeds its
+         rule's severity, so its findings never block.
+
+     - ``--calls`` above one is refused for a guideline. Ruling 4 makes the grant
+       one-shot.
+     - The grant is not spent when the gate's level is ``warn`` (nothing was
+       stopped). It is not spent when the gate still fails on another
+       guideline's finding either, because a forced advance went past it and
+       the grant decided nothing. In both cases the command prints that the
+       grant is held.
+     - A grant whose guideline has no new blocker finding is named in the
+       detail as unused, with ``--clear`` as the way to withdraw it.
+     - A grant's guideline is matched against the ruleset as the gate reads it
+       at each evaluation. A grant whose guideline was later removed from the
+       ruleset is named as unused rather than refused after the fact.
+     - The base branch's ruleset, read by ``baseline_only_shrinks`` for
+       admission, is parsed under the same DN-15 refusal, so a base whose
+       guideline collides with a rule id fails that read like any other base
+       ruleset that does not parse.
+
+   - *Tests.* ``tests/test_guidelines_override.py`` covers the arithmetic, the
+     gate reading the grant, the baseline gate ignoring it and its forced-advance
+     fix, each grant refusal, spending at the CLI surface, the seeded-pattern
+     scenario replayed with a grant (spent at ``committed``, and held under
+     ``standard``), and the command and status text.
+     ``tests/test_guidelines_kinds.py`` covers the DN-15 refusal, and
+     ``tests/test_authority.py`` covers the family gate's override route and a
+     hook leaving a guideline grant unspent.
+
+   **As built: A3 increment 8, the edit-time advisory at ``PostToolUse``.** Built
+   to ruling 9 (advisory at the edit, held at the landing), D7, D12's host row
+   for ``guidelines.mechanical_clean``, ``guidelines.injection.max_lines`` (DN-C) and
+   DN-8. D7's ``PreToolUse`` wording is corrected to ``PostToolUse`` above, as
+   ruled. A3 does not touch ``PreToolUse``.
+
+   - *The projection, in ``core/rules`` (DN-8).* ``edit_advisory(manifest, target, context)`` answers an ``EditAdvisory``: the file's project-relative path, its
+     ``AdvisedFinding``\ s, and at most one ``problem`` line, or ``None`` for silence.
+     It evaluates the ``pattern`` and ``boundary`` guidelines (``ADVISED_KINDS``)
+     whose ``applies_to`` covers the one edited file, through ``core/findings``
+     with the reads ``_finding_reads`` hands the gate, and applies the ratchet
+     with the file as the touched set. Only a finding the ratchet leaves ``new``
+     is advised, at either severity. ``cochange`` is never evaluated: it
+     describes the whole change. It is never a deny, a rule event or a
+     verdict, so no level applies, and it writes nothing.
+   - *Silence.* ``None`` when no ruleset is configured, when the edited file is
+     outside the tree the gate reads (``guidelines_tree``: the session's
+     worktree when it has one), when no advised guideline's ``applies_to``
+     covers it, and when nothing new is found.
+   - *Cost (DN-8).* The ruleset key is read from the manifest before anything
+     else. With none configured, ``context`` is never called, so no rule context
+     is built, no file is read and no ``git`` is asked.
+   - *One short line.* An unanswerable file names the guidelines that could
+     not answer and why. A ruleset that does not load names its failure and
+     ``invariant check guidelines.ruleset_valid``. Any exception inside the
+     projection is caught and becomes a line naming its type and that the
+     landing gate still evaluates the edit.
+   - *The host only formats (``hosts/claude_code``).* ``_post_tool_use`` asks the
+     projection for every edit tool, after the binding, the first-edit report
+     and the actor are recorded, passing the rule-context builder as a
+     callable. ``render_advisory`` writes a header naming the file and the gate,
+     the problem line, then one line per finding. The text is
+     ``additionalContext``, never a ``permissionDecision``. Past
+     ``guidelines.injection.max_lines`` it keeps ``max_lines - 2`` items and ends
+     with "- N more: ``invariant check guidelines.mechanical_clean``", the shape
+     of the managed block's overflow (DN-C). A context with no manifest is
+     silent, and an exception anywhere in the step leaves the hook silent and
+     every recording it made in place.
+   - *Model-agnostic (D1).* Each finding line is plain facts: rule id,
+     severity, ``path:line``, the matched line, and a fix naming the line or the
+     referenced file and the finding's path and fingerprint. Nothing names a
+     host, a model or a tier.
+   - *Small points the rulings left open, taken in the strict direction.*
+
+     - A warn guideline's new findings are advised beside a blocker's, with
+       the severity named, because the landing gate reports them too.
+     - A live grant naming a guideline is not applied. A grant passes one
+       evaluation of the landing gate and is spent there, so at the edit the
+       finding is still new.
+     - A baseline that does not load gets one short line, like a ruleset that
+       does not load. Without it no finding can be told new from baselined.
+     - "The session's tree" is the tree the gate reads. An edit in the main
+       checkout while the session works in a worktree is silent, and so is any
+       path that resolves outside the tree. With no session, that tree is the
+       checkout the hook runs in.
+     - The path is the edited file resolved against the resolved tree, with no
+       trimming, so a name with whitespace at an end is read as itself
+       (BUG_104 stays open for the gates). A relative path is read against the
+       working directory.
+     - A path that is no file, and a file that is not UTF-8 text, are silent.
+       Neither holds a finding at landing.
+     - An unanswerable guideline beside a new finding of another gives both:
+       the problem line and the findings.
+     - The matched line is quoted with its whitespace collapsed, as its
+       fingerprint is, and cut at 160 characters ending in ``...``.
+     - The fix is the projection's, not the gate's general fix, so each line
+       stands alone. It names what to change and the exception that would set
+       the finding aside.
+     - An exception inside the projection gives a line. One in the host's own
+       step (building the response) gives silence, since nothing is left that
+       could be trusted to say it.
+
+   - *Tests.* ``tests/test_guidelines_advisory.py`` (what is advised, the
+     ratchet, exceptions, cochange left out, each silence including the
+     no-ruleset cost, and each short line) and ``tests/test_host_claude_code.py``
+     (the format, the cap and its overflow line, each silence, an exception
+     leaving the hook silent and the edit recorded, and against a real
+     repository through ``handle`` and through ``invariant hook post-tool-use``: a
+     worktree edit advised, a main-checkout edit and a clean edit silent).
+
+   **As built: A3 increment 9, the dogfood ruleset.** D4 names this repository
+   as the first user of ``boundary``, and the user ruled (option A) on how its
+   hand-written layering scans become ruleset entries.
+
+   - *The ruling.* The suite held five import scans. Four are about layers of
+     this package, and two boundary rules cover them together:
+
+     - ``layers.only-the-cli-imports-the-oracle``, over
+       ``src/invariant/{core,domains,adapters,hosts}/*.py``, forbidding
+       ``src/invariant/oracle/*``. It covers the scans in ``test_oracle_index.py``
+       (core, domains and adapters) and ``test_oracle_attention.py`` (hosts).
+     - ``layers.oracle-never-imports-hosts``, over ``src/invariant/oracle/*.py``,
+       forbidding ``src/invariant/hosts/*``. It covers the scans in
+       ``test_oracle_scan.py`` and ``test_oracle_watcher.py``, the second a subset
+       of the first.
+
+     The fifth, "only the dashboard module imports Textual"
+     (``test_oracle_tui.py``), is about a third-party package. DN-A2 puts that
+     outside the kind, so no rule expresses it and the scan stays as it is.
+
+   - *The ruleset.* ``docs/guidelines/ruleset.yaml``, one ``layers`` section, both
+     rules ``blocker`` and ``imports``, each with a rationale that says how to fix a
+     finding and links ``docs/architecture/overview.md`` and ADR-007 (D6 for the
+     hosts direction, D11 for the probe). The globs are ``*.py`` under each
+     layer, not ``**/*.py``: ``*`` crosses ``/`` in the one matcher, so nested
+     modules are covered, and ``**/`` would miss each layer's top-level modules
+     (A3.3's glob note).
+
+   - *The manifest.* ``guidelines.ruleset`` names it. ``ecosystems: [python]``
+     already gives the ``imports`` engine (DN-A14). No baseline is configured
+     (DN-1): the whole tree has no finding under either rule and no file either
+     rule cannot answer for, so there is nothing to record and every finding
+     would be new.
+
+   - *The level.* ``guidelines.mechanical_clean`` stays at the ``standard``
+     profile's ``warn`` in this change. The build installed here runs the main
+     checkout's code, which carries no such rule until this branch merges, and
+     a manifest naming a rule the build lacks does not load (BUG_050). That
+     would leave every hook re-rooted into this worktree unable to load its
+     manifest until the merge. Raising it to ``block`` is a one-line manifest
+     change once the rule is on the main checkout; a follow-up chore made it
+     right after the merge, so here the rule blocks as DN-17 ruled.
+
+   - *Rendered.* ``guidelines render`` wrote ``docs/guidelines/checklist.md``.
+     This repository has no ``CLAUDE.md``, and render inserts a block only on
+     ``--insert``, which would create the file, so no ``guidelines/index`` block
+     was written. An absent block is no drift.
+
+   - *The scans are kept (DN-17).* Each of the four carries a comment naming
+     the rule that now covers it. Their assertions are unchanged. Retiring them
+     is a later step.
+
+   - *Tests.* ``tests/test_dogfood_ruleset.py``: the manifest names the ruleset,
+     it passes ``ruleset_valid`` and holds exactly the two boundary rules with
+     the ruled globs and no ``**``, no baseline is configured, every module
+     under ``src/invariant`` gives no finding, and a fixture copy with a seeded
+     import is found for each layer, for a nested core module and for the
+     oracle importing a host, while the CLI importing the oracle is not.

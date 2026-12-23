@@ -1,0 +1,496 @@
+ADR-041: D1 to D10
+==================
+
+.. dec:: The build gate: a project-set commands.build, recorded by pipeline build, held at the landing
+   :id: DEC_ADR_041_D1
+   :status: accepted
+   :part_of: DEC_ADR_041
+   :amends: DEC_ADR_015_D2
+   :affects: COMP_CORE_RULES, COMP_CORE_MANIFEST, COMP_CORE_MACHINES, COMP_DOMAINS_PIPELINE, COMP_CMD_PIPELINE, COMP_DATA_PROFILES
+
+   Rulings :ref:`1 <adr-041-ruling-1>`, :ref:`8 <adr-041-ruling-8>` and
+   :ref:`17 <adr-041-ruling-17>`.
+
+   - **Armed.** For each declared ecosystem, the build is armed when that
+     ecosystem's ``commands.build`` (the flat key for the primary,
+     ``commands.<eco>.build`` for a further one) is set at the repository,
+     store or user level. The manifest's provenance tells it, as ``config
+     show`` prints it. A build command that comes only from the adapter
+     default (``npm run build``, ``xcodebuild build …``) arms nothing. A
+     project whose configuration sets no build command is unaffected, and
+     the gate answers N/A, naming why.
+   - **Recorded.** ``invariant pipeline build [--ecosystem <eco>]`` runs
+     each armed ecosystem's build through the run-and-read seam
+     (``run_command``, with a fresh result bundle as ``{result_bundle}``).
+     It appends one entry per ecosystem to ``evidence["build_runs"]``:
+     ``{ecosystem, command, passed, exit_code, timed_out, hazards, note,
+     tree}``. ``passed`` is the exit status. ``tree`` is the tree signature
+     taken before and after the run (ADR-026 D1's shape, as on
+     ``test_runs``). With no ``--ecosystem`` it runs every armed build, one
+     after another, each recorded. *Design reading, ruled by* :ref:`ruling 18 <adr-041-ruling-18>`.
+   - **The gate, ``build.passes``.** For each armed ecosystem, it reads the
+     latest build run of that ecosystem whose tree is the tree in hand:
+
+     - It is clean when that run passed and carries no hazard.
+     - It fails when the run is red or carries a hazard (D6).
+     - It fails as missing when there is no such run, either because none
+       was recorded or because the tree moved after it. The fix line is
+       ``invariant pipeline build``.
+   - **Owed by which change.** Every change in a lane that lands code owes
+     the build. It is N/A, by name, only when every touched file lies
+     outside the project's code: the docs project, the declared stores and
+     the records. A ``pubspec.yaml``, a platform folder or a build script is
+     code here. *Design reading, ruled by* :ref:`ruling 18 <adr-041-ruling-18>`: building owes more than coverage does,
+     because a dependency or platform change can break a build without
+     touching a source file.
+   - **Where it sits.** ``core/machines`` injects ``build.passes`` into the
+     entry gates of the ``landing``-role state of every lane that also
+     carries ``test.all_pass`` there (``tdd``, ``bugfix``, ``chore``,
+     ``spec-first``), never into ``docs`` or ``docs-project``. It is
+     injected by role, as the docs-first gates are, so no machine file
+     lists it. *Design reading, ruled by* :ref:`ruling 18 <adr-041-ruling-18>`.
+   - **Level.** ``block`` in ``standard`` and ``strict``, ``warn`` in
+     ``loose``, like ``plugins.removal_proven``. Lowering it is a loosening
+     that needs the user's ruling (ADR-021 D6).
+   - **Doctor.** The ``commands.build`` row names what arms it and the
+     lanes whose landing reads it. It is no longer "required by nothing".
+   - **This repository.** invariant sets no ``commands.build``, so the gate
+     is N/A here.
+
+.. dec:: A slow build has no automatic fallback: a timeout is red, and the gate may move to the sweep
+   :id: DEC_ADR_041_D2
+   :status: accepted
+   :part_of: DEC_ADR_041
+   :amends: DEC_ADR_010_D1
+   :affects: COMP_CORE_MANIFEST, COMP_CORE_RULES, COMP_DOMAINS_PIPELINE
+
+   Ruling :ref:`9 <adr-041-ruling-9>`.
+
+   - **The timeout.** ``methodology.gates.build_timeout`` is seconds, null
+     by default (no bound). A build that runs past it is stopped through
+     ``run_command``'s timeout, which kills the process group, and is
+     recorded red with ``timed_out: true``. A timeout is never owed. The key
+     name is a design reading, ruled by :ref:`ruling 18 <adr-041-ruling-18>`: ruling 17 named the target's ``timeout``,
+     and the per-change build has no target block to carry one.
+   - **The cadence.** ``build.passes`` joins ``coverage.meets_floor`` and
+     ``test.all_pass`` as a schedulable gate in
+     ``methodology.gates.schedule.gates``. When it is scheduled:
+
+     - Per change it answers N/A with the cadence named ("the build is on
+       the sweep cadence, last swept …").
+     - A change touching ``held_paths`` still owes a build, as a held path
+       owes a full run today.
+     - The sweep holds it through the target matrix (D3).
+     - Validation refuses the schedule when no declared target carries a
+       ``build`` for that ecosystem. Nothing would then hold the build,
+       which is ADR-010 D3's refusal of a cadence that holds nothing.
+     - ``sweep.fresh`` is injected beside it, as beside every scheduled
+       gate.
+   - **Nothing else.** There is no budget, no measured trigger and no
+     silent skip. Whether the per-change build is affordable is the
+     project's visible choice of fast target.
+
+.. dec:: The targets block and the sweep's matrix: each target's build and integration leg, filed per target
+   :id: DEC_ADR_041_D3
+   :status: accepted
+   :part_of: DEC_ADR_041
+   :amends: DEC_ADR_010_D4, DEC_ADR_010_D9
+   :affects: COMP_CORE_MANIFEST, COMP_CORE_SWEEP, COMP_DOMAINS_SWEEP, COMP_CMD_SWEEP
+
+   Rulings :ref:`1 <adr-041-ruling-1>`, :ref:`2 <adr-041-ruling-2>`,
+   :ref:`3 <adr-041-ruling-3>`, :ref:`14 <adr-041-ruling-14>` and
+   :ref:`17 <adr-041-ruling-17>`.
+
+   .. code:: yaml
+
+      commands:
+        build: flutter build macos --debug       # the per-change fast build (D1)
+      vars: {}
+      discover:
+        macos_device: tool/device_id.sh macos    # resolved at run time
+      targets:
+        macos:
+          build: flutter build macos
+          integration: flutter test integration_test -d {macos_device}
+          device: "{macos_device}"
+        android:
+          build: flutter build apk
+          integration: flutter test integration_test -d {android_device}
+          device: "{android_device}"
+        windows:
+          build: tool/vm_windows.sh build        # the project's VM runner
+          integration: tool/vm_windows.sh integration
+          owed_exit: 75
+          timeout: 5400
+
+   - **Keys.**
+
+     - ``build`` and ``integration`` are command templates filled as
+       ``command_for`` fills a command (``vars``, ``discover``,
+       ``{result_bundle}``). Either may be null, but not both.
+     - ``ecosystem`` names a declared ecosystem and defaults to the primary.
+       It picks the adapter that reads the integration leg.
+     - ``device`` is D6's.
+     - ``owed_exit`` is D4's.
+     - ``timeout`` is in seconds, null by default.
+     - A target id matches ``[a-z][a-z0-9_-]*``.
+     - Validation refuses unknown keys, an undeclared ecosystem,
+       ``owed_exit`` 0 or outside 1 to 255, and a non-positive timeout, so
+       a typo cannot load as a silent nothing (BUG_050's shape).
+   - **Not under commands.** The block is top-level, so ADR-013's rule
+     that a mapping under ``commands`` is an ecosystem's block holds
+     unchanged. The fast target is written in ``commands.build`` and again
+     in the matrix. That duplicated line is the accepted cost.
+   - **The sweep.** After the suite and the removal matrix, ``sweep run``
+     runs each target's ``build``, then its ``integration``, each alone,
+     through the shared seam:
+
+     - A build that is red or owed skips that target's integration leg,
+       which is recorded ``unfilled``. *Design reading, ruled by* :ref:`ruling 18 <adr-041-ruling-18>`: an integration run
+       over a build that failed proves nothing.
+     - The integration leg is read by its ecosystem's adapter (``read_run``,
+       ``failing_test_ids``). It passes only when it passed, executed at
+       least one test and carries no hazard. A green leg that executed
+       nothing is red, as the removal matrix reads one.
+     - Every leg runs on every sweep, whatever the cadence names. The
+       matrix holds the targets; ``schedule.gates`` decides only what
+       leaves the per-change path.
+   - **The record.** A new field, ``builds``, holds one entry per target
+     and leg: ``{target, leg (build | integration), ecosystem, outcome,
+     failing}``. ``outcome`` is ``pass``, ``fail``, ``owed`` or
+     ``unfilled``. ``failing`` holds an integration leg's failing test
+     identities where the adapter reads them, else null. The field is
+     additive at version 1, read as null when absent, as ``removal`` is.
+     Like ``command``, it never holds a resolved command.
+   - **Filing.** A red build is ``build:<target>`` and a red integration
+     leg is ``integration:<target>``: one item per target and leg, with
+     the failing test names in its body. Both are diffed and deduplicated
+     like ``removal:<key>``. A last sweep with no ``builds`` leaves this
+     sweep's reds reported, not filed. Flaky re-runs are not attempted for
+     a leg. *Design reading, ruled by* :ref:`ruling 18 <adr-041-ruling-18>`: a target leg is minutes to hours, and its red
+     is per target, not per test.
+   - **Freshness.** Where ``targets`` is declared, ``sweep.fresh`` warns
+     when the last sweep's ``builds`` is null, as it warns for a missing
+     removal matrix.
+   - **The primary only.** ADR-013 D6 stays as it is for the suite. The
+     matrix covers every ecosystem through each target's ``ecosystem``.
+
+.. dec:: An unstartable leg is owed: a declared exit code, recorded, re-reported, warned when it ages
+   :id: DEC_ADR_041_D4
+   :status: accepted
+   :part_of: DEC_ADR_041
+   :affects: COMP_CORE_SWEEP, COMP_DOMAINS_SWEEP, COMP_CORE_RULES
+
+   Ruling :ref:`13 <adr-041-ruling-13>`, on ADR-021 D4's model.
+
+   - **The contract.** A target's runner exits with its ``owed_exit`` when
+     it cannot start what the leg needs, such as an expired VM image or a
+     container runtime that is down. 75 (``EX_TEMPFAIL``) is the suggested
+     value. invariant never decides "owed" any other way. Any other
+     non-zero exit, a timeout and a command that cannot be spawned (126,
+     127, or no process) are ``fail``.
+   - **What it does.** An owed leg is recorded ``owed`` in ``builds``,
+     files nothing, and is named in the sweep's output on every sweep that
+     records it. A target with no ``owed_exit`` can never be owed.
+   - **When it ages.** ``sweep.fresh`` warns for each leg whose
+     consecutive owed outcomes, read back through the committed records on
+     the branch, span more than ``cadence_days + grace_days``. It names the
+     target, the leg and the date of its last pass, or "never passed". The
+     warning never blocks; ``sweep.fresh`` is capped at ``warn`` (ADR-010
+     D6).
+   - **A pass clears it.** A leg's next ``pass`` ends its owed run. Nothing
+     is stored outside the records.
+
+.. dec:: The lint gate: a project-set commands.lint, findings read by path and line, blocking in touched files
+   :id: DEC_ADR_041_D5
+   :status: accepted
+   :part_of: DEC_ADR_041
+   :affects: COMP_CORE_RULES, COMP_DOMAINS_PIPELINE, COMP_CMD_PIPELINE, COMP_ADAPTERS_BASE, COMP_ADAPTERS_DART, COMP_ADAPTERS_PYTHON, COMP_DATA_PROFILES
+
+   Rulings :ref:`5 <adr-041-ruling-5>`, :ref:`16 <adr-041-ruling-16>` and
+   :ref:`17 <adr-041-ruling-17>`.
+
+   - **Armed.** As in D1: for each ecosystem whose ``commands.lint`` is
+     set at the repository, store or user level, never by an adapter
+     default. This follows ruling 8, as the user confirmed when the
+     interview's answers were relayed.
+   - **Recorded.** ``invariant pipeline lint [--ecosystem <eco>]`` runs
+     each armed lint and appends ``{ecosystem, command, exit_code,
+     findings, tree, note}`` to ``evidence["lint_runs"]``.
+   - **Reading findings.** A new adapter question, ``lint_findings(stdout,
+     stderr, root) -> list[LintFinding] | None``. ``LintFinding`` is
+     ``{path, line, code, message}``, with ``path`` project-relative, and a
+     finding outside the project is dropped.
+
+     - ``dart`` and ``flutter`` read ``dart analyze``'s ``<severity> -
+       <path>:<line>:<col> - <message> - <code>`` and ``flutter
+       analyze``'s ``<severity> • <message> • <path>:<line>:<col> •
+       <code>``.
+     - ``python`` reads ruff's ``<path>:<line>:<col>: <code> <message>``.
+     - Every other adapter, and any output a reader cannot account for,
+       answers ``None``.
+     - An empty list beside a non-zero exit is read as ``None``. A lint
+       that failed and named nothing has not said where.
+   - **The gate, ``lint.clean``.** It reads the latest lint run per armed
+     ecosystem over the tree in hand:
+
+     - With findings read, it fails on each finding in a file the change
+       touches, naming path, line and code. Findings elsewhere are
+       reported, never failed.
+     - With findings ``None``, the exit status decides.
+     - No run over the tree in hand fails as missing, with the fix line
+       ``invariant pipeline lint``.
+     - It is injected beside ``build.passes``, at the same level and with
+       the same N/A rules (D1).
+   - **This repository.** invariant sets ``commands.lint`` (``uv run ruff
+     check .``), so its own landings will owe ``lint.clean``. Ruff's
+     findings in untouched files stay reported only. A touched file
+     carrying old findings must have them fixed, which is the Boy-Scout
+     rule the review already applies by hand.
+   - **The analyzer plugin.** A consuming app's own analyzer plugin runs
+     inside ``flutter analyze``. Its findings are printed in the same
+     format, so they reach ``lint.clean`` with no further engine support.
+     The proof (D12) shows that on a sample plugin. Writing the plugin is
+     the consumer's work (ruling 5).
+
+.. dec:: Hazards read from the command: update-goldens and the explicit device
+   :id: DEC_ADR_041_D6
+   :status: accepted
+   :part_of: DEC_ADR_041
+   :affects: COMP_ADAPTERS_BASE, COMP_ADAPTERS_DART, COMP_CORE_MANIFEST, COMP_DOMAINS_PIPELINE, COMP_DOMAINS_SWEEP
+
+   Rulings :ref:`4 <adr-041-ruling-4>` (a) and (d), :ref:`15
+   <adr-041-ruling-15>` and :ref:`17 <adr-041-ruling-17>`.
+
+   - **The seam.** ``Hazard`` gains ``command: str | None``, a regex over
+     the resolved command, beside ``detect`` over the output. ``matches``
+     becomes ``matches(output, command)``. Every recorded run (test,
+     coverage, build, lint, every sweep leg) passes its resolved command,
+     so a hazard on the command marks the run exactly as an output hazard
+     does. A test run carrying one fails ``test.all_pass``, a build run
+     fails ``build.passes``, and a sweep leg reads ``fail``. Existing
+     hazards keep ``command`` null and behave as before.
+   - **A second seam for what a regex cannot read.** A command hazard that
+     needs to read tokens is answered by
+     ``Adapter.command_hazards(command) -> CommandReading``.
+     ``CommandReading`` holds the live hazards and the notes, such as
+     "cannot tell". It is asked beside the regex. *Design reading, ruled by* :ref:`ruling 18 <adr-041-ruling-18>`: a
+     device flag is a question about arguments, and a regex over a shell
+     line would misread quoting.
+   - **(a) ``flutter_test.update_goldens``** (``FlutterAdapter``): the
+     token ``--update-goldens`` in a resolved ``flutter test`` command.
+     ``can_overstate`` is true, because the run passes by rewriting what
+     it is compared against. Its source-code form, a line the change adds
+     that sets ``autoUpdateGoldenFiles = true``, is a marker in D7.
+   - **(d) ``flutter.no_explicit_device``** (``FlutterAdapter``):
+
+     - For ``flutter test`` on a path under ``integration_test/``, for
+       ``flutter drive`` and for ``flutter run``, it fires when the
+       resolved command carries no ``-d`` or ``--device-id``.
+     - ``flutter build`` names its target in its subcommand, and without
+       one it fails (run), so a build is never this hazard.
+     - A command led by anything but ``flutter`` (a script, a container
+       or VM runner) is noted on the run as "cannot tell whether a device
+       is named" and is not a hazard (ruling 15).
+     - ``can_overstate`` is unset, so it takes the safe default, as
+       ``xcode.destination_by_name_resolves_latest`` does: a run on an
+       unchosen device describes something other than the thing under
+       test.
+   - **A declared device.** A target's ``device`` is a placeholder
+     (``"{name}"``, from ``vars`` or ``discover``, so an identifier is
+     discovered rather than written down). Validation refuses a target
+     whose ``build`` or ``integration`` template does not contain it. That
+     check reads the template, not the resolved command, so it holds
+     through scripts too. A target with no ``device`` falls back to the
+     adapter's reading.
+
+.. dec:: Added markers: a markers engine on the pattern kind, counted per file and name against the merge base
+   :id: DEC_ADR_041_D7
+   :status: accepted
+   :part_of: DEC_ADR_041
+   :amends: DEC_ADR_012_D4
+   :affects: COMP_CORE_GUIDELINES, COMP_CORE_FINDINGS, COMP_CORE_RULES, COMP_ADAPTERS_BASE, COMP_ADAPTERS_DART, COMP_DOMAINS_GUIDELINES, COMP_DATA_SCAFFOLD
+
+   Rulings :ref:`4 <adr-041-ruling-4>` (b), (c) and (a)'s source form,
+   :ref:`10 <adr-041-ruling-10>`, :ref:`11 <adr-041-ruling-11>`,
+   :ref:`12 <adr-041-ruling-12>` and :ref:`17 <adr-041-ruling-17>`.
+
+   Ruling 12 clears an added marker through ``guidelines except`` with a
+   path and a line fingerprint, so the markers are judged as guideline
+   rules. That way the exception, its owner check, its signing route and
+   its rendering are the ones every guideline already has. *Design reading, ruled by*
+   :ref:`ruling 18 <adr-041-ruling-18>`: a hazard on a run cannot be excepted by path and line, and a
+   new gate would need a second exception store.
+
+   - **The engine.** The ``pattern`` kind gains ``engine: markers`` beside
+     ``regex``. Its check names marker kinds: ``check: {kind: pattern,
+     engine: markers, markers: [suppression]}``. An adapter offering
+     ``markers`` in ``guideline_engines`` answers ``markers(relative,
+     text) -> list[Marker] | None``. ``Marker`` is ``{kind, name, line}``.
+     It is read through the adapter's own comment mask, so marker text
+     inside a string never counts. ``None`` means unreadable.
+     ``guidelines.ruleset_valid`` refuses a ``markers`` rule no configured
+     adapter offers, as it refuses ``imports``.
+   - **Dart's markers.**
+
+     - ``suppression``: ``// ignore: a, b`` gives one marker per name;
+       ``// ignore_for_file: a`` likewise.
+     - ``coverage_ignore``: ``coverage:ignore-line``, ``ignore-start``,
+       ``ignore-end`` and ``ignore-file``, each a name. ``ignore-line``
+       counts because it is the same ``package:coverage`` family
+       (a design reading, ruled by :ref:`ruling 18 <adr-041-ruling-18>`).
+     - ``update_goldens``: ``autoUpdateGoldenFiles = true`` in code.
+     - From an ``analysis_options.yaml``, read as YAML, it reads
+       ``suppression`` markers: each ``analyzer: errors: <name>: ignore``,
+       each ``linter: rules: <name>: false``, and each ``analyzer:
+       exclude`` glob, named by the glob.
+   - **Counting** (ruling 10). The evaluator in ``core/findings`` reads
+     each changed file's markers in the tree and at the merge base. A new
+     file is compared with nothing. Each ``(kind, name)`` whose count in
+     that file rises is one finding per added occurrence. A finding is
+     placed on the line of a marker that is new by fingerprint, so the
+     exception's fingerprint names a real line. The consequences:
+
+     - A move within a file adds nothing.
+     - ``ignore: a`` to ``ignore: b`` adds ``b``.
+     - A line moved to another file is added there.
+     - A deleted file owes nothing.
+     - An unreadable side, on either the tree or the base, is an
+       unanswerable finding, never a pass.
+   - **Set aside** (ruling 11): files under ``coverage_exclude`` or
+     ``non_source``, and ``.dart`` files whose first non-blank line
+     contains ``GENERATED CODE - DO NOT MODIFY BY HAND``. Each file set
+     aside is named in the verdict, as the floor names its own.
+   - **No baseline.** A finding describes the change, as a cochange one
+     does (ADR-012 DN-4), so no baseline can hold it, and the old markers
+     in the tree are never counted.
+   - **Clearing** (ruling 12). A blocking finding is cleared only by
+     removing the marker or by an exception the user rules: ``invariant
+     guidelines except <rule> <path> --fingerprint <fp> --reason …``,
+     which needs the user at a terminal or the user's signature. The
+     rules are ``owner: user``, so an agent's ``na`` is refused at
+     submission and no agent writes an exception.
+   - **The rules.** Three rules, ``severity: blocker``, ``owner: user``,
+     phases ``[review, landing]``. Their ids are the ruled hazard names:
+
+     - ``dart.suppression_added`` (``markers: [suppression]``, over
+       ``**/*.dart`` and ``**/analysis_options.yaml``)
+     - ``dart.coverage_ignore_added`` (``[coverage_ignore]``, over
+       ``**/*.dart``)
+     - ``flutter_test.update_goldens`` (``[update_goldens]``, over
+       ``**/*.dart``; it shares its id with D6's run hazard because it is
+       the same defect)
+   - **How they reach a project.** They ship in the scaffold's default
+     ruleset as an ecosystem set (``data/scaffold``), offered by
+     ``invariant guidelines adopt`` to a project declaring ``dart`` or
+     ``flutter`` and rendered into its ruleset by that command, never by
+     hand. ``guidelines.mechanical_clean`` judges them at the landing. A
+     project with no ruleset is not judged, and ``doctor``'s guidelines
+     row says so for a Dart project.
+   - **This repository.** invariant declares no Dart ecosystem, so its
+     ruleset is unchanged. No edit to ``docs/guidelines/ruleset.yaml`` is
+     owed.
+
+.. dec:: One Dart region reader: mask, executable text and the declaration reader; pub-workspace source areas
+   :id: DEC_ADR_041_D8
+   :status: accepted
+   :part_of: DEC_ADR_041
+   :amends: DEC_ADR_019_D7, DEC_ADR_012_D4
+   :affects: COMP_ADAPTERS_DART
+
+   Ruling :ref:`5 <adr-041-ruling-5>`, and IDEA_047 as folded in by
+   ruling :ref:`6 <adr-041-ruling-6>`.
+
+   - **The reader.** ``_dart_regions(text)`` returns ``(kind, start,
+     end)`` regions covering the text (``code``, ``comments``,
+     ``strings``) and whether it finished. It reads:
+
+     - line comments, doc comments, and nested block comments;
+     - single-, double- and triple-quoted strings, raw or not;
+     - interpolation: ``$name`` is part of its string, and ``${ … }`` is a
+       code region, read recursively, strings and braces inside it
+       included.
+
+     The answer is "not finished" for an unclosed comment or string, a
+     newline in a single-line string, unbalanced braces in an
+     interpolation, or interpolation nesting deeper than a fixed bound.
+     *Design reading, ruled by* :ref:`ruling 18 <adr-041-ruling-18>`: the bound keeps a pathological file from costing
+     unbounded work.
+   - **One reader, three consumers.** ``lexical_mask`` (through
+     ``masked``), ``executable_text`` (comments and blank lines dropped,
+     strings kept) and ``carries_executable_code``'s reducer (``_dart_code``)
+     all consume it, as ``_swift_regions`` serves Swift. They cannot
+     disagree. A file the reader cannot finish answers ``None`` for each,
+     which relaxes nothing (IDEA_047's trap).
+   - **Offered.** ``guideline_engines`` becomes ``{mask, imports,
+     markers}``. Each answers only for ``.dart`` (BUG_103).
+   - **What follows.** A ``pattern`` rule with ``in: code``, ``comments``
+     or ``strings`` is answered on ``.dart``, which is how a project writes
+     its literal-style-value rule (ruling 5) under the ratchet it already
+     has. A comment-only ``.dart`` edit is set aside by
+     ``coverage.meets_floor`` and by a cochange ``executable`` trigger.
+   - **Workspace source areas.** ``source_areas`` answers the
+     subdirectories of ``lib/src/`` of the root package and of each member
+     of a pub workspace (the root ``pubspec.yaml``'s ``workspace:`` list),
+     never ``test`` or ``tool``. A root with no ``lib/src`` lists ``lib``.
+     An unreadable ``pubspec.yaml`` answers ``None``.
+   - **References.** Already built (ADR-032 increment 5). Conditional
+     imports count every URI. Nothing changes.
+
+.. dec:: Failing tests are named exactly, re-run through a selector the adapter builds, and a run's scope is read
+   :id: DEC_ADR_041_D9
+   :status: accepted
+   :part_of: DEC_ADR_041
+   :amends: DEC_ADR_019_D7
+   :affects: COMP_ADAPTERS_BASE, COMP_ADAPTERS_DART, COMP_DOMAINS_SWEEP
+
+   IDEA_046, as folded in by ruling :ref:`6 <adr-041-ruling-6>`.
+
+   - **Identities.** ``failing_test_ids`` reads the reporter's ``Failing
+     tests:`` list. Each entry ``<path>: <full name>`` becomes the
+     identity ``<project-relative path>::<full name>``. An absolute path
+     (``flutter test`` prints one) is made relative to the project root,
+     and one outside the project gives ``None`` for the whole run. Several
+     runs in one output are read together. A red run with no list answers
+     ``None`` and is filed as ``suite:red``.
+   - **Selectors.** A new adapter question, ``selector_for(test_id) -> str
+     | None``. The base answer is ``shlex.quote(test_id)``, which is what
+     the sweep does today, so no other adapter changes. Dart answers
+     ``<path> --name <quoted '^' + escaped name + '$'>``: an anchored
+     pattern, escaped by Dart's regex rules and quoted for the shell. It
+     does not use ``--plain-name``, which is a substring (run). The sweep's
+     re-run and every other caller use ``selector_for`` in place of their
+     own quoting.
+   - **When there is no selector.** ``selector_for`` answers ``None`` when
+     ``commands.test_one``'s template does not lead with ``dart test`` or
+     ``flutter test``, for example a script taking package folders. The
+     re-run is then reported "could not be re-run alone" and the red is
+     kept, as today.
+   - **Scope.** ``test_scope_of`` reads the following:
+
+     - narrowing: a positional path, ``--name``/``-n``,
+       ``--plain-name``/``-N``, ``--tags``/``-t``, ``--exclude-tags``/``-x``
+     - non-narrowing: ``--reporter``/``-r``, ``--coverage``,
+       ``--coverage-path``, ``--concurrency``/``-j``, ``--no-pub``
+
+     Only non-narrowing tokens make the run ``"full"``. Any narrowing token
+     makes it ``"scoped"``. Anything unread is ``None``.
+   - **Strictness.** ``expected_failures_are_strict`` keeps ``None``:
+     ``package:test`` has no strict expected-failure marker.
+
+.. dec:: The consumer's lint and style rules are the consumer's; this record proves the wiring
+   :id: DEC_ADR_041_D10
+   :status: accepted
+   :part_of: DEC_ADR_041
+   :affects: COMP_ADAPTERS_DART
+
+   Ruling :ref:`5 <adr-041-ruling-5>`.
+
+   - invariant ships no style-value pattern and no analyzer plugin. A
+     consuming project writes its own ``pattern`` rule (``in: code``, its
+     view globs, its own literal patterns), and the ratchet baseline
+     (ADR-012 D6) only shrinks.
+   - The proof (D12) writes a sample pattern rule and a sample analyzer
+     plugin in the throwaway app, and shows that each rejects a literal
+     style value: the first through ``guidelines.mechanical_clean``, the
+     second through ``lint.clean``.

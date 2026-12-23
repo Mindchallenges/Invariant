@@ -1,0 +1,346 @@
+ADR-041: I3 to I5
+=================
+
+As built: increment 3 (2026-12-08)
+----------------------------------
+
+D3, D4 and D2's cadence, as the architecture docs describe them
+(``manifest.rst``, "The targets block" and "A sweep cadence";
+``state_model.rst``, the sweep domain's target matrix, its record's
+``builds`` and freshness; ``cli.rst``, ``sweep run``'s output and
+``sweep.fresh``; ``overview.rst``, ``core/manifest``, ``core/sweep``,
+``core/rules`` and ``domains/sweep``). Where the build settles what the text
+left open:
+
+.. dec:: ADR-041 increment 3 as built: the targets block read by the manifest, each leg run alone by the sweep and recorded in builds, reds filed per target and leg, owed legs aged by sweep.fresh, and build.passes schedulable
+   :id: DEC_ADR_041_I3
+   :status: accepted
+   :part_of: DEC_ADR_041
+   :affects: COMP_CORE_MANIFEST, COMP_CORE_SWEEP, COMP_CORE_RULES, COMP_DOMAINS_SWEEP, COMP_CMD_SWEEP, COMP_CLI_MAIN
+
+   Every item below is a *design reading*; none changes a ruling.
+
+   - **The manifest owns the block.** ``targets`` is configuration, read
+     where every other key is: ``core/manifest`` refuses it at load
+     (``_validate_targets``), answers the declared targets in their written
+     order (``Manifest.targets``, each a ``Target``,
+     ``patterns.rst#domain.value-object``) and fills a leg's template as
+     ``command_for`` fills a command (``Manifest.target_command(target, leg,
+     **extra)``: ``vars``, ``discover``, then ``{result_bundle}``). No module
+     is added. An empty ``targets: {}`` declares no matrix.
+   - **What load refuses.** Beyond D3's list (unknown keys, an id not
+     ``[a-z][a-z0-9_-]*``, an undeclared ``ecosystem``, ``owed_exit`` 0 or
+     outside 1 to 255, a timeout that is not a positive number, both legs
+     null): a ``targets`` or target body that is not a mapping, a leg that is
+     neither a non-empty string nor null, an ``ecosystem`` that is not a
+     string, a boolean ``owed_exit`` or ``timeout``, a template placeholder
+     that neither ``vars``, ``discover`` nor ``result_bundle`` fills (as a
+     step's ``run`` is refused, ADR-021 D1), and ``owed_exit`` 126 or 127.
+     Those two are the shell's "cannot execute" and "not found", which D4
+     rules red, so a target declaring either could never be owed by its own
+     runner and would read a spawn failure as owed.
+   - **The device is only loaded.** ``device`` is accepted as a string or
+     null, and nothing else reads it yet. Refusing a template that does not
+     use the declared placeholder, and the adapter's reading of the resolved
+     command, are increment 6 (D6).
+   - **A leg's outcome is one function.** ``core/sweep.leg_outcome``: no exit
+     status (a timeout, a command that could not be formed or started) is
+     ``fail``; the target's ``owed_exit`` is ``owed`` before anything else;
+     exit 0 is ``pass`` only when the leg's reading trusts it, else
+     ``fail``. A build leg is trusted when its ecosystem's adapter finds no
+     output hazard in what it printed, the reading increment 1's build takes.
+     An integration leg is trusted when ``read_run`` passed it with no hazard
+     and a count other than zero (``TestResult.trustworthy``): an adapter
+     that cannot count (``total`` null) is not read as zero, as the removal
+     matrix reads one. The two readings are strategies
+     (``patterns.rst#gof.strategy``) in a table keyed by leg in
+     ``domains/sweep`` (``_LEG_READINGS``), not a branch on the leg.
+   - **Which entries.** A leg the target leaves null has no entry. Entries
+     follow the targets' order, each target's build before its integration.
+     ``failing`` holds the adapter's ``failing_test_ids`` for an integration
+     leg recorded ``fail`` after it ran to an exit, and is null on every
+     other entry.
+   - **The adapter is injected.** A target of the primary ecosystem is read
+     by the sweep's own adapter. A further ecosystem's adapter comes from an
+     ecosystem-to-adapter callable, ``adapter_for``, that the composition root
+     injects into ``SweepDomain`` (``cli/main``'s ``Context.sweeps``), as it
+     injects the runner (``patterns.rst#enterprise.dependency-injection``). It
+     is asked once per ecosystem per sweep. The sweep domain looks up no
+     concrete adapter for a target itself; its default, for a caller that
+     injects none, is the registry lookup the primary adapter already used.
+   - **The diff.** ``core/sweep.diff`` takes the matrix's red keys beside the
+     removal matrix's. Against a last sweep whose ``builds`` is null they are
+     unbaselined: reported, never filed. A leg recorded ``owed`` or
+     ``unfilled`` now was not judged, so its key is neither still broken nor
+     recovered: an item filed for its last red is not reported recovered by
+     a sweep that could not run the leg.
+   - **The items.** ``build:<target>`` and ``integration:<target>`` are filed
+     through the same dedup as every key, titled "Sweep: target <t>'s <leg>
+     leg fails". The body says why: the exit status, the bound it ran past,
+     why it could not start or be formed, that it executed nothing, or the
+     hazard it carried, then the failing test names where the adapter read
+     them. Each kind of key's title and body now comes from a describer
+     chosen by the key's prefix (``_DESCRIBERS``, strategies,
+     ``patterns.rst#gof.strategy``), and each kind's "reported, not filed"
+     note from a table of data (``_UNBASELINED``, no pattern: it is a lookup
+     of text, not behaviour). So the legs joined as two entries rather than
+     two more branches (a Boy-Scout refactor of the touched ``_describe``).
+     ``_Telling`` is the strategies' shared, immutable context (the sweep's
+     context, the settled reds, and the opening and closing lines of every
+     body), a value object (``patterns.rst#domain.value-object``).
+   - **The output.** ``sweep run``'s existing handler (``_sweep_lines``)
+     counts the matrix's legs by outcome, names each owed leg on a line of
+     its own (``owed  build:<target>``) on every sweep that records one, and
+     names an unbaselined leg "red, no previous matrix", as a removal run's.
+     ``--json`` carries the record, ``builds`` included.
+   - **Ageing.** ``core/sweep.owed_legs`` reads the records committed on the
+     branch: for each leg the latest record holds ``owed``, it walks back by
+     ``seq`` while the leg stays owed. Any other outcome, a record with no
+     ``builds`` and a record without that leg end the run. The run's age is
+     from its first record's ``ran_on`` to today. Walking further back, the
+     latest ``pass`` names the date it last passed, else "never passed".
+     ``sweep.fresh`` warns for each run older than ``cadence_days +
+     grace_days``. Like the rest of ``sweep.fresh``, it answers only under a
+     cadence: with none it is N/A, whatever the matrix holds.
+   - **One warning.** ``sweep.fresh`` joins every reason it finds, a missing
+     removal matrix, a null ``builds`` where targets are declared and each
+     aged owed leg, into one ``warn`` verdict; an overdue or missing sweep
+     still answers alone.
+   - **The schedule's refusal.** ``build.passes`` in
+     ``methodology.gates.schedule.gates`` is refused when no declared target
+     carries a ``build``, or when an ecosystem whose build is armed (D1) has
+     no target of its ecosystem carrying one. A project arming nothing may
+     schedule it over a matrix that holds builds.
+   - **Scheduled, per change.** ``build.passes`` keeps its N/A for nothing
+     armed and for a change outside the code. Otherwise, unless the change
+     touches ``held_paths``, it is N/A naming the cadence and the last sweep
+     on the base branch ("the build is on the sweep cadence (every <n>
+     day(s), ...), last swept <date> (sweep <seq>)", or "no sweep recorded
+     yet"). A change touching a held path is judged as before, and one whose
+     changed set cannot be read fails, as a scheduled ``test.all_pass``
+     does.
+   - **Not in this increment:** the ``device`` check at load,
+     ``Hazard.command`` and ``command_hazards`` (increment 6), and
+     ``selector_for`` (increment 5).
+
+As built: increment 4 (2026-12-09)
+----------------------------------
+
+D8, as the architecture docs describe it (``overview.rst``, the adapters'
+``source_areas``, the table of which adapters mask and read imports, and
+``adapters/dart``; ``manifest.rst``, the Dart and Flutter adapter). Where the
+build settles what the text left open:
+
+.. dec:: ADR-041 increment 4 as built: one Dart region reader behind the mask, the executable text and the declaration reader, mask offered for .dart, and source areas read from a pub workspace
+   :id: DEC_ADR_041_I4
+   :status: accepted
+   :part_of: DEC_ADR_041
+   :affects: COMP_ADAPTERS_DART
+
+   Every item below is a *design reading*; none changes a ruling.
+
+   - **One reader, in the adapter.** ``_dart_regions(text)`` lives in
+     ``adapters/dart`` beside its three consumers, as ``_swift_regions``
+     lives in ``adapters/swift_xcode``, so no module and no arrow is added.
+     It answers ``(regions, finished)``: ``(kind, start, end)`` offsets that
+     cover the text, the kinds ``code``, ``comments`` and ``strings``,
+     adjacent code joined, as are adjacent strings, and empty regions
+     dropped. Each comment stays its own region, so a line comment's text is
+     read from its start. A text it
+     cannot finish is still covered: the rest is read as the kind open where
+     it stopped, as Swift's reader does.
+   - **Where an interpolation sits.** ``$name`` is part of its string. D8's
+     "``${ … }`` is a code region" is read with its delimiters: ``${``, the
+     expression and the ``}`` that balances it are code, and inside it
+     comments, strings and braces are read as they are at the top level. So
+     ``'a ${"b ${'c'}"} d'`` is nine regions, in order (a space a string
+     keeps is shown as ``␣``):
+
+     .. code:: text
+
+        strings  'a␣
+        code     ${
+        strings  "b␣
+        code     ${
+        strings  'c'
+        code     }
+        strings  "
+        code     }
+        strings  ␣d'
+
+     A rule ``in: code`` reads an interpolated expression; one ``in:
+     strings`` reads the literal text around it.
+   - **Strings.** A backslash takes the next character, so ``\'`` never
+     closes a string and ``\$`` never interpolates. A raw string (``r``
+     before any of the four quotes) has neither escapes nor interpolation;
+     the ``r`` is a prefix only where it does not end an identifier. A
+     newline is allowed only in a triple-quoted string.
+   - **The bound.** ``_MAX_INTERPOLATION_DEPTH`` is 16: a string inside 16
+     nested interpolations is read, one more answers "not finished". Each
+     level is two frames of the reader's recursion, so the bound also keeps
+     it far from the interpreter's recursion limit. The reader reads each
+     character once, so its work is linear in the text below the bound.
+   - **The executable text.** Comments go, each leaving a separator, the
+     whitespace of the code between strings is collapsed, every string is
+     kept verbatim, and the pieces are joined by single spaces. A comment
+     edit, a re-indent or a reflowed line compares equal; a changed literal,
+     even only its spacing, does not. That is narrower than Swift's reduction,
+     which collapses whitespace inside literals too: reducing too little is
+     the safe direction (ADR-012 DN-10). A cochange ``executable`` trigger
+     and the ``no_executable_change`` N/A condition read the same answer, so
+     a comment-only ``.dart`` edit is set aside by each as by
+     ``coverage.meets_floor``.
+   - **The declaration reader.** ``_dart_code`` reads the regions: each
+     comment becomes a space, each piece of a string ``''``, and code,
+     interpolation delimiters included, is kept. It used to answer "cannot
+     tell" for any ``${``, because it could not read one; now it can, and
+     the braces an interpolation leaves in the reduced text keep any file
+     holding one from being claimed inert, so no file's answer moves from
+     "cannot tell" to "inert". ``// coverage:ignore-file`` is still read from
+     line comments only.
+   - **Offered: mask and imports; markers in increment 6.**
+     ``guideline_engines`` is ``{mask, imports}``. D8 lists ``markers`` too,
+     but the ``markers`` engine and the adapter's ``markers`` answer are
+     increment 6 (D7). ``guidelines.ruleset_valid`` knows only the ``regex``
+     pattern engine, and offering ``markers`` before any adapter can answer
+     it would claim a reading nobody can ask for and the adapter cannot give.
+     It joins the set with its answer. Each answer is for ``.dart`` only
+     (BUG_103).
+   - **Workspace source areas.** The packages are the root package and each
+     member its ``pubspec.yaml``'s ``workspace:`` list names, a path relative
+     to the listing package. A member that is itself a workspace has its
+     members read the same way, as pub nests them. An entry holding a glob
+     character is expanded to the folders it matches that hold a
+     ``pubspec.yaml``. A member under a ``test``, ``integration_test``,
+     ``test_driver``, ``tool`` or dot folder is not read. Each package
+     answers each subdirectory of its ``lib/src/`` holding a ``.dart``
+     file, and where it has none (no ``lib/src``, or one holding only files)
+     its ``lib``, when that holds a ``.dart`` file. "A root with no
+     ``lib/src`` lists ``lib``" is read as covering a ``lib/src`` with no
+     subdirectory, so a package is never left without an area for want of
+     one. The answer is ``None`` for any ``pubspec.yaml`` read that does not
+     yield a mapping (missing, unreadable, not YAML), for a ``workspace``
+     that is not a list of strings, for a plain entry naming no folder with a
+     ``pubspec.yaml``, and for an entry that is absolute or climbs out of the
+     project. ``tracked`` is not read: the layout answers. ``FlutterAdapter``
+     inherits all of it.
+   - **The tests.** ``tests/test_adapters_dart.py`` holds the reader and its
+     consumers: nested comments, raw and triple strings, interpolation read
+     and unfinished (the nested case above among them), the bound, and the
+     workspace areas never naming ``test``. ``tests/test_adr_041_dart_regions.py``
+     holds the deliverable through the engine: a ``pattern`` rule ``in:
+     comments`` and ``in: strings`` against the same text in a comment and a
+     string, a comment-only ``.dart`` edit set aside by
+     ``coverage.meets_floor`` and by a cochange ``executable`` trigger, and a
+     code edit held by both. ``tests/test_guidelines_kinds.py`` shows
+     ``guidelines.ruleset_valid`` accepting a masked ``pattern`` rule in a
+     project whose only ecosystem is ``dart`` or ``flutter``.
+   - **Not in this increment:** the ``markers`` engine and Dart's markers
+     (increment 6), the proof's sample style rule (increment 7).
+
+As built: increment 5 (2026-12-09)
+----------------------------------
+
+D9, as the architecture docs describe it (``manifest.rst``, the adapter
+interface, ``selector_for`` and the Dart and Flutter adapter;
+``overview.rst``, ``adapters/base``, ``adapters/dart`` and ``domains/sweep``;
+``state_model.rst`` and ``cli.rst``, the sweep's re-run of a new red). Where
+the build settles what the text left open:
+
+.. dec:: ADR-041 increment 5 as built: Dart's failing tests named by project-relative path and full name, re-run through an anchored selector the adapter builds from the test_one template, and a dart test run's scope read
+   :id: DEC_ADR_041_I5
+   :status: accepted
+   :part_of: DEC_ADR_041
+   :affects: COMP_ADAPTERS_BASE, COMP_ADAPTERS_DART, COMP_ADAPTERS_PYTHON, COMP_ADAPTERS_SWIFT_XCODE, COMP_DOMAINS_SWEEP
+
+   Every item below is a *design reading*; none changes a ruling.
+
+   - **The template reaches ``selector_for`` as an argument.** D9 writes
+     ``selector_for(test_id)``. Dart's answer depends on the project's
+     ``commands.test_one`` template, and an adapter imports nothing from the
+     engine (D11), so the caller hands it in, as ``lint_findings`` is handed
+     the root: ``selector_for(test_id, template) -> str | None``, where
+     ``template`` is the unresolved template of the adapter's own ecosystem
+     (``Manifest.command_template("test_one", <ecosystem>)``), or ``None``
+     where none is set. The base ignores it and answers
+     ``shlex.quote(test_id)``, what the sweep did before, so no other
+     adapter changes. The question has one caller role, the sweep's re-run
+     of a new red, and keeps the three-valued contract: a selector, or
+     ``None`` for "this identity cannot be re-run alone through this
+     template" (``patterns.rst#gof.strategy``, as D11 names it).
+   - **What "leads with" reads.** The template's first two shell words are
+     ``dart test`` or ``flutter test``. Both adapters accept both runners:
+     the selector's shape is the tool's, and a Flutter project may run
+     ``dart test``, as I2 read the analyzers. A template led by anything
+     else (a script, a wrapper such as ``fvm``, an environment assignment)
+     or one that cannot be read as shell words answers ``None``, and the
+     sweep notes "could not be re-run alone; kept as red", as it always has
+     for a red with no re-run.
+   - **The selector.** ``<path> --name <pattern>``, each shell-quoted,
+     the pattern ``^`` + the full name + ``$``, where each character of
+     Dart's regular-expression syntax (``\ ^ $ . * + ? ( ) [ ] { } |``)
+     takes a backslash and nothing else does: an escape on a letter or a
+     digit changes its meaning (``\d``). The identity is cut at its first
+     ``.dart::``, so a name holding ``::`` keeps it; an identity of any other
+     shape answers ``None``.
+   - **The root reaches the reader.** ``failing_test_ids`` gains a
+     keyword-only ``root``, the project root the run ran in, as
+     ``lint_findings`` has one. The sweep passes it for the suite and for an
+     integration leg. ``python`` and ``swift_xcode`` accept it and read
+     nothing from it. Dart with no root places nothing: a list it reads then
+     answers ``None``.
+   - **One placing of a printed path.** ``placed_path(raw, root)`` in
+     ``adapters/base`` is now the one function that places a path a tool
+     printed: an absolute path inside the root, as given or as resolved, is
+     made relative; one outside it, and a relative one that climbs out,
+     answer ``None``; a relative one is read against the root.
+     ``placed_findings`` (I2) now calls it and keeps its own rules (a
+     finding outside is dropped, one naming no file makes the reading
+     ``None``). For a failing test, a path outside the project makes the
+     whole run ``None`` (D9), and so does a path naming no file under the
+     root, for I2's reason: a run started in a package folder prints paths
+     relative to that folder, and an identity spelled against the wrong
+     folder re-runs nothing.
+   - **The list.** Each ``Failing tests:`` line opens a list, read line by
+     line while the lines are indented. Each must be ``<path>.dart: <full
+     name>``, the path up to the first ``.dart:`` followed by a space, or the
+     whole reading is ``None``. Every list in the output is read, in order,
+     a repeated identity once. With no list, the answer is ``[]`` only
+     where the reporter's closing lines were read and none counts a failure
+     (a green run names no failing test); otherwise ``None``, which a red
+     run files as ``suite:red``. Terminal colour codes are dropped first.
+   - **The scope.** After the template, ``test_scope_of`` reads each token:
+
+     - narrowing, so ``"scoped"``: a bare word that is not the value of the
+       option before it, and ``--name``, ``--plain-name``, ``--tags``,
+       ``--exclude-tags`` and their short forms ``-n``, ``-N``, ``-t``,
+       ``-x``, with the value after them, after ``=`` or attached;
+     - non-narrowing: ``--reporter``/``-r``, ``--coverage-path`` and
+       ``--concurrency``/``-j`` with their values, ``--no-pub``, and
+       ``--coverage``. ``dart test``'s ``--coverage`` takes a folder and
+       ``flutter test``'s is a flag, so a bare word straight after it is
+       read as neither a value nor a path: it is doubt;
+     - anything else, ``--`` included, is doubt, and a bare word straight
+       after an unknown option may be its value, so it is doubt too.
+
+     Any narrowing token answers ``"scoped"``, doubt with none answers
+     ``None``, and only known non-narrowing tokens answer ``"full"``, as the
+     python reader decides.
+   - **Who else quotes.** The sweep's re-run was the one caller quoting a
+     test identity. The removal matrix fills ``commands.test_one`` with the
+     ruleset's own selectors, which are written for the template and passed
+     as written, and ``plugins.removal_proven``'s fix line quotes a selector
+     as an argument to ``invariant pipeline test``, not as a test identity.
+     Both are unchanged.
+   - **The tests.** ``tests/test_adr_041_failing_tests.py`` holds the
+     deliverable: a real ``dart test`` in a fixture package made in the
+     test's temporary folder (skipped where no ``dart`` is on the path or
+     ``package:test`` is not in the pub cache) whose failing names hold
+     double quotes, a pipe, brackets, parentheses, braces, every regex
+     character and an apostrophe, each re-run alone through its selector and
+     executing exactly one test, and ``plain ok`` beside ``plain ok 2``;
+     ``flutter test``'s absolute paths made relative, one outside the
+     project answering ``None``; a script ``test_one`` answering ``None``,
+     and the sweep keeping that red; and full, scoped and ``None`` scopes.
+   - **Not in this increment:** the hazards and markers (increment 6), the
+     proof (increment 7).

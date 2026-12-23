@@ -1,0 +1,406 @@
+ADR-007: D18 to B174
+====================
+
+.. dec:: Every action is confirmed first, and runs as a subprocess or a new host
+   :id: DEC_ADR_007_D18
+   :status: accepted
+   :part_of: DEC_ADR_007
+   :affects: COMP_DOMAINS_PIPELINE, COMP_ORACLE_ACTIONS, COMP_HOSTS_CLAUDE_CODE_LAUNCH
+
+   The dashboard can act on a row, and the person's hard rule is that nothing it
+   does is a surprise. So an action is never one key. The key opens a modal that
+   shows the exact ``argv``, the ``cwd``, and each variable the step adds to the
+   environment, with Cancel focused; only ``y`` or the Run button runs it. A step
+   of kind ``info`` opens the same kind of modal with its text and no action.
+
+   - **A ``run`` step is a subprocess of the dashboard, with no shell and no
+     stdin.** Its environment is the dashboard's own, minus Claude Code's host
+     markers and minus ``INVARIANT_SESSION_ID``, plus the step's own ``env``. The
+     markers go for the reason they go from a handoff's successor (BUG_068,
+     BUG_069): a dashboard started from a host's tool shell must not make a
+     command look like that host's child. The ambient session id goes for the
+     reason ``domains/pipeline`` strips it from the suite it spawns (BUG_035): a
+     step that needs a session names it in ``env``, and an inherited id would
+     point the command at whichever session ran the dashboard. The output is
+     shown when the command ends, and the table refreshes.
+   - **A ``terminal`` step opens a new host session through the handoff's
+     launcher.** Resuming belongs in a host, not in a subprocess, so the step
+     becomes a ``session handoff`` launch plan: ``claude --name <session> --remote-control <session>``, in the step's ``cwd``, with a first prompt that
+     asks the new session to run the step's command. It goes through
+     ``_handoff_launcher`` and counts only once the successor is seen alive, as a
+     handoff does (BUG_075). Unlike a handoff, it records no note and ends no
+     host. The modal shows the exact line the window will run.
+   - **The host facts are injected.** The marker list
+     (``without_host_markers``) and the launcher are ``hosts/claude_code_launch``'s.
+     The oracle may not import ``hosts/``, so ``oracle/actions`` takes both as
+     arguments and the CLI joins them, D11's shape again.
+   - **The oracle never answers a prompt.** A row waiting on a permission prompt
+     or a question recommends nothing to run (increment 3), and ``oracle/actions``
+     refuses a runnable step on such a row as a second line of defence. It also
+     refuses an ``argv`` that is not an ``invariant`` command and a ``cwd`` that does
+     not exist. The snapshot is a file anybody with the user's rights can write,
+     and a file is not a reason to run a program.
+   - **The suite never runs one.** The runner is reached through
+     ``_oracle_runner`` and the launcher through ``_handoff_launcher``. Both are
+     replaced for every test by recorders, and the ``osascript`` guard stays the
+     backstop.
+
+   The alternatives were to run in a shell, which would turn a recommendation's
+   quoting into a second language, and to type a resume into the person's
+   current terminal, which the dashboard does not own.
+
+.. dec:: The first optional dependency: Textual, as invariant[oracle]
+   :id: DEC_ADR_007_D19
+   :status: accepted
+   :part_of: DEC_ADR_007
+   :affects: COMP_ORACLE_ACTIONS, COMP_ORACLE_DASHBOARD, COMP_ORACLE_TUI
+
+   The dashboard is a terminal UI, and the standard library has none worth
+   building on (``curses`` has no widgets, no modal and no test harness). Textual
+   does, and its ``App.run_test()`` drives an app headless with a pilot, which is
+   what lets the suite test that cancel runs nothing.
+
+   - **An extra, not a dependency.** ``[project.optional-dependencies] oracle = ["textual>=8.0"]``. The core install stays PyYAML-only. Every other part of
+     the oracle — the index, the scan, the watcher, the notifier, the
+     LaunchAgent — uses only the standard library, so only the dashboard needs
+     the extra.
+   - **Imported only by the command.** ``oracle/tui`` is imported inside
+     ``cmd_oracle_tui`` and nowhere else. A missing Textual is a usage error that
+     names the extra, never a traceback. Any other import failure is not
+     disguised as one. What the dashboard decides lives in modules that do not
+     import Textual (``oracle/dashboard``, ``oracle/actions``), so the logic is
+     tested without a terminal and ``tui.py`` is only drawing.
+   - **Pinned for the suite.** Textual is also in the ``dev`` dependency group,
+     so the suite always runs the dashboard's tests instead of skipping them,
+     and ``uv.lock`` pins the version, for the reason ruff and Sphinx are pinned
+     there: a floating toolkit would move what the tests measure.
+
+   The alternative was ``rich`` alone, with a redraw loop. It has no input
+   handling or modal, so the confirm-first rule would have been hand-built on
+   raw key reads, and that is the part that must not be wrong.
+
+.. dec:: A background agent's hand-back closes its ledger entry and is not the person's prompt, when the ledger holds its sender
+   :id: DEC_ADR_007_B164
+   :status: accepted
+   :part_of: DEC_ADR_007
+   :affects: COMP_HOSTS_CLAUDE_CODE, COMP_ORACLE_ATTENTION, COMP_CLI_MAIN
+
+   BUG_164. Claude Code delivers a finished background subagent's report to
+   the main turn as a user prompt of its own, which fires
+   ``UserPromptSubmit``: it starts "Another Claude session sent a message:",
+   then an ``<agent-message from="<agent id>">`` element whose text starts
+   "[Subagent hand-back]". The host adapter read only the task-notification
+   form (BUG_094), so the finished agent stayed in the background ledger and
+   each hand-back counted as the person's prompt. Both break the record's
+   contract (``background`` is work "not heard finish", ``prompts`` counts
+   the person's turns, :need:`DEC_ADR_027_D54`) and
+   :need:`DEC_ADR_031_D5`, which assumes a completion never counts as the
+   person's prompt: a landing carried by a background compliance reviewer
+   never ended its window. The user's ruling: the reader recognises the
+   hand-back form keyed on an agent id the ledger holds; such a hand-back
+   closes that agent's entry and is not counted; an agent-message from a
+   sender the ledger does not hold is still a person's prompt and closes
+   nothing; a person who types the form mid-message is still a person.
+
+   *The design pass's readings*, each the fix's:
+
+   - **The host reads the form; the ledger's owner judges the sender.** The
+     adapter is a pure reading of one payload and never sees the ledger, and
+     D6 keeps it from importing the record that holds it. So the reading is
+     split by owner. ``hosts/claude_code`` says only what the prompt is: a
+     ``handed-back`` signal naming the sender in ``tasks``, with the prompt's
+     receipt in ``received`` as a prompt carries. ``oracle/attention``'s
+     ``handed_back`` decides in one write, against the ledger it owns: a held
+     sender's entry is closed and the turn runs as a completion notice's does
+     (``background_done``); any other sender is the person's prompt, written
+     as ``prompt`` writes it, the receipt included. The CLI maps the one
+     signal to the one store call. No arrow is added; a second host adapter
+     emits the same signal and inherits the judgement.
+   - **What the form is.** The prompt, leading whitespace aside, starts with
+     the sentence, then the element's opening tag with a ``from`` that is a
+     plain task id (the ledger's key shape, ``_TASK_ID``), then text starting
+     ``[Subagent hand-back]``. Anything else is the person's prompt: the form
+     quoted mid-message, a missing or malformed id, an agent-message that is
+     not a hand-back. The last errs toward a counted prompt, and so toward an
+     open window (D5's "every doubt keeps the window open"): an agent's
+     message that is not its final report is not its end either.
+   - **Open to the next form.** The prompt's readers are a sequence the
+     handler asks in turn (``_PROMPT_READERS``: the task-notification, then
+     the hand-back), and the CLI's signal writes a table keyed by the
+     signal's op (``_signal_writes``), so a further form or signal is an entry,
+     not a branch.
+   - **Unchanged.** The task-notification path, the ledger's lapse and bound,
+     and the notice absorbed into a running turn, which fires no hook in
+     either form (BUG_094's "What the ledger misses"; IDEA_037).
+
+   *Amended by* :need:`DEC_ADR_042_D1` (BUG_189, 2026-12-09): the agent
+   that carried a final teardown is held by the ledger from that call's
+   ``PostToolUse``, so its hand-back is judged a held sender's.
+
+.. dec:: Background work the host learned ended outside a turn of its own closes its ledger entry: a stopped task, and a completion absorbed into a running turn
+   :id: DEC_ADR_007_B166
+   :status: accepted
+   :part_of: DEC_ADR_007
+   :amends: DEC_ADR_007_B164
+   :affects: COMP_HOSTS_CLAUDE_CODE, COMP_ORACLE_ATTENTION, COMP_CLI_MAIN
+
+   BUG_166. The ledger closed an entry only on a prompt-time event (a
+   task-notification turn, or a hand-back, :need:`DEC_ADR_007_B164`). Two
+   ends of background work raise none: a completion notice Claude Code
+   absorbs into a turn already running (no hook fires; the notice is
+   written only to the transcript), and a background shell command the
+   main turn stops with ``TaskStop`` (its ``PostToolUse`` fires, but nothing
+   read it). Both entries outlived their work, the final landing stamped
+   them as other work and read ``ongoing``, and the window never ended
+   (:need:`DEC_ADR_031_D5`). The fix reads each end where it is evidenced,
+   inside the host adapter, and closes the entries without starting a turn.
+
+   *The design pass's readings*, each the fix's:
+
+   - **A signal of its own, beside the event's.** ``background-ended``
+     names, in ``tasks``, background work the event's evidence says is
+     over. It is not a turn: the record's ``turn``, ``waiting``,
+     ``prompts`` and receipt are left as they are, and its write
+     (``oracle/attention``'s ``background_ended``) closes only entries the
+     ledger holds, and writes nothing when it holds none of them, so a hook
+     that re-reads the same evidence costs a read and no write. Because an
+     event's attention signal (``answered``, ``waiting``, ``turn-ended``) says
+     something else, the adapter leaves the evidence in a second by-product
+     beside ``attention`` (``ended``); the CLI applies both through the same
+     table (``_signal_writes``), the evidence first. No arrow is added.
+   - **Where the evidence is read.** ``PreToolUse``, ``PostToolUse`` and
+     ``Stop``, of the main turn and of a subagent alike: each payload names
+     the main transcript, and an absorbed notice is written to it just
+     before the turn's next request, so the next tool call's ``PreToolUse``
+     sees it before that call runs, which is what keeps it out of a
+     teardown's stamp; ``Stop`` sees one absorbed into a turn's last reply.
+     The readers are a sequence (``_ENDED_READERS``), each answering ids,
+     so a further form is an entry.
+   - **What an absorbed completion is.** Read from the transcript's tail
+     (at most ``ENDED_TAIL_BYTES``, under ``claude_code_telemetry``'s tail
+     rules): a ``queue-operation`` row removed with reason
+     ``absorbed_mid_turn``, or a main-turn ``queued_command`` attachment of
+     the ``task-notification`` mode, whose text is a task-notification. Its
+     blocks are read as the prompt-time reader reads them (terminal status,
+     not "still running"). A notice merely enqueued is not read: it may
+     still be delivered as a prompt, and closing its task first would race
+     the hand-back judgement, which asks whether the ledger holds the
+     sender. A hand-back absorbed into a turn is not read either; its form
+     is BUG_167's.
+   - **What a stopped task is.** The ``PostToolUse`` of ``TaskStop`` whose
+     response names the ``task_id`` it stopped, as a plain task id. Any
+     kind of task: an agent's entry closes the same way.
+   - **Unchanged.** The prompt-time readers, the ledger's lapse and bound,
+     the landing's stamp and the closer's judgement. A completion absorbed
+     further back than the tail's budget since the last hook is still
+     missed; the lapse bounds what that costs the panel, and the landing
+     reads it as other work, so the window stays open (D5's doubt).
+
+.. dec:: The hand-back reader reads the form the hook receives: the agent-message element first, with no rendered preamble
+   :id: DEC_ADR_007_B167
+   :status: accepted
+   :part_of: DEC_ADR_007
+   :amends: DEC_ADR_007_B164
+   :affects: COMP_HOSTS_CLAUDE_CODE
+
+   BUG_167. :need:`DEC_ADR_007_B164` defined the hand-back as a prompt that
+   starts "Another Claude session sent a message:", then the
+   ``<agent-message from="<agent id>">`` element. That sentence is how the
+   transcript renders the turn. The prompt the ``UserPromptSubmit`` hook
+   receives is the text Claude Code enqueued (its digest equals the record's
+   receipt; the rendered text's does not), and it starts directly with the
+   element, a newline, then "[Subagent hand-back]". So no real hand-back
+   matched, the finished agent stayed in the ledger, each hand-back counted
+   as the person's prompt, and a landing carried by a background reviewer
+   still never ended its window (:need:`DEC_ADR_031_D5`).
+
+   *The design pass's readings*, each the fix's:
+
+   - **What the form is.** The prompt, leading whitespace aside (as the
+     task-notification reader allows it), starts with the element's opening
+     tag, whose ``from`` is a plain task id (``_TASK_ID``), then, after
+     whitespace, text starting ``[Subagent hand-back]``. Everything else in
+     B164's reading stands: only the start of the prompt is read; the form
+     mid-message, a missing or malformed id, and an agent-message that is not
+     a hand-back are the person's prompt; the host names the sender and
+     ``oracle/attention`` judges it against the ledger, so an unknown sender
+     is the person's prompt and closes nothing.
+   - **The rendered form is no longer read.** No hook event carries the
+     sentence, so a prompt that starts with it was typed or pasted by the
+     person, and is counted as theirs. Keeping it would read as finished
+     background work a form only the person can submit, against D5's "every
+     doubt keeps the window open".
+   - **Unchanged.** The judgement, the signal, the readers' sequence
+     (``_PROMPT_READERS``) and the CLI's write table; only the hand-back
+     reader's pattern changes. A hand-back absorbed into a running turn
+     fires no hook and is still not read (:need:`DEC_ADR_007_B166`).
+
+.. dec:: A wait two windows' records disagree on is not read, and a permission notice does not replace an open question
+   :id: DEC_ADR_007_B176
+   :status: accepted
+   :part_of: DEC_ADR_007
+   :amends: DEC_ADR_007_D5
+   :affects: COMP_ORACLE_SIGNALS, COMP_ORACLE_ATTENTION, COMP_HOSTS_CLAUDE_CODE, COMP_CLI_MAIN
+
+   BUG_176. A chained window called ``AskUserQuestion``; its ``PreToolUse``
+   recorded ``waiting: question``, and the host's ``Notification`` that
+   followed (``permission_prompt``, "Claude needs your permission")
+   overwrote it as ``permission``. Seconds later the same Claude session was
+   resumed in a second window, which interrupted the call. No hook of the
+   first window fired again, so the wait stood for days, and the scan, which
+   reads ``pid_source: conflict`` for the two live per-process records, had
+   no verified status to outrank it: the phone page showed "Waiting for your
+   permission" with its minute count growing.
+
+   *The design pass's readings*, each the fix's:
+
+   - **A conflict does not read the attention record's wait.** When the
+     pid sources disagree the oracle has no window it can say the wait
+     belongs to: the attention record names the prompt one window raised,
+     and another window holds the session. ``signals.turn_state`` reads the
+     wait as absent for a ``conflict`` host (``signals._record_wait``, one
+     helper ``classify`` reads too), so no ``waiting`` alert and no
+     ``your_turn`` marker comes from it; the rest of the record (the turn,
+     the ledger) is read as before. The conflict is not hidden: it keeps its
+     own words under Technical details ("process ids disagree: ..."), as it
+     does today. Clearing was chosen over a new chip ("two windows hold this
+     session") because the design system already names the conflict where
+     it names a host's facts, and a new Needs you card would ask the person
+     for something no step can do from the page.
+   - **Not keyed on the interrupted call.** The live record's wait is dated
+     two seconds after the transcript's interrupted-tool-call marker, so
+     "the wait predates the marker" would not have cleared it. A plain
+     interruption in one window is already answered by that window's own
+     verified status (``idle``), which outranks the attention record; it is
+     the takeover, which leaves no single status, that let the wait stand.
+   - **A permission notice keeps an open question.** The host adapter says,
+     on its ``waiting`` signal, which kinds already recorded it does not
+     replace (``AttentionSignal.keeps``). Claude Code puts the
+     ``AskUserQuestion`` dialog up through its permission prompt, so the
+     adapter's ``permission`` notice keeps a ``question``; the attention
+     store, host-neutral, leaves a wait of a kept kind in place and writes
+     nothing (``AttentionStore.wait(..., keeps=)``). Which tool asked stays
+     Claude Code knowledge in ``hosts/claude_code``; the oracle reads only
+     the kind. A question whose ``PostToolUse`` was missed is cleared, as
+     before, by the next prompt or stop.
+   - **Unchanged.** The scan, the conflict's pid rules, the panel's words
+     and the CLI's write table's shape: its ``waiting`` entry passes the
+     signal's ``keeps`` through.
+
+.. dec:: An interpreter is judged against the requirements invariant declares, read from the source pyproject.toml when the install is editable
+   :id: DEC_ADR_007_D20
+   :status: accepted
+   :part_of: DEC_ADR_007
+   :amends: DEC_ADR_007_D17
+   :affects: COMP_CORE_PYDEPS, COMP_ORACLE_LAUNCHD, COMP_CLI_MAIN
+
+   Asked for directly by the user on 2026-12-01. ADR-037 added
+   ``cryptography>=44`` to ``[project].dependencies``. The machine's install is
+   an editable ``uv tool`` install against the main checkout, so the merged
+   code went live at once and the dependency never arrived: the web page's
+   agent crashed on a passkey registration with ``ModuleNotFoundError``,
+   while ``oracle status`` read "web python ok" and "build current". Existence
+   of the interpreter (D17) and the build stamp (BUG_089) say nothing about
+   the environment the interpreter carries.
+
+   - **What is judged.** The environment of an interpreter: each agent's, as
+     its plist names it, and the one running ``doctor``. A probe, stdlib only
+     so a broken environment can still answer, lists its distributions, its
+     marker environment and the ``invariant`` distribution's own requirements
+     and ``direct_url.json``. Another interpreter is probed in a subprocess
+     (``<python> -I -c <probe>``); the running one in process.
+   - **Against what.** When ``direct_url.json`` marks the install editable,
+     the requirements are the source tree's ``pyproject.toml``
+     (``[project].dependencies`` and ``optional-dependencies``), not the
+     installed metadata: an editable install's metadata is written at install
+     time and goes stale with the source, which is exactly the drift that
+     went unseen. Otherwise, or when the source cannot be read, the installed
+     metadata's ``Requires-Dist``. Markers are evaluated in the probed
+     interpreter's own environment. An optional group's requirement is judged
+     only when its distribution is present (its version floor); an absent one
+     was not installed and is not missing. A requirement or marker the reader
+     cannot judge is named as unjudged and fails nothing.
+   - **What it says.** A missing distribution or a version outside the
+     declared specifier turns ``oracle status``'s ``interpreter`` and ``web
+     python`` lines from ``ok`` to ``INCOMPLETE``, and fails ``doctor``'s
+     ``oracle agent interpreter`` and ``oracle web interpreter`` rows, each
+     naming what is missing and the exact repair: the ``uv tool install``
+     line the venv's ``uv-receipt.toml`` reproduces (``--editable``, each
+     ``--with``, ``--python``, ``--force``), else ``<python> -m pip install``,
+     then the agent's own remedy to restart it. ``doctor`` gains a ``python
+     dependencies`` row for its own interpreter. A probe that cannot run
+     leaves the line ``ok`` and says the dependencies were not checked.
+   - **What it does not do.** It never reinstalls anything, and the oracle's
+     processes do not check themselves at start-up: a process missing a
+     module already fails loudly in its log, and the place the user looks is
+     ``status`` and ``doctor``. No new dependency: the requirement and marker
+     reader is a stdlib subset of PEP 508 and PEP 440 in ``core/pydeps``.
+
+.. dec:: The directory a git call is given always decides its repository: every invariant git spawn, and every git the suite spawns, drops the caller's repository-locating variables
+   :id: DEC_ADR_007_B174
+   :status: accepted
+   :part_of: DEC_ADR_007
+   :amends: DEC_ADR_007_D16
+   :affects: COMP_CORE_GIT, COMP_DOMAINS_SESSION, COMP_CLI_MAIN, COMP_CLI_CONFORMANCE
+
+   BUG_174. ``core/git``'s environment was ``os.environ``, plus
+   ``GIT_OPTIONAL_LOCKS=0`` inside :need:`DEC_ADR_007_D16`'s scope, and its
+   remote calls the same plus no prompt. Git reads ``GIT_DIR``,
+   ``GIT_WORK_TREE``, ``GIT_INDEX_FILE``, ``GIT_COMMON_DIR`` and their kin
+   ahead of the directory it runs in, and git hands them to every program it
+   starts: a hook, ``git bisect run``, ``git rebase --exec``. So a call made
+   from one of those, given another repository as its ``cwd``, acted on the
+   caller's repository instead. The suite had the same gap: run under
+   ``git bisect run``, its throwaway repositories committed into the
+   repository being bisected, and once set ``core.bare = true`` in the main
+   checkout's config.
+
+   The user ruled on 2026-12-04: ``core/git`` always drops them, so the
+   ``cwd`` it is given always decides the repository; the remote calls too.
+
+   *The design pass's readings*, each the fix's:
+
+   - **Which variables.** ``core/git.REPOSITORY_ENV``, one named constant:
+     the list git itself prints for ``git rev-parse --local-env-vars`` (the
+     variables git drops when it enters another repository, a submodule),
+     less the two that carry ``git -c`` settings, ``GIT_CONFIG_PARAMETERS``
+     and ``GIT_CONFIG_COUNT``, which git keeps across that boundary too. A
+     test holds the constant to the installed git's list.
+   - **One function builds every environment.** ``core/git.repository_env(cwd)``
+     is ``os.environ`` without ``REPOSITORY_ENV``, then
+     :need:`DEC_ADR_007_D16`'s ``GIT_OPTIONAL_LOCKS=0`` inside its scope.
+     ``_run``, ``_run_bytes``, the transfer calls and ``_remote_env`` (no
+     prompt, a batch-mode ssh, on top) all build on it, and so does every
+     other module that spawns git against a repository it names:
+     ``domains/session`` (``worktree add``, ``worktree remove``,
+     ``branch -d``, the branch listing), ``cli/main`` (``session rebase``,
+     its ``--abort``, ``session merge``'s ``switch`` and ``merge --ff-only``,
+     ``session push``) and ``cli/conformance`` (a scenario's own repository
+     and its worktree listing). ``core/shell`` and ``core/rules`` only read
+     a git command line, and ``oracle/launchd`` only names ``git`` as a
+     program its agent's path must find; none spawns git, so none changes.
+   - **The hook's own index is kept, and only it.** For ``git commit -a``
+     and ``git commit <paths>`` git stages into a temporary index
+     (``index.lock``, ``next-index-<pid>.lock``) and names it to the
+     ``pre-commit`` hook in ``GIT_INDEX_FILE``; the store's ``pre-commit``
+     screen reads the staged set through ``staged_files`` and
+     ``staged_blob``, and without it would read the index the commit is not
+     made from. So ``repository_env`` keeps ``GIT_INDEX_FILE`` exactly when
+     the file lies directly in the git directory ``cwd``'s repository
+     resolves to with the variables dropped (``git rev-parse
+     --absolute-git-dir``): the hook's own repository, a linked worktree's
+     included. An index anywhere else is dropped with the rest. Every other
+     variable git sets for a hook (``GIT_DIR`` in a linked worktree,
+     ``GIT_PREFIX``) is dropped, and the hook's ``cwd``, the top of its work
+     tree, finds the same repository by itself.
+   - **The suite.** ``tests/conftest.py`` deletes every name in
+     ``core/git.REPOSITORY_ENV`` before each test, beside its
+     ``CLAUDE_PROJECT_DIR`` and ``INVARIANT_SESSION_ID`` scrubs, so the
+     per-module ``git`` helpers, which spawn git themselves, can never reach
+     the repository the suite runs in. A test that wants one of the
+     variables sets it itself.
+   - **Unchanged.** What every query answers, the optional-lock scope, the
+     remote calls' prompt and time limit, and the commands a caller runs.
+     The remaining ``git -c`` settings and every non-locating ``GIT_*``
+     variable (an author, an editor, ``GIT_SSH_COMMAND``) still pass
+     through.

@@ -1,0 +1,445 @@
+Bugs from BUG_061
+=================
+
+.. bug:: An older build silently deletes every record field it does not know, because from_dict drops unknown keys and to_dict never writes them back
+   :id: BUG_061
+   :status: fixed
+   :area: core/store,domains/session,domains/pipeline
+   :severity: high
+   :priority: high
+   :affects: COMP_CORE_STORE, COMP_DOMAINS_SESSION, COMP_DOMAINS_PIPELINE
+
+   **Symptom.** A build that predates a field on a persisted record DELETES that
+   field when it writes the record back. ``Session.from_dict`` filters unknown keys
+   and ``to_dict`` emits only declared ones, so a load-modify-save through an older
+   dataclass is a silent, total loss of everything that dataclass has not heard
+   of. Nothing warns, nothing records it, and the command that did it succeeded.
+
+   The exposure is live in this repository as it stands. The editable install on
+   ``PATH`` points at the MAIN checkout, so every hook subprocess and every bare
+   ``invariant`` call runs ``master``'s dataclass while ``plan``, ``plan_touched``,
+   ``resumed_count`` and ``hosts`` exist only on the session-outlives-host branch. A
+   session's whole deliverable plan can be deleted by a command that reported
+   success.
+
+   **Reproduced** during increment 3 of that branch and recorded there: measured,
+   a ``plan``, ``plan_touched``, ``resumed_count`` and ``hosts`` all vanished from a
+   resumed session, and ``host_ended`` reverted. The observation was written into
+   the BODY of BUG_059, whose titled defect is a different one — ``invariant doctor`` spending the caller's host binding — and this item exists so that two
+   defects do not share one id and one of them get half-fixed and forgotten.
+
+   **Cause, stated as the asymmetry it is.** Increment 1 designed the FORWARD
+   direction and tested it: a record written before a field existed loads under
+   new code with that field at its default, so a new field costs no migration
+   (``tests/test_domains.py::test_a_record_written_before_the_field_existed_still_loads``).
+   The REVERSE direction was never designed. Forward compatibility is what
+   ``from_dict``'s filter buys; backward compatibility is what it spends, and
+   nothing said so.
+
+   **Scope: which records share it.**
+
+   - ``domains/session.Session`` — the live exposure, four fields deep.
+   - ``domains/pipeline.Pipeline`` — the identical idiom on the identical store.
+     No field is currently at risk only because this branch adds none; the next
+     pipeline field lands straight into it.
+   - ``core/items.Item`` — NOT exposed through the backend this project uses. The
+     markdown backend parses every non-reserved frontmatter key into ``fields`` and
+     writes it back, and the sphinx-needs backend documents the same promise for
+     directive options. ``JsonBackend`` does drop unknown top-level keys, but its
+     documents are written by this library alone and ``fields`` is already the
+     declared bucket for anything else.
+   - ``domains/stats.StatRecord`` and the ``core/stats`` value types drop unknown
+     keys too, and are deliberately left alone: the storage layout calls
+     ``stats/<host-id>.json`` derived and rebuildable, so a key lost there is
+     recoverable by re-deriving it. A session document has no such second source.
+
+   **Expected.** ``from_dict`` preserves the keys it does not recognise and
+   ``to_dict`` writes them back at the top level, so a write-back by any build is
+   additive rather than destructive.
+
+   **The alternative, and why it is not this.** The other shape is a version
+   stamp on the record and a refusal on downgrade. It fails the case that
+   actually occurs: the older writer is a hook subprocess, which cannot usefully
+   refuse — a hook that errors turns every tool call in the repository into a
+   failure, and one that proceeds has still lost the data. Preservation needs no
+   cooperation from the caller and no decision at the point of the write.
+
+   **What the fix cannot do.** It does not rescue a record from a build that is
+   already installed, because that build has neither the fields nor the contract.
+   It stops the NEXT asymmetry, not this one; this one closes when the branch
+   merges. Any fix has this property, including the version stamp.
+
+   **Repro attempt 2026-10-20:** passes on the main branch; fixed by d71fa35
+   (2026-09-07, "A record survives a build that does not know its fields"). Harness:
+   a session and a pipeline started through ``SessionDomain``/``PipelineDomain``, an
+   unknown top-level key written onto both on-disk documents, then the real
+   load-modify-save paths (``session add_files``, ``pipeline record_docs_read``);
+   asserts the key is still on disk after the save. Green on main. Falsifiable:
+   the inverted assertion fails on main, and the same test run against the tree at
+   d71fa35^ fails on both halves with "session record lost ... on write-back" and
+   "pipeline record lost ... on write-back". The contract is now documented in
+   ``docs/architecture/state_model.md`` ("The round trip, in both directions") and
+   covered by ``tests/test_store.py::TestPreservesUnknownKeys`` and
+   ``tests/test_domains.py::TestARecordSurvivesAnOlderBuild``.
+
+   .. invariant-history:
+      - from: filed
+        to: reproduced
+        reason: 'red against d71fa35^: tests/test_bug_061_repro.py fails with ''session record lost ... on write-back'' (and the pipeline half the same way); repro attempt 2026-10-20'
+        forced: false
+      - from: reproduced
+        to: fixed
+        reason: fixed in d71fa35 (PreservesUnknownKeys on Session and Pipeline); same test passes on main; regression tests tests/test_store.py::TestPreservesUnknownKeys, tests/test_domains.py::TestARecordSurvivesAnOlderBuild
+        forced: false
+
+.. bug:: A session stays isolated through every commit, so review refuses it
+   :id: BUG_062
+   :status: fixed
+   :severity: medium
+   :priority: medium
+   :area: domains/session
+   :batch: inert-instruments
+   :slug: session-never-leaves-isolated
+   :residue: DECISION 2026-10-20 (user-approved): Implement the trigger — the first edit in an isolated session's worktree advances it isolated -> working (a hook path that does not advance a session that is not isolated). Do not correct the diagram instead.
+   :affects: COMP_DOMAINS_SESSION
+
+   **Symptom.** A session's state never leaves ``isolated``, no matter how much work
+   happens in it. The session that observed this ran eight development increments
+   on its branch, produced seven commits, declared 37 files and drove eight
+   pipelines to ``committed`` — and ``invariant session list`` still showed it as
+   ``isolated``. ``invariant session review`` then refuses:
+
+   ::
+
+      session <id> is 'isolated'; review is not legal from there.
+      Legal from 'isolated': working, abandoned
+
+   The operator has to run ``invariant session transition working`` by hand before
+   the session can be reviewed or merged.
+
+   **Expected.** ``docs/architecture/state_model.md``'s session diagram draws the
+   edge as ``isolated --> working: first edit``, and
+   ``data/machines/session.yaml`` describes ``working`` as "Edits and local commits".
+   A session that has made edits and local commits should be in ``working`` without
+   an operator naming the edge, or the diagram should not claim a trigger that
+   does not exist.
+
+   **Repro.** Isolate a session, edit and commit inside its worktree, then
+   ``invariant session review`` — it refuses from ``isolated``. Confirmed at eb79f4a.
+   Grep confirms the write site is absent: ``_advance`` is called at exactly four
+   sites in ``domains/session.py`` — ``isolate`` (to ``isolated``), the generic
+   ``transition`` command path, ``push`` and ``teardown``. No rule, no CLI command and
+   no hook advances a session to ``working``; only an explicit
+   ``invariant session transition working`` does.
+
+   **Suspected cause.** The edge was specified and never implemented. ``working`` is
+   reachable in the machine (``isolated.next: [working, abandoned]``) but nothing
+   fires the documented trigger, so the state is only ever reached manually.
+
+   **Why it matters past the inconvenience.**
+
+   1. Every session that has ever merged either had ``transition working`` run by
+      hand or was forced past the edge. The documented "first edit" trigger has
+      never existed.
+   2. The session record misreports what happened. ``isolated`` means "a worktree
+      and branch exist and belong to this session" — a reader of
+      ``invariant session list`` sees that for a session with seven commits in it.
+      The state field is an instrument that records nothing about progress.
+   3. It is the D16 / BUG_022 shape: an authoritative diagram a reader could
+      enforce against the code. Someone reading the state model would reasonably
+      believe the edge is automatic and write code that depends on it.
+
+   **Open design question — record, do not resolve here.** Two defensible fixes,
+   and the entry deliberately presupposes neither:
+
+   - **Implement the trigger.** The edit hook advances the session on the first
+     successful edit — ``session.isolated_before_edit`` already fires there and is
+     the natural place to notice a first edit. Makes the state honest, but puts a
+     state *write* on a hook path that today only reads and records.
+   - **Correct the diagram.** Make the transition explicitly manual, and say so in
+     the state model, so ``working`` means "the operator declared work started"
+     rather than "an edit happened".
+
+   Whichever is chosen, the deliverable includes the diagram and the code agreeing.
+
+   **Affected.** ``domains/session.py`` (``SessionDomain.isolate`` / ``_advance``; the
+   ``isolated`` state is written there and never advanced),
+   ``docs/architecture/state_model.md`` (the session diagram, "Domain: session"),
+   ``data/machines/session.yaml`` (the ``isolated``/``working`` state descriptions), and
+   possibly ``hosts/claude_code.py`` if the trigger lands at the edit hook.
+
+   **Fix sketch / next step.** Decide the design question first — it selects the
+   failing test. If the trigger is implemented, the red test is a session that
+   edits a file in its worktree and is in ``working`` afterwards, with the hook path
+   asserted not to advance a session that is not ``isolated``. If the diagram is
+   corrected instead, the red test is a doc-vs-machine consistency assertion of
+   the same shape BUG_022's fix used. Sibling: BUG_022 (fixed) — same class of
+   defect, an authoritative doc stating behaviour the code does not implement.
+
+   **Found by** the session-outlives-host session, at the point of trying to
+   review itself. Not fixed there: the fix needs a design decision the session did
+   not own.
+
+   **Repro proof:** tests/test_bug_062_repro.py::test_BUG_062_first_edit_in_isolated_worktree_leaves_session_working, committed 2026-10-21 (repro commit lost in the 2026-11-21 squash; the test is first in history at 2826ca1) — an isolated session whose worktree receives an Edit through the host's pre-tool-use/post-tool-use hook pair is still ``isolated`` afterwards, not ``working``. Wrapped in strict xfail; recorded red via ``pipeline test --phase reproducing``.
+
+   .. invariant-history:
+      - from: filed
+        to: reproduced
+        reason: strict-xfail repro red; the repro commit was lost in the 2026-11-21 squash, the test lives at tests/test_bug_062_repro.py (first in history at 2826ca1)
+        forced: false
+      - from: reproduced
+        to: fixed
+        reason: fixed in e8104e9
+        forced: false
+
+.. bug:: session merge reads privacy.allow from the manifest the merge replaces, so an allow entry cannot land with the content it allows
+   :id: BUG_063
+   :status: filed
+   :severity: medium
+   :priority: medium
+   :area: cli/main,core/rules
+   :batch: unsatisfiable-gates
+   :slug: merge-screens-against-the-pre-merge-manifest
+   :affects: COMP_CLI_MAIN, COMP_CORE_RULES
+
+   **Symptom.** A commit that adds a ``privacy.allow`` entry to the manifest
+   TOGETHER with content that relies on it passes every gate inside the session
+   worktree and is refused at ``invariant session merge``. Observed 2026-10-03 on
+   the session named ``project-agnostic-manual``, commit 552e1fc: the commit added
+   one ``privacy.allow`` literal — this repository's own hosting address — to
+   ``.claude/invariant.yaml``, and a new ``docs/guide/installation.md`` carrying that
+   address on four lines. In the worktree, ``invariant pipeline gates --state committed`` reported ``privacy.clean: ok``, ``invariant privacy scan`` over every
+   touched document was clean, the pipeline reached ``committed`` and the session
+   reached ``reviewed``. From the main checkout, ``invariant session merge`` refused
+   with ``[BLOCK] privacy.clean: 4 personal-data match(es)``, naming exactly those
+   four lines. The branch landed with ``--force``.
+
+   **Expected.** The merge gate's privacy scan evaluates the incoming content
+   against the manifest AS IT WILL BE after the merge — the manifest at the tip
+   of the session branch, which is what ``session review`` already scanned against
+   in the worktree. Failing that, the gate at least reports that the manifest is
+   itself part of the change and names that as the reason its verdict differs
+   from the review's. A gate whose verdict depends on which checkout evaluates it
+   is one the operator cannot predict, and the two checkouts are not a choice:
+   ``session.ff_merge_target`` REQUIRES the merge be run from the main checkout.
+
+   **Repro (deterministic, any adopted repository).** Start a session and
+   isolate. In the worktree, add a ``privacy.allow`` entry for a placeholder address
+   under a reserved test domain, and a document under ``paths.docs`` that carries a
+   matching URL. Drive the pipeline to ``committed`` and the session to ``reviewed``
+   inside the worktree — both pass, because both read the worktree's manifest.
+   Then ``invariant session merge`` from the main checkout: refused by
+   ``privacy.clean`` on the lines the new allow entry covers.
+
+   **Suspected cause.** Diagnosed by the compliance reviewer at the merge, not yet
+   pinned by a failing test. ``Context.__init__`` does
+   ``Manifest.load(manifest_start or self.cwd)``, so a command run from the main
+   checkout resolves its manifest from master's HEAD — the OLD manifest, without
+   the allow entry — and ``privacy.clean`` scans the incoming branch's content
+   against it. BUG_057 moved the CONTENT read at this boundary from the tree the
+   merge replaces to the branch tip; the MANIFEST read still comes from the tree
+   the merge replaces. It is the same wrong-checkout split, one input over, and
+   the same shape its own entry names about BUG_012: one insight implemented in
+   one read and not propagated to the read beside it. The commit boundary is not
+   affected — it runs inside the worktree, where ``self.cwd`` resolves the branch's
+   manifest.
+
+   **Why medium rather than high.** The engine's documented route past the gate
+   exists and works: ``--force`` on the merge, recorded on the session as an
+   override. What the defect costs is that it fires on EVERY self-referential
+   privacy change — any commit whose allow entry and allowed content travel
+   together, which is the natural way to write one — and so trains ``--force`` as a
+   routine step at the one boundary ADR-001 (D17, D21) says it must not become
+   one. ``privacy.allow`` is an operator-authority value (manifest.md "Resolution
+   order", layer 5), and this makes a layer-5 decision unexpressible without an
+   override.
+
+   **Related observation, recorded here rather than as a second item.** ``invariant session merge --force`` accepts no ``--reason`` flag, unlike ``pipeline advance --force --reason`` and ``session transition --force --reason``, so the override
+   this defect forces carries no stated reason. ADR-001 D25's constraint is that
+   every route past a gate is RECORDED; a recorded override with no reason is
+   recorded but not explained, and the one this bug produces is exactly the kind
+   whose reason ("the manifest in this change is the one that allows this
+   content") a later reader needs. A fix here may close that gap or leave it; it
+   is noted so the gap is not rediscovered.
+
+   **Precedent.** BUG_053's residue records the same shape — "the change could
+   not be screened by its own fix… recorded as an override with that reason" —
+   for a pattern change rather than an allow entry. The commonality is that the
+   engine screening the boundary is not the engine, or here the manifest, the
+   change ships. BUG_040 shares the ``Manifest.load(manifest_start or self.cwd)``
+   call site for a different defect (a hook rooted in another project); a fix
+   that changes how that line resolves should be read against both.
+
+   **Affected.** ``cli/main.py`` (``Context.__init__``, the manifest resolution) and
+   ``core/rules`` (``privacy.clean``'s no-payload review-boundary route — the reader
+   BUG_057 corrected, which takes its patterns and allow list from
+   ``ctx.manifest``). The session machine's ``reviewed -> merged`` edge
+   (``docs/architecture/state_model.md`` "Domain: session"; ``session.ff_merge_target``
+   is what pins the evaluating checkout). The scope the gate applies is
+   ``docs/architecture/manifest.md`` "Privacy scope"; the layer the allow entry
+   sits in is "Resolution order". The command is ``docs/architecture/cli.md``
+   ``session merge``. ``core/manifest`` is not at fault — it loads what it is handed;
+   choosing WHICH checkout to hand it is the caller's job (the same division
+   BUG_048 drew for ``core/git``).
+
+   **Fix sketch / next step.** Reproduce first, in the shape BUG_057's repro used:
+   drive ``privacy.clean`` through the registry with the empty payload a transition
+   hands it, from a main-checkout ``ctx`` whose session branch adds an allow entry
+   and matching content. Red is the merge-side FAIL where the worktree-side
+   verdict is PASS; the control is that content NOT covered by the branch's allow
+   entry still FAILS from both sides, so the fix does not become "trust whatever
+   manifest the branch brings". Then decide the design: (a) at the review
+   boundary, when the checkout is not on the session's branch, load the manifest
+   from the branch tip (``git.file_at``, as BUG_057's content read does) and scan
+   against THAT — scoped to ``privacy.*``, since a branch must not be able to swap
+   the gate set it is evaluated under (the AUD-02/03 argument ``pipeline start``
+   already makes); or (b) keep the main-checkout manifest and have the gate
+   detect that the manifest is in the changed set, naming it in the verdict. (a)
+   makes review and merge agree; (b) only makes the disagreement legible. Whether
+   a ``--reason`` for ``session merge --force`` rides along is for whoever fixes it.
+
+.. bug:: The chore lane cannot land a LICENSE-only change without --force: it is gated on a design agent and on docs.updated
+   :id: BUG_064
+   :status: fixed
+   :severity: medium
+   :priority: medium
+   :area: core/machines,core/rules
+   :batch: unsatisfiable-gates
+   :slug: chore-lane-gated-on-design-and-docs
+   :affects: COMP_CORE_MACHINES, COMP_CORE_RULES
+
+   **Half (b) fixed 2026-10-17** (commits 0411e2a, 99f48ee, merged from session
+   39231a47). Status was left ``filed`` then because half (a) was open; it is now
+   ``reproduced`` (2026-10-21) on the strength of half (a)'s repro alone — see the
+   **Repro proof** block at the end.
+
+   - **(b) ``docs.updated`` reading non-architecture docs and repository metadata
+     as source: FIXED on main.** ``docs.updated`` now holds out three classes of
+     path from "source changed": prose (``.md`` / ``.rst`` / ``.txt``); extensionless
+     repository metadata by whole name (``LICENSE``, ``LICENCE``, ``COPYING``,
+     ``NOTICE``, ``AUTHORS``, ``CONTRIBUTORS``, ``CODEOWNERS``, plus ``LICENSE-*``,
+     ``LICENCE-*``, ``COPYING-*``); and ``methodology.gates.non_source`` globs. Its
+     verdict names each ``non_source`` match. It deliberately does NOT reuse the
+     coverage gate's full unmeasured set, because configuration and markup
+     (``.yaml`` / ``.json`` / ``.toml`` / ``.html`` / ``.css``) can change architecture, so
+     a machine YAML changed alone still blocks. The coverage gate now also treats
+     the metadata names as non-source.
+   - **Evidence for (b).** On 2026-10-12, Heap session 23fd0870, a
+     docs-methodology change touching only ``docs/backlog.rst`` and
+     ``docs/release_plan.rst``, was blocked by ``docs.updated``.
+   - **(a) ``agents.design_agent_ran`` on the chore lane (``core/machines.py``,
+     ``AGENT_ROLE_GATES``): still OPEN and unreproduced.** No red test yet. The
+     fix sketch for (a) below still applies.
+
+   **Symptom.** A ``chore`` pipeline whose only change was a new ``LICENSE`` file at
+   the repository root could not reach ``committed`` without a forced override.
+   Observed 2026-10-07 in this repository, the session that landed 4af6e15. The
+   compliance reviewer had committed the change, ``invariant pipeline advance reviewing`` passed, and then ``invariant pipeline advance committed`` was blocked
+   by two gates, neither of which describes this change:
+
+   ::
+
+      [BLOCK] agents.design_agent_ran: no design agent ran in this pipeline
+              dispatch one of: feature-architect
+      [BLOCK] docs.updated: source changed but no architecture doc did
+
+   **Expected.** A ``chore``-lane pipeline for a ``LICENSE``-only change reaches
+   ``committed`` with no override. Both halves are what the architecture docs
+   already say:
+
+   1. ``docs/architecture/state_model.md`` (the docs-first gates section, "Injection
+      is by role, not by state name") says a methodology that declares no design
+      state, which is ``chore``, "is asserting there is no design content". The
+      ``chore`` machine itself says "Mechanical work with no design content". A gate
+      asking whether a design agent ran has no question to ask there.
+   2. A license file is not source. A change that touches only non-source paths
+      should not read as "source changed" to ``docs.updated``.
+
+   **Repro.** In this repository (its manifest raises ``agents.design_agent_ran``
+   to ``block``):
+   ``invariant session start <name>``, then ``invariant pipeline start --methodology chore --task "..."``, then ``invariant session isolate --execute``. Add a
+   ``LICENSE`` file in the worktree. Have the review agent run and commit it.
+   ``invariant pipeline advance reviewing`` passes, and ``invariant pipeline advance committed`` blocks on both gates above. With the shipped profiles, where
+   ``agents.design_agent_ran`` is ``warn``, only ``docs.updated`` blocks. The design
+   gate still fires; it just prints a warning instead of blocking.
+
+   **Suspected cause.** These are two separate mechanisms that showed up on one
+   edge. They were read from the code at 4af6e15 but are not yet pinned by a
+   failing test.
+
+   - **Design gate.** ``core/machines.py``, ``AGENT_ROLE_GATES`` (around line 83) hangs
+     ``agents.design_agent_ran`` on the ``landing`` role's ENTRY set, and
+     ``load_pipeline_machine`` injects it into every pipeline machine. ``chore``
+     declares a ``landing`` state (``committed: roles: [landing]``), so it gets the
+     gate even though it has no ``design`` state. BUG_021 / ADR-003 D2 moved the gate
+     from the design state to landing. Before that move it applied only where a
+     design state existed. After it, it applies everywhere. ``_require_a_landing_state``'s
+     own docstring states the intent, "chore declares no design state because it
+     is asserting there is no design content", but that intent was only carried
+     through for ``docs.read_architecture`` (``DOCS_FIRST_GATES["design"]``), which
+     is still keyed to the design role. ``_agent_role_gate`` in ``core/rules.py`` only
+     checks whether ``agents.roles.design`` is configured. It never checks whether
+     the pipeline's machine has a design state.
+   - **docs.updated.** In ``core/rules.py``, ``_docs_updated`` treats every changed
+     path outside ``paths.docs`` as source (``source_changed = [p for p in changed if not _is_within(root / p, docs_root)]``). It does not consult the non-source
+     classification that ``coverage.meets_floor`` uses: ``_UNMEASURED_SUFFIXES``,
+     ``methodology.gates.non_source``. Even that classification would not catch this
+     case, because ``LICENSE`` has no suffix. So a fix needs a rule for
+     extensionless repository metadata (``LICENSE``, ``NOTICE``, ``CODEOWNERS``, ...),
+     or has to send it through ``methodology.gates.non_source``. It also has to
+     decide whether ``docs.updated`` should share the coverage gate's
+     classification at all. BUG_012's fix moved both gates onto ``_changed_set`` and
+     explicitly unified the "what changed" question. The "is it source" question
+     was left with two answers.
+
+   **Why medium.** The documented override route works: ``--force --reason``,
+   recorded on the pipeline. The cost is that this lane exists so mechanical work
+   does not need a bypass (``chore.yaml``: "easier than disabling the pipeline
+   entirely"). If its first non-code change needs ``--force`` to land, ``--force``
+   becomes a routine step for that lane, and ``state_model.md`` warns that people
+   then reach for ``none`` and lose every gate.
+
+   **Related observation, already filed.** After the forced advance, ``invariant session review`` refused because the session was still ``isolated``, and
+   ``invariant session transition working`` had to be run by hand. That is BUG_062.
+   It is a different mechanism (no trigger for the ``isolated -> working`` edge),
+   so it is not repeated here. This run is one more instance of it.
+
+   **Workaround used (operator-approved).** ``invariant pipeline advance committed --force --reason "..."`` (1 override recorded), then ``invariant session transition working``, ``session review``, ``session merge`` and teardown. LICENSE
+   landed as 4af6e15.
+
+   **Affected.** ``core/machines.py`` (``AGENT_ROLE_GATES``, ``load_pipeline_machine``,
+   the ``_require_a_landing_state`` docstring), ``core/rules.py``
+   (``agents.design_agent_ran`` via ``_agent_role_gate``; ``docs.updated``;
+   ``_UNMEASURED_SUFFIXES`` / ``_looks_like_docs`` /
+   ``_excluded_as_declared_non_source`` as the classification it lacks),
+   ``data/machines/chore.yaml``. Documented in ``docs/architecture/state_model.md``
+   (docs-first gates, "Agent-role gates") and ``docs/architecture/manifest.md``
+   (``methodology.gates.non_source``).
+
+   **Fix sketch / next step.** Reproduce first with two red tests, one per
+   mechanism, so they can be fixed and proven separately:
+   (a) ``load_pipeline_machine(manifest, "chore")`` has ``agents.design_agent_ran`` on
+   ``committed``'s entry gates, while the expected result is that it is absent. The
+   control is that ``tdd`` still has it on its landing state. The likely fix is to
+   inject the design-agent gate only into machines that declare a ``design``-role
+   state, so it matches ``docs.read_architecture``. Making the rule return N/A when
+   the pipeline's machine has no design state also works. Either way this is an
+   ADR-003 D2 boundary and should be stated there.
+   (b) ``docs.updated`` over a changed set of only ``LICENSE`` FAILS, while the
+   expected result is N/A or clean. The control is that a changed ``.py`` file with
+   no doc change still FAILS. The design question is whether
+   ``docs.updated`` should share one source/non-source classifier with
+   ``coverage.meets_floor`` (and ``methodology.gates.non_source``), and how
+   extensionless repository metadata gets classified.
+
+   **Repro proof (half a):** tests/test_bug_064_repro.py::test_BUG_064_a_chore_landing_is_not_gated_on_a_design_agent, committed 2026-10-21 (repro commit lost in the 2026-11-21 squash; the test is first in history at 2826ca1) — a ``chore`` pipeline in ``reviewing``, with a design role configured, ``agents.design_agent_ran`` at ``block`` and the review agent on record, is refused ``reviewing -> committed`` by ``agents.design_agent_ran``: "no design agent ran in this pipeline". Asserts the landing edge's verdicts (what ``pipeline advance committed`` evaluates), not ``AGENT_ROLE_GATES`` itself. Wrapped in strict xfail; recorded red via ``pipeline test --phase reproducing``. Control observed by hand: ``tdd``'s ``committed`` also carries the gate (the fix must keep it there), and recording a design agent turns the chore verdict non-blocking, so the assertion can go green. Half (b) is not covered by this proof; it was fixed in 0411e2a, 99f48ee.
+
+   .. invariant-history:
+      - from: filed
+        to: reproduced
+        reason: 'half (a) only: strict-xfail repro red; the repro commit was lost in the 2026-11-21 squash, the test lives at tests/test_bug_064_repro.py (first in history at 2826ca1); half (b) already fixed in 0411e2a, 99f48ee'
+        forced: false
+      - from: reproduced
+        to: fixed
+        reason: 'Fixed in ca6102f (half a: design-agent gate injected only into machines declaring a design state); half (b) fixed earlier in 0411e2a and 99f48ee'
+        forced: false

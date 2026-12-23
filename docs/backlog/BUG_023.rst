@@ -1,0 +1,360 @@
+Bugs from BUG_023
+=================
+
+.. bug:: The host session id reaches the pipeline by two routes, one silent
+   :id: BUG_023
+   :status: filed
+   :severity: low
+   :priority: low
+   :area: domains/pipeline
+   :batch: adr-002-followups
+   :slug: two-routes-to-the-host-session-id
+   :affects: COMP_DOMAINS_PIPELINE
+
+   **Symptom:** The pipeline baseline and the pipeline deltas reach the same fact
+   — the host session id — by two different routes, and one of them fails
+   silently. A caller that omits ``session=`` on the delta route records
+   ``usage: None`` for every transition of that pipeline, with no error, no warning
+   and no test failure. The telemetry simply stops, and the report renders the
+   absence honestly, which is exactly why nobody would notice.
+
+   **Expected:** One route to one fact. A caller cannot silently switch telemetry
+   off by omitting an optional argument.
+
+   **Repro:** None possible, and none should be manufactured. There is exactly one
+   caller of each route today and both do pass the fact: ``cmd_pipeline_start``
+   passes ``host_session_id=session.host_session_id``, and ``cmd_pipeline_advance``
+   passes ``session=session.to_dict()``, which carries ``host_session_id`` because
+   ``Session.to_dict`` is ``asdict``. Nothing is broken now. Inventing a caller that
+   does not exist would prove nothing about this codebase. Re-confirmed by source
+   reading at a7ebbdc.
+
+   **Suspected cause:** ``src/invariant/domains/pipeline.py`` takes
+   ``host_session_id`` as an explicit argument on the baseline path (near line 185,
+   formerly cited as :170) and digs the same fact out of an optional
+   ``session: dict | None`` on the delta path (near line 364, formerly :347). The
+   optional parameter is the hazard: absent it, ``_reading`` is handed ``None`` and
+   returns no watermark, which is indistinguishable from a transcript that could
+   not be read.
+
+   **Affected:** ``domains/pipeline`` — per ``docs/architecture/overview.md``, one of
+   the two machines that record watermarks under ADR-002 D3.
+
+   **Fix sketch / next step:** A signature change with one call site — but it is
+   BLOCKED today, and the block is the reason this is its own entry rather than a
+   five-minute repair. Every way of collapsing the two routes to one breaks a live
+   acceptance fixture belonging to another entry:
+
+   - Making ``advance`` take the host session id explicitly stops the BUG_013,
+     BUG_014 and BUG_016-F1 repro fixtures recording telemetry at all — their
+     green controls (``200 tokens``, ``frozen.reads == 3``, the measured ``150``) would
+     fail.
+   - It also requires rewriting
+     ``test_the_host_session_id_comes_from_the_session_record``, whose entire
+     subject is the route being removed.
+   - Making ``start`` take the session dict instead breaks BUG_013's precondition
+     assertion ``usage_at_start == Usage(input=100)``.
+
+   So this needs its own sitting, AFTER those fixtures stop being four entries'
+   live acceptance criteria and become ordinary regression tests. A fixer who
+   takes it before then will be rewriting other entries' proofs, which is how
+   proofs quietly stop proving anything.
+
+   **Filed separately from BUG_016 deliberately.** This is BUG_016's sub-finding
+   F3. BUG_016 is ``reproduced`` with F3 recorded as residue precisely because F3
+   carries no test proof and cannot; keeping it only as residue means it either
+   blocks BUG_016 from ever closing or is lost when BUG_016 closes. It is here so
+   that neither happens. BUG_016's other four sub-findings are fixed and are not
+   in scope for this entry. Graded low, as F3 was: a latent hazard, not a present
+   defect.
+
+.. bug:: The pre-instrumentation cause is still printed without evidence
+   :id: BUG_024
+   :status: fixed
+   :severity: low
+   :priority: low
+   :area: domains/stats
+   :batch: adr-002-followups
+   :slug: pre-instrumentation-sentence-for-an-unjoined-record
+   :affects: COMP_DOMAINS_STATS
+
+   **Symptom:** The telemetry report still prints the pre-instrumentation
+   explanation for a missing breakdown in one case where it has no positive
+   evidence for it: a stats record with NO invariant session joined to it. After
+   a7ebbdc it is the ONLY remaining place where that sentence is printed without
+   evidence. The same holds for a record written before ``states_reason`` existed.
+
+   **Expected:** Every rendered cause is entailed by the data behind it — the
+   standard BUG_013 established. Where nothing is known about when a host session
+   ran, the report should say that nothing is known, not name a cause it cannot
+   support.
+
+   **Repro:** Render a report over a stats record with no joined invariant session
+   (and, separately, over a record predating ``states_reason``). The
+   pre-instrumentation sentence appears in both, with nothing in the record
+   capable of distinguishing "ran before instrumentation" from "ran after, and we
+   simply never joined it".
+
+   **Suspected cause:** Deliberate, and defensible as far as it goes. When
+   a7ebbdc fixed BUG_013 the fixer retained the original wording for this one
+   case on the ground that nothing is known about when that host session ran, so
+   the pre-instrumentation sentence is the only candidate wording that does not
+   assert MORE than the data supports. The residue is that it still asserts
+   SOMETHING the data does not support, and it is now the lone exception to a rule
+   the rest of the renderer keeps. The fixer flagged it as curator scope rather
+   than fix scope for that change.
+
+   **Affected:** ``domains/stats`` — per ``docs/architecture/overview.md``, the
+   rendered report and the join from a host session to an invariant session.
+
+   **Fix sketch / next step:** This is a wording-and-evidence decision, not a
+   mechanism repair. Either find a fact that discriminates the two cases (a record
+   timestamp against the instrumentation's own landing, if one is recoverable
+   without printing a host identifier — see ADR-002 D7), or replace the sentence
+   for the unjoined case with one that claims only what is known: no invariant
+   session is joined to this record, so nothing can be said about its states.
+   Prefer the second unless the first is cheap; a report that says less is the
+   whole point of BUG_013's fix. A red test should assert that the
+   pre-instrumentation sentence does NOT appear for an unjoined record.
+
+   **Sibling:** BUG_013 (fixed, a7ebbdc) — same file, same standard, the sliver
+   its fix deliberately left behind. Graded low because the report is already
+   honest in every other case and the remaining claim is soft.
+
+   .. invariant-history:
+      - from: filed
+        to: reproduced
+        reason: tests/test_stats_domain.py::TestTheUnjoinedRecordDoesNotFabricateAHistory::test_an_unjoined_record_is_not_called_pre_instrumentation — the pre-instrumentation cause was printed for a record with no session joined
+        forced: false
+      - from: reproduced
+        to: fixed
+        reason: New DECLINED_UNJOINED code and sentence; the unknown-reason fallback no longer claims a history. The pre-instrumentation sentence is now reachable only from its own evidence-backed code.
+        forced: false
+
+.. bug:: A Swift session touching a stored-property-only type gets an unsatisfiable gate
+   :id: BUG_025
+   :status: fixed
+   :severity: medium
+   :priority: high
+   :area: adapters/swift_xcode
+   :batch: unsatisfiable-gates
+   :slug: stored-property-only-types-can-never-carry-a-coverage-row
+   :affects: COMP_ADAPTERS_SWIFT_XCODE
+
+   **Symptom:** A Swift session whose change set includes a type declaring only
+   stored properties gets a ``coverage.meets_floor`` verdict it cannot satisfy by
+   any amount of work. Observed on a consuming project, on a change whose only
+   edit to both named files was a **comment**:
+
+   ::
+
+        2 changed source file(s) have no coverage row
+        Heap/Domain/Entities/WatchedOrigin.swift,
+        Heap/Protocols/SmartFeatures/WatchedOriginRefreshServiceProtocol.swift
+
+   The first is a ``struct`` of six ``let``/``var`` declarations wrapping a bare nested
+   ``enum``; the second is a bare ``protocol`` alongside a ``struct`` of five ``let``
+   declarations. Neither can earn a row in any lane — confirmed by running the
+   gate's own whole-scheme lane (~14.5k tests), not a narrow one.
+
+   **Expected:** ``_explain_absent_rows`` sets aside files that positively cannot
+   earn a row, and its own comment names the intended cases — *"a bare protocol,
+   an enum of cases, a file this change DELETED"*. A stored-property-only type
+   belongs to the same family and was not being recognised.
+
+   **Repro:** Ask the Swift adapter directly:
+
+   .. code:: python
+
+      from invariant.adapters.swift_xcode import _swift_carries_executable_code as f
+      f("struct Outcome: Equatable { let id: Int\n let name: String }")   # True, wrongly
+
+   **Cause:** ``_INERT_BLOCK_HEADER`` matched ``protocol|enum`` only. A ``struct`` /
+   ``class`` / ``actor`` block therefore reached the residue check, where its own
+   content — the member declarations — reads as identifiers outside
+   ``_ACCESSOR_ONLY``, and the file answers "carries code". The answer is wrong for
+   the same reason it is right for a protocol: **Swift permits no statement in a
+   type body.** The two shapes were never different; only one was listed.
+
+   **Not the same defect as BUG_019, and the distinction is load-bearing.** There
+   the file (a test file) genuinely *does* carry executable code and the honest
+   fix was ``measured_scope`` — narrowing what the reporter is pointed at.
+   Overriding ``carries_executable_code`` there would have been "a lie told to relax
+   a gate". Here the file carries none, so the fact itself was wrong, and fixing
+   the fact is the whole repair.
+
+   **Fix:** ``_INERT_BLOCK_HEADER`` extended to ``protocol|enum|struct|class|actor``.
+
+   Skipping a type's HEADER is not skipping its body, and three properties keep
+   the dangerous direction closed:
+
+   - every ``func``, ``init``, ``deinit``, ``subscript``, computed property and property
+     observer inside is its own block, yielded by ``_brace_blocks`` with its own
+     header, and still judged on it;
+   - a stored property with an initialiser expression (``var limit: Int = 200``) is
+     caught file-wide by ``_INITIALISED_BINDING`` *before* any block is classified;
+   - ``extension`` is deliberately NOT added — its residue can be a member list that
+     only a body could explain.
+
+   ``class`` and ``actor`` ship with ``struct`` rather than after it: the reasoning is
+   identical, and a stored-property-only model class is the same shape wearing a
+   different keyword.
+
+   **Mutation-scored, not asserted.** With the regex reverted the three new inert
+   cases fail and the three body-reach controls (``init`` body, ``deinit`` body,
+   ``actor`` method body) stay GREEN in both states — the controls exist to catch a
+   *wrong* version of this fix, one that skipped whole type bodies including their
+   nested blocks.
+
+   **Affected:** ``adapters/swift_xcode`` (``_INERT_BLOCK_HEADER``,
+   ``_swift_carries_executable_code``). ``core/rules`` unchanged: the rule already
+   owned the policy and already asked the adapter the right question — the adapter
+   was answering it wrongly.
+
+   **Cost of not fixing it, recorded because it is the point.** The consuming
+   project's rule is that a wedge is a recording defect to fix, never a reason to
+   force or lower a gate. Left standing, this one's only exits were a waiver or
+   reverting two comment corrections — and those comments cited a table and a type
+   that the very change under review deletes. A gate no work can satisfy makes the
+   stale citation the cheaper option, which is the failure mode BUG_002 was filed
+   against.
+
+   .. invariant-history:
+      - from: filed
+        to: reproduced
+        reason: tests/test_adapters.py::TestCarriesExecutableCode::test_a_stored_property_only_struct_carries_no_executable_code — a value type of declarations answered True, so its absent coverage row kept blocking
+        forced: false
+      - from: reproduced
+        to: fixed
+        reason: _INERT_BLOCK_HEADER extended to struct|class|actor. Skipping a type's HEADER is not skipping its body — func/init/deinit/subscript/accessor blocks are still judged on their own headers, and an initialised binding is still caught file-wide. Mutation-scored, controls green in both states.
+        forced: false
+
+.. bug:: The coverage floor has no way to excuse a test target or a comment-only diff
+   :id: BUG_026
+   :status: fixed
+   :severity: medium
+   :priority: high
+   :area: core/rules, adapters/base, adapters/swift_xcode
+   :batch: unsatisfiable-gates
+   :slug: coverage-floor-cannot-excuse-a-test-target-or-a-cosmetic-diff
+   :affects: COMP_CORE_RULES, COMP_ADAPTERS_BASE, COMP_ADAPTERS_SWIFT_XCODE
+
+   **Symptom.** A consuming project finished a phase — built, reviewed,
+   mutation-scored, docs rebuilt — and ``coverage.meets_floor`` blocked on eight
+   files, of which seven were blocked for reasons no correct work could clear:
+
+   ::
+
+        8 file(s) below the 90% floor
+        HeapPreviewRoot.swift 70.93%, ImportDiagnosticsScreen.swift 1.63%,
+        WatchLiveSection.swift 30.82%, AppDependenciesWiringTests.swift 89.55%,
+        BugPendingInboxUnreachableReproTests.swift 88.35%,
+        UIContractSurfaceLintTests.swift 63.25%  (+2 more)
+
+   Two distinct defects wearing one verdict.
+
+   **Defect 1 — a test target has no expressible exemption.** Five of the eight
+   are the project's own test files, every one of them lowered *by deleting
+   covered lines*. The uncovered remainder in this family is, measured rather
+   than assumed: ``XCTAssert`` failure-message expressions (an ``@autoclosure``, so
+   code that runs only when the assertion FAILS) and protocol-conformance stubs a
+   capturing fake must declare but no test calls. **The better the diagnostics, the
+   further below the floor the suite sinks, and the cheapest way to clear the gate
+   is to delete explanation.**
+
+   The consuming project enumerated every manifest lever and followed each to
+   where it fails: ``coverage_min`` and the rule LEVEL are global and would weaken
+   the floor for source files too; ``coverage_scope`` not-``touched`` is strictly
+   worse; narrowing ``commands.coverage_report`` converts a below-floor block into
+   a **no-row** block, because the no-row guard correctly refuses a touched
+   source file with no row; and the declared file set only ever ADDS. Its
+   conclusion — "the remedy is an ENGINE change, not a project change" — was
+   correct, and this entry is that change.
+
+   **Defect 2 — a comment-only diff is held to a floor it cannot move.** Two of
+   the eight were edited by this change in exactly one way: deleting a citation of
+   a symbol the same change deletes.
+
+   .. code:: diff
+
+      -//  new items NEVER auto-download — they queue into pending_imports
+      +//  new items NEVER auto-download — they queue for review
+
+   Coverage is a property of executable lines. That diff moved no number and can
+   move none, so the floor is demanding work that cannot affect the thing being
+   demanded. It is not a rare shape either: **a change that deletes a symbol must
+   rewrite every comment that cites it**, so this arrives on precisely the changes
+   that deserve the least friction — and the cheapest way out is to leave the
+   stale citation, which is worse than the debt being enforced.
+
+   **Fix.** Two answers, because they are two different claims.
+
+   - **Policy** — ``methodology.gates.coverage_exclude``, a list of glob patterns
+     under the same gates block. Empty by default. A project states out loud that
+     test targets are not held to the production floor, and the statement lives in
+     a reviewable line of a diff instead of in each author's memory.
+   - **Fact** — ``Adapter.executable_text(source)``, the third fact this gate needs
+     and cannot derive, alongside ``carries_executable_code`` and ``measured_scope``.
+     Comparing the base and working revisions through it answers "did this change
+     alter any line a coverage run could measure". ``None`` is "cannot tell" and
+     relaxes nothing, per the same asymmetry the other two carry.
+
+   Three properties both share, each one a lesson this tracker already carries:
+
+   1. **Excluded from the FLOOR, never from the MEASUREMENT.** The row is still
+      required and the number still reported; only the below-floor verdict skips.
+   2. **Both run AFTER the no-row check.** Without that ordering, ``coverage_exclude``
+      plus a narrowed report would hide a path-spelling mismatch — the exact
+      failure the no-row guard exists for. Pinned by
+      ``test_an_excluded_path_with_no_row_still_blocks``.
+   3. **The verdict names every path it set aside, with its number and what
+      matched it.** An exclusion nobody can see is indistinguishable from a gate
+      that did not run.
+
+   **The sharpest trap, and it is in the Swift reader.** ``executable_text`` must
+   NOT reuse ``_strip_comments_and_strings``, which blanks a string literal's
+   CONTENTS. That is right for "is there a statement here" and fatal for "did the
+   code change": ``"a"`` and ``"b"`` reduce to the same text, so a real edit would
+   read as cosmetic — the one mistake this answer must never make. A dedicated
+   reader copies literals verbatim and returns ``None`` on any input it cannot read
+   to the end. **Proven, not asserted:** swapping the wrong reader in reds
+   ``test_a_changed_string_literal_still_blocks`` and nothing else.
+
+   **Mutation-scored.** With both helpers disabled, the four behaviour tests fail
+   and all six controls stay GREEN — unexcluded-path-still-blocks,
+   no-row-still-blocks, no-exclude-configured, changed-statement,
+   changed-literal, no-base-revision. Controls that hold in both states are what
+   tells this fix from a silencing.
+
+   **Rejected — make the floor smarter about ``@autoclosure`` thunks.** Tempting:
+   the gap is a known shape rather than arbitrary uncovered code, and it would
+   keep test files under a real floor. It puts Swift-expression-level knowledge
+   into a generic coverage rule, it is unfixably approximate (``xccov`` reports
+   "implicit closure" regions, not "this one is an assertion message"), and it
+   would still leave the conformance-stub half of the gap. A per-path exclusion is
+   honest about being a policy decision instead of pretending to be a measurement.
+
+   **Related:** :need:`BUG_019 <BUG_019>` is the same family from the Python side and
+   its distinction is load-bearing — there the file genuinely DOES carry
+   executable code, so ``measured_scope`` was the honest fix and a
+   ``carries_executable_code`` override would have been "a lie told to relax a
+   gate". :need:`BUG_025 <BUG_025>` is the third: a fact that was simply wrong.
+   All three are the same failure mode — a blocking gate no work can satisfy —
+   reached by three different routes.
+
+   **What this does NOT excuse, deliberately.** The eighth file in the reported
+   case is a view at 70.93% against a floor of 90, pre-existing at 70.97% and
+   nudged down by two real wiring lines. It is a genuine coverage debt on a real
+   code change, no rule here touches it, and it was landed under an explicit
+   waiver naming the measurement and the date. That is the correct outcome: the
+   gate should still be asking that question.
+
+   .. invariant-history:
+      - from: filed
+        to: reproduced
+        reason: tests/test_rules.py::TestPathsTheManifestHoldsOutOfTheFloor and ::TestAChangeThatAlteredNoCodeIsNotHeldToTheFloor — five test files and two comment-only edits blocked with a demand no correct work could satisfy
+        forced: false
+      - from: reproduced
+        to: fixed
+        reason: methodology.gates.coverage_exclude (policy, glob, manifest-visible) plus Adapter.executable_text (fact, comment-only diffs). Both exclude from the FLOOR and never from the MEASUREMENT, both run AFTER the no-row guard, both name what they set aside. Mutation-scored; six controls green in both states.
+        forced: false

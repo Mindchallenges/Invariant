@@ -1,0 +1,467 @@
+Bugs from BUG_051
+=================
+
+.. bug:: assets install destroys the local edits it has already identified as local edits
+   :id: BUG_051
+   :status: fixed
+   :severity: medium
+   :priority: medium
+   :area: hosts/claude_code
+   :slug: asset-install-destroys-local-edits
+   :affects: COMP_HOSTS_CLAUDE_CODE
+
+   **Symptom.** ``invariant assets install`` and ``invariant agents install``
+   overwrite every library-shipped asset in the project unconditionally — including
+   the ones the tool has already recognised as **locally edited**. There is no
+   ``--force`` to make the destruction deliberate, no per-asset skip, no backup, and
+   ``--dry-run`` reports "would reinstall library assets" without naming a single
+   file it would flatten. The operator's customisation of an agent living in their
+   own repository is discarded with no prompt and no trace.
+
+   **And the tool routes people into it.** ``ClaudeCodeHost._stale_for`` already
+   distinguishes the two cases and labels them differently — ``"(edited locally)"``
+   when the marker digest matches what the library shipped (so the divergence is
+   the operator's own edit) versus ``"(installed from an older version)"``. That
+   distinction is computed, rendered into a **failing** ``doctor`` check, and then
+   ignored by the only command ``doctor``'s output points at. The knowledge needed to
+   protect the edit exists; the code that would act on it does not.
+
+   **Expected.** A file in the operator's repository is the operator's. The
+   library may say "this differs from what I ship" — that is useful and already
+   works. It may not silently revert it. An install that would destroy a local edit
+   either skips it, or refuses and names it, or requires the operator to say so:
+
+   ::
+
+      invariant assets install
+        skipped feature-architect (edited locally) — pass --overwrite-local to replace
+
+   **Repro.**
+
+   1. ``invariant agents install`` in any initialised project.
+   2. Edit ``.claude/agents/feature-architect.md`` — add a project-specific
+      instruction, leaving the managed frontmatter block intact.
+   3. ``invariant doctor`` reports the asset check as FAILED, naming
+      ``feature-architect (edited locally)``.
+   4. ``invariant agents install``, the repair that failure suggests. The edit is
+      gone. Output reads ``installed N asset(s)`` with no mention that one of them
+      had been changed.
+
+   **Cause — source-confirmed.** ``ClaudeCodeHost.install_assets`` loops the shipped
+   sources and calls ``target.write_text(assets.render_managed(body, digest))`` for
+   each, with no read of the existing target and no consultation of ``_stale_for``.
+   ``install_agent`` is the same shape. ``cmd_assets_install`` and ``cmd_agents_install``
+   expose only ``--kind`` and ``--dry-run``. The dry run returns before any per-file
+   work, so it cannot name what it would touch.
+
+   **A design tension the fix has to settle, not dodge.** These assets are managed
+   files with a digest marker, and the marker is what makes staleness detectable at
+   all. "Managed" reasonably means the library owns the bytes. But the project
+   already offers ``agents.local`` for project-owned agents, and the operator who
+   edits a shipped one is telling the tool something — usually "your version is
+   nearly right". The honest resolution is that the library owns the *shipped*
+   copy and the operator owns the *installed* one, so an install that diverges from
+   what is on disk is a merge question, not a write. At minimum: never destroy
+   without being asked, and print the path so the edit can be recovered from git.
+
+   **Severity.** Medium. Recoverable where the file is committed — this repository
+   commits ``.claude/agents/`` — and unrecoverable where it is not, which is the
+   default in a project that gitignores its host directory.
+
+   **Affected.** ``hosts/claude_code.py`` — ``install_assets``, ``install_agent``,
+   ``_stale_for``, ``agent_checks``, ``asset_checks``. ``cli/main.py`` —
+   ``cmd_assets_install``, ``cmd_agents_install``, and their parsers.
+   ``docs/architecture/cli.md`` § the asset commands.
+
+   **Fix sketch / next step.** Reproduce first: install, mutate the body, install
+   again, assert the mutation survives. Then teach ``install_assets`` to classify
+   each target before writing (the classifier exists — lift it out of ``_stale_for``
+   so both callers share one answer), skip anything locally edited, return what was
+   skipped as well as what was written, and add ``--overwrite-local`` for the
+   operator who does want the shipped version back. Make ``--dry-run`` enumerate.
+
+   **Related.** :need:`BUG_049 <BUG_049>` and :need:`BUG_050 <BUG_050>` — the same
+   principle at two other surfaces: the operator decides, and the tool does not
+   quietly decide for them. ``cmd_assets_install``'s own docstring already carries
+   the right instinct for the neighbouring case — it exists *"separate from init
+   deliberately"* so a repair cannot cost the operator their enforcement
+   configuration — and it is that same instinct this entry asks to extend from the
+   manifest to the assets.
+
+   **Provenance.** Found by a review of the implementation against the project's
+   founding position: the operator holds authority over their own project.
+   Reported 2026-08-20. Confirmed by source reading; not reproduced by a test.
+
+   .. invariant-history:
+      - from: filed
+        to: reproduced
+        reason: null
+        forced: false
+      - from: reproduced
+        to: fixed
+        reason: null
+        forced: false
+
+.. bug:: A pipeline-scoped stand-down granted with no pipeline running expires the instant one starts, not when it finishes
+   :id: BUG_052
+   :status: fixed
+   :area: core/rules
+   :severity: medium
+   :priority: high
+   :affects: COMP_CORE_RULES
+
+   **The want.** ``invariant standdown --reason '<why>'`` (the default ``--until pipeline``) granted while NO pipeline is running should hold until the next
+   pipeline that starts under it finishes — the CLI's own confirmation message
+   says exactly that: "lifts when a pipeline starts and finishes".
+
+   **What actually happened.** ``core.rules.standdown_in_force`` records
+   ``pipeline_started: None`` when there is nothing to pin the grant to at grant
+   time, and read that ``None`` as "ends the moment ANY pipeline exists" rather
+   than "waits for one, then rides it to its finish". The ordinary next step
+   after standing down for unrelated work is starting the pipeline that work
+   needed — so the grant evaporated at exactly that step, before any work had
+   happened under it, with nothing at that moment saying the hold had lapsed. The
+   next blocked call read as an ordinary deny with no mention that a stand-down
+   the operator believed was still active had just ended.
+
+   **Repro.** ``invariant standdown --reason why`` with no pipeline running, then
+   ``invariant pipeline start``: a ``pre-tool-use`` call that the stand-down should
+   still be covering was denied immediately after start, not after the pipeline
+   finished.
+
+   **Fix.** ``standdown_in_force`` now treats "no pipeline at grant time" as
+   WAITING rather than scoped-and-satisfied: once a pipeline starts, it becomes
+   the pipeline the hold rides, on the same finish/terminal-state test already
+   applied to a hold granted while one was running. Regression test:
+   ``tests/test_authority.py::TestAStandDownHoldsEveryGateReversibly::test_granted_with_no_pipeline_running_holds_through_the_first_one``.
+
+   **Found by.** Post-hoc review of the authority-audit fix batch
+   (a01077b..72e7d23), specifically asked to scrutinise whether
+   ``standdown_in_force`` actually expires. It does — this was the opposite defect,
+   expiring too early and silently, which is a smaller hole than "never expires"
+   but is still enforcement drifting out from under the operator's own stated
+   intent.
+
+   .. invariant-history:
+      - from: filed
+        to: reproduced
+        reason: failing test test_granted_with_no_pipeline_running_holds_through_the_first_one proves the premature-expiry defect, against the pre-fix standdown_in_force
+        forced: false
+      - from: reproduced
+        to: fixed
+        reason: standdown_in_force treats no-pipeline-at-grant as waiting for the first pipeline rather than as already-scoped-and-satisfied; regression test now passes
+        forced: false
+
+.. bug:: The ip_addresses pattern matches a hierarchical document row number
+   :id: BUG_053
+   :status: fixed
+   :severity: high
+   :priority: high
+   :area: core/privacy
+   :slug: ip-pattern-matches-a-document-row-number
+   :residue: OPEN, and deliberately not fixed here: a four-segment row number written BARE — in a table cell, a reST field name, a section title — is indistinguishable from an address by any local rule and is still flagged. This entry's own distinct-values list is the demonstration: it needs a permanent exemption marker, and the marker's comment says so. Whether the reporter's 55 matches are ALL marker-prefixed was requested and is not established here, so the fix's coverage of that corpus is unmeasured on this side. If any are bare, the answer is a project-declared disqualifier (privacy.allow takes literals today, not shapes) and that is its own entry and its own config decision.; The change could not be screened by its own fix. privacy.clean at the review boundary — itself live only since BUG_047 merged an hour earlier — flagged 9 matches in this change, every one of them a false positive that this change makes stop matching. The engine screening the commit is the editable install against the main checkout, so the new pattern was not live in it. Recorded as an override with that reason rather than papered over with exemption markers: markers added here would be inert the moment the fix merged, and an inert marker is exactly the erosion IDEA_002 is about. Verified before overriding, by running the NEW scanner over the changed files: manifest.md clean, BUG_053.md clean apart from the bare-values block that carries a permanent marker.; RESIDUE DISCHARGED for the reporting corpus, 2026-08-24, measured by the reporter with the SHIPPED scanner rather than a copy of the regex — imported PATTERNS['ip_addresses'] and _ROW_NUMBER_REFERENCE and ran both over the whole tree. Bare quads DID exist: 20 hits, all in one file. Eleven were the queue table's own id column, where the header is '#' and the cell was bare — so the id that every prose citation writes as marked was unmarked in the one place it is defined — and nine were prose references written without the marker. The reporter fixed all 20 on their side by writing the marker, which is that project's own convention applied where it was missing rather than a workaround: no config change, no privacy.allow entry, no exemption markers. After: 61 raw matches before the row-reference guard, 0 findings after it, across all of docs/. The raw count moved 55 -> 61 between the two measurements because a consolidation folded a second document into the plan, which is the concentration the entry predicted and the reason the fix order (pattern first, scope second) was right. NOTE what this does and does not settle: the bare-quad residue above is UNCHANGED as a property of the pattern — it was discharged by the corpus changing, not by the pattern learning to read a bare row id. A project that cannot mark its row ids still needs the project-declared shape this entry defers.
+   :affects: COMP_CORE_PRIVACY
+
+   **Symptom.** ``PATTERNS["ip_addresses"]`` matches a hierarchical document row
+   number. A release plan that numbers its rows four levels deep writes ``#10.14.6.1``
+   and ``#10.14.4.6``; four integers, dot-separated, every one at or below 255 is a
+   valid dotted quad, so the privacy gate fires on the plan's own numbering.
+
+   **Measured, and not by this project.** Reported by the maintainer of a consuming
+   project (Heap) on 2026-08-24, against that exact regex over its whole tracked
+   corpus:
+
+   .. invariant: allow-privacy — the values below are written BARE, which is
+      precisely the case the fix deliberately does not cover: nothing local
+      tells a bare quad from an address. So this marker is permanent, and it is
+      the entry's own demonstration of its residue rather than a workaround.
+
+   | ``docs/release_dashboard.rst   45 matches``
+   | ``docs/backlog.rst              9 matches``
+   | ``docs/release_plan.rst         1 match``
+   | ``distinct values: 10.14.6.1, 10.14.6.2, 10.14.4.4, 10.14.4.6..10.14.4.9, 10.14.6.3``
+   | ``real IP addresses among them: zero``
+
+   **Expected.** ``ip_addresses`` means "an IP literal", not "four numbers with dots
+   between them". Where local context settles the question — a preceding ``#`` or
+   ``§``, a run longer than four segments — the pattern does not fire.
+
+   **A second defect, found here rather than reported.** The pattern is
+   ``\b{_IPV4}\b``, and ``\b`` is satisfied by the ``.`` that follows a longer run. So a
+   four-segment PREFIX of a five-or-more-segment dotted number matches:
+   a five-segment number yields its first four segments as a finding, and
+   ``#10.14.6.1.2`` yields the marked row number the marker was supposed to settle.
+   Verified by execution on master at bffc504. This half is settled structurally and is not a
+   judgement call; the reporter's four-deep rows are exactly four segments, so it
+   does not cover them.
+
+   **Not a regex correctness bug, which is why the fix is a narrowing and not a
+   repair.** ``#10.14.4.4`` IS a syntactically valid dotted quad, and the pattern is
+   doing what it says. What is wrong is the breadth, against this file's own
+   standing instruction at ``core/privacy.py``: *"Each pattern is deliberately
+   narrow. Breadth here buys false positives, and a noisy privacy gate is one that
+   gets disabled wholesale rather than tuned."* The reported consequence is exactly
+   that sentence coming true.
+
+   **The cost is already being paid in coverage, not in noise.** The reporting
+   project suppressed these with ``.. invariant: allow-privacy`` markers, and because
+   an exemption reaches to the end of its block (BUG_045), 58 lines across two
+   files are now exempt from a BLOCKING gate in order to suppress 4 false matches.
+   Every marker is a region where a real violation passes silently, and the count
+   rises while the pattern stays wrong. That measurement is the strongest evidence
+   yet for IDEA_002 (a scan reports nothing about what a marker suppressed) and is
+   recorded there too.
+
+   **Fix-order dependency, stated by the reporter.** That project's
+   ``privacy.scope`` resolves ``docs`` through ``paths.docs``, so its plan documents sit
+   outside the block-level gate today — the same shape this repository fixed for
+   itself with the literal ``docs/`` scope entry. The moment it widens that scope,
+   which it must, the 55 false positives become blocking. This fix has to land
+   first.
+
+   **Affected:** ``core/privacy`` — the pattern table. ``_IPV4`` itself is SHARED with
+   the ``links`` pattern, which asks whether a URI's authority is an IP literal;
+   there the scheme already proves it is an address. So the narrowing belongs on
+   the ``ip_addresses`` entry, NOT in ``_IPV4``, or ``links`` changes meaning silently
+   (the comment above ``_IPV4`` says why the two share one spelling).
+
+   **Fix sketch.** Two guards, both in idioms this file already uses:
+
+   1. ``(?<![\d.])`` / ``(?![\d.])`` instead of ``\b...\b``, the exact boundary
+      ``clock_times`` already uses to keep a version string from reading as a time.
+      Settles the longer-run half.
+   2. A reference-marker disqualifier read from the text immediately LEFT of the
+      match — ``#``, ``§``, or a ``no.``/``item``/``row``/``section``/``step`` word. Same shape
+      as ``_TIME_FALSE_ALARM``, but anchored to the match rather than to the whole
+      line, which is strictly narrower than the precedent.
+
+   **Test direction, and the reporter's warning about it.** A regression fixture
+   needs BOTH directions in one table: ``#10.14.6.1`` as a must-NOT-match and a
+   genuine address as a must-match. A test asserting only the must-match direction
+   passes today and proves nothing.
+
+   **Open, pending the reporter's corpus.** Whether every one of the 55 matches
+   carries a ``#`` is not established here. If any are written bare — in a table
+   cell, a reST field name, a section title — no local rule can tell them from an
+   address, and the answer is a project-declared disqualifier rather than a
+   narrower pattern. That would be its own entry and its own config decision.
+
+   .. invariant-history:
+      - from: filed
+        to: reproduced
+        reason: 'Reproduced in tests/test_privacy.py::TestIpAddressesAreAddressesAndNotRowNumbers — 12 tests, 5 red on master bffc504, every red in the must-NOT-match direction and every must-match test green, which is the asymmetry the reporter warned about. The reds cover both halves: a marked four-level row number in seven contexts, a dotted run longer than four segments, both guards on one string, and the reported release-plan line verbatim.'
+        forced: false
+      - from: reproduced
+        to: fixed
+        reason: 'Narrowed on the ip_addresses entry only, in two guards. (1) Length: (?<![\w.]){_IPV4}(?!\.?\d) replaces \b...\b — it keeps the word boundary that stops a version string reading as an address and adds the dot that \b could not see, so a four-segment run adjacent to a longer one is the tail of a number rather than an address. Spelled around the DIGIT rather than the dot, because a trailing dot with nothing after it is how prose ends a sentence and the other spelling would have cost every address written at the end of one. (2) A reference marker written hard against the digits — # or the section or pilcrow sign — marks a row or a section; adjacency is the whole of the rule, so a spaced marker (a heading, a shell comment) leaves the finding standing. Anchored to the text immediately left of the match rather than searched over the whole line, which is strictly tighter than the _TIME_FALSE_ALARM precedent it copies. _IPV4 itself is UNCHANGED because links shares it and a scheme already proves its authority is an address.'
+        forced: false
+
+.. bug:: The coverage floor is one global number, so a file whose ceiling is below it blocks forever
+   :id: BUG_054
+   :status: not_reproducible
+   :severity: medium
+   :priority: high
+   :area: core/rules, core/manifest
+   :batch: unsatisfiable-gates
+   :slug: coverage-floor-is-global-so-a-low-ceiling-file-blocks-forever
+   :residue: DECISION 2026-10-21 (user-approved): closed not_reproducible\; the remaining design question is IDEA_011\; the repro test lands as a regression guard (tests/test_bug_054_repro.py).
+   :affects: COMP_CORE_RULES, COMP_CORE_MANIFEST
+
+   **Symptom.** ``coverage.meets_floor`` blocks indefinitely on a source file whose
+   uncovered remainder is **structurally unreachable by the ecosystem's test
+   runner**, and no key the manifest offers can express that fact. The floor is a
+   single global integer, resolved once at the top of the rule
+   (``methodology.gates.coverage_min``, ``core/rules.py::_coverage_meets_floor``), and
+   every relaxation built since is about which files are *asked* the question —
+   none of them can change the number the question is asked with.
+
+   Measured in the consuming project at the gate's own whole-scheme lane, ~29k
+   cases, every suite executed and passed — so these are real numbers and not the
+   silently-dropped suites of :need:`BUG_038 <BUG_038>`:
+
+   ::
+
+      File                               before      after   floor   ratchet
+      RecoveryPhraseCopy.swift  [NEW]         —    100.00%      90   —        PASS
+      ExportRecoveryPhraseSheet.swift    14.83%     14.83%      90   none     FAIL
+      ImportKeySheet.swift                7.18%      7.23%      90   none     FAIL
+      LibraryKeyScreen.swift              4.34%      4.49%      90   none     FAIL
+      ImportLibraryWizard.swift           0.00%      0.00%      90   none     FAIL
+
+   The change under the gate corrected ten false user-facing strings. Copy only,
+   no logic: every line it authored is 100% covered, it moved three of the four
+   blocked files *up*, and it made two of them smaller. It still cannot land, and
+   no amount of correct work by its author changes that — the shortfall was never
+   this change's, and is not closable by the change that trips over it.
+
+   **Expected.** A project can state, reviewably and per path, the floor a file is
+   actually held to — the way it can already state that a path is not code
+   (``non_source``), that a path is measured but unjudged (``coverage_exclude``), and
+   that a specific shortfall is accounted for (``coverage_baseline``). What it
+   cannot say today is the one thing true here: *this file's ceiling is below the
+   project floor, for a reason that is a property of the ecosystem and not of any
+   change*.
+
+   **Why the remainder is unreachable, measured rather than assumed.** The
+   uncovered lines in all four files are SwiftUI view-body lines and ``Button``
+   action closures. No suite in the scheme renders these bodies; and rendering one
+   would not help, because rendering a view does not execute a ``Button`` action
+   closure. The logic behind them is not untested — the sibling view model of the
+   worst-blocked file sits at 96.04%. The gap is the boundary between a view and
+   its model, and it moves only by relocating code across that boundary.
+
+   **The ceiling is already measured, in this project's own record.** This is the
+   strongest evidence in the entry, and it was written down before this defect was
+   filed. ``scripts/coverage_floor_ratchet.txt`` carries an entry for
+   ``TagDetailScreen.swift`` at 86.88, recorded 2026-08-20 after a session moved the
+   file 66.30 -> 86.88 by relocating **every liftable action** into its view model
+   and extracting two modifier types. Of the 47 lines still uncovered, 20 are
+   ``Button`` action closures and 9 are player/fullscreen content closures a
+   compliance rule forbids snapshotting. The entry's own comment states the
+   conclusion:
+
+      STRIKE THIS when the project rules on whether Button action closures are
+      expected to be covered at all. That answer, not more tests, is what unblocks
+      the file — and it is owed to every view file, not just this one.
+
+   So a *complete* extraction refactor — the maximal correct response to the gate
+   — tops out near 89 against a floor of 90. The gate is not asking for tests that
+   have not been written. It is asking for a number that cannot be reached.
+
+   **Every lever the manifest offers, followed to where it fails.**
+
+   1. **``coverage_min``** — one global integer. Lowering it to admit one file
+      weakens the floor for every file in the project, including the ones the
+      floor is right about. It is the only knob that can change the number, and it
+      cannot change it for one path.
+   2. **``coverage_exclude``** — excludes from the FLOOR and keeps the MEASUREMENT,
+      which is exactly the right shape, and it is the near miss that makes this
+      entry worth filing rather than shrugging at. It fails on the consuming
+      project's own stated criterion, which its manifest repeats once per existing
+      entry: the path must be *"named exactly and never widened to its
+      directory"*, and it is exempt *"only while every member stays pure wiring
+      whose logic is tested in the component it forwards to"*, to be REVOKED *"if
+      the file ever gains a branch, a computation or a stored decision"*. A
+      ``Heap/Views/**`` glob violates the first outright. Naming the four files
+      exactly violates the second: a view with a ``footerHint(for:)`` ``switch`` has
+      precisely a branch and a computation. The two entries that criterion has
+      admitted so far are a 54-line and a 504-line composition root of pure
+      delegation — this is a different kind of file, and the difference is the
+      point of the criterion.
+   3. **``coverage_baseline``** (the ratchet) — per-file recorded shortfalls, and
+      the closest thing to a fit. Its own header forbids exactly this use: *"Do
+      not seed this file in bulk"*, and every entry needs *"a named work item and
+      a measurement with a date"*. Both existing entries (70.99, 86.88) forgive a
+      post-improvement REMAINDER. Entries at ``0.00`` and ``4.49`` would forgive whole
+      files — a permanent exemption written in the syntax of a measurement — and
+      four at once triples the file's population in a single commit. A ratchet
+      that admits ``0.00`` has stopped ratcheting.
+   4. **``non_source``** — drops the MEASUREMENT rather than the floor. A view file
+      *is* compiled and *does* earn a row, so declaring it non-source is a false
+      statement; worse, it is the one relaxation under which a suite that
+      collapsed to zero would stop being visible. It is the right key for assets
+      and the wrong key for code with a low ceiling.
+   5. **``coverage_scope``** not-``touched`` — strictly worse, for the reason
+      :need:`BUG_026 <BUG_026>` already recorded.
+
+   **Therefore the remedy is an engine change, not a project change.** That is the
+   same conclusion BUG_026 reached from a different starting point, and this is
+   the next instance of it: three of the five levers above exist *because* of
+   earlier entries in this batch, and the family keeps producing files the newest
+   key still cannot describe.
+
+   **Suggested shape — a starting point, explicitly NOT a settled design.** A
+   per-path floor: let ``coverage_min`` be resolved per file rather than once
+   globally, so a project can say "this path is held to 85" instead of choosing
+   between 90 everywhere and an exemption. It preserves the property every
+   relaxation in this batch has kept — the row is still required, the number still
+   measured and reported, and the verdict names what it resolved differently and
+   with which pattern.
+
+   Two objections the fix session must rule on before writing any of it:
+
+   - **It is a fourth knob in an area that already has three easily-confused
+     ones.** ``core/manifest.py`` says so in its own words about the existing pair
+     — *"a DIFFERENT question from ``coverage_exclude``, and the pair is easy to
+     confuse"* — and a fourth key whose distinction from ``coverage_baseline`` is
+     "a policy ceiling, not an accounted debt" is a distinction that will be got
+     wrong in review. A per-path floor and a per-path baseline are separated by
+     intent alone, and intent is not checkable.
+   - **Whether the floor's design should be revisited instead.** Four keys
+     answering four adjacent questions about one comparison may be the symptom
+     rather than the shortfall. This entry poses that question; it does not
+     answer it.
+
+   **The batch itself is evidence.** With this entry ``unsatisfiable-gates`` stands
+   at 16 members, 12 of them already ``fixed`` — twelve shipped patches to one gate
+   family, most of them to this single rule. A sixteenth is worth reading as data
+   about the design and not only as one more defect: each fix has correctly
+   identified a class of file the floor should not judge, and the classes have not
+   stopped arriving.
+
+   **What this must NOT become, deliberately.** Any answer here must not become a
+   route for genuine coverage debt. The distinguishing fact is a *ceiling*: the
+   maximum a correct, complete effort can reach, measured and dated, below the
+   floor. A file that is merely under-tested has no ceiling — it has a gap — and
+   the floor should keep asking it the question. If the fix cannot make that
+   distinction reviewable in a diff, it is a silencing wearing a policy's clothes,
+   and the ratchet's existing discipline (a named work item, a dated measurement,
+   strike-when-reached) is the standard to meet.
+
+   **Related, and checked before filing.** :need:`BUG_026 <BUG_026>` is the nearest
+   neighbour and the direct parent — it created both ``coverage_exclude`` and
+   ``Adapter.executable_text`` — but it is a distinct mechanism: there the file
+   either carried no measurable change at all (a comment-only diff) or belonged to
+   a target the project holds to no floor. Here the file is production code, the
+   change is real and measured, and the remainder is reachable-in-principle but
+   not by this ecosystem's runner. :need:`BUG_036 <BUG_036>` (committed binary),
+   :need:`BUG_039 <BUG_039>` (touched Xcode resource) and :need:`BUG_025 <BUG_025>`
+   (stored-property-only type) are all the *no row at all* half of the family;
+   this file has a row, and the row is honest. Not a duplicate of any of them.
+
+   **Fix sketch / next step.** Start at
+   ``core/rules.py::_coverage_meets_floor``, where ``floor`` is read once at line 1
+   of the function and compared at ``below = {f: pct for f, pct in coverage.items() if float(pct) < floor}``; the per-path resolution would sit
+   between those two, after the no-row guard and beside ``_excluded_detail`` /
+   ``_ratcheted_against_baseline``, whose ordering discipline it must inherit
+   exactly. The manifest key belongs with its three siblings in
+   ``core/manifest.py``, whose comment block is where the distinction between all
+   four has to be made legible or abandoned. Ordering is the whole of the safety
+   here, as the ratchet's comment already records: asked LAST, and only of what
+   the floor already rejected.
+
+   **Repro attempt 2026-10-21:** does not reproduce on the main branch (a4cef88),
+   and never did at the engine level — the mechanism predates the filing.
+   Harness: ``coverage.meets_floor`` evaluated directly on a touched set of three
+   measured files (global floor 90, ``coverage_scope: touched``): one file at 14.83%
+   beside two neighbours at 95%. With no per-path statement it blocks ("1 file(s)
+   below the 90% floor"). With the one carrier the current manifest offers for a
+   per-path number — a ``coverage_baseline`` entry holding that path to 14 — the
+   same file at 14.83% PASSES, the same file at 10% BLOCKS ("fell below a recorded
+   coverage baseline"), and neighbours at 85% still BLOCK on the 90% floor. So a
+   project can already state, in a reviewable diff, "this path is held to N while
+   the floor binds its neighbours"; the per-path floor is
+   ``coverage_baseline`` (c29a2af, 2026-08-19, five days before this entry), which
+   the entry itself names as lever 3. Falsifiability: the same file raised to 92%
+   passes with no configuration, and each inverted assertion (held file blocks;
+   file at 10% passes; neighbours at 85% pass) went red — the harness reaches the
+   verdict. By contrast ``coverage_exclude`` passes the file even at 0%, which is
+   the floor-lost case. What survives is not a reproducible defect but the
+   entry's own policy/design question: the only per-path carrier is worded and
+   documented as a "pre-existing shortfall, ratcheted", the consuming project's
+   baseline-file header forbids seeding it this way, and the verdict cannot tell
+   a measured ceiling from an ordinary gap. That is a design proposal (a
+   distinct, reviewable "ceiling" claim), not a symptom a test can be red on
+   without asserting a key that does not exist. An earlier session's incomplete
+   repro (d8313ac, unmerged) asserted the verdict sentence differs between two
+   baseline entries fed identical input — red by construction, discarded. Test:
+   tests/test_bug_054_repro.py::test_BUG_054_a_low_ceiling_file_can_be_held_to_its_own_floor
+   (green, not committed to main).
+
+   **Closed not_reproducible 2026-10-21** (user-approved): the per-path number is already carried by ``coverage_baseline``; the ceiling-vs-shortfall design question moves to IDEA_011.
+
+   .. invariant-history:
+      - from: filed
+        to: not_reproducible
+        reason: per-path floor already expressible via coverage_baseline (c29a2af, predates the 2026-08-24 filing); green proven meaningful by inverted assertions (repro attempt 2026-10-21, 2a035ee); remaining ceiling-vs-shortfall question filed as IDEA_011
+        forced: false

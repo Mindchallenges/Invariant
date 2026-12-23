@@ -1,0 +1,495 @@
+ADR-027: D1 to D18
+==================
+
+Decisions recorded
+------------------
+
+.. dec:: A session ends as done by teardown with a complete plan, or by a report
+   :id: DEC_ADR_027_D1
+   :status: accepted
+   :part_of: DEC_ADR_027
+   :affects: COMP_DOMAINS_SESSION, COMP_CMD_SESSION, COMP_ORACLE_SCAN
+
+   - **Done by teardown.** A session whose machine reaches ``torn_down``
+     through a merge, with every deliverable on its plan done, is ``done``.
+     The oracle derives it from the session record (ADR-007's "derived from
+     its machine, never named"); nothing new is written.
+   - **Reported.** ``invariant session report --outcome done|blocked|needs-user
+     [--note TEXT] [--id ID]`` records an end as an event, not an edge, the
+     way ADR-005 D2 records a handoff: a ``reports`` list on the session
+     record and a standstill row in ``history``. It is legal in every state.
+     The note is vetted by the privacy scanner and bounded to one line, as a
+     handoff note is (ADR-005 D1).
+   - ``done`` reported on a session that is not yet torn down means "my part
+     is finished, the landing is the reviewer's"; the chain still waits for
+     the teardown before starting the next one, so one-at-a-time holds.
+   - ``blocked`` and ``needs-user`` pause the project's chain (D6).
+   - A session with no report and no teardown has not ended; whether it is
+     stalled is D7's question, not this one's.
+   - **Weighed against:** a host Stop hook as the signal. It is
+     host-specific, fires on every idle turn, and cannot tell "finished" from
+     "waiting for you"; the engine's own record can.
+   - **Amended by** :ref:`ADR-031 ruling 16 <adr-031-ruling-16>` to
+     :ref:`ruling 18 <adr-031-ruling-18>` (BUG_172): a chained session's
+     teardown is ``done`` to the chain only with its brief accounted for
+     (:need:`DEC_ADR_031_D17`, :need:`DEC_ADR_031_D18`).
+
+.. dec:: The queue is a record type with a location, edited through invariant queue
+   :id: DEC_ADR_027_D2
+   :status: accepted
+   :part_of: DEC_ADR_027
+   :affects: COMP_CORE_MANIFEST, COMP_CLI_MAIN
+
+   - ``queue`` is a record type under ADR-014 D1's ``records`` block, with a
+     path key ``paths.queue``. Its location defaults to the backlog's, so a
+     store project keeps its queue in the store and a repo project in the
+     repository. It is committed, so it carries no clock time (ADR-007's rule
+     for committed records).
+   - An entry is an ordered row: an ``id`` minted by the queue, a ``ref`` (a
+     work-item id, an ADR increment such as ``ADR-027 inc 2``, or a free
+     label), an optional ``brief`` (the first prompt; privacy-scanned and
+     bounded, as a handoff note is), ``added_by`` (``user`` or the adding
+     session's id), and a ``state``: ``queued``, ``started`` (with the
+     session it started), ``done`` or ``failed`` (with the reason).
+   - ``invariant queue add REF [--brief TEXT] [--at N]``, ``queue list``,
+     ``queue remove ID``, ``queue move ID --to N``. A work-item ``ref`` must
+     name an item that exists and is not closed; a free label is accepted as
+     is.
+   - Writes go under a lock and an atomic replace, as every other record's do;
+     the oracle only reads it (D9).
+   - **Amended by** :ref:`ruling 22 <adr-027-ruling-22>`: an entry may name
+     what it waits on, ``waits_on`` (:need:`DEC_ADR_027_D63`,
+     :need:`DEC_ADR_027_D67`).
+
+.. dec:: What runs next is a pure decision over the queue, the backlog and the limits
+   :id: DEC_ADR_027_D3
+   :status: accepted
+   :part_of: DEC_ADR_027
+   :affects: COMP_CMD_ORACLE
+
+   - ``decide`` is a pure function in ``oracle/``: it takes one project's queue,
+     its open backlog items, its chain settings, the scan's view of its
+     sessions and windows, the chain ledger (D5) and an injected clock, and
+     returns one verdict: ``start`` (the entry or item, the brief, and whether
+     it is ``auto`` or ``propose``), ``wait`` (with the limit that holds it),
+     ``paused`` (with the reason), or ``idle`` (nothing to do).
+   - **Order:** the queue's first ``queued`` entry; when there is none, the
+     backlog fallback: open items whose status the project's machine marks as
+     ready to work (by default ``proposed``/``accepted`` ideas and
+     ``reproduced`` bugs), ranked by tier, then priority, then id. An item
+     already on the queue or already started is skipped.
+   - ``invariant oracle next <project> [--json]`` prints the verdict and every
+     reason behind it, and starts nothing. It is the testable core the
+     watcher's chain step and the phone page both run.
+   - **Amended by** :ref:`ruling 18 <adr-027-ruling-18>` and :ref:`ruling 19
+     <adr-027-ruling-19>`: an entry the backlog mirror wrote takes
+     ``oracle.chain.backlog``'s mode, and the fallback also skips an item a
+     live entry serves (:need:`DEC_ADR_027_D48`, :need:`DEC_ADR_027_D49`).
+     **Amended by** :ref:`ruling 20 <adr-027-ruling-20>`: a queued entry
+     naming an unreproduced bug starts reproduce-first
+     (:need:`DEC_ADR_027_D50`).
+     **Amended by** :ref:`ruling 22 <adr-027-ruling-22>`: a queued entry
+     with an unmet dependency is passed over, and one that can never finish
+     is made a proposal (:need:`DEC_ADR_027_D63`, :need:`DEC_ADR_027_D65`).
+     **Amended by** :ref:`ruling 24 <adr-027-ruling-24>`: one that can never
+     finish is marked failed (:need:`DEC_ADR_027_D78`).
+
+.. dec:: A project's chain setting is the standing confirmation for a chained start
+   :id: DEC_ADR_027_D4
+   :status: accepted
+   :part_of: DEC_ADR_027
+   :affects: COMP_CORE_MANIFEST, COMP_ORACLE_WATCHER, COMP_ORACLE_STARTSESSION
+
+   - Per project, ``oracle.chain.queue`` and ``oracle.chain.backlog`` each take
+     ``auto``, ``propose`` or ``off``; the defaults are ``auto`` and
+     ``propose``. With an empty queue, nothing starts on its own until the user
+     or a session queues something.
+   - ``auto`` amends ADR-009 D1 for this action only: the project's setting is
+     the confirmation, given once, in advance. The start is the same launch
+     ``oracle start-session`` makes (ADR-009 D16): Claude's default permission
+     mode, never a bypass flag, the oracle never answering a permission prompt.
+   - ``propose`` is a card on the phone page and a notice; one tap runs it
+     through the confirm sheet start-session already has.
+   - Every chained start is recorded: on the queue entry (``started`` and the
+     session) and in the chain ledger, with what decided it.
+   - **Amended by** :ref:`ruling 19 <adr-027-ruling-19>`: the default of
+     ``oracle.chain.backlog`` is ``auto``, and it governs the entries the
+     backlog mirror writes (:need:`DEC_ADR_027_D49`).
+
+.. dec:: Limits hold auto-starts only; a manual start is never refused
+   :id: DEC_ADR_027_D5
+   :status: accepted
+   :part_of: DEC_ADR_027
+   :affects: COMP_ORACLE_WATCHER, COMP_CORE_MANIFEST, COMP_ORACLE_HOME
+
+   *Amended 2026-12-23 by* :need:`DEC_ADR_046` (IDEA_098, accepted, not built): in a batch the
+   user switched on, entries whose parts do not overlap run side by side, and a
+   session or a window opened by hand does not hold the project
+   (:need:`DEC_ADR_046_D9`).
+
+   - **One at a time per project:** no chained start while the project has a
+     live session that is not torn down, or a live Claude window, however it
+     was started (start-session, handoff or by hand).
+   - **Daily cap:** at most ``oracle.chain.daily_cap`` (default 20) chained
+     starts per project per local day.
+   - **Machine cap:** at most ``chain.machine_cap`` (default 10) live
+     oracle-started sessions across all projects, in the oracle home's own
+     configuration.
+   - **Active hours:** ``oracle.chain.hours``, default always; outside the
+     window an ``auto`` start becomes a proposal. **Amended by**
+     :ref:`ruling 24 <adr-027-ruling-24>`: outside it an ``auto`` start is
+     withheld, never proposed (:need:`DEC_ADR_027_D78`).
+   - **Weekly usage:** at or above ``chain.weekly_usage_max`` (default 95 %)
+     of the plan's weekly usage, no auto-start and no proposal is made, and
+     one notice says why. The reading comes through the host probe (ADR-007
+     D11), a host-neutral ``plan_usage`` fact (weekly and five-hour percentages,
+     reset times, when it was read). A reading that is missing or older than
+     30 minutes counts as over the cap, with a notice, until the user gives a
+     **greenlight** (``invariant oracle chain greenlight``, or the phone),
+     which lifts the unknown-reading hold until a fresh reading arrives; a
+     fresh reading at or over the cap holds again.
+   - The ledger of chained starts, pauses, greenlights and nudges is
+     machine-local state in the oracle home (``oracle/chain.json``), derived
+     and uncommitted, under the home's lock, as the alert ledger is.
+   - None of these limits ever refuses a start the user asks for
+     (start-session, the phone's New session, the TUI); ADR-009 D16's facts
+     inform and do not block.
+   - **Amended by** :ref:`ruling 10 <adr-027-ruling-10>`: the reading's
+     source is an opt-in status line (:need:`DEC_ADR_027_D24`), and the hold
+     and the greenlight are :need:`DEC_ADR_027_D25`'s. **Amended by**
+     :ref:`ruling 13 <adr-027-ruling-13>`: a chained session the chain has
+     finished with no longer holds its project under one at a time
+     (:need:`DEC_ADR_027_D30`).
+   - **Amended by** :ref:`ruling 21 <adr-027-ruling-21>`: the live window of
+     a chained session that landed still holds its project, but the oracle
+     asks the session whether it may close it, and closes it on its consent
+     (:need:`DEC_ADR_027_D53` to :need:`DEC_ADR_027_D61`).
+   - **Amended by** (built in increment 2, :need:`DEC_ADR_031_I2`) :ref:`ADR-031 ruling 2 <adr-031-ruling-2>`: a landed
+     chained window the user keeps no longer holds its project, uncapped
+     (:need:`DEC_ADR_031_D7`).
+
+.. dec:: A failure pauses the project's chain until the user resumes it
+   :id: DEC_ADR_027_D6
+   :status: accepted
+   :part_of: DEC_ADR_027
+   :affects: COMP_ORACLE_WATCHER, COMP_CMD_ORACLE
+
+   - The chain pauses on: a ``blocked`` or ``needs-user`` report; a chained
+     launch that fails or lands outside the main checkout (BUG_129's watch); a
+     window that exits without a teardown or a report; a chained start with no
+     invariant session bound 10 minutes after the window appeared; and a stall
+     that the nudge did not clear (D7).
+   - The entry stays where it is, marked ``failed`` with the reason, and one
+     notice says why. ``invariant oracle chain resume <project>`` (or the
+     phone) un-pauses; ``oracle chain pause <project>`` pauses by hand.
+   - There is no automatic retry of a failed launch.
+   - **Amended by** :ref:`ruling 9 <adr-027-ruling-9>`: of these, only a
+     ``blocked`` or ``needs-user`` report pauses. A failed chained start is
+     triaged and retried once instead (:need:`DEC_ADR_027_D18`), and a failed
+     triage pauses (:need:`DEC_ADR_027_D23`).
+   - **Amended by** :need:`DEC_ADR_027_D72` (BUG_163): the bind timeout
+     fails only a start whose window was never seen alive.
+
+.. dec:: A stalled session is diagnosed, nudged once, then handed to the user
+   :id: DEC_ADR_027_D7
+   :status: accepted
+   :part_of: DEC_ADR_027
+   :affects: COMP_ORACLE_SIGNALS, COMP_ORACLE_WATCHER, COMP_HOSTS_CLAUDE_CODE_LAUNCH
+
+   - **Stalled** is a new signal: a live session with no transcript activity,
+     commit or record change for ``oracle.chain.stall_after`` (default 2 h)
+     while it is not waiting on the user. A permission prompt or a question is
+     waiting, not a stall.
+   - **Diagnosis** reads the host probe for the last turn's end: an error, the
+     five-hour usage limit (with its reset time), or no known cause.
+   - **Nudge:** the oracle sends the session one "continue" through a host
+     seam, after the reset time for a limit stop. Typing into a running session
+     is a new power (IDEA_029 said nothing is typed into a session); it is
+     confined to this one message, once per stall, recorded in the ledger.
+   - Still stalled one fuse after the nudge: a notice, and the phone offers
+     Retry, Continue and Close (Close is IDEA_027's close host). The chain
+     stays paused (D6) until the user acts.
+   - **Amended by** :ref:`ruling 11 <adr-027-ruling-11>` and :ref:`ruling 12
+     <adr-027-ruling-12>`: every live session can be stalled, only a chained
+     one is nudged, and a stall never pauses the chain; Continue, Retry and
+     Close are CLI verbs (:need:`DEC_ADR_027_D26` to :need:`DEC_ADR_027_D29`).
+
+.. dec:: Sessions queue their successor; the oracle starts it
+   :id: DEC_ADR_027_D8
+   :status: accepted
+   :part_of: DEC_ADR_027
+   :affects: COMP_DATA_AGENTS, COMP_CMD_SESSION
+
+   - A brief's "then:" step becomes ``invariant queue add <ref> --brief ...``
+     run by the finishing session; the shipped agents' landing step says so,
+     and no agent text tells an agent to run ``oracle start-session``.
+   - ``oracle start-session`` and ``session handoff`` keep their meaning for the
+     user and for a mid-task context reset (a handoff continues the same
+     session, so the chain still waits on it).
+   - **Amended by** (built in increment 3, :need:`DEC_ADR_031_I3`) :ref:`ADR-031 ruling 9 <adr-031-ruling-9>` and
+     :ref:`ruling 10 <adr-031-ruling-10>`: the successor is placed by rank
+     (:need:`DEC_ADR_031_D10`), and ``session handoff`` is deprecated
+     (:need:`DEC_ADR_031_D11`).
+
+.. dec:: The engine owns the queue and the report; the oracle reads and decides; the CLI launches
+   :id: DEC_ADR_027_D9
+   :status: accepted
+   :part_of: DEC_ADR_027
+   :affects: COMP_CLI_MAIN, COMP_CMD_ORACLE, COMP_ORACLE_SCAN
+
+   - The queue record and ``session report`` are engine code (``core/`` and
+     ``domains/``), written by the CLI; the oracle reads them read-only, as the
+     scan reads sessions.
+   - ``decide`` lives in ``oracle/`` and imports no host; the chained start
+     goes through the launcher the CLI injects (``_open_claude_window``, as
+     close-host's seams do), so no ``oracle → hosts`` arrow appears and only
+     the CLI imports the oracle.
+   - Chain notices go through the notifier seam (ADR-007), so web push
+     (increment 4) is one more notifier, not a new path.
+
+Decisions made building increment 1
+-----------------------------------
+
+.. dec:: The queue is one JSON file in the main checkout, its ids never reused
+   :id: DEC_ADR_027_D10
+   :status: accepted
+   :part_of: DEC_ADR_027
+   :affects: COMP_CORE_QUEUE, COMP_DOMAINS_QUEUE, COMP_CORE_MANIFEST
+
+   - ``paths.queue`` defaults to ``docs/queue.json``: one JSON document,
+     ``{"version": 1, "next": N, "entries": [...]}``, written with sorted keys
+     and no clock time. A key this build does not know, on the document or on
+     an entry, is written back as it was read (the BUG_061 contract).
+   - ``records.queue`` left unset takes ``records.backlog``'s value when the
+     configuration loads, so "defaults to the backlog's" holds for a store
+     project and a repo project alike; ``config show`` names where it came
+     from.
+   - A queue kept in the repository is read and written in the **main
+     checkout**, whatever worktree the command runs in: a project has one
+     queue, and it is the one the oracle reads from the registered root. A
+     queue kept in a store is in the store's main checkout already. The
+     backlog's own resolution is unchanged.
+   - An entry's id is ``Q<n>``, minted from ``next``; a removed id is never
+     issued again. Positions (``--at``, ``--to``) count from 1 over the whole
+     list.
+   - A ``ref`` shaped like one of the project's work-item ids
+     (``<items.id_prefix>IDEA_…`` or ``BUG_…``) must name an item that exists
+     and is in no terminal state of its machine; any other ``ref`` is a free
+     label. A ``ref`` that a ``queued`` or ``started`` entry already holds is
+     refused: one entry per piece of work.
+   - The ``ref`` and the ``brief`` are vetted by the handoff note's own check
+     (one function): one line, bounded, no exemption marker, and refused on a
+     privacy finding. A ``ref`` is bounded to 200 characters, a ``brief`` to a
+     handoff note's 2000.
+   - The read-modify-write holds the state root's ``locks/queue.lock`` and
+     replaces the file atomically.
+   - **Amended by** (built in increment 3, :need:`DEC_ADR_031_I3`) :ref:`ADR-031 ruling 9 <adr-031-ruling-9>`: an entry a
+     session adds with no ``--at`` is placed by rank, not appended
+     (:need:`DEC_ADR_031_D10`).
+   - **Amended by** :ref:`ruling 22 <adr-027-ruling-22>`: a wait is
+     checked when it is written, and an entry another waits on is not
+     removed (:need:`DEC_ADR_027_D67`).
+
+.. dec:: A report is a record entry the scan carries on the session's row
+   :id: DEC_ADR_027_D11
+   :status: accepted
+   :part_of: DEC_ADR_027
+   :affects: COMP_DOMAINS_SESSION, COMP_ORACLE_SCAN
+
+   - Each ``session report`` appends ``{"outcome", "note", "at", "state"}`` to
+     the record's ``reports``; ``at`` is the epoch reading ``heartbeat`` holds,
+     in the machine-local state root, and ``note`` is ``null`` without
+     ``--note``. The standstill row in ``history`` carries ``report:
+     <outcome>``. A finished session is saved and not registered again, as a
+     handoff is.
+   - The session is the one ``session handoff`` would record on: ``--id``,
+     else a session the call proves, else the most recently moved one here.
+   - The scan's session row carries the latest entry as ``report``, and leaves
+     the key out of the row's document when there is none.
+
+.. dec:: What increment 1's decide judges, and how it ranks the backlog
+   :id: DEC_ADR_027_D12
+   :status: accepted
+   :part_of: DEC_ADR_027
+   :affects: COMP_ORACLE_CHAIN, COMP_CORE_MANIFEST
+
+   - **Ready** is a state role: the shipped idea machine marks ``proposed`` and
+     ``accepted`` ``ready``, the bug machine ``reproduced``. A project's own
+     item machine that marks no state ``ready`` offers no backlog work.
+   - **Rank:** ``tier`` ascending (a missing or non-numeric tier last), then
+     ``priority`` ``high``, ``medium``, ``low`` (any other or none last), then
+     the id in natural order, so ``IDEA_9`` comes before ``IDEA_10``.
+   - **Off** is ``idle``, with the setting as the reason. A queue head under
+     ``oracle.chain.queue: off`` does not fall through to the backlog, so the
+     user's order is never jumped.
+   - **Paused** in increment 1 is a live session whose latest report is
+     ``blocked`` or ``needs-user``. Keeping the pause past that session's
+     teardown, and ``resume``, are the ledger's (increment 2).
+   - **Wait** is one at a time: any live session (not ended), or any live
+     Claude window the scan knows of; a live session that reported ``done``
+     waits for its teardown. A wait names the candidate it holds back.
+   - **Hours:** ``oracle.chain.hours`` is ``null`` (always) or ``[start,
+     end]``, two whole local hours from 0 to 24, wrapping past midnight when
+     ``start`` is later than ``end``; outside it an ``auto`` start is reported
+     as ``propose``. Whole hours, so no clock time is written in a
+     configuration file.
+   - ``oracle next`` exits 0 whatever it decides: it is a query.
+   - **Amended by** :ref:`ruling 18 <adr-027-ruling-18>`: the rank is
+     ``core/queue.rank_key`` now, since the engine's mirror inserts by it too
+     (:need:`DEC_ADR_027_D47`); a ``mirror`` role beside ``ready`` marks what
+     goes on the queue (:need:`DEC_ADR_027_D45`), and a ``reproduce`` role what
+     is reproduced first (:need:`DEC_ADR_027_D50`).
+
+Decisions made building increment 2
+-----------------------------------
+
+.. dec:: The chain step runs in every oracle watch, after the alerts, through a reservation
+   :id: DEC_ADR_027_D13
+   :status: accepted
+   :part_of: DEC_ADR_027
+   :affects: COMP_ORACLE_WATCHER, COMP_ORACLE_CHAINSTEP, COMP_CMD_ORACLE
+
+   *Amended 2026-12-23 by* :need:`DEC_ADR_046` (IDEA_098, accepted, not built): in a batch the
+   queue is read while work runs (:need:`DEC_ADR_046_D8`).
+
+   - ``oracle watch`` runs the chain step on every tick, in the LaunchAgent's
+     loop and in ``--once`` alike; ``--no-chain`` opts a watcher out. Each
+     project's ``oracle.chain`` settings are the switch (the user's answer of
+     2026-11-18).
+   - The step runs after the alert ledger, so a launch never delays an alert.
+     It follows, decides and reserves under ``locks/chain.lock``, releases the
+     lock, and launches outside it: a launch takes up to the successor watch's
+     15 s plus its 3 s grace.
+   - A reservation (``current.state: launching``, with the reserving process's
+     pid) keeps the daemon, a ``watch --once`` and ``oracle chain start`` from
+     starting one piece of work twice. One whose process is gone, or that is
+     older than 120 s, was never finished: it is a failure
+     (:need:`DEC_ADR_027_D18`).
+   - A project with a live session, a live Claude window, a pause or a start
+     to follow is not read at all, so the five-second tick reads no queue and
+     no backlog while work runs.
+
+.. dec:: The chain ledger halts the chain when it cannot be read; it is never replaced
+   :id: DEC_ADR_027_D14
+   :status: accepted
+   :part_of: DEC_ADR_027
+   :affects: COMP_ORACLE_CHAINSTEP
+
+   *Amended 2026-12-23 by* :need:`DEC_ADR_046` (IDEA_098, accepted, not built): version 2 of the
+   ledger holds a list of starts and a list of landed windows, and the batch
+   (:need:`DEC_ADR_046_D4`, :need:`DEC_ADR_046_D8`).
+
+   - ``<oracle home>/oracle/chain.json`` is machine-local derived state with
+     clock times, as ``alerts.json`` is: per project the ``paused`` record,
+     the last ``resumed``, the ``current`` start it follows, the ``proposed``
+     and ``held`` notices already given, and the last 100 ``starts``; and the
+     ``notices`` owed to a notifier that could not deliver them.
+   - Unlike the alert ledger, one that cannot be read, or is a newer
+     version, is never replaced: replacing it would lift every pause and
+     reset the caps. The step then does nothing in any project, logs it, and
+     notifies once; ``oracle chain status`` exits 3 naming it, and ``oracle
+     next`` reads it as a pause.
+
+.. dec:: A chained start is followed by its window's name or pid to its session's end
+   :id: DEC_ADR_027_D15
+   :status: accepted
+   :part_of: DEC_ADR_027
+   :affects: COMP_ORACLE_CHAINSTEP, COMP_ORACLE_CHAIN
+
+   *Amended 2026-12-23 by* :need:`DEC_ADR_046` (IDEA_098, accepted, not built): several starts may
+   be followed, each by these rules on its own (:need:`DEC_ADR_046_D8`).
+
+   - **Bound:** the session row whose host was launched with the start's
+     name, or has the pid the launch returned (the fallback for a scan whose
+     per-process records are not used). The entry gets that session.
+   - **Done:** the bound session has ended and its record, read through an
+     inert store (``chain.session_end``), is in a terminal state that is not
+     the abandon one, with no deliverable open: a complete plan, or none.
+   - **Failed:** torn down with a deliverable open (only a forced merge gets
+     there), abandoned, or a record that cannot be found; no session bound
+     10 minutes after the window appeared; the window gone for 60 s with no
+     teardown and no report, which is every host of the session (or of the
+     unbound window) seen not alive and no other live Claude window in the
+     project. Unknown liveness is never gone, and a session that reported
+     ``done`` waits for its teardown.
+   - **Amended by** :ref:`ADR-031 ruling 16 <adr-031-ruling-16>` to
+     :ref:`ruling 18 <adr-031-ruling-18>` (BUG_172): an ended session with no
+     account of its brief, or a remainder nothing carries, is ``partial``
+     and fails its entry (:need:`DEC_ADR_031_D18`).
+   - **Amended by** :ref:`ruling 23 <adr-027-ruling-23>` (BUG_162): an
+     abandoned session that was work-free yields its entry, not failed
+     (:need:`DEC_ADR_027_D73`).
+
+.. dec:: A user's start accepts a proposal; the caps hold auto-starts only
+   :id: DEC_ADR_027_D16
+   :status: accepted
+   :part_of: DEC_ADR_027
+   :affects: COMP_ORACLE_CHAIN, COMP_ORACLE_CHAINSTEP, COMP_CMD_ORACLE, COMP_CORE_HOME
+
+   - A proposal is a notice, said once per piece of work, naming
+     ``invariant oracle chain start <project> [--entry Qn]``. That command is
+     the user's start: the named entry, else the queue's first queued entry
+     whatever its mode, else the backlog's first ready item no entry names.
+     No limit holds it (D5). It is recorded as a chained start
+     (``mode: accepted``), so the chain follows it, and it is refused (exit 2)
+     only with nothing to start or while the project already has a start to
+     follow.
+   - **Daily cap:** the starts the ledger holds for the project whose local
+     calendar day (the machine's zone, from midnight) is today; every start
+     counts, a failed launch included. **Machine cap:** the projects that
+     have a chained start to follow; a window started by hand is not
+     counted, and still holds its own project through one at a time. Either
+     cap turns an ``auto`` start into a ``wait`` naming the cap, said once
+     per cap and day; a proposal is never held.
+   - ``chain.machine_cap`` (default 10) is a top-level ``chain:`` block of
+     the user config, ``~/.invariant/config.yaml``: D5's "the oracle home's
+     own configuration", read literally. ``oracle.chain.daily_cap``
+     (default 20) is the project's.
+
+.. dec:: A report pause outlives its session until resume, and resume retries nothing
+   :id: DEC_ADR_027_D17
+   :status: accepted
+   :part_of: DEC_ADR_027
+   :affects: COMP_ORACLE_CHAINSTEP, COMP_ORACLE_CHAIN, COMP_CMD_ORACLE
+
+   - A live session's ``blocked`` or ``needs-user`` report, made after the
+     last resume, writes the ledger's pause (``by: report``); the pause stays
+     after the session is torn down. ``resume`` lifts it and records the
+     moment, and a report made at or before it no longer pauses.
+   - ``oracle chain pause <project> [--reason]`` keeps the first reason when
+     the chain is already paused. ``resume`` of a chain that is not paused
+     says so and exits 0. Neither retries anything (ruling 9).
+
+.. dec:: The oracle writes no record: the CLI's hands mark, triage and retry
+   :id: DEC_ADR_027_D18
+   :status: accepted
+   :part_of: DEC_ADR_027
+   :affects: COMP_ORACLE_CHAINSTEP, COMP_DOMAINS_QUEUE, COMP_CORE_QUEUE, COMP_CMD_ORACLE
+
+   - The step's writes go through ``ChainHands``, which the CLI builds over
+     ``domains/queue``: ``begin`` (the entry ``started``, or a backlog start
+     minted as an entry ``added_by: oracle``, so every chained start is on
+     the queue, D4), ``mark`` and ``fail``. The launch is ``oracle
+     start-session``'s own two steps.
+   - ``fail`` makes ruling 9 one locked edit: the entry ``failed`` with a
+     short reason (no path and no launcher text, since the queue is
+     committed; the detail stays in the ledger), a retry at the head when one
+     is owed (the same ref and brief, ``retry_of`` the first entry of that
+     work), and the triage ``triage Qn`` in front of it (``triage_of``), its
+     brief the project's triage template, vetted as any brief. A refusal
+     writes nothing and pauses the chain, since nobody would judge the
+     failure.
+   - The backlog fallback skips an item any entry names, in any state, so an
+     item still ready after its session ended does not start again. This
+     narrows :need:`DEC_ADR_027_D12`'s "no queued or started entry holds".
+   - **Amended by** :ref:`ruling 18 <adr-027-ruling-18>`: the mirror keeps
+     this skip (an item any entry names is not mirrored again), and both the
+     mirror and the fallback also skip an item a live entry serves
+     (:need:`DEC_ADR_027_D46`, :need:`DEC_ADR_027_D48`). The mirror's and
+     the reproduction's writes are hands too: ``mirror`` and ``reproduced``.
+   - **Amended by** :ref:`ADR-031 ruling 17 <adr-031-ruling-17>` (BUG_172): a
+     ``partial`` end is triaged with no retry (:need:`DEC_ADR_031_D18`).
+   - **Amended by** :ref:`ruling 23 <adr-027-ruling-23>` (BUG_162): the
+     hands' ``requeue`` takes a position, and a yield goes through it
+     (:need:`DEC_ADR_027_D73`, :need:`DEC_ADR_027_D75`); the triage brief no
+     longer names its retry's id (:need:`DEC_ADR_027_D77`).

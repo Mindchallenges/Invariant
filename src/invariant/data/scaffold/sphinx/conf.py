@@ -16,14 +16,37 @@
 import re
 from pathlib import Path
 
-project = {{project}}
+project = "{{project}}"
+html_title = project
 
 extensions = [
     "sphinx_needs",
     "sphinxcontrib.mermaid",
 ]
 
-exclude_patterns = [".venv", "_build"]
+exclude_patterns = [".venv", "_build", "_theme"]
+
+# -- the look -----------------------------------------------------------------
+
+# The theme every project shares: light and dark by the device, and colour says
+# the level of the documentation. `invariant docs theme` keeps its files in
+# _theme/ and says when one of the lines below is missing. The theme's style
+# sheet colours the drawings too. What only Mermaid's own configuration can give
+# is here: a palette for what the sheet does not name, the font it measures its
+# labels in, and each drawing at its own size.
+html_theme = "invariant"
+html_theme_path = ["_theme"]
+mermaid_light_theme = "neutral"
+mermaid_dark_theme = "dark"
+mermaid_init_config = {
+    "startOnLoad": False,
+    "fontFamily": "Overpass, system-ui, sans-serif",
+    "flowchart": {"useMaxWidth": False},
+    "sequence": {"useMaxWidth": False},
+    "state": {"useMaxWidth": False},
+    "class": {"useMaxWidth": False},
+    "er": {"useMaxWidth": False},
+}
 
 # -- sphinx-needs -------------------------------------------------------------
 
@@ -32,9 +55,10 @@ needs_id_regex = r"^[A-Z][A-Z0-9_]*_[A-Z0-9_]+$"
 needs_build_json = True
 
 # The need types, each mapped to a role in the manifest's docs.needs.types
-# (requirement, decision, element, ui, rule, idea, bug). Add a type here and
-# map it there; the docs.needs_traceable gate names a directive it cannot map.
-needs_types = {{types}}
+# (requirement, decision, element, ui, rule, idea, bug), and drawn as its level
+# of the documentation is. Add a type here and map it there; the
+# docs.needs_traceable gate names a directive it cannot map.
+needs_types = "{{types}}"
 
 _TEXT = {"schema": {"type": "string"}, "nullable": True}
 
@@ -53,9 +77,12 @@ needs_links = {
     "supersedes": {"incoming": "superseded by", "outgoing": "supersedes"},
 }
 
-# The pages `invariant item` writes work items into (items.path, and
-# items.closed_path when set), relative to this file.
-_ITEM_FILES = {{item_files}}
+# Where `invariant item` writes work items (items.path, and items.closed_path
+# when set), relative to this file: a page, or a folder of pages.
+_ITEM_FILES = "{{item_files}}"
+
+# The head of a work item: its directive and the options under it.
+_ITEM = re.compile(r"^[ \t]*\.\. (?:idea|bug)::.*\n((?:[ \t]+\S.*\n?)*)", re.MULTILINE)
 
 # The options a need directive owns, which are never declared as fields.
 _DIRECTIVE_OPTIONS = {
@@ -73,9 +100,11 @@ def _item_fields() -> dict:
     """
     names = set()
     for name in _ITEM_FILES:
-        page = Path(__file__).parent / name
-        if page.is_file():
-            names |= set(re.findall(r"^[ \t]+:([\w-]+):", page.read_text(encoding="utf-8"), re.M))
+        place = Path(__file__).parent / name
+        for page in sorted(place.glob("*.rst")) if place.is_dir() else [place]:
+            text = page.read_text(encoding="utf-8") if page.is_file() else ""
+            for head in _ITEM.findall(text):
+                names |= set(re.findall(r"^[ \t]+:([\w-]+):", head, re.MULTILINE))
     known = set(needs_fields) | set(needs_links) | _DIRECTIVE_OPTIONS | {"links"}
     return {name: dict(_TEXT) for name in sorted(names - known)}
 

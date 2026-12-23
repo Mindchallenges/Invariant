@@ -4,7 +4,11 @@ Not an FSM, like ``stats`` and ``sweep``: there is no lifecycle to advance.
 It owns two effects. Rendering: the human checklist (A2 increment 3), the
 managed ``guidelines/index`` block in each instruction file (increment 4), and
 in a sphinx-needs docs project the rules as needs, ``<srcdir>/rules.rst``
-(ADR-018 D12), where the checklist itself moves beside it under the mandate.
+(ADR-018 D12), where the checklist itself moves beside it under the mandate,
+and the pattern catalogue (ADR-032 D5). A page over ``docs.pages.max_lines``
+is written as an index and a page per section in a folder of its name
+(ADR-047 D8), and a part no section is on any more is removed, unless
+somebody edited it: then it is kept and named.
 And the ratchet baseline (A3 increment 5, D6): ``baseline`` records or
 prunes the file ``guidelines.baseline`` names, writing what
 ``core.rules.plan_baseline`` decided, the same shape as render.
@@ -109,6 +113,7 @@ from ..core.manifest import project_relative
 from ..core.rules import (
     BaselineChange,
     BlockRendered,
+    PagesPlan,
     RuleContext,
     StandingsRead,
     StandingsRefused,
@@ -127,6 +132,20 @@ from ..core.rules import (
 
 if TYPE_CHECKING:
     from .pipeline import PipelineDomain
+
+
+@dataclass(frozen=True)
+class PartRendered:
+    """What one render did, or would do, with one part of a generated page
+    that is too long for one file (ADR-047 D8)."""
+
+    #: The page whose part it is, and its own path.
+    of: str
+    relpath: str
+    #: ``new``, ``current``, ``stale`` or ``edited``, as for a whole page. Of
+    #: a part an earlier render left, ``removed``, or ``kept`` where it was
+    #: edited by hand.
+    status: str
 
 
 @dataclass(frozen=True)
@@ -149,6 +168,8 @@ class Rendered:
     #: The pattern catalogue's page (ADR-032 D5), where the ruleset names one.
     patterns_relpath: str | None = None
     patterns_status: str | None = None
+    #: The parts of the pages above, page by page; none where each is one file.
+    parts: tuple[PartRendered, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -373,6 +394,19 @@ def _refuse_plugin_derived(rule: guidelines.Guideline, verb: str) -> None:
         )
 
 
+def _parts_of(kind: PagesPlan) -> list[PartRendered]:
+    """One kind's parts as a render reports them: those it writes, then those
+    an earlier one left."""
+    of = kind.main.relpath
+    return [
+        *(PartRendered(of, page.relpath, page.status) for page in kind.pages[1:]),
+        *(
+            PartRendered(of, page.relpath, "kept" if page.edited else "removed")
+            for page in kind.left
+        ),
+    ]
+
+
 def _beside(rel: str, name: str) -> str:
     """``name`` in the folder ``rel`` lies in."""
     return posixpath.join(posixpath.dirname(rel), name)
@@ -414,23 +448,27 @@ class GuidelinesDomain:
         if plan is None:
             return Rendered(status="no-ruleset", written=False)
         if not dry_run:
+            pages = [page for kind in plan.kinds for page in kind.pages]
+            gone = [page.path for kind in plan.kinds for page in kind.left if not page.edited]
             self._admit(
-                plan.path,
-                *(page.path for page in (plan.rules, plan.patterns) if page is not None),
+                *(page.path for page in pages), *gone,
                 *(block.path for block in plan.blocks if block.text is not None),
             )
-            plan.path.parent.mkdir(parents=True, exist_ok=True)
-            plan.path.write_text(plan.text, encoding="utf-8")
-            for page in (plan.rules, plan.patterns):
-                if page is not None:
-                    page.path.write_text(page.text, encoding="utf-8")
+            for page in pages:
+                page.path.parent.mkdir(parents=True, exist_ok=True)
+                page.path.write_text(page.text, encoding="utf-8")
+            for path in gone:
+                path.unlink()
+                if not any(path.parent.iterdir()):
+                    path.parent.rmdir()
             for block in plan.blocks:
                 if block.text is not None:
                     block.path.parent.mkdir(parents=True, exist_ok=True)
                     block.path.write_text(block.text, encoding="utf-8")
+        checklist, rules, patterns = plan.checklist.main, plan.rules, plan.patterns
         return Rendered(
-            status=plan.status, written=not dry_run, path=plan.path, relpath=plan.relpath,
-            ruleset=plan.ruleset,
+            status=checklist.status, written=not dry_run, path=checklist.path,
+            relpath=checklist.relpath, ruleset=plan.ruleset,
             blocks=tuple(
                 BlockRendered(
                     block.result.relpath, block.result.name, block.result.status,
@@ -438,10 +476,11 @@ class GuidelinesDomain:
                 )
                 for block in plan.blocks
             ),
-            rules_relpath=None if plan.rules is None else plan.rules.relpath,
-            rules_status=None if plan.rules is None else plan.rules.status,
-            patterns_relpath=None if plan.patterns is None else plan.patterns.relpath,
-            patterns_status=None if plan.patterns is None else plan.patterns.status,
+            rules_relpath=None if rules is None else rules.main.relpath,
+            rules_status=None if rules is None else rules.main.status,
+            patterns_relpath=None if patterns is None else patterns.main.relpath,
+            patterns_status=None if patterns is None else patterns.main.status,
+            parts=tuple(part for kind in plan.kinds for part in _parts_of(kind)),
         )
 
     def insert_index(self) -> tuple[BlockRendered, ...] | None:

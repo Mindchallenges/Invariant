@@ -1,0 +1,500 @@
+Bugs from BUG_115
+=================
+
+.. bug:: A change that adds a judgement guideline can never record a verdict on it: DN-6 refuses any verdict once the tree's ruleset differs from the pin
+   :id: BUG_115
+   :status: fixed
+   :severity: medium
+   :priority: medium
+   :area: core/rules, core/verdicts, guidelines domain
+   :batch: unsatisfiable-gates
+   :affects: COMP_CORE_RULES, COMP_CORE_VERDICTS, COMP_DOMAINS_GUIDELINES
+
+   **Symptom:** A change that adds a judgement guideline to docs/guidelines/ruleset.yaml, whose ``applies_to`` covers a file the same change edits, owes a verdict on that new rule under ``guidelines.verdicts_complete``, but verdict submission refuses every verdict on it. P1 requires the tree's ruleset to have the digest the pipeline pinned at ``start``, and the change itself moved the tree's digest. The refusal offers three routes: restore the pinned ruleset (undo the change), finish this pipeline and start a fresh one, or override. So the change can never carry a recorded verdict on the rule it adds, only an override.
+
+   Observed 2026-11-08, session 07fb9dda, commit 719a298 ("Guidelines - interview the user when their input is needed"). The pipeline pinned ruleset 9e3251963914. Adding ``conduct.interview-when-input-is-needed`` (phases ``[always]``, ``applies_to`` including CLAUDE.md) moved the tree's ruleset to e6ed413237c0. The change created CLAUDE.md, so the rule was owed. A pass citing CLAUDE.md 3 3 was refused with "the ruleset in the tree is e6ed413237c0, and the pipeline pinned 9e3251963914". The compliance-reviewer recorded ``invariant override conduct.interview-when-input-is-needed`` instead; ``verdicts_complete`` showed "1 passed by override", held, not spent (the gate is at warn here; at block the override is the only route to land).
+
+   **Expected:** A change that edits the ruleset has a sanctioned, non-override way to record verdicts on the rules it adds or changes, and ``verdicts_complete`` can be satisfied by recorded verdicts. Candidate shapes (a design call, not settled here): an explicit, recorded re-pin within the same pipeline, or judging rules the change itself adds against the tree's ruleset while the pin still governs every rule the change did not touch.
+
+   **Repro:** In a project with ``guidelines.ruleset`` configured: ``invariant pipeline start`` (ruleset pinned), then in the change add a judgement guideline whose phases reach review (or ``always``) and whose ``applies_to`` matches a file the change also edits. Advance to a review-role state and submit a pass on the new rule citing that file. Observed: refused under P1/DN-6 naming both digests; ``guidelines.verdicts_complete`` reports the rule owed. Control: the same verdict on a rule present in the pinned ruleset, in a change that does not edit the ruleset, is accepted.
+
+   **Suspected cause:** Not an implementation slip but a gap in the contract. ADR-012 DN-6 rules that submission is refused while the tree's ruleset digest differs from the pin and "nothing repins"; docs/architecture/state_model.md states the same for the verdict record's ``ruleset`` field. DN-6 guards against a ruleset edited mid-pipeline to dodge a judgement, but it does not distinguish that from a change whose subject IS the ruleset, so the owed judgement on the new rule is unsatisfiable by construction. Same shape as BUG_102: a gate whose only offered route is a bypass.
+
+   **Affected:** docs/adr/ADR-012-the-guidelines-domain-and-the-model-agnostic-contract.md (DN-6, A4, the P1 predicate); docs/architecture/cli.md (``guidelines verdict``, predicate P1); docs/architecture/state_model.md (the ruleset pin, the verdict record's ``ruleset`` field, ``guidelines.verdicts_complete`` staleness); docs/architecture/overview.md (``core/rules``: ``ruleset_pin``, ``plan_verdicts``, ``guidelines.verdicts_complete``). Owner: ``core/rules`` and ``core/verdicts``.
+
+   **Related:** IDEA_031 (guidelines ownership umbrella; A4 is its verdict increment). BUG_102 (same mechanism, fixed). Batched with ``unsatisfiable-gates``: a gate with an owed answer that no honest change can give except by bypass.
+
+   **Fix sketch / next step:** Run ``bug-reproducer`` first: a strict-xfail test in tests/test_rules.py (or the verdicts tests) that pins a ruleset, edits it to add a judgement rule matching a changed file, and asserts a pass on the new rule is accepted and ``guidelines.verdicts_complete`` passes without an override; plus a control that a rule the change did NOT add still refuses a verdict after an unrelated ruleset edit (DN-6's guard must survive). The fix is a DN-6 amendment for ``feature-architect``: choose between a recorded re-pin and judging change-added rules against the tree, then update ADR-012, cli.md P1 and state_model.md.
+
+   **Repro proof:** ``tests/test_guidelines_verdicts_complete.py::TestBUG115::test_BUG_115_a_rule_the_change_adds_can_be_answered_by_a_recorded_verdict``, committed 050fbc2 (2026-11-22), wrapped in ``xfail(strict=True)``. It asserts the symptom: with the ruleset pinned at start, a change that adds a judgement guideline (phases ``[always]``) and creates the file its ``applies_to`` names gets a cited pass on that rule accepted by ``plan_verdicts``, and ``guidelines.verdicts_complete`` then passes with no override. Today the submission is refused under P1: "the ruleset in the tree is 7dc03c756464, and the pipeline pinned 27ab5b050978; a verdict is judged against the pin (DN-6)". A control run with the pin set to the tree's digest went green, and the gate under the start pin read the same verdict as stale, so the harness reaches both surfaces. The test is neutral on the design. If the fix is an explicit re-pin, the fixing session adds that step to the test's setup and keeps the assertions. The DN-6 guard test the fix sketch asks for depends on which design is chosen, so it is left to the fix. The existing tests for an edit to a rule the pin holds (``test_a_ruleset_edited_mid_pipeline_makes_verdicts_stale`` and the DN-6 cases in ``tests/test_guidelines_verdicts.py``) still guard the case where the change did not add the rule.
+
+   .. invariant-history:
+      - from: filed
+        to: reproduced
+        reason: 'strict-xfail repro red: P1/DN-6 refuses a verdict on a change-added rule'
+        forced: false
+      - from: reproduced
+        to: fixed
+        reason: null
+        forced: false
+
+.. bug:: init creates and gitignores .claude/invariant/state while the engine's state root is the git common directory
+   :id: BUG_116
+   :status: filed
+   :severity: low
+   :priority: low
+   :area: cli (init), core/manifest
+   :affects: COMP_CLI_MAIN, COMP_CORE_MANIFEST
+
+   **Symptom:** In a fresh git project, ``invariant init`` creates an empty ``.claude/invariant/state`` directory and appends ``.claude/invariant/state/`` to ``.gitignore``, while the engine writes all runtime state under the git common directory (``.git/invariant/state``). The created directory is never used and the ``.gitignore`` line ignores the wrong path. A store project created by init gets the same stray directory and marker.
+
+   **Expected:** init creates the state root the engine actually uses (the manifest's resolved ``Manifest.state_root``: ``paths.state`` when set, else the git common directory, else ``.claude/invariant/state`` outside git), and writes a ``.gitignore`` line only when that root lies inside the working tree. A root under ``.git`` needs none, since git already ignores it.
+
+   **Repro:** ``git init`` an empty directory, run ``invariant init``, then start any session. ``.claude/invariant/state`` exists and is empty, ``.gitignore`` carries ``.claude/invariant/state/``, and session records land under ``.git/invariant/state``. Seen in a fresh project (Darvag). Status stays ``filed`` until a committed test shows this.
+
+   **Suspected cause:** ``cmd_init`` in ``src/invariant/cli/main.py`` hard-codes the path in two places: ``JsonStore(root / ".claude" / "invariant" / "state").ensure_root()`` and ``marker = ".claude/invariant/state/"``. Both predate the move of the default state root to the git common directory (``Manifest.state_root`` in ``src/invariant/core/manifest.py``, which keeps ``.claude/invariant/state`` only as the outside-git fallback). ADR-016 increment 2 (commit 9a487f7) moved these lines without changing them; feature-architect (session 965d8391) confirmed they are still hard-coded.
+
+   **Affected:** ``invariant init`` (``docs/architecture/cli.md``, Setup: "create the state root, and add the state root to .gitignore"); the state root resolution (``docs/architecture/state_model.md``, Storage layout, "Why the git common directory"); ``docs/architecture/manifest.md`` (``paths.state``, whose sample value ``.claude/invariant/state`` reads like the default and may want a note when the fix lands); ``docs/architecture/overview.md``, where things live at rest.
+
+   **Fix sketch / next step:** Run ``bug-reproducer`` first: a red test that runs init in a fresh git repository and asserts no ``.claude/invariant/state`` directory and no ``.gitignore`` marker are written, and that the resolved state root exists. Then a sibling case with a relative ``paths.state`` inside the tree (marker written, for that path) and one outside git (fallback root, marker written). The fix reads the root from the manifest init has just written (or, for a store project, the resolved one) rather than recomputing it; whether init should remove a stray marker left by earlier runs is a question for the fix design.
+
+.. bug:: A vitest run's summary is never parsed, so a node project's red run records no failure count and can never prove red
+   :id: BUG_117
+   :status: filed
+   :severity: high
+   :priority: high
+   :area: adapters/node
+   :batch: unsatisfiable-gates
+   :affects: COMP_ADAPTERS_NODE
+
+   **Symptom:** On a Node project whose test runner is vitest, every recorded test run carries ``executed=None`` and ``failed=None``, with the note "no executed-test count found in the output". The run's pass/fail is read from the exit code alone. Consequences downstream, read from the consumers in ``core/rules``: ``test.new_test_fails`` refuses every vitest red run as "no failure count could be parsed from its output" (the BUG_029 guard), so the bugfix lane cannot record its proof of red on a vitest project; ``test.all_pass`` reports a failing run as "an unknown number of failing"; and the zero-executed checks (``test.all_pass``, the coverage run's executed-nothing refusal in ``domains/pipeline``) never fire, because ``None`` is not ``0``.
+
+   **Expected:** The node adapter reads vitest's summary as it reads jest's: executed total, failed count (and passed / skipped where shown). Vitest prints ``Tests  1 failed | 1 passed (2)`` (no colon, pipe-separated parts, total in parentheses) above a ``Test Files  1 failed (1)`` line; a passing run prints ``Tests  2 passed (2)``.
+
+   **Repro:** Feed real vitest console output to ``NodeAdapter().parse_test_output(out, "", 1)``. Verified 2026-11-08 at 3f76c73 with a two-test, one-failure vitest summary: the result is ``TestResult(passed=False, exit_code=1, total=None, failed=None, ..., note='no executed-test count found in the output')``. Observed first while watching a consuming project's first pipeline run (a vitest project).
+
+   **Suspected cause:** ``src/invariant/adapters/node.py`` ``parse_test_output`` keys both counts on jest's summary shape only: ``r"Tests:.*?(\d+) total"`` and ``r"Tests:.*?(\d+) failed"``. Vitest's line has no ``Tests:`` colon and no ``total`` word, so neither pattern matches. The adapter's own ``is_test_file`` docstring already claims "the conventions jest, vitest and node:test all key on", so vitest is inside the adapter's stated contract; the output parser never followed.
+
+   **Affected:** ``adapters/node`` — per ``docs/architecture/overview.md`` (section "adapters/"), the layer that knows "how to tell a real failure from a tooling failure". Consumers that go wrong on its ``None``: ``test.new_test_fails`` (``_why_not_proof``) and ``test.all_pass`` in ``core/rules``, and the coverage zero-executed check in ``domains/pipeline``.
+
+   **Fix sketch / next step:** ``bug-reproducer`` first: a unit test feeding captured vitest summaries (failing, passing, with skipped) to ``NodeAdapter.parse_test_output`` and asserting the counts — red today. The fix adds vitest's ``Tests  … (N)`` shape alongside jest's, and must not let the ``Test Files`` line be read as the test count. Also worth checking in the same pass: the ``jest.pattern_matched_no_tests`` hazard detects only jest's wording (``No tests found``, ``Tests: 0 total``); vitest's no-tests wording is not covered (vitest exits non-zero there by default, so this is unverified as a live false green). node:test's TAP/spec summary is a third shape the parser does not read either — out of scope here unless the fix chooses a per-runner dispatch.
+
+   **Batch.** Filed to ``unsatisfiable-gates``, beside its mechanism sibling BUG_038 (a swift-testing run scrapes as zero tests executed): both are an adapter's test-output scraper keyed to one runner's summary format, read against a second runner the adapter claims, and both leave the red-proof gate unable to pass. Not ``inert-instruments``, although the zero-executed checks also go quiet: the user-facing failure is the bugfix lane's red that can never be recorded.
+
+   **Related:** BUG_018 (node coverage parser absent; same adapter, different method — coverage, not test counts), BUG_038 (mechanism sibling), BUG_029 (the guard that turns ``failed=None`` into a refusal — correct, not to be relaxed), ADR-013 (second-ecosystem commands, ``commands.node.*``), IDEA_038.
+
+.. bug:: A Sphinx-needs documentation repository is detected as Python, not Sphinx
+   :id: BUG_118
+   :status: fixed
+   :severity: medium
+   :priority: medium
+   :area: adapters (detection), cli (init)
+   :affects: COMP_ADAPTERS_BASE, COMP_ADAPTERS_PYTHON, COMP_ADAPTERS_SPHINX
+   :decided_by: DEC_ADR_015_D1, DEC_ADR_018_D13
+
+   **Symptom:** Running ``invariant init`` in a documentation repository whose own content is a Sphinx-needs project detects the ecosystem as ``python``, not ``sphinx``. The manifest gets Python's commands and adapter, so the repository's build, linkcheck and needs runs are not its gates. Reported by the user 2026-11-10.
+
+   **Expected:** A repository whose own content is a Sphinx project is detected as ``sphinx`` (a documentation repository, :need:`ADR-015 D1 <DEC_ADR_015_D1>`, :need:`ADR-018 D13 <DEC_ADR_018_D13>`) without the user naming the ecosystem by hand, whether its ``conf.py`` sits at the root or under ``docs/``, and whether or not it also carries a ``pyproject.toml`` or ``setup.py`` used only to install Sphinx and its extensions.
+
+   **Repro:** The user's repository layout is unknown (where ``conf.py`` sits, whether it has ``pyproject.toml``); repro owed. Two toy repositories should each show one cause: (a) a root ``conf.py`` with ``sphinx_needs`` in its extensions plus a root ``pyproject.toml`` declaring only Sphinx dependencies; (b) the content at ``docs/conf.py``, with or without a ``pyproject.toml``. Run ``invariant init`` (or ``adapters.detect``) in each: (a) yields ``python`` first, so primary; (b) does not yield ``sphinx`` at all. Status stays ``filed`` until a committed test shows this.
+
+   **Suspected cause:** Two, found by reading the code (not yet proven).
+
+   1. ``detect()`` in ``src/invariant/adapters/__init__.py`` checks in a fixed order (``swift_xcode``, ``python``, ``node``, ``flutter``, ``dart``, ``sphinx``) and the first match is the primary. The python adapter (``adapters/python_.py``) matches on a root ``pyproject.toml`` or ``setup.py``, which a documentation repository often has only to install Sphinx, so ``python`` wins even when ``sphinx`` is also detected.
+   2. ``adapters/sphinx.py`` ``detect()`` calls ``source_dirs(skip_docs_project=True)``, which skips a ``conf.py`` at the location invariant reserves for its own docs project (``docs/``, from the default ``paths.docs``, ADR-018 D3). A documentation repository with its content at ``docs/`` is therefore never detected as ``sphinx``. ADR-018 "As built: increment 2" records this ("detected only by ``init --ecosystem sphinx``"), but no item was filed for it.
+
+   **Affected:** the detection order in ``adapters/`` (:need:`COMP_ADAPTERS_BASE`, the adapter interface and registry), the python adapter's detection (:need:`COMP_ADAPTERS_PYTHON`) and the sphinx adapter's detection (:need:`COMP_ADAPTERS_SPHINX`), all in ``docs/architecture/overview.rst``; the ecosystem selection in ``invariant init``.
+
+   **Workaround:** ``invariant init --ecosystem sphinx``.
+
+   **Related:** :need:`DEC_ADR_020_D8` (2026-11-10: a new project's docs project moves to ``invariant-docs/`` and the sphinx adapter skips the resolved ``docs.needs.srcdir``, which removes cause 2 once ADR-020 increment 1 lands; cause 1 stays this bug's), :need:`DEC_ADR_018_D13` (documentation repositories: invariant's docs project in the store by default, ``records.docs: store``), scheduled for ADR-018 increment 8. That init does not offer to keep invariant's docs project outside such a repository is D13's work and NOT part of this bug, but the two should be built together: once D13's store default holds, ``docs/`` is no longer invariant's docs project in such a repository, which is what cause 2 needs to stop skipping it. :need:`BUG_114 <BUG_114>` is a different defect (the generic adapter's docs area in the assessment). :need:`IDEA_041 <IDEA_041>` is the umbrella for documentation repositories getting gates.
+
+   **Fix sketch / next step:** Run ``bug-reproducer`` first: two red tests on toy repositories in the adapter tests, (a) root ``conf.py`` plus a Sphinx-only ``pyproject.toml`` asserting ``detect()`` puts ``sphinx`` first, (b) ``docs/conf.py`` asserting ``sphinx`` is detected. The fix is a design call for ``feature-architect`` alongside ADR-018 increment 8: whether a detected Sphinx content tree outranks a Python packaging file (for example when the package declares no importable source beyond Sphinx dependencies, or the ``conf.py`` loads ``sphinx_needs``), and how the skip of the docs project's source directory is resolved against D13's store default rather than the default ``paths.docs``. A second ``conf.py`` still asks rather than guesses (ADR-015 D1).
+
+   **Repro proof:** ``tests/test_adapters_sphinx.py::TestDetection::test_BUG_118_a_sphinx_needs_repository_with_a_sphinx_only_pyproject_is_sphinx_first`` (2026-12-04), strict xfail — cause 1: asserts ``detect()``, given a root ``conf.py`` loading ``sphinx_needs`` beside a ``pyproject.toml`` that declares only Sphinx dependencies and a new project's docs srcdir (``invariant-docs/``), puts ``sphinx`` first; today it returns ``['python', 'sphinx']``, so ``init`` makes ``python`` the primary.
+
+   **Repro attempt 2026-12-04 (cause 2):** no longer fires. A ``docs/conf.py`` content tree, with or without a ``pyproject.toml``, is detected as ``sphinx`` when ``detect()`` is handed ``init``'s new-project docs srcdir (``invariant-docs/``); skipping ``docs/`` instead loses it, so the check sees the surface. Fixed by ADR-020 increment 1 (:need:`DEC_ADR_020_D8`, pre-rewrite commit eb7ff19 of 2026-11-10, now inside the squashed history); red with that commit's parent, so revert-red: yes. Left for the fix: an existing project whose manifest resolves its docs project to ``docs/`` (the D13 case) still has that tree skipped.
+
+   .. invariant-history:
+      - from: filed
+        to: reproduced
+        reason: 'strict-xfail (tests/test_adapters_sphinx.py::TestDetection::test_BUG_118_a_sphinx_needs_repository_with_a_sphinx_only_pyproject_is_sphinx_first) is red on cause 1: detect() returns [''python'', ''sphinx''] for a root Sphinx-needs conf.py beside a Sphinx-only pyproject.toml; cause 2 no longer fires (ADR-020 D8)'
+        forced: false
+      - from: reproduced
+        to: fixed
+        reason: 'DEC_ADR_015_B118: Sphinx tree outranks a Python packaging file'
+        forced: false
+
+.. bug:: A privacy exemption marker stops covering its code block once docs migrate converts the page to rST
+   :id: BUG_119
+   :status: filed
+   :severity: medium
+   :priority: medium
+   :area: core/privacy, core/mdconvert (docs migrate, item migrate)
+   :affects: COMP_CORE_PRIVACY, COMP_CORE_MDCONVERT, COMP_DOMAINS_DOCS, COMP_CMD_SETUP, COMP_CMD_ITEMS
+   :decided_by: DEC_ADR_001_D24, DEC_ADR_018_D14
+   :batch: docs-migrate-output
+
+   **Symptom:** After ``invariant docs migrate prose``, ``docs migrate adr`` or ``item migrate`` converts Markdown to rST, a privacy exemption marker that stood on its own line before a fenced code block no longer covers that block. The block's contents become ``privacy.clean`` findings. In ADR-018 increment 7 (439f86b, 2026-11-10) this produced 12 findings on invariant's own migrated backlog and docs that would have blocked the landing; two blocks (in the bodies of BUG_053 and BUG_055) were rewritten by hand as line blocks to get past it.
+
+   **Expected:** A marker that exempted a block in the Markdown source still exempts the same content after the conversion (:need:`ADR-001 D24 <DEC_ADR_001_D24>`: a marker that owns its line is block-scoped), so a migration neither creates landing blockers nor silently drops an exemption.
+
+   **Repro:** A Markdown page holding an own-line exemption marker (HTML comment) followed by a fenced code block whose content the privacy scan flags. Convert it with ``invariant docs migrate prose`` (or as an item body through ``item migrate --to sphinx_needs``), then run ``invariant privacy scan`` on the output: the block's lines are findings. The same scan on the Markdown source is clean.
+
+   **Suspected cause:** ``core/mdconvert`` keeps the HTML-comment marker as an rST comment (as designed), but in rST the marker comment, the ``::`` paragraph that introduces the literal block, and the indented literal block are three separate blocks. ``core/privacy``'s block rule (``_exempt_lines``) exempts only the block right after the marker, which is now the ``::`` line, so the literal block itself is uncovered.
+
+   **Affected:** :need:`COMP_CORE_PRIVACY` (the exemption marker and how far it reaches) and :need:`COMP_CORE_MDCONVERT` (an HTML comment kept as an rST comment), reached through :need:`COMP_DOMAINS_DOCS` and :need:`COMP_CMD_SETUP` (``docs migrate``) and :need:`COMP_CMD_ITEMS` (``item migrate``). Affects every project migrating Markdown that carries privacy markers (:need:`ADR-018 D14 <DEC_ADR_018_D14>`).
+
+   **Fix sketch / next step:** ``bug-reproducer`` first: a unit test converting a marker plus fenced block through ``convert_prose`` with a stub pandoc (or a captured tree) and scanning the result, asserting the block's lines are exempt; red today. Two fix options for ``feature-architect``: (a) ``core/privacy`` treats a lone ``::`` line, or a directive line, as joining the block after it, so the rST shape is one exempt unit wherever it comes from (also covers hand-written rST); (b) the converter writes a literal block that follows a marker as a line block, keeping the scan unchanged. (a) touches the ADR-001 D24 rule's wording and wants a ruling; (b) is local to the converter but leaves hand-written rST with the same trap. Related: BUG_045 (the marker made block-scoped), IDEA_002 (reporting what a marker suppressed).
+
+   **Batch:** docs-migrate-output — defects where ``docs migrate`` / ``item migrate`` writes rST that the landing gates or the build do not accept as-is, so the migration session fixes it by hand. Diagnosis method shared: migrate a toy Markdown project and check the output against the privacy scan, the strict build and the toctrees. Members: this bug, then the duplicate-toctree-entry bug.
+
+.. bug:: docs migrate prose lists a page twice: it appends to the index's last toctree when another toctree already lists it
+   :id: BUG_120
+   :status: filed
+   :severity: low
+   :priority: low
+   :area: domains/docs (docs migrate prose)
+   :affects: COMP_DOMAINS_DOCS, COMP_CMD_SETUP
+   :decided_by: DEC_ADR_018_D14
+   :batch: docs-migrate-output
+
+   **Symptom:** ``invariant docs migrate prose <files>`` adds each converted page to the last toctree of the nearest ``index.rst`` even when another toctree in that same index already lists the page, so the index ends up with the page listed twice. In ADR-018 increment 7 (439f86b, 2026-11-10) five duplicate entries were removed by hand.
+
+   **Expected:** A page already listed by any toctree in the index is left where it is; migrate appends it only when no toctree in the index lists it, and re-running migrate is idempotent on the index.
+
+   **Repro:** A docs project whose ``index.rst`` has two toctrees, the first listing ``architecture/overview``; migrate ``architecture/overview.md`` with ``invariant docs migrate prose``. The last toctree gains ``architecture/overview`` while the first still lists it.
+
+   **Suspected cause:** The toctree helper in ``domains/docs`` (``index`` with ``entry`` appended to its last toctree) checks only the last toctree for an existing entry, or none, before appending.
+
+   **Affected:** :need:`COMP_DOMAINS_DOCS` (the migrate writes into the index) and :need:`COMP_CMD_SETUP` (the ``docs migrate`` command), per :need:`ADR-018 D14 <DEC_ADR_018_D14>`.
+
+   **Fix sketch / next step:** ``bug-reproducer`` first: a unit test on the toctree-append helper with a two-toctree index whose first toctree already lists the entry, asserting the index is unchanged; red today. The fix reads every toctree in the index before appending. Low impact: Sphinx tolerates the duplicate (at worst a warning), but it is hand cleanup per migration.
+
+   **Batch:** docs-migrate-output (second member, after the privacy-marker bug; see its preamble).
+
+.. bug:: The Sphinx starter's conf.py uses re.M, so every project init creates starts with a ruff FURB167 finding
+   :id: BUG_121
+   :status: filed
+   :severity: low
+   :priority: low
+   :area: data/scaffold (init)
+   :affects: COMP_DATA_SCAFFOLD, COMP_CMD_SETUP
+   :decided_by: DEC_ADR_018_D11
+
+   **Symptom:** Every project created by ``invariant init`` gets a ``docs/conf.py`` from the Sphinx starter that uses the ``re.M`` flag alias, which ruff reports as FURB167. A project linting with ruff starts with a finding it did not write. invariant's own ``docs/conf.py`` was fixed by hand to ``re.MULTILINE`` in ADR-018 increment 7 (439f86b, 2026-11-10); the template still has ``re.M``.
+
+   **Expected:** The starter's ``conf.py`` is lint-clean under ruff's defaults, so init adds no lint finding to a new project.
+
+   **Repro:** ``src/invariant/data/scaffold/sphinx/conf.py`` (the item-field scan's ``re.findall``) uses ``re.M``; run ``ruff check --select FURB167`` on it, or on the ``conf.py`` of any project ``invariant init`` wrote.
+
+   **Suspected cause:** Template written with the short flag alias; known (the copy in invariant's own docs project was corrected), not propagated back to the template.
+
+   **Affected:** :need:`COMP_DATA_SCAFFOLD` (the docs starter's templates, :need:`ADR-018 D11 <DEC_ADR_018_D11>`), written by ``init`` in :need:`COMP_CMD_SETUP`.
+
+   **Fix sketch / next step:** ``bug-reproducer`` first: a test that runs the starter's ``conf.py`` through ruff (or asserts no ``re.M`` / short-flag use, if ruff in the suite is unwanted); red today. Fix: ``re.MULTILINE`` in the template. Projects already initialised keep the finding until fixed by hand.
+
+   **Batch:** unbatched — no open batch shares the mechanism (a starter template's lint).
+
+.. bug:: The quickstart guide still says init writes docs/architecture/overview.md, the retired Markdown starter
+   :id: BUG_122
+   :status: filed
+   :severity: low
+   :priority: low
+   :area: user guide (init, starter)
+   :affects: COMP_CMD_SETUP, COMP_DATA_SCAFFOLD
+   :decided_by: DEC_ADR_018_D11
+
+   **Symptom:** The user guide ``docs/guide/quickstart.md`` still says ``invariant init`` writes ``docs/architecture/overview.md`` (the retired Markdown starter): the table of files init writes (around line 28) and the docs-read step (around line 101, with the ``--force --reason`` example after it naming ``overview.md``). Since ADR-018 increment 4 (6267443) init writes the Sphinx-needs starter (``conf.py``, ``index.rst``, ``architecture/overview.rst`` and the rest). A new user following the guide looks for a file that is not there.
+
+   **Expected:** The quickstart describes what init writes today: the Sphinx-needs starter under the docs location, its ``architecture/overview.rst``, and the strict build (``invariant docs build``) the docs owe.
+
+   **Repro:** Read ``docs/guide/quickstart.md`` against the files ``invariant init`` writes in an empty project.
+
+   **Suspected cause:** The guide was outside increment 4's and increment 7's touched set; increment 7 rewrote links into converted Markdown files but not prose describing the starter.
+
+   **Affected:** the user guide, describing ``init`` (:need:`COMP_CMD_SETUP`) and the starter (:need:`COMP_DATA_SCAFFOLD`, :need:`ADR-018 D11 <DEC_ADR_018_D11>`; ADR-016's Markdown ``overview.md`` retired).
+
+   **Fix sketch / next step:** A docs-only change; no failing test to write, so ``bug-reproducer`` confirms by reading the guide against init's output and can record the defect as actual. Fix: rewrite the two passages (and the example reason string) for the Sphinx-needs starter; check the rest of ``docs/guide/`` for other ``overview.md`` mentions in the same pass.
+
+   **Batch:** unbatched — a stale user-facing doc; no open batch shares the mechanism.
+
+.. bug:: In a store project the docs build gates refuse every non-empty session at committed, code-only ones included
+   :id: BUG_123
+   :status: fixed
+   :severity: medium
+   :priority: high
+   :area: core/rules (docs.builds_strict, docs.needs_traceable)
+   :affects: COMP_CORE_RULES, COMP_CORE_NEEDS
+   :decided_by: DEC_ADR_014_D9
+   :batch: unsatisfiable-gates
+
+   **Symptom:** In a project whose ``records.docs`` is ``store``, ``invariant pipeline advance committed`` (from ``reviewing``) is refused by both ``docs.builds_strict`` and ``docs.needs_traceable`` for every session whose repository changed set is not empty, code-only sessions included. Both say "the changed set could not be established for a docs project in a store" (the store leg "is not built yet"). The refusal comes before any check of whether the change touches the docs project at all. A store session with an empty repository changed set gets N/A instead. ``session review`` and ``session merge`` are not affected; only the pipeline advance to ``committed`` is. The only route today is ``pipeline advance committed --force --reason ...``, a recorded override, on every such session.
+
+   **Expected:** The two docs gates read the docs project's changes from the leg its docs live in (the store leg for ``records.docs: store``), as ``docs.updated`` and ``docs.diagrams_current`` already do. A change that touches neither the docs project's source directory nor ``docs.needs`` gets N/A, so a code-only session advances without ``--force``. A change that does touch the store's docs project is judged against that project's recorded strict build. "Not established" stays a failure only when the store leg itself cannot be read.
+
+   **Repro:**
+
+   1. Create a toy store project (``store init`` / link, ``records.docs: store``).
+   2. Start a session and change one code file only.
+   3. ``invariant pipeline advance reviewing``, then ``invariant pipeline advance committed``.
+   4. Both ``docs.builds_strict`` and ``docs.needs_traceable`` refuse the advance with the message above.
+
+   **Suspected cause:** ``_docs_build`` in ``src/invariant/core/rules.py`` (around line 2450), shared by both gates, returns a hard ``Verdict.fail`` as soon as ``records.docs`` is ``store`` and the repository changed set is non-empty. The branch dates from ADR-018 increment 3 (acae452), written before D9's store leg existed. The store leg has since been built (``_changed_set(ctx, STORE_LEG)`` / ``_store_leg``, ADR-014 increments 4c-1 and 4c-2), and the sibling docs gates were moved onto it, but ``_docs_build`` was not: it still refuses, reads the repository leg only, and resolves the source directory from the session's repository tree. Not a regression of inc 7a; inc 7a only made it visible on every ``store migrate`` session.
+
+   **Affected:** :need:`COMP_CORE_RULES` (``_docs_build``, ``docs.builds_strict``, ``docs.needs_traceable``), reading the docs project through :need:`COMP_CORE_NEEDS` (source directory, tree digest, build record). Governed by :need:`ADR-014 D9 <DEC_ADR_014_D9>` (each gate reads the tree its record lives in). Documented as a known limit in ``docs/architecture/cli.rst`` (``store migrate``) and :need:`DEC_ADR_014_I7A`; both passages are retired by the fix.
+
+   **Fix sketch / next step:** ``bug-reproducer`` first: a rules-level test with a store-backed manifest (``records.docs: store``), a non-empty repository changed set touching only a code file and a readable store leg with no docs changes, asserting both gates return N/A; red today (fail). The fix belongs to ``feature-architect``: ``_docs_build`` picks the doc leg as ``docs.diagrams_current`` does (``_docs_in_store`` then ``STORE_LEG``), resolves the docs project's source directory in the store checkout rather than the session tree, keeps the "unestablished" failure for an unreadable leg only, and decides whether a build record keyed on the store tree's digest is read from the project's or the store's state root. No schema change expected. When it lands, the known-limit passages in ``cli.rst`` and ``DEC_ADR_014_I7A``, and ``store migrate``'s ``--force`` advice in its output, are retired with it. Must land before ADR-020 increment 3: once the store is init's default, every new project hits this on every session.
+
+   **Batch:** unsatisfiable-gates — a blocking gate that no honest change can satisfy, whose only route is ``--force``; same mechanism family as BUG_102 and BUG_115. Severity is medium (a recorded override exists, nothing is lost) but priority is high, above the batch's usual standing: flagged for the user.
+
+   **Repro proof:** ``tests/test_bug_123_docs_build_store_leg.py::test_BUG_123_code_only_session_in_a_docs_store_is_na_for_both_docs_build_gates``, committed 81c679b on the session branch of d85e2e1c (2026-11-15), wrapped in ``xfail(strict=True)`` — asserts both gates return N/A for a code-only session (one staged ``src/app.py``) in a ``records.docs: store`` project on ``docs.format: sphinx`` whose store leg is readable and empty; today both fail with "the changed set could not be established for a docs project in a store". The ``docs.format: sphinx`` setting is load-bearing: on the default markdown/migrating config both gates are N/A by ADR-018 D10 before the changed set is read, so a toy without it passes for the wrong reason.
+
+   .. invariant-history:
+      - from: filed
+        to: reproduced
+        reason: 'red: tests/test_bug_123_docs_build_store_leg.py, commit 81c679b on session/d85e2e1c'
+        forced: false
+      - from: reproduced
+        to: fixed
+        reason: 'fixed by the commit ''BUG_123 - the docs-project gates read the store leg'' on session/d85e2e1c that carries this transition, on top of the repro (rebased 81c679b -> c0b258a): the strict xfail is removed and the repro is green; DEC_ADR_014_B123'
+        forced: false
+
+.. bug:: docs venv reports in sync over an environment missing Sphinx's dependencies when requirements.txt is not fully pinned
+   :id: BUG_124
+   :status: fixed
+   :severity: medium
+   :priority: medium
+   :area: domains/docs (docs venv)
+   :affects: COMP_DOMAINS_DOCS
+   :decided_by: DEC_ADR_018_D4
+   :batch: adopted-docs-project
+
+   **Symptom:** ``invariant docs venv`` on Dang created ``docs/.venv`` without ``docutils`` (and Sphinx's other dependencies), reported success, and recorded the environment as in sync with ``requirements.txt``. ``sphinx-build`` then crashed on import, so ``invariant docs build`` failed. Running ``uv pip install -r docs/requirements.txt`` by hand repaired it.
+
+   **Expected:** After ``docs venv`` succeeds, the environment can run ``sphinx-build``. A ``requirements.txt`` the command cannot build a working environment from is refused, naming the problem, and the environment is not recorded as in sync.
+
+   **Repro:** A docs project whose ``requirements.txt`` lists only top-level ranges and no dependencies (Dang's: ``sphinx>=9.1``, ``sphinx-needs>=9.2``, ``sphinxcontrib-mermaid>=1.0``, ``furo>=2025.1``). Run ``invariant docs venv``, then ``docs/.venv/bin/sphinx-build --version``: it fails to import ``docutils``.
+
+   **Suspected cause (verified in code):** ``sync_venv`` in ``domains/docs.py`` runs ``uv pip sync --python <venv> requirements.txt``. ``uv pip sync`` installs exactly the listed packages and none of their dependencies, which is correct only for a fully pinned set like invariant's starter template (every package, transitive ones included, pinned with ``==``). The command's own error for a missing file says "Write one with every package pinned with ==", but nothing checks that the file it is given meets that. A hand-written range file passes, the sync succeeds, and the requirements hash is written, so ``venv_state`` reports the broken environment as in sync and ``docs.builds_strict`` reports the crash as a build failure.
+
+   **Affected:** :need:`COMP_DOMAINS_DOCS` (``sync_venv``, ``venv_state``); governed by :need:`ADR-018 D4 <DEC_ADR_018_D4>` (one pinned environment per project).
+
+   **Fix sketch / next step:** ``bug-reproducer`` first: a ``sync_venv`` test with a ranges-only ``requirements.txt`` and a recording ``run`` seam, asserting it is refused or yields an environment with the dependencies; red today. Whether to refuse an unpinned file or to install with dependencies is a decision for ``feature-architect``.
+
+   **Batch:** adopted-docs-project (new) — invariant assumes its own starter's shape of a Sphinx-needs project and does not check a hand-built one against it; shared with the ``docs.needs_traceable`` vocabulary entry filed in the same run.
+
+   **Repro proof:** ``tests/test_bug_124_repro.py::test_BUG_124_ranges_only_requirements_never_read_in_sync_without_dependencies``, committed 63b9bf4 (2026-11-17), wrapped in ``xfail(strict=True)`` — ``sync_venv`` over Dang's ranges-only ``requirements.txt``, through a recording ``run`` seam that models uv (``pip sync`` installs exactly the listed packages), returns in sync while the environment holds only ``furo``, ``sphinx``, ``sphinx-needs`` and ``sphinxcontrib-mermaid``. The test asserts the file is refused (and nothing reads in sync) or the environment holds ``docutils``. Discrimination checked ad hoc: an install with dependencies passes, a refusal passes, a refusal after recording the hash fails. Real-world leg (run ad hoc in a scratch directory, not committed): the real ``sync_venv`` with real uv over the same file reported "in sync with requirements.txt" and ``sphinx-build --version`` then exited 1 with ``ModuleNotFoundError: No module named 'docutils'``.
+
+   .. invariant-history:
+      - from: filed
+        to: reproduced
+        reason: 'red: tests/test_bug_124_repro.py::test_BUG_124_ranges_only_requirements_never_read_in_sync_without_dependencies, committed 63b9bf4'
+        forced: false
+        evidence: 63b9bf44afb888de6b801d751971e01a5a774eaf
+      - from: reproduced
+        to: fixed
+        reason: null
+        forced: false
+        evidence: d175b232578ed5c1984cb14b5836ad2bbd72c567
+
+.. bug:: A compliance-reviewer's own calls are not recorded as its run, so agents.review_agent_ran reads none while it reviews
+   :id: BUG_125
+   :status: fixed
+   :severity: medium
+   :priority: medium
+   :area: hosts/claude_code (actor recording), domains/pipeline
+   :affects: COMP_HOSTS_CLAUDE_CODE, COMP_DOMAINS_PIPELINE
+   :decided_by: DEC_ADR_003_D1
+   :batch: unsatisfiable-gates
+
+   **Symptom:** A ``compliance-reviewer`` dispatched into a running tdd pipeline checked ``invariant pipeline gates`` and reported ``agents.review_agent_ran`` as unmet ("observed none") while it was reviewing. Seen on Dang, 2026-11-15, session ``a8958b87`` (pipeline for BUG_004). The pipeline record shows why: in the session's first pipeline, ``compliance-reviewer`` is in ``agents_run`` with ``agents_run_how`` = ``dispatch`` only, the row the parent's PostToolUse writes when the agent returns. None of the reviewer's own calls wrote an ``actor`` row. In the same session's second pipeline the reviewer was recorded as ``actor``, so the route works in some runs and not others.
+
+   **Expected:** Since BUG_028 a subagent is recorded as ``actor`` on its first call placed in the pipeline's session, so the reviewer satisfies ``agents.review_agent_ran`` while it runs and can itself advance ``reviewing -> committed``. That is the boundary :need:`ADR-003 D1 <DEC_ADR_003_D1>` places the agent-role gates on, advanced by the reviewer.
+
+   **Repro:** Not reduced yet. Context: Dang, a session isolated into its own worktree, the parent host bound to it, a tdd pipeline in ``reviewing``, a ``compliance-reviewer`` dispatched with the worktree named. Read the pipeline record afterwards: ``agents_run_how`` for the reviewer.
+
+   **Suspected cause:** Unknown — needs investigation. Candidates from the code: ``_actor_session`` in ``hosts/claude_code.py`` writes an actor row only for a call it can place inside the session's worktree, so a reviewer whose calls name no path there (a shell call whose working directory is reset to the main checkout, or reads by a main-checkout path) is never placed; or the reviewer's hook payloads carried no ``agent_type``. The parent's advance to ``committed`` after the reviewer returned passed on the dispatch row, so the gate held without a force.
+
+   **Affected:** :need:`COMP_HOSTS_CLAUDE_CODE` (actor recording, ``_actor_session``), :need:`COMP_DOMAINS_PIPELINE` (``record_agent_run``); see ``docs/architecture/state_model.rst``, "Attribution". Related: BUG_028 (the actor route this relies on; its residue names a pathless dispatch route), BUG_082 (a subagent's reads and first edit credited by binding rather than location, the same attribution mechanism).
+
+   **Fix sketch / next step:** ``bug-reproducer`` first: a hook-level test where a payload carrying ``agent_type: compliance-reviewer`` makes a shell call whose working directory is the main checkout while the bound session has a worktree, then asserts the pipeline holds an ``actor`` row; if green, try a read by main-checkout path. The Dang session's state (``pipelines/a8958b87.json`` under its state root) is the evidence of the miss.
+
+   **Batch:** unsatisfiable-gates — a gate the agent it names cannot satisfy while it does the work; same attribution mechanism as BUG_082, filed after it.
+
+   **Repro proof:** ``tests/test_bug_125_repro.py::test_BUG_125_reviewer_shell_calls_into_worktree_satisfy_review_gate``, committed 962a817 (2026-11-17), wrapped in ``xfail(strict=True)`` — a session isolated into a worktree, the parent host bound to it, a pipeline running; three PostToolUse calls carrying ``agent_type: compliance-reviewer``, each a shell call spelled ``cd <session worktree> && ...``, with the hook standing in the main checkout. ``agents.review_agent_ran`` then reads "no review agent ran in this pipeline" and ``agents_run_how`` is absent. The shape is the Dang reviewer's own: its run's transcript shows only shell calls of that spelling, no call naming a file path, and the host working directory at the main checkout throughout; the second reviewer, recorded as ``actor``, made one Read naming a file inside the worktree, and the session's ``feature-architect`` (shell calls only) is ``dispatch`` only as well. Discrimination checked ad hoc: the same test plus one reviewer Read of a worktree path passes. Not pursued, since the first candidate went red: a read by main-checkout path, and a payload without ``agent_type``.
+
+   .. invariant-history:
+      - from: filed
+        to: reproduced
+        reason: 'red: tests/test_bug_125_repro.py::test_BUG_125_reviewer_shell_calls_into_worktree_satisfy_review_gate, committed 962a817'
+        forced: false
+        evidence: 962a817d9ea2cc2f7d5a7a3233d9efb623bbcf93
+      - from: reproduced
+        to: fixed
+        reason: null
+        forced: false
+        evidence: 3745d06ff91049f001080a933ee6452b529ce942
+
+.. bug:: The gate receipt fast path rarely fires: the host refuses the agent's write, and an untracked file is left out of its hash
+   :id: BUG_126
+   :status: fixed
+   :severity: medium
+   :priority: medium
+   :area: data/agents (feature-architect, compliance-reviewer gate receipt)
+   :affects: COMP_DATA_AGENTS
+   :decided_by: DEC_ADR_026
+
+   **Symptom:** The gate receipt that lets ``compliance-reviewer`` skip a cold rebuild is almost never usable. Two ways it fails:
+
+   1. On Dang (2026-11-15), ``feature-architect``'s write of ``.build/gate/gate-receipt.txt`` was refused by the host's permission system, so no receipt existed and the reviewer always ran the full build, test and coverage pass.
+   2. In this repository's own sessions the receipt is often skipped: the architect hashes ``git diff HEAD -- <session files>``, which leaves out untracked files. A change whose files are all new hashes empty and the architect refuses to write it (the BUG_033 guard); covering the new files would need ``git add -N``, which the shipped step does not do.
+
+   **Expected:** When the architect's coverage gate passed and the tree has not moved, the reviewer gets the fast path, whatever the host's permission set and whether the session's files are new or modified. A receipt never vouches for a file whose content it did not hash.
+
+   **Repro:** (1) Dang, any feature-architect run under the host's default permissions: the receipt write is refused. (2) Here: a session whose file set includes a new, untracked file; follow the shipped architect step and observe the empty-diff refusal, or a receipt that omits the new file when other files are modified.
+
+   **Suspected cause:** The receipt is a shell recipe in the shipped agent text (``feature-architect.md`` "Gate receipt", ``compliance-reviewer.md`` Phase 5a), not an engine command: the write goes through the host's file-write permissions, and the diff is ``git diff HEAD``, which does not see untracked files. Not verified: when a file set mixes modified and new files, the hash covers only the modified ones, so a later edit to a new file would leave the receipt matching; that would make the fast path fire on a moved tree, the case the receipt exists to detect.
+
+   **Affected:** :need:`COMP_DATA_AGENTS` (the two agent specs). Related: BUG_033 (fixed: the receipt hashed empty under zsh), BUG_105 (an untracked new file is invisible to the guidelines gates, the same ``git diff`` blind spot).
+
+   **Fix sketch / next step:** ``bug-reproducer`` first: an asset-level test that runs the shipped receipt recipe in a throwaway repository whose file set holds one modified and one untracked file, edits the untracked one, and asserts the receipt no longer matches; red would confirm the unverified half. Whether the receipt moves into an engine command (the requester suggested ``invariant gate receipt``) is a decision for ``feature-architect``.
+
+   **Batch:** unbatched — no open batch shares the mechanism (a shipped agent recipe running into host permissions); BUG_105 shares only the untracked-file face.
+
+   **Repro proof:** ``tests/test_bug_126_repro.py``, committed 180c398 (2026-11-17), both wrapped in ``xfail(strict=True)``. The tests run the fenced bash blocks taken from the shipped ``feature-architect.md`` "Gate receipt" and ``compliance-reviewer.md`` "5a" text (only the ``SESSION_FILES=( <placeholder> )`` line filled in) in a throwaway git repository. ``test_BUG_126_receipt_stops_matching_when_an_untracked_session_file_moves``: file set = one modified tracked file + one new untracked file; the architect writes a receipt, the new file is edited, and the reviewer's check still matches (``fast path fires on a moved tree``). This confirms the unverified half of the suspected cause. ``test_BUG_126_an_all_new_change_gets_a_matching_receipt``: file set = one new untracked file; the architect prints ``NOT writing a receipt: the diff over 1 changed file(s) hashed empty``, so there is no fast path. Discrimination: the non-wrapped control ``test_BUG_126_control_the_harness_sees_a_moved_tracked_file`` passes, so an unchanged tree matches and an edit to the modified file is caught.
+
+   **Repro debt (since 2026-11-17):** half (1), the host permission system refusing the architect's write of ``.build/gate/gate-receipt.txt``, cannot be expressed in the test target because it depends on the host's runtime permission set. The live-environment leg was recorded in ``:residue:`` and is cleared as moot since the fix: no agent writes a receipt any more, and the only write is the engine's own coverage record (:need:`DEC_ADR_026_D1`).
+
+   .. invariant-history:
+      - from: filed
+        to: reproduced
+        reason: 'red: tests/test_bug_126_repro.py (two strict xfails: untracked-file edit still matches; all-new change refused), committed 180c398'
+        forced: false
+        evidence: 180c3982c9b9300916fa28ad96087e1045cf49a0
+      - from: reproduced
+        to: fixed
+        reason: null
+        forced: false
+        evidence: 45316a51c6f0c63504a82e6b74f5b1fcb1be8465
+
+.. bug:: privacy.clean refuses the session-link trailer the Claude Code host asks for on every commit
+   :id: BUG_127
+   :status: fixed
+   :severity: medium
+   :priority: medium
+   :area: core/privacy (links, commit_messages), hosts/claude_code
+   :affects: COMP_CORE_PRIVACY, COMP_HOSTS_CLAUDE_CODE
+   :decided_by: DEC_ADR_024
+
+   **Symptom:** With ``commit_messages`` in ``privacy.scope`` (the default) and the ``links`` pattern on, ``privacy.clean`` refuses every commit that carries the session-link trailer (``Claude-Session:`` followed by an https link to the host's session) that Claude Code asks agents to append to every commit. Seen in Dang (2026-11-15) and in this repository, where every commit has carried ``Co-Authored-By`` alone since 2026-09-06 for this reason; BUG_043's residue records the same conflict.
+
+   **Expected:** The commit trailer the shipped Claude Code host asks for passes ``privacy.clean`` in a project that keeps the default scope, without the project writing its own exemption. A link anywhere else in the message is still screened.
+
+   **Repro:** In any project with the default ``privacy.scope``, commit with a message whose last lines are ``Co-Authored-By: ...`` and a ``Claude-Session:`` trailer carrying the host's https session link. The pre-tool-use hook refuses the commit, naming the ``links`` match.
+
+   **Suspected cause:** Working as configured, but the two shipped defaults contradict each other: ``links`` treats any authority-bearing URL as a leak, and nothing in the default ``privacy.allow`` or the Claude Code host wiring knows the host's own attribution trailer. A project can work around it with a ``privacy.allow`` value, but a value applies everywhere (documents, memories, reports), wider than one trailer, and every project has to find it out the hard way. The session link identifies a host session, not user content.
+
+   **Affected:** :need:`COMP_CORE_PRIVACY` (``links``, commit-message scope), :need:`COMP_HOSTS_CLAUDE_CODE` (the host whose trailer it is). See ``docs/architecture/manifest.rst``, "Privacy allow".
+
+   **Fix sketch / next step:** ``bug-reproducer`` first: a ``privacy.clean`` test on a commit message carrying the trailer under the default manifest, asserting it passes, and a second asserting the same link in the message body is still a finding; the first is red today. Where the allowance lives (the host adapter, the default allow list, or a trailer-aware commit-message reader) is a decision for ``feature-architect``.
+
+   **Batch:** unbatched — no open batch shares the mechanism; BUG_055 is another privacy pattern over-match but on a different pattern.
+
+   **Repro proof:** ``tests/test_bug_127_repro.py::test_BUG_127_host_session_trailer_passes_privacy_clean``, committed 95cd9fa (2026-11-16), wrapped in ``xfail(strict=True)`` — under the default manifest, ``privacy.clean`` on ``git commit -F <file>`` whose message ends with the ``Co-Authored-By`` trailer and a ``Claude-Session:`` trailer carrying the host's https session link fails with "1 personal-data match(es) in content being written down", the one finding a ``[links]`` match at the session trailer's line. The guard ``test_BUG_127_same_link_in_the_body_is_still_a_finding`` (unwrapped, green today) asserts the same link in the message body stays a ``links`` finding.
+
+   .. invariant-history:
+      - from: filed
+        to: reproduced
+        reason: 'red: tests/test_bug_127_repro.py::test_BUG_127_host_session_trailer_passes_privacy_clean, committed 95cd9fa'
+        forced: false
+        evidence: 95cd9fa06398c67c2f43c88a5606c7229400f8ba
+      - field: decided_by
+        was: null
+        now: DEC_ADR_024
+        reason: feature-architect chose where the allowance lives (DEC_ADR_024)
+        date: '2026-11-16'
+      - from: reproduced
+        to: fixed
+        reason: null
+        forced: false
+        evidence: 85bf23d0ab6b290d5c05ff4ecb65dbd152cb21a9
+
+.. bug:: docs.needs_traceable holds an adopted Sphinx-needs project to invariant's baseline vocabulary, so it reports hundreds of problems on every pipeline
+   :id: BUG_128
+   :status: fixed
+   :severity: medium
+   :priority: high
+   :area: core/needs, core/rules (docs.needs_traceable), docs adoption
+   :affects: COMP_CORE_NEEDS, COMP_CORE_RULES, COMP_DOMAINS_DOCS
+   :decided_by: DEC_ADR_018_D6
+   :batch: adopted-docs-project
+
+   **Symptom:** On Dang, a project whose Sphinx-needs docs project was written by hand before it adopted invariant, ``docs.needs_traceable`` reports about 263 need problems on every pipeline's way to ``committed``. They are of three kinds: a Dang decision's ``status 'agreed' is not one of proposed, accepted, superseded, rejected (docs.needs.decision_statuses)``; decisions that "link to no element need"; and directives the project declares in its ``conf.py`` (``port``, ``instr``, ``wp``, ``issue``, ``inc``) reported as "not declared in docs.needs.types". The real problems a project would want to see are buried under them.
+
+   **Expected:** A project that brings its own Sphinx-needs vocabulary is checked against that vocabulary, or is told which ``docs.needs`` setting describes it. Each kind of problem names the setting that resolves it.
+
+   **Repro:** In Dang, ``invariant docs build`` then ``invariant pipeline gates`` (or any pipeline advance to ``committed``). Dang's ``docs/conf.py`` declares ``agreed`` as its decision status (141 needs carry it), links decisions to requirements through ``:satisfies:``, and declares five directives beyond invariant's baseline. Its manifest sets no ``docs.needs.decision_statuses``, ``types`` or ``require_links``, so all three take invariant's baseline.
+
+   **Suspected cause (verified in code):** The check is right for the configuration it is given; the configuration is wrong for the project, and nothing tells the project. ``core/needs.check`` compares every decision's status against ``docs.needs.decision_statuses`` (baseline ``proposed, accepted, superseded, rejected``), every directive against ``docs.needs.types`` (null reads the baseline roles), and every decision against ``require_links`` (baseline ``decision -> element``). Nothing reads the project's ``conf.py`` (``needs_types``, its status enum, ``needs_links``) when the project adopts invariant, so a hand-built docs project starts with a mismatched ``docs.needs``. The failure's fix line in ``core/rules.py`` (``_docs_needs_traceable``) names only "link each named need, or map its directive in docs.needs.types"; it never names ``decision_statuses`` or ``require_links``, which settle most of the 263. Note on level: Dang's ``docs.needs.state`` is ``migrating``, so the rule resolves to ``warn`` there and did not refuse an advance (both of the BUG_004 session's pipelines reached ``committed`` unforced). It becomes a refusal the moment Dang is ``enforced``, so today it also stands between Dang and the end of its migration.
+
+   **Affected:** :need:`COMP_CORE_NEEDS` (``check``), :need:`COMP_CORE_RULES` (``docs.needs_traceable``'s fix line), and the adoption path in :need:`COMP_DOMAINS_DOCS`; governed by :need:`ADR-018 D6 <DEC_ADR_018_D6>`.
+
+   **Fix sketch / next step:** ``bug-reproducer`` first: a ``needs.json`` fixture with a decision of status ``agreed`` linked only to a requirement, against the baseline ``docs.needs``, asserting the verdict names ``docs.needs.decision_statuses`` and ``require_links``; red today. Whether adoption should also derive ``docs.needs`` from ``conf.py`` is a decision for ``feature-architect``. Dang can quiet the gate now in its own manifest (its statuses, a ``types`` list covering its directives, and a ``require_links`` rule matching how its decisions link), which is a Dang session's change, not this fix.
+
+   **Batch:** adopted-docs-project (new) — invariant assumes its own starter's shape of a Sphinx-needs project and does not check a hand-built one against it. Shared with the ``docs venv`` entry filed in the same run; BUG_118 (a Sphinx-needs repository detected as Python) is kin but stays unbatched until the user moves it.
+
+   **Repro proof:** ``tests/test_bug_128_repro.py::test_BUG_128_fix_line_names_the_setting_for_each_kind_of_problem``, committed fde6d6d (2026-11-16), wrapped in ``xfail(strict=True)`` — against the baseline ``docs.needs``, a needs.json with an ``agreed`` decision linked only (through ``:satisfies:``) to a requirement and an undeclared ``wp`` directive draws all three problems, and the undeclared directive's problem names ``docs.needs.types``; but the verdict's fix line reads only "link each named need, or map its directive in docs.needs.types, then: invariant docs build", naming neither ``docs.needs.decision_statuses`` nor ``require_links``.
+
+   .. invariant-history:
+      - from: filed
+        to: reproduced
+        reason: 'red: tests/test_bug_128_repro.py::test_BUG_128_fix_line_names_the_setting_for_each_kind_of_problem, committed fde6d6d'
+        forced: false
+        evidence: fde6d6d686428030c5be4b27914bea4f0bde7976
+      - from: reproduced
+        to: fixed
+        reason: null
+        forced: false
+        evidence: 080dea0d0d7bab43322af8bec8612cac14b78557
+
+.. bug:: Handoff successor starts in the home directory when a shell startup prompt eats the start of the typed line
+   :id: BUG_129
+   :status: fixed
+   :severity: high
+   :priority: high
+   :area: hosts/claude_code_launch, cli/main
+   :affects: COMP_HOSTS_CLAUDE_CODE_LAUNCH, COMP_CLI_MAIN
+
+   **Symptom:** ``invariant session handoff`` reports success ("successor claude is running as ... (pid ...)"), but the successor Claude starts in the user's home directory instead of the project's main checkout: its first screen asks to trust the home directory. The parent has already been SIGTERMed, so the user is left with no session in the project and loses remote access. Reported by the owner of a consuming project on 2026-11-16, repeatedly over several hours.
+
+   **Expected:** A successor always starts in the main checkout, whatever the user's shell does at startup. If the successor is found running anywhere else, the launch counts as failed: the command says so, prints the by-hand line, exits non-zero, and leaves the parent running.
+
+   **Repro:** Use a login shell whose startup reads one character from the terminal before the first prompt. The case seen is oh-my-zsh in its default update mode ``prompt`` when an update is due: ``tools/check_for_upgrade.sh`` prints "Would you like to update? [Y/n]" and runs ``read -r -k 1``. Run ``invariant session handoff`` from the project. The read consumes the ``c`` of the typed ``cd <main> && exec env -u ... /bin/sh <launch file>``; the shell then runs ``d <main> && ...``. oh-my-zsh defines ``d`` as ``dirs "$@"``, which exits 0 without changing directory, so ``&&`` proceeds and ``claude`` starts in the home directory. Evidence: oh-my-zsh's update-stamp cache file was rewritten at the failed handoff's time; a probe launch through ``plan_launch`` and ``TerminalLauncher`` later the same day, with no update due, started Claude in the project (process cwd, ``PWD`` and banner all agree).
+
+   **Suspected cause:** Two defects in ``hosts/claude_code_launch``.
+
+   * ``plan_launch`` puts the directory change only in the line Terminal's ``do script`` types into the new window's tty, before the shell has started; the launch file written by ``launch_script`` has no ``cd``. Any startup step that reads stdin (an update prompt, a ``read`` in an rc file, a prompt-theme configuration wizard) can eat part of the typed line, and a partial line may silently run something other than intended.
+   * The successor watch (``ProcessTableWatch`` / ``successor_pids``) matches only the ``--name`` / ``--remote-control`` flags and never checks the successor's cwd, though ``process_cwd()`` exists in the same module. A successor in the wrong directory counts as success, so the parent is closed.
+
+   **Affected:** :need:`COMP_HOSTS_CLAUDE_CODE_LAUNCH` (launch file, typed line, successor watch) and :need:`COMP_CLI_MAIN` (``session handoff``). Every caller of ``_open_claude_window`` is exposed: ``session handoff``, the oracle's start-session, and the dashboard terminal step.
+
+   **Fix sketch / next step:**
+
+   1. The launch file does its own ``cd -- <main> || exit`` before running ``claude``, so the directory never depends on the typed line arriving intact.
+   2. The successor watch requires the successor's ``process_cwd`` to equal the main checkout; otherwise the launch fails (by-hand line printed, parent NOT SIGTERMed, ideally the misplaced successor terminated).
+   3. Consider making the typed line fail closed when mangled, e.g. type only ``exec /bin/sh <launch file>`` and move the env handling into the file, so an eaten prefix runs nothing.
+
+   Red-test targets: a launch file that changes directory itself, and a watch that refuses a flag-matching successor whose cwd is not the main checkout. Same family as :need:`BUG_075` (false success, then the parent is SIGTERMed), :need:`BUG_100` and :need:`BUG_068` (all fixed).
+
+   .. invariant-history:
+      - from: filed
+        to: reproduced
+        reason: 'Repro proof: tests/test_handoff.py::TestBUG129SuccessorStartsInTheMainCheckout (3 tests, strict xfail), committed 7803d0c (2026-11-16) on session 26aae3b9''s branch, not yet merged — asserts the launch file run from another directory starts claude in the main checkout (today: the start directory), the typed line missing its first character (zsh -f, d = dirs) never starts claude elsewhere (today: the start directory), and a handoff whose flag-matching successor is outside the main checkout fails without scheduling SIGTERM (today: exit 0, parent scheduled).'
+        forced: false
+        evidence: 7803d0cea6b708dea6f4523013a98f25d3ce17e4
+      - from: reproduced
+        to: fixed
+        reason: 'Fix 3258a50 (2026-11-16, session 26aae3b9, DEC_ADR_005_D8): the launch file does its own cd -- <main> || exit 1; the typed line starts with exec and carries no cd; ProcessTableWatch.wait_for(cwd=) counts a successor only in the main checkout (same_directory) and raises SuccessorNotPlaced otherwise, so the CLI fails the launch without signalling the parent and leaves the misplaced successor running. The three strict-xfail repro tests now pass unmarked. The repro commit was rebased onto main as 6dc0cf8 (was 7803d0c).'
+        forced: false
+        evidence: 3258a50c0eccaa381728e42b42ad14994ade651a

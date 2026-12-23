@@ -222,8 +222,7 @@ Open the link `pair` prints on the phone and press "Pair this device". The
 phone keeps a cookie from then on, and every other device gets only a "not
 paired" page. The page refreshes itself every few seconds and turns its
 "Live · updated N s ago" line red, "Stale", if the rows stop moving. It leads
-with what needs you; the guide's [The oracle on your phone](oracle-web.md),
-"Using the page", walks through it.
+with what needs you; [Using the oracle's page](oracle-page.md) walks through it.
 
 A card with something to run has a button named for its step, such as
 "Re-run tests…". Pressing it opens a sheet from the bottom that says what

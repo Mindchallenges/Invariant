@@ -1,0 +1,462 @@
+ADR-014: D7 to I4A
+==================
+
+.. dec:: Sync is configurable, with the ruled defaults
+   :id: DEC_ADR_014_D7
+   :status: accepted
+   :part_of: DEC_ADR_014
+   :affects: COMP_CORE_RULES, COMP_CMD_SETUP, COMP_CMD_SESSION
+
+   .. code:: yaml
+
+      sync:                    # store level, overridable per user (D3 5a)
+        pull_at_start: true    # session start, resume and `docs lock` fetch first (ruling 7)
+        push_after_landing: false
+        offline: warn          # warn | stop: what a failed or timed-out fetch does
+        diverged: stop         # stop: the only value in v1 (ruling 9: never auto-resolve)
+        timeout_seconds: 20
+
+   - **The fetch** runs with ``GIT_TERMINAL_PROMPT=0`` and the time limit, so a
+     credential prompt or a hung remote counts as offline, not as a hang
+     (reasoned). It never runs in a hook, because a hook has 15 seconds and must
+     never wait on the network.
+   - **The states**, run with plain git. *Behind* fast-forwards. *Ahead* carries
+     on. *Offline* warns on the command's output, and the session records
+     ``store_pull: stale`` so ``session status`` shows it. *Diverged* stops: no
+     session is registered and no branch moves (``pull --ff-only`` refused, local
+     history unchanged).
+   - **A consequence to watch.** With push off by default, a store shared by
+     several people will be diverged whenever anyone else pushed. Stopping is
+     the ruled answer. The way out is ``invariant store pull --replay``, run
+     explicitly. It replays local unpublished commits onto the remote with the
+     same same-file check as D6, and stops on overlap.
+   - **Push after landing**, when on, pushes the store's base branch after D8's
+     scan. It is not part of the landing. If the push fails, the session is still
+     ``merged`` and the output names the failed push, so ``store push`` can retry it.
+     ``session.push`` stays the repo's own switch.
+   - **The first clone is explicit** (ruling 18). On a machine with no copy of
+     a store, nothing clones it implicitly: not session start, not a pointer,
+     not the user config. ``invariant store clone <remote>`` clones it into a
+     staging directory and prints every command the store declares (each
+     ``commands.*`` key, per ecosystem, with its provenance label, and the lanes
+     named in ``methodology.extra_machines``) together with the repos it serves.
+     Only after the operator confirms does it move the store into place and
+     register those repos in the user config. Declined, the staging copy is
+     removed and nothing is registered. A store's manifest names commands that
+     the gates run, which is why its first arrival is shown before it is
+     trusted. A repo whose pointer names a store not yet on the machine stops at
+     session start with the ``store clone`` command to run.
+   - **Later pulls are automatic** (rulings 7 and 18). Once registered, the
+     store is pulled at session start, resume and ``docs lock`` as ``sync`` says,
+     and the origin identity (D4) finds it from any clone of its repos. A pull
+     that changes a declared command is ruling 22, designed under "Late units
+     and pulled commands" below.
+
+.. dec:: Privacy: every store commit is scanned before it can leave
+   :id: DEC_ADR_014_D8
+   :status: accepted
+   :part_of: DEC_ADR_014
+   :affects: COMP_CORE_STORES, COMP_CORE_HOME, COMP_CORE_MANIFEST
+
+   Run: today none of the three privacy routes reaches a store. An edit payload
+   carrying a home path, written into a store doc, passed. A commit made with
+   ``git -C <store>`` was treated as foreign, so its staged content was not
+   screened. At the review boundary the gate reported ``[skip:BLOCK] no path ... inside privacy scope``.
+
+   1. **The ruled guarantee lives at the push.** ``store push``, push after landing
+      and the store's ``pre-push`` git hook each scan every outgoing commit: its
+      content and its message. They use the **store's** ``privacy`` block, its
+      ``allow`` and ``scope``, read at that commit. A finding refuses the push. The
+      first push after linking a remote scans the whole unpublished history.
+   2. **Earlier screens.** ``pre-commit`` and ``commit-msg`` hooks in the store run
+      the same scan at commit time. Run: hooks in the store's common directory
+      fire from a linked worktree. The store's local config sets
+      ``core.hooksPath``, so a global hooks path cannot skip them (reasoned). The
+      engine's edit and review routes spell store paths against the store, so
+      the existing gate covers a store edit in the turn it happens. ``--no-verify``
+      skips the commit hooks. The push scan in item 1 is the one that cannot be
+      skipped through invariant's own commands.
+   3. **Relaxation (ruling 10).** ``privacy.store.scan: false`` is honoured only
+      while the store has no remote, and ``doctor`` names it as an active
+      exception. When a remote is added, the setting is ignored, the next push
+      scans the whole history, and ``doctor`` turns the row into a failure until
+      the key is removed.
+   4. **Default scope in a store is ``all``** (*recommended*): the store is
+      invariant's own record, and it is the part that can be shared. The repo's
+      content is scanned only as far as the scope entries in its own levels name.
+
+.. dec:: Gates read the tree each record lives in
+   :id: DEC_ADR_014_D9
+   :status: accepted
+   :part_of: DEC_ADR_014
+   :affects: COMP_MANIFEST_FILE
+
+   Run in the spike, before any change:
+
+   - ``docs.updated`` blocked a ``docs/conf.py`` change ("source changed but no
+     architecture doc did") after the store's docs were updated and committed.
+   - ``guidelines.ruleset_valid`` refused a store ruleset as "outside every
+     checkout".
+   - With only the manifest moved and the baseline left in the repo, the shrink
+     gate found no manifest at the merge base. It concluded that "the base branch
+     has no baseline configured, so every entry is admitted". A hand-added entry
+     passed. Moving the lookup alone therefore makes that gate silently inert.
+
+   The decision:
+
+   - ``_changed_set(ctx, leg)`` takes the leg. For the store leg it is the commits
+     inside the session's lock spans (D5): from each span's start sha to its
+     release sha, plus any uncommitted change in a unit while it is held.
+     ``docs.updated`` takes "source changed" from the repo legs and "docs changed"
+     from the store leg. It accepts a change in a unit only if it was committed
+     under a span of that unit which also holds a recorded read in it (D5). It blocks until the store carries the
+     update, and clears once it does. ``docs.diagrams_current`` reads the doc leg. Coverage,
+     tests and the touched-file guideline selection read the repo legs. The
+     privacy review boundary reads all legs.
+   - The manifest's own location in its tree is a property of the loaded
+     manifest, not ``MANIFEST_RELPATH``. The base readers (the shrink gate) read it
+     at the sha where the session's first lock span began. In a store project, no manifest at
+     the base is a failure, never "no baseline configured".
+   - Until this decision is built, the guidelines records are refused under
+     ``store``, so the inert gate above cannot ship (increment order below).
+   - **Ruled 2026-11-06, found while building increment 2.** Refusing the
+     guidelines records under ``store`` is not enough on its own: a project whose
+     manifest is not in its repository (a store project, or one defined by a
+     pointer alone) with ``records.guidelines: repo`` and ``guidelines.baseline``
+     set leaves the shrink gate's base reader with no ``.claude/invariant.yaml``
+     at the merge base, so it admits every entry. Such a project is therefore
+     refused at load if it sets ``guidelines.baseline``, naming increment 4,
+     which lifts this refusal with the guidelines one.
+
+.. dec:: Declared stores, exemptions and the oracle
+   :id: DEC_ADR_014_D10
+   :status: accepted
+   :part_of: DEC_ADR_014
+   :affects: COMP_ORACLE_GATES, COMP_ORACLE_SCAN, COMP_HOSTS_CLAUDE_CODE, COMP_CLI_CONFORMANCE, COMP_CLI_MAIN
+
+   - "Declared stores are writable stores" holds. The write scope is still "the
+     state root and the stores the manifest declares", and declared stores resolve
+     where their record lives. Under ``store``, the data records (``backlog``,
+     ``memory``, ``reports``, ``sweeps``) are written in the store's main checkout and
+     are exempt from isolation. For ``memory`` that is ruled (20): it is data, a
+     store has no ``.claude/*`` pattern to rely on, and it is outside the docs
+     lock as well (D5). BUG_072's in-repo ruling is not reopened, because it
+     governs memory in a repo, not in a store. Policy records are never exempt
+     (ADR-012 D10).
+   - ``items.exempt: false`` with ``records.backlog: store`` is refused in v1, with
+     the reason, rather than silently routed.
+   - **The oracle.** The index key, ``Manifest.state_root``, is unchanged. Five
+     places test ``root / MANIFEST_RELPATH`` to decide whether a project still
+     exists: ``ProjectEntry.has_manifest``, ``_canonical_root``, ``oracle/scan`` (twice)
+     and ``oracle/gates``. Run: ``oracle projects prune --dry-run`` would drop a store
+     project, and ``oracle list`` showed it as an ALERT. All five ask
+     ``Manifest.locate`` instead. The other ``MANIFEST_RELPATH`` readers (``cli/main``
+     init, doctor and uninstall, ``cli/conformance``, ``hosts/claude_code`` uninstall)
+     follow the loaded manifest's location (read).
+
+.. dec:: Hosts: a neutral seam; Claude Code wires each project locally, only when asked
+   :id: DEC_ADR_014_D11
+   :status: accepted
+   :part_of: DEC_ADR_014
+   :affects: COMP_CORE_MANIFEST, COMP_MANIFEST_FILE, COMP_HOSTS_CLAUDE_CODE
+
+   **Amended 2026-11-10 by** :need:`DEC_ADR_020_D9` **(ADR-020 ruling 8).**
+   The user-level design this decision first held (ruling 17: a user-level
+   shim in the user's Claude Code settings, guarded user-level agents, a
+   linked-identity index) is replaced. Nothing is installed at user level.
+   ``init`` asks per project whether to install hooks and agents, default
+   no, and a store project is wired inside its own directory. The design
+   below is the amended one.
+
+   ``core/manifest`` and the store know nothing about hosts (ruling 12). The host
+   adapter interface gains ``wiring_plan(location)``, with location ``repo`` or
+   ``local``, read from ``records.hooks`` and ``records.agents``. Each adapter
+   decides what each location means for its host. Only ``hosts/`` writes host
+   files, and it reaches the engine only through the CLI, the rule BUG_010
+   recorded.
+
+   **Claude Code, first:**
+
+   - **``repo``** is today's committed wiring: ``.claude/settings.json``,
+     ``.claude/hooks/`` and ``.claude/agents/``. In-repo projects keep it.
+   - **``local``** wires the same project directory with nothing committed:
+     hook entries in ``.claude/settings.local.json`` (Claude Code's personal,
+     per-project settings file), shims in ``.claude/hooks/``, agents in
+     ``.claude/agents/``, each path added to ``.git/info/exclude``. That file
+     is in the git common directory: every worktree of the clone shares it,
+     a clone never copies it, and it is not tracked. The shared
+     ``.gitignore`` is never edited. The store's main checkout is added to
+     ``permissions.additionalDirectories`` in ``settings.local.json``.
+   - **One firing.** A project is wired in one place, its own ``.claude/``,
+     so no check against double firing is needed.
+   - **Worktrees.** ``session isolate`` renders the local wiring into a new
+     session worktree when the main checkout has it installed, through the
+     same install plan; the exclude lines already cover it.
+   - **Instructions.** Under ``records.agents: local`` the managed
+     guidelines block is not written into a tracked ``CLAUDE.md``. The
+     ``always`` rules reach the agent through the hook context.
+   - **Install and uninstall are exact inverses.** The install writes a
+     receipt, ``<state root>/host/claude_code/installed.json``, listing each
+     settings entry it added verbatim, each exclude line it added and each
+     agent file with its hash. Uninstall removes exactly the receipt's
+     entries and lines, leaving every other setting and exclude line as the
+     user has it. An agent file whose hash no longer matches was edited by
+     the user, so it is left in place and named. A second install adds
+     nothing already in the receipt. ``doctor`` reports a receipt entry
+     missing from the files, and a ``local`` path missing from
+     ``.git/info/exclude``.
+   - **The linked-identity index** (``~/.invariant/linked-repos.txt``)
+     existed for the user-level shim and has no reader under this design;
+     increment 3 removes it.
+
+   Run on 2026-11-05 for the replaced design and still true: Claude Code
+   deduplicates identical hook commands only, and ``CLAUDE_PROJECT_DIR`` names
+   the worktree inside one. The local design has not been run.
+
+.. dec:: Migration: one command each way, history kept
+   :id: DEC_ADR_014_D12
+   :status: accepted
+   :part_of: DEC_ADR_014
+   :affects: COMP_MANIFEST_FILE
+
+   ``invariant store migrate --to store [--records docs,backlog,...]`` and
+   ``--to repo`` (ruling 11). It runs as its own session lane. Both legs are
+   reviewed and landed through D6, so the result is gated like any change.
+
+   - **To a store.** The selected paths' history is exported with ``git fast-export <base> -- <paths>`` into the store, keeping the same relative
+     paths. Run: only the commits that touch those paths come across, carrying
+     only those paths' blobs (none of the code), and ``git log -- <path>`` in the
+     store shows the original commits. The ``records`` keys are written to the store
+     level (D3). The repo leg deletes the moved files and drops the repo level's
+     moved keys, or the whole ``.claude/invariant.yaml`` when every record moved
+     and the user chose no pointer.
+   - **Back to the repo.** The same export, from the store into the repo.
+   - **What it does not do.** It does not rewrite the repo's existing history:
+     the moved files stay in its past commits, and scrubbing them would be a
+     history rewrite, which is out of scope. The exported commit messages are
+     scanned by D8 before the store's first push.
+   - Without the command, nothing changes for invariant or Heap: their records
+     default to ``repo``.
+
+As built: increment 3 (2026-11-11)
+----------------------------------
+
+D11 for Claude Code, as :need:`DEC_ADR_020_D9` amends it, as the architecture
+docs describe it (``manifest.rst``, "Records and their locations";
+``cli.rst``, ``init``, ``hooks install``, ``uninstall``, ``doctor``, ``store
+link`` and ``session isolate``; ``overview.rst``, ``hosts/claude_code_wiring``
+and "Where things live at rest"; ``state_model.rst``, "Storage layout"). Where
+the build settles what the text left open:
+
+.. dec:: ADR-014 increment 3 as built: local wiring, its receipt, and init's question
+   :id: DEC_ADR_014_I3
+   :status: accepted
+   :part_of: DEC_ADR_014
+   :amends: DEC_ADR_020
+   :affects: COMP_HOSTS_CLAUDE_CODE, COMP_HOSTS_CLAUDE_CODE_WIRING, COMP_CORE_MANIFEST, COMP_CORE_STORES, COMP_CMD_SETUP, COMP_CMD_SESSION, COMP_CORE_RULES
+
+   - **One module says where.** ``hosts/claude_code_wiring`` holds
+     ``wiring_plan(root, location, store_root)``, the receipt, and the edits
+     to the settings file and to ``.git/info/exclude``.
+     ``ClaudeCodeHost.wiring_plan(location)`` is the adapter's half of the
+     neutral seam: it reads ``records.hooks`` and ``records.agents`` and hands
+     the store's main checkout in, so ``core/manifest`` still knows nothing of
+     hosts. The two records are read separately, so a project may wire its
+     hooks ``local`` and keep committed agents, or the reverse.
+   - **``user`` is refused naming its fix.** ``records.hooks: user`` and
+     ``records.agents: user`` fail at load with "user is retired (ADR-020 D9)"
+     and both locations that remain, ``local`` and ``repo``.
+   - **A receipt for ``local`` only.** ``repo`` wiring is tracked, and git is
+     its record, so a ``repo`` install writes no receipt and uninstall keeps
+     recognising its entries by the shim path, as before. invariant and Heap
+     are therefore unchanged.
+   - **Byte for byte, by comparison rather than by copy.** The receipt keeps
+     the settings file's and the exclude file's text from before invariant
+     first touched them. Uninstall removes exactly the receipt's entries,
+     lines and files; when what remains equals that earlier content, the
+     earlier bytes are written back, and when the file did not exist and
+     nothing else is left, it is removed. A key or line the user added since
+     survives, and the file is then written in its normal form. A second
+     install adds nothing already present and writes nothing.
+   - **What stays, stays hidden.** An agent edited since install is left,
+     named by uninstall, and keeps its exclude line, so ``git status`` does
+     not start showing it. A ``settings.local.json`` invariant created that
+     still holds the user's own keys stays, with its line. Both stay on the
+     receipt, so a later uninstall, once the user has removed the file, takes
+     the line too.
+   - **Exclude lines are anchored paths**, one per file (``/.claude/settings.local.json``,
+     ``/.claude/hooks/invariant-<event>.sh``, ``/.claude/agents/<name>.md``),
+     so a line covers the main checkout and every session worktree alike, and
+     never a file the user has of their own elsewhere under ``.claude/``.
+   - **Rendering into a worktree** is the CLI's step after ``session isolate
+     --execute`` creates the worktree, since only ``hosts/`` writes host files
+     and ``domains/session`` imports no host. It runs only when the main
+     checkout's receipt holds an install, writes through the same install
+     plan, and records nothing. The rendered files are excluded, so
+     ``git worktree remove`` (teardown) counts the worktree clean.
+   - **Not installed is not broken.** ``doctor``'s ``host wiring`` row passes,
+     naming ``invariant hooks install`` and ``invariant agents install``, when
+     neither hooks nor agents are installed; the shim rows then pass too, and
+     ``agents loadable by host`` does not list absent library agents. Once any
+     library agent is installed, an absent one is a half install and fails as
+     before. ``agents.rendered_current`` and the ``library agents current``
+     row are unchanged: with nothing installed they warn, naming each absent
+     agent and ``invariant agents install``, and never block, so a project
+     that chose not to wire is reminded at each landing and is never stopped.
+   - **No managed block under ``agents: local``.** The CLI's
+     ``host_instruction_files`` answers no default file, so ``guidelines
+     render`` writes no block into a tracked ``CLAUDE.md``, and ``doctor`` and
+     ``guidelines.generated_current`` raise no always-layer gap for it; the
+     turn index carries the always rules. A project that names files in
+     ``guidelines.instruction_files`` still gets them.
+   - **init's question lands here, brought forward from ADR-020's switch.**
+     The user's direction for this increment: "We should not install hooks
+     globally to take over everything in the system so user should tell us if
+     invariant should install the hooks and each project." So ``init`` asks
+     ``host:install`` last, default no, and a non-interactive ``init``
+     installs nothing and names the two commands; ``--host-install`` answers
+     yes. It is asked by ``init`` alone, not from the questionnaire's
+     catalogue, because it writes no configuration: ``hooks install`` and
+     ``agents install`` are its route afterwards. Yes installs where the
+     project as written says. This amends :need:`DEC_ADR_020`'s increments,
+     which listed the question with the switch; the switch keeps the rest of
+     D9's question as it stands (the home section and its order).
+   - **The index is gone.** ``store link`` and ``store link --update`` no longer
+     write ``~/.invariant/linked-repos.txt``, and nothing reads it. A copy an
+     earlier build wrote is inert and may be deleted.
+
+The proof is ``tests/test_adr_014_local_wiring.py``, on a toy repository with
+a scratch ``HOME`` seeded with a user-level Claude Code settings file and the
+suite's scratch ``INVARIANT_HOME``. In a store project with ``hooks`` and
+``agents`` ``local``: ``git status --untracked-files=all`` is empty after
+``hooks install`` and ``agents install``; ``settings.local.json`` holds one
+entry per event and the store's main checkout; a second install changes no
+byte; uninstall gives back a hand-formatted ``settings.local.json`` and the
+exclude file byte for byte, and removes what it created with its
+directories; an agent edited after install is left and named; a setting the
+user added after install survives; ``doctor`` passes local wiring, passes
+not-installed naming the commands, and fails a missing exclude line and a
+missing settings entry; ``session isolate --execute`` renders the wiring into
+the worktree with ``git status`` empty there, and the worktree stays
+removable; each shim answers in both checkouts as the host would call it;
+the scratch ``HOME`` is unchanged throughout; and ``init`` installs nothing
+without ``--host-install`` or a yes. An in-repo project's ``repo`` wiring is
+written as before, with no receipt and no exclude line.
+
+**Owed, live.** No test can start Claude Code. The leg that remains is a real
+host: in a store project wired ``local``, ``claude`` started in the main
+checkout and one started in a session worktree each fire every hook once,
+read the agents, and are granted the store's checkout, while a ``claude``
+started outside the project sees nothing of invariant's. Until that runs,
+whether Claude Code also reads the main checkout's ``settings.local.json``
+from a worktree nested under it (``session.worktree_dir`` inside the
+repository) is reasoned, not run.
+
+As built: increment 4a (2026-11-11)
+-----------------------------------
+
+The lease and its CLI, as the architecture docs describe them
+(``manifest.rst``, "Records and their locations"; ``cli.rst``, ``docs lock``,
+``docs unlock``, ``session status`` and ``session list``; ``overview.rst``,
+``core/doclock`` and ``domains/session``; ``state_model.rst``, the session's
+``legs`` and "Storage layout"). Where the build settles what the text left
+open:
+
+.. dec:: ADR-014 increment 4 is split; 4a as built: the lease, its units and its CLI
+   :id: DEC_ADR_014_I4A
+   :status: accepted
+   :part_of: DEC_ADR_014
+   :affects: COMP_CORE_DOCLOCK, COMP_CORE_STORES, COMP_DOMAINS_SESSION, COMP_CORE_GIT
+
+   - **The split.** Increment 4 was too large for one reviewable change, so
+     it is built as 4a, 4b and 4c, each proving its slice of the row (the
+     increments table above). Decided 2026-11-11 from the user's standing
+     rulings (generic and configurable, no surprises): 4a the lease and its
+     CLI, 4b enforcement and attribution, 4c D9's gates.
+   - **The feature-architect's doc update** moves to the end of design in the
+     library agent's text, conditional on a store docs lock, and invariant's
+     own rendered copy is re-rendered in 4c, with the
+     ``store.docs_lock_released`` gate that makes it binding. Nothing in 4a
+     changes an agent, so invariant's and Heap's copies stay current.
+   - **A store doc commit names no lease.** Who wrote it is derived from the
+     span's sha range and its unit's paths: units never overlap and only the
+     holder writes a unit, so the commits between a span's two shas touching
+     its paths are the holder's. No trailer is written or read, so a commit
+     made with plain ``git -C <store>`` attributes the same way. A span's
+     ``changed`` is that reading, taken at release.
+   - **The repository leg is the record's own fields.** ``legs`` holds the
+     store leg only; ``worktree``, ``branch`` and ``base`` stay where they are
+     and are the one repository leg, so no record is rewritten and every
+     reader of them is unchanged. A second repository leg (ruling 6) is the
+     later increment that moves them.
+   - **The lease record is the truth for open spans.** A grant made by the
+     session's own command opens its span at once; a unit passed to it by
+     another session's release opens its span from the record's ``since``
+     and ``sha`` the next time the session's own command reads the record,
+     because one session never writes another's record in ordinary use (the
+     state model's single-writer rule). The one exception is a takeover,
+     which writes the previous holder's record (its span closed as
+     ``taken_over``, an override naming the reason and who took it) in
+     whichever repository's state root it lives: that lease is stale by
+     definition, so its owner is not writing at the same time.
+   - **A lease ends when it holds and wants nothing**, and the session's next
+     ``docs lock`` opens a new one; each span names the lease it ran under.
+   - **The lifecycle never refuses.** Landing, teardown and abandoning free
+     every unit the session holds or waits for, uncommitted changes or not:
+     the holder is going, and a unit held by a finished session would only
+     wait to go stale. The closed span names the unit's dirty paths
+     (``uncommitted``), so the next holder's reviewer can see them.
+     ``docs unlock`` and the back-off do refuse, naming the paths.
+   - **``--wait`` blocks on a named pipe, not a file lock.** D5 said "an OS
+     file lock", but no process holds a lock for the length of a lease: the
+     lease is a record, written by short processes. So the waiter opens its
+     lease's pipe in the store's git directory, re-reads the record, and
+     blocks in ``select`` until a hand-over writes one byte, after the record
+     is written, or the timeout ends. It never polls, which is what the ruling
+     asks.
+   - **Overlap is refused twice.** At load, a pattern of one area that matches
+     another's pattern read as a path (``docs/**`` beside
+     ``docs/architecture/**``). Patterns that overlap with neither matching
+     the other's text (``docs/*.md`` beside ``docs/x*``) cannot be found
+     without listing paths at every load, so a path both match is refused,
+     naming both areas, when it is first resolved to a unit.
+   - **Data records take no unit.** A path under ``memory``, the backlog,
+     reports or sweeps kept in the store is refused by ``docs lock``, naming
+     ruling 20; those are written at any time. The read and write side of
+     ruling 20 (a memory write by a session holding no unit, accepted) is
+     4b's, where the host first enforces the lock.
+   - **The heartbeat in 4a** is written by ``docs lock`` and ``docs unlock``,
+     at most once a minute. The hooks' heartbeat is 4b's, with the rest of
+     the host side. A host's liveness is read from the attention sidecar's
+     ``pid`` in the holder's own state root, by the CLI, which hands
+     ``domains/session`` a callable: neither ``core`` nor ``domains`` imports
+     the oracle. An unknown answer never makes a lease stale.
+   - **No fetch yet.** ``docs lock`` does not pull the store first: sync is
+     D7, increment 5.
+   - **Exit codes.** A refusal is 2, as every usage refusal; ``--wait`` timing
+     out is 1 and keeps the place in the queue.
+
+The proof is ``tests/test_adr_014_docs_lock.py``. Two toy repositories, each
+with an origin, are linked to one store with two areas declared, and each
+runs a session. The same area: the second session is queued at position 1
+naming the holder, and is granted when the first releases, the hand-over
+recorded in the lease and as a span on its store leg. Different areas: both
+granted at once. Opposite orders: each holds one area and wants the other;
+the one whose late unit sorts first backs off, its unit passing to the other,
+which finishes and releases; the first then holds both, and the lease record
+ends empty. An overlapping declaration is refused at load, and by ``config
+show``. A live lease is not taken over; a stale one (a heartbeat 31 minutes
+old) is refused without ``--reason`` and taken with one, the reason in both
+sessions' overrides and the holder's span closed as ``taken_over``; a dead
+host makes a lease stale and an unknown one does not. Also: units taken in
+key order, stopping at the first busy one; a late free unit granted without
+waiting; a back-off and an unlock each refused over an uncommitted path, and
+the span's ``changed`` after a commit; ``--wait`` blocking until granted,
+and timing out still queued; the lifecycle releasing and handing on; memory
+refused as a unit; ``session status`` and ``session list`` showing holder,
+age and queue; an in-repo project unchanged, its ``docs lock`` refused and
+its record carrying no leg.
+
+**Owed.** The proof's "denied a doc read until the first releases" and "a
+memory write ... accepted" are 4b's, where the host enforces the lock; the
+``conf.py`` and grown-baseline proofs are 4c's.

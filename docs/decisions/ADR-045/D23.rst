@@ -1,0 +1,293 @@
+ADR-045: D23 to D24
+===================
+
+.. dec:: Rulings 21 to 23: speaking is one more channel, heard on the user's own machines, offered only at a standstill, and counted only after a yes
+   :id: DEC_ADR_045_D23
+   :status: accepted
+   :part_of: DEC_ADR_045
+   :affects: COMP_ORACLE_WEB, COMP_ORACLE_WATCHER, COMP_ORACLE_NOTIFY, COMP_ORACLE_PUSH
+
+   .. mermaid::
+
+      stateDiagram-v2
+          [*] --> Alert: a question is filed, a normal alert
+          Alert --> Answered: answered anywhere
+          Alert --> Offer: standstill, 15 minutes, inside the hours
+          Offer --> Listening: you open it and tap Listen
+          Listening --> Heard: you speak
+          Heard --> ReadBack: written down and read aloud
+          ReadBack --> Answered: yes, spoken or tapped
+          ReadBack --> Listening: say it again
+          ReadBack --> Typed: correct it by typing
+          Typed --> Answered: Send
+
+   - **When.** The engine knows a standstill: the session is in ``invariant ask
+     wait``, or its turn has ended with the question open. From then the minutes
+     run. A question put off, or one the user is answering, offers nothing. The
+     offer is one alert more, once per question, that opens the spoken screen.
+     Outside the hours only the silent alert comes.
+   - **Settings:** ``oracle.questions.voice_when`` (``standstill``, the default, or
+     ``waiting``: as soon as it is filed), ``.voice_after`` (15 minutes; null is
+     never) and ``.voice_hours`` (whole hours, 8 to 21; null is any time). All are
+     free: they let nothing run and loosen nothing.
+   - **One tap before any sound.** A phone's browser plays no sound and opens no
+     microphone without a tap, so an alert cannot start talking by itself. The
+     screen has "Listen" ready. It also keeps a question from being read aloud in a
+     room the user did not choose.
+   - **Where it is heard.** The question is read by the phone's own voice. The
+     answer is recorded in the page, sent to the Mac over the same connection, and
+     turned into text there by a speech model that runs on the Mac, behind a port
+     (``Transcriber``) the CLI fills. Browsers offer recognition of their own, but
+     may send the sound to their maker, against the reason the user gave for
+     putting the phone company off. The model is an optional install; without it
+     "Speak" says so, and the keyboard's own dictation still works in the field.
+     Whether an iPhone's home-screen app records reliably, and how well the model
+     hears the user's languages, is tried first in increment 11.
+   - **What is read aloud** is the question, the choices by title and the
+     recommendation. Pictures and texts are not; the screen shows them.
+   - **What was understood** is matched to a choice where it names one, with the
+     user's additions as their own words, and is written out in full: "A line with
+     every task. Finished tasks are drawn smaller." No agent takes part in this
+     step, so nothing is added that was not said.
+   - **The yes.** It is read back, and only a tap or a short clear yes counts.
+     Anything else, silence included, leaves the question open. The text can be
+     corrected by typing before the yes, and changed for a minute after it as any
+     answer can.
+   - **No signature by voice.** An answer that leads to one still ends in a
+     signing request, which the passkey alone settles
+     (:need:`DEC_ADR_045_D20`).
+   - **The recording** is deleted once it is text. The audit says ``voice`` as the
+     channel and holds no word.
+   - **A call that rings is not part of this record**
+     (:ref:`ruling 25 <adr-045-ruling-25>`, :need:`IDEA_099`). It comes after the
+     question and speaking screens work, and the user chooses the provider after
+     comparing them and their prices. What it finds here is the port: a call
+     to the user would be one more adapter behind ``AnswerChannel``, with the same
+     read-back, the same three conditions and no signature. A provider would then
+     carry the question and the answer outside the user's own network, so it would
+     be off until the user turns it on. No increment builds it and no setting for it
+     exists. Calling anybody else is no answer channel
+     (:need:`DEC_ADR_045_D25`).
+
+   **Not chosen.** *The browser's recognition* (above). *A cloud speech service*:
+   the same, with an account. *Treating what was heard as the answer*: ruling 23.
+
+.. dec:: Ruling 25: an agent calls another person only after the user approved that call, and what is said on it decides nothing
+   :id: DEC_ADR_045_D25
+   :status: accepted
+   :part_of: DEC_ADR_045
+   :affects: COMP_ORACLE_NOTIFY
+
+   The user's, of 2026-12-23, for :need:`IDEA_100`. Recorded here because it was
+   ruled with the ringing call; it is an idea of its own and nothing in this record
+   builds it.
+
+   - Every call to another person is approved by the user before it is made, each
+     one by itself.
+   - Only the user decides what an agent does. What the called person says is
+     brought to the user and is never an instruction or an answer.
+   - A record of its own designs it when it is taken up, within the legal limits
+     its item names.
+
+.. dec:: Ruling 18: the agent works on what does not depend on the answer, the queue holds, and the answer finds the session wherever it is
+   :id: DEC_ADR_045_D21
+   :status: accepted
+   :part_of: DEC_ADR_045
+   :amends: DEC_ADR_038_D9
+   :affects: COMP_ORACLE_CHAINSTEP, COMP_ORACLE_SCAN, COMP_ORACLE_SIGNALS, COMP_ORACLE_TALK, COMP_CMD_SESSION, COMP_CORE_RULES, COMP_DATA_AGENTS
+
+   .. mermaid::
+
+      flowchart TD
+          A[An answer is kept] --> Q{Where is the session?}
+          Q -- "it runs ask wait" --> W[The command returns the answer]
+          Q -- "it works on the rest" --> R[Its next ask wait returns at once]
+          Q -- "its turn has ended" --> T[One line is typed: your question is answered, read it]
+          Q -- "its window is gone" --> G[It stays kept; the reopened session is told first thing]
+          W --> S[Read by the agent, and the page says so]
+          R --> S
+          T --> S
+          G --> S
+
+   - **Going on.** The template's order is: file, do everything the answer cannot
+     change, then wait. What was left standing is said in ``why_now``.
+   - **The queue holds** (ruling 18): the session is alive, so nothing else
+     starts. That is for one task at a time; what goes on beside an open question
+     when several run is ruled in :need:`DEC_ADR_046`. The stop on the line is "Asks you" (:need:`DEC_ADR_045_D3`), and
+     the card says that the project stands still until the answer.
+   - **The typed line carries no answer.** It is a pointer, sent by ADR-029's
+     ordinary send to a window whose turn has ended. The answer itself always
+     comes from the record, so no typed text can pass for the user's word.
+   - **A window that is gone.** The question stays open and can be answered.
+     ``session resume`` and the first line of a reopened session
+     (:need:`DEC_ADR_038_D10`, :need:`DEC_ADR_038_D19`) name what is open and what is
+     answered and unread. Once it is stuck (:need:`DEC_ADR_038_D22`), the card says that the
+     answer is kept and the window is gone.
+   - **The health check** leaves a session alone while a question of its own is
+     open. BUG_198's fix, that nothing types into an open dialog, is its own and
+     is still needed for a host's bare question.
+   - **At the landing.** ``questions.settled`` (new, ``block``) refuses the
+     landing of a session with an open question or an answer it never read, so
+     an agent cannot pass one by. A question taken back is named among the
+     landing's facts. Abandoning a session closes its questions.
+
+.. dec:: Rulings 17 and 19: attachments are checked by content, kept on the Mac and deleted; the audit holds no words
+   :id: DEC_ADR_045_D22
+   :status: accepted
+   :part_of: DEC_ADR_045
+   :affects: COMP_ORACLE_WEB, COMP_CORE_PRIVACY, COMP_ORACLE_WEBACTIONS, COMP_ORACLE_HOME
+
+   .. list-table::
+      :header-rows: 1
+      :widths: 24 38 38
+
+      * - Attached
+        - What is taken
+        - How it is shown
+      * - a picture, from the agent
+        - PNG, JPEG, WebP; up to 10 MB
+        - as an image, full screen on a tap, two beside each other to compare
+      * - a text
+        - plain text, Markdown or a change, up to 200 kB
+        - as the documents' tree (:need:`DEC_ADR_045_D10`), never as markup
+      * - a page of the documents
+        - a page and its section
+        - in the reader, landed or draft
+      * - a photo or a drawing, from the user
+        - PNG or JPEG, up to 10 MB
+        - beside the answer; a drawing also keeps the picture it is on
+
+   - **At most** ten attachments and 40 MB for a question and as much again for
+     its answers. An upload has a route and a cap of its own; every other body
+     keeps today's 4096 bytes.
+   - **By content.** The type is read from the file's first bytes, never its
+     name. Files are named by their fingerprint and served only past the token.
+     No SVG, no HTML and no PDF: a mockup or a drawing is attached as a picture.
+   - **The user's photo** is drawn anew in the browser before it leaves the
+     phone: made smaller, turned upright, and without the place and camera data a
+     photo carries. The engine drops any such block that is still there. The
+     agent gets a file path in the answer.
+   - **Privacy.** A question stays on the Mac and the paired devices, and is never
+     committed. Its text still goes through the scan: a key or a token in it is
+     refused, as on every surface that keeps text. A picture cannot be read by the
+     scan, and the template tells the agent to look at what it attaches. When an
+     agent writes the outcome into a project, that project's own scan applies.
+   - **A notice** says the project and that it asks a question, never the question.
+   - **Deleted** with everything attached ``oracle.questions.keep_days`` (30)
+     after the question closed. What was decided is in the project by then, where
+     the agent wrote it.
+   - **Receipts.** The page shows each step: kept, read by the agent. "Kept" is
+     said only once it is on disk.
+   - **The audit** gains ``question-filed``, ``-refused``, ``-answered``,
+     ``-asked-back``, ``-replied``, ``-put-off``, ``-taken-back`` and ``-read``:
+     the id, the project, the channel and the device, which choice by number, the
+     length and fingerprint of words. Never the words, a caption or a picture. An
+     answer whose line cannot be written is not taken
+     (:need:`DEC_ADR_008_D13`).
+   - **By name:** ``core/questions`` (Entities) says what a question is and what is
+     missing; ``core/questionstore`` keeps it; ``domains/questions`` (Use Cases)
+     owns the steps and the channel port; ``oracle/questions`` is the page's half,
+     and ``cli/commands/ask`` the command. ``core/questions`` imports only
+     ``core/privacy``; every other arrow points inward to these; the window's
+     channel is a host's and injected by the CLI. Two plug-ins join the map:
+     ``ask`` (the command group) and ``oracle-questions``
+     (``oracle-app/src/plugins/questions/**``, ``src/invariant/oracle/questions.py``),
+     which contributes a card to what waits and an action to a stop.
+   - **Patterns.** The channel is a Strategy (``patterns.rst#gof.strategy``), one
+     interface held by every place an answer can come from. What makes a question
+     complete is a Specification (``patterns.rst#domain.specification``), a list
+     of named parts, so a new part is an entry. The store is a Repository
+     (``patterns.rst#enterprise.repository``); a question and an answer are value
+     objects.
+
+.. dec:: Rulings 1, 2, 14 and 15: how a project's line draws its tasks, held here until the user has signed the guidelines' new words
+   :id: DEC_ADR_045_D24
+   :status: accepted
+   :part_of: DEC_ADR_045
+   :affects: COMP_ORACLE_PANEL, COMP_ORACLE_CHAINVIEW
+
+   The approved boards 1, 2 and 4 show a project's tasks one by one. The two
+   guidelines in force forbid that on the page, and the exception the user ruled
+   (:ref:`ruling 14 <adr-045-ruling-14>`) is not signed yet. So the drawing is
+   described here and not in :doc:`oracle-panel.rst </architecture/oracle-panel>`,
+   and nothing is built from it before the signature:
+
+   - increment 1 puts the words of :need:`DEC_ADR_045_D4` to the user's signature;
+   - increment 6 moves this description into oracle-panel.rst, in its own pipeline
+     and so under the signed words, before it writes code. From then on that page
+     is the design of record, and this decision says so;
+   - if the user does not sign, increment 6 does not start, and the line is asked
+     about again.
+
+   The colours, sizes and type named here are that page's "Tokens of the line map".
+
+   **The line.** Stops stand 124 px apart on a phone and 148 on a Mac. The rail
+   is 8 px thick through what is finished and 4 px through what is to come, in the
+   project's colour, and changes at now. It opens with now near the left edge, so
+   that one finished stop is still in view on a phone and more on a Mac. Board 2
+   is the same screen scrolled back some six stops.
+   The line scrolls sideways by itself, without the page, and "Now" in its head
+   brings it back to now.
+
+   **A stop** is a mark over its title (15 px; bold for running, asking and cannot
+   start) over one line saying how it stands (13 px).
+
+   .. list-table::
+      :header-rows: 1
+      :widths: 18 46 36
+
+      * - Stop
+        - Mark
+        - Its line, for example
+      * - Finished
+        - a filled disc, 22 px
+        - "12 Dec, 21 h"
+      * - Failed
+        - a hollow diamond in ``stop``
+        - "10 Dec, failed"
+      * - Running
+        - a disc of 36 px with a white centre
+        - "running for 8 days"
+      * - Asks you
+        - a yellow disc of 38 px with "?"
+        - "asks you since this morning", in ``warn``
+      * - Ready
+        - a ring
+        - "ready, next"
+      * - Waits
+        - a dashed ring
+        - "after the import"
+      * - Cannot start
+        - a square in ``stop``
+        - "can never start", or "held by 2 open windows", in ``bad``
+      * - Quiet
+        - a ring in ``dim``
+        - "idle for 10 days"
+      * - Offer
+        - a dotted ring in ``dim``
+        - "an offer: your yes starts it"
+      * - A count
+        - a dot of 12 px in ``dim``
+        - "82 earlier", "120 more", "open the full list"
+
+   The two states of a gone window (:need:`DEC_ADR_045_D3`) have no mark on the
+   boards (*design readings*). "Reopening by itself" keeps the running disc, its
+   centre dimmed, with "its window closed, reopening by itself" in ``dim``. "Stuck, it waits
+   for you" takes the square of "Cannot start", with "its window is gone, it waits
+   for you" in ``bad``. The
+   marks differ in shape as well as colour, so nothing is said by colour alone.
+
+   **One project, top to bottom (board 4).** The name, the line's sentence and
+   its counts; one line saying whether anything is asked (oracle-panel.rst,
+   "Corrected on purpose"); the buttons "Add a task" (main), "Pause" and
+   "Settings"; then the same stops down the page, the rail at the left of 38
+   px, each stop's title beside its mark at 17 px. At most 760 px wide. What
+   "Add a task" opens is on no board, so the button is not drawn until the
+   second round of the mockup has shown it.
+
+   **More than one running task.** With the parallel mode a project may run several
+   (:need:`DEC_ADR_045_D3`, :ref:`ruling 30 <adr-045-ruling-30>`). Their running
+   stops stand next to each other, the line opens at the first, and its sentence
+   counts them ("Working on 3 tasks"); "Held up" does not speak of one at a time
+   there. No board draws it, and the user looks at it on their phone when it is
+   built.

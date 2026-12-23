@@ -1,0 +1,479 @@
+Bugs from BUG_148
+=================
+
+.. bug:: The ruling writer turns a CRLF manifest into LF and leaves a replaced ruling's trailing # line behind
+   :id: BUG_148
+   :status: filed
+   :severity: low
+   :priority: low
+   :area: core/rulings (writer)
+   :affects: COMP_CORE_RULINGS, COMP_CMD_RULES
+   :decided_by: DEC_ADR_021_I3
+
+   **Symptom:** The ruling writer (ADR-021 increment 3, 582d5bc) damages the manifest it writes in two ways:
+
+   1. A manifest with CRLF line endings is written back with LF line endings throughout, so one ruling turns into a whole-file change.
+   2. Replacing an existing ruling whose old block-scalar value ends in a line starting with ``#`` leaves that line behind as a stray comment after the new ruling.
+
+   **Expected:** Writing a ruling changes only the ruling's own lines: the file's line endings are kept, and a replaced ruling leaves none of its old text behind.
+
+   **Repro:** (1) convert a manifest to CRLF, record a ruling, diff: every line changed. (2) record a ruling whose reason is a block scalar ending in a ``#...`` line, then replace that ruling: the ``#...`` line remains. Status stays ``filed`` until a committed test shows this.
+
+   **Suspected cause:** unknown — needs investigation; (2) suggests the writer's end-of-block detection treats a ``#`` line as a comment outside the scalar.
+
+   **Affected:** :need:`COMP_CORE_RULINGS` (the writer), :need:`COMP_CMD_RULES`. Decided under :need:`DEC_ADR_021_I3`.
+
+   **Next step:** run ``bug-reproducer`` first: one test per symptom.
+
+.. bug:: A ruling at a store's top level puts every repository in the store under the rulings refusal
+   :id: BUG_149
+   :status: filed
+   :severity: low
+   :priority: low
+   :area: core/rulings, core/manifest (levels)
+   :affects: COMP_CORE_RULINGS, COMP_CORE_MANIFEST, COMP_CORE_STORES
+   :decided_by: DEC_ADR_021_I3
+
+   **Symptom:** A ruling placed at a store's top level, rather than in one repository's block, puts every repository in that store under the rulings refusal, and is stale for every repository that does not loosen that rule. The rulings commands never write there; only a hand edit does (ADR-021 increment 3).
+
+   **Expected:** A hand-placed ruling at the store's top level does not put a repository that does not loosen the rule under the rulings refusal, and does not read as stale there; the user can tell where the ruling sits and which repositories it concerns.
+
+   **Repro:** in a store holding two repositories, only one of which loosens a built-in rule, hand-place a ruling for that rule at the store's top level, then run ``invariant doctor`` (or ``rules list``) in each repository. Expected red: both are judged against the ruling, and the second reports it stale. Status stays ``filed`` until a committed test shows this.
+
+   **Suspected cause:** rulings are judged at every level they resolve from, and the store's top level resolves into every repository's configuration.
+
+   **Affected:** :need:`COMP_CORE_RULINGS`, :need:`COMP_CORE_MANIFEST` (level resolution), :need:`COMP_CORE_STORES`. Decided under :need:`DEC_ADR_021_I3`.
+
+   **Next step:** run ``bug-reproducer`` first.
+
+.. bug:: privacy.clean misses a commit run through sh -c or eval, a git alias, and an in-command cd for staged content
+   :id: BUG_150
+   :status: filed
+   :severity: medium
+   :priority: medium
+   :area: core/rules (privacy.clean, commit_messages), core/shell
+   :batch: inert-instruments
+   :affects: COMP_CORE_RULES, COMP_CORE_SHELL
+   :decided_by: DEC_ADR_025
+
+   **Symptom:** ``privacy.clean``'s commit route (BUG_132, a0e1d61) misses three shapes of commit:
+
+   1. A commit wrapped in ``sh -c '...'`` or ``eval "git commit ..."`` is never seen as a commit, so its message is not scanned.
+   2. A git alias for commit, such as ``git ci``, is not recognised as a commit.
+   3. When a command ``cd``s before committing, the message half follows the ``cd`` (and refuses), but the content half does not follow it when choosing which index to read, so it scans the wrong repository's staged content.
+
+   In each case the verdict reads the commit as clean.
+
+   **Expected:** A command that commits is recognised as committing whatever form invokes ``git commit``, and both halves scan the repository the commit lands in; a commit the route cannot read is not reported as scanned and clean.
+
+   **Repro:** with ``commit_messages`` in ``privacy.scope``: ``sh -c 'git commit -m "<an address on an example domain>"'`` passes; with an alias ``ci = commit``, ``git ci -m "<the same>"`` passes; ``cd <another repo> && git commit -m clean`` scans the first repository's index. Status stays ``filed`` until a committed test shows this.
+
+   **Affected:** :need:`COMP_CORE_RULES` (``privacy.clean``, the commit reader), :need:`COMP_CORE_SHELL` (reading a command as bash would).
+
+   **Batch:** inert-instruments — a rule whose input is silently incomplete, returning an empty result that reads as a pass (kin of BUG_027 and BUG_047 in this batch).
+
+   **Related:** siblings :need:`BUG_136 <BUG_136>` (a shell expansion read as literal text) and :need:`BUG_137 <BUG_137>` (only the first commit in a command read); :need:`BUG_132 <BUG_132>` (where the route was built).
+
+   **Next step:** run ``bug-reproducer`` first: one test per shape.
+
+.. bug:: Shell placement does not follow a cd into another project's worktree, Grep and Glob paths, or env -C, make -C and nested bash -c
+   :id: BUG_151
+   :status: filed
+   :severity: medium
+   :priority: medium
+   :area: hosts/claude_code (placement), core/shell
+   :batch: unsatisfiable-gates
+   :affects: COMP_HOSTS_CLAUDE_CODE, COMP_CORE_SHELL
+   :decided_by: DEC_ADR_025, DEC_ADR_011
+
+   **Symptom:** Shell placement (BUG_125, ADR-025, 3745d06) still attributes some calls to the hook's own directory instead of the tree they act in:
+
+   1. A shell ``cd`` into another project's worktree is not re-rooted to that worktree the way ADR-011 re-roots a ``file_path``.
+   2. The ``path`` argument of a Grep or Glob call still counts as the hook's directory, not the path searched.
+   3. ``env -C <dir>``, ``make -C <dir>`` and a nested ``bash -c '...'`` are not followed.
+
+   So such a call is recorded against the wrong session or none, and a gate that counts a reviewer's calls in the worktree (``agents.review_agent_ran``) can read none.
+
+   **Expected:** Each of these calls is placed in the directory it acts in, and recorded against the session that owns that worktree, as a ``cd`` within the same project and a ``file_path`` already are.
+
+   **Repro:** from a host rooted in one project, run a reviewer whose calls are ``cd <session worktree of another project> && <read>``, a Grep with ``path`` in the worktree, and ``env -C <worktree> <read>``; read which session each call was recorded to. Status stays ``filed`` until a committed test shows this.
+
+   **Affected:** :need:`COMP_HOSTS_CLAUDE_CODE` (actor and placement recording), :need:`COMP_CORE_SHELL`. Decided under :need:`DEC_ADR_025` and :need:`DEC_ADR_011`.
+
+   **Batch:** unsatisfiable-gates — follow-up to BUG_125 in this batch, same owning code and the same gate left unsatisfiable.
+
+   **Related:** :need:`BUG_125 <BUG_125>`, :need:`BUG_040 <BUG_040>`.
+
+   **Next step:** run ``bug-reproducer`` first: one test per shape.
+
+.. bug:: An untracked undeclared source file is invisible to coverage.meets_floor, so the gate receipt reads MATCH
+   :id: BUG_152
+   :status: filed
+   :severity: medium
+   :priority: medium
+   :area: core/rules (coverage.meets_floor), core/git, cli pipeline (receipt)
+   :batch: inert-instruments
+   :affects: COMP_CORE_RULES, COMP_CORE_GIT, COMP_CMD_PIPELINE
+   :decided_by: DEC_ADR_026
+
+   **Symptom:** ``coverage.meets_floor``, and therefore ``invariant pipeline receipt`` (ADR-026), does not see an untracked source file the session has not declared, so that file is never held to the coverage floor. The BUG_126 reviewer confirmed it in a throwaway project: a new ``new.py`` at 10% coverage gave MATCH.
+
+   **Expected:** A new, non-ignored source file in the working tree is held to the coverage floor like a modified tracked file, and the receipt does not MATCH while it is below the floor.
+
+   **Repro:** in a throwaway project with a coverage floor, make a tracked change, then create ``new.py`` by a shell command (not a declared edit), cover it at 10%, run the coverage step and ``invariant pipeline receipt``. Observed by the reviewer: MATCH. Status stays ``filed`` until a committed test shows this.
+
+   **Suspected cause:** the floor reads the changed set, which lists no untracked file unless the session declared it (the same blind spot BUG_105 records for the guidelines gates).
+
+   **Affected:** :need:`COMP_CORE_RULES` (``coverage.meets_floor``), :need:`COMP_CORE_GIT`, :need:`COMP_CMD_PIPELINE` (the receipt). Decided under :need:`DEC_ADR_026`.
+
+   **Batch:** inert-instruments — a rule whose input is silently incomplete, returning an empty result that reads as a pass; same blind spot as BUG_105 in this batch.
+
+   **Related:** :need:`BUG_105 <BUG_105>` (its Expected covers only the guidelines gates, so this is filed separately), :need:`BUG_126 <BUG_126>`.
+
+   **Next step:** run ``bug-reproducer`` first.
+
+.. bug:: The sphinx adapter claims no file under a vars.srcdir outside its known homes, so coverage.meets_floor refuses instead of N/A
+   :id: BUG_153
+   :status: filed
+   :severity: low
+   :priority: low
+   :area: adapters (sphinx)
+   :affects: COMP_ADAPTERS_SPHINX, COMP_CORE_RULES
+
+   **Symptom:** In a project declaring ``sphinx`` whose content sits in a directory that is not one of the adapter's known homes (root, ``docs/``, ``doc/``, ``source/``, each also one ``source/`` deeper), with ``vars.srcdir`` naming that directory by hand, ``coverage.meets_floor`` answers "no coverage was recorded" for a change made only of that directory's documents, not N/A naming the sphinx adapter. Found while writing ADR-015 increment 2's tests (session ad504962): a toy tree under ``manual/`` with ``vars.srcdir: manual`` got the floor's refusal; the same tree under ``source/`` got the N/A.
+
+   **Expected:** A file under the project's declared Sphinx source directory is claimed by the sphinx adapter, so ``coverage.meets_floor`` answers N/A naming the adapter, as :need:`ADR-015 D1 <DEC_ADR_015_D1>` says for "anything under the source directory".
+
+   **Repro:** Not yet a committed test. ``SphinxAdapter.claims`` reads ``source_dirs``, which looks only at the known homes and never at ``vars.srcdir``. Status stays ``filed`` until bug-reproducer commits a red test.
+
+   **Affected:** :need:`COMP_ADAPTERS_SPHINX` (``claims``, ``source_dirs``), and through it ``coverage.meets_floor`` in :need:`COMP_CORE_RULES`.
+
+   **Workaround:** keep the content at a known home, or list its paths in ``methodology.gates.non_source``.
+
+   **Related:** :need:`DEC_ADR_015_I2`, :need:`BUG_118 <BUG_118>` (detection at the homes).
+
+.. bug:: The store's commit-msg hook leaves comment lines unread that git keeps in the history
+   :id: BUG_154
+   :status: filed
+   :severity: low
+   :priority: low
+   :area: core/storescan (scan_message)
+   :affects: COMP_CORE_STORESCAN
+
+   **Symptom:** The store's ``commit-msg`` hook leaves every line beginning with ``#`` unread, as though git strips it. Git strips comment lines only when it opens an editor; when the message is given on the command line or in a file, its default cleanup keeps them, so such a line lands in the store's history unscreened at commit time. A message line ``# <a link>`` passes the hook and the commit is made; only the push screen refuses it later.
+
+   **Expected:** The commit-time screen reads every line git will write into the history; a ``#`` line that lands is screened as any other line.
+
+   **Repro:** In a project with a store, commit in the store with the message given as a file holding a line that starts with ``#`` and carries a link (any ``links`` match). The commit is made, and the last commit's message shows the line kept. Found while fixing BUG_133 (2026-11-17).
+
+   **Affected:** :need:`COMP_CORE_STORESCAN`. See ``docs/architecture/cli.rst``, ``store hook``.
+
+.. bug:: The oracle's LaunchAgents cannot find claude, so Start session and the chain fail with no claude on PATH
+   :id: BUG_155
+   :status: fixed
+   :severity: high
+   :priority: high
+   :area: oracle/launchd, hosts/claude_code_launch
+   :affects: COMP_ORACLE_LAUNCHD, COMP_HOSTS_CLAUDE_CODE_LAUNCH, COMP_ORACLE_CHAINSTEP, COMP_ORACLE_STARTSESSION, COMP_CMD_ORACLE
+   :residue: live check owed: reinstall the watcher (invariant oracle install) and confirm a chain step actually starts claude
+
+   **Symptom:** On the oracle web page, "Start session" stops after about 1 s with "no claude on PATH to start; claude was not found". The watcher's chain (ADR-027) fails to start the next queued session the same way; ``oracle status`` shows the last action as "Oracle orchestrator did not run any variant session (failed)". Start session and the chain are both dead. Reported 2026-11-20 from the phone page; diagnosis verified the same day.
+
+   **Expected:** Both LaunchAgents can start ``claude`` regardless of the PATH of the shell or process that installed them. The installer never silently drops a program an agent needs: it warns or refuses. ``oracle status`` reports when an agent's PATH cannot find a program it needs.
+
+   **Repro:** With ``claude`` installed only in ``/usr/local/bin`` (Homebrew cask symlink), install the agents and read their plists. The watcher plist's ``PATH`` is ``/usr/bin:/bin:/usr/sbin:/sbin``. A web plist installed from a process whose own PATH lacks ``/usr/local/bin`` (observed: an install dated 2026-10-22 with ``~/bin``, ``/usr/bin``, the uv tool bin directory and the system directories, no ``/usr/local/bin``) has no directory holding ``claude`` either. Press "Start session" on the web page, or let the watcher run a chain step: both refuse with "no claude on PATH to start".
+
+   **Suspected cause:** ``search_path()`` in ``oracle/launchd`` bakes PATH into each plist at install time from ``shutil.which`` on the installing process's PATH, and drops a program that does not resolve without a word. Two defects meet there:
+
+   * The watcher's ``NEEDED_PROGRAMS`` is ``("git", "osascript")`` with no ``claude``, although the chain step runs in the watcher (``cli/main.py`` chain hands -> ``_start_launch`` -> ``_open_claude_window`` -> ``claude_code_launch.resolve_claude()``, which is ``shutil.which``). Reinstalling the watcher cannot fix it.
+   * The web agent's ``WEB_PROGRAMS`` does include ``claude``, but an install from a process where ``claude`` did not resolve drops it silently. Possibly a remedy action run from inside a daemon whose own PATH already lacked it, which makes the loss self-perpetuating.
+
+   **Affected:** :need:`COMP_ORACLE_LAUNCHD` (``search_path``, ``NEEDED_PROGRAMS``, ``WEB_PROGRAMS``; the ``EnvironmentVariables`` row in ``docs/architecture/oracle.rst``, "Shipped: the launchd agent", documents only ``git`` and ``osascript``), :need:`COMP_HOSTS_CLAUDE_CODE_LAUNCH` (``resolve_claude``), :need:`COMP_ORACLE_CHAINSTEP` and :need:`COMP_ORACLE_STARTSESSION` (the callers that fail), :need:`COMP_CMD_ORACLE` (``oracle install`` / ``oracle status``).
+
+   **Workaround (applied 2026-11-20):** reinstall the web agent from an interactive shell (``invariant oracle install --web``); its PATH then includes ``/usr/local/bin`` and Start session works. The watcher still lacks ``claude`` until the code fix, because its program list omits it.
+
+   **Fix sketch / next step:** bug-reproducer first: a red test that the watcher plist's PATH holds the directory ``claude`` resolves to, and one that an install whose ``claude`` does not resolve is not silent. Then add ``claude`` to the watcher's needed programs, make an unresolved needed program a warning or refusal at install, and give ``oracle status`` (and doctor) a row for each agent's needed programs against its baked PATH. Related: the closed :need:`BUG_084 <BUG_084>`, another launchd-environment gap (TERM) in the same agents.
+
+   **Repro proof:** ``tests/test_bug_155_repro.py``, two tests wrapped in ``xfail(strict=True)``, committed 79787e1 (2026-11-20) on the session branch. ``test_BUG_155_watcher_plist_path_finds_claude`` asserts the watcher plist ``oracle install`` writes, from a PATH where ``claude`` lives only in a non-system directory, has a PATH that finds ``claude``; today its PATH is ``/usr/bin:/bin:/usr/sbin:/sbin``. ``test_BUG_155_web_install_without_claude_is_not_silent`` asserts ``oracle install --web`` from a PATH without ``claude`` refuses or names ``claude``; today it exits 0 and says nothing about it.
+
+   .. invariant-history:
+      - from: filed
+        to: reproduced
+        reason: 'red: tests/test_bug_155_repro.py, 2 strict xfails, committed 79787e1'
+        forced: false
+        evidence: 79787e1f172dcac232f05ef35afad668687c2379
+      - from: reproduced
+        to: fixed
+        reason: 'landed 2026-11-21 squash: watcher needs claude, search_path well-known fallback, install warns, status/doctor report missing programs (ADR-028)'
+        forced: false
+        evidence: 2026-11-21 squash
+
+.. bug:: The close-host SIGTERM test fails once under parallel sweep load
+   :id: BUG_156
+   :status: filed
+   :severity: low
+   :priority: medium
+   :area: oracle close host tests
+   :affects: COMP_CMD_ORACLE
+
+   **Symptom:** ``tests/test_oracle_closehost.py::TestTheRealSignal::test_sigterm_reaches_a_child_this_test_spawned`` failed once in one whole-suite sweep (docs/sweeps/2026-11-21-a1fb5f8b4886.json: sweep 1, run on main on 2026-11-21 at head a1fb5f8b4886, 11998 tests executed, 1 failing, coverage run). It passes 3 of 3 when run alone.
+
+   **Expected:** The test passes reliably in the whole-suite sweep and under parallel load (pytest -n logical).
+
+   **Repro:** Not reproduced. Run the test inside the full suite under parallel load, repeatedly. A single run of the test alone passes.
+
+   **Suspected cause:** unknown — needs investigation. Timing under parallel load is the working hypothesis: the test delivers a real SIGTERM to a child process it spawns, so the spawn-to-signal delay or the wait on the child's exit is the first candidate.
+
+   **Affected:** :need:`COMP_CMD_ORACLE` (oracle close host; tests/test_oracle_closehost.py).
+
+   **Fix sketch / next step:** `bug-reproducer` first: loop the test under the parallel suite load and commit a failing test if it recurs. If it never recurs, record the single red as unreproduced. No fix before a red is proven.
+
+.. bug:: Pipeline audit shows haiku for agents whose commits say Opus 5.5
+   :id: BUG_157
+   :status: wont_fix
+   :severity: medium
+   :priority: medium
+   :area: agents and pipeline audit
+   :affects: COMP_DOMAINS_PIPELINE,COMP_CORE_AGENTS
+
+   **Won't fix 2026-11-21 — not a defect** (ruling: user, 2026-11-21, "Close as not a defect").
+
+   **Cause:** The user-level Claude Code settings named haiku as the default model. Every Claude Code window started on that default, the oracle's chained starts included: oracle start-session passes no model, which is correct under the model-agnostic design. Subagents dispatched without a model inherit the model of the window that dispatched them. So the observed model claude-haiku-5-5 in the pipeline audit was a true record: the agents really did run on Haiku. The commits named Opus 5.5 only because the Co-Authored-By trailer is fixed text by the user's ruling, not a statement of which model ran. Neither candidate under Suspected cause holds: the audit reads the subagent's own transcript correctly, and no agent definition pinned haiku (at the time the rendered agents carried no model field; the re-render now writes model: opus from the user-level tier map). Fixed outside the engine: the user-level setting names opus since 2026-11-21. Evidence from the same day: a session in another managed project shows its main loop on claude-haiku-5-5 until the switch, then claude-opus-5-5, and the audit recorded both.
+
+   **Symptom:** The pipeline audit records claude-haiku-5-5 as the observed model for feature-architect and compliance-reviewer, while the commits those agents produced carry a Co-Authored-By line naming Claude Opus 5.5.
+
+   **Expected:** The observed model in the audit matches the model of the agent that actually ran. The user states Opus 5.5 is the intended model.
+
+   **Repro:** Run a pipeline that dispatches feature-architect and compliance-reviewer. Read the audit line in pipeline status and compare it with the Co-Authored-By trailer on the commits those agents produced.
+
+   **Suspected cause:** (at filing; settled by the Cause block above) unknown. Two candidates: the observed model is read from the parent host session rather than from the subagent's own transcript; or the agents' model setting names haiku where Opus 5.5 is intended.
+
+   **Affected:** :need:`COMP_DOMAINS_PIPELINE` (the audit line of pipeline status), :need:`COMP_CORE_AGENTS` (the agents' model setting).
+
+   **Fix sketch / next step:** none; closed as not a defect (see the Cause block). At filing: `bug-reproducer` first, then diagnose which side of the audit and the agents' model setting was wrong.
+
+   .. invariant-history:
+      - from: filed
+        to: wont_fix
+        reason: 'Not a defect: the audit truly recorded Haiku, inherited from the user-level Claude Code default model; the trailer is fixed text. Ruling: user, 2026-11-21.'
+        forced: false
+
+.. bug:: Chained backlog starts never bind: default prompt omits session start
+   :id: BUG_158
+   :status: fixed
+   :severity: high
+   :priority: high
+   :area: oracle/chain
+   :affects: COMP_CORE_MANIFEST, COMP_ORACLE_CHAINSTEP, COMP_ORACLE_CHAIN, COMP_ORACLE_STARTSESSION
+
+   **Symptom:** A chained start of a backlog item (the oracle's chain step, run on a queue entry with no user-written brief) never binds an invariant session. The window opens, no session row appears, and the start fails after 10 minutes with "no invariant session was bound 10 minutes after the window appeared". Observed on Q17 (chained start of IDEA_012, 2026-11-21, ledger record C16, outcome failed, session null). The triage window it opened (Q117, triage of Q17) is in the same state, and the host session it runs in is reported by the oracle as orphan_host: "a host session with no live invariant session". ``invariant session list`` shows no session for IDEA_012. The retry for IDEA_012 (Q116) is expected to fail the same way.
+
+   **Expected:** A chained start of a backlog item binds an invariant session to the window it opened, the same way a start with a user-written brief does, so the chain proceeds to the pipeline instead of failing at the bind timeout.
+
+   **Repro:** With the chain on auto (ruling 19), let the chain reach a queue entry whose brief is the backlog default, not a user-written one. The window opens with the default chain prompt, the window runs no ``invariant session start``, no session row is created, and the chain step fails at the 10-minute bind timeout. The same flow with a user-written brief (for example one that says "First run invariant session start, session isolate --execute and session plan add") binds normally. Checked on the chain status output: the start shows session null and the detail above.
+
+   **Suspected cause:** The default chain prompt never tells the window to start a session. The bind step can only succeed once a session row with the window's host exists, and the window creates no session row, so the bind step waits and then fails.
+
+   * At filing, ``DEFAULT_CHAIN_PROMPT`` in ``core/manifest.py`` (line 605 before the fix) read: "Take up {ref} from this project's queue ({entry}: {title}). Run it through the project's pipeline; once it has landed, queue what comes next with invariant queue add." It has no ``invariant session start`` step. Queue entries that carry a user-written brief get a prompt that does include the start, so only backlog-sourced entries (which have no brief and fall back to this default) are affected.
+   * ``oracle/chainstep.py``: ``_bound()`` (line 960 at filing) binds only when a session row has a host matching the launched window, through ``_is_started`` (line 1617 at filing: the host's launched name equals the chain's name, or the pid matches). With no session start there is no row, so nothing binds. ``_follow()`` (line 886 at filing, the check at line 932) then fails the start once ``UNBOUND_SECONDS`` (line 93, 600 seconds) has passed.
+
+   The result is deterministic: every backlog-chained start on the default prompt fails at 10 minutes. Backlog work runs on auto under ruling 19, so every backlog entry on the queue wastes a start and a triage window, and each triage window also fails to bind (the triage default carried no session start either).
+
+   **Affected:** :need:`COMP_CORE_MANIFEST` (``DEFAULT_CHAIN_PROMPT``), :need:`COMP_ORACLE_CHAINSTEP` (``_follow``, ``_bound``, ``_is_started``, ``UNBOUND_SECONDS``), :need:`COMP_ORACLE_CHAIN` (the chain that records the failed starts and spawns the triage windows), :need:`COMP_ORACLE_STARTSESSION` (the start path whose session start the default prompt omits).
+
+   **Fix sketch / next step:** bug-reproducer first: a red test that the default chain prompt carries an ``invariant session start`` step (as the user-written briefs do), and a red test that a chained start of a backlog entry binds a session row to its window. Failed starts queued before the fix (IDEA_012 via Q116, and the triage windows) fail the same way if retried on the old defaults.
+
+   **Related:** :need:`BUG_155 <BUG_155>` (fixed) is a different defect on the same chain path (the watcher lacks claude on PATH). It does not explain this one, because the failure here is a missing session row, not a missing program.
+
+   **Repro proof:** ``tests/test_adr_027_chain.py::test_BUG_158_default_first_prompt_carries_a_session_start`` and ``::test_BUG_158_a_default_prompt_start_binds_a_session``, each over the chain, triage and reproduce defaults, committed (2026-11-21), strict xfail. The first asserts the rendered default first prompt carries an ``invariant session start`` step (none of the three does). The second follows a default-prompt start with a fake window that runs the session start only when its prompt says so; all three fail with "no invariant session was bound 10 minutes after the window appeared". A control on the same harness, a user-written brief carrying the step, binds.
+
+   .. invariant-history:
+      - from: filed
+        to: reproduced
+        reason: 'Repro proof: tests/test_adr_027_chain.py::test_BUG_158_default_first_prompt_carries_a_session_start and ::test_BUG_158_a_default_prompt_start_binds_a_session (chain, triage, reproduce), committed (2026-11-21), strict xfail; the default first prompts carry no invariant session start, and a window that runs only what its prompt says fails at the bind timeout with no invariant session was bound 10 minutes after the window appeared'
+        forced: false
+      - from: reproduced
+        to: fixed
+        reason: 'Fixed: DEFAULT_CHAIN_PROMPT, DEFAULT_TRIAGE_PROMPT and DEFAULT_REPRODUCE_PROMPT open with invariant session start, session isolate --execute and session plan add (DEC_ADR_027_D62); the six BUG_158 repro tests in tests/test_adr_027_chain.py pass with the strict-xfail marker removed'
+        forced: false
+
+.. bug:: Nothing stops development on Haiku: oracle windows and agents inherit the host's default model
+   :id: BUG_159
+   :status: fixed
+   :severity: high
+   :priority: high
+   :area: host, oracle start and chain, agents rendering, pipeline audit
+   :affects: COMP_HOSTS_CLAUDE_CODE, COMP_HOSTS_CLAUDE_CODE_TELEMETRY, COMP_HOSTS_CLAUDE_CODE_LAUNCH, COMP_ORACLE_STARTSESSION, COMP_ORACLE_CHAINSTEP, COMP_CORE_AGENTS, COMP_CORE_MANIFEST, COMP_DOMAINS_PIPELINE
+
+   **Symptom:** On 2026-11-21 development sessions and their agents ran on Haiku. The pipeline audit recorded claude-haiku-5-5 as the observed model for bug-reproducer, feature-architect and compliance-reviewer across two managed projects. invariant itself could not prevent it, for three reasons. Every window the oracle opens (start-session, chained starts, triage and reproduce starts) passes no model and follows the host's global default. ``host.tier_map`` is empty in every managed project, so every agent inherits its window's model. Nothing checks the observed model. The user-level Claude Code settings named haiku as the default model; they now name opus, and that one setting is the only thing standing between the pipeline and Haiku.
+
+   **Expected:** The user's rulings (ruling: user, 2026-11-21):
+
+   1. Development never runs on Haiku. The default for development is Sonnet or Opus.
+   2. Agent tiers map through ``host.tier_map``: deep to opus, standard to sonnet, light to sonnet. This is set at the user level of the invariant config so every managed project gets it; a project may override it. The rendered agents in every managed project are re-rendered.
+   3. Oracle windows: when the user starts a new session (CLI start-session, the TUI, the phone page), the user can choose the model. Otherwise, and for every chained, triage and reproduce start, a setting's default applies, and that default is opus. The setting is host-side (the Claude Code adapter passes it as ``--model``); the oracle never imports ``hosts/``, only the CLI joins them.
+   4. A guard that blocks: a configurable list of forbidden models, default ``[haiku]``, at the user level. A design, review or repro agent whose observed model is forbidden blocks the gate it would satisfy; a launch whose model is forbidden is refused.
+   5. The engine stays model-agnostic in the sense of the standing design goal: model names live only in configuration and the host adapter, never in engine logic. The engine compares configured strings; it does not know model families.
+
+   **Repro:** With an empty ``host.tier_map`` and the host's global default set to a small model, start a chained session. The window and every agent it dispatches run on that model, the audit records it, and every gate passes.
+
+   **Suspected cause:** Known, by construction rather than by a fault in one site. The launch path passes no model, so a window takes the host's global default. ``ClaudeCodeHost.tier_hint`` resolves an agent's tier through ``host.tier_map``, and with the map empty ``render_agent`` writes no model line, so each agent inherits its window's model. The audit's observed model is recorded but no gate reads it. The detailed cause trail is in :need:`BUG_157 <BUG_157>` (closed as not a defect: the audit truly recorded Haiku).
+
+   **Affected:** :need:`COMP_HOSTS_CLAUDE_CODE` (``render_agent``, ``tier_hint``), :need:`COMP_HOSTS_CLAUDE_CODE_TELEMETRY` (the audit's observed subagent model), :need:`COMP_HOSTS_CLAUDE_CODE_LAUNCH` (the window launch, which passes no model), :need:`COMP_ORACLE_STARTSESSION` (oracle start-session, :need:`DEC_ADR_009_D16`), :need:`COMP_ORACLE_CHAINSTEP` (the chain step's launch, :need:`DEC_ADR_027_D9`), :need:`COMP_CORE_AGENTS` and :need:`COMP_CORE_MANIFEST` (agent tiers and ``host.tier_map``, :need:`DEC_ADR_012_D9`, IDEA_031 A7), :need:`COMP_DOMAINS_PIPELINE` (the audit line and the gates a forbidden model must block).
+
+   **Fix sketch / next step:** One fix session, run on Opus: the settings and their user-level defaults, the ``--model`` pass-through and the start-session model choice (CLI flag, TUI and phone picker), the forbidden-model gate on the audit's observed model, and a re-render of the agents in this repo. Follow-up chores re-render the agents in each other managed project. It may need an ADR amending :need:`DEC_ADR_012_D9` and :need:`DEC_ADR_009_D16`; that is the architect's call.
+
+   **Related:** :need:`BUG_157 <BUG_157>` (won't fix; its cause section explains how Haiku got in), :need:`BUG_158 <BUG_158>` (another defect on the same chained-start path).
+
+   **Repro proof:** ``tests/test_bug_159_repro.py``, committed fe8460a (2026-11-21), four cases under a strict expected failure. With the defaults only: an agent the audit observed on claude-haiku-5-5 still satisfies ``agents.design_agent_ran`` and ``agents.review_agent_ran`` (``pipeline gates``); ``oracle start-session`` and the chain step's launch build an argv with no ``--model``, where the ruling's default is opus. Not red, and not a code defect: ``host.tier_map`` set in the user-level defaults already renders deep to opus and standard to sonnet; what is missing is that configuration on this machine and a re-render.
+
+   .. invariant-history:
+      - from: filed
+        to: reproduced
+        reason: 'Repro proof: tests/test_bug_159_repro.py (4 cases, xfail strict), committed fe8460a on session/0cd5f81a (2026-11-21) — an agent observed on claude-haiku-5-5 still passes agents.design_agent_ran and agents.review_agent_ran; oracle start-session and the chain step''s launch carry no --model (expected opus).'
+        forced: false
+      - from: reproduced
+        to: fixed
+        reason: null
+        forced: false
+
+.. bug:: Oracle Needs-you proposal cards show with no action, and the chain keeps following a start whose host ended
+   :id: BUG_160
+   :status: fixed
+   :severity: medium
+   :priority: high
+   :area: oracle/chain
+   :affects: COMP_ORACLE_CHAINVIEW,COMP_ORACLE_PANEL,COMP_ORACLE_CHAINSTEP
+
+   **Symptom:** The oracle's Needs-you list shows proposal cards that offer no action. On 2026-11-23 about ten invariant proposal cards sat under Needs you with no button to press. The cause that day: the invariant chain was still following Q135, whose host window had died (its session was registered but no host was alive), so the chain kept "following" a start that was no longer running until the session was abandoned by hand.
+
+   **Expected:** (a) Every card under Needs you offers at least one action the user can take, or it is not listed there. (b) A chain whose followed start has lost its host notices that the host ended and stops following it, so the queue is not stalled silently.
+
+   **Repro:** Start a chained session so the chain follows it; kill the session's host window without ending the session. Add propose-mode queue entries to the same project. Open the oracle panel: the proposal cards appear under Needs you with no Start button, and the chain does not move on.
+
+   **Suspected cause:** Two defects. (a) ``_offers()`` in ``src/invariant/oracle/chainview.py`` offers START for a propose entry only when the project's chain has no current start (``if not current:``), and ``panel.py`` still emits the proposal card when no offer was made, so the card has no button. (b) The chain's follow step treats a registered session with no live host as still current. Whether IDEA_064 and ADR-031 would remove (b) is unknown: they cover a finished session ending its own window, not a host that died.
+
+   **Affected:** the oracle chain view and panel (``oracle/chainview.py``, ``oracle/panel.py``) and the chain follow step (``oracle/chainstep.py``); owner components per the oracle architecture doc and ADR-027.
+
+   **Fix sketch / next step:** bug-reproducer first: a red test that a propose entry under a current start whose host is dead is either offered an action or not listed under Needs you, and a red test that the chain stops following a start whose host has ended. Related to IDEA_066 (the proposal accept, defer and backlog-bottom flow), which gives a proposal its own actions regardless of the chain state.
+
+   **Related:** IDEA_064 (seamless chain, proposed), ADR-027, ADR-031, IDEA_066 (queue proposal flow, filed the same day).
+
+   .. invariant-history:
+      - field: affects
+        was: null
+        now: COMP_ORACLE_CHAINVIEW,COMP_ORACLE_PANEL,COMP_ORACLE_CHAINSTEP
+        reason: link the components the bug names (chainview, panel, chainstep) so docs.needs_traceable holds
+        date: '2026-11-23'
+      - from: filed
+        to: reproduced
+        reason: 'red run first in tests/test_adr_043_inc5.py: a proposal card under Needs you offered no action'
+        forced: false
+        evidence: 504274f3a8b531927ca2fec26ad04c9d80181e38
+      - from: reproduced
+        to: fixed
+        reason: '(a) every proposal card now offers actions or says why, DEC_ADR_043_D9, 504274f; (b) covered by ADR-038 DEC_ADR_038_D7/D10 (23f5217), chainstep _follow/_let_go/_crashed, tests/test_adr_038_inc2.py green: an unbound start whose host ended is let go and its entry requeued; for a bound session the chain reopens the window once and then notifies, rather than dropping the start'
+        forced: false
+        evidence: 504274f3a8b531927ca2fec26ad04c9d80181e38
+
+.. bug:: guidelines.instruction_files cannot express no instruction files, so a project exempting CLAUDE.md from isolation can neither render nor be checked
+   :id: BUG_161
+   :status: fixed
+   :severity: high
+   :priority: high
+   :area: core/manifest, domains/guidelines (render, generated_current gate)
+   :affects: COMP_CORE_MANIFEST,COMP_DOMAINS_GUIDELINES,COMP_CORE_GUIDELINES
+
+   **Symptom:** ``guidelines.instruction_files`` cannot express "no instruction files". Null means the host default (CLAUDE.md for claude_code). A project that exempts CLAUDE.md from session isolation (Heap does) then has ``invariant guidelines render`` refuse outright ("exempt from isolation", ADR-012 ruling 13), and the ``guidelines.generated_current`` gate warns that nothing can be checked. An empty list is rejected by manifest validation ("must be null or a list of paths"), so the project has no way to say it carries no instruction block.
+
+   **Expected:** An empty list means none: ``guidelines render`` writes the ruleset outputs and no instruction block, ``guidelines.generated_current`` checks only those outputs, and the refusal text for an exempt default names ``instruction_files: []`` as the fix.
+
+   **Repro:** in a project whose manifest exempts CLAUDE.md from session isolation, run ``invariant guidelines render``: it refuses. Set ``guidelines.instruction_files: []``: manifest validation rejects the value. Leave it null: the gate warns that nothing can be checked.
+
+   **Suspected cause:** The manifest validator for ``instruction_files`` accepts only null or a non-empty list, and null is resolved to the host default, so the render and the gate have no representation of an empty set.
+
+   **Affected:** :need:`COMP_CORE_MANIFEST` (the ``instruction_files`` validation), the guidelines render and ``guidelines.generated_current`` gate, :need:`COMP_DOMAINS_GUIDELINES`, :need:`COMP_CORE_GUIDELINES`; ADR-012 ruling 13. The affected managed project is Heap, whose ADR-032 rollout is paused on this by user ruling 2026-11-23.
+
+   **Fix sketch / next step:** Run ``bug-reproducer`` first: a red test that sets ``instruction_files: []`` and expects validation to accept it, render to write only the ruleset outputs, and the gate to check only those. Then ``feature-architect`` designs the fix; the manifest doc (``instruction_files`` is null or a non-empty path list) and ADR-012 ruling 13 text change with it. Priority high: it blocks a managed project's rollout.
+
+   **Repro proof:** ``tests/test_bug_161_empty_instruction_files.py`` (four ``test_BUG_161_*`` tests, each ``xfail(strict=True)``), committed 5b9b83a (2026-11-23) — asserts ``instruction_files: []`` loads (today: ManifestError "must be null or a list of paths, got []"), render with ``[]`` under an exempt CLAUDE.md writes the checklist and no block, ``guidelines.generated_current`` with ``[]`` is clean on the ruleset outputs alone, and the exempt-default refusal's fix names ``instruction_files: []``. The existing parametrised case in ``tests/test_guidelines.py`` that expects ``[]`` to be refused pins the defect and flips with the fix.
+
+   .. invariant-history:
+      - from: filed
+        to: reproduced
+        reason: 'Repro proof: tests/test_bug_161_empty_instruction_files.py (4 strict-xfail tests), committed 5b9b83a on session/090ca617 (2026-11-23) — asserts instruction_files: [] loads, render under an exempt CLAUDE.md writes no block, generated_current checks only ruleset outputs, and the exempt-default refusal names instruction_files: []'
+        forced: false
+        evidence: 5b9b83a0fbcd5f8da684a4070c8378107d9fe48a
+      - from: reproduced
+        to: fixed
+        reason: instruction_files [] now means no instruction file; DEC_ADR_012_B161
+        forced: false
+
+.. bug:: Abandoning a registered chained session counts as a failure: triage and retry are queued, and no yield path exists
+   :id: BUG_162
+   :status: fixed
+   :severity: high
+   :priority: high
+   :area: oracle/chain
+   :affects: COMP_ORACLE_CHAINSTEP
+   :also_needed: a command to close a queued or started entry as done by user ruling (no failed mark, no triage, no retry); today the only way is hand-editing docs/queue.json (dang commit 98af339)
+   :seen: dang Q140 2026-11-27
+
+   **Symptom:** A chained session that has only been registered (no worktree, no plan, no changes) and that the user wants to set aside has no exit except abandoning it. The oracle chain counts that abandonment as a failure of the queue entry: it marks the entry failed, queues a triage session at the head of the queue and a retry behind it, and spends the entry's one retry. Seen 2026-11-23: Q135 (ADR-018 increment 8, session bound in the watcher log as running) was abandoned from registered after about 4200 s with worktree, branch, plan and files all empty; the chain logged it as failed ("the session was abandoned"), queued triage Q148 at the head and retry Q147 behind it. The user had wanted to reorder (start another entry first); the chain refused a second start while Q135 was the one running chained session, and no command puts a started entry back on the queue. Secondary: the triage brief hard-codes the retry's queue id (Q147). When the queue was later edited (the retry removed and re-added as Q158, which carries no retry_of link), the brief's "invariant queue remove Q147" names an entry that no longer exists and the retry's link to the failed entry is lost.
+
+   **Expected:** A started chained entry that is still only registered can be yielded, meaning put back on the queue (at its place or a position the user names), without being counted as a failure: no failed mark, no triage, no retry spent. The failure path stays for sessions that did work and died. A triage brief names its retry in a way that survives queue edits (a retry_of link resolved at read time, not a baked-in id), and a re-added retry keeps its link to the failed entry.
+
+   **Repro:** Start a chained queue entry so the chain binds a session to it and the session stays registered with no worktree. Try to start a different entry of the same project: the chain refuses, because one chained session is already running. Abandon the registered session to free the chain: the entry is marked failed, a triage entry is queued at the head and a retry behind it. Then remove and re-add the retry: the new entry has no retry_of, and the triage brief still names the old id.
+
+   **Suspected cause:** Chain step failure handling treats every abandoned bound session as a failed run, with no distinction between abandoned-with-no-work and failed-after-work, and the chain has no yield transition for a started entry. The triage brief text is rendered once with the retry's id and stored. Exact sites unknown; start from the chain step's failure handling and the queue's retry creation.
+
+   **Affected:** the chain step (oracle/chainstep.py), the queue (oracle/queue), the session lifecycle (registered to abandoned edge); owner components per the oracle architecture doc and ADR-027 (chain, triage and retry rulings).
+
+   **Fix sketch / next step:** bug-reproducer first: a red test that abandoning a registered, work-free chained session does not mark the entry failed or queue triage and retry (or that a yield command returns the entry to the queue), and a red test that a triage brief's retry reference follows a queue edit. The fix is design-bearing (a yield path amends ADR-027), so it goes through feature-architect. Related: IDEA_066 already covers the retry inheriting the propose mode (Q135's retry came back proposed); this bug does not repeat that part. Related also BUG_160 (the chain keeps following a start whose host died, the same Q135 incident) and IDEA_064 / ADR-031 (seamless chain).
+
+   **Consequence seen:** a user-directed reorder cost a spurious failure in the chain history, a triage session run hours later, and Q135's one retry: if the retry now fails, the work is not tried again.
+
+   **Related:** IDEA_066, BUG_160, IDEA_064, ADR-027, ADR-031. Filed from triage session 6664efab (queue entry Q148, triage of Q135).
+
+   **Repro proof:** ``tests/test_bug_162_repro.py::test_BUG_162_work_free_abandon_of_a_chained_session_is_not_a_failure``,
+   committed (2026-11-23) — drives the real chain step over the real
+   ``chain.session_end`` and ``QueueDomain`` hands: an entry is started, its
+   window's session registers (no worktree, plan or files), binds, and is moved
+   registered -> abandoned. Asserts the entry is not marked failed and no triage
+   or retry naming it is queued. Today the entry is ``failed`` ("the session was
+   abandoned"), triage Q3 is queued at the head and retry Q2 (``retry_of`` Q1)
+   behind it, matching the live log. Strict xfail; red recorded with the wrapper
+   off. The secondary symptom (the triage brief bakes in the retry's id) is
+   confirmed by reading ``QueueDomain.fail``: the shipped triage template's
+   ``{retry}`` is filled with ``retried.id`` once, at fail time; no test of it
+   yet.
+
+   .. invariant-history:
+      - field: affects
+        was: null
+        now: COMP_ORACLE_CHAINSTEP
+        reason: link the chain step component the bug names so docs.needs_traceable holds
+        date: '2026-11-23'
+      - from: filed
+        to: reproduced
+        reason: red repro committed
+        forced: false
+      - field: severity
+        was: medium
+        now: high
+        reason: 'Owner 2026-11-27: fix asap. Recurred in dang: owner closed BUG_019 (Q140) after a no-repro device check; the abandoned work-free session d60dd7b5 marked Q140 failed and queued triage Q151 + retry Q150 at the head of dang''s queue, ahead of App Store release blockers; both removed by hand, Q140 hand-edited to done'
+        date: '2026-11-27'
+      - field: also_needed
+        was: null
+        now: a command to close a queued or started entry as done by user ruling (no failed mark, no triage, no retry); today the only way is hand-editing docs/queue.json (dang commit 98af339)
+        reason: 'Owner 2026-11-27: fix asap. Recurred in dang: owner closed BUG_019 (Q140) after a no-repro device check; the abandoned work-free session d60dd7b5 marked Q140 failed and queued triage Q151 + retry Q150 at the head of dang''s queue, ahead of App Store release blockers; both removed by hand, Q140 hand-edited to done'
+        date: '2026-11-27'
+      - field: seen
+        was: null
+        now: dang Q140 2026-11-27
+        reason: 'Owner 2026-11-27: fix asap. Recurred in dang: owner closed BUG_019 (Q140) after a no-repro device check; the abandoned work-free session d60dd7b5 marked Q140 failed and queued triage Q151 + retry Q150 at the head of dang''s queue, ahead of App Store release blockers; both removed by hand, Q140 hand-edited to done'
+        date: '2026-11-27'
+      - from: reproduced
+        to: fixed
+        reason: work-free abandon yields; yield and done verbs; ADR-027 ruling 23
+        forced: false

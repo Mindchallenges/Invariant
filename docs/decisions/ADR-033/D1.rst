@@ -1,0 +1,495 @@
+ADR-033: D1 to D17
+==================
+
+.. dec:: Owners and version: the plugins block is ruleset version 3, core/guidelines derives, domains/guidelines writes
+   :id: DEC_ADR_033_D1
+   :status: accepted
+   :part_of: DEC_ADR_033
+   :amends: DEC_ADR_012_D3
+   :affects: COMP_CORE_GUIDELINES, COMP_DOMAINS_GUIDELINES, COMP_CMD_GUIDELINES, COMP_CORE_RULES, COMP_DATA_SCAFFOLD, COMP_DOMAINS_DOCS, COMP_ADAPTERS_BASE
+
+   *Design reading.* Every responsibility here already has an owner in
+   :doc:`/architecture/overview`; none is forked.
+
+   - **The version.** The ``plugins`` block is new top-level content, so the
+     ruleset schema becomes version 3. A version-2 ruleset loads as before,
+     with no map. A build that reads only version 2 refuses a version-3 file
+     by its version, saying why, as ADR-032 D2 did for version 2.
+   - **``core/guidelines``** validates the block and derives its rules, pure
+     functions over the parsed ruleset beside the layer derivation
+     (``_derived_rule``'s sibling). The two new check kinds
+     (:need:`DEC_ADR_033_D6`, :need:`DEC_ADR_033_D5`) join ``KINDS`` and
+     ``BASELINE_KINDS`` (today ``pattern`` and an ``imports`` ``boundary``).
+   - **``domains/guidelines``** writes: the adopt merge copies the block, and
+     the user's rulings on it (essential, external approval) are recorded
+     there, at a terminal, as ADR-032 D7's exceptions are.
+   - **``domains/docs``**' ``default_ruleset``, the one fill the starter and
+     the adopt merge share, fills the kit's ``tests`` part from the
+     adapters' test globs as it fills ``{{sources}}`` (:need:`DEC_ADR_033_D6`).
+   - **``core/rules``** owns the one new registered gate,
+     ``plugins.removal_proven`` (:need:`DEC_ADR_033_D3`).
+   - **The adapters** answer imports as today; ``adapters/base``'
+     ``Reference`` gains an external form for package imports
+     (:need:`DEC_ADR_033_D20`), and a sibling of ``source_globs`` spelling
+     an ecosystem's test globs (:need:`DEC_ADR_033_D6`).
+   - **Patterns.** The derivation is Interpreter over the map's data (the
+     map is a small language whose sentences become rules), as the layer
+     derivation already is; the two new kinds are Strategy implementations
+     of the existing check seam. No other abstraction is added.
+   - **Arrows.** None new: every arrow these decisions use exists.
+
+.. dec:: A judgement rule and a plugins map, shipped empty, from which mechanical rules are derived
+   :id: DEC_ADR_033_D2
+   :status: accepted
+   :part_of: DEC_ADR_033
+   :amends: DEC_ADR_012_D3
+   :affects: COMP_CORE_GUIDELINES, COMP_DATA_SCAFFOLD, COMP_CMD_GUIDELINES
+
+   Ruling :ref:`1 <adr-033-ruling-1>`.
+
+   - **The judgement rule.** ``plugins.features-are-plugins`` in a new
+     ``plugins`` section of the starter: "Every feature a change adds or
+     edits (a screen, a tool, a command, an in-screen feature) and every
+     cross-cutting domain style is a plug-in in the ruleset's plugins map:
+     it brings its own screens, settings, words, entitlements and tests,
+     reaches the host only through the SDK surface, reaches another plug-in
+     only through a declared requirement or a slot, and can be removed
+     without breaking the build or the tests." Fix guidance: move the
+     feature's files under its own plug-in paths, register it at the
+     composition root and in the registries, and replace each direct
+     reference with a slot contribution or a declared requirement.
+     ``severity: blocker``, ``owner: user``, phases design, review and
+     landing, ``applies_to`` the project's source globs (as the SOLID rules
+     are written), ``check: {kind: judgement, evidence: citation, scope:
+     diff}``, its one N/A the mechanical ``no_executable_change``.
+   - **The map.** A top-level ``plugins`` block, ``owner: user``, with an
+     ``origin`` like the layer block's. The starter writes every key with an
+     empty value, so a new project is told what to fill and is blocked by
+     nothing until it does. Its shape:
+
+     .. code-block:: yaml
+
+        plugins:
+          owner: user
+          severity: blocker
+          evidence: imports          # imports | fitness | judgement
+          host:
+            composition_root: []     # globs (D9)
+            sdk:
+              surface: []            # globs (D10)
+              version: null          # semver of the surface (D22)
+              compat_test: null      # selector of an API-compatibility check (D22)
+            ports:
+              entitlements: []       # globs of the licence port (D17)
+              flags: []              # optional runtime-flag port (D24)
+            slots: []                # [{id, title}] (D11)
+          kit:                       # named parts, globs relative to a plug-in's root (D6)
+            tests: []
+          namespaces: []             # [{kind, in, key}] (D14)
+          separator: "."
+          registries:                # the project's own files (D5)
+            presence: {path: null, entry: null}
+            tiers: {path: null, entry: null}
+          capabilities: []           # the vocabulary plug-ins declare from (D23)
+          capability_surfaces: {}    # capability -> SDK globs that hand it out (D23)
+          tiers: []                  # [{id, grants: [entitlement, ...]}] (D17)
+          build_profiles: []         # [{id, plugins, tier}] (D19)
+          removal_test:              # project-wide (D3)
+            selector: null           # template naming {plugin} and {mode}
+          map: []                    # the plug-ins (D12)
+
+     ``build_profiles`` is named so to stay apart from invariant's own rule
+     profiles (``loose``, ``standard``, ``strict``).
+   - **Derived rules.** Once a project fills the map, the load derives the
+     mechanical rules of D3 to D24, each a rule like any other: rendered on
+     the rules page with a "derived from the plugins map" note, selected by
+     ``guidelines show``, baselined (ADR-012 D6), overridable only as
+     ADR-032 D7 says. Ids are ``plugins.<rule>`` for host-wide rules and
+     ``plugins.<plugin id>.<rule>`` for per-plug-in ones.
+   - **An empty map** derives nothing; ``guidelines.ruleset_valid`` notes
+     "the plugins map names no plug-in" (a note, as for an unmapped layer).
+     The judgement rule still holds over every change.
+
+.. dec:: The removal proof is a required test: project-wide by plug-in id, overridable per plug-in, recorded as evidence
+   :id: DEC_ADR_033_D3
+   :status: accepted
+   :part_of: DEC_ADR_033
+   :affects: COMP_CORE_GUIDELINES, COMP_CORE_RULES, COMP_DOMAINS_PIPELINE, COMP_DATA_PROFILES
+
+   Ruling :ref:`2 <adr-033-ruling-2>`; the modes and the selection are
+   :need:`DEC_ADR_033_D16`'s.
+
+   - **The test.** ``removal_test.selector`` is a selector template the
+     project's test runner understands, naming ``{plugin}`` and ``{mode}``
+     (and ``{profile}`` where the project's builds need it). A map entry's
+     own ``removal_test: {selector}`` overrides it for that plug-in.
+   - **Owed.** A mapped plug-in with no selector, its own or the project's,
+     is a finding of ``plugins.<id>.removal-test``, which cannot be baselined
+     away silently: a project that has no removal test yet baselines the
+     findings, and each new plug-in owes one at once.
+   - **Evidence.** The ``fitness`` engine (ADR-032 D3) answers each owed
+     run: the latest recorded run of the filled-in selector over the final
+     tree passed, failed, or is missing. ``invariant pipeline test --selector
+     <filled selector>`` records one; a missing run fails with that line.
+   - **The gate.** ``plugins.removal_proven``, a registered rule, reads the
+     owed runs for the change (D16) and fails on any missing or red one:
+     ``block`` in ``standard`` and ``strict``, ``warn`` in ``loose``, like
+     ``guidelines.blocking_verdicts``. Lowering it is a loosening that needs
+     the user's ruling (ADR-021 D6).
+   - **The harness is the project's.** Excluding paths from a build is
+     ecosystem-specific, so the project writes the harness behind the
+     selector; invariant states the contract (D15, D16) and records the
+     result. The rollout session of each project writes its harness.
+
+.. dec:: Severity blocker, every project, commands and tools included
+   :id: DEC_ADR_033_D4
+   :status: accepted
+   :part_of: DEC_ADR_033
+   :affects: COMP_DATA_SCAFFOLD, COMP_CORE_GUIDELINES, COMP_CORE_VERDICTS
+
+   Ruling :ref:`3 <adr-033-ruling-3>`.
+
+   - The judgement rule and every derived rule default to ``blocker``; the
+     block's ``severity`` sets the derived rules' level, and the user lowers
+     it through ADR-032 D7's route 3.
+   - No ``not_applicable_when`` condition names a project kind. A command-line
+     tool maps each command group, and a tool host each tool, as a plug-in;
+     the rule's statement says so, so a reviewer cannot read it as "this
+     project has no features".
+   - A ``na`` verdict on the judgement rule is refused at submission, as for
+     every ``owner: user`` rule (ADR-032 D7).
+
+.. dec:: Presence and tier registries are the project's own files, held level with the map by a listed check
+   :id: DEC_ADR_033_D5
+   :status: accepted
+   :part_of: DEC_ADR_033
+   :amends: DEC_ADR_012_D4
+   :affects: COMP_CORE_GUIDELINES, COMP_CORE_FINDINGS
+
+   *Amended 2026-12-23 by* :need:`DEC_ADR_045` (IDEA_097, accepted, not
+   built): the presence registry may be a list of files
+   (:need:`DEC_ADR_045_D15`).
+
+   Ruling :ref:`4 <adr-033-ruling-4>`.
+
+   - **The files.** ``registries.presence`` and ``registries.tiers`` each
+     name a project file (``path``) and an ``entry`` regular expression with
+     a named group ``id`` that finds each registered plug-in id in it, in
+     whatever language the file is written. Either may stay null; the map
+     then says so in ``guidelines show`` and derives nothing for it.
+   - **A new check kind, ``listed``.** ``check: {kind: listed, file, entry,
+     ids}``: the ids the expression finds in the file equal the given set.
+     A missing id is a finding naming the plug-in ("<id> is not in the
+     presence registry"); an extra id is a finding at its line ("the
+     presence registry names <id>, which the map does not"). The file not
+     existing is one finding. It is mechanical and baselined as a
+     ``pattern`` rule is (:need:`DEC_ADR_033_D1`).
+   - **Derived.** ``plugins.presence-registry`` with ``ids`` every in-repo
+     and external plug-in; ``plugins.tier-registry`` with ``ids`` every
+     plug-in that needs an entitlement (essential ones never do, D21).
+   - **The change half.** Because the check reads the final tree, adding or
+     removing a plug-in without its registry entry fails in that same
+     change: the "cochange" the user named is this check's effect, not a
+     separate ``cochange`` rule.
+
+.. dec:: The kit: named parts, each a glob in the plug-in's root; the default ships tests only
+   :id: DEC_ADR_033_D6
+   :status: accepted
+   :part_of: DEC_ADR_033
+   :amends: DEC_ADR_012_D4
+   :affects: COMP_CORE_GUIDELINES, COMP_DATA_SCAFFOLD, COMP_DOMAINS_DOCS, COMP_ADAPTERS_BASE
+
+   Ruling :ref:`5 <adr-033-ruling-5>`.
+
+   - **The block.** ``kit`` maps a part name to globs relative to a plug-in's
+     ``root`` (D12). The starter writes one part, ``tests``, filled with the
+     adapter's test globs (a new sibling of ``source_globs``) as
+     ``{{sources}}`` is filled for the SOLID rules (``domains/docs``'
+     ``default_ruleset``).
+     A project adds parts (``settings``, ``words``, ``screens``) as it
+     decides; a map entry may set ``kit_skip: [part]`` only with a ``ruled``
+     entry, since it narrows an ``owner: user`` block.
+   - **A new check kind, ``exists``.** ``check: {kind: exists, root,
+     globs}``: at least one file under ``root`` matches one of ``globs``.
+     Derived per plug-in and part as ``plugins.<id>.kit-<part>``. An
+     external plug-in has no root in the repository and derives none.
+
+.. dec:: Plug-ins depend only through declared requires and the required plug-in's public surface; removal cascades
+   :id: DEC_ADR_033_D7
+   :status: accepted
+   :part_of: DEC_ADR_033
+   :affects: COMP_CORE_GUIDELINES, COMP_ADAPTERS_PYTHON, COMP_ADAPTERS_DART, COMP_ADAPTERS_NODE
+
+   Rulings :ref:`6 <adr-033-ruling-6>` and :ref:`9 <adr-033-ruling-9>`.
+
+   - **The entry keys.** ``requires: [plugin id]`` and ``surface: [glob]``
+     (the files dependants may import; default the plug-in's ``entry``).
+   - **The derived rule.** ``plugins.<id>.imports-declared``: ``check:
+     {kind: boundary, engine: <block evidence>, only: [the plug-in's own
+     paths, the host SDK surface, each required plug-in's surface, each
+     declared capability's surface (D23)]}``. Any other project file is a
+     finding: another plug-in's internals, an undeclared plug-in, the host
+     outside its SDK surface. An import outside the project stays outside
+     the kind, except an external plug-in's package (D20).
+   - **Validation at load.** ``requires`` naming no plug-in in the map is
+     refused by ``guidelines.ruleset_valid``.
+   - **The cascade.** The removal test of a plug-in removes its transitive
+     dependants with it (D16 selects them), and the presence registry
+     check knows nothing of cascades: a build profile that leaves out a
+     required plug-in but keeps its dependant is refused at load (D19).
+   - *Amended 2026-12-06 by* :need:`DEC_ADR_033_D26` *(ruling 27):* the
+     cascade follows ``extends`` as it follows ``requires``.
+
+.. dec:: Adoption and rollout: invariant adopts with a baseline, each other project in its own session
+   :id: DEC_ADR_033_D8
+   :status: accepted
+   :part_of: DEC_ADR_033
+   :amends: DEC_ADR_032_D8
+   :affects: COMP_DOMAINS_GUIDELINES, COMP_CMD_GUIDELINES, COMP_DATA_SCAFFOLD
+
+   Rulings :ref:`7 <adr-033-ruling-7>` and :ref:`25 <adr-033-ruling-25>`.
+
+   - **Copied, as ADR-032 D8 copies.** The starter at ``init`` writes the
+     judgement rule and the empty block; ``invariant guidelines adopt`` adds
+     both to an existing ruleset when absent, records the baseline of the
+     rules it added and renders, at a terminal. ``origin`` lets a later run
+     tell an untouched block from one the user filled.
+   - **invariant** (ruling :ref:`25 <adr-033-ruling-25>`). Each top-level command group
+     (``session``, ``pipeline``, ``queue``, ``item``, ``docs``, ``store``,
+     ``guidelines``, ``oracle`` and the rest the parser names) is a plug-in
+     in invariant's map, its paths the modules only it uses. ``cli/main.py``
+     stays host and is the composition root for now, so its direct imports
+     of domain internals are baselined findings of the derived rules. No
+     command is marked essential: that needs the user's reason (D21). The
+     removal harness for invariant (a parser built without a group's
+     module) is written in the adoption increment.
+   - **The migration** of invariant's commands into plug-ins (a module per
+     group registering its parser at the composition root, the domains
+     reached only through an SDK surface) is filed as backlog items by the
+     adoption increment, one per group or batch, and paid down by the
+     Boy-Scout rule and those items. This record does not schedule them.
+   - **The rollout.** After invariant's increments land, each other managed
+     project gets one rollout session, queued and run in that project, never
+     from this repository: adopt, baseline, write the removal harness, fill
+     what of the map the project already has. This repository records no
+     other project's map or content; filling each project's map is that
+     project's own work.
+
+.. dec:: One composition root: the only host code that imports a plug-in's entry point
+   :id: DEC_ADR_033_D9
+   :status: accepted
+   :part_of: DEC_ADR_033
+   :affects: COMP_CORE_GUIDELINES
+
+   Ruling :ref:`8 <adr-033-ruling-8>`.
+
+   - Each map entry names ``entry: [glob]``, the file or files the host
+     loads it through (default: none, which is a finding of
+     ``plugins.<id>.entry``, "names no entry point").
+   - **Derived.** ``plugins.host-imports-entry-only``: applies to every
+     project source file in no plug-in's paths, ``check: {kind: boundary,
+     forbid: [every plug-in's paths]}``, so host code imports no plug-in at
+     all; and ``plugins.composition-root-entry-only``: applies to
+     ``host.composition_root``, forbidding every plug-in's paths minus its
+     ``entry`` (the boundary lists gain an ``except`` glob list for this).
+     The composition root is excluded from the first rule.
+   - A composition-root glob that matches files inside a plug-in is refused
+     at load: the root is host code.
+
+.. dec:: The host SDK surface: the only host code a plug-in imports
+   :id: DEC_ADR_033_D10
+   :status: accepted
+   :part_of: DEC_ADR_033
+   :affects: COMP_CORE_GUIDELINES
+
+   Ruling :ref:`9 <adr-033-ruling-9>`.
+
+   - ``host.sdk.surface`` names the globs of the host's plug-in SDK: the
+     interfaces, value types and ports a plug-in may use. It is the
+     ``only`` list's host part in :need:`DEC_ADR_033_D7`'s rule.
+   - The surface sits in the inner layers the layer map names (the ports a
+     plug-in needs are interfaces the inner layers own, ADR-032 D4's
+     dependency inversion); the layer rules are unchanged.
+   - An empty surface with a mapped plug-in means a plug-in may import no
+     host code; ``guidelines show`` says so, so the project notices.
+
+.. dec:: Slots: host-declared extension points, plug-ins contribute and may offer their own; optional integration never imports
+   :id: DEC_ADR_033_D11
+   :status: accepted
+   :part_of: DEC_ADR_033
+   :affects: COMP_CORE_GUIDELINES
+
+   Ruling :ref:`10 <adr-033-ruling-10>`.
+
+   - ``host.slots: [{id, title}]`` declares the host's extension points
+     (navigation, settings, a toolbar: the project names them). A map entry
+     declares ``contributes: [slot id]`` and ``offers: [{id, title}]``.
+     Slot ids of a plug-in's own slots are namespaced by its id (D14).
+   - **Validation at load.** A contribution to a slot no host or plug-in
+     declares is refused. A contribution to a slot another plug-in offers
+     needs no ``requires``: it is optional integration, present when both
+     are and silent otherwise, and it imports nothing (D7's rule already
+     forbids the import).
+   - **Proof.** The removal test's absent mode (D16) covers a plug-in whose
+     offered slot loses its contributors and a contributor whose slot's
+     owner is gone. The SDK's slot registry itself is the host's code; the
+     rule's statement names "contribute through a slot" as the fix for an
+     optional reference.
+   - *Amended 2026-12-06 by* :need:`DEC_ADR_033_D26` *(ruling 27):* a
+     contribution to another plug-in's slot stays optional unless the
+     contributor declares ``extends`` on that plug-in, which makes it a
+     child that needs the parent enabled and goes with it.
+
+.. dec:: The map is flat; a plug-in's paths are a glob list; the layer rules apply inside
+   :id: DEC_ADR_033_D12
+   :status: accepted
+   :part_of: DEC_ADR_033
+   :amends: DEC_ADR_032_D2
+   :affects: COMP_CORE_GUIDELINES
+
+   Ruling :ref:`11 <adr-033-ruling-11>`.
+
+   - ``map`` is a list of entries with no nesting: ``id`` (lowercase, digits
+     and hyphens, unique), ``title``, ``root`` (a folder, for the kit),
+     ``paths`` (globs; a vertical slice across layer folders is allowed),
+     optional ``exclude``, and the keys the other decisions add.
+
+     .. code-block:: yaml
+
+        map:
+          - id: example-feature
+            title: Example feature
+            root: src/features/example-feature
+            paths: ["src/features/example-feature/**", "test/example-feature/**"]
+            entry: ["src/features/example-feature/plugin.*"]
+            surface: ["src/features/example-feature/api/**"]
+            requires: [example-base]
+            sdk: ">=1.0.0 <2.0.0"
+            entitlements: [example-feature.use]
+            capabilities: [storage]
+            contributes: [settings]
+            offers: []
+            data: {on_remove: dormant}
+
+   - **A file in two plug-ins** is a finding of each plug-in's derived
+     rules, unanswered and so failing, as a file in two layers is; the fix is
+     an ``exclude``.
+   - **Layers inside.** A plug-in's files are also in the layer map's
+     layers; the derived layer rules run on them unchanged, so a plug-in's
+     entities never import its own adapters. Neither map overrides the other.
+
+.. dec:: A cycle in requires is a blocker, refused at load
+   :id: DEC_ADR_033_D13
+   :status: accepted
+   :part_of: DEC_ADR_033
+   :affects: COMP_CORE_GUIDELINES, COMP_CORE_RULES
+
+   Ruling :ref:`12 <adr-033-ruling-12>`.
+
+   - ``guidelines.ruleset_valid`` refuses a ruleset whose ``requires`` graph
+     has a cycle, naming the cycle in order ("a requires b requires a").
+     A refused ruleset blocks every guideline gate, so the cycle blocks
+     whatever the block's severity.
+   - A self-requirement is a cycle of one.
+   - *Amended 2026-12-06 by* :need:`DEC_ADR_033_D26` *(ruling 27):* the
+     graph is ``requires`` and ``extends`` together.
+
+.. dec:: Settings keys, words, routes and data are namespaced by plug-in id, checked by derived pattern rules
+   :id: DEC_ADR_033_D14
+   :status: accepted
+   :part_of: DEC_ADR_033
+   :affects: COMP_CORE_GUIDELINES
+
+   Ruling :ref:`13 <adr-033-ruling-13>`.
+
+   - ``namespaces: [{kind, in, key}]``: ``kind`` is a label the project
+     chooses (the starter's comment names settings, words, routes and data),
+     ``in`` the globs relative to a plug-in's root where such keys are
+     declared, ``key`` a regular expression with a named group ``key``.
+     ``separator`` (default ``.``) joins id and key.
+   - **Derived.** ``plugins.<id>.namespace-<kind>``: an existing ``pattern``
+     rule over the plug-in's ``in`` files whose expression is ``key`` with
+     the ``key`` group required not to start with ``<id><separator>``. No
+     new kind is needed.
+   - Where the project's keys cannot be found by one expression, the
+     judgement rule's statement covers namespacing and the reviewer cites
+     it.
+
+.. dec:: Removed means excluded from the build, never a runtime flag
+   :id: DEC_ADR_033_D15
+   :status: accepted
+   :part_of: DEC_ADR_033
+   :affects: COMP_CORE_GUIDELINES, COMP_DATA_AGENTS
+
+   Ruling :ref:`14 <adr-033-ruling-14>`.
+
+   - The removal test's ``absent`` mode builds the project with the
+     plug-in's paths (and its dependants') excluded from the build's inputs,
+     its composition-root registration and registry entries left out as the
+     project's build does for a profile that omits it. A test that only
+     switches a flag at runtime does not answer ``absent``; the contract on
+     the rules page says so, and the reviewer checks the harness against it
+     once, when it is written.
+   - A runtime flag narrows presence only through the optional port
+     (:need:`DEC_ADR_033_D24`); it is never the removal.
+   - *Amended 2026-12-06 by* :need:`DEC_ADR_033_D28` *(ruling 27):* the
+     dependants ``absent`` leaves out are those through ``requires`` and
+     ``extends``.
+
+.. dec:: Three proofs per plug-in: absent, present but locked, and the empty host; touched plug-ins per change, the full matrix daily
+   :id: DEC_ADR_033_D16
+   :status: accepted
+   :part_of: DEC_ADR_033
+   :affects: COMP_CORE_RULES, COMP_DOMAINS_PIPELINE, COMP_CORE_SWEEP, COMP_DOMAINS_SWEEP
+
+   Ruling :ref:`15 <adr-033-ruling-15>`, within ADR-010 D10
+   (:need:`DEC_ADR_010_D10`).
+
+   - **The modes** ``{mode}`` takes: ``absent`` (built without the plug-in
+     and its dependants: builds, tests pass, the plug-in's slots and
+     contributions are gone, its data left as its policy says, D18);
+     ``locked`` (built in, its entitlements not granted: builds, tests pass,
+     its features are refused through the entitlement port, no data
+     touched); ``empty`` (no plug-in at all, ``{plugin}`` filled with the
+     empty string: the host builds and its tests pass).
+   - **Per change**, ``plugins.removal_proven`` owes: for each plug-in whose
+     paths the change touches, and each transitive dependant of one,
+     ``absent`` and ``locked``; ``empty`` when the change touches host code,
+     the SDK surface or the composition root. A change touching no plug-in
+     and no host code owes nothing.
+   - **Daily**, the sweep (``invariant sweep run``) runs every plug-in's
+     ``absent`` and ``locked``, ``empty``, and every build profile (D19),
+     recorded as sweep evidence; ``sweep.fresh`` reports a stale matrix as it
+     reports a stale whole suite. No change ever owes the full matrix.
+   - **Essential plug-ins** (D21) owe ``absent`` too, and are not exempt
+     from ``empty``.
+   - *Amended 2026-12-06 by* :need:`DEC_ADR_033_D28` *(rulings 27 and
+     28):* dependants are read through ``requires`` and ``extends``, and a
+     fourth mode, ``resolved``, is owed by each plug-in another one
+     requires, wherever its ``absent`` is owed.
+
+.. dec:: Tier is entitlements: plug-ins name them, tiers bundle them at build time, a host port grants them at runtime, the licence provider is a plug-in
+   :id: DEC_ADR_033_D17
+   :status: accepted
+   :part_of: DEC_ADR_033
+   :affects: COMP_CORE_GUIDELINES
+
+   Ruling :ref:`16 <adr-033-ruling-16>`.
+
+   - **Entitlements.** A map entry's ``entitlements: [name]`` lists what the
+     plug-in needs to be usable; names are namespaced by the plug-in id
+     (D14's separator). A plug-in with none is free in every tier.
+   - **Tiers.** ``tiers: [{id, grants: [entitlement]}]`` are build-time
+     bundles; the tier registry (D5) is the project's file that carries
+     them. An entitlement no tier grants is allowed only if marked
+     ``runtime_only: true`` on the plug-in (sold only by licence or
+     purchase); otherwise it is refused at load as unreachable.
+   - **The port.** ``host.ports.entitlements`` names the host's licence
+     port: an interface in the SDK surface through which a plug-in asks
+     whether an entitlement is granted. The licence provider (a store, a
+     licence file, a server) is a plug-in implementing that port, mapped
+     like any other, so the host and every feature build and test without
+     it (the ``locked`` mode).
+   - **Derived.** No plug-in but the provider imports a licence or purchase
+     SDK: that is the capability ``purchases`` (D23), which only a provider
+     declares by convention; the judgement rule's statement names it.

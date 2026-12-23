@@ -390,6 +390,8 @@ def test_the_clean_landing_carries_every_landing_gate(shipped):
         "docs.increments_carried",
         "docs.mandate_kept",
         "docs.needs_traceable",
+        "docs.page_level",
+        "docs.page_size",
         "docs.updated",
         "items.decisions_linked",
         "lint.clean",

@@ -65,7 +65,7 @@ ACCEPTED_MANIFEST = (
     "\n"
     "items:\n"
     "  backend: sphinx_needs\n"
-    "  path: invariant-docs/backlog.rst\n"
+    "  path: invariant-docs/backlog\n"
     "\n"
     "guidelines:\n"
     "  ruleset: invariant-docs/guidelines/ruleset.yaml\n"

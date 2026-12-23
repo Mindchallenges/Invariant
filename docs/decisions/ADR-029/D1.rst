@@ -1,0 +1,486 @@
+ADR-029: D1 to D14
+==================
+
+.. dec:: Typing into a live Claude window is a second power beside the confirmed action
+   :id: DEC_ADR_029_D1
+   :status: accepted
+   :part_of: DEC_ADR_029
+   :amends: DEC_ADR_007_D18, DEC_ADR_009_D1, DEC_ADR_009_D8, DEC_ADR_008_D8
+   :affects: COMP_ORACLE_WEBACTIONS, COMP_ORACLE_ACTIONS, COMP_ORACLE_WEB, COMP_HOSTS_CLAUDE_CODE_LAUNCH
+
+   Rulings :ref:`3 <adr-029-ruling-3>`, :ref:`4 <adr-029-ruling-4>` and
+   :ref:`5 <adr-029-ruling-5>`.
+
+   Until now the oracle had one power that changes anything: the confirmed
+   action, an ``invariant`` argv run with no shell (ADR-007 D18, ADR-009 D1).
+   This record adds a second, **session input**: what a paired device asked
+   to be typed into one live Claude window. It is a separate path with its
+   own module (``oracle/talk``, D4), its own routes (D5) and its own audit
+   lines, and it never runs a program.
+
+   - **What may be typed** is one of four inputs and nothing else: a
+     ``message`` (free text, which includes a slash command, ruling 4), an
+     ``interrupt`` (the Esc key), a ``question`` answer (a choice, several
+     for a multi-select, or "Other" with its text) and a ``permission``
+     answer (one of the choices the prompt offers). No input is ever a shell line, and the text is
+     data: it is handed to the host layer as an argument and reaches the tab
+     as typed characters, never as part of a script or a command.
+   - **Where.** A live Claude window the fresh scan verifies: a session's
+     current host or an orphan host, with a pid from Claude Code's record or
+     an ``attention+ps`` pid (IDEA_024, BUG_099), a start token and a tty,
+     running in a Terminal.app tab the host layer finds by that tty. A tab
+     where only a shell runs is refused (``no_claude``, as the nudge's). A
+     window with no tty (Remote Control only, an editor) or in another
+     terminal application can be read (D11) and not typed into; its detail
+     says "Send from here works for Terminal windows only". A ``conflict``
+     row, a gone host and a host of unknown liveness offer nothing.
+   - **Who.** A paired device (ADR-008 D3, D4), over the tailnet only
+     (ADR-008 D1). Nothing is typed on a signal of the oracle's own; the
+     chain's nudge stays ADR-027 D28's and is not this path.
+   - **What stays.** The confirmed action is unchanged: ``refusal`` still
+     refuses a runnable step on a row that waits on a prompt, and no
+     ``invariant`` argv can answer one. ADR-008 D8's sentence "nothing on the
+     page can answer a permission prompt: there is no route to one" holds for
+     the action routes and no longer for the page: the talk routes are that
+     route, under D3 and D9.
+
+.. dec:: One tap with Undo for messages, answers to questions and interrupts; a confirm sheet for permission answers
+   :id: DEC_ADR_029_D2
+   :status: accepted
+   :part_of: DEC_ADR_029
+   :amends: DEC_ADR_007_D18, DEC_ADR_009_D1, DEC_ADR_009_D6, DEC_ADR_008_D9, DEC_ADR_008_D10
+   :affects: COMP_ORACLE_PANEL, COMP_ORACLE_WEBPAGE, COMP_ORACLE_WEBACTIONS
+
+   Ruling :ref:`6 <adr-029-ruling-6>`.
+
+   **This departs from confirm-first, and says so plainly.** ADR-007 D18 made
+   every action two steps ("an action is never one key"), ADR-009 D1 and D6
+   kept that on the phone with a sheet that shows the command, and ADR-008
+   D9 and D10 made the server derive what runs and spend a nonce issued with
+   the confirm. A message, a slash command, a question answer and an
+   interrupt now take one tap and no sheet:
+
+   - **Undo, held on the server.** The tap posts the input, and the server
+     holds it for 5 seconds before it is due. The page shows it as "Sending…
+     Undo" for those seconds; Undo cancels it on the server and nothing is
+     typed. A page that closes or loses the connection in that time does not
+     cancel it: the tap was the decision, and the window is for changing
+     one's mind. Nothing reaches the session before the window ends.
+   - **The interrupt** takes the same one tap and the same Undo. It stops a
+     turn, which the person can resume with a message; it deletes nothing.
+   - **A permission answer always goes through a confirm sheet**, as an
+     action does: ADR-009 D6's bottom sheet, naming the session, the tool and
+     what it asks, and the exact choice ("Allow this once", "Allow always:
+     ``<the rule>``", "Deny"), with a nonce bound to the device, the row, the
+     choice and the fingerprint (D3), good for 120 seconds, spent by the
+     first answer that presents it (ADR-008 D10's rules). It has no Undo
+     window: the sheet was the second step, and delivery is due at once.
+   - **What ADR-008 D9 still means here.** The client names the row and the
+     input, and the server derives the target: which host, pid, start and
+     tty, from its own fresh scan. The text of a message or of an "Other"
+     answer is the one thing a client sends that is used as sent, as data. A
+     choice is named by its index in what the server read, and an index the
+     fresh read does not offer is refused.
+   - **The one-tap nonce.** Every one-tap input carries a talk nonce, issued
+     with the conversation read (D5), bound to the device, the row and the
+     fingerprint that read saw. One is live per device and row, replaced by
+     each read, good for 120 seconds, spent by the first input that presents
+     it. ADR-008 D10's ``Origin`` and ``Sec-Fetch-Site`` rules and its body
+     form apply unchanged, with a body of at most 32 KiB and a message of at
+     most 8000 characters.
+
+   *Rejected:* a confirm sheet for every message. The user chose one tap
+   with Undo (ruling 6); a sheet per message is the friction Remote Control
+   does not have. *Rejected:* Undo on the device only. A page that dies
+   could neither undo nor deliver, and a delay kept on the phone would let
+   the phone's clock decide what the Mac types.
+
+.. dec:: A fingerprint checked just before typing, and a receipt the next hook must carry
+   :id: DEC_ADR_029_D3
+   :status: accepted
+   :part_of: DEC_ADR_029
+   :amends: DEC_ADR_007_D5
+   :affects: COMP_ORACLE_ATTENTION, COMP_HOSTS_CLAUDE_CODE, COMP_ORACLE_WEBACTIONS, COMP_CLI_MAIN
+
+   Ruling :ref:`9 <adr-029-ruling-9>`.
+
+   - **The fingerprint** is the host id, the pid, the process start token,
+     the tty, and the waiting identity: the attention record's ``waiting``
+     kind and ``since``, or, for a host that is not waiting on anything, its
+     ``turn`` and ``turn_since``. The read that showed the person the session
+     records it; the input carries it (through the nonce, D2); the server
+     reads it again from a fresh scan and the host's facts (``ps``, the
+     per-process record) **just before typing**, after the Undo window and
+     after the quiet wait (D6). Any difference refuses, and nothing is typed:
+     "The session changed since you looked: <what changed>". A question or a
+     permission answer is refused the same way when the prompt it answers is
+     no longer the one waiting ("Claude is no longer waiting on that
+     question").
+   - **The receipt.** After typing, the host's next hook must carry the
+     input's hash within 5 seconds: ``UserPromptSubmit`` for a message, the
+     answered tool's hook for a question or a permission answer. The hook
+     side records, on the attention sidecar, ``received``: ``{kind, hash,
+     at}``, the SHA-256 of the text as Claude Code reports it, never the
+     text. This amends ADR-007 D5's list of what the sidecar holds. The host
+     layer names, per input kind, which hook or transcript entry is the
+     evidence and how its text is normalised before hashing; where Claude
+     Code fires no hook for an input (a built-in slash command, an
+     interrupt), the evidence is the transcript's next entry for that input,
+     read the same way. Matching evidence is "Delivered".
+   - **Not confirmed** is a send with no matching evidence in the window,
+     or evidence carrying another hash. It is never sent again. The page
+     shows "Not confirmed — check the session on the Mac" on that send, and
+     the watcher's notifier raises one alert (Mac banner and push, ADR-027
+     ruling 17) naming the session and "a message from the phone was not
+     confirmed", never its text.
+   - **Why a hash in the sidecar is no new exposure.** The sidecar lives in
+     the project's state root, never committed, on the Mac whose transcript
+     already holds the full text. A short answer's hash ("yes") can be
+     guessed; that guess reveals nothing the transcript beside it does not.
+   - *Rejected:* a retry after "not confirmed". A keystroke that landed
+     without a receipt (a hook that failed) would be typed twice (ruling 9).
+     *Rejected:* trusting the transcript alone, with no hook. Claude Code
+     writes the transcript after the turn starts, often seconds later; the
+     hook is immediate and is the shape the user chose.
+
+.. dec:: The oracle defines the talk seams; Claude Code's reading and typing live in the host layer
+   :id: DEC_ADR_029_D4
+   :status: accepted
+   :part_of: DEC_ADR_029
+   :affects: COMP_ORACLE_TALK, COMP_ORACLE_WEB, COMP_ORACLE_WEBACTIONS, COMP_HOSTS_CLAUDE_CODE_TALK, COMP_HOSTS_CLAUDE_CODE_LAUNCH, COMP_HOSTS_CLAUDE_CODE_TELEMETRY, COMP_CLI_MAIN
+
+   ADR-007 D11's shape again: the oracle names what it needs, a host module
+   supplies it, and the CLI joins the two. Nothing in ``oracle/`` imports
+   ``hosts/``; only the CLI imports the oracle.
+
+   - **``oracle/talk``** (new) owns the host-neutral part: the input kinds,
+     the fingerprint and its comparison, the Undo hold, the mid-turn queue
+     (D7), the delivery loop, the receipt wait, the talk nonces, and the
+     ``SessionTalk`` protocol it is handed. It reads the scan and the
+     attention store, and it writes nothing but its audit lines (D5).
+   - **``SessionTalk``**, the seam, has these methods; each answers a
+     host-neutral value or ``Unreadable(reason, version)``:
+
+     - ``conversation(host, after)``: the recent turns as entries (role,
+       text, a tool call's one-line summary, the entry's time), D11's caps
+       applied by the reader;
+     - ``pending(host)``: the question (its questions and choices, whether
+       it is multi-select, whether it has "Other") or the permission prompt
+       (the tool, what it asks, each choice in order, and for an
+       allow-always the rule as the prompt names it) the host waits on now;
+     - ``quiet(host)``: whether the tab has been unchanged and its input line
+       empty, D6;
+     - ``deliver(host, input)``: type it, or refuse with a reason
+       (``no_claude``, ``no_tab``, ``not_allowed``, ``unknown_shape``);
+     - ``receipt(host, input, since)``: the evidence of D3;
+     - ``rules(project)`` and ``remove_rule(project, rule)``: the
+       allow-always rules Claude Code keeps for a project, D9.
+
+   - **``hosts/claude_code_talk``** (new) implements it for Claude Code: the
+     transcript JSONL read (through ``claude_code_telemetry``'s tail reader,
+     which already returns a turn's role and text), the reading of a pending
+     question from the ``AskUserQuestion`` call in the transcript, the
+     reading of a permission prompt from the tab's visible contents together
+     with the pending tool call, the keystrokes each answer is (through
+     ``claude_code_launch``'s ``TerminalTyper``, extended to send named keys
+     as ``on run argv`` arguments, never text inside a script), the receipt,
+     and Claude Code's permission settings files. Every shape it knows is a
+     named pattern with the Claude Code versions it was seen on; anything
+     else is ``Unreadable`` (D11).
+   - **The CLI joins them** through one seam, ``_oracle_talk``, which ``oracle
+     web`` hands to the server, and which the suite replaces for every test
+     with a recorder that types nothing. The ``osascript`` guard in
+     ``conftest.py`` stays the backstop.
+
+.. dec:: Talk routes beside the action routes, and audit lines without the text
+   :id: DEC_ADR_029_D5
+   :status: accepted
+   :part_of: DEC_ADR_029
+   :amends: DEC_ADR_008_D13
+   :affects: COMP_ORACLE_WEB, COMP_ORACLE_WEBACTIONS, COMP_ORACLE_DEVICES
+
+   Ruling :ref:`7 <adr-029-ruling-7>`.
+
+   - ``GET /api/session?row=<key>[&after=<cursor>]``: the conversation
+     (D11), the pending question or prompt, whether send, answer and
+     interrupt are offered now and why not, this device's sends to the row
+     with their states, and a talk nonce (D2).
+   - ``POST /api/talk``: ``{row, nonce, kind, text | choice}``; 202 with a
+     send id. ``POST /api/talk/cancel``: ``{id}``, the Undo or the removal of
+     a queued send, by the device that made it.
+   - ``GET /api/talk/confirm?row=<key>&choice=<n>``: a permission answer's
+     sheet and its nonce (D2).
+   - ``GET /api/rules`` and ``POST /api/rules/remove``: the phone-rule list
+     and a removal, the latter through the confirm sheet (D9).
+   - All behind the token (ADR-008 D4), with the ``Origin`` rules of an
+     action for every ``POST``; a refusal is a 409 with one plain reason.
+   - **Audit.** Each send appends JSON lines to ``web/actions.log``, the log
+     ADR-008 D13 keeps, with ``event`` one of ``talk-held``, ``talk-queued``,
+     ``talk-typed``, ``talk-delivered``, ``talk-not-confirmed``,
+     ``talk-cancelled``, ``talk-dropped`` and ``talk-refused``, and ``at``,
+     ``send``, ``device`` and ``device_name``, ``row``, ``host``, ``kind``,
+     ``length`` (characters), ``hash`` (SHA-256 of the text as typed) and,
+     for a refusal, the reason's code. Never the text, a choice's label or a
+     rule's text: a permission answer records the choice's index and kind.
+     "No record, no action" holds: a ``talk-held`` line that cannot be
+     written refuses the send (503).
+
+.. dec:: Hold while the Mac is in use, then refuse; one typist per tab
+   :id: DEC_ADR_029_D6
+   :status: accepted
+   :part_of: DEC_ADR_029
+   :affects: COMP_ORACLE_WEBACTIONS, COMP_HOSTS_CLAUDE_CODE_LAUNCH, COMP_ORACLE_HOME
+
+   Ruling :ref:`10 <adr-029-ruling-10>`.
+
+   - **Quiet.** A due input waits until ``quiet(host)`` has answered quiet for
+     3 seconds: the tab's visible contents unchanged across reads half a
+     second apart, and Claude Code's input line empty. Text the person left
+     half-typed on the Mac counts as busy, because typing would join it.
+   - **Refused after a minute.** Busy for 60 seconds from when the input
+     fell due is a refusal, "Someone is typing on the Mac", and nothing is
+     typed. A queued send refused this way is not queued again.
+   - **A quiet answer the host cannot give** (it cannot read the tab) is
+     ``Unreadable``, and send and answer are off for that session (D11). The
+     interrupt does not wait for quiet: Esc is the one input that cannot
+     join text, and stopping a turn is its point.
+   - **One typist per tab.** Every typing into a tab, the talk path's and
+     the chain's nudge (ADR-027 D28) alike, takes ``locks/type-<tty>.lock``
+     in the oracle home for the fingerprint check, the typing and the half
+     second after it. The web server and the watcher are separate processes,
+     so the lock is a file lock. The nudge is otherwise unchanged.
+
+.. dec:: Mid-turn sends wait in a bounded ring in memory and go out one per turn end
+   :id: DEC_ADR_029_D7
+   :status: accepted
+   :part_of: DEC_ADR_029
+   :affects: COMP_ORACLE_WEBACTIONS, COMP_ORACLE_WEBPAGE
+
+   Rulings :ref:`3 <adr-029-ruling-3>` and :ref:`14 <adr-029-ruling-14>`.
+
+   - A message whose Undo window ends while the host's turn runs is queued.
+     The queue is the server's memory only: at most 8 sends per host and 64
+     across the server, in a ring. A send past either bound drops the oldest
+     queued one of that host (or of the server), which the page shows as
+     "Dropped, not delivered", with a ``talk-dropped`` audit line.
+   - A delivery loop in the web server checks each host with a queued send
+     once a second, reading only its attention record and its pid. When the
+     turn has ended and the host waits for input, the oldest send is due: D3's
+     fingerprint, D6's quiet, typing, D3's receipt. The next queued send waits
+     for the turn that one starts to end. A queued send can be cancelled
+     until it is due.
+   - The fingerprint a queued message carries is the turn's (``turn`` and
+     ``turn_since`` when it was queued). Delivery checks the host, pid, start
+     and tty against it and that the turn it waited for has ended, not that
+     no other turn ran: the person may answer at the Mac while it waits, and
+     a message meant for "when the turn ends" is still meant then.
+   - An interrupt and an answer are never queued: an interrupt is typed at
+     once, and an answer is refused unless its prompt is waiting now.
+   - **A restart drops the queue.** The server reports a boot id with every
+     ``/api/state``. A page holding a send under an older boot id shows it
+     "Dropped, not delivered: the oracle restarted". The audit log keeps its
+     ``talk-queued`` line with no delivery after it.
+
+.. dec:: A question is answered by its choice; "Other" is a message to the question
+   :id: DEC_ADR_029_D8
+   :status: accepted
+   :part_of: DEC_ADR_029
+   :affects: COMP_ORACLE_PANEL, COMP_ORACLE_WEBPAGE, COMP_HOSTS_CLAUDE_CODE_LAUNCH
+
+   *Amended 2026-12-23 by* :need:`DEC_ADR_045` (IDEA_097, accepted, not
+   built): an agent files its question as a record the engine keeps, and
+   the answer comes from there; answering the host's own dialog by keys
+   stays for a machine whose page is not set up (:need:`DEC_ADR_045_D18`).
+
+   Rulings :ref:`5 <adr-029-ruling-5>` and :ref:`6 <adr-029-ruling-6>`.
+
+   - ``pending`` reads the question from the transcript's pending
+     ``AskUserQuestion`` call: each question, its choices in order, whether it
+     is multi-select, and that "Other" is offered. Several questions in one
+     call are answered together, in one send.
+   - The page draws the choices as buttons (a multi-select as toggles and one
+     "Send answer"), and "Other" opens a text field. One tap, Undo (D2).
+   - The host layer turns the answer into the keys the prompt takes, from
+     the shape it recognised. A shape it does not know is ``Unreadable``, and
+     the question shows "Can't read this question here — use the Mac".
+   - The waiting identity in the fingerprint (``question`` and its
+     ``since``) refuses an answer to a question that has been answered or
+     replaced, as acceptance asks.
+
+.. dec:: A permission answer names its choice on a sheet; every allow-always from the phone is listed and removable
+   :id: DEC_ADR_029_D9
+   :status: accepted
+   :part_of: DEC_ADR_029
+   :affects: COMP_ORACLE_PANEL, COMP_ORACLE_WEBACTIONS, COMP_ORACLE_DEVICES, COMP_CMD_ORACLE, COMP_HOSTS_CLAUDE_CODE
+
+   Rulings :ref:`5 <adr-029-ruling-5>`, :ref:`6 <adr-029-ruling-6>` and
+   :ref:`12 <adr-029-ruling-12>`.
+
+   - ``pending`` reads the prompt: the tool and its input from the pending
+     tool call in the transcript, and the choices from the prompt in the tab,
+     in order, as the host layer recognises them. Every choice is offered,
+     "allow always" included; one the host layer cannot name exactly is
+     ``Unreadable`` for the whole prompt, so the page never offers a choice it
+     would mis-describe.
+   - **The confirm sheet** (D2) leads with the question ("Allow Claude to run
+     this?"), the session, the tool and what it asks in a monospace block, and
+     the choice as its deed button. For an allow-always it names the rule
+     the choice adds, as the prompt words it, and says where Claude keeps it
+     ("Saved in this project's Claude settings; listed under Phone rules").
+   - **The phone-rule list.** ``<oracle home>/web/phone-rules.json`` is a
+     record beside ``devices.json``: owner-only from creation, under its own
+     lock, never committed. Each entry is ``{id, device, device_name,
+     project, session, host, rule, settings, at}``, where ``rule`` is the
+     exact rule string Claude Code wrote and ``settings`` which settings file
+     holds it. The exact string comes from the receipt: the host layer reads
+     the project's permission settings before and after delivery, and the
+     one rule that appeared is the entry. None or more than one appearing is
+     "not confirmed" (D3), with the files' rules recorded as found.
+   - **Listed and removable.** The page's Phone rules screen and ``invariant
+     oracle web rules`` list the entries; ``invariant oracle web rules remove
+     <id>`` and the page's "Remove…", a confirm sheet, remove the rule from
+     the settings file through the host layer and then the entry. A rule the
+     person already removed at the Mac is reported as gone and its entry
+     dropped. A rule added at the Mac is never listed: the list is the
+     phone's.
+   - **Revocation stays the main control.** ``oracle web revoke <id>`` drops
+     the device's queued sends at once and prints the phone rules that device
+     added, each with its ``rules remove`` line. It does not remove them on
+     its own: a rule the person has come to rely on is theirs to drop.
+
+.. dec:: The Needs you rows that wait on a prompt carry their answer
+   :id: DEC_ADR_029_D10
+   :status: accepted
+   :part_of: DEC_ADR_029
+   :amends: DEC_ADR_009_D2, DEC_ADR_009_D8
+   :affects: COMP_ORACLE_PANEL, COMP_ORACLE_WEBPAGE
+
+   ADR-009 D2's groups, order and strip are unchanged. A Needs you row that
+   waits on a question or a permission prompt, or for input, now has a
+   primary button, "Answer…" or "Reply…", that opens the session's
+   conversation at its pending prompt; the card's note becomes the prompt's
+   first line in plain text. ADR-009 D8's "this panel never answers prompts"
+   is retired, and its other half stands: ``recommend`` still offers no step
+   to run on such a row, and ``refusal`` still refuses one. A session whose
+   prompt is ``Unreadable`` keeps D8's card, with "Can't read this prompt
+   here — use the Mac" as its note.
+
+.. dec:: The conversation and the excerpt: read on demand, capped, plain text, never stored; fail closed
+   :id: DEC_ADR_029_D11
+   :status: accepted
+   :part_of: DEC_ADR_029
+   :amends: DEC_ADR_009_D3
+   :affects: COMP_ORACLE_PANEL, COMP_ORACLE_WEB, COMP_ORACLE_WEBPAGE, COMP_ORACLE_SCAN, COMP_HOSTS_CLAUDE_CODE_TELEMETRY, COMP_CMD_ORACLE
+
+   Rulings :ref:`2 <adr-029-ruling-2>`, :ref:`11 <adr-029-ruling-11>`,
+   :ref:`13 <adr-029-ruling-13>` and :ref:`14 <adr-029-ruling-14>`. The
+   exposure itself is ADR-009 D17 (:need:`DEC_ADR_009_D17`); this decision
+   is how the page reads and draws it.
+
+   - **The excerpt** (increment 1). ``panel.view`` is handed, from the web
+     server's own read, each live host's last text: the newest ``assistant``
+     entry with text, walking back within the tail reader's 2 MiB budget, and
+     the user's last prompt above it when the same read has it. A card shows
+     the excerpt in at most three lines; the detail shows it whole up to the
+     cap, folded behind "Show all" past 1200 characters. A row with none shows
+     nothing, not a placeholder. The excerpt is never in the ``assess``
+     document, so never in the watcher's snapshot, ``oracle list`` or the
+     TUI.
+   - **The conversation** (increment 2). Opening a session reads its host's
+     transcript on demand: the last 40 entries, each text cut at 20 000
+     characters with "Cut here: the rest is on the Mac", a tool call as one
+     line of at most 160 characters ("Ran ``git status``", "Edited
+     ``src/…/web.py``"), newest at the bottom. While it is open and visible
+     the page asks again every 2 seconds with ``after``, so a new turn
+     appears without a reload. A response is at most 512 KiB.
+   - **Not ADR-009 D3's words.** The excerpt and the conversation are the
+     session's own text, not labels, so they are outside the wording table
+     and outside D3's check that the default view holds no path, argv, pid or
+     engine name. They are drawn in their own blocks, marked as Claude's or
+     the user's; every label around them still comes from ``panel.WORDS``.
+   - **Fail closed, per session** (ruling 11). The host layer reads only the
+     shapes it knows. An entry it cannot read stops the read at that point
+     and the conversation shows "Can't read this session here — use the Mac"
+     in place of anything after it; an unreadable pending prompt turns off
+     send and answer for that session, and interrupt stays. A partial last
+     line is not unreadable: it is the line being written, and it is left
+     out. ``doctor`` adds an ``oracle talk`` row, a warning, never a
+     failure, naming the Claude Code version and what it could not read, from
+     the web server's report (``oracle/web.json``).
+
+.. dec:: What a stolen paired token can now do
+   :id: DEC_ADR_029_D12
+   :status: accepted
+   :part_of: DEC_ADR_029
+   :amends: DEC_ADR_009_D16
+   :affects: COMP_ORACLE_DEVICES, COMP_ORACLE_WEB, COMP_CMD_ORACLE
+
+   ADR-009 D16 bounded a stolen token: it could run recommended steps, close
+   leftover windows and open new Claude windows, "and the oracle answers
+   none" of their permission prompts. That last bound is gone. With this
+   record a stolen token, still reached only over the tailnet (ADR-008 D1),
+   can also:
+
+   - read the recent conversation of every live Claude window the oracle
+     sees, secrets the person typed included (no masking, ruling 13);
+   - type messages and slash commands into any live Claude window in a
+     Terminal tab, and so ask Claude to do anything Claude may do under the
+     permissions it has;
+   - answer Claude's permission prompts, "allow always" included, which
+     widens what Claude may do without asking in that project.
+
+   It is bounded as follows:
+
+   - **No shell.** Only a tab where Claude runs is typed into; a shell-only
+     tab is refused, and the input reaches Claude as Claude's input, never a
+     shell's. A start (ADR-009 D16) still never carries a permission-mode or
+     bypass flag.
+   - **Seen.** Every input is an audit line with its device (D5). Every
+     allow-always is on the phone-rule list with its device, removable (D9).
+     A send also shows in the session itself, as the user's turn, to anyone
+     at the Mac or in Remote Control.
+   - **Nothing kept to steal later.** The conversation is not stored on the
+     Mac by the oracle nor in the browser (ADR-009 D17); a stolen token reads
+     only what is live while it is valid.
+   - **One revocation ends it.** ``oracle web revoke`` ends the token, drops
+     the device's queued sends and lists its phone rules for removal (D9).
+     The person at the Mac stays able to refuse a prompt first and to stop a
+     turn.
+
+   The user chose revocation as the main control (ruling 12); this record
+   adds no second factor and no per-send approval on the Mac.
+
+.. dec:: The talk path ships in seven increments, the read first
+   :id: DEC_ADR_029_D13
+   :status: accepted
+   :part_of: DEC_ADR_029
+   :affects: COMP_ORACLE_PANEL, COMP_ORACLE_WEBACTIONS, COMP_HOSTS_CLAUDE_CODE
+
+   See "Increments" below. Each increment ships on its own and keeps every
+   earlier one working. Fail-closed reading ships with each reader, never
+   after it: increment 7 adds only ``doctor``'s view of drift. The design of
+   every new screen and string is built from the panel's existing tokens and
+   components and written into :doc:`oracle-panel.md
+   </architecture/oracle-panel>` ("Planned: talking to sessions"), as
+   ADR-027 ruling 16 did for the chain; the user reviews it with this plan.
+
+Decisions recorded with increment 1
+-----------------------------------
+
+Increment 1 settled what the plan left to the build. Each is inferred from
+the rulings and the decisions above, not asked.
+
+.. dec:: The last message is Claude's newest text and the prompt it answers
+   :id: DEC_ADR_029_D14
+   :status: accepted
+   :part_of: DEC_ADR_029
+   :affects: COMP_ORACLE_TALK, COMP_ORACLE_PANEL
+
+   D11's excerpt is "the newest ``assistant`` entry with text, … and the
+   user's last prompt above it". ``oracle/talk.last_message`` reads it as the
+   newest prompt **before** that text: the one Claude's text answers. A
+   prompt sent after it (a turn under way) is not shown above it as its
+   context, since "You" above "Claude" reads as the question and its answer.
+   With no prompt in the read, Claude's text shows alone; with no text from
+   Claude, the row shows nothing (D11). The oracle cuts each text at ADR-009
+   D17's 20 000 characters itself as well, whatever the host's reader did.

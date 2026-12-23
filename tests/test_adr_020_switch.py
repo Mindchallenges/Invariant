@@ -211,8 +211,9 @@ class TestTheDefault:
     def test_the_starter_is_written_at_invariant_docs_in_the_store(self, repo, capsys):
         run(capsys, "init")
         src = store_root() / "invariant-docs"
-        for rel in ("conf.py", "index.rst", "requirements.txt", "architecture/overview.rst",
-                    "backlog.rst", "guidelines/ruleset.yaml"):
+        for rel in ("conf.py", "index.rst", "requirements.txt", "architecture/index.rst",
+                    "architecture/system/index.rst", "backlog/index.rst",
+                    "_theme/invariant/layout.html", "guidelines/ruleset.yaml"):
             assert (src / rel).is_file(), rel
         assert block(store_root())["docs"]["needs"] == {
             "state": "enforced", "srcdir": "invariant-docs"
@@ -367,7 +368,7 @@ class TestADocsLaneSession:
         )
         assert code == 0, text
 
-        overview = store / "invariant-docs" / "architecture" / "overview.rst"
+        overview = store / "invariant-docs" / "architecture" / "system" / "index.rst"
 
         def hook(event: str, payload: dict) -> None:
             body = {"session_id": "host-widgets", **payload}

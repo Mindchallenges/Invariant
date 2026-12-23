@@ -1,0 +1,459 @@
+Bugs from BUG_087
+=================
+
+.. bug:: A long-idle host reads orphan_host active because a stale running turn outranks Claude Code's own idle status
+   :id: BUG_087
+   :status: fixed
+   :severity: high
+   :priority: high
+   :area: oracle/signals, oracle/scan
+   :affects: COMP_ORACLE_SIGNALS, COMP_ORACLE_SCAN
+
+   **Symptom.** On 2026-10-25, with main at e06d5ff (after IDEA_027 increment 6,
+   1702185, and the Attach-uniqueness follow-up), six live Claude Code hosts in
+   the Heap project that had been idle for 14 to 44 hours were classed
+   ``orphan_host`` with cause ``active``, so Close was never offered for any of them.
+   They were pids 8601, 50673, 27516, 94916, 69065 and 40767; every one was
+   alive, with ``pid_source: both``, ``rooted_here`` true and no conflict. Each row
+   also carried a signal that contradicts "active": five showed ``your_turn``
+   ("idle at the prompt"), and one showed ``stuck`` ("a running turn, silent for
+   880 min").
+
+   **Expected.** A host idle for longer than ``Thresholds.orphan_idle_minutes``
+   (60) whose Claude Code per-process record says it is not busy is classed
+   ``leftover`` or ``unmanaged``, not ``active``, so Close is offered under ADR-009
+   D15's guards. A host whose record says ``busy``, or that was heard from within
+   60 minutes, stays ``active``. A host waiting on a permission prompt or a
+   question is never closeable without the user seeing it: while the record's
+   status is ``waiting``, the host is not closeable (proposed; the fix must state
+   how ``waiting`` is treated).
+
+   **Repro.** On a machine with a project whose hosts' Stop hooks record no
+   evidence (see below), leave a Claude Code host idle at the prompt for more
+   than an hour after a turn, with its session ended or never bound. Its
+   attention record still says ``turn: running``. ``invariant oracle list --json``
+   classes the host ``active``, while ``<claude home>/sessions/<pid>.json`` for the
+   same pid reads ``status: idle`` (one of the six read ``waiting``; a host really
+   mid-turn reads ``busy``) and the BUG_078 last-turn time is hours old.
+
+   **Suspected cause.** ``signals.orphan_class`` returns ``ORPHAN_ACTIVE`` whenever
+   the host's attention record has ``turn == "running"``, whatever its age. All six
+   attention records said ``turn: running`` and were stale: the Stop hook never
+   wrote ``turn-ended`` for these Heap hosts. The likely reason is the
+   cross-project hook attribution gap (hooks fired by a host rooted in another
+   project record no evidence; compare BUG_040). The fresher fact is already on
+   disk: Claude Code's per-process record, read since IDEA_024, carries a
+   ``status`` field the scan does not use.
+
+   **Affected.** ``oracle/signals`` (``orphan_class``, and the ``stuck`` /
+   ``your_turn`` signals that disagree with it), ``oracle/scan`` (the per-process
+   record join, which reads the pid, ``procStart`` and ``cwd`` but not ``status``) —
+   see docs/architecture/oracle.md, "oracle/scan" and "oracle/signals", and the
+   class table in docs/architecture/oracle-panel.md. Downstream: ``oracle/recommend``
+   (the close-host rows for ``leftover`` / ``unmanaged``) and the panel's leftovers
+   screen. The gate cache's "Never while a turn runs" rule reads the same
+   attention ``turn``, so a stale ``running`` turn on a live host also keeps that
+   session from ever being evaluated; check it in the same fix.
+
+   **Fix sketch / next step.** Red test first: an orphan host, alive, last turn
+   hours old, attention ``turn: running``, per-process record ``status: idle``;
+   assert the class is ``leftover`` (session ended) or ``unmanaged`` (never bound),
+   not ``active``. Two directions, not yet chosen: (a) when the record's ``status``
+   is present it outranks the attention ``turn`` (``busy`` → active, ``idle`` →
+   idle, ``waiting`` → not closeable); or (b) a ``running`` turn with no activity
+   for longer than the idle edge stops counting as mid-turn. Either way: keep
+   ``active`` for ``busy`` or activity within 60 minutes, decide ``waiting``
+   explicitly, and keep the signals consistent with the class (a host the
+   record calls idle should not read ``stuck``). Regressed against recent work:
+   IDEA_027 increment 6 (1702185) introduced the classes; e06d5ff is the head
+   it was observed on. Related: IDEA_024 (record source), BUG_078 (last-turn
+   time), BUG_086 (three of these hosts, 8601, 94916 and 40767, read ``host_gone`` before b876e41).
+
+   **Repro proof:** ``tests/test_bug_087_repro.py::test_BUG_087_a_long_idle_host_with_a_stale_running_turn_is_offered_close``,
+   committed (2026-10-25) on the session branch, strict xfail. An alive
+   orphan host (a synthetic record read through the real ``ClaudeCodeProbe``,
+   ``pid_source: both``, ``rooted_here`` true, no conflict, not claimed elsewhere),
+   bound to a torn-down session, last turn and attention record 15 hours old,
+   attention ``turn: running``, per-process record ``status: idle``. The
+   ``oracle list --json`` document (``assess``) gives it ``orphan_host`` cause
+   ``active`` and the step "start or resume a session from that host's own
+   terminal" with no argv, where ``leftover`` and ``invariant oracle close-host``
+   are expected. A control run with only the attention ``turn`` changed to
+   ``ended`` passes the same assertion, so the stale running turn is the one
+   input that flips it. Asserts the class and the offered step, not how
+   ``orphan_class`` reads ``turn``.
+
+   .. invariant-history:
+      - from: filed
+        to: reproduced
+        reason: red test on session 8b269575
+        forced: false
+      - from: reproduced
+        to: fixed
+        reason: Fixed in 3e39af0
+        forced: false
+
+.. bug:: A scoped coverage run that executed no tests is refused as a likely build or launch failure, not as a selector that matched nothing
+   :id: BUG_088
+   :status: fixed
+   :severity: low
+   :priority: low
+   :area: domains/pipeline
+   :affects: COMP_DOMAINS_PIPELINE
+
+   **Symptom.** ``invariant pipeline coverage --selector <sel>`` (the scoped run,
+   ``commands.coverage_one``) whose run executed no tests is refused by
+   ``measure_coverage`` with "the coverage run executed no tests, so its
+   measurement describes nothing" and the hint "Usually a build or launch
+   failure rather than a coverage problem — read the build output first." For a
+   scoped run that hint points the reader away from the likelier cause: a
+   selector that matched nothing. Under ``swift_xcode`` that is a selector the
+   ``-only-testing:`` filter does not resolve (the shape the
+   ``xcode.only_testing_takes_target_class`` hazard names), which builds, launches
+   and exits clean having run nothing.
+
+   **Expected.** The refusal itself is right and stays. Its hint depends on the
+   run's scope: a scoped run that executed zero tests names the selector first
+   ("the selector may have matched nothing — check it"), and a build or launch
+   failure second; a full run (no selector, including the sweep's suite run in
+   ``domains/sweep.py``) keeps the build-or-launch hint. This matches the wording
+   ``test.all_pass`` already uses for a clean zero-executed run, whose fix is
+   "check the test selector".
+
+   **Repro.** In a project with ``commands.coverage_one`` configured, run
+   ``invariant pipeline coverage --selector <a selector that names no test>``.
+   The command refuses, nothing is recorded, and the message blames a build or
+   launch failure although the build output is clean. Observed in a consuming
+   Swift project while wiring IDEA_032's scoped evidence; the exact selector
+   spelling it used is unconfirmed (the report described a comma-joined set in
+   one ``-only-testing:`` flag, which ``--selector`` never produces on its own, so
+   the trigger is left unrecorded here).
+
+   **Suspected cause.** ``measure_coverage`` in ``domains/pipeline.py`` is the one
+   seam for scoped and full coverage runs (ADR-010 D4), and its ``total == 0``
+   refusal carries a single hint written for the full-run case. It is not told
+   whether the command it runs is ``coverage`` or ``coverage_one``, so it cannot
+   pick the hint.
+
+   **Affected.** ``domains/pipeline`` (``measure_coverage``, called by ``pipeline coverage`` with ``coverage_one`` when selectors are given) — see
+   docs/architecture/overview.md, "Component responsibilities" / ``domains/``, and
+   the ``pipeline coverage`` entry in docs/architecture/cli.md. The sweep's full
+   suite run in ``domains/sweep.py`` carries the same hint, correctly, and should
+   stay as is.
+
+   **Fix sketch / next step.** Red test first: a scoped coverage run whose
+   adapter reads ``total == 0`` with exit 0; assert the refusal names the
+   selector(s) and says a selector that matched nothing is the likely cause.
+   Then pass the scope (or the selectors) into ``measure_coverage`` and choose the
+   hint from it. Message-only; no rule, schema or record change. Low severity:
+   nothing wrong is recorded, the run is refused either way, and the cost is a
+   misdirected diagnosis.
+
+   **Related.** :need:`BUG_038 <BUG_038>` — a swift-testing run that really ran can
+   scrape as zero executed, so under ``swift_xcode`` a zero is ambiguous between
+   "matched nothing" and "counted nothing"; the scoped hint should not claim
+   more than the count supports. :need:`BUG_029 <BUG_029>` hardened the rule side
+   against ``executed == 0``; this is the same refusal's wording one layer out.
+   :need:`IDEA_032 <IDEA_032>` made scoped coverage the normal per-change run, which
+   is why this hint now fires on the common path.
+
+   **Repro proof:** ``tests/test_domains.py::TestBUG_088_ScopedZeroExecutedRefusal::test_BUG_088_scopedZeroExecutedRefusalNamesTheSelector``,
+   committed (2026-10-27) on the session branch, strict xfail; recorded
+   red via ``pipeline test`` in ``reproducing``. A swift-ecosystem project whose
+   ``commands.coverage_one`` is a script printing a clean xcodebuild run that
+   executed 0 tests and exits 0; ``run_coverage`` with the selector
+   ``AppTests/NoSuchClass``. The run is refused with "executed no tests" (correct),
+   and the refusal's only hint is "Usually a build or launch failure rather than
+   a coverage problem — read the build output first." The assertion asks that
+   the refusal say a selector may have "matched nothing", without requiring
+   certainty (BUG_038). The adapter's own outcome note for this run already reads
+   "check the -only-testing: selector"; ``measure_coverage`` does not surface it.
+
+   .. invariant-history:
+      - from: filed
+        to: reproduced
+        reason: red test on session 71c7ee75
+        forced: false
+      - from: reproduced
+        to: fixed
+        reason: fix commit d4ee3e9 on session 71c7ee75
+        forced: false
+
+.. bug:: An oracle started before an upgrade calls every project unreadable
+   :id: BUG_089
+   :status: fixed
+   :severity: high
+   :priority: high
+   :area: oracle/scan,oracle/watcher,oracle/launchd,oracle/web
+   :affects: COMP_ORACLE_SCAN, COMP_ORACLE_WATCHER, COMP_ORACLE_LAUNCHD, COMP_ORACLE_WEB
+
+   **Symptom.** After a change to invariant's shipped data files lands on the
+   main checkout, the long-running oracle processes (the watcher LaunchAgent
+   running ``oracle watch``, and the web page LaunchAgent running ``oracle web``)
+   report every registered project as unreadable. Observed 2026-10-27: the
+   Session Oracle phone page showed one PROBLEMS card per registered project
+   ("A record invariant cannot read" / "Cannot read this project") and nothing
+   else. The panel blames the project; the project is fine. The current build
+   read both projects cleanly, and restarting both agents (``launchctl kickstart -k`` on each) cleared it — the next snapshot carried zero error rows.
+
+   **Expected.** A long-running oracle whose installed code or data has changed
+   underneath it does not present that as "this project cannot be read". It
+   either notices the skew and restarts itself (re-exec, or exit and let the
+   LaunchAgent's ``KeepAlive`` restart it), or it says so distinctly — "the
+   oracle is older than the installed invariant; restart it" — as a single
+   oracle-level problem, not one project error per project. ``invariant doctor``
+   and ``invariant oracle status`` report the skew too.
+
+   **Repro.** Start the oracle agents, then merge a change that adds a rule id
+   to a shipped profile. Observed with IDEA_032 (e417275..ac73b18):
+   ``src/invariant/data/profiles/{strict,standard,loose}.yaml`` now name
+   ``sweep.no_full_run`` under ``enforcement.rules``. The install is editable
+   against the main checkout, so the running processes keep the OLD in-memory
+   rule registry while reading the NEW profile YAML from disk. Manifest
+   validation (``src/invariant/core/manifest.py``, the unknown-rule check) then
+   refuses every manifest with "enforcement.rules names 'sweep.no_full_run',
+   which is not a rule this build carries", ``scan_project`` in
+   ``src/invariant/oracle/scan.py`` turns that into one project ``error`` row, and
+   ``src/invariant/oracle/panel.py`` renders it as the "Cannot read this project"
+   card.
+
+   **Suspected cause.** Version skew between a long-lived process and the
+   editable install, with no detection. Two layers:
+
+   - The oracle processes never check whether the code/data they were started
+     from is still what is installed. Any change to shipped data files — a new
+     rule id in a profile, a new machine, a new agent — breaks a running oracle
+     the same way, not just this one.
+   - ``scan_project``'s catch-all maps every load failure to the project-level
+     ``error`` row, so a skew failure (identical across every project, and
+     caused by the oracle itself) is indistinguishable from a genuinely broken
+     manifest.
+
+   **Affected.** ``oracle/scan`` (``scan_project``, the ``error`` row) and
+   ``oracle/watcher`` — see docs/architecture/oracle.md, "Shipped: the scan, the
+   signals and the recommendations" and "Shipped: the watcher and the
+   notifier"; ``oracle/launchd`` and ``invariant oracle install``, ``uninstall`` and
+   ``status`` (same doc, "Shipped: the launchd agent"); the web page (same doc,
+   "Shipped: the web page (IDEA_023 increment 1)"); the panel's ``error``, scan
+   wording in docs/architecture/oracle-panel.md, "Wording" / "States (chips and
+   sentences)"; the doctor's oracle rows in docs/architecture/cli.md. The
+   manifest's unknown-rule refusal is correct and stays.
+
+   **Fix sketch / next step.** Red test first, at the scan seam: run
+   ``scan_project`` with a rule registry that lacks a rule id (simulating the
+   older in-memory build) against a project whose profile names that id;
+   today it returns the single project ``error`` row the panel renders as
+   "Cannot read this project". Assert instead that the skew is detected and
+   surfaced distinctly (an oracle-level "restart the oracle" problem, not a
+   per-project unreadable row), and/or that the long-running loop detects the
+   change and restarts. Candidate detection signals: the package version, a
+   build stamp, or the mtimes of the installed ``src/invariant`` tree (code and
+   ``data/``) captured at start and compared each tick. Candidate responses:
+   re-exec, or a clean exit that ``KeepAlive`` restarts; plus a distinct panel
+   message and a doctor / ``oracle status`` row for the skew. No schema change
+   expected.
+
+   **Related.** :need:`BUG_061 <BUG_061>` — the same editable-install skew
+   (an older in-memory build against newer on-disk state), on records rather
+   than rules. :need:`IDEA_027 <IDEA_027>` (the mobile control panel this card
+   appears on), :need:`IDEA_030 <IDEA_030>` (start-session, which also runs from
+   the long-lived web process), :need:`IDEA_032 <IDEA_032>` (the change that
+   exposed it). The dashboards are expected to refresh themselves and survive
+   failed reads; this is a failed read they cannot recover from without a
+   restart.
+
+   **Repro proof:** ``tests/test_oracle_scan.py::TestVersionSkew::test_BUG_089_a_stale_rule_registry_is_not_every_project_unreadable``,
+   committed on session/4a8cfa13 (2026-10-27). Two healthy projects scan
+   clean; with ``sweep.no_full_run`` removed from the rule registry while the
+   shipped default profile names it, ``scan_all`` returns one project-level error
+   row per project (the "Cannot read this project" card), each carrying the
+   manifest's unknown-rule refusal. The test asserts no such row; strict xfail,
+   delete the marker with the fix. It pins the scan seam only: a restart-only fix
+   leaves it red.
+
+   .. invariant-history:
+      - from: filed
+        to: reproduced
+        reason: 'red at the scan seam: tests/test_oracle_scan.py::TestVersionSkew::test_BUG_089_a_stale_rule_registry_is_not_every_project_unreadable (session/4a8cfa13)'
+        forced: false
+      - from: reproduced
+        to: fixed
+        reason: 'fixed by 2ca87c4 (session/4a8cfa13): installed-tree stamp, skew card, watcher and web re-exec'
+        forced: false
+
+.. bug:: On a project with device_ids enabled, sweep run can never commit its record: full 40-hex shas trip the scan
+   :id: BUG_090
+   :status: fixed
+   :severity: high
+   :priority: high
+   :area: sweep,privacy
+   :affects: COMP_DOMAINS_SWEEP, COMP_CORE_PRIVACY
+
+   **Repro proof:** ``tests/test_sweep_domain.py::test_BUG_090_a_sweep_commits_on_a_project_with_device_ids_enabled``,
+   committed on session/1626be86 (2026-10-27). In a fixture project whose
+   ``privacy.patterns`` is the default set plus ``device_ids``, the baseline sweep
+   must commit its record, then a later sweep must commit the record and the
+   ``test:`` bug it files. Today the baseline is refused: ``committed`` is False,
+   "the privacy scan found personal data, so nothing was committed", one
+   ``[device_ids]`` finding in the record, on the line of its ``head`` field. Strict
+   xfail; delete the marker with the fix. A read-only probe of the second leg
+   (baseline committed without ``device_ids``, then the filing sweep with it)
+   confirmed the filed item trips too: the record's ``head`` and ``previous``, the
+   item's ``sweep_range`` frontmatter and its body's commit range line, so a fix
+   that shortens only the record leaves this test red. Side note for the fix:
+   item findings are described with the item's absolute path (``scan_file`` on
+   ``self.root / rel``), unlike the record's project-relative one.
+
+   **Symptom.** On a project whose ``privacy.patterns`` enables ``device_ids``,
+   ``invariant sweep run`` never commits its record. Observed 2026-10-27 on a
+   downstream iOS project's first baseline sweep after IDEA_032 shipped
+   (ac73b18): the coverage lane completed (17547 tests executed, 80 failed,
+   hazard ``xcode.exit65_drops_suites``), then the sweep refused itself with
+   "NOT committed: the privacy scan found personal data —
+   ``docs/sweeps/<record>.json:<line>:<col> [device_ids]``". The record is left
+   untracked in ``docs/sweeps/``, nothing is committed, ``sweep status`` still
+   reports no sweep, and every scheduled run hits the same wall — so
+   ``sweep.fresh`` warns forever. The only ways out today are disabling
+   ``device_ids`` (which the project will not do) or forcing; neither is a fix.
+
+   **Expected.** A sweep record and the bug entries a sweep files are
+   privacy-clean under every pattern the engine ships, including the opt-in
+   ``device_ids``, so a project that enables it can run and commit sweeps.
+   ADR-010 D9 promises the record is "privacy-clean by construction, then
+   checked"; the check should never be the thing that fails on the engine's
+   own output.
+
+   **Repro.** In a project whose manifest sets ``privacy.patterns`` to include
+   ``device_ids``, on a clean main checkout with a sweep cadence configured, run
+   ``invariant sweep run``. The record's ``head`` field is a full 40-hex commit
+   sha; the scan refuses it and the commit never happens.
+
+   **Suspected cause.** Verified read-only, 2026-10-27:
+
+   - ``src/invariant/core/privacy.py``: the ``device_ids`` pattern's third arm is
+     ``[0-9A-Fa-f]{40}`` bounded by ``\b``. The comment above ``DEFAULT_PATTERNS``
+     says this arm "matches every full git commit hash", which is why
+     ``device_ids`` is opt-in rather than default. It is working as designed.
+   - ``src/invariant/domains/sweep.py``, ``_sweep``: ``head`` comes from
+     ``git.resolve_commit(root, "HEAD")`` (full hash) and is written to the
+     record's ``head``; ``previous`` copies the prior record's ``head``, also full.
+     The range ``rng = "<previous.head>..<head>"`` (two full hashes) goes into
+     ``_Context.range``.
+   - Same file, ``_file``: every bug the sweep files carries
+     ``fields={"sweep_key": ..., "sweep_range": context.range}`` and ``_describe``
+     puts the same range in the body ("Commit range since the last sweep").
+     ``_record_and_commit`` scans those item files too, so a sweep that files
+     anything would be refused a second time even once the record is fixed.
+   - The commit message and the record file name (``record_name``,
+     ``<date>-<head[:12]>.json``) already use 12-char short shas, and so do the
+     rule messages in ``core/rules.py`` and ``sweep status``.
+   - ADR-010 D9 specifies ``head`` and ``previous`` as full hashes, while
+     promising the record holds only "hashes, a bare date, project-relative
+     paths" — the two promises collide under ``device_ids``.
+
+   **Affected.** The sweep record writer and its filing step:
+   ``domains/sweep`` (``_sweep``, ``_file``, ``_describe``, ``_record_and_commit``) and
+   ``core/sweep`` (``SweepRecord``, ``record_name``, ``latest``, ``diff``) — see
+   docs/architecture/cli.md, "Sweep", and ADR-010 D9 (the committed,
+   privacy-scanned record store). ``core/privacy`` is correct and stays.
+
+   **Fix sketch / next step.** Red test first: a sweep run in a fixture
+   project with ``device_ids`` enabled refuses to commit today; assert it
+   commits. Fix direction: write every commit sha the sweep persists the way
+   the record file name already does — 12 hex digits. Audit every hash the
+   sweep writes: record fields ``head`` and ``previous``, the ``sweep_range``
+   field and body text of filed bug entries, and any culprit or per-finding
+   commit fields. Check the readers stay stable: nothing found in the
+   read-only pass resolves a record's hash back through git (records are read
+   via ``git ls-tree`` / ``git show`` on a branch ref, not by sha); ``sweep show <head prefix>``
+   matches by ``startswith`` with a 7-char minimum, so 12-char
+   heads still resolve; ``previous`` must compare equal across old full-hash
+   records and new short ones, so normalise or compare by prefix where a
+   record is matched by head, and keep the diff/dedup keys (``sweep_key``) free
+   of hashes as they are today. Already-committed records elsewhere carry
+   full hashes; the reader must accept both. Update ADR-010 D9's field list
+   (full -> 12-char short hashes) and the cli.md sweep text to match. No
+   schema version bump needed if the reader accepts both lengths.
+
+   **Related.** :need:`IDEA_032 <IDEA_032>` (done — shipped the sweep, ac73b18),
+   ADR-010 D9 (committed store, privacy-scanned, records hold only hashes, a
+   bare date and relative paths). Closing obligation: when fixed, tell the
+   downstream project's session that hit it (s-1-sync-foundations, reachable
+   via the No-full-suite session) so it re-runs the baseline sweep.
+
+   .. invariant-history:
+      - from: filed
+        to: reproduced
+        reason: 'red at the sweep seam: tests/test_sweep_domain.py::test_BUG_090_a_sweep_commits_on_a_project_with_device_ids_enabled (session/1626be86)'
+        forced: false
+      - from: reproduced
+        to: fixed
+        reason: 'Fixed in 680d00a: the sweep writes 12-hex shas; readers match by prefix'
+        forced: false
+
+.. bug:: The xcode.only_testing_takes_target_class hazard fires on a full-suite run: any empty sub-suite prints Executed 0 tests
+   :id: BUG_091
+   :status: filed
+   :severity: low
+   :priority: low
+   :area: adapters/swift_xcode
+   :affects: COMP_ADAPTERS_SWIFT_XCODE
+
+   **Symptom:** A full-suite run under ``swift_xcode`` that executed thousands of
+   tests still carries the hazard ``xcode.only_testing_takes_target_class``
+   ("-only-testing: takes Target/Class, never a folder path"). Observed
+   2026-10-27 on a downstream iOS project's first baseline sweep: the committed
+   sweep record lists that hazard id under ``hazards`` for the full-suite lane,
+   and a sweep that files bugs repeats it in each filed body's "Hazards on the
+   run:" line (``domains/sweep.py``). No filter was involved and no re-run caused
+   it — ``core.sweep.needs_reruns`` returns false on a baseline.
+
+   **Expected:** The hazard fires only when it describes the run: a filtered
+   run whose ``-only-testing:`` value is folder-shaped, or a run whose TOTAL
+   executed count is zero. A sub-suite's own "Executed 0 tests" line inside a
+   run that executed tests does not fire it.
+
+   **Repro:** Feed ``SwiftXcodeAdapter``'s hazard detection the combined output of
+   a full xcodebuild test run that contains at least one empty sub-suite (an
+   "Executed 0 tests, with 0 failures" line for that suite) and a final summary
+   line with a non-zero executed count. The hazard is reported. Any real full
+   suite with an empty test class or bundle does the same.
+
+   **Suspected cause:** The hazard's ``detect`` regex in
+   ``src/invariant/adapters/swift_xcode.py`` is
+   ``-only-testing:[^\s']*/[^\s']*\.(swift|m)\b|Executed 0 tests``. ``Hazard``
+   matches ``detect`` against the run's combined output (``adapters/base.py``), so
+   the second alternative matches ANY "Executed 0 tests" line. xcodebuild prints
+   one per suite, nested, so every empty sub-suite in a full run trips it.
+
+   **Affected:** ``adapters/swift_xcode`` (the ``hazards()`` list) — see
+   docs/architecture/manifest.md, "Adapters" (``hazards()`` and "A hazard is not a
+   rule"). The record's ``hazards`` field — docs/architecture/state_model.md,
+   "Domain: sweep" / "The record". The sweep itself: ADR-010
+   (docs/adr/ADR-010-whole-suite-evidence-moves-to-a-scheduled-sweep.md).
+
+   **Impact / why low:** Nothing is blocked or misread as green:
+   ``can_overstate=False``, so the hazard never gates a coverage figure. The cost
+   is a misleading annotation on a committed record and on filed bodies, which
+   teaches readers to ignore the hazard where it is true. Already safe on the
+   neighbouring path: ``_red_alone`` in ``domains/sweep.py`` reads a zero-executed
+   re-run as red, so a re-run whose selector matched nothing cannot recover a
+   red silently; this entry does not touch that.
+
+   **Fix sketch / next step:** Red test first in ``tests/test_adapters.py``:
+   output with an empty sub-suite's "Executed 0 tests" line plus a non-zero
+   final total; assert the hazard is absent. Keep two positive cases green: a
+   folder-shaped ``-only-testing:`` value, and a run whose only/final executed
+   count is zero (``tests/test_adapters.py`` already exercises a bare "Executed 0
+   tests, with 0 failures"). Fix direction: tie the zero alternative to the
+   run's total rather than to any suite line — either a regex that matches only
+   the last "Executed N tests" line (no later "Executed" line follows), or a
+   detection hook that consults the parsed ``total``, if ``Hazard`` grows one.
+   Message/annotation only; no rule, schema or record-format change.
+
+   **Related.** :need:`BUG_088 <BUG_088>` — the scoped zero-executed refusal; it
+   names this hazard as the shape of a selector that matched nothing, which is
+   the case the hazard should keep firing on. :need:`IDEA_032 <IDEA_032>` / ADR-010
+   — the sweep whose record carries the false hazard. :need:`BUG_038 <BUG_038>` — a
+   swift-testing run can scrape as zero executed, so a total-based condition
+   inherits that ambiguity until BUG_038's counting half lands.

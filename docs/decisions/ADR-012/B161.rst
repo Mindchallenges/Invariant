@@ -1,0 +1,130 @@
+ADR-012: B161 and B188
+======================
+
+.. dec:: An empty instruction_files list means no instruction file
+   :id: DEC_ADR_012_B161
+   :status: accepted
+   :part_of: DEC_ADR_012
+   :amends: DEC_ADR_012_D3
+   :affects: COMP_CORE_MANIFEST, COMP_CORE_RULES
+
+   BUG_161. ``guidelines.instruction_files`` could not say "none": null is
+   the host adapter's default (``CLAUDE.md`` for claude_code), and an empty
+   list was refused at load. A project that exempts its ``CLAUDE.md`` from
+   session isolation therefore had ``guidelines render`` refused (ruling 13:
+   a generated file is never exempt), with no setting that let it render the
+   checklist alone.
+
+   - *The manifest.* ``instruction_files`` is null, meaning the host default,
+     or a list of non-empty paths, and an empty list means no instruction
+     file. A bare string and an empty entry are still refused.
+   - *Render and drift.* With no file named, render writes the checklist and
+     no block, and ``guidelines.generated_current`` checks the checklist
+     alone; both already read the list as given, so only the load changed.
+   - *The refusal.* An instruction file exempt from isolation is still
+     refused. When it is the host default (the key null), the fix names
+     ``guidelines.instruction_files: []``, or a file outside the exemptions;
+     a file the project named itself keeps the old fix.
+   - *The always layer.* The A5 ruling D12 warning is silent for an explicit
+     empty list, as it is under ``records.agents: local``: the project chose
+     no standing block, and the turn index carries the always rules on every
+     turn. Null with a host that has no default still warns and names the
+     key.
+   - *Tests.* ``tests/test_bug_161_empty_instruction_files.py`` and
+     ``tests/test_guidelines.py``.
+
+.. dec:: BUG_188: a file of a kind that cannot import has no references
+   :id: DEC_ADR_012_B188
+   :status: accepted
+   :part_of: DEC_ADR_012
+   :amends: DEC_ADR_012_D4, DEC_ADR_032_D3, DEC_ADR_032_I5
+   :affects: COMP_ADAPTERS_BASE, COMP_ADAPTERS_DART, COMP_ADAPTERS_NODE, COMP_CORE_RULES, COMP_CORE_FINDINGS
+
+   BUG_188. A ``boundary`` rule asks which files a changed file references,
+   and an adapter answers for its own language only. For every other file the
+   answer was ``None``, which D4 reads as "cannot be answered for", so a word
+   file, a package manifest or an image under a rule's paths failed as
+   unanswerable. The rules derived from the layer and plugins maps apply to
+   whole folders, so they met such files in ordinary changes, and the only
+   ways past were an exclude per file type or an exception. "Nobody can read
+   this file's imports" and "this file has none" are two answers, and only the
+   first is unanswerable.
+
+   - **The question.** ``Adapter.can_import(relative) -> bool | None``: can a
+     file of this kind bring in another file's code? ``True``, it can;
+     ``False``, it cannot; ``None``, the adapter does not know the kind. The
+     base answers for every adapter, from data: ``True`` for its
+     ``source_suffixes`` and its ``importing_files``, then ``False`` for its
+     ``importless_files``, else ``None``. Both lists are globs over the file's
+     name, matched whatever their case. An adapter extends a list; none
+     overrides the method.
+   - **The stack** (``core/rules._references``). The first adapter that
+     answers ``references`` wins, as before. When none does, one ``True``
+     makes the file unanswerable; else one ``False`` makes the answer an empty
+     list; else the file is unanswerable. ``True`` is asked first, so a source
+     file its adapter cannot read or resolve is never excused, by its own
+     adapter or by another one stacked beside it. ``core/findings`` is
+     unchanged: an empty list always passed.
+   - **Fail closed.** A kind is named or it is unanswerable: an unknown
+     suffix, a file with none, and a language no configured adapter reads all
+     stay as they were. The file's content is not read, since that a file is
+     binary does not say it cannot load code (a compiled library can).
+   - **What counts as an import.** A reference by which the file's own format,
+     or the ecosystem's tool that owns the file, brings another file's code
+     or configuration into it. Naming a package to install is not one: the
+     import is in the source file that uses the package, where it is judged.
+
+   *Named as unable to import:*
+
+   - **JSON** (every adapter): data, with no include in the format. A tool may
+     give a string in it that meaning, so an ecosystem whose tools do takes
+     those files back through ``importing_files``. ``node`` does:
+     ``package.json`` (an import map, and settings that name modules),
+     ``tsconfig*.json`` and ``jsconfig*.json`` (``extends``, ``references``,
+     ``paths``), ``*.config.json`` and ``.*rc.json`` (presets, plug-ins and
+     setup files). *Known limit:* a JSON setting under another name that a
+     Node tool loads code through is read as data.
+   - **Raster images, audio, video and fonts** (every adapter): bytes a player
+     or a renderer decodes.
+   - **ARB** (``dart``, ``flutter``): JSON holding words.
+   - **``pubspec.yaml``** (``dart``, ``flutter``): it names the packages to
+     fetch, the workspace's members and the asset files, and no library. The
+     Dart adapter reads it to resolve ``package:`` names, and each import of a
+     package is judged on the ``.dart`` line that writes it.
+   - **``l10n.yaml``** (``flutter``; ``dart`` shares the class): where the
+     localisation generator reads words and writes code.
+   - **``README.md``, ``CHANGELOG.md``, ``LICENSE``** (``dart``, ``flutter``):
+     the documents pub's package layout names, shown as text.
+
+   *Left unanswerable, on purpose:*
+
+   - **YAML as a kind.** Many YAML files load others: ``build.yaml`` names the
+     Dart library of a builder in ``import:``, and pipeline and API
+     descriptions include files by path. So YAML is named file by file.
+   - **``analysis_options.yaml``.** ``include:`` brings in another options
+     file by path or package, and ``plugins:`` names code the analyzer runs. An
+     adapter could answer with those references; none does yet.
+   - **SVG** (scripts, ``use`` and ``image`` references, stylesheet imports),
+     **CSS** (``@import``), **HTML** (scripts and links) and **shell**
+     (``source``).
+   - **Markdown as a kind**: some site generators read imports in it.
+   - **``.txt``**: a build script or a requirements list that includes others
+     can carry that suffix.
+
+   *Consumers.* ``guidelines.mechanical_clean``, the edit-time advisory and
+   the baseline's scan (``plan_baseline``) all ask ``_references``, so a
+   record over a tree holding such files is no longer refused, and still is
+   over one holding a file that is unanswerable. The exceptions and excludes a
+   project wrote for these files keep working and can be removed.
+
+   *Alternatives declined.* An empty ``references`` answer from the base for
+   these kinds would let the first adapter in the stack answer for a file a
+   later one owns. A table in ``core/findings`` or ``core/rules`` would put
+   ecosystem knowledge in the core. An exclude in the maps would have every
+   project state a fact about a format.
+
+   *Patterns.* No new abstraction: one query with a default answer on the
+   existing ``Adapter`` seam, extended by data.
+
+   *Tests.* ``tests/test_bug_188_repro.py``, unchanged with its marker
+   removed, and ``tests/test_bug_188_importless_files.py``.

@@ -1,0 +1,468 @@
+ADR-046: D1 to D10
+==================
+
+What runs together
+------------------
+
+.. dec:: Ruling 3: a part is a file, a folder or a named thing, and two parts overlap when one could hold the other
+   :id: DEC_ADR_046_D1
+   :status: accepted
+   :part_of: DEC_ADR_046
+   :affects: COMP_CORE_QUEUE, COMP_DOMAINS_QUEUE
+
+   - **A part** is written in one of four ways, relative to the repository:
+
+     .. list-table::
+        :header-rows: 1
+        :widths: 38 62
+
+        * - Written
+          - Means
+        * - ``src/app/store.py``
+          - that file, there already or not yet
+        * - ``src/app/reports/``
+          - that folder and all in it
+        * - ``src/app/report_*.py``
+          - every file the pattern could name
+        * - ``thing:simulator``
+          - something that is not a file and that only one task can use: a
+            simulator, a device, a port. The same word is the same thing
+
+   - **Overlap** is judged on the safe side. Two paths overlap when they are the
+     same, or one is a folder over the other. A pattern counts as everything that
+     begins with its text before the first ``*``, ``?`` or ``[``. So two patterns
+     may be called overlapping though no file is in both, never the other way
+     round. Upper and lower case are the same, as they are on a Mac's disk. A thing
+     overlaps only itself.
+   - **Refused:** an absolute path, one that leaves the
+     repository, and a pattern over the whole repository. An entry that changes
+     everything says so with ``--unknown`` (:need:`DEC_ADR_046_D2`).
+   - **No component ids.** An architecture component could stand for its files, but
+     no record says which files a component has: its need holds a title and links.
+     Writing that map for this would be a second place to keep true, so a part is a
+     path. If the documents ever hold the map, a fifth way can be added.
+   - **Tests are parts too,** where it is known which. A test file nobody named is
+     held by the task that changes it first (:need:`DEC_ADR_046_D13`).
+   - ``core/parts`` (new, Entities) owns the spelling, the checks and
+     ``overlap(parts, parts, common)``. All of it is pure.
+
+.. dec:: Parts are declared on the queue entry by whoever queues it, and the entries already queued get theirs from the records
+   :id: DEC_ADR_046_D2
+   :status: accepted
+   :part_of: DEC_ADR_046
+   :affects: COMP_CORE_QUEUE, COMP_DOMAINS_QUEUE, COMP_CMD_QUEUE, COMP_DATA_AGENTS
+
+   - **On the entry:** ``parts``, a list, left out while unset, as ``waits_on`` is.
+     An older build keeps it (BUG_061's contract). An entry without it keeps its place
+     and looks first (:need:`DEC_ADR_046_D22`).
+   - **The commands:** ``invariant queue add ... --parts <part>`` (repeatable, or
+     with commas) and ``invariant queue parts Q5 <part>... | --clear``, which
+     replaces the whole list of an entry still queued. ``queue list`` shows them.
+     ``--unknown --why "<line>"`` in place of parts is for an entry of which it is known
+     that nobody can say it, such as one that changes everything: it is kept as
+     ``looked``, needs no look and runs by itself at its place. Each is checked as a
+     brief is (one line, scanned for private content). A path that no file or folder
+     answers to is said, not refused: the file may be new.
+   - **Who declares.** Whoever queues the entry: a person, or the session that
+     designed the work. A record's table of increments has a column for the parts,
+     as this one's does, and the reviewer's ``THEN:`` line takes ``| parts ...`` as
+     it takes ``| waits-on ...``. The agents' templates say so once.
+   - **Entries queued before.** The increment that builds this (3) sets them with
+     the command, from ADR-045's :ref:`table <adr-045-parallel>`, from the table
+     :ref:`below <adr-046-older-steps>` for the seven older steps, and leaves out
+     what no record states. It reads each against the code first.
+   - **An entry from the backlog's mirror** has none. A backlog item gets no field for
+     it: which files a task changes is known when somebody looks at the work, not when
+     it is filed.
+   - **What nobody said, the task finds out.** The session of an entry with no parts,
+     whoever queued it, looks first and declares them itself, with ``invariant session
+     parts`` (:need:`DEC_ADR_046_D22`), the one way parts are set on an entry already
+     started.
+   - **A declaration is a promise, not a wall.** What a task really changes is
+     watched while it runs (:need:`DEC_ADR_046_D13`).
+
+.. dec:: Ruling 8: the list of common files, what is on it by itself and what this project adds
+   :id: DEC_ADR_046_D3
+   :status: accepted
+   :part_of: DEC_ADR_046
+   :affects: COMP_CORE_MANIFEST, COMP_MANIFEST_FILE, COMP_CORE_QUEUE
+
+   - **On it in every project,** read from the configuration it has already:
+
+     - the backlog's file or folder (``items.path``, ``items.closed_path``);
+     - the architecture pages (``paths.docs``) and the decision records' folder;
+     - what invariant writes itself: the rendered agents, the rules page, the
+       checklist, the block in the instruction files, the plan page;
+     - records that only grow: the log of signed rulings, the sweeps' records.
+   - **A project adds its own** with ``oracle.chain.common_files``, a list of parts,
+     empty by default. This project adds ``src/invariant/cli/main.py``, which 29 of 99
+     commits changed: it holds every command.
+   - **What was measured and stays strict:** ``oracle/panel.py`` (20 of 99),
+     ``core/rules.py`` (18), ``core/manifest.py`` (16), ``oracle/webpage.py`` (15).
+     The last goes with ADR-045. The others hold logic that two tasks can break for
+     each other without touching the same line. A finished batch says
+     which file made how many entries wait (:need:`DEC_ADR_046_D4`), so the list
+     grows from what was seen.
+   - **Never common:** the ruleset, the baseline, the configuration. A change to
+     what every task is judged by is strict.
+   - **Common does not mean unguarded.** Two tasks that changed the same lines meet
+     at the rebase (:need:`DEC_ADR_046_D16`). A file invariant writes is written
+     again, never merged by hand.
+   - **A task that rewrites a common file** (splits it, moves half of it) is queued with
+     ``--unknown`` and runs by itself.
+
+The batch
+---------
+
+.. dec:: Rulings 2 and 7: the batch is a record on the chain ledger, a fixed list of entries that empties
+   :id: DEC_ADR_046_D4
+   :status: accepted
+   :part_of: DEC_ADR_046
+   :affects: COMP_ORACLE_CHAINSTEP, COMP_ORACLE_CHAIN, COMP_CMD_ORACLE
+
+   .. mermaid::
+
+      stateDiagram-v2
+          [*] --> Normal
+          Normal --> SideBySide: you switch it on
+          SideBySide --> SideBySide: an entry starts, lands or fails
+          SideBySide --> SideBySide: one that cannot say its files runs by itself, at its place
+          SideBySide --> SideBySide: a free place is filled from the backlog
+          SideBySide --> Paused: you pause the chain
+          Paused --> SideBySide: you resume it
+          SideBySide --> Normal: its last own entry is finished, nothing else runs
+          SideBySide --> Winding: its last own entry is finished, a backlog task still runs
+          SideBySide --> Winding: you switch it off
+          Winding --> Normal: the running ones have landed
+
+   - **Where.** ``batch`` beside the project's starts on the chain ledger: the
+     entries by id, the limit, since when, how it was switched on (at the Mac, or
+     signed by whom, with the signed record) and, for each entry passed over, why.
+     Not on the queue, which others may share, and not a setting: a batch is an
+     event of this Mac.
+   - **What is in it.** The entries still queued at that moment, or those named. An
+     entry of the batch that waits on a queued entry outside it brings that entry
+     in, and what that one waits on; a wait on a work item brings in the entry that
+     serves the item. Left out, and said: a proposal, since only the user starts
+     one.
+   - **An entry that came from the backlog by itself** is the batch's own only when it is
+     named, or when an entry of the batch waits on it. The others may fill free places
+     while the batch's own run (:ref:`ruling 16 <adr-046-ruling-16>`,
+     :need:`DEC_ADR_046_D22`). They are never on the batch's list, so they never make it
+     longer.
+   - **Queued later:** not in it. It joins when an entry of the batch comes to wait
+     on it, or with ``--add``. Everything else that was queued outside the batch waits
+     until it is over.
+   - **An entry leaves the batch** when it is done, has failed or was taken off the
+     queue. One that goes back to the queue (yielded, or a bug proven first and
+     fixed next) is still in it. A failed one is said as today, and what can now
+     never start is failed with its reason, as :need:`DEC_ADR_027_D78` says.
+   - **It ends** when none of its own entries is left. A task from the backlog that still
+     runs then finishes, keeping its parts and the guard; nothing starts beside it, and
+     after it the project is at one at a time. That is today's rule over a longer list,
+     so nobody has to do anything. It also ends when nothing of it runs and
+     what is left waits on work that is in no queue, or is held by a loop: nothing
+     could start in it any more. Those entries stay queued, and the notice names
+     them. One notice says the batch is over, how many landed and which file made
+     entries wait.
+   - **It survives** the watcher's restart and the Mac's, since it is on disk. After a
+     reboot each start's window is reopened by its own tries
+     (:need:`DEC_ADR_038_D19`), one a minute. A ledger that was deleted means one at
+     a time, the safe side.
+   - The last ten finished batches stay on the ledger, so that "did it ever pass its
+     limit" has an answer.
+
+.. dec:: Rulings 3, 4, 9 and 19: the queue is walked in its own order, everything that can run is started, and every entry passed over says why
+   :id: DEC_ADR_046_D5
+   :status: accepted
+   :part_of: DEC_ADR_046
+   :amends: DEC_ADR_038_D4, DEC_ADR_038_D11, DEC_ADR_038_D12
+   :affects: COMP_ORACLE_CHAIN, COMP_CORE_QUEUE, COMP_DOMAINS_QUEUE
+
+   ``oracle/batch`` (new) answers one question: given the queue, the batch, what
+   runs, and the common files, which entry starts next, and why was each one before
+   it passed over. It walks the batch's own queued entries from the top. The first line
+   that holds decides:
+
+   .. list-table::
+      :header-rows: 1
+      :widths: 34 26 40
+
+      * - The entry
+        - Then
+        - What is said
+      * - is held by a loop of waits
+        - passed over
+        - the loop and the wait to drop, as :need:`DEC_ADR_038_D13`
+      * - waits on something not finished
+        - passed over
+        - "waits on Parts on queue entries, which is running"
+      * - stands below one that is looking now
+        - starts, if it is to look as well; else waits for that answer, some minutes
+        - "next, after The Sphinx theme, which is looking at its files"
+      * - has not said which files it changes
+        - looks, if there is a place and room (:need:`DEC_ADR_046_D22`)
+        - "looking which files it changes"
+      * - has looked and cannot say
+        - nothing below it starts; it starts as soon as no other task works
+        - "next, by itself, when The ledger follows several starts has landed"
+      * - overlaps a part of a running task, or a file one has changed
+        - passed over, and its parts are **kept for it**
+        - "waits for Numbers without doubles, which is changing core/items.py"
+      * - overlaps a part kept for an entry above it
+        - passed over
+        - "core/items.py is kept for the entry above"
+      * - none of these
+        - starts, if there is a place and room
+        - nothing, or what it went ahead of
+
+   - **Nobody is overtaken for ever.** An entry that is ready but finds a part taken
+     keeps its parts free of everything below it, so it runs next. One exception:
+     while the running task that blocks it is itself stuck or asking, nothing is
+     kept for it, or one unanswered question would stop entry after entry against
+     ruling 6. A batch does not grow by itself, so even then it comes to its turn.
+   - **Saying nothing costs no place** (:ref:`ruling 19 <adr-046-ruling-19>`). An entry with no
+     parts looks when the walk reaches it, ahead of lower ones that did declare. If its files
+     are free it goes on beside the others. If one is taken it goes back to its place, and
+     from that same write on its parts are kept for it as for any other. No text gives
+     missing information as the reason for a later start.
+   - **When a place stays free** because none of the batch's own can start, a task from
+     the backlog may fill it (:need:`DEC_ADR_046_D22`).
+   - **By itself** is what an entry runs that cannot say its files. The walk stops at it:
+     nothing below it starts, no task from the backlog either, until those that work have
+     landed. Then it runs, and then the rest go on. It waits only for tasks that work:
+
+     - *A running task that is stuck or asks the user* is not waited for. It changes nothing
+       meanwhile and its files are known, so the entry starts beside it, and the guard
+       (:need:`DEC_ADR_046_D13`) keeps those files. So one open question neither stops the
+       batch nor makes this entry wait for ever, and nobody is let past it.
+     - *When it asks or is stuck itself,* the others go on around the files it has changed so
+       far, by ruling 6. Once it works again nothing new starts until it has landed; those
+       that started stay, all under the guard.
+     - *As soon as it knows its files,* after its design as a rule, it says them with
+       ``session parts`` and is a task like the others: the walk goes on at once.
+   - **The order on the queue is not rewritten.** What moved is only when an entry
+     starts. The reason stands beside the entry in ``oracle chain status`` and
+     ``queue list`` for as long as it is passed over, and in the first prompt of an
+     entry that went ahead of others (:need:`DEC_ADR_038_D14`).
+   - **What never moves:** the entry's rank; a wait; and, but for the exception above, the
+     order of two entries that overlap. A place the user gave needs no mark of its own, since
+     every entry keeps the one it has.
+   - **What stays as it is:** a bug is proven before it is fixed; an entry's model and
+     its signature; a proposal starts only by hand; the weekly allowance, the caps and
+     the hours hold every start of a batch as they hold a hand-over.
+   - **A loop** stops the whole chain today, so that nothing unrelated starts silently
+     in place of the head (:ref:`ADR-038 ruling 14 <adr-038-ruling-14>`). In a batch
+     nothing is silent and the others go on by ruling 6, so a loop holds its own
+     entries and what waits into it. When the batch is over the old hold stands
+     again. Starting a dependency out of rank (:need:`DEC_ADR_038_D12`) is not needed
+     here: it is in the batch and is reached by itself.
+
+.. dec:: Ruling 6: what an entry holds while it asks, is stuck or has lost its window
+   :id: DEC_ADR_046_D6
+   :status: accepted
+   :part_of: DEC_ADR_046
+   :affects: COMP_ORACLE_CHAIN, COMP_ORACLE_CHAINSTEP
+
+   - It keeps its place among the four and its parts. So it holds back the entries
+     that wait on it and those that overlap its parts. Nothing else: an entry that runs
+     by itself does not wait for it either (:need:`DEC_ADR_046_D5`).
+   - **Not chosen:** giving its place away while it waits. When the answer comes there
+     would be five.
+   - It gives up a turn: a session that reports that it needs the user, or is stuck,
+     gives back its turn to land (:need:`DEC_ADR_046_D16`). A heavy run ends by
+     itself.
+   - **All places taken by such entries:** nothing starts, and that is said once, with
+     a sound: "All 4 tasks of Example wait for you". It is not a pause.
+   - Only the user pauses (:ref:`ADR-038 ruling 8 <adr-038-ruling-8>`). A pause starts
+     nothing new; the running ones finish and land. The batch stays, and a resume goes
+     on with it.
+   - An open question keeps the health check away, as :need:`DEC_ADR_045_D21` will
+     have it.
+
+.. dec:: Who starts the next one: a finished session fills its own place, the oracle the others
+   :id: DEC_ADR_046_D7
+   :status: accepted
+   :part_of: DEC_ADR_046
+   :amends: DEC_ADR_038_D6, DEC_ADR_038_D8, DEC_ADR_038_D21, DEC_ADR_042_D10, DEC_ADR_042_D11
+   :affects: COMP_CLI_SESSION_NEXT, COMP_ORACLE_CHAINSTEP, COMP_ORACLE_STARTPOLICY, COMP_ORACLE_CHAINVIEW, COMP_CMD_ORACLE
+
+   - **The hand-over stays** (:ref:`ADR-038 ruling 2 <adr-038-ruling-2>`). A session
+     that has landed settles its own entry, asks ``oracle/batch`` for one entry,
+     starts it, waits until it is bound and ends its window. It never starts two. What it
+     is given may be an entry that looks first, or a task from the backlog that fills the
+     place (:need:`DEC_ADR_046_D22`). Where the walk has stopped at an entry that runs by
+     itself, it gets that one if no other task works, else nothing.
+   - **Nothing for it to start.** While others of the batch run, it ends its window:
+     the project still has a session open, which is what ruling 9 of ADR-038 is for.
+     The last one of the batch ends the batch in the same write and then behaves as
+     today: it hands over to the next entry, one at a time, or keeps its window open.
+     Two that finish together are told apart by the ledger's lock: the first sees the
+     second still running.
+   - **The oracle's step fills the other places.** Each tick (5 seconds), on a project
+     with a batch: a place is free, an entry can start, the Mac has room
+     (:need:`DEC_ADR_046_D19`), and a fresh look at the project agrees. Then it
+     reserves one start under the ledger's lock and opens the window outside it, the
+     way it starts an idle chain today. The ten quiet minutes do not apply: the user
+     has asked for speed, and the lock keeps the two starters apart.
+   - **The step makes one start a minute on the whole Mac,** so that the measurement
+     before the next one can see the last one. A hand-over is not held up by this: it
+     puts one task in place of one that ended.
+   - **A start that does not come up** is judged by its starter's entry in
+     ``STARTERS`` as today; the oracle's second try comes after a minute, not ten. The
+     tries are counted per entry. Too many entries failed in a row still stop the
+     oracle from starting more, and that is said once; what runs goes on. A hand-over
+     that failed leaves its place to the step.
+   - **A start by hand.** ``oracle chain start --entry Q5`` starts an entry in a batch
+     if a place is free and its parts are, else it is refused with what holds it. One
+     that has not said its files looks first.
+     Without ``--entry`` it is refused: the batch starts by itself, and the page
+     offers no Start. ``oracle start-session`` opens a window by hand as ever.
+   - **A continuation** (:need:`DEC_ADR_038_D5`) keeps its start, its place, its parts
+     and what others sent it. It is the same task in a new window, so "one Claude
+     session per task" holds: several tasks, each with one.
+   - **A window waiting for work** (:need:`DEC_ADR_038_D8`) is not told of a batch's
+     entries. The step starts them; the window stays the user's.
+
+.. dec:: The ledger follows several starts, each on its own; a project with no batch has a list of one
+   :id: DEC_ADR_046_D8
+   :status: accepted
+   :part_of: DEC_ADR_046
+   :amends: DEC_ADR_027_D13, DEC_ADR_027_D14, DEC_ADR_027_D15, DEC_ADR_027_D74, DEC_ADR_038_D18, DEC_ADR_038_D22
+   :affects: COMP_ORACLE_CHAINSTEP, COMP_ORACLE_CHAIN, COMP_ORACLE_CHAINVIEW, COMP_ORACLE_PANEL, COMP_CLI_SESSION_NEXT, COMP_CMD_ORACLE
+
+   - ``current`` becomes a list of starts and ``landed`` a list of landed windows. A
+     start also keeps its entry's parts, from the start or from the end of its look. Each is
+     followed, bound, reopened, settled, let go and failed on its own, by the rules
+     there are; the code takes the start it is about as an argument, where it reads
+     the one there is today. ``tried`` counts the starts of each entry apart, and the
+     entries failed in a row for the project.
+   - **A landed window** whose session is over holds no place and no part, even while its
+     last turn still runs. Without a batch it holds the project until then, as today.
+   - **Version 2.** A ledger of version 1 is read as a list of one, or none, and
+     written as version 2. A build that knows only version 1 says so and starts
+     nothing, as :need:`DEC_ADR_027_D14` has it, so an old and a new build never
+     disagree about who runs.
+   - **Not in a batch,** a claim is still refused while any start is followed. The
+     change is one of shape, and the suite proves that nothing else changed.
+   - **Who reads it,** all of them:
+
+     .. list-table::
+        :header-rows: 1
+        :widths: 36 64
+
+        * - Reader
+          - With several
+        * - ``chainstep``: following, settling, the health check
+          - loops over the starts; a start is found by its session or its id
+        * - ``chainstep.session_start`` and what follows it
+          - finds the finished session's own start; the claim's id names the new one
+        * - ``chainstep._succeeded``
+          - asks whether the **same entry** was started again, not whether anything
+            was. Today any later start means the job was replaced
+        * - ``chainstep.limits``, ``started_today``, the Mac's cap
+          - counts every start
+        * - ``chainstep.standing``
+          - answers for one start; a project is stuck when a start is, running when
+            one runs, and says both with a count
+        * - ``chainstep.lost_jobs``, and through it the watcher, the list and the page
+          - is keyed by project and session already
+        * - ``chainstep.yield_start`` and ``oracle chain yield``
+          - takes ``--entry`` when more than one start is followed, and lists them
+            when it is missing
+        * - ``cli``: ``chain status``, ``chain start``, ``oracle next``, the hand-over's
+            limits
+          - one line per start
+        * - ``cli/session_next``
+          - its own start, by its session
+        * - ``chainview``, ``panel``
+          - one card per running task (:need:`DEC_ADR_046_D21`)
+        * - ``oracle/lines`` (:need:`DEC_ADR_045_D3`, not built)
+          - takes a list from the start
+
+     ``reviews``, ``attach``, ``talk`` and the dashboard read a window's or a
+     pipeline's ``current``, another thing by the same name, and do not change.
+   - **The queue is read while work runs** in a batch: once a minute, and on the tick a
+     place comes free. Without one it is not, as today.
+
+.. dec:: Sessions started by hand and open windows hold only what they have changed
+   :id: DEC_ADR_046_D9
+   :status: accepted
+   :part_of: DEC_ADR_046
+   :amends: DEC_ADR_027_D5
+   :affects: COMP_ORACLE_CHAINSTEP, COMP_ORACLE_CHAIN
+
+   One at a time holds a project for any live session and any open window. If that
+   stood, a window the user left open would stop a batch.
+
+   - **A window with no session** holds nothing. An agent in it may not edit the
+     project anyway (``session.isolated_before_edit``).
+   - **A live session outside the batch** holds the files it has changed, read from its
+     worktree at the switch-on and at each first change after
+     (:need:`DEC_ADR_046_D13`). It takes no place among the four, since the limit is
+     the batch's; the measurement sees its weight.
+   - **It is under the same guard,** both ways: it says when it needs a file of a
+     running task, and lands in its turn.
+   - **An entry that runs by itself** does not wait for it: a window the user works in for
+     days would otherwise stop the batch at that entry. The guard is between them.
+   - ``oracle chain parallel`` names them before it asks, so the user can close one
+     first.
+
+.. dec:: Rulings 10 and 11: one command switches a batch on, asked at the Mac or signed on the oracle
+   :id: DEC_ADR_046_D10
+   :status: accepted
+   :part_of: DEC_ADR_046
+   :affects: COMP_CMD_ORACLE, COMP_DOMAINS_SIGNING, COMP_ORACLE_CHAINSTEP
+
+   .. code-block:: text
+
+      invariant oracle chain parallel <project> [--entries Q5,Q7-Q9] [--limit 4]
+                                      [--to <signer>] [--dry-run] [--json]
+      invariant oracle chain parallel <project> --add Q12
+      invariant oracle chain parallel <project> --limit 6
+      invariant oracle chain parallel <project> --off
+
+   .. list-table::
+      :header-rows: 1
+      :widths: 40 30 30
+
+      * - What
+        - At the Mac's terminal
+        - Anywhere else
+      * - switch on; add an entry; raise the limit
+        - it shows the plan and asks ``[y/N]``
+        - the passkey, with ``--to <signer>``
+      * - lower the limit; switch off; ``--dry-run``
+        - at once
+        - at once
+      * - pause, resume
+        - as today
+        - as today
+
+   - **The plan it shows:** the entries in the batch and those that joined through a
+     wait; which start first, which look first, which run by themselves at their place, and
+     what each of the others waits for; what was left out; how many tasks from the backlog
+     may fill free places; the sessions running by hand; the limit; what the Mac measures
+     now. ``--dry-run`` shows the same and asks nothing.
+   - **At the terminal** no passkey and no name is asked (ruling 11). The question
+     needs a real terminal, as every ruling's does (:need:`DEC_ADR_021_D7`), which an
+     agent's shell does not give. An agent that makes itself one is not told apart
+     from the user, the limit the user accepted in :ref:`ADR-045 ruling 27
+     <adr-045-ruling-27>`. The ledger says it was switched on at the Mac.
+   - **Signed,** it is an ordinary signing request (:need:`DEC_ADR_037_D1`), so it
+     appears on the page as every request does. The plan signed holds the project, the
+     entries and the limit; if the queue changed so that the batch would be another
+     one, it is another plan. The signed record is kept with the batch on the ledger.
+     It writes no file of a project. An agent asks for it only when the user told it
+     to switch a batch on.
+   - **The limit** is a whole number of at least 2. A number over the Mac's cores is
+     refused. It counts per project: two projects in a batch run up to four each, and
+     the measurement holds the sum.
+   - **Lowering it or switching off** ends nothing: what runs finishes. After ``--off``
+     nothing new starts until the last one has landed, which is today's rule over a
+     longer list.
+   - **While a task already runs,** switching on takes it in as it is: with parts, others
+     start beside it now; without, it is told to say its files, and until it has nothing
+     starts beside it. It is asked in its next turn, as of a patch.
+   - **Refused:** no entry could be in it; a batch is already on (use ``--add``); a
+     ledger that cannot be read.

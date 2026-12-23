@@ -66,7 +66,7 @@ class TestANewProjectsDocsFolder:
         code, text = run(capsys, "init", "--home", "repo", "--host-install", "--ecosystem", "python", "--name", "toy")
         assert code == 0, text
         assert (toy / "invariant-docs" / "conf.py").is_file()
-        assert (toy / "invariant-docs" / "architecture" / "overview.rst").is_file()
+        assert (toy / "invariant-docs" / "architecture" / "system" / "index.rst").is_file()
         assert not (toy / "docs" / "conf.py").exists()
 
     def test_the_two_keys_are_written_explicitly(self, toy, capsys):
@@ -75,7 +75,7 @@ class TestANewProjectsDocsFolder:
         assert written["paths"]["docs"] == "invariant-docs/architecture"
         assert written["docs"]["needs"]["srcdir"] == "invariant-docs"
         m = Manifest.locate(toy)
-        assert m.get("items.path") == "invariant-docs/backlog.rst"
+        assert m.get("items.path") == "invariant-docs/backlog"
         assert needs.srcdir_of(m) == (toy / "invariant-docs").resolve()
 
     def test_the_load_time_defaults_do_not_move(self, tmp_path):

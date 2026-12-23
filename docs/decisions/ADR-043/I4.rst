@@ -1,0 +1,419 @@
+ADR-043: I4 to I6
+=================
+
+.. dec:: ADR-043 increment 4: a landing has a screen of its own, which says nothing is asked, shows what did not pass first with the ruling it landed under, and lists what passed by title with Overturn… in an opened row
+   :id: DEC_ADR_043_I4
+   :status: accepted
+   :part_of: DEC_ADR_043
+   :affects: COMP_ORACLE_PANEL, COMP_ORACLE_WEBPAGE, COMP_ORACLE_WEB, COMP_ORACLE_REVIEWS
+
+   Designed before the code, within :need:`DEC_ADR_043_D6`,
+   :need:`DEC_ADR_043_D7` and :need:`DEC_ADR_043_D8`, screen "13 · One
+   landing" of :doc:`oracle-panel.rst </architecture/oracle-panel>`, and board
+   4 of the approved mockup. It replaces the disclosure increment 3 drew a
+   landing as (:need:`DEC_ADR_043_I3`). Each point is a *design reading* the
+   user may overrule.
+
+   - **Two ways in, one way back.** A Worth a look card is one button: the
+     project and age, the title with a chevron, its chip and its note. A
+     landing of an opened period is a 64 px list row, as screen 12 has it:
+     its title over "<project> · landed <age> ago · <n> rules judged" ("No
+     rule applied to this change" with none). Either opens the landing's
+     screen, whose back link is "Reviews". Going back to Reviews restores
+     where the user was: the opened periods, "<n> more" already unfolded
+     and the scroll position, as the overview's return does.
+   - **What is asked** (guideline 6). Board 4 does not say it, so the header
+     adds one line after the count: "Nothing is asked of you here. The work
+     has landed, and nothing changes if you do nothing." Increments 2 and 3
+     added theirs the same way.
+   - **No commit on the surface** (guideline 5). Board 4's line reads "9
+     rules judged · commit d3ac538", and :need:`DEC_ADR_043_D8` copied it.
+     The user's own blocker rule (``oracle.plain-words``: "No session id,
+     commit hash, rule id or state name outside Technical details") says
+     otherwise, and increment 3 already took the commit off a landing's line
+     for it. So the line is "9 rules judged", and the whole commit is under
+     Technical details.
+   - **The header.** The kicker "<project> · landed <age> ago" ("landed just
+     now" under a minute), the title, the chips "<k> fail" (problem tone),
+     "<n> pass" and "<m> not applicable" (idle tone), each drawn only when it
+     counts something, so the chips add up to the rules judged; then the
+     line, after :need:`DEC_ADR_043_D7`'s words where no commit was kept, or
+     "No rule applied to this change" with no verdict.
+   - **The ruling it landed under.** "The work landed under your ruling: an
+     exception to a rule." (increment 3's three wordings), in the needs
+     accent, on each Did not pass card. Board 4 words it as the exception
+     the user signed, with the day and the hour, which claims two things the
+     records do not hold: a ruling has no clock time there, and it is read
+     per landing, tied to no rule. The
+     sentence names the work, so it is true on any rule's card. With no
+     standing fail there is no such card, and the header carries the
+     sentence, so a landing named for its ruling always says which. The
+     header also says "You overturned 1 verdict. Its follow-up is on the
+     queue and has not landed yet." while that names it.
+   - **Did not pass.** One card per rule whose standing verdict is a fail,
+     in the order recorded: the title, the chip "Fail", the judge's note,
+     the cited lines in an inset, the ruling's sentence, "A fail cannot be
+     overturned: it already stands against the work." Past three, the rest
+     fold into "<n> more", which shows them in place, by the same code as
+     Worth a look (guideline 4). "Overturned by the user" stands on a fail
+     that is the user's own.
+   - **Passed.** The rules whose standing verdict is a pass, then those not
+     applicable: "Passed · <n>", "Passed · <n>, not applicable · <m>", or
+     "Not applicable · <m>". 56 px rows by title, "Pass" in the ``live``
+     green or "Not applicable" in ``text-secondary``, and a chevron. A row
+     opens in place to a card: the judge's note, the cited lines, "Judged by
+     <agent>", and where the read offers it (ADR-040 D9, unchanged) the
+     field "Disagree? Say why, for the session" and "Overturn…" at once, with
+     no pill to open the field first. An opened row stays open across a
+     refresh.
+   - **Judged again** (:need:`DEC_ADR_043_D6`). Board 4 draws no superseded
+     verdict. It gets no row or card of its own: it stands on no count, and a
+     rule would appear twice. The rule's standing card or opened row ends
+     with "An earlier verdict, judged again since: Fail. <its note>", one
+     line each, and its cited lines are under Technical details.
+   - **Why it does not apply.** A not applicable verdict records the
+     condition its rule declares as a name (``no_executable_change``). The
+     read carries it apart from the cited lines (``na``), and the row says
+     "Does not apply: no executable change."
+   - **Technical details.** The whole commit, the session's id, then one line
+     per verdict: the rule's id, "judged again since" where superseded, and
+     who judged it on which model, or "Not stamped". A surface line never
+     says "Not stamped" (ruling 3).
+   - **A rule that goes by its id.** Where the project's ruleset does not
+     load, every rule's title is its id (:need:`DEC_ADR_043_I3`), and
+     increment 3 ruled that an id shows only while the screen says why. The
+     Reviews screen's sentence is not on this one, so a landing with rules
+     judged repeats it in its header: "<project>: the rules' titles cannot
+     be read, so each rule goes by its id: <why>".
+   - **Row separators.** A list row that is itself a button lost the 1 px
+     line the List row component has between rows, in every list that has
+     one (the overview's "Nothing here needs you" too); it is drawn again.
+   - **The overturn's sentence.** The quiet card is drawn only where a
+     verdict on the screen can be overturned, so a read-only page does not
+     explain an action it has not got.
+   - **A landing that leaves the read** (aged out of its window, its project
+     unread, the whole read failed). The screen stays: the back link, why
+     the read failed where it did, "This landing cannot be shown now.
+     Nothing here waits for you.", and how long landings are kept. Moving
+     the user to another screen would leave the browser's history a step
+     ahead of what is drawn, so the next Back would do nothing, and one
+     failed read would lose their place. With no reader at all it falls to
+     the overview, as Reviews does.
+   - **A note being typed.** While the field has focus a refresh redraws
+     nothing, and a draft survives every redraw, as before. New: going to
+     another screen ends the hold. Before, the phone's back gesture with the
+     field focused left the old screen drawn until the field was touched
+     again.
+   - **The read and the routes.** The state view carries each landing's
+     screen head by its id (``view.reviews.landings``), so the screen has its
+     title, chips and lines at once; ``GET /api/review`` answers the rest,
+     worded by ``panel.landing_verdicts`` (in place of ``review_verdicts``):
+     ``failed``, ``passed``, ``offered`` and ``technical``. Read on opening,
+     held, and read again on the next opening after a failure.
+   - **Owners and arrows.** ``oracle/panel`` sorts and words the verdicts;
+     ``oracle/webpage`` draws them; ``oracle/web`` hands the read over as
+     before; ``oracle/reviews`` carries the condition apart. No module arrow
+     is added or removed, and the panel still imports no ``reviews``.
+   - **Patterns.** No new abstraction.
+   - **Plug-in.** None added: the page's modules are host code
+     (:need:`DEC_ADR_043_D10`). The change owes the ``empty`` removal run.
+   - **Residue.** Owed on a phone: a landing opened from a Worth a look card
+     and from a period, the way back to the same place, and an overturn from
+     an opened row.
+
+.. dec:: ADR-043 increment 5: a proposal offers Add to queue…, Start now… and Dismiss…, the queue gains accept, and past three a project's proposals fold into one row
+   :id: DEC_ADR_043_I5
+   :status: accepted
+   :part_of: DEC_ADR_043
+   :affects: COMP_ORACLE_CHAINVIEW, COMP_ORACLE_PANEL, COMP_ORACLE_WEBPAGE, COMP_CMD_QUEUE, COMP_DOMAINS_QUEUE
+
+   Designed before the code, within :need:`DEC_ADR_043_D9` and
+   :need:`DEC_ADR_043_D10`, item 3 of "Overview, redrawn" and "8 · Chain,
+   changed" of :doc:`oracle-panel.rst </architecture/oracle-panel>`, and board
+   1 of the approved mockup. Each point is a *design reading* the user may
+   overrule.
+
+   - **The verb.** ``invariant queue accept ID [--if-queued-at N] [--json]``:
+     a queued entry of the ``propose`` mode (``queue add --propose``,
+     :need:`DEC_ADR_027_D78`) becomes an ordinary entry where it stands. Its
+     mode is cleared and nothing else of it changes: its position, brief,
+     waits, the item it serves, its model and that model's signature. The
+     chain then runs it in its turn, as any queued entry. Refused (exit 2),
+     writing nothing: an entry the queue does not hold, one not ``queued``,
+     one of no ``propose`` mode ("is not a proposal"), and, with
+     ``--if-queued-at``, one no longer queued at that position, checked under
+     the queue's lock as the phone's move and remove are
+     (:need:`DEC_ADR_027_D33`). Its name is the increments table's "the
+     queue's accept verb". ``domains/queue.accept`` makes the edit under the
+     lock, renders the plan page and commits, as every edit does; JSON
+     ``{"accepted", "path", "next", "entries"}``.
+   - **Where the command sits.** A verb of the ``queue`` group, whose code
+     still sits in ``cli/main.py``, host and the composition root (ADR-033
+     ruling 25), beside ``remove`` and ``move``; no file of the ``queue``
+     plug-in's paths exists to hold it, and moving the group there is a
+     refactor of its own. As :need:`DEC_ADR_043_I1` found for ``guidelines
+     add``, the change owes the ``empty`` removal run and no plug-in's.
+   - **What each proposal runs.** A proposal whose entry is of the
+     ``propose`` mode: Add to queue… is ``queue accept Q<n> --if-queued-at
+     <position>``, Start now… is :need:`DEC_ADR_027_D34`'s ``oracle chain
+     start <project> --entry Q<n>``, and Dismiss… is ``queue remove Q<n>
+     --if-queued-at <position>``, the step Remove… runs.
+   - **A proposal with no entry** (a backlog item no queue entry names,
+     :need:`DEC_ADR_027_D34`'s ``--item``). Add to queue… is ``queue add
+     <item>``, the user's add, which appends: an item that is on no queue has
+     no place to keep, so it joins the end and the chain runs it in its turn.
+     ``queue add`` refuses an item an entry already holds or one that is
+     closed, so a stale confirm writes nothing. Dismiss… is not offered:
+     there is no entry to take off, and the backlog item stays open, which is
+     all Dismiss… would leave; nothing records a dismissal, so no new state
+     is added. Start now… is ``--item``.
+   - **A proposal the project's own chain setting makes.** Under
+     ``oracle.chain.queue: propose`` or ``oracle.chain.backlog: propose``, set
+     only by the user (:need:`DEC_ADR_027_D78`), the chain proposes an
+     ordinary or a mirrored entry. Add to queue… is not offered on it. That
+     **departs from** :need:`DEC_ADR_043_D9`, whose design reading says "Add
+     to queue… is offered on every proposal": the entry is on the queue
+     already, an ordinary entry, so there is nothing to add, ``accept``
+     refuses it, and the read offers nothing a verb would refuse
+     (:need:`DEC_ADR_027_D70`). What holds it is the user's own setting,
+     which no button on a proposal changes. Start now… and Dismiss… are as
+     above. Its note says "It is on the queue, but <project> starts it only
+     when you do." in place of "Not on the queue. It runs only if you take
+     it.", which would not be true of it.
+   - **A proposal with nothing to press is no card** (guideline 1). D9 ends
+     "so the card still has an action"; with the departure above that fails
+     for one proposal: an entry the chain setting proposes, which another
+     queued entry waits on, while the chain follows a start. It is not drawn
+     under Needs you. It leaves the cards before the first three are taken,
+     so it is in no card, no fold row's count and not in the Need you tile;
+     a card is drawn only with an action, on a page that may not act as
+     well. Its Chain screen row stays, as every proposal's does, and the
+     project's chain line still counts it: the row's note adds, after why it
+     cannot start, "You can start it here once that work ends.", which is
+     when Start now… is offered on it. Its card is drawn then too. Every
+     other proposal has an action whatever the chain does.
+   - **Who proposed it.** "Proposed by a session" is true only of an entry of
+     the ``propose`` mode, and D9's words stay on it as they are. No session
+     proposed what the chain's setting offers, so its chip says where it came
+     from: "Proposed from the queue" on a queued entry, "Proposed from the
+     backlog" on a backlog item, in the same tone and place. The fold row
+     says "from sessions" only when every proposal folded into it is a
+     session's, else "<n> more proposals" ("1 more proposal").
+   - **Offered whatever the chain does.** Add to queue… and Dismiss… are
+     offered running, starting, paused, held or idle; Start now… only while
+     the chain follows no start, as :need:`DEC_ADR_027_D34` has it, and
+     otherwise the card and the row do not draw it and the note adds "It
+     cannot start now: <project> is running other work." (no entry id, no
+     state name: guideline 5). Dismiss… is not offered on an entry a queued
+     entry waits on, as Remove… is not (:need:`DEC_ADR_027_D70`).
+   - **The card.** As item 3 of "Overview, redrawn": the project and its age,
+     the entry's ref or the item's title, the chip saying who proposed it
+     (needs tone), the note, and the button grid "Add to queue…" (primary),
+     "Start now…", "Dismiss…" and Details, each drawn only where the read
+     offers it and the page may act. Which proposals are cards is
+     :need:`DEC_ADR_027_D35`'s, less those with nothing to press.
+   - **Folding** (guideline 4). The first three of a project's proposals that
+     have an action, in the read's order (the queue's, then the backlog's),
+     are cards; the rest of those are one 64 px list row under Needs you,
+     "<n> more proposals from sessions" ("1 more proposal from a session" for
+     one) over the project's name, with a chevron, opening that project's Chain screen. The project's name is
+     the row's line because several projects may fold at once and the title
+     alone names none. The row is counted once in the Need you tile and the
+     document title, as the loop cards' fold is, and ranks with the
+     proposals, after the dated ones.
+   - **The Chain screen.** Each Proposed row is the title over the card's
+     note, with the pills "Add to queue…", "Start now…" and "Dismiss…" in
+     place of its one "Start…", right-aligned and wrapping as a queue row's
+     controls do. The block still lists every queued entry of the
+     ``propose`` mode, reached by the chain step or not, and is not folded.
+   - **The confirm sheets.** Add to queue…: "Add Q<n> to the queue?", "Makes
+     Q<n>, <ref>, an ordinary entry where it stands in <project>'s queue, so
+     the chain runs it in its turn. Nothing starts now.", "Add to queue"; for
+     a backlog item "Add <item> to the queue?", "Puts <title> at the end of
+     <project>'s queue, so the chain runs it in its turn. Nothing starts
+     now.". Dismiss…: "Dismiss Q<n>?", "Takes Q<n>, <ref>, off <project>'s
+     queue, so it never runs. A work item it came from stays open on the
+     backlog.", and the deed "Remove from queue", Remove…'s, since it runs
+     Remove…'s command. Start now… opens Start's sheet unchanged.
+   - **Words.** ``panel.WORDS`` gains "Proposed by a session", "Not on the
+     queue. It runs only if you take it.", "Proposed from the queue",
+     "Proposed from the backlog", the held sentence, "It cannot
+     start now: {project} is running other work.", "You can start it here
+     once that work ends.", "Add to queue…", "Start
+     now…", "Dismiss…", "{n} more proposals from sessions", "{n} more
+     proposals" and their one-forms;
+     the chain's table loses the chip "Proposed" and the Proposed rows' lines
+     "From the queue: it starts only when you start it." and "The backlog's
+     first ready item, offered because nothing is queued.". The Chain
+     screen's heading "Proposed" stays. The Proposed rows' single "Start…"
+     pill goes; "Start…" stays on the Now card's idle start
+     (:need:`DEC_ADR_042_D11`).
+   - **Owners and arrows.** ``domains/queue`` owns the edit and
+     ``cli/main`` composes the verb; ``oracle/chainview`` offers ``accept``,
+     ``add_item`` and ``dismiss`` and derives each one's argv from a table, a
+     data entry per action, in place of a branch per action in ``derive``;
+     ``oracle/panel`` words the card, the note, the fold row and the sheets;
+     ``oracle/webpage`` draws the fold row and the rows' pills (the card's
+     button grid is the stall card's), choosing each overview card's drawing
+     from a table by the card's kind, the signing card, the fold row and a
+     start's card as entries and the full card (the compact one in a compact
+     group) as the default, so a new kind of card is a new entry and no
+     branch. The page runs each through the keyed
+     confirm and act as it runs a move: the oracle writes nothing itself. No
+     module arrow is added or removed.
+   - **Patterns.** No new abstraction: the argv table, the table of what a
+     proposal says and offers by who made it, and the page's table of card
+     drawings are data, as the steps' table is, so no catalogue pattern
+     applies.
+   - **What it closes.** BUG_171: a proposal is offered Add to queue…, which
+     makes it an ordinary entry the chain runs, whatever the chain does, and
+     the queue command has the verb; its "approve and run" is Start now…,
+     which ruling 6 offers only while no start is followed. The first half of
+     BUG_160: a proposal card under a followed start still offers Add to
+     queue…. BUG_160's second half (a chain following a start whose host
+     died) is not touched; nor is IDEA_066's defer, which the user did not
+     choose.
+   - **Residue.** Owed on a phone: Add to queue…, Start now… and Dismiss…
+     from a card and from the Chain screen, and the fold row opening the
+     Chain screen.
+
+.. dec:: ADR-043 increment 6: every remaining row and screen says what is asked and where to act, in plain words, folded past three
+   :id: DEC_ADR_043_I6
+   :status: accepted
+   :part_of: DEC_ADR_043
+   :amends: DEC_ADR_027_D35, DEC_ADR_038_I2
+   :affects: COMP_ORACLE_PANEL, COMP_ORACLE_WEBPAGE, COMP_ORACLE_WEB, COMP_ORACLE_REVIEWACTIONS, COMP_ORACLE_SIGNALS, COMP_ORACLE_CHAINVIEW, COMP_CLI_MAIN
+
+   Designed before the code, within :need:`DEC_ADR_043_D2` and rulings 12 to
+   15. The audit read every kind of card, row, chip, sentence, group, sheet
+   and screen the page draws (Needs you, Problems, Working, Idle, Leftovers,
+   Chain, session detail, Conversation, Phone rules, the confirm, destructive,
+   permission, start and result sheets, the header's notices and the pairing
+   pages) against the seven guidelines; what increments 2 to 5 built was not
+   read again. Each point but rulings 12 to 15 is a *design reading* the user
+   may overrule. No section, screen or kind of row is added (guideline 7):
+   every fix is a sentence, a fold row of the kind Worth a look already has,
+   or a Technical details disclosure, the component screens 2, 8, 11 and 13
+   end with.
+
+   - **A stuck session** (:ref:`ruling 12 <adr-043-ruling-12>`). The ``stuck``
+     signal with cause ``reported`` puts its row under Needs you, ahead of
+     Problems: a group names, beside its signal kinds, the kind and cause
+     pairs it takes first (``Group.causes``), so the rule is data. Its card
+     says what it reported ("It reported that it needs you: <note>", "…that
+     it is blocked", "…that it is stuck"), and offers Reply… where the page
+     sends to its window, as a card waiting for input does. The card never
+     carries a step button, with Reply… or without: its one ask is the answer
+     the session waits for, and the step stays the detail's Suggested next
+     step. Where Reply… cannot be offered the note ends "Answer it in its own
+     window on the Mac." The chain's own stuck card goes; the project's chain
+     line still says " · 1 stuck". The detail's sentence says the report in
+     the same words.
+   - **Docs free** (:ref:`ruling 13 <adr-043-ruling-13>`). Its card offers
+     Reply… the same way, its note "Tell Claude to go on."; without Reply…,
+     "Tell Claude to go on, in its own window on the Mac." A Resume… its row
+     is offered stays.
+   - **The usage over its cap** (:ref:`ruling 14 <adr-043-ruling-14>`). No
+     card. A held project's chain line reads "Chain: held until the week's
+     usage falls", or "Chain: held until the week's usage can be read" for an
+     unknown reading, whose card stays with Go ahead….
+   - **The chain's words in one table.** Each chain status, and for a held
+     chain each kind of usage hold, is one entry of a table keyed by
+     (status, hold) (``_CHAIN_WORDS``, each a ``ChainWords`` value): the
+     project line's word, the Chain screen's first line, the suffix that line
+     takes where Start… is drawn (waiting only), and whether the hold is a
+     card under Needs you (an unknown reading only). Neither the line, the
+     lead nor the usage card tests a status or a hold (the re-judge's
+     ``solid.open-closed`` fail, 2026-12-15). ``oracle/chainview`` names the
+     holds its read gives (``HOLD_OVER``, ``HOLD_UNKNOWN``, ``oracle/usage``'s),
+     so the table's keys are the read's own words and no arrow is added.
+   - **Folding** (:ref:`ruling 15 <adr-043-ruling-15>`). A group that folds
+     (``Group.folds``: Problems, Working, Idle) shows its first three cards
+     in its order, then "<n> more", which shows the rest in place and stays
+     shown across a refresh and the way back, as Worth a look's does. The
+     tiles and the document title count every card.
+   - **What a card asks, in one table.** The signals that wait on the user's
+     word are one table keyed by the signal's kind and cause (``_ASKS``), each
+     entry carrying the card's note words, whether it offers Reply…, whether
+     its step is withheld from the card, and where to act when it has nothing
+     to press (or the sentence that replaces its note): a question or a
+     permission prompt, input, a stuck report, docs free. A new kind of ask is
+     a new entry, never a branch (the guideline judge's ``solid.open-closed``
+     fail on the first build, 2026-12-15). An entry may also carry the
+     sentence its detail says (``Ask.sentence``: a stuck report's words). A prompt the page read but cannot
+     answer from here ends "Answer it in its own window on the Mac."; a note
+     that already says where (a prompt that cannot be read, a prompt the page
+     did not read) is kept as it is.
+   - **One unreadable record is the scan's word.** ``oracle/signals`` gives
+     the ``error`` signal of an unreadable row the cause ``record`` when the
+     row names a session and ``scan`` when it is the project; the alert's key
+     is unchanged. The panel's facts table words each cause; it decides
+     nothing.
+   - **A card with nothing to press says where to act** (guideline 1). A
+     Needs you or Problems card with no button, Reply… or Answer… ends its
+     note with one sentence, by the first reason that holds: its ask's where
+     (above); waiting for input, "Write it in its own window on the Mac."; tests with nothing to
+     replay, "This page cannot re-run these tests. Run them from the
+     session's own window on the Mac."; a record or project that cannot be
+     read, "Fix it on the Mac: Technical details, under Details, says what
+     stops the read."; a step the page may not run, "This page cannot run
+     it. Details has the command to run on the Mac."; anything else, "Go on
+     with it in its own window on the Mac." One unreadable session record
+     reads "Cannot read this record" and "invariant cannot read this
+     session's record.", not "Cannot read this project". The oracle out of
+     date says "It restarts itself within a minute. If this is still here
+     after that, restart it on the Mac: Details has the command." or
+     "Restart it on the Mac: Details has the command.", then "Not read:
+     <names>.".
+   - **Each screen's first line** (guideline 6). The session detail, the
+     Conversation and the Chain screen carry one line under their chips, the
+     pattern increments 2 and 4 used, from a table: on a detail by the first
+     signal that holds (waiting, a stuck report, finished, docs free, a
+     problem, paused, merged, waiting for the docs, working, else idle), on
+     the Chain screen by its status. Leftovers, Phone rules and Settings say
+     it in their intro. Each sheet's expiry line says "Nothing happens unless
+     you confirm it. This expires in <time>."; the phone rule's removal sheet
+     says "If you cancel, the rule stays and Claude goes on using it."
+   - **Plain words** (guideline 5). A leftover window's row loses its id, a
+     left-over folder's its folder and branch names, and a closed Technical
+     details at the end of Leftovers lists them. "Process id not recorded" is
+     "Cannot tell whether it is still open"; "Its process ids disagree" is
+     "Two processes claim it". A sheet's place is "this session's folder";
+     what a removal deletes is named by the session's title ("The folder of
+     <title>", "The branch of <title>"); what a close ends is "The Claude
+     window in <project>, idle <age>"; the exact folder, branch, window and
+     process are behind the sheet's closed toggle. The waiting window's line
+     is "It starts the next queued work by itself when there is some.", its
+     name under the Chain screen's Technical details. An overturn's refusal
+     names the rule by its title. The watcher's banner, the plain-HTTP warning
+     and an unpaired device's line are the panel's words and say what to run
+     on the Mac.
+   - **Only exceptions named** (guideline 4). The Chain screen's queue shows
+     its first three entries and every entry in a loop, then "Show <n> more",
+     the Leftovers screen's fold row. Phone rules, a project's Proposed rows
+     and Projects are not folded (*design reading*: each is its own list of
+     what the user acts on).
+   - **Readings with no change.** A wait or a signing request is never folded
+     (guideline 2). The overview's first line is the strip, whose first tile
+     counts what is asked. "invariant said: …" quotes a command's own line
+     as it printed it (ADR-009 D9), and a result sheet answers the user's own
+     tap. Queue numbers and work item ids are not among guideline 5's kinds.
+   - **The send not confirmed** says its reason where it has one (an
+     "always" whose rule did not appear, or several did), which tells where
+     to look (Phone rules). "Send from here works for Terminal windows only."
+     ends "Write to this one where it runs."
+   - **Owners and arrows.** ``oracle/panel`` owns every word, the groups'
+     folding and the leads; ``oracle/webpage`` draws them; ``oracle/web``
+     hands the banner's word; ``oracle/reviewactions`` titles its refusal;
+     ``cli/main`` hands the page the plain-HTTP sentence from
+     ``panel.WORDS`` (an arrow it has). No module arrow is added or removed.
+   - **Patterns.** No new abstraction: the asks (``_ASKS``, each entry an
+     ``Ask`` value), the chain's words (``_CHAIN_WORDS``, each a
+     ``ChainWords`` value), the leads, the where-to-act sentences and the
+     groups' causes are data tables, as the steps' table is, so no catalogue
+     pattern applies.
+   - **Plug-in.** None added: the page's modules are host code
+     (:need:`DEC_ADR_043_D10`). The change owes the ``empty`` removal run.
+   - **Residue.** Owed on a phone: Reply… on a stuck session's card and on a
+     docs-free card, a folded Idle group opened, and the Chain screen's queue
+     unfolded.

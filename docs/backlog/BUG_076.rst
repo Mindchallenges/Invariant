@@ -1,0 +1,426 @@
+Bugs from BUG_076
+=================
+
+.. bug:: pipeline advance committed succeeds while the session's declared files are uncommitted
+   :id: BUG_076
+   :status: filed
+   :severity: medium
+   :priority: medium
+   :area: core/machines, core/rules
+   :batch: inert-instruments
+   :affects: COMP_CORE_MACHINES, COMP_CORE_RULES
+
+   **Symptom.** ``invariant pipeline advance committed`` succeeds while the
+   session's work is still uncommitted in the worktree. Observed 2026-10-22 in
+   session 9a819a5a (the BUG_074 fix). The compliance reviewer's ``git add`` failed
+   on a zsh word-splitting mistake, so nothing was staged and nothing was
+   committed. Its chained ``invariant pipeline advance committed`` ran anyway, and
+   every entry gate passed ("6 passed"). The pipeline was recorded in ``committed``
+   while the declared files were still dirty. The real commit, 07ee5c7, was made
+   afterwards, so no harm came of it this time.
+
+   **Expected.** A pipeline cannot enter its landing state ``committed`` while any
+   of the session's declared files is dirty, i.e. modified or staged in the
+   worktree but not in a commit. The advance is refused with a message naming
+   the dirty files and the fix (commit them, then advance). Without this, the
+   state named ``committed`` asserts something nothing checked.
+
+   **Repro.** In an isolated session with a pipeline at ``reviewing`` and a
+   declared file modified but not committed, run ``invariant pipeline advance committed``. It succeeds, the pipeline records ``committed``, and ``git status``
+   still shows the file as modified.
+
+   **Suspected cause.** No rule asserts a clean tree on the landing state. I
+   checked whether an existing rule was meant to cover this and is just not
+   attached. None is:
+
+   - The ``committed`` entry gates (state_model.md, the tdd machine) are
+     ``test.all_pass``, ``coverage.meets_floor`` and ``privacy.clean``. The ``landing``
+     role adds ``docs.updated`` and the ``agents.*`` gates. None of them asks whether
+     the work is in a commit. Several of them deliberately read uncommitted work
+     through ``core/rules._changed_set``, so they pass on a dirty tree by design.
+   - ``session.own_file_set_only`` checks that *staged* files are declared. It says
+     nothing about declared files that are left unstaged.
+   - The only clean-tree checks are teardown's precondition in the session domain
+     and ``session rebase``'s refusal in cli/main (through ``git.changed_files``).
+     Neither is a rule, and neither runs on the pipeline's landing edge.
+
+   So this is a missing gate, not a detached one. Every methodology (``tdd``,
+   ``spec-first``, ``bugfix``, ``chore``, ``docs``) ends in ``committed``, so all of them
+   are affected.
+
+   **Affected:** ``core/machines`` (the landing role and the methodology YAMLs
+   under data/machines) and ``core/rules`` (the gate registry), per
+   :doc:`state_model.md </architecture/state_model>`. The ``git.changed_files``
+   helper in ``core/git`` already answers the question.
+
+   **Fix sketch / next step:** bug-reproducer first: a red test that advances a
+   pipeline to ``committed`` with a declared file dirty and asserts the advance is
+   refused. Then add a gate (e.g. ``session.work_committed`` or
+   ``pipeline.work_committed``) on the ``landing`` role, so that every methodology
+   gets it centrally, as ``docs.updated`` does. It must fail when git cannot answer
+   (the AUD-07 convention) and ignore dirty paths outside the declared set, which
+   belong to parallel sessions. One thing to decide: whether the gate is
+   satisfied by the declared files being clean, or by the declared files being
+   clean *and* the branch carrying at least one commit since the pipeline
+   started.
+
+.. bug:: tests/conftest.py does not strip INVARIANT_HANDOFF, so the suite run inside a handed-off host reports 15 false binding failures
+   :id: BUG_077
+   :status: filed
+   :area: tests/conftest.py, domains/pipeline
+   :severity: medium
+   :priority: medium
+   :affects: COMP_DOMAINS_PIPELINE
+
+   **Symptom.** Run inside a Claude Code session that ``session handoff`` launched,
+   the full suite reports 15 false failures, all in host-binding tests:
+   ``tests/test_host_claude_code.py::TestAutomaticBinding`` (9),
+   ``TestTheClaimPatternIsNarrow::test_the_two_claiming_verbs_do_bind`` (2) and
+   ``tests/test_cli.py::TestResumeBindsTheHostThatRanIt`` (4). The fake domains
+   these tests use raise ``AttributeError: 'FakeSessions' object has no attribute 'claim_handoff'``, and the real-domain tests claim a note on a session that
+   belongs to no test. With ``INVARIANT_HANDOFF`` removed from the environment
+   (``env -u INVARIANT_HANDOFF uv run pytest ...``), all 27 tests pass.
+
+   **Cause (suspected).** A host launched by ``session handoff`` inherits
+   ``INVARIANT_HANDOFF``, and that inheritance is by design (IDEA_008). The hook's
+   binding path reads the variable from ``os.environ`` on every claimed
+   ``session start`` / ``resume``. The autouse fixtures in ``tests/conftest.py`` strip
+   ``CLAUDE_PROJECT_DIR``, ``INVARIANT_SESSION_ID`` and ``CLAUDE_PID``, but not this
+   variable. This is the BUG_035 / BUG_058 shape one more variable over.
+   ``invariant pipeline test`` does not strip it from the suite's environment
+   either, so it records the false red as durable evidence.
+
+   **Found by.** IDEA_012 increment 1 (session 373aae25). Its recorded green run
+   failed on exactly these 15 tests and nothing else.
+
+   **Fix direction.** Add an autouse fixture in ``tests/conftest.py`` that deletes
+   ``INVARIANT_HANDOFF``. Consider stripping it in ``domains/pipeline._child_env``
+   too, beside ``INVARIANT_SESSION_ID``. Possibly fold in with BUG_058.
+
+   **Seen again 2026-11-02.** Session e727b841 (2026-11-01/02, privacy engine
+   fixes, landed cb3815b) hit the same 15 failures in the same three classes. They
+   were already failing at HEAD b01a4ea, before that change, and do not come from it.
+   State of the main checkout on 2026-11-02:
+
+   - ``tests/conftest.py`` still does not delete ``INVARIANT_HANDOFF``. Its autouse
+     fixtures strip only ``CLAUDE_PROJECT_DIR`` (line 29), ``INVARIANT_SESSION_ID``
+     (line 48) and ``CLAUDE_PID`` (line 95), so the main fix above has not landed.
+   - ``domains/pipeline._child_env`` already lists ``INVARIANT_HANDOFF`` among the
+     variables it strips (``src/invariant/domains/pipeline.py`` lines 91-100). So
+     ``invariant pipeline test`` should no longer record the false red, and only a
+     bare ``pytest`` run is exposed. Not verified by a run.
+
+.. bug:: The oracle reads a host's last activity from the transcript's mtime, which moves while the host does nothing
+   :id: BUG_078
+   :status: fixed
+   :severity: medium
+   :priority: high
+   :area: oracle/scan, hosts/claude_code_telemetry
+   :affects: COMP_ORACLE_SCAN, COMP_HOSTS_CLAUDE_CODE_TELEMETRY
+
+   **Symptom.** The oracle reads a host as recently active when it has done
+   nothing for days. On 2026-10-22, ``invariant oracle list`` on a Mac with two
+   registered projects showed 15 orphan host rows, and every one of them had a
+   last activity under 1 h. For the same hosts, the last timestamped user or
+   assistant entry in the transcript was up to 235 h old. So a dead or idle
+   orphan never ages out of the 24 h window, and the ``stuck`` signal (last
+   activity older than 20 minutes) is judged against a clock that keeps being
+   reset.
+
+   **Expected.** Last activity reflects real conversational activity: the
+   timestamp of the newest user or assistant entry in the host's transcript. A
+   host whose last such entry is 235 h old reads as idle for 235 h, drops out of
+   the orphan list 24 h after its last sign of life (unless it is known to be
+   alive), and a running turn with no new entry for 20 minutes raises ``stuck``.
+
+   **Repro.** Leave a Claude Code host open and idle for more than a day (or
+   find one whose session was torn down days ago). Run ``invariant oracle list --json`` and compare the row's last activity with the ``timestamp`` of the last
+   ``user`` or ``assistant`` line in its transcript JSONL. The row reports minutes;
+   the transcript says days.
+
+   **Suspected cause.** ``oracle/scan`` takes last activity as the latest of the
+   transcripts' modification times (oracle.md, "Last activity"). Claude Code
+   keeps touching the transcript file without any user or assistant turn, so
+   the mtime moves while the conversation does not. The value is right by the
+   documented formula and wrong as a measure of activity.
+
+   **Affected:** ``oracle/scan`` (the last-activity read, and through it the
+   orphan window and ``oracle/signals``' ``stuck``), per
+   :doc:`oracle.md </architecture/oracle>`, "Shipped: the scan, the signals and
+   the recommendations". The transcript reader is ``hosts/claude_code_telemetry``
+   (:doc:`overview.md </architecture/overview>`), which already parses the JSONL.
+   Transcript facts reach the scan through ``HostProbe`` (ADR-007 D11), so the new
+   read belongs behind the probe, not in ``oracle/``.
+
+   **Fix sketch / next step:** bug-reproducer first: a red test with a
+   transcript whose mtime is fresh and whose last user/assistant entry is old,
+   asserting the row's last activity is the entry's timestamp and that the
+   orphan drops out after 24 h. Then have the probe return the last timestamped
+   user/assistant entry (read from the file's tail, so the cost stays small),
+   and keep the mtime only as a fallback when no entry carries a timestamp. The
+   attention records' mtimes, the session ``heartbeat`` and ``plan_touched`` stay as
+   they are. Update oracle.md's "Last activity" paragraph with the fix.
+
+   **Related:** IDEA_024 (host liveness from Claude Code's per-process records)
+   and IDEA_025 (orphan management), which needs a truthful idle time to tell a
+   leftover host from a recently active one. Found during IDEA_012's real-machine
+   use.
+
+   **Repro proof:** tests/test_bug_078_repro.py::test_BUG_078_last_activity_is_the_last_turn_not_the_transcript_mtime, committed 8617181 (2026-10-25) — asserts that an orphan host whose newest user/assistant transcript entry is 240 h old, and whose transcript file was last modified 5 minutes ago, is reported by ``scan_project`` with a last activity at that entry. It goes through the real ``ClaudeCodeProbe`` pointed at a synthetic Claude Code home, with a live pid so the row is listed at any age. Today the row reads idle for 0.08 h: its ``last_activity`` is the file's mtime. The transcript's trailing lines are untimestamped ``last-prompt`` and ``cost-state`` records, the kind real transcripts gain after the last turn. Wrapped in a strict xfail; recorded red via ``pipeline test --phase reproducing``. The fix deletes the marker and keeps the assertion. ``tests/test_oracle_scan.py::TestClaudeCodeProbe::test_transcript_activity_is_each_transcripts_mtime`` pins the old formula and changes with the fix.
+
+   **Note for the fix (shared with IDEA_029):** a tail reader in ``hosts/claude_code_telemetry`` fits both items: read the transcript backwards from its end in fixed blocks and stop at the first JSONL line whose ``type`` is ``user`` or ``assistant`` and that carries a ``timestamp``. Return that entry, with role, timestamp as an epoch, and message content. BUG_078 needs only the timestamp; IDEA_029 needs the content. Skip untimestamped bookkeeping lines (``last-prompt``, ``cost-state``, ``bridge-session``) and timestamped non-turn lines (``system``, ``attachment``). Return nothing when no turn is found, so the mtime fallback applies. Two choices for feature-architect: whether a ``user`` line that only carries a ``tool_result`` counts as activity (it matters for ``stuck`` during a running turn), and whether ``isSidechain`` lines count.
+
+   .. invariant-history:
+      - from: filed
+        to: reproduced
+        reason: red test 8617181
+        forced: false
+      - from: reproduced
+        to: fixed
+        reason: 'fixed in ce374b9: last activity read from the newest user or assistant turn'
+        forced: false
+
+.. bug:: The oracle web page refuses its own pairing form: Referrer-Policy no-referrer makes browsers send Origin: null
+   :id: BUG_079
+   :status: fixed
+   :severity: high
+   :priority: high
+   :area: oracle/web
+   :affects: COMP_ORACLE_WEB
+
+   **Symptom.** The oracle web page refuses its own pairing form. On
+   2026-10-22, from Safari on a phone over Tailscale: open
+   ``http://<tailnet address>:7341/pair``, enter a valid fresh code, submit. The
+   phone shows "not paired / That form did not come from this page." (HTTP
+   403). No real browser can pair, so the whole web dashboard is unusable. The
+   confirm-first actions were first suspected of failing the same way; they do
+   not (see the repro proof): ``/api/act`` was never affected, only pairing.
+
+   **Expected.** A pairing form submitted from the page itself pairs the
+   device, and an action confirmed on the page runs. A genuinely cross-site
+   ``POST`` is still refused.
+
+   **Repro.** From the Mac, after ``invariant oracle web pair``:
+   ``curl -H "Origin: null" -d code=<code> http://<tailnet address>:7341/pair``
+   returns 403. The same ``POST`` without an ``Origin`` header pairs fine. A
+   curl-driven end-to-end pairing works, which is why the suite missed it: no
+   test sends the ``Origin`` a browser derives from the page's own headers.
+
+   **Suspected cause (verified).** ``src/invariant/oracle/web.py`` sends
+   ``Referrer-Policy: no-referrer`` on every response (oracle.md, "Who gets an
+   answer": every response is ``no-store``, ``nosniff`` and ``no-referrer``). Under
+   the Fetch spec's "serialize a request origin" step, a request that is not
+   CORS-tainted, whose method is not ``GET`` or ``HEAD``, is sent with
+   ``Origin: null`` when the referrer policy is ``no-referrer``. That covers the
+   page's same-origin form ``POST`` (a navigation), which is the pairing form. A
+   ``fetch()`` ``POST`` in the default "cors" mode keeps its real ``Origin``, so
+   ``/api/act`` was never affected. ``_same_origin`` (pairing) and ``_origin_required``
+   (``/api/act``) both compare ``Origin`` with the ``Host`` header, so ``null`` is
+   refused.
+
+   **Affected:** the oracle web listener's origin checks and response headers,
+   per :doc:`oracle.md </architecture/oracle>`, "Shipped: the web page (IDEA_023
+   increment 1)": "Who gets an answer", "Actions from the page" and "Pairing";
+   and :need:`ADR-008 <DEC_ADR_008>`
+   D10/D11 (the origin checks) and D5 (which names the ``no-referrer`` header).
+   Shipped in IDEA_023: commits 19be448, 33bdf8b and ccec29d.
+
+   **Fix sketch / next step:** bug-reproducer first: a red test that pins the
+   header pair, the ``Referrer-Policy`` the page sends and the ``Origin`` a browser
+   would derive from it for a same-origin ``POST``, against both ``POST /pair`` and
+   ``POST /api/act``. Likely fix, for the architect to confirm:
+   ``Referrer-Policy: same-origin``. Browsers then send the real origin on
+   same-origin requests and ``null`` on cross-origin ones, and referrers never
+   leave the origin, so a ``?code=`` query string still never leaks. A
+   cross-site ``POST`` must stay a 403. Update oracle.md's header line and
+   ADR-008 D5's.
+
+   **Related:** IDEA_023 (the web dashboard this defect makes unusable).
+
+   **Repro proof:** ``tests/test_oracle_web_actions.py::test_BUG_079_the_pages_own_post_is_accepted_with_the_origin_a_browser_derives``,
+   committed 34134a2 (2026-10-22) on the session branch — one test, two cases.
+   It reads the ``Referrer-Policy`` the page actually serves and derives the
+   ``Origin`` per the Fetch standard's "append a request ``Origin`` header". The
+   ``[pair]`` case is a strict xfail: the pairing form's submission is a
+   navigation (mode "navigate"), so under ``no-referrer`` it carries
+   ``Origin: null``, and ``POST /pair`` with a valid fresh code answers 403 "That
+   form did not come from this page." instead of the 303 with the cookie. The
+   fix deletes that marker and the assertion passes unchanged; with
+   ``Referrer-Policy: same-origin`` it already XPASSes. The ``[act]`` case is not
+   marked and passes today. The standard applies the referrer-policy switch only
+   when the request's mode is not "cors", and the page's ``fetch("/api/act", …)``
+   sets no ``mode``, so it is "cors" and keeps the page's real origin under any
+   policy. With a nonce from the confirm, that ``POST`` answers 202. Inverting the
+   case (``mode: "same-origin"``, so ``Origin: null``) gives the 403, so the harness
+   does see the action route. The "actions would fail the same way" half of this
+   entry therefore does not hold for a standard-conforming browser. Whether
+   mobile Safari conforms is unchecked: confirm one action from the paired page
+   on the phone once pairing works. Also for the fix:
+   ``TestOverHttp::test_a_foreign_origin_is_refused`` pins ``"null"`` as refused on
+   ``/api/act``, which stays right under ``same-origin``.
+
+   **Fix (landed).** ``Referrer-Policy`` is now ``same-origin``
+   (``src/invariant/oracle/web.py``, ``_BASE_HEADERS``). The page's own form ``POST``
+   carries its real ``Origin`` and pairs. A cross-site ``POST``, including
+   ``Origin: null``, is still refused on ``/pair`` and on ``/api/act``, and the
+   referrer, with any ``?code=`` query, never leaves the origin. oracle.md and
+   ADR-008 D5 are updated. Correction to the original report: only pairing was
+   affected; ``/api/act`` was never broken.
+
+   .. invariant-history:
+      - from: filed
+        to: reproduced
+        reason: 'red: tests/test_oracle_web_actions.py::test_BUG_079_the_pages_own_post_is_accepted_with_the_origin_a_browser_derives[pair], strict xfail, committed '
+        forced: false
+      - from: reproduced
+        to: fixed
+        reason: Referrer-Policy same-origin; pairing form accepted, cross-site POST incl. Origin null still refused
+        forced: false
+
+.. bug:: Oracle tests hardcode a wall-clock wait time, so the waiting-row-is-red tests fail on every run since 2026-10-22
+   :id: BUG_080
+   :status: fixed
+   :severity: high
+   :priority: high
+   :area: oracle tests
+   :affects: COMP_ORACLE_SIGNALS
+
+   **Symptom.** Two oracle tests that assert a waiting session renders red fail
+   on every run, on main, for everyone:
+   ``tests/test_oracle_web.py::TestView::test_a_waiting_session_is_red_and_counted``
+   and ``tests/test_oracle_tui.py::TestLines::test_the_waiting_row_is_red``. The
+   row comes out amber. Main was green at merge ccec29d; the tests went red on
+   2026-10-22, about an hour after that merge, with no commit in between. Because
+   ``test.all_pass`` gates every pipeline, the red suite blocks every session from
+   reaching verifying; it is currently holding the BUG_079 fix (session
+   f5fa04f5).
+
+   **Expected.** The tests are deterministic: a waiting session in the fixture
+   reads as a fresh wait (high severity, red row) whatever the wall clock says.
+
+   **Repro.** Run either test with the clock later than six hours after the
+   fixture's ``waiting.since`` literal (any run from that point on). Verified by
+   the feature-architect with a pinned clock: both tests pass one minute before
+   the six-hour threshold and fail one minute after it.
+
+   **Cause (verified).** The ``machine_world`` fixture in
+   ``tests/test_oracle_scan.py`` (around line 170) hardcodes
+   ``waiting.since`` as a fixed ISO-8601 literal on 2026-10-22 (an absolute
+   instant, not one relative to the test clock). The tests
+   evaluate it against the real clock: ``_document`` calls
+   ``assess(..., time.time())``, and the module sets ``NOW = time.time()`` at import.
+   ``oracle/signals``' classify drops a wait older than ``stale_wait_hours`` (6.0)
+   from high to medium severity, so once the real clock passed the literal plus
+   six hours the row turned amber instead of red. The production behaviour is
+   correct; the fixture is a time bomb.
+
+   **Affected:** the oracle test fixtures (``tests/test_oracle_scan.py``
+   ``machine_world``) and the tests that consume them in
+   ``tests/test_oracle_web.py`` and ``tests/test_oracle_tui.py``. The rule they trip
+   is the stale-wait downgrade in ``oracle/signals``, per
+   :doc:`oracle.md </architecture/oracle>`, "Shipped: the scan, the signals and
+   the recommendations".
+
+   **Fix sketch / next step:** the two failing tests are already the red proof.
+   Make ``since`` relative to the test's clock (for example ``NOW - 60`` formatted as
+   ISO-8601), or pass one pinned clock into ``assess`` and into the fixture so both
+   sides read the same instant. Also check ``tests/test_oracle_watcher.py`` and
+   ``tests/test_oracle_attention.py``, which pin the same literal and will turn
+   the same way wherever an age is computed against the real clock. A pinned
+   clock regression test (just under and just over ``stale_wait_hours``) keeps the
+   fix honest.
+
+   **Related:** IDEA_012 (Session Oracle v1, which shipped the signals), BUG_079
+   (its fix is blocked by this red suite).
+
+   **Repro proof:** ``tests/test_bug_080_repro.py::test_BUG_080_a_waiting_session_reads_red_whatever_the_clock_says``,
+   committed 8c4e9fe (2026-10-22) — builds ``machine_world`` with its own clock
+   (``test_oracle_scan.NOW``) pinned to 2036-01-01, reads the dashboard
+   (``Watcher.tick`` then ``dashboard.lines``) at that same instant, and asserts the
+   ``a-live`` row's ``waiting`` signal is red. It is amber today
+   (``waiting on a permission: Allow Bash? (4834920 min)``). Wrapped in a strict
+   xfail: delete the marker with the fix and the assertion must pass unchanged.
+   The two plain-red tests named in the Symptom still fail on main with the same
+   amber-for-red message. Checked: with the clock pinned one hour short of the
+   fixture's ``since`` plus six hours, the same test passes, and one hour past it,
+   it fails, so the stale-wait downgrade is the only thing that flips it. A trial
+   fix (``since`` = ``NOW - 60`` in the fixture, not committed) turned it green at
+   2036. The test reads the fixture's ``NOW``, so the fix has to derive ``since``
+   from that same clock; a fix that leaves ``assess`` on the real clock would still
+   pass on the real clock but not this test.
+
+   **Repro attempt 2026-10-22 (sibling files):** ``tests/test_oracle_watcher.py``
+   (``SINCE``) ages the wait against the real clock, but nothing there turns on
+   it: a stale wait drops from high to medium, both play the alert sound, and
+   the only message check is ``"waiting on a permission" in message``. Green
+   before and after the threshold. ``tests/test_oracle_attention.py`` (``NOW``)
+   only records the literal through an injected clock and computes no age.
+   Neither is a time bomb today. Moving ``time.time`` itself years forward for the
+   whole oracle suite also turns 12 other tests red, but that comes from the
+   probe: real file mtimes do not move with the shifted clock (snapshot
+   freshness, the 24-hour orphan window, the stuck timer). It is not this
+   defect.
+
+   .. invariant-history:
+      - from: filed
+        to: reproduced
+        reason: red proof committed 8c4e9fe
+        forced: false
+      - from: reproduced
+        to: fixed
+        reason: fixture waits made relative to the test clock; full suite green
+        forced: false
+
+.. bug:: Intermittent flake: the TUI refresh-timer test raises textual WorkerCancelled under full-suite load
+   :id: BUG_081
+   :status: fixed
+   :severity: medium
+   :priority: medium
+   :area: oracle tests (TUI)
+   :affects: COMP_ORACLE_TUI
+
+   **Symptom.** Under full-suite load,
+   ``tests/test_oracle_tui.py::TestItAlwaysRefreshes::test_the_timer_runs_from_mount_even_when_the_first_load_fails``
+   intermittently errors with textual's ``WorkerCancelled``. It failed in one of
+   two full-suite runs on 2026-10-22. It passes when run alone, and it passes
+   when its file runs alone.
+
+   **Expected.** The test passes deterministically, in isolation and under full
+   suite load alike.
+
+   **Repro.** Run the full suite repeatedly; roughly one run in two (small
+   sample) the test errors with ``WorkerCancelled``. Isolated runs do not
+   reproduce it.
+
+   **Suspected cause.** The drive/settle helper in ``tests/test_oracle_tui.py``
+   (lines 129-138) waits in ``workers.wait_for_complete`` while a refresh worker
+   running on a 0.05 s interval is cancelled and replaced. When the cancellation
+   lands during the wait, the helper surfaces ``WorkerCancelled`` instead of
+   treating a cancelled refresh as settled. Load widens the window. Unconfirmed.
+
+   **Affected:** the TUI dashboard test helpers in ``tests/test_oracle_tui.py``;
+   the behaviour under test is the dashboard's auto-refresh timer, per
+   :doc:`oracle.md </architecture/oracle>`, "Shipped: the dashboard".
+
+   **Fix sketch / next step:** bug-reproducer first: force the race (a worker
+   cancelled while the helper waits, for example by stretching the refresh or
+   cancelling explicitly) to get a deterministic red. Then make the settle
+   helper tolerate a cancelled refresh worker (catch ``WorkerCancelled``, or wait
+   only on workers that are not superseded), or drive the refresh with a
+   controllable timer rather than a real 0.05 s interval.
+
+   **Related:** IDEA_023 (the auto-refresh change that added this test).
+
+   **Repro proof:** ``tests/test_oracle_tui_flake_repros.py::test_BUG_081_a_refresh_superseded_while_the_test_settles_does_not_error``, committed a7e8618 (2026-11-18), a strict xfail pinned to ``WorkerCancelled``. With the dashboard's own 0.05 s timer, each read ends only once the next has begun, until one read has been superseded while ``drive``'s ``settle`` waits; the test asserts ``drive`` completes with the timer having read twice. It fails every run with ``WorkerCancelled: Worker was cancelled, and did not complete.``, raised in ``settle``'s ``workers.wait_for_complete``. The suspected cause holds. Under ``pytest -n logical`` the original test fails the same way, from its own inline ``wait_for_complete`` loop as well as ``settle``.
+
+   .. invariant-history:
+      - from: filed
+        to: reproduced
+        reason: 'red: tests/test_oracle_tui_flake_repros.py, a refresh superseded while drive''s settle waits raises WorkerCancelled'
+        forced: false
+        evidence: a7e86186554664516353faa7e759950b507e7d99
+      - from: reproduced
+        to: fixed
+        reason: null
+        forced: false
+        evidence: ae6aca1ca414dd0b81d500062b6be563537f3d49

@@ -873,7 +873,7 @@ class TestARealConversion:
     def test_a_migrated_residue_with_a_semicolon_builds_strictly(self, starter, capsys):
         from invariant.core.items import Item, SphinxNeedsBackend
 
-        SphinxNeedsBackend(starter / "invariant-docs/backlog.rst").add(
+        SphinxNeedsBackend(starter / "invariant-docs/backlog/BUG_001.rst").add(
             Item(
                 id="BUG_001",
                 type="bug",
@@ -894,13 +894,17 @@ class TestARealConversion:
 def test_this_repositorys_records_are_decision_pages():
     """Increment 7 converted ADR-001 to ADR-019 with ``docs migrate adr``: each a
     record page under docs/decisions/, its D-decisions needs ``part_of`` it, and
-    no Markdown record left behind."""
+    no Markdown record left behind. A long record's decisions lie in a folder
+    beside its page (ADR-047 D7), and page and folder are one record."""
     assert not (REPO / "docs/adr").exists()
     pages = sorted((REPO / "docs/decisions").glob("ADR-*.rst"))
     assert [p.name[:7] for p in pages] == [f"ADR-{n:03d}" for n in range(1, len(pages) + 1)]
     assert len(pages) >= 19
     (adr016,) = [p for p in pages if p.name.startswith("ADR-016-")]
-    text = adr016.read_text(encoding="utf-8")
+    text = "".join(
+        page.read_text(encoding="utf-8")
+        for page in (adr016, *sorted((adr016.parent / "ADR-016").glob("*.rst")))
+    )
     assert "invariant-unconverted" not in text
     assert "   :id: DEC_ADR_016\n   :status: accepted\n" in text
     for k in range(1, 10):

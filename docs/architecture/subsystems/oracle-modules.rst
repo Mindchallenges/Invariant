@@ -1,0 +1,185 @@
+The oracle's modules, drawn
+===========================
+
+What the oracle's modules call, each arrow with what it carries:
+
+.. mermaid::
+
+   graph TD
+       subgraph oracle["oracle/ — machine-wide view (ADR-007)"]
+           OHOME[home]
+           OINDEX[index]
+           OATTN[attention]
+           OSCAN[scan]
+           OSIG["signals / recommend"]
+           OWATCH[watcher]
+           OGATES[gates]
+           ONOTIFY[notify]
+           OLAUNCHD[launchd]
+           ODASH[dashboard]
+           OACT[actions]
+           OTUI["tui (Textual)"]
+           OWEB["web (ADR-008)"]
+           OPAGE[webpage]
+           OPANEL["panel (IDEA_027): groups, words, the chain's cards and screen"]
+           OWACT[webactions]
+           OWSVC[webservice]
+           OTLS["tls (IDEA_026)"]
+           ODEV[devices]
+           OCLOSE["closehost (IDEA_027 inc 6)"]
+           OCHAIN["chain: decide, what runs next (ADR-027 D3, D12)"]
+           OCHAINSTEP["chainstep: the ledger, follow, the usage hold, release (ADR-027); since ADR-038 inc 2 no start, no pause, no nudge: the waiting window's line, the health check, the crash resume; since BUG_201 the lost job retrieved or said stuck, unfollowed entries settled, an idle chain's next work started (ADR-038 ruling 16)"]
+           OSTART["startsession: start-session's facts and refusals (ADR-009 D16); open_windows, job_window (ADR-038 D18)"]
+           OSTARTPOLICY["startpolicy: what follows from who made a chained start, one table entry a starter (ADR-038 D21)"]
+           OUSAGE["usage: the plan_usage fact, its file, the hold (ADR-027 ruling 10)"]
+           OCHAINVIEW["chainview: the chain as the phone reads it, its offers and steps (ADR-027 inc 3)"]
+           OPUSH["push: web push, its key, subscriptions and notifier (ADR-027 inc 4)"]
+           OTALK["talk: the SessionTalk seam, last_message, turns (ADR-029 inc 1, 2); Talker: send, stop, answer (inc 3 to 6)"]
+           OPHONE["phonerules: web/phone-rules.json, every allow-always given from a phone (ADR-029 inc 6)"]
+           OTDRIFT["talkdrift: NotingTalk, the seam's decorator; TalkDrift, what the page could not read (ADR-029 inc 7)"]
+           OSIGN["signing: SigningPage, the Signatures section's reads and posts, a further key's approval (ADR-037 D9, D12)"]
+           OREVIEWS["reviews: Reviews, the read-only port; ReviewReader, the landings and their verdicts (ADR-040 inc 3); why a landing is named (ADR-043 inc 3)"]
+           OREVACT["reviewactions: Overturn… on a feed verdict, its key, offers and step (ADR-040 inc 4)"]
+           OATTACH["attach: Open in Terminal, its key, offer and step, and oracle attach's lookup (ADR-042 D4, inc 5)"]
+           OREAPER["reaper: ends invariant's own launched Claude once its session ended; the ReapWindows and WindowEnder ports (ADR-042 D5, inc 6)"]
+       end
+       CDOCLOCK["core: doclock"]
+       CGUIDE["core: guidelines"]
+       CHOME["core: home"]
+       CQUEUE["core: queue"]
+       CSIGNING["core: signing"]
+       CSIGNSTORE["core: signingstore"]
+       CSTEPS["core: steps"]
+       FSM["core: fsm"]
+       GIT["core: git"]
+       MANIFEST["core: manifest"]
+       PIPELINE["domains: pipeline"]
+       RULES["core: rules"]
+       SESSION["domains: session"]
+       SIGNDOM["domains: signing"]
+       STORE["core: store"]
+       WORKITEM["domains: workitem"]
+       OWATCH --> OSCAN
+       OWATCH --> OSIG
+       OWATCH --> OINDEX
+       OWATCH --> ONOTIFY
+       OWATCH --> OGATES
+       OGATES --> OSCAN
+       OGATES --> PIPELINE
+       OGATES --> SESSION
+       OGATES --> STORE
+       OGATES --> MANIFEST
+       OGATES --> RULES
+       OGATES --> GIT
+       OGATES -- reads turn_state --> OSIG
+       OSIG -. reads the GateReport shape of .-> OGATES
+       OTUI --> ODASH
+       OTUI --> OACT
+       ODASH --> OWATCH
+       ODASH --> OSIG
+       ODASH --> OSCAN
+       OACT --> OSIG
+       OWEB --> ODASH
+       OWEB --> ODEV
+       OWEB --> OPAGE
+       OWEB --> OSCAN
+       OWEB --> OWATCH
+       OPAGE --> OWATCH
+       ODEV --> OINDEX
+       ODEV --> OHOME
+       OWEB --> OWACT
+       OWEB --> OSIG
+       OWACT --> OACT
+       OWACT --> ODEV
+       OWACT --> OSCAN
+       OWACT --> OSIG
+       OWACT --> OHOME
+       OLAUNCHD -. its second plist runs oracle web --wait .-> OWSVC
+       OWSVC --> OWEB
+       OWSVC --> ODEV
+       OWSVC --> OWACT
+       OWSVC --> OSCAN
+       OWSVC --> OINDEX
+       OWSVC --> OTLS
+       OTLS --> OWEB
+       OTLS --> OHOME
+       OCLOSE --> OSCAN
+       OATTN --> STORE
+       OINDEX --> STORE
+       OINDEX --> MANIFEST
+       OINDEX --> GIT
+       OSIG --> OSCAN
+       OSCAN --> OINDEX
+       OSCAN --> OATTN
+       OSCAN --> SESSION
+       OSCAN --> PIPELINE
+       OSCAN --> STORE
+       OSCAN --> MANIFEST
+       OSCAN --> FSM
+       OSCAN --> GIT
+       OCHAIN -- "read_queue, queue_path: read only" --> CQUEUE
+       OCHAIN -- "ROW_SESSION: the session rows of a scan" --> OSCAN
+       OCHAIN -- "ready items, read only" --> WORKITEM
+       OCHAIN -- "session_end, session_brief: an ended session's record and its brief, inert store (ADR-031 inc 7)" --> SESSION
+       OCHAIN -- "the oracle.chain settings and the default prompts" --> MANIFEST
+       OWATCH -- "the chain step, after the alerts" --> OCHAINSTEP
+       OWATCH -- "the reaper step, after the chain step (ADR-042 inc 6)" --> OREAPER
+       OREAPER -- "ROW_HOST, PID_*: the orphan host rows of the tick's document" --> OSCAN
+       OREAPER -- "TURN_IDLE: only an idle window" --> OSIG
+       OREAPER -- "ChainSettings: oracle.chain.kill_after" --> OCHAIN
+       OREAPER -- "read_ending: the ended session's record, its final landing and heartbeat, through an inert store" --> SESSION
+       OREAPER -- "read_queue, queue_path: whether a queue entry names the session, read only" --> CQUEUE
+       OREAPER -- "Manifest.locate: oracle.chain.end_window, the state root" --> MANIFEST
+       OREAPER -- "InertStore: the session record read, nothing written" --> STORE
+       OCHAINSTEP -- "decide, follow's answers, stuck, the health, waiting and crash lines (ADR-038 inc 2)" --> OCHAIN
+       OCHAINSTEP -- "HomeStore: oracle/chain.json under locks/chain.lock" --> OINDEX
+       OCHAINSTEP -- "carried_reason; mark, requeue, after_reproduce on a queue in memory (ADR-038 D15)" --> CQUEUE
+       OCHAINSTEP -- "chain notices" --> ONOTIFY
+       OPUSH -- "a notifier behind the seam" --> ONOTIFY
+       OPUSH -- "a send skips an unpaired device" --> ODEV
+       OWEB -- "subscribe, unsubscribe, the key for the view" --> OPUSH
+       OCHAIN -- "rank_key, BACKLOG, the reproduction's outcome words (inc 5)" --> CQUEUE
+       OPANEL -- "BLIND_RUNS: the reproduction's words (inc 5)" --> CQUEUE
+       OUSAGE -- "HomeStore: oracle/usage.json" --> OINDEX
+       OCHAINSTEP -- "hold, spent: the weekly-usage hold" --> OUSAGE
+       OCHAINSTEP -- "turn_state's idle: an ongoing landed window's work over" --> OSIG
+       OCHAINSTEP -- "open_windows; job_window: whether a job still has its window (ADR-038 D18)" --> OSTART
+       OCHAINSTEP -- "policy_of: whether a start waits for its launcher, its tries, its bind bound (ADR-038 D21)" --> OSTARTPOLICY
+       OWATCH -- "lost_jobs, handed to assess (ADR-038 D22)" --> OCHAINSTEP
+       OWACT -- "read, derive: the chain's offers and the argv an action runs" --> OCHAINVIEW
+       OWEB -- "view: the panel's groups, cards and screens" --> OPANEL
+       OWACT -- "confirm and result words" --> OPANEL
+       OPANEL -- "the action names: the chain's cards, line and screen words" --> OCHAINVIEW
+       OWEB -- "excerpts: each live window's last message, read for the view (ADR-029 inc 1); /api/session: read_turns, cursor, offered (inc 2)" --> OTALK
+       OTALK -- "an always's rule, recorded (ADR-029 inc 6)" --> OPHONE
+       OWEB -- "/api/rules, /api/rules/remove (ADR-029 inc 6)" --> OPHONE
+       OTDRIFT -- "implements SessionTalk; an Unreadable's reason and version (ADR-029 inc 7)" --> OTALK
+       OCHAINVIEW -- "read_ledger: oracle/chain.json, without its lock" --> OCHAINSTEP
+       OCHAINVIEW -- "read_queue, queue_path: read only" --> CQUEUE
+       OCHAINVIEW -- "hold, spent: the weekly-usage hold" --> OUSAGE
+       OCHAINVIEW -- "STUCK, STUCK_REPORTED: the stuck sessions in the read (ADR-038 inc 2)" --> OSIG
+       OCHAIN -- "STUCK_REPORTS: a stuck session's reason in one at a time (ADR-038 inc 2)" --> OSIG
+       OCHAINVIEW -- "a backlog proposal's title, read only" --> WORKITEM
+       OSIGN -- "SignerApproval: a further key approved by a signature of its name's key (ADR-037 D12)" --> SIGNDOM
+       OWEB -- "/api/signing/register, /api/signing/sign, /api/signing/approve, /api/signing/decline; the Signatures view (ADR-037 D9, D15, D30)" --> OSIGN
+       OSIGN -- "read_registration, verify_assertion, challenge" --> CSIGNING
+       OSIGN -- "requests, registrations, challenges, signatures; the spent nonces (ADR-037 D12)" --> CSIGNSTORE
+       OSIGN -- "load_user_config: the signers and the revoked keys" --> CHOME
+       OWEB -- "Reviews: the read for /api/state and GET /api/review (ADR-040 inc 3)" --> OREVIEWS
+       OREVIEWS -- "InertStore: sessions/ and pipelines/ under each project's state root, read only" --> STORE
+       OREVIEWS -- "Manifest.locate: the state root and oracle.reviews.days" --> MANIFEST
+       OREVIEWS -- "queue_path, read_queue: an overturn's follow-up, read only (ADR-043 inc 3)" --> CQUEUE
+       OREVIEWS -- "LANDINGS_KEY: the landing records a ruling is read from (ADR-043 inc 3)" --> PIPELINE
+       OREVIEWS -- "load: each rule's title, read only (ADR-043 inc 3)" --> CGUIDE
+       OREVIEWS -- "all_rules, guidelines_in_store: the ids a ruleset is validated against, and its tree (ADR-043 inc 3)" --> RULES
+       OWACT -- "an overturn's step: parse_key, derive, from a fresh read (ADR-040 inc 4)" --> OREVACT
+       OREVACT -- "Reviews.verdicts, landing_id: the landing read again (ADR-040 inc 4)" --> OREVIEWS
+       OREVACT -- "Derived, the step's shape" --> OCHAINVIEW
+       OWEB -- "offers: the overturn keys of an opened landing (ADR-040 inc 4)" --> OREVACT
+       OPANEL -- "offer: a detail's Open in Terminal key (ADR-042 inc 5)" --> OATTACH
+       OWACT -- "an attach's step: parse_key, derive, job_row, from a fresh read (ADR-042 inc 5)" --> OATTACH
+       OATTACH -- "row_key: the row the key names" --> OSCAN
+       OATTACH -- "Derived, the step's shape" --> OCHAINVIEW
+       OHOME -- "invariant_home: the one resolution of the home" --> CHOME
+       OSCAN -- "docs_lock_views: the lease record read for each session row (inc 4b)" --> CDOCLOCK
+       OSCAN -- "open_debts, debt_summary" --> CSTEPS

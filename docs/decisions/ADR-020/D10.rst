@@ -1,0 +1,358 @@
+ADR-020: D10 to I3
+==================
+
+.. dec:: A new project's guidelines ruleset follows its docs project
+   :id: DEC_ADR_020_D10
+   :status: accepted
+   :part_of: DEC_ADR_020
+   :amends: DEC_ADR_012_D3, DEC_ADR_012_D13, DEC_ADR_020_I1
+   :affects: COMP_CMD_SETUP, COMP_DOMAINS_DOCS, COMP_CORE_GUIDELINES, COMP_CORE_NEEDS, COMP_CORE_RULES
+
+   *Amended 2026-11-22 by* :need:`DEC_ADR_032_D8` *(ADR-032, ruling: user; not
+   yet built).* The starter's ruleset at this place carries the ADR-032 default
+   set rather than the two docs rules, with the pattern catalogue beside it;
+   ``guidelines adopt`` writes the same place for an existing project with no
+   ruleset.
+
+   Ruling :ref:`9 <adr-020-ruling-9>`. Built with this record's increment 1
+   follow-up (2026-11-11).
+
+   - **The place.** A ruleset's documented place is inside the docs
+     project, ``<docs project>/guidelines/ruleset.yaml``
+     (``core/guidelines.ruleset_location``). The docs project's folder is
+     ``core/needs.docs_folder``: the resolved ``docs.needs.srcdir``, else
+     the folder above ``paths.docs`` (ADR-018 D11's rule for the starter).
+     So a new project's is ``invariant-docs/guidelines/ruleset.yaml``, a
+     docs step that chose ``design/arch`` gives
+     ``design/guidelines/ruleset.yaml``, and a docs project at ``docs/``
+     gives ADR-012 ruling 1's path exactly, which is why no existing project
+     has anything to move.
+   - **One resolution for every reader: the key.** As D8 did for
+     ``docs.needs.srcdir`` and ``paths.docs``, ``init`` writes
+     ``guidelines.ruleset`` explicitly, in the starter's settings beside
+     them. Every reader (``guidelines.ruleset_valid`` and the other
+     ``guidelines.*`` gates, the pipeline's pin, ``guidelines render``,
+     ``show`` and ``select``, the managed block in ``CLAUDE.md``, the turn
+     index and ``doctor``) reads that key and nothing else, as it already
+     did. No reader derives a location: the key's load-time default stays
+     null, meaning no guidelines (ADR-012 D13), so no manifest changes
+     meaning (D2). It stays configurable the way it always was: a
+     configured ``guidelines.ruleset`` is the project's, is never rewritten,
+     and wins over the place.
+   - **The writer.** The starter (``domains/docs``) writes the ruleset at
+     ``ruleset_location(<srcdir>)``, the source directory it is writing,
+     and never over a file already there (the note names it and the two
+     rules to add by hand, as before). A store project still gets no
+     ruleset, because ``records.guidelines: store`` is refused until ADR-014
+     increment 4. **Amended 2026-11-14 by** :need:`DEC_ADR_014_I4C2`: that
+     refusal is lifted, so a store project's starter writes the ruleset in
+     the store, beside its docs project, and sets ``records.guidelines:
+     store``.
+   - **The fixes.** The guidelines gates that offer a path in a fix
+     (``guidelines.ruleset`` and ``guidelines.baseline`` outside the
+     project, a baseline not configured) name it through the same two
+     functions (``core/rules.guidelines_example``), so a new project is
+     never told to create ``docs/guidelines/``. A registry's example in the
+     ruleset parser, which has no manifest, names
+     ``<docs project>/guidelines/``.
+   - **Existing projects.** ``init --force`` keeps an existing manifest's
+     ``guidelines.ruleset`` (ADR-018 D10's kept keys). One that sets none
+     and whose docs project is ``docs/`` gets ``docs/guidelines/
+     ruleset.yaml``. invariant's own manifest names
+     ``docs/guidelines/ruleset.yaml`` and resolves it unchanged, with the
+     same pin (``02ed45e4db9d`` at this record).
+   - **Privacy scope.** ADR-012 ruling 1 gave "inside the ``docs/`` privacy
+     scope" as a reason for ``docs/guidelines/``. As built, the ``docs``
+     scope keyword reaches ``paths.docs`` alone (``docs/architecture``), so
+     the ruleset file was inside the privacy scope only where
+     ``privacy.scope`` names its folder literally, as invariant's names
+     ``docs/``. The move neither gains nor loses that: the default scope
+     reaches neither ``docs/guidelines/`` nor
+     ``invariant-docs/guidelines/``. What protects the ruleset's text is
+     that every output rendered from it (the checklist, the rules page and
+     the instruction-file block) is privacy-scanned at render whatever
+     ``privacy.scope`` says (ADR-012 D3). A project that wants the file
+     itself screened names its docs project folder in ``privacy.scope``.
+     ADR-012 D3 is amended in place to say so.
+   - **Isolation.** ``invariant-docs/guidelines/`` is outside
+     ``session.exempt_paths``' default ``.claude/*``, so ADR-012 D3's
+     reason, that a ruleset edit never lands on the base branch unreviewed,
+     holds unchanged.
+
+   This amends :need:`DEC_ADR_020_I1`'s "Unchanged here" bullet.
+
+   Proven by ``tests/test_adr_020_ruleset_location.py``: a fresh ``init``
+   on a toy repository writes no ``docs/`` folder and the ruleset at
+   ``invariant-docs/guidelines/ruleset.yaml``, named in the manifest, which
+   the gate, the pin, ``guidelines show``, the rules page and ``doctor`` all
+   read; a ``docs/conf.py`` content repository's ``docs/`` tree is byte for
+   byte as it was; a chosen docs folder carries the ruleset; an existing
+   file is never written over; ``init --force`` over a manifest with docs at
+   ``docs/`` writes ``docs/guidelines/ruleset.yaml``; the fixes name the
+   docs project's folder; and this repository resolves
+   ``docs/guidelines/ruleset.yaml`` with its pin ``02ed45e4db9d``
+   unchanged. The starter still builds strictly
+   (``tests/test_adr_018_starter.py``, behind
+   ``INVARIANT_TEST_SPHINX_BUILD``).
+
+.. dec:: A manifest kept out of git through .git/info/exclude is copied into each worktree
+   :id: DEC_ADR_020_D11
+   :status: accepted
+   :part_of: DEC_ADR_020
+   :amends: DEC_ADR_020_D6, DEC_ADR_020_D5
+   :affects: COMP_CORE_MANIFEST, COMP_CORE_GIT, COMP_DOMAINS_SESSION, COMP_CMD_SESSION, COMP_CMD_SETUP, COMP_CLI_ONBOARDING
+
+   Ruling :ref:`10 <adr-020-ruling-10>`, the user's unblock ruling
+   (2026-11-12). Built with it.
+
+   - **How the user chooses it.** One documented line, no new flag:
+     ``git rm --cached .claude/invariant.yaml`` where it was committed, and
+     ``.claude/invariant.yaml`` added to ``.git/info/exclude``. ``doctor``
+     recognises it. An ``init`` option was not chosen: it would add a flag
+     and a question that ADR-020 increment 3 is about to reshape with
+     ``--home``, and it would not reach an existing project, which is the
+     case that asked.
+   - **What it is.** ``core/manifest.manifest_tracking`` says how git holds
+     the in-repo manifest: ``committed`` at HEAD, ``local`` when untracked
+     and ignored by any ignore source (``core/git.is_ignored``), else
+     ``uncommitted``. Nothing in ``Manifest.locate`` or the schema changes.
+   - **Worktrees.** ``session isolate --execute`` copies a ``local``
+     manifest into the new worktree before the wiring is rendered (D9).
+     ``.git/info/exclude`` is shared by every worktree of the clone, so the
+     copy is ignored there too and can never be committed. A manifest the
+     base carries is never overwritten, and an ``uncommitted`` one is not
+     copied. The copy is taken once; an edit to the main checkout's manifest
+     reaches sessions isolated after it.
+   - **doctor.** D5's ``config home`` row is built for an in-repo manifest:
+     committed (shared), local (passes, naming the copy), or untracked and
+     not ignored (warns, naming ``git add`` and the exclude line).
+   - **Onboarding.** ``docs assess --plan`` and ``init``'s all-at-once plan
+     accept a ``local`` manifest, since a session can now see it.
+   - **Costs, accepted.** A local manifest is not reviewed in a pull request
+     and is not versioned per commit (ruling 4's costs). The checks that
+     read the base branch's manifest find none there: ``docs.mandate_kept``
+     reads not applicable, and ``guidelines.baseline_only_shrinks`` finds no
+     base baseline. A fresh clone or CI is unconfigured.
+   - **Unchanged.** A committed manifest, invariant's and Heap's, resolves,
+     isolates and lands exactly as before. The store default (D1, D7) and
+     its increments continue as planned.
+
+   Proven by ``tests/test_adr_020_local_manifest.py``: a project with an
+   excluded manifest runs ``session start``, ``isolate``, ``pipeline start``
+   and ``pipeline gates`` in the worktree, and ``session merge``, with
+   ``git status`` clean of the manifest throughout; a committed manifest is
+   not copied over and stays tracked; ``doctor``'s three cases; and the
+   onboarding check.
+
+As built: increment 1 (2026-11-10)
+----------------------------------
+
+D8, as the architecture docs describe it (``cli.rst``, ``init``;
+``manifest.rst``, ``docs.needs`` and the sphinx adapter's detection;
+``overview.rst``, ``core/needs``, ``adapters/sphinx`` and "Where things live
+at rest"). Where the build settles what the text left open:
+
+.. dec:: ADR-020 increment 1 as built: how the adapter learns the docs project, and where a new project begins
+   :id: DEC_ADR_020_I1
+   :status: accepted
+   :part_of: DEC_ADR_020
+   :affects: COMP_ADAPTERS_BASE, COMP_ADAPTERS_SPHINX, COMP_CORE_NEEDS, COMP_CMD_SETUP, COMP_CLI_ONBOARDING, COMP_DOMAINS_DOCS, COMP_DOMAINS_PIPELINE, COMP_DOMAINS_SWEEP
+
+   - **The adapter is told, when it is made.** An adapter imports nothing
+     from the engine, so the resolved ``docs.needs.srcdir`` is handed in:
+     every adapter takes ``docs_srcdir`` (``Adapter(docs_srcdir=...)``,
+     ``adapters.get_adapter`` and ``adapters.detect``), and the ``sphinx``
+     adapter skips that directory, compared resolved. An adapter told
+     nothing skips nothing, never a fixed ``docs/``. ``init`` tells it a new
+     project's ``invariant-docs/``, and, under ``--force``, what the existing
+     manifest resolves (``srcdir_of``; the default rule over the default
+     ``paths.docs`` where that manifest does not load). A pipeline's test run
+     and the sweep tell it ``srcdir_of``, so the narrowing notes of
+     ``annotate`` never read the docs project as content.
+   - **The default rule moves to the key it defaults.** ADR-018 D3's rule,
+     the nearest ``conf.py`` at or above ``paths.docs`` strictly below the
+     root, is ``core/needs.default_srcdir``. It was the adapter's only while
+     detection read it against the default ``paths.docs``. The
+     ``CNEEDS --> SPHINX`` arrow and the adapter's ``DEFAULT_DOCS`` are gone;
+     ``init`` (``CLI``), ``domains/pipeline`` and ``domains/sweep`` reach
+     ``core/needs`` for ``srcdir_of`` instead.
+   - **The refused folders are the adapter's content homes.** A content
+     folder is where the ``sphinx`` adapter looks for a documentation
+     repository's ``conf.py`` below the root (``HOMES``): ``docs``,
+     ``docs/source``, ``doc``, ``doc/source`` and ``source``. That is D8's
+     four and ``doc/source``, refused for the same reason, and one list, so
+     the refusal and the detection cannot drift apart
+     (``domains/docs.refused_srcdir``). It is checked where ``init`` takes a
+     docs location, the docs step's ``path`` and store answers, which are
+     asked again naming ``invariant-docs`` (as a path climbing out with
+     ``..`` already is). A non-interactive ``init`` takes no location, so
+     that offer is the one route. ``store migrate``'s refusal is with its
+     own increment (ADR-014 increment 7).
+   - **A new project is one with no** ``.claude/invariant.yaml``. Only it gets
+     ``invariant-docs/architecture`` and the refusal. ``init --force`` keeps
+     the existing manifest's ``paths.docs`` (D2: it rewrites the manifest in
+     place), so a project ``init`` wrote keeps ``invariant-docs/`` and one
+     with no ``paths.docs``, invariant among them, keeps ``docs/``.
+   - **``paths.docs`` is written wherever it is not the load-time default**,
+     so a new project's manifest sets it even where the folder already
+     exists and no starter is written, and ``init``'s configuration report
+     reads it from ``repo:``, not ``default``. In a store project it is in the
+     store's block, as before.
+   - **Unchanged here:** the guidelines ruleset the starter writes stays at
+     ADR-012 D3's default path, ``docs/guidelines/ruleset.yaml`` (that
+     record's ruling 1), so a new project still gains a ``docs/guidelines/``
+     folder beside ``invariant-docs/``. D8 does not move it. **Amended
+     2026-11-11 by** :need:`DEC_ADR_020_D10` **(ruling 9):** a new
+     project's ruleset follows its docs project, at
+     ``invariant-docs/guidelines/ruleset.yaml``, and a fresh ``init`` writes
+     no ``docs/`` folder.
+
+The proofs: ``init`` on a toy Python repository writes the starter in
+``invariant-docs/``, with both keys in the manifest, and interactive
+``init`` creates its pinned environment and ``invariant docs build`` is
+green on it, strictly (behind ``INVARIANT_TEST_SPHINX_BUILD``); a toy content
+tree at ``docs/conf.py`` is detected as ``sphinx`` and ``init`` puts its docs
+project beside it, ``vars.srcdir: docs``; a starter-shaped ``docs/`` told to
+the adapter is not an ecosystem; each content folder is asked again at the
+offer of a new project and accepted for an existing one; ``init --force``
+over an existing manifest keeps ``docs/``; and this repository resolves
+``docs/`` as its source directory, is not detected as ``sphinx`` and builds
+``docs/`` strictly as before.
+
+As built: increment 2 (2026-11-16)
+----------------------------------
+
+D3 with ADR-014 D12, built as ADR-014's increments 7a (2026-11-15,
+:need:`DEC_ADR_014_I7A`, ``--to store``) and 7b (2026-11-16,
+:need:`DEC_ADR_014_I7B`, ``--to repo``), as the architecture docs describe
+it (``cli.rst``, ``store migrate``). Where the build settles what the text
+left open:
+
+.. dec:: ADR-020 increment 2 as built: the round trip between the two homes
+   :id: DEC_ADR_020_I2
+   :status: accepted
+   :part_of: DEC_ADR_020
+   :affects: COMP_CORE_STOREMIGRATE, COMP_CLI_MIGRATE, COMP_HOSTS_CLAUDE_CODE
+
+   - **Everything moves together, both ways.** ``--to store`` moves the
+     configuration and every data and policy record and makes the wiring
+     ``local``; ``--to repo`` moves every record kept in the store back and
+     makes the wiring committed. The configuration is in the repository only
+     while every record is (ruling 5).
+   - **The keys materialised** are the store's own level overlaid by the
+     repository's block, less ``store`` and ``records``, and less the keys an
+     in-repo manifest refuses at load, ``sync`` and ``privacy.store``, which
+     are named as left behind. ``config show`` resolves the same values,
+     labelled ``repo:``, except those store-only keys and ``sync``'s
+     defaults.
+   - **The user-level link** is written at once by ``--to store`` and
+     removed by ``--to repo`` only after its repository leg lands.
+   - **D3's refusals are built in both directions**, the root ``conf.py``
+     one read for any ``conf.py`` at or above the docs project's folder.
+     ``--records`` is in no increment and is refused in either direction.
+   - **Not built here:** ``doctor``'s ``config home`` store and two-homes
+     rows and its ``docs folder`` row (D5), which stay with the switch
+     (increment 3).
+
+The proof is ``tests/test_adr_014_migrate_to_repo.py``'s round trip, on a toy
+in-repo project with its wiring committed: ``--to store`` then ``--to repo``,
+``config show`` labelled ``store:`` then ``repo:`` with the same values,
+history intact both ways, ``invariant-docs/`` moved with no path rewritten,
+the wiring committed, local and committed again, ``git status`` clean in both
+homes, each of D3's refusals exiting 2 with nothing written, the root
+``conf.py`` one included, and a failed repository merge on ``--to repo``
+half-landed and finished by ``session resume``. ``tests/test_adr_014_migrate.py``
+is 7a's.
+
+As built: increment 3, the switch (2026-11-16)
+----------------------------------------------
+
+D1, D4, D5 and D9's question, as the architecture docs describe them
+(``cli.rst``, ``init`` and ``doctor``; ``manifest.rst``, "Records and their
+locations"; ``overview.rst``, ``core/stores``, ``core/questionnaire``,
+``cli/onboarding`` and "Where things live at rest"). Where the build settles
+what the text left open:
+
+.. dec:: ADR-020 increment 3 as built: the store home planned before it is written, and what an existing project keeps
+   :id: DEC_ADR_020_I3
+   :status: accepted
+   :part_of: DEC_ADR_020
+   :amends: DEC_ADR_020_D4, DEC_ADR_016_D4
+   :affects: COMP_CMD_SETUP, COMP_CLI_ONBOARDING, COMP_CORE_STORES, COMP_CORE_QUESTIONNAIRE, COMP_CORE_STOREMIGRATE, COMP_CLI_CONFIGURE
+
+   - **The store is planned, then written.** ``core/stores.plan_home_store``
+     names the store the home will be, writing nothing: ``--store``'s path or
+     the store step's answer (a store there that lists this repository is
+     linked, an empty or absent directory gets a new one, anything else is
+     refused), or the default parent named by ``store_naming``, where a name
+     already holding a store for this repository is linked and a taken name
+     falls back as ``store init``'s does. A repository with no origin and no
+     ``invariant.id`` is planned under a provisional local ID, which only a
+     dry run shows. Every question, the starter's plan and a dry run read the
+     configuration the planned store resolves to (``_PlannedStore``), labelled
+     ``store:`` as it will be; the writes then make it so, the store first
+     among them, its privacy hooks installed as ``store init`` installs them
+     (ADR-014 D8, which D7 makes a prerequisite of the default).
+   - **One write for the block.** ``records`` (``STORE_HOME_RECORDS``, the set
+     ``store migrate --to store`` writes), ``paths.docs``, the answers at the
+     block, the adapters' settings beneath them and the starter's settings go
+     into this repository's block in one write. The project, with the profile
+     where nothing was asked, goes to the store's own level only when init
+     created the store; answers given at the ``store`` level go there in
+     either case.
+   - **D4's offers, as built.** ``home:location`` is asked first, then the
+     level, where the store home offers ``user``, ``store`` and
+     ``store-repo`` (no ``repo``: the pointer, which init does not write).
+     The store home is not offered outside a git repository or below its
+     top level, and the repository home is not offered where a ``conf.py``
+     at the root would read ``invariant-docs/`` (the rule ``store migrate
+     --to repo`` refuses on, ``conf_readers``); where the store is not
+     offered, the repository is the home whatever a root ``conf.py`` says,
+     and ``doctor``'s ``docs folder`` row names the line. An interactive run
+     whose home is not a choice says which it took and why.
+   - **The docs step offers no store of its own** (amends ADR-016 D4.1): the
+     store is the home's, and under the ``repo`` home an in-repo manifest
+     cannot name one. The location offer arises where the docs directory
+     exists in the home and offers ``reuse`` or another path within it.
+   - **An existing project keeps its home** (D2). ``init --force`` over an
+     in-repo manifest takes ``repo`` (``kept``), naming ``store migrate --to
+     store`` as the way to move. A store project, which ``Manifest.locate``
+     finds at this root, is refused by ``init`` without ``--force``, naming
+     its store; with it, its store is linked again and init's settings are
+     merged into its block, its ``records`` kept. ``--home`` or ``--store``
+     naming another home or store is refused.
+   - **The route line.** The report's line after the rows names the other
+     home's route. A dry run names ``init --home repo`` (or ``--home store``)
+     and, later, ``store migrate``; a written run names ``store migrate``
+     alone, because re-running ``init`` cannot move a home (D2).
+   - **D9's question** stays last and default no in both homes; under the
+     store home a yes wires ``local``, through ADR-014 increment 3's plan.
+     ``host:install`` keeps its own seam and is not a catalogue question.
+   - **Not built here:** ``--set home:location=repo`` waits for ADR-017's
+     scripted flags (its increment 3), and the advanced ``records`` section's
+     home-following defaults for its increment 4: neither ``--set`` nor the
+     advanced section exists yet.
+   - **The repository home is byte for byte today's** ``init``: the manifest,
+     the ``.gitignore`` line and the state directory it always created
+     (BUG_116 stays open for that layout). The store home creates the state
+     root ``Manifest.state_root`` resolves, in the git common directory, and
+     writes no ``.gitignore`` line.
+
+The proof is ``tests/test_adr_020_switch.py``, on a toy git repository with a
+scratch ``HOME`` and the suite's scratch ``INVARIANT_HOME``: ``init`` with no
+terminal leaves ``git status`` empty, writes no ``.claude/``, ``.gitignore``
+or ``invariant-docs/`` in the repository and nothing in ``HOME``, creates and
+links the store with its privacy hooks, sets ``records`` as D1 says, writes
+the starter at ``invariant-docs/`` in the store and names the install
+commands; ``--host-install`` wires ``local`` with one entry per event, ``git
+status`` still empty, and the shims answer as the host calls them; a
+docs-lane session runs from start to merge with the doc landed in the store
+and the repository holding only its own commit; ``--home repo`` writes the
+in-repo layout; outside a git repository, and below its top level, ``init``
+takes ``repo`` and names why; a root ``conf.py`` is not offered ``repo`` and
+``doctor`` names the exclude line until it is added; the flags' refusals exit
+2 with nothing written; ``doctor``'s ``config home`` rows for a store
+project, a store remote and two homes, a half-landed move among them; the
+interactive order and offers; the catalogue's ``home`` step; and
+``plan_home_store``. The strict build of the starter in the store is behind
+``INVARIANT_TEST_SPHINX_BUILD``.

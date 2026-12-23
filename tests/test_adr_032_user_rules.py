@@ -751,7 +751,7 @@ class TestDefaultStandings:
 class TestOneWriter:
     def test_the_starter_writes_what_fresh_defaults_writes(self, toy):
         manifest = Manifest.locate(toy)
-        text = docs_domain.default_ruleset(manifest, "invariant-docs/backlog.rst")
+        text = docs_domain.default_ruleset(manifest, "invariant-docs/backlog")
         fresh = fresh_defaults(text, docs_domain.default_catalogue(),
                                location="invariant-docs/guidelines/ruleset.yaml")
         starter = docs_domain.plan_starter(manifest, project="toy", base=toy,

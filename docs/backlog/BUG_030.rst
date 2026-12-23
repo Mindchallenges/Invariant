@@ -1,0 +1,374 @@
+Bugs from BUG_030
+=================
+
+.. bug:: test.new_test_fails is unsatisfiable from the bugfix methodology
+   :id: BUG_030
+   :status: fixed
+   :severity: medium
+   :priority: high
+   :area: core/rules, data/machines
+   :batch: unsatisfiable-gates
+   :slug: proof-of-red-is-unreachable-from-the-bugfix-machine
+   :affects: COMP_CORE_RULES
+
+   **Symptom.** A session running the **bugfix** methodology holds genuinely
+   failing pre-fix runs and is still refused by its own exit gate:
+
+   ::
+
+      [block] test.new_test_fails: no failing run was recorded before the
+              implementation
+
+   The runs are there, they failed, and they preceded every production edit. The
+   rule cannot see them because of the name of the state they were recorded in.
+
+   **Expected.** A gate a machine declares as its exit condition is satisfiable
+   from that machine. If a methodology names its red state something else, the
+   rule reads the machine rather than a string constant.
+
+   **Cause — confirmed by source reading.** ``_test_new_test_fails`` selects
+   evidence with ``r.get("phase") == "red"``. The ``bugfix`` machine has no such
+   state: it runs ``triaging -> reproducing -> fixing -> verifying -> committed``,
+   and ``reproducing`` — the state that declares ``test.new_test_fails`` as its
+   ``exit_gates`` — is the red state under another name. ``advance red`` is not a
+   legal transition from anywhere on it. ``tdd`` does have a ``red`` state, which is
+   why the constant went unnoticed: the rule was written against one machine and
+   is declared by two.
+
+   **The gate's advice was corrected while this was being filed, and the defect
+   survived the correction.** As of ``ab8f7f8`` the ``fixes`` tuple reads
+   ``invariant pipeline test --phase red  (records the failing run)``. It previously
+   named ``invariant pipeline advance red``, which on this machine is a transition
+   that does not exist — and the correction was made for an unrelated reason
+   (``advance`` evaluates gates, it does not run anything). So the misdirection is
+   gone and the gate now points at the one command that satisfies it.
+
+   What remains is worse-shaped than it first looks. That advice tells an operator
+   standing in ``reproducing`` to record their run under the phase name ``red`` — a
+   label their machine cannot produce on its own — purely to satisfy a string
+   comparison inside the rule. The evidence then says the run happened in a state
+   the pipeline was never in. **The workaround is now documented; the disagreement
+   between the rule and the machine is not, and the documentation of the
+   workaround makes it less likely anyone notices.**
+
+   **The workaround is legitimate, and that is exactly why it is dangerous.**
+   ``invariant pipeline test --phase red`` satisfies the gate honestly in every way
+   that matters: the run really executes, really fails, and really precedes any
+   production edit. Nothing is being forced and no gate is being lowered. It is
+   only the phase LABEL that is fiction — which is the kind of small, harmless-
+   looking untruth that a later reader of the evidence has no way to detect, and
+   which quietly teaches every bugfix session to write down a state it was not in.
+
+   **Fix.** Let the machine name its own red-equivalent rather than making every
+   machine reach a state name it cannot have. In rough order of preference:
+
+   - **The machine declares it** — a ``red_phase: reproducing`` key in
+     ``bugfix.yaml``, defaulting to ``red``. The rule stops carrying a state name, and
+     a new methodology answers the question by existing.
+   - **The rule infers it** — accept evidence recorded in whichever state declares
+     ``test.new_test_fails`` as an exit gate. No new key, but it couples the rule to
+     the gate wiring and gives a confusing answer if two states ever declare it.
+   - **Accept any phase preceding the first production edit.** The most faithful
+     to what the gate actually means, and the most work: nothing currently records
+     when production code was first touched.
+
+   Whichever is chosen, revisit the ``fixes`` tuple in the same commit. Once the
+   machine's own state name is accepted, the advice should name it — telling a
+   bugfix session to label its run ``red`` stops being a workaround and becomes a
+   leftover.
+
+   **Rejected — rename ``reproducing`` to ``red`` in ``bugfix.yaml``.** It makes the
+   constant true and costs the machine its vocabulary: ``reproducing`` is named for
+   what it proves, and the machine's own description is explicit that the state's
+   success condition is a trustworthy verdict rather than a landed fix. Renaming a
+   state to satisfy a string comparison is the shape this tracker files against,
+   not the shape it ships.
+
+   **Fixed: a machine declares its own red state.** ``red_phase`` is an optional
+   top-level key on any state machine, validated against the machine's states, and
+   ``bugfix.yaml`` sets ``red_phase: reproducing``. ``test.new_test_fails`` resolves the
+   phase from the machine recorded on the pipeline — the same
+   ``load_pipeline_machine`` route ``pipeline.complete`` already uses — instead of
+   carrying the state name as a constant, and falls back to ``red`` for a machine
+   that says nothing. A machine that cannot be loaded FAILS the gate rather than
+   defaulting quietly: an unanswerable question is not a pass (AUD-08).
+
+   The ``fixes`` tuple now names the machine's own phase, so the advice a bugfix
+   session reads is ``invariant pipeline test --phase reproducing`` — the label the
+   pipeline was actually standing in. The workaround the entry describes, and the
+   untruth it wrote into durable evidence, are both gone rather than documented.
+
+   The first of the entry's three options was taken. The second (infer the phase
+   from which state declares the gate) was left: it gives a confusing answer if two
+   states ever declare it. The third (accept any phase preceding the first
+   production edit) remains the most faithful reading of what the gate means and
+   still needs a fact nobody records — when production code was first touched.
+
+   ``tests/test_machines.py`` now pins the general property rather than this one
+   machine: any shipped machine declaring ``test.new_test_fails`` must have the
+   state it would record a failing run in.
+
+   **Related:** the ``unsatisfiable-gates`` trio it joins —
+   :need:`BUG_019 <BUG_019>`, :need:`BUG_025 <BUG_025>`, :need:`BUG_026 <BUG_026>` — is the
+   same failure mode reached by three different routes through the coverage
+   floor; this is the fourth route and the first outside coverage.
+   :need:`BUG_021 <BUG_021>` is the closest sibling in shape: a gate the actor it
+   applies to cannot clear. :need:`BUG_029 <BUG_029>` is the same rule's opposite
+   polarity — it accepts evidence it should refuse — and a single session should
+   fix both while it has the rule open.
+
+   **Provenance.** Found by a consuming project during one long session, running a
+   bugfix pipeline against this engine — not by this repository's suite. Reported
+   2026-08-17, and re-checked against ``ab8f7f8`` on the same day, which changed the
+   gate's advice and not its predicate. **Not reproduced here yet:** the repro is a
+   ``bugfix`` pipeline in ``reproducing`` with a failing run recorded under that phase,
+   and an assertion that the exit gate passes.
+
+   .. invariant-history:
+      - from: filed
+        to: reproduced
+        reason: 'tests/test_rules.py::TestProofOfRedReadsTheMachinesOwnRedState plus a live repro in this repository''s own session: a bugfix pipeline standing in ''reproducing'' with a genuine 25-failure run recorded under that phase was refused with ''no failing run was recorded before the implementation'''
+        forced: false
+      - from: reproduced
+        to: fixed
+        reason: 'fsm.Machine gains an optional, validated red_phase; bugfix.yaml declares red_phase: reproducing; the rule resolves the phase from the pipeline''s recorded machine via load_pipeline_machine and fails (never defaults) when the machine cannot be loaded. The fixes tuple now names the machine''s own phase. Option 1 of the entry''s three taken. Demonstrated live: this session''s own bugfix pipeline cleared the gate from ''reproducing''.'
+        forced: false
+
+.. bug:: pipeline test --selector silently keeps only the last of repeated flags
+   :id: BUG_031
+   :status: fixed
+   :severity: medium
+   :priority: high
+   :area: cli/main
+   :batch: inert-instruments
+   :slug: repeated-selector-flags-keep-only-the-last
+   :affects: COMP_CLI_MAIN
+
+   **Symptom.** ``invariant pipeline test --selector A --selector B`` does not run
+   both. ``B`` wins, ``A`` never executes, and the run reports a healthy green **for a
+   scope nobody asked for**. Nothing is printed about the discarded flag. Found
+   when a reviewer, trying to run two test classes in one pass, had to fall back
+   to one class per invocation.
+
+   **Expected.** Either both selectors run, or the command refuses. A flag that is
+   accepted and then discarded is the worst of the three, because the caller
+   believes a scope was covered that was not.
+
+   **Cause — confirmed by source reading.** The parser declares
+
+   .. code:: python
+
+      q.add_argument("--selector")
+
+   with no ``action="append"`` and no ``nargs``. argparse's documented behaviour for a
+   repeated single-value option is that the last occurrence overwrites the
+   earlier ones, silently. Downstream, ``run_tests`` selects
+   ``command_key = "test_one" if selector else "test"`` and substitutes the single
+   surviving value into ``commands.test_one`` — so the command that runs is
+   well-formed and honest about itself. Only the request was lost.
+
+   **The idiom is already in the same parser, a few lines below.**
+   ``item new --field`` is declared ``action="append"`` for exactly this reason. This
+   is not a missing capability in the toolkit; it is one option declared without
+   it.
+
+   **What kept this from being worse.** ``_record_test_run`` stores the RESOLVED
+   command — "placeholders substituted", by deliberate design, so a discovered
+   value that picked the wrong thing is visible in the evidence. That is the only
+   reason the loss is recoverable at all: a reader of ``test_runs`` can see which
+   selector actually ran. It is also how this was caught. The evidence layer did
+   its job; the CLI did not.
+
+   **Why this matters beyond one confused invocation.** ``test.all_pass`` reads the
+   LAST run. A gate cleared by a run covering half the requested scope is a green
+   for work nobody measured — the same defect as a filter that matches nothing
+   exiting zero, which this codebase already guards against by name in
+   ``test.all_pass`` and in ``TestResult.trustworthy``. The guard exists for the
+   selector that matches nothing; there is none for the selector that was never
+   passed on.
+
+   **Fix.** Take the selectors as a list and make the adapter say what it can do
+   with them.
+
+   - ``action="append"`` on the flag, so ``--selector`` accumulates.
+   - A ``{selector}`` placeholder that renders a list needs an adapter-side
+     contract: pytest joins with spaces, ``xcodebuild`` needs a repeated
+     ``-only-testing:`` per selector. That is an ``adapters/`` question — the rule
+     keeps the policy, the adapter supplies the fact — so the honest interim is
+     for a multi-selector request to run once per selector and record each run.
+   - Until that lands, **refuse a repeated flag** rather than discarding one. A
+     refusal costs the caller one retry; a discard costs them the belief that the
+     scope was covered.
+
+   **Rejected — document "one selector per invocation".** A flag that silently
+   discards input is not fixed by a note, and the note would live in the one place
+   the caller is not looking when they type the second flag.
+
+   **Fixed: ``--selector`` is ``action="append"``, and several selectors either run
+   together or are refused.** How several are spelled in one command is ecosystem
+   knowledge, so it is an adapter question — ``Adapter.join_selectors``, answering
+   ``None`` for "cannot tell" in the same shape as ``carries_executable_code`` and
+   ``measured_scope``. ``python`` joins with spaces, because pytest takes node ids
+   positionally. ``swift_xcode`` deliberately does NOT override it: xcodebuild needs
+   a repeated ``-only-testing:`` FLAG that lives in ``commands.test_one``, a template
+   a project may have rewritten, and producing ``A -only-testing:B`` would be right
+   against the shipped default and silently wrong against any other — the same
+   defect one layer along.
+
+   Where the adapter cannot join them the command refuses, names both selectors,
+   and records nothing. The entry's interim — one run per selector — was rejected
+   on a second look: ``test.all_pass`` reads the LAST run, so two legs of which the
+   first fails and the second passes would have been read as a green suite. That
+   is this bug's own family, reintroduced by its own fix.
+
+   **Related:** :need:`BUG_029 <BUG_029>` is the same epistemic family one layer in —
+   an instrument reporting success for something other than what was requested.
+   :need:`BUG_020 <BUG_020>` is the same again in the reporting layer. The batch's
+   common test is the one to apply here: ask not whether the instrument passes,
+   but whether it can express the failure of the thing it was asked to do.
+
+   **Provenance.** Found by a consuming project during one long session, when two
+   ``-only-testing``-style selectors produced one class's results. Reported
+   2026-08-17. **Not reproduced here yet:** the repro is a parser-level assertion
+   that two ``--selector`` flags survive to ``run_tests``, which will fail on the
+   current declaration.
+
+   .. invariant-history:
+      - from: filed
+        to: reproduced
+        reason: tests/test_cli.py::TestRepeatedSelectorsSurviveTheParser — build_parser().parse_args(['pipeline','test','--selector','A','--selector','B']).selector was 'B', the first flag gone with no diagnostic
+        forced: false
+      - from: reproduced
+        to: fixed
+        reason: '--selector is action=append; run_tests takes selectors and asks the new Adapter.join_selectors; python joins with spaces, swift_xcode deliberately declines (the repeated -only-testing flag lives in a template a project may have rewritten), and where the adapter cannot join the command refuses naming both selectors and records nothing. The entry''s one-run-per-selector interim was rejected: test.all_pass reads the LAST run, so a failing leg followed by a passing one would read as green.'
+        forced: false
+
+.. bug:: items.exempt does not survive session isolation
+   :id: BUG_032
+   :status: filed
+   :severity: medium
+   :priority: high
+   :area: core/rules, domains/session
+   :batch: unsatisfiable-gates
+   :slug: work-item-exemption-lost-inside-an-isolated-session
+   :residue: Live leg: isolate a session in a consuming project, dispatch backlog-curator from it to file one trivial bug, and capture the first refusal verbatim (redacted) with its tool name\; '[BLOCK] <rule>' text means this engine, anything else means the host's own permission layer.; DECISION 2026-10-21 (user-approved): The user will run the live leg themselves from a host session rooted in the consuming project (Heap) and report the verbatim refusal back. The entry stays filed until that capture arrives.
+   :affects: COMP_CORE_RULES, COMP_DOMAINS_SESSION
+
+   **Symptom.** The exemption that lets a work-item file be written outside the
+   worktree flow is reported lost inside an isolated session: a ``backlog-curator``
+   dispatched from one could write nothing. **And it costs the whole run**, because
+   the refusal arrives only after the agent has read the backlog, interviewed,
+   scored and drafted — every phase of its work is spent before the first
+   keystroke that could fail.
+
+   Two further refusals were reported from the same guard in the same session:
+   pure git **reads** were refused, and so was any command it could not statically
+   parse.
+
+   **Expected.** ``items.exempt`` is on by default and :need:`BUG_008 <BUG_008>` decided
+   it deliberately: the work-item store is data every session touches, like
+   configuration and memory, and routing it through a branch produces conflicts
+   with no review value. An exemption that stops applying inside an isolated
+   session is not in force in the one place it was written for — a curator is
+   almost always dispatched from a session that is already isolated for other
+   work.
+
+   **Cause — NOT confirmed, and the entry should not pretend otherwise.** A
+   reading of the obvious suspects did not find it, which is worth recording so
+   the next session does not repeat the reading:
+
+   - ``_is_exempt`` does add the work-item path when ``items.exempt`` is true, as two
+     glob patterns (``<items.path>`` and ``<items.path>/**``), and BUG_008's decision
+     is visibly implemented there.
+   - All three isolation rules — ``session.isolated_before_edit``,
+     ``session.no_edit_in_main_checkout``, ``pipeline.started_before_edit`` — consult
+     ``_is_exempt`` FIRST and return ``Verdict.na`` on a match.
+   - ``_project_relative_forms`` is explicitly designed for the multi-worktree case:
+     a file inside a linked worktree is spelled against that worktree, everything
+     else is tried against the manifest root, the git toplevel and the main
+     checkout in turn. Its docstring names the exact failure this bug describes —
+     "the exemption silently stops applying exactly when several worktrees
+     exist" — as something it exists to prevent.
+
+   So the mechanism is somewhere else. Three candidates, in the order they should
+   be tested:
+
+   1. **The write may not have been an edit at all.** If the curator wrote through
+      a shell — a heredoc, ``sed -i``, a redirect — then ``RuleContext.target_path``
+      is ``None``, ``_is_exempt`` is never consulted, and the refusal came from
+      somewhere else entirely. :need:`BUG_027 <BUG_027>` is why that trail is cold:
+      the same predicate makes a shell-mediated write invisible to these rules.
+      Establish first WHICH tool the refused write used.
+   2. **The refusal may not be this engine's.** No rule in this repository parses
+      a Bash command except ``_extract_commit_message`` (git commit only) and the
+      push-barrier's ``git push`` regex, and neither refuses a git read or an
+      unparseable command. Either the reported refusals came from the agent host's
+      own directory protections, or from a path this reading missed. The exact
+      refusal text, captured verbatim, settles it in one line and nothing else
+      will.
+   3. **Only then**, the exemption itself: whether ``items.path`` resolves as
+      expected when the manifest is loaded from inside a worktree, and whether a
+      backlog file in the MAIN checkout edited while worktrees exist takes the
+      branch its docstring intends.
+
+   **Fix.** Whatever the mechanism, one property is owed independently of it:
+   **the refusal must arrive before the agent does its work, not after.** A
+   dispatched agent that cannot write is a whole run spent, and the cost is set
+   entirely by when it is discovered — which makes a cheap pre-flight ("can this
+   session write the work-item store?") worth more than the eventual root-cause
+   fix. ``invariant doctor`` or ``invariant context`` is the natural place: an agent
+   that must write the backlog can ask before it starts.
+
+   The consequence worth recording either way: consuming projects have learned to
+   dispatch filing agents from a NON-isolated session. That is exactly the kind of
+   unwritten rule an enforcement engine exists to remove, and it is currently
+   being passed between sessions as folklore.
+
+   **Related:** :need:`BUG_008 <BUG_008>` is the decision this defect nullifies —
+   read it first, because it also records the argument AGAINST the exemption, and
+   a fix that reverses the decision is a legitimate outcome as long as it is
+   chosen rather than defaulted into. :need:`BUG_021 <BUG_021>` is the same shape from
+   the other side: this library's own agent blocked by this library's own gate.
+   :need:`BUG_027 <BUG_027>` is candidate 1 above.
+
+   **Provenance.** Reported by a consuming project after a curator run was lost to
+   it. Reported 2026-08-17. **Not reproduced here, and not source-confirmed
+   either** — unlike the other six filed alongside it, this entry names a
+   symptom and rules out three mechanisms rather than naming one. Treat the first
+   diagnostic step as "capture the verbatim refusal", not "read ``_is_exempt``
+   again".
+
+   **Repro debt (since 2026-10-21):** not expressible in-target. The engine's
+   own ``pre-tool-use`` hook was driven through the real CLI (``invariant hook pre-tool-use``, a subprocess per call) over a 2600-call matrix: worktrees inside
+   and beside the repository; markdown and sphinx-needs backends; ``items.path``
+   spelled ``docs/backlog``, ``docs/backlog/``, ``./docs/backlog``, and two ``.rst``
+   files; sessions isolated, registered, and absent; cwd and ``CLAUDE_PROJECT_DIR``
+   each at the main checkout, the worktree, or unset; acting agent the main
+   thread or ``backlog-curator``. Calls: Write/Edit/MultiEdit of the store in the
+   main checkout and in the worktree, shell heredoc and ``sed -i`` into the store,
+   ``invariant item new``, git reads (``status``, ``log``, ``-C <main> log``, ``diff``,
+   ``show``), an unbalanced quote, a for-loop, command substitution, and ``git commit`` with an inline and a heredoc message. Findings:
+
+   - With every canonical ``items.path`` spelling, an isolated session's write to the
+     work-item store in the main checkout is ALLOWED, from every cwd /
+     project-dir combination, for both acting agents. The harness can see the
+     surface: the same write with ``items.exempt: false`` is DENIED by
+     ``session.no_edit_in_main_checkout``.
+   - No Bash call in the matrix — git reads, unparseable commands, shell writes —
+     was refused by this engine, matching candidate 2 above: the reported Bash
+     refusals did not come from these rules.
+   - One in-target refusal exists and is NOT this symptom: ``items.path: ./docs/backlog`` (leading ``./``) makes the exemption match nothing, so store
+     writes in the main checkout are denied — but from non-isolated sessions too,
+     which contradicts the report that a non-isolated dispatch works. Worth its
+     own entry (the exempt patterns are not normalised before ``fnmatch``). Filed
+     2026-10-21 as :need:`BUG_071 <BUG_071>`.
+
+   Live-environment leg: in a consuming project with a canonical ``items.path``,
+   start a session and isolate it, then from that session dispatch
+   ``backlog-curator`` with a brief to file one trivial bug. When the first
+   refusal arrives, copy the refusal text verbatim (redacted) together with the
+   tool name and the absolute-path-free target. Then decide: text beginning
+   ``[BLOCK] <rule id>`` is this engine (re-file with that rule); anything else is
+   the agent host's own permission layer (working-directory scope of a subagent
+   rooted in a worktree, or its static-parse check on Bash), and the fix is the
+   pre-flight named under **Fix**, not ``_is_exempt``.

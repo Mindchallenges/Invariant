@@ -40,6 +40,7 @@ from test_docs_onboarding import (  # noqa: F401 - fixtures are used by name
 from invariant.core import findings
 from invariant.core.errors import UsageError
 from invariant.core.findings import fingerprint
+from invariant.core.guidelines import digest_of
 from invariant.core.manifest import MANIFEST_RELPATH, Manifest
 from invariant.core.rules import RuleContext, get_rule, ruleset_pin
 from invariant.domains.session import SessionDomain
@@ -164,7 +165,7 @@ class TestTheProof:
         pin = ruleset_pin(RuleContext(manifest=manifest, cwd=root))
         assert pin == {
             "path": "docs/guidelines/ruleset.yaml",
-            "digest": "1046fd27d242",
+            "digest": digest_of((root / "docs/guidelines/ruleset.yaml").read_bytes()),
             "error": None,
         }
 

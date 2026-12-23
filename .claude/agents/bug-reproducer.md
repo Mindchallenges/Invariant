@@ -1,5 +1,5 @@
 ---
-# invariant-managed: source=1a2de4c7f78a9a96 overlay=none body=7361884d7417eaa1
+# invariant-managed: source=caf8993f168ef9ca overlay=none body=1a6b3eda03bbae0f
 name: bug-reproducer
 description: Bug-preparation gate — proves a filed bug is ACTUAL before anyone spends a session fixing it. Use when the user names a `BUG_<id>` to work on, says "reproduce this bug", "is this bug still real", "prep this for dev", "write a repro", or hands a bug to the dev pipeline. Reads the work-item entry (`invariant item show`) and the architecture doc that owns its area, classifies the repro tier, writes ONE test that fails on the reported SYMPTOM, runs it, and returns exactly one of four verdicts — RED-CONFIRMED (proven actual; commits the failing test as the fix's acceptance criterion and makes the item's `filed → reproduced` transition), ALREADY-FIXED (a sibling change fixed it silently; names the commit), HARNESS-BLIND (the test cannot see the surface; the repro attempt is at fault, not the bug), or DEVICE-ONLY (real but not expressible in the test target; records the owed live-environment repro leg as residue). It has STOPPING AUTHORITY — it never fixes the bug, and its success condition is a trustworthy verdict, not a landed fix. DO NOT use for: fixing the bug once reproduced (that is `feature-architect`, which this agent hands off to), filing a new bug (`backlog-curator`), or post-fix live-environment confirmation (the project's soak procedure). PARENT-AGENT INSTRUCTION (read this before invoking): (1) paste the final report block VERBATIM into the chat, wrapped in a fenced code block, before any summary of your own — the verdict and its evidence ARE the deliverable, and a paraphrased verdict is worthless because the whole point of this agent is that the four outcomes get routed differently. (2) Route on the verdict, do not re-decide it: RED-CONFIRMED → `feature-architect` with the red test named; ALREADY-FIXED → the closing edge the entry's current status actually has, which the report names — `fixed --evidence <hash>` from `reproduced`; from `filed`, the ruled closure (`item transition <id> fixed --ruling "<user>, <date>" --evidence <hash>`) when the report says revert-red: yes, else `not_reproducible`; never a bare `filed → fixed` (user's call); DEVICE-ONLY → the project's live-environment repro procedure, driven by the residue's exact leg steps; HARNESS-BLIND → re-invoke this agent with the suggested harness, or escalate to the user. (3) This agent writes test code, so it needs an isolated session worktree — create it BEFORE invoking (`invariant session isolate --execute`) and name the path in the prompt, or let the agent create its own as instructed below.
 tools: Bash, Read, Edit, Write, Grep, Glob
@@ -74,9 +74,9 @@ crash in the test's own setup, a precondition the entry never claimed). Phase
    found among open bugs, check the closed statuses (`invariant item list`):
    a closed entry means the bug was retired, and a closed entry is a
    REGRESSION report, not a repro job — say so and stop. If the backend is a
-   single large file, parse it **entry-by-entry** via the CLI, never with a
-   regex over the whole file — a whole-file regex over a very large backlog
-   backtracks badly and hangs.
+   single large file or a folder of pages, parse it **entry-by-entry** via the
+   CLI, never with a regex over the whole of it — a whole-file regex over a
+   very large backlog backtracks badly and hangs.
 4. Check the entry's existing repro state:
    - already `reproduced` → a proof already exists. Verify the recorded test
      still fails (cheap), and report `RED-CONFIRMED` citing the existing test.
@@ -91,14 +91,15 @@ crash in the test's own setup, a precondition the entry never claimed). Phase
 ## Phase 1 — Read the docs FIRST (the docs-first gate)
 
 The entry's `area` and `**Affected:**` blocks name the documented owner.
-Read the applicable architecture doc at the configured `paths.docs` **in
-full** before deciding where the test goes:
+Find the page that owns the area in the architecture index at the configured
+`paths.docs`, and read it **in full** before deciding where the test goes (in
+parentheses, the doc of a project with no level folders yet):
 
-- Service / store / engine / resolver defect → the service-layer doc
-- View / screen / view-model defect → the UI doc
-- End-to-end flow (ingest, transform, delete, import, swap) → the data-flows doc
-- Schema / column / projection defect → the data-model doc
-- Crosses layers → the overview doc
+- Service / store / engine / resolver defect → its component page (the service-layer doc)
+- View / screen / view-model defect → its component page, and the screen's interface page (the UI doc)
+- End-to-end flow (ingest, transform, delete, import, swap) → its function page (the data-flows doc)
+- State / schema / column / projection defect → its domain page (the data-model doc)
+- Crosses layers → the function page of the flow and the system page (the overview doc)
 
 The dependency diagrams tell you which seam the defect must be observable at.
 **Do not find that by searching the codebase.** Only open a specific source

@@ -1,0 +1,422 @@
+ADR-012: D10 to D13
+===================
+
+.. dec:: A ruleset edit goes through its own lane (A8)
+   :id: DEC_ADR_012_D10
+   :status: accepted
+   :part_of: DEC_ADR_012
+   :affects: COMP_CORE_RULES
+
+   A change touching the ruleset, the baseline's additions, the registry files a
+   ruleset names, or an overlay is a policy change, and it is gated as one:
+
+   - **It runs in the ``docs`` methodology** (ruling 11), which already carries the
+     read, update, privacy and agent gates, plus ``guidelines.edit_in_lane``, which
+     fails when the changed set touches the ruleset in any other methodology.
+   - **The ruleset must validate, and every generated file must be re-rendered
+     in the same change.** ``ruleset_valid`` and ``generated_current`` are its
+     landing gates in that lane.
+   - **A large edit cites an ADR.** Large is mechanical: adding or removing a
+     rule, changing a rule's kind, raising a severity to blocker, widening
+     ``applies_to``, or adding baseline entries. Such an edit must carry an
+     ``amended`` entry whose ``adr`` names a file that exists under the project's ADR
+     directory. The engine checks that the file exists, not what it argues.
+   - **The ruleset is not exempt from isolation.** Its default location,
+     ``docs/guidelines/ruleset.yaml`` (ruling 1), sits outside
+     ``session.exempt_paths``, whose default ``.claude/*`` would otherwise let a
+     ruleset edit land on the base branch unreviewed. The generated files are
+     never exempt either (D3, ruling 13).
+
+.. dec:: The conformance harness proves the contract (A1)
+   :id: DEC_ADR_012_D11
+   :status: accepted
+   :part_of: DEC_ADR_012
+   :affects: COMP_CORE_CONFORMANCE, COMP_CLI_CONFORMANCE, COMP_CLI_MAIN, COMP_DATA_CONFORMANCE
+
+   **Scenarios.** Small fixture repositories, each with a ruleset, a seeded
+   change and a known answer: the set of gates that pass, the set that block,
+   and the verdict status each judgement rule must receive. The first set:
+
+   +-------------------+------------------------+---------------------------------+
+   | Scenario          | Seeded                 | Known answer                    |
+   +===================+========================+=================================+
+   | clean             | a compliant change     | every gate passes               |
+   +-------------------+------------------------+---------------------------------+
+   | seeded pattern    | one new pattern        | ``guidelines.mechanical_clean`` |
+   |                   | violation              | blocks, naming the rule and     |
+   |                   |                        | line                            |
+   +-------------------+------------------------+---------------------------------+
+   | baselined         | the same violation,    | passes, naming it as baselined  |
+   |                   | recorded in the        |                                 |
+   |                   | baseline               |                                 |
+   +-------------------+------------------------+---------------------------------+
+   | missing test      | a behaviour change     | the ``cochange`` rule blocks    |
+   |                   | with no test diff      |                                 |
+   +-------------------+------------------------+---------------------------------+
+   | docs-first breach | an edit before any     | ``docs.read_architecture``      |
+   |                   | architecture read      | blocks                          |
+   +-------------------+------------------------+---------------------------------+
+   | vague verdict     | a judgement verdict    | refused at submission;          |
+   |                   | citing a line outside  | ``verdicts_complete`` blocks    |
+   |                   | the diff               |                                 |
+   +-------------------+------------------------+---------------------------------+
+   | judgement fail    | a change that breaks a | the judgement rule receives     |
+   |                   | declared invariant     | ``fail``                        |
+   +-------------------+------------------------+---------------------------------+
+
+   **Two layers.**
+
+   1. **Engine layer, no model.** Each scenario's evidence is replayed through
+      the CLI and the gate outcomes are compared with the known answer. This
+      runs in the suite on every change. It proves the engine is deterministic
+      and is where the D1 permutation test lives.
+   2. **Driven layer, with models.** A host drives each scenario from its brief,
+      with the shipped agents, under a named model. The harness compares only the
+      final gate outcomes and the verdict statuses, never the prose. Each
+      scenario runs several times per model. Any divergence from the known answer,
+      or between runs, is a conformance failure attributed to the scenario and
+      the model in the report.
+
+   The driven layer is run on demand or on a cadence, not on every change: it
+   costs model time, and it measures agents and rulesets, not the engine. Its
+   report records model and host for audit, consistent with D1.
+
+   **Hosts (ruling 12).** The acceptance criterion "at least two models and
+   hosts" is met by a scripted CLI driver beside Claude Code run under at least
+   two models. The driver has no model: it replays the agents' commands from the
+   scenario's brief, which proves the engine reaches the same outcomes with no
+   host-specific path. A second real host adapter can join later and is not a
+   precondition for A1.
+
+   **As built: A1 increment 1, the engine layer over today's gates.**
+
+   - *Where it lives (ruling DN1).* Scenarios ship as package data at
+     ``src/invariant/data/conformance/<scenario>/``: a ``scenario.yaml`` and a
+     ``tree/``. The hatch wheel and sdist already carry everything under
+     ``src/invariant``, so no packaging key changed. A scenario's manifest lives in
+     ``scenario.yaml``, not in ``tree/``. A replay writes it into the seeded
+     repository, so no nested project manifest sits inside this repository for a
+     hook to resolve a path against.
+
+   - *The split.* ``core/conformance`` holds the scenario model (``Scenario``,
+     ``Step``, ``Expected``), the loader and its refusals, the reduction of what a
+     replay printed to an ``Outcome``, the comparison and the rendering. It reads
+     files and does nothing else. It never evaluates a rule: every status it
+     sees comes from the ``--json`` payloads of ``pipeline gates`` and
+     ``pipeline advance``, so the gates are still evaluated in ``PipelineDomain``
+     alone. The replay drives the CLI in-process, and ``core/`` may not import the
+     CLI, so the replay lives in ``cli/conformance``, with the CLI entry point
+     passed in as a parameter.
+
+   - *A replay.* The replay copies ``tree/`` into a fresh directory, writes the
+     manifest and a ``.gitignore`` for the state root, runs ``git init`` and
+     commits. It then runs the steps in order: ``cli`` (argv through
+     ``invariant.cli.main.main``, with ``--json`` added), ``hook`` (an event and a
+     payload through ``invariant hook <event>``), ``write`` and ``commit``. A step
+     runs ``in: root`` or ``in: worktree``, the one linked worktree that a
+     ``session isolate --execute`` step made. Payload strings may name ``{root}``
+     and ``{worktree}``. The outcome is ``{destination: {rule_id: pass|block|warn|skip}}``, plus the steps that were refused and the blocking
+     rules each one named. ``ask`` reads as ``block``. Each destination keeps its
+     last observation. A known answer is compared exactly for every destination
+     it names, and its refusals are compared whole.
+
+   - *Isolation.* For the replay's duration, every ``INVARIANT_*`` and ``CLAUDE_*``
+     variable is stripped. That covers ``INVARIANT_HOST_SESSION_ID`` and
+     ``INVARIANT_HANDOFF`` (stripped for the same reason ``child_env`` strips
+     them), ``INVARIANT_STATE_ROOT``, and the host's markers. ``INVARIANT_HOME``
+     points into the replay's own directory, and git reads no global or system
+     configuration. The caller's environment, working directory and stdin are
+     restored afterwards, even when a step raises.
+
+   - *The first set.* Three scenarios are real against today's gates:
+
+     - ``clean`` lands through every gate on ``committed``. That set is seven gates,
+       not six: ``docs.diagrams_current`` rides beside ``docs.updated`` in the
+       landing role.
+     - ``docs-first-breach``: ``docs.read_architecture`` blocks designing to red,
+       and the advance is refused.
+     - ``red-first-breach``: ``test.new_test_fails`` warns on the way to green. The
+       standard profile holds it at warn, so the advance goes through.
+
+     The fixture suite is a shell script that prints pytest's summary words, so
+     the python adapter reads it. The change adds the fixture's only ``.py`` file
+     through a ``write`` step, so the package data carries no Python source for
+     this repository's own coverage floor to ask about.
+
+   - *Wording, against the table above.* The docs-first seed is really "no
+     read". The scenario reads nothing, and makes no edit before the advance.
+     The D1 permutation test belongs in the engine-layer module
+     (``tests/test_conformance_engine.py``) from A4 or A7 onward, whichever lands
+     it, because only then is there a recorded model or host field to permute.
+
+   - *Tests.* ``tests/test_conformance_engine.py`` holds:
+
+     - a known-answer test per scenario;
+     - the determinism test, which replays each scenario in two fresh trees and
+       requires identical outcomes;
+     - the loader's refusals (unknown key, unknown step kind, an expect naming
+       an unregistered rule, among others);
+     - the reduction, the comparison and the rendering.
+
+     It runs in the ordinary suite.
+
+   **Rulings for the driven layer (DN2, DN2b, DN3).** The driven layer gets its
+   own command group: ``invariant conformance run [--scenario …] --driver script|claude_code [--model …] [--runs N]`` and ``invariant conformance show``.
+   The operator names the model, and no shipped asset names one (D1 item 3).
+   Driven-run reports are written under the machine-local state root and are
+   never committed. In v1 it runs on demand only:
+
+   - 3 runs per scenario per model;
+   - two models, named by the operator;
+   - a turn cap per run;
+   - divergences reported, never filed.
+
+   None of this was built in increment 1.
+
+   **Increments 2–6** are tracked on IDEA_031, not in a session plan:
+
+   +-----------+-------------------------------------+------------------------------+
+   | Increment | Adds                                | After                        |
+   +===========+=====================================+==============================+
+   | 2         | scenarios over the gates A2 adds;   | A2                           |
+   |           | ``malformed-ruleset`` landed with   |                              |
+   |           | A2 increment 1, and                 |                              |
+   |           | ``valid-ruleset`` (all five kinds)  |                              |
+   |           | with A2 increment 2                 |                              |
+   +-----------+-------------------------------------+------------------------------+
+   | 3         | ``seeded pattern``, ``baselined``   | A3                           |
+   |           | and ``missing test``, over A3's     |                              |
+   |           | checkers and baseline               |                              |
+   +-----------+-------------------------------------+------------------------------+
+   | 4         | ``vague verdict`` and               | A4, and A7 for the           |
+   |           | ``judgement fail``; the D1          | permutation test. The        |
+   |           | permutation test                    | scenarios are delivered with |
+   |           |                                     | A4 increment 7:              |
+   |           |                                     | ``vague-verdict``,           |
+   |           |                                     | ``judgement-fail``,          |
+   |           |                                     | ``judgement-fail-standard``, |
+   |           |                                     | ``stale-verdict`` and        |
+   |           |                                     | ``engine-answers``. The      |
+   |           |                                     | permutation test is          |
+   |           |                                     | discharged by A7 increment 4 |
+   +-----------+-------------------------------------+------------------------------+
+   | 5         | the scripted driver,                | the engine layer             |
+   |           | ``conformance run --driver script`` |                              |
+   |           | and ``conformance show``            |                              |
+   +-----------+-------------------------------------+------------------------------+
+   | 6         | Claude Code as the driver under at  | A4 and A6                    |
+   |           | least two models                    |                              |
+   +-----------+-------------------------------------+------------------------------+
+
+.. dec:: Where the domain sits
+   :id: DEC_ADR_012_D12
+   :status: accepted
+   :part_of: DEC_ADR_012
+   :affects: COMP_CORE_FINDINGS, COMP_CORE_MACHINES, COMP_CORE_RULES, COMP_CORE_GUIDELINES, COMP_DOMAINS_GUIDELINES, COMP_DATA_PROFILES, COMP_DATA_AGENTS
+
+   .. mermaid::
+
+      graph TD
+          subgraph host["hosts/"]
+              CC[claude_code]
+              CCREN["agent rendering + injection transport (A5, A6)"]
+          end
+          subgraph cli["cli/"]
+              CLI["invariant CLI<br/>guidelines render | show | verdict | baseline<br/>verdicts submit | verdicts show"]
+          end
+          subgraph domains["domains/ (seven)"]
+              GDOM["guidelines (NEW, not an FSM)"]
+              PIPELINE[pipeline]
+              SESSION[session]
+          end
+          subgraph core["core/"]
+              CGUIDE["guidelines (NEW): ruleset model, validation,<br/>selection, rendering, baseline format"]
+              CVERD["verdicts (A4.1, DN-1): the verdict record,<br/>submission parsing, D5's checks; pure"]
+              CFIND["findings (A3.3 to A3.6): Finding, fingerprint,<br/>pattern, boundary and cochange evaluators,<br/>the ratchet's and only-shrinks' arithmetic; pure"]
+              CAGENTS["agents (NEW, A6): host-neutral model, overlay merge"]
+              RULES["rules: guidelines.* family"]
+              MANIFEST[manifest]
+              GIT[git]
+              STORE[store]
+              PRIVACY[privacy]
+              FSM["fsm / machines"]
+          end
+          subgraph adapters["adapters/"]
+              AD["lexical_mask and guideline_engines (A3.1), references,<br/>executable_text, path-aware since A3.1"]
+          end
+          subgraph data["shipped data"]
+              AGENTS["agents/*.md (host-neutral source)"]
+              PROF["profiles/*.yaml (levels for guidelines.*)"]
+          end
+
+          CLI --> GDOM
+          CLI --> CGUIDE
+          CLI --> CAGENTS
+          GDOM --> CGUIDE
+          GDOM -- plan_render, plan_baseline, plan_verdicts, read_standings --> RULES
+          GDOM -- record_verdicts --> PIPELINE
+          GDOM --> STORE
+          GDOM --> GIT
+          GDOM --> PRIVACY
+          GDOM --> adapters
+          RULES --> CGUIDE
+          RULES --> adapters
+          RULES -- evaluate, reads handed in as callables --> CFIND
+          RULES -- plan_verdicts asks check_all, read_standings asks standings and unowed, the reads handed in as Facts --> CVERD
+          CVERD -- meets, NaAnswer --> CFIND
+          CVERD -- Guideline, Ruleset, digest_of --> CGUIDE
+          CVERD -- project_relative --> MANIFEST
+          RULES -- base-branch baseline, diff lines, tracked files, renames --> GIT
+          CFIND --> CGUIDE
+          CFIND -- project_relative, glob_matches --> MANIFEST
+          CGUIDE -- project_relative --> MANIFEST
+          FSM -. injects guidelines.* by role .-> RULES
+          PIPELINE -- evaluate, grant_outcomes, the family gate records kept at the landing (A4.6) --> RULES
+          CC --> CGUIDE
+          CC -- edit_advisory, A3.8; turn_guidelines, A5.2 --> RULES
+          CC --> CAGENTS
+          CCREN --> CAGENTS
+          CC --> AGENTS
+          CAGENTS --> AGENTS
+          RULES --> PROF
+
+   - **``core/guidelines``** is pure apart from reading the ruleset and its
+     registries, so ``core/rules`` can ask it questions without importing a
+     domain. It makes no ``git`` call (A3 increment 3, DN-13). The two ``git``
+     reads the family needs, the baseline at the base ref and the line numbers
+     a diff adds (a new ``git`` query, ``changed_lines``), are ``core/rules``'
+     (``RULES --> GIT``), as every other read of a rule is.
+   - **``core/findings``** evaluates the mechanical kinds and is pure: ``core/rules``
+     hands it the bytes, the masks and the references as callables
+     (``RULES --> CFIND``).
+   - **``domains/guidelines``** owns the effects: render (writes the generated
+     files), baseline prune, verdict submission. ``GDOM --> PIPELINE`` is the
+     verdict write into the pipeline record, horizontal, on the ``stats --> session``
+     and ``sweep --> pipeline`` precedent. ``GDOM --> PRIVACY`` scans the note and
+     everything rendered before it is written.
+   - **``hosts/``** gains rendering of host-neutral agents and the transport of
+     injected text. ``CC --> CGUIDE`` is downward, the same shape as ``CC --> PLAN``
+     and ``CC --> RULES``. The turn projection was first drawn asking ``select``
+     directly; A5 increment 2 routes the decision through ``CC --> RULES``
+     (``turn_guidelines``), because the roles, the file scope and the pin are
+     reads ``core/rules`` already owns, and keeps ``CC --> CGUIDE`` for the pure
+     renderer, ``render_turn_index``. The edit-time advisory (A3 increment 8) is
+     ``CC --> RULES`` too: ``PostToolUse`` asks ``edit_advisory`` and only formats
+     what it answers.
+   - **``core/machines``** injects the landing gates by role, as it injects
+     docs-first and the agent-role gates.
+
+   **The rule family**, levels per profile (ruling 7). A project moves
+   ``mechanical_clean`` and ``verdicts_complete`` from warn to block once its
+   baseline is recorded, as IDEA_031's adoption plan does:
+
+   +--------------------------------------+-------------+-------------+-------+----------+--------+
+   | Rule                                 | Asks        | Where       | loose | standard | strict |
+   +======================================+=============+=============+=======+==========+========+
+   | ``guidelines.ruleset_valid``         | does the    | doctor,     | block | block    | block  |
+   |                                      | ruleset     | every gate  |       |          |        |
+   |                                      | load and    | that needs  |       |          |        |
+   |                                      | validate?   | it          |       |          |        |
+   +--------------------------------------+-------------+-------------+-------+----------+--------+
+   | ``guidelines.generated_current``     | do the      | doctor,     | warn  | warn     | warn   |
+   |                                      | generated   | landing     |       |          |        |
+   |                                      | files match | entry       |       |          |        |
+   |                                      | the         |             |       |          |        |
+   |                                      | ruleset?    |             |       |          |        |
+   +--------------------------------------+-------------+-------------+-------+----------+--------+
+   | ``guidelines.mechanical_clean``      | no new      | landing     | warn  | warn     | block  |
+   |                                      | pattern,    | entry;      |       |          |        |
+   |                                      | boundary or | advisory at |       |          |        |
+   |                                      | cochange    | PostToolUse |       |          |        |
+   |                                      | finding     |             |       |          |        |
+   |                                      | over the    |             |       |          |        |
+   |                                      | baseline?   |             |       |          |        |
+   +--------------------------------------+-------------+-------------+-------+----------+--------+
+   | ``guidelines.baseline_only_shrinks`` | did the     | landing     | block | block    | block  |
+   |                                      | baseline    | entry       |       |          |        |
+   |                                      | only        |             |       |          |        |
+   |                                      | shrink?     |             |       |          |        |
+   +--------------------------------------+-------------+-------------+-------+----------+--------+
+   | ``guidelines.verdicts_complete``     | does every  | landing     | warn  | warn     | block  |
+   |                                      | applicable  | entry       |       |          |        |
+   |                                      | judgement   |             |       |          |        |
+   |                                      | rule have a |             |       |          |        |
+   |                                      | valid,      |             |       |          |        |
+   |                                      | current     |             |       |          |        |
+   |                                      | verdict,    |             |       |          |        |
+   |                                      | and no      |             |       |          |        |
+   |                                      | blocker     |             |       |          |        |
+   |                                      | ``fail``?   |             |       |          |        |
+   +--------------------------------------+-------------+-------------+-------+----------+--------+
+   | ``guidelines.edit_in_lane``          | was a       | landing     | warn  | block    | block  |
+   |                                      | ruleset     | entry       |       |          |        |
+   |                                      | edit made   |             |       |          |        |
+   |                                      | in the      |             |       |          |        |
+   |                                      | ruleset     |             |       |          |        |
+   |                                      | lane?       |             |       |          |        |
+   +--------------------------------------+-------------+-------------+-------+----------+--------+
+
+   Every rule is N/A with no ruleset configured. The override route (ADR-001 D25)
+   is unchanged: ``enforcement.rules`` retunes a level, ``invariant override`` passes
+   one evaluation, and a stand-down holds them.
+
+   **A single guideline's level (ruling 4).** A guideline's weight is its
+   ``severity: blocker | warn`` in the ruleset; the family gate's level in the
+   profile decides what a blocker does. ``invariant override`` may name a
+   guideline id as well as a rule id, and a grant naming a guideline passes that
+   guideline's findings or verdict in one evaluation of the family gate, leaving
+   every other guideline under that gate in force. The rule registry stays fixed:
+   no guideline is minted as a registry rule. A3 increment 7 builds it for
+   ``guidelines.mechanical_clean`` (D4, "As built: A3 increment 7"), and A4
+   increment 5 builds the verdict half, for ``guidelines.verdicts_complete`` (D5,
+   "As built: A4 increment 5").
+
+.. dec:: Manifest keys
+   :id: DEC_ADR_012_D13
+   :status: accepted
+   :part_of: DEC_ADR_012
+   :affects: COMP_CORE_RULES
+
+   .. code:: yaml
+
+      guidelines:
+        ruleset: null              # path of the ruleset; null = no guidelines, every
+                                   # guidelines.* rule N/A. The documented location is
+                                   # docs/guidelines/ruleset.yaml (ruling 1); for a
+                                   # new project <srcdir>/guidelines/ruleset.yaml,
+                                   # written here by init (amended 2026-11-11,
+                                   # ADR-020 D10). Never exempt from isolation (D10)
+        baseline: null             # path of the ratchet baseline (D6); a configured
+                                   # file that does not exist is an error. Always a
+                                   # pure ratchet: there is no Boy-Scout key (ruling 5)
+        checklist: null            # where render writes the human checklist, in docs.format
+        instruction_files: null    # files carrying managed sections; null = the host
+                                   # adapter's default (CLAUDE.md for claude_code)
+                                   # checklist, instruction_files and baseline are the
+                                   # generated-file write class (D3, ruling 13)
+        injection:
+          max_lines: 40            # cap on injected guideline text per turn or edit (D7)
+          on_edit: true            # just-in-time statements at PostToolUse (D7)
+        verdicts:
+          note_max_chars: 280      # the inert note's cap (D5)
+
+      agents:
+        overlays: {}               # agent name -> overlay path (D8)
+        tiers: {}                  # library agent -> light | standard | deep (D9); the
+                                   # operator's override of the source's default. A
+                                   # hint, read by no gate. A local agent is refused
+                                   # (the A7 ruling 14)
+
+      host:
+        kind: claude_code          # configuration, an input to which gates apply (the
+                                   # A7 ruling 8); not judged at load
+        tier_map: {}               # tier -> the host's own model choice, one line of
+                                   # opaque text; empty as shipped (the A7 ruling 4);
+                                   # read only by hosts/ when rendering, never by a
+                                   # gate (ruling 10)
+
+   Validation follows the manifest's existing rules: glob lists must be lists of
+   strings, a path that names nothing in the project is dropped rather than
+   matched, and a key the schema does not know is refused at load (BUG_050), which
+   ``host.*`` joined with A7.
+   ``config show`` prints every value with its provenance.

@@ -1,0 +1,481 @@
+ADR-018: D13 to I8F
+===================
+
+.. dec:: Documentation repositories
+   :id: DEC_ADR_018_D13
+   :status: accepted
+   :part_of: DEC_ADR_018
+   :affects: COMP_CORE_RULES
+
+   Ruling 18, for a project whose own content is a Sphinx project.
+
+   - **Separate project, store by default.** invariant's docs project for it
+     lives in the project's store (``records.docs: store``). ``docs.needs.home: in_repo`` with a ``docs.needs.srcdir`` names an in-repo folder instead. That folder
+     must be outside the repository's own Sphinx source directory or listed in
+     its ``exclude_patterns``, and ``doctor`` and load check both.
+   - **Read-only links into the content.** ``docs.needs.external``, a list of
+     ``{url_prefix, json}``, configures ``needs_external_needs`` in the starter's
+     ``conf.py``. ``json`` is the repository's own ``needs.json`` as its build
+     writes it under the state root, so invariant's needs can link to the
+     content's needs, and a broken link fails D5. invariant never writes into
+     the content tree: ``docs.design_home`` refuses a design need written there
+     (*recommended*).
+   - **The content's structure is designed.** The repository's tooling
+     (``conf.py``, extensions, CI) and its content structure (toctree layout,
+     its need-type schema) are ``element`` needs in invariant's project, and
+     changing them owes a decision. ``docs.updated`` already counts ``conf.py``
+     and templates as structure in such a repository (ADR-015 D2).
+     Prose-only content changes need nothing, as ADR-015 D2 says.
+   - **This depends on ADR-014's store increments and ADR-015's lane,** so it
+     is built after the freeze lifts (increment 8).
+
+.. dec:: Migration: generic commands, then one session per project
+   :id: DEC_ADR_018_D14
+   :status: accepted
+   :part_of: DEC_ADR_018
+   :affects: COMP_CORE_RULES, COMP_CMD_SETUP, COMP_CMD_ITEMS
+
+   Ruling 13. The mechanical parts are engine commands that work on any
+   project. The judgement parts are a session's deliverables.
+
+   - **``invariant item migrate --to sphinx_needs``** (generic, any backend to
+     any backend): every item, open and closed, keeps its id, fields and
+     history (after BUG_073), and its body: as written when both backends
+     hold the same markup, converted from Markdown to rST by the converter
+     below when they do not (ruling 20, amending "keeps its ... body").
+     Closed items go to ``items.closed_path``. It refuses if a read-back of the
+     body as converted, or of anything else, differs, and writes nothing
+     then.
+   - **``invariant docs migrate adr <files>``**: each Markdown ADR becomes a
+     record page (D7). The record and each ``### D<k>`` heading become decision
+     needs, and the prose is converted with pandoc, pinned in the docs
+     environment (``pypandoc_binary``, *recommended*), so the engine gains no
+     dependency. Links to other ADRs become need references. The converter
+     leaves an ``.. invariant-unconverted::`` directive wherever it cannot
+     convert. No extension registers it, so it is an unknown-directive error
+     and the strict build fails on it, so nothing half-converted can land (a
+     ``.. todo::`` would pass wherever ``sphinx.ext.todo`` is enabled).
+   - **``invariant docs migrate prose <files>``**: Markdown architecture docs to
+     rST pages, by the same converter. Element needs are **not** invented by
+     the converter. They are a deliverable per page, written by the design
+     agent, because what is an element is a design judgement.
+   - **The migration session** records its plan with ``docs assess --plan``'s
+     machinery: the environment and starter, one deliverable per ADR batch and
+     per architecture page, the items, the ruleset render, every link into a
+     converted Markdown file rewritten (the ruleset's ``links`` and
+     ``amended[].adr``, the agent sources, any user guide), the required-link
+     rules met, and last, the switch: ``docs.format: sphinx``,
+     ``items.backend: sphinx_needs``, ``docs.needs.state: enforced``. The source
+     Markdown files are deleted by the same session, and their history stays
+     in git.
+
+As built: increment 7 (2026-11-10)
+----------------------------------
+
+invariant's own migration, as a session with a plan of five deliverables
+(D14), carried out with the engine's own commands: ``docs venv``, ``docs
+migrate prose`` and ``adr``, ``item migrate``, ``guidelines render``, ``docs
+build`` and ``doctor``. The strict build is green over 43 documents, every
+need declared and linked, and ``doctor``'s ``docs mandate`` row passes. The
+freeze lifts here (ruling 15). What the migration settled is one decision:
+
+.. dec:: invariant's docs project: its layout, its element needs and its links
+   :id: DEC_ADR_018_I7
+   :status: accepted
+   :part_of: DEC_ADR_018
+   :affects: COMP_DOMAINS_DOCS, COMP_CORE_NEEDS, COMP_ITEMS_SPHINX_NEEDS, COMP_MANIFEST_FILE, COMP_CORE_GUIDELINES
+
+   - **The project is** ``docs/`` **(D3), and MyST stays for what is not
+     design.** ``conf.py`` keeps ``myst_parser`` beside ``sphinx_needs`` and
+     the starter's types, links and item fields, so the user guide and the
+     audits stay Markdown (D8: they are not design). ``requirements.txt`` is
+     the starter's pins plus ``myst-parser`` 5.1.0 and what it pulls, and
+     ``pypandoc_binary`` 1.17, resolved for Python 3.12. ``index.rst`` is
+     written by hand: pandoc cannot convert MyST's toctree fences. The
+     ``docs`` dependency group in ``pyproject.toml``, a second, range-pinned
+     Sphinx toolchain without sphinx-needs, is removed.
+   - **An element need per module**, ``COMP_<LAYER>_<MODULE>``. The
+     overview's ``core/`` and ``oracle/`` tables and its ``domains/`` list
+     became the needs, each row's "Owns" and "Never does" its content, so the
+     text has one home; ``adapters/``, ``hosts/``, ``cli/`` and the shipped
+     data are written as needs beside their prose. The pages that describe
+     something else carry it: the machines on :doc:`/architecture/state_model`
+     (``COMP_MACHINE_*``), the command groups on :doc:`/architecture/cli`
+     (``COMP_CMD_*``, ``part_of`` ``COMP_CLI_MAIN``), the manifest and the
+     three item backends on :doc:`/architecture/manifest`, the two
+     LaunchAgents on :doc:`/architecture/oracle`, and the panel's seven
+     screens as ``ui`` needs on :doc:`/architecture/oracle-panel`.
+   - **Links are** ``affects``. A D-decision links the elements its text
+     names by path (``core/rules``, ``domains/session`` and so on); naming
+     none, the rule registry when it names a rule id, or the command groups it
+     names; naming neither, the elements chosen for its record. A record need
+     links its record's elements. A bug links the modules its ``area`` field
+     names, and twelve with no usable area were linked by hand. ADR-001's
+     decisions are table rows, so its 25 rows became ``DEC_ADR_001_D1`` to
+     ``D25``, each ``part_of`` the record and linked by hand.
+   - **Fixed in the Markdown before converting**, so the converter left
+     nothing: placeholders a Markdown reader takes as HTML tags written as
+     code (in ``oracle.md``, ``oracle-panel.md``, ADR-008, ADR-009, ADR-016,
+     BUG_003, BUG_067 and BUG_090); BUG_016's seven horizontal rules dropped;
+     the overview's link to ``ruleset.yaml``; and a closing fence in
+     ``oracle.md`` followed by prose on its line, which closed nothing and
+     swallowed some four hundred lines into a diagram.
+   - **The ruleset** gains the two judgement rules (D8, D9), as ``init``
+     says to add them by hand to an existing ruleset, and its links name
+     ``DEC_ADR_007_D6`` and ``DEC_ADR_007_D11``. Enforced, the checklist is
+     rendered to ``docs/checklist.rst`` beside ``rules.rst``.
+   - **The Markdown sources are deleted** (D14): ``docs/adr/``, the six
+     ``docs/architecture/*.md``, ``docs/backlog/``, ``docs/index.md`` and
+     the Markdown checklist. Their history stays in git.
+
+As fixed: BUG_128 (2026-11-16)
+------------------------------
+
+D6 says what ``docs.needs_traceable`` checks, and D11 what ``init`` writes
+for a new project; neither said what a docs project built by hand before it
+adopted invariant is checked against. dang is the case: 141 decisions of
+status ``agreed``, decisions linked to requirements through ``satisfies``,
+and five directives beyond the baseline (``port``, ``instr``, ``wp``,
+``issue``, ``inc``), checked against the baseline ``docs.needs`` and reported
+as some 263 problems under one fix line naming only ``docs.needs.types``.
+Where the fix settles what the text left open:
+
+.. dec:: A hand-built project's vocabulary is described in docs.needs, never derived from conf.py, and each problem names the setting that settles it
+   :id: DEC_ADR_018_B128
+   :status: accepted
+   :part_of: DEC_ADR_018
+   :amends: DEC_ADR_018_D6, DEC_ADR_018_D11
+   :affects: COMP_CORE_NEEDS, COMP_CORE_RULES, COMP_DOMAINS_DOCS, COMP_ADAPTERS_SPHINX
+
+   - **Not derived.** Adoption does not write ``docs.needs`` from a project's
+     ``conf.py``, for three reasons read in dang's. ``needs_types`` names
+     directives and prefixes, never roles, so which role ``port`` or
+     ``screen`` plays is a judgement a derivation would guess, and a wrong
+     guess moves every role rule. A status ``enum`` in ``needs_fields`` is
+     one list for every type (D6 item 4), so dang's 18 values, ``filed``,
+     ``open`` and ``done`` among them, would all become decision statuses.
+     And ``needs_links`` names link options, never which ones a decision
+     owes; a ``require_links`` written to fit how the needs link today would
+     hold by construction and hide every decision that links nowhere it
+     should. A ``conf.py`` is also a program (dang's computes its fields from
+     a file), and invariant reads it only through ``ast``.
+   - **Each problem names its setting.** ``core/needs.check`` tags every
+     problem with the setting that settles it (``docs.needs.types`` for an
+     undeclared directive or a prefix, ``docs.needs.decision_statuses`` for
+     a status, ``docs.needs.require_links`` for a link) and what it read.
+     ``docs.needs_traceable``'s message counts the problems by setting, its
+     detail names twenty taken in turn from each kind, so the largest kind
+     never hides the others, and it gives one fix line per kind present,
+     naming the setting and what the needs carry: the directives and how many
+     needs each holds, the statuses decisions carry, and what the needs
+     failing a link rule link to instead, by role and link option. Each line
+     offers both ways out, fixing the needs or describing the project in the
+     setting, and picks neither.
+   - **Adoption names the settings.** Where ``init`` finds a ``conf.py`` that
+     loads ``sphinx_needs`` above ``paths.docs`` (the starter refused over it,
+     or ``paths.docs`` already there inside it while the configuration being
+     written, the mandate it keeps included, is not ``docs.format: sphinx``),
+     its note says the project is adopted as it stands with ``docs.format:
+     sphinx``, still migrating, and names the three settings, with the
+     directives ``conf.py``'s literal ``needs_types`` declares beyond the
+     configured types (read by the ``sphinx`` adapter's ``conf_facts``). A
+     ``conf.py`` whose content is the repository's own still points to D13.
+     ``init`` writes none of the three.
+
+The proof is ``tests/test_bug_128_repro.py``, unchanged but for its
+expected-failure marker: against the baseline, a needs.json with an
+``agreed`` decision linked only through ``satisfies`` to a requirement and an
+undeclared ``wp`` directive draws all three kinds, and the fix lines name
+``docs.needs.types``, ``docs.needs.decision_statuses`` and ``require_links``.
+
+As fixed: BUG_124 (2026-11-17)
+------------------------------
+
+D4 calls ``==`` pins *recommended* and notes that dang's file uses ``>=``, so
+a range file is accepted input; but it fills the environment with ``uv pip
+sync``, which installs exactly the packages a file names and none of what
+they depend on. That is right only for a complete pinned set, like the
+starter's. Over dang's four ranges it left an environment without
+``docutils``, recorded it in sync, and ``sphinx-build`` died on import.
+Where the fix settles what the text left open:
+
+.. dec:: docs venv syncs a pinned file as written, resolves any other first, and records nothing until the environment checks and runs sphinx-build
+   :id: DEC_ADR_018_B124
+   :status: accepted
+   :part_of: DEC_ADR_018
+   :amends: DEC_ADR_018_D4
+   :affects: COMP_DOMAINS_DOCS, COMP_CMD_SETUP
+
+   - **A fully pinned file is synced as written.** A file whose every
+     requirement is ``name==version`` (extras, markers, hashes and index
+     options allowed; no include, editable, URL or wildcard) is ``uv pip
+     sync``-ed exactly as today, so the starter's environment, and
+     invariant's, is the same set it always was.
+   - **Any other file is resolved first.** ``uv pip compile --python <.venv>``
+     writes the file's resolution to ``.venv/invariant-requirements.lock.txt``
+     and that lock is synced, so the environment holds what the ranges need
+     and nothing left over from an earlier sync. Nothing is written in the
+     project's tree. A later ``docs venv`` resolves again, so a range still
+     lets a new release move the build's warnings: that is D4's reason to
+     recommend pins, unchanged.
+   - **Recorded only when it can build.** After the sync, ``uv pip check``
+     must pass and ``<.venv>/bin/sphinx-build --version`` must run. A failure
+     is refused, quoting what is missing; a pinned file that leaves out what
+     its packages depend on is told to pin those too or to write ranges, since
+     invariant does not add unpinned packages to a set the project pinned.
+   - **Nothing reads in sync meanwhile.** The recorded hash is removed before
+     the first step and written after the last, so a refused or failed
+     re-sync of an environment that was in sync leaves it out of sync.
+     ``venv_state`` stays a read of the hash; doctor's row still runs
+     ``sphinx-build --version``.
+
+The proof is ``tests/test_bug_124_repro.py``, unchanged but for its
+expected-failure marker (and the ``pytest`` import only it used): over dang's
+four ranges, through a fake modelling how uv treats each command, the
+environment now holds ``docutils``.
+
+As fixed: BUG_147 (2026-11-17)
+------------------------------
+
+D10 has ``init --force`` keep the keys that put an enforced project under the
+mandate, and B128 tells a project adopted as it stands to set ``docs.format:
+sphinx`` and describe its vocabulary by hand, still migrating. Nothing said
+what ``--force`` keeps of a migrating manifest, so it kept nothing: an adopted
+project came back ``docs.format: markdown``, its ``docs.needs`` description
+gone, and every docs reader and gate read its rST as Markdown. Where the fix
+settles what the text left open:
+
+.. dec:: init --force keeps the docs project's description its manifest sets, in any state
+   :id: DEC_ADR_018_B147
+   :status: accepted
+   :part_of: DEC_ADR_018
+   :amends: DEC_ADR_018_D10, DEC_ADR_018_B128
+   :affects: COMP_CMD_SETUP, COMP_CLI_ONBOARDING, COMP_CORE_DOCFORMAT
+
+   - **The description is kept.** Over an in-repo manifest, ``--force`` keeps
+     ``docs.format``, ``docs.needs.srcdir``, ``docs.needs.types``,
+     ``docs.needs.decision_statuses`` and ``docs.needs.require_links``: what
+     the docs project is, and the four settings B128's note names. Whatever
+     the state, so an adopted project stays adopted and migrating; under an
+     enforced one the mandate's values come first and the description fills
+     in the rest.
+   - **Only what the manifest sets.** Each is read from the manifest's own
+     file, never from a default or another level, so a manifest with no
+     ``docs`` block is rewritten as before, byte for byte, and nothing a
+     user level sets is copied into the repository.
+   - **Nothing else of the block.** ``diagrams``, ``index``,
+     ``needs.refused_paths`` and the rest are rewritten as ``--force`` always
+     rewrote them: it rewrites the manifest, and ``invariant configure`` is
+     the route that edits one. ``init`` still derives none of the
+     description from ``conf.py`` (B128). A store project's block is
+     rewritten in place and keeps them already.
+
+The proof is ``tests/test_bug_147_repro.py``, unchanged but for its
+expected-failure marker (and the ``pytest`` import only it used): a project
+adopted as B128's note says keeps ``docs.format: sphinx`` through ``init
+--force``.
+
+Planned: increment 8 (2026-11-23)
+---------------------------------
+
+Increment 8 is D13 (documentation repositories) together with BUG_118's
+fix, settled by rulings 21 to 24. The user approved the plan on 2026-12-05
+(ruling 25), so each decision below is accepted. Build 8a has landed; 8b and
+8c have not. Where a decision settles something D13 left open, it amends
+D13; the accepted text above stays as written.
+
+.. dec:: Increment 8's scope: D13 and BUG_118 only
+   :id: DEC_ADR_018_I8A
+   :status: accepted
+   :part_of: DEC_ADR_018
+   :amends: DEC_ADR_018_D13
+   :affects: COMP_CORE_RULES
+
+   - **Already built elsewhere.** The increment-8 row also names any docs
+     project in a store (D3, D5's store leg). That exists: the strict build
+     reads the store leg (BUG_123), ``docs.mandate_kept`` compares the store's
+     manifest at the store's base (ADR-014 increment 4c-2), and ADR-020 made
+     the store ``init``'s default. BUG_118's second cause (a content
+     ``docs/conf.py`` skipped as the docs project) went with ADR-020 D8, which
+     moved a new project's docs project to ``invariant-docs/`` and reads the
+     skip from the resolved ``docs.needs.srcdir``.
+   - **Placed elsewhere.** D11's refusal of a ``docs.format`` question at a
+     level is built with ADR-017 increment 3. Heap's gaps and dang's
+     migration are sessions in their own projects (the ADR-032 roll-outs and
+     their own plans), not engine work.
+   - **What is left, and built here:** the precedence rule (I8B), the
+     in-repo home check (I8C), the read-only links and the content's
+     ``needs.json`` (I8D), the content tree as a refused home for invariant's
+     own needs (I8E), the designed structure and its gate (I8F), and the
+     starter for a documentation repository (I8G) (*recommended*).
+
+.. dec:: Detection: a Sphinx content tree outranks a packaging file unless the repository ships code
+   :id: DEC_ADR_018_I8B
+   :status: accepted
+   :part_of: DEC_ADR_018
+   :amends: DEC_ADR_015_D1
+   :affects: COMP_ADAPTERS_BASE, COMP_ADAPTERS_PYTHON, COMP_ADAPTERS_SPHINX, COMP_CLI_ONBOARDING
+
+   Ruling 21, and BUG_118's fix.
+
+   - **What counts as code.** The repository ships Python code when it holds a
+     ``.py`` file that is not set aside. Set aside are every ``conf.py`` of a
+     Sphinx tree, the directories that ``conf.py`` adds to ``sys.path``
+     (literal entries, read by the sphinx adapter's ``conf_facts``; a
+     directory named ``_ext`` when they cannot be read), Sphinx's own
+     ``_static`` and ``_templates``, the docs project's source directory,
+     hidden directories, virtual environments and the paths git ignores.
+     ``pyproject.toml``'s dependency list is not read, so no list of "Sphinx
+     packages" has to be kept (*recommended*).
+   - **Where it lives.** The python adapter gains ``ships_code(root,
+     set_aside)``. ``adapters.detect`` asks it only when ``sphinx`` was
+     detected too, and passes the set-aside directories the sphinx adapter
+     claims. No code: ``python`` is dropped and ``sphinx`` is primary. Code:
+     the order is unchanged, ``python`` primary and ``sphinx`` second. The
+     rule stays inside ``adapters/``, so no arrow moves.
+   - **Existing manifests are not rewritten.** ``ecosystem`` is a manifest
+     key. A project ``init`` already wrote as ``python`` stays so until
+     ``init --force`` or ``invariant configure`` changes it. ``doctor``'s
+     ecosystem row says when detection now disagrees with the manifest,
+     naming both.
+   - **Two content trees still ask** (ADR-015 D1), whatever the precedence.
+   - **As built (2026-12-04).** BUG_118's fix landed as
+     :need:`DEC_ADR_015_B118`, which keeps the rule and moves the seam: the
+     base adapter gains ``holds`` and ``yields_to``, the sphinx adapter
+     answers ``holds``, and the python adapter opts in with
+     ``yields_to_held_content``, in place of ``ships_code`` on the python
+     adapter. What is set aside differs too: B118's sphinx adapter ``holds``
+     every file under a content tree below the root, and beside a root
+     ``conf.py`` what Sphinx owns there plus ``_ext/``; it does not read
+     ``conf.py``'s ``sys.path`` entries. Its walk skips the docs project, dot
+     directories, ``__pycache__``, ``node_modules`` and virtual environments;
+     it does not consult git's ignore rules. For detection, where the two
+     differ, B118 holds. ``holds`` decides detection only, so it is not
+     where I8F's gate finds the local extension directories (I8F, "As
+     planned for 8c"). The ``doctor`` ecosystem row was not built there; it
+     is built with 8b (ruling 25).
+
+.. dec:: An in-repo docs project beside the content: the content must not build it
+   :id: DEC_ADR_018_I8C
+   :status: accepted
+   :part_of: DEC_ADR_018
+   :amends: DEC_ADR_018_D13
+   :affects: COMP_CORE_MANIFEST, COMP_CMD_SETUP, COMP_ADAPTERS_SPHINX
+
+   - **No new key.** D13's ``docs.needs.home: in_repo`` is already said by
+     ``records.docs`` (ADR-014 D1, ADR-020): ``store`` is the default, and an
+     in-repo docs project is ``records.docs`` in the repository with
+     ``docs.needs.srcdir`` naming it (``invariant-docs`` by default, ADR-020
+     D8). A second key would say the same thing twice (*recommended*).
+   - **The check.** In a project with the ``sphinx`` ecosystem and an in-repo
+     docs project, the docs project's source directory lies outside every
+     content source directory, or is matched by that content ``conf.py``'s
+     literal ``exclude_patterns``. With a root ``conf.py`` every folder is
+     inside, so the pattern is needed there.
+   - **Load refuses what is proven.** A docs project inside a content tree
+     whose literal ``exclude_patterns`` does not match it is refused at load,
+     naming the line to add to the content's ``conf.py`` and
+     ``records.docs: store`` as the other way out. invariant never adds the
+     line itself (ruling 18). Where ``exclude_patterns`` cannot be read
+     literally, load does not refuse and ``doctor``'s row fails, saying it
+     could not tell (*recommended*: load refuses only what it can prove).
+
+.. dec:: Read-only links: the content's needs.json, built by invariant and fed to the docs project
+   :id: DEC_ADR_018_I8D
+   :status: accepted
+   :part_of: DEC_ADR_018
+   :amends: DEC_ADR_018_D13
+   :affects: COMP_DOMAINS_DOCS, COMP_CORE_RULES, COMP_CORE_MANIFEST, COMP_ADAPTERS_SPHINX
+
+   - **The key.** ``docs.needs.external`` is a list of ``{json, url_prefix}``.
+     ``json`` is a path, or the word ``content``, which means the content's
+     own ``needs.json`` as invariant builds it. ``url_prefix`` is optional.
+     Where the content tree loads ``sphinx_needs``, ``init`` writes one
+     ``content`` entry. Plain Sphinx content gets none (ruling 23).
+   - **invariant builds the content's needs.json.** ``invariant docs build``
+     first runs the sphinx adapter's needs builder over the content into the
+     state root (``{state}/docs/content-needs/needs.json``) whenever the
+     content tree's digest differs from the one recorded with that file. It
+     never writes into the content tree (*recommended*: a file the content's
+     CI left behind may be stale, or may be from another branch).
+   - **How it reaches the docs project.** ``docs build`` writes the resolved
+     list to the state root and names it in ``INVARIANT_NEEDS_EXTERNAL``. The
+     starter's ``conf.py`` reads that file into ``needs_external_needs`` when
+     the variable is set. A docs project not written by the starter gets a
+     ``doctor`` row naming the three lines to add. A bare ``sphinx-build``
+     run by hand then reports the links as broken, which is correct: D5's
+     build runs through invariant (*recommended*, over writing the list into
+     ``conf.py``, which would make a configuration change a docs change).
+   - **A content change can break a link.** The build record's digest covers
+     the content's ``needs.json`` too, so a change that renames a content need
+     that one of invariant's needs links to owes a new strict build. That
+     build fails, naming the link, and ``docs.builds_strict`` blocks the
+     landing.
+
+.. dec:: The content tree is a refused home for invariant's own needs only
+   :id: DEC_ADR_018_I8E
+   :status: accepted
+   :part_of: DEC_ADR_018
+   :amends: DEC_ADR_018_D13
+   :affects: COMP_CORE_RULES
+
+   - **What is refused.** ``docs.design_home`` refuses a write under a
+     content source directory that adds a directive of one of the docs
+     project's need types (``docs.needs.types``), unless the content's own
+     ``conf.py`` literally declares that directive in its ``needs_types``.
+     In that case it is the content's own need, written freely.
+   - **What is not.** Every other content edit is source code and is written
+     freely (ruling 18). The content's own needs, of whatever type, are its
+     content (*recommended*: a blanket refusal would stop the repository's
+     ordinary work).
+
+.. dec:: The designed structure: content elements by path, and a gate on tooling and schema changes
+   :id: DEC_ADR_018_I8F
+   :status: accepted
+   :part_of: DEC_ADR_018
+   :amends: DEC_ADR_018_D13
+   :affects: COMP_CORE_RULES, COMP_CORE_NEEDS, COMP_CORE_GUIDELINES, COMP_DOMAINS_DOCS
+
+   Ruling 22.
+
+   - **Content elements carry paths.** A content element is an ``element``
+     need in invariant's docs project with a new ``paths`` field: the
+     repository paths or glob patterns it stands for. The starter declares
+     the field for a documentation repository.
+   - **What the gate covers.** The content's tooling: each content
+     ``conf.py`` (and so the need-type schema it declares), the files of its
+     ``_templates``, the local extension directories from I8B, the docs
+     dependency files (``requirements*.txt``, ``pyproject.toml`` and
+     ``uv.lock`` at the root or beside ``conf.py``), and the CI definitions
+     (``.github/workflows/``, ``.gitlab-ci.yml``, ``Jenkinsfile``, which become
+     ADR-015 D3's readers' list once they land).
+   - **The rule, ``docs.content_decided``.** It is injected at landing in a
+     project with the ``sphinx`` ecosystem. A change touching a covered path
+     passes only if a decision the session declared (``session decisions``)
+     ``affects`` a content element whose ``paths`` match that path. N/A
+     where the change touches no covered path, so prose-only content work
+     owes nothing (ADR-015 D2). It blocks in ``standard`` and ``strict`` and
+     warns in ``loose``. It warns in every profile while the project is
+     migrating (D10) and has no floor beyond that (*recommended*: it is not
+     one of ruling 19's five rules).
+   - **A covered path no element claims** fails the rule too, naming the
+     path and asking for an element. A tooling file nobody designed is the
+     gap that D13 exists to close.
+   - **The toctree is judged.** A judgement guideline,
+     ``docs.content-structure-designed``, joins the default ruleset of a
+     project with the ``sphinx`` ecosystem: a change that adds, removes or
+     moves a toctree root or a top-level section says whether the designed
+     structure changed and, if so, records a decision that affects the
+     toctree element.
+   - **As planned for 8c (2026-12-05).** "The local extension directories
+     from I8B" are I8B's definition as written: the literal ``sys.path``
+     entries of each content ``conf.py``, read by the sphinx adapter's
+     ``conf_facts`` (:need:`COMP_ADAPTERS_SPHINX`), and a directory named
+     ``_ext`` where they cannot be read. BUG_118's fix
+     (:need:`DEC_ADR_015_B118`) built neither: its ``holds`` takes ``_ext/``
+     beside a root ``conf.py`` and every file of a content tree below the
+     root, prose included, and decides detection only. So 8c teaches
+     ``conf_facts`` the ``sys.path`` entries and does not reuse ``holds``
+     (*recommended*: holding the gate to ``_ext/`` alone would narrow what
+     ruling 22 covers, and ``holds`` would gate prose that ruling 22 leaves
+     free).

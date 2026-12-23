@@ -239,6 +239,8 @@ rules:
     links:
       - docs/architecture/overview.rst
       - DEC_ADR_007_D6
+      - docs/architecture/system/layers.rst
+      - docs/architecture/subsystems/**
   - id: layers.oracle-never-imports-hosts
     section: layers
     title: The oracle never imports a host
@@ -262,6 +264,8 @@ rules:
     links:
       - docs/architecture/overview.rst
       - DEC_ADR_007_D11
+      - docs/architecture/system/layers.rst
+      - docs/architecture/subsystems/**
   - id: conduct.interview-when-input-is-needed
     section: conduct
     title: Interview the user when their input is needed
@@ -306,6 +310,7 @@ rules:
     phases: [review]
     applies_to:
       - docs/backlog.rst
+      - docs/backlog/**
     check:
       kind: judgement
       evidence: citation
@@ -566,6 +571,15 @@ rules:
       - src/invariant/oracle/webpage.py
       - src/invariant/oracle/web.py
       - docs/architecture/oracle-panel.rst
+      - docs/architecture/interfaces/oracle-page/**
+      - docs/architecture/interfaces/oracle-app/**
+      - docs/architecture/functions/queue/**
+      - docs/architecture/functions/windows/**
+      - docs/architecture/functions/conversation/**
+      - docs/architecture/functions/signing/**
+      - docs/architecture/functions/reviews/**
+      - docs/architecture/functions/oracle-page/**
+      - docs/architecture/deployment/background-programs.rst
     check:
       kind: judgement
       evidence: citation
@@ -582,6 +596,15 @@ rules:
       - DEC_ADR_043_D2
       - DEC_ADR_043_D3
       - docs/architecture/oracle-panel.rst
+      - docs/architecture/interfaces/oracle-page/**
+      - docs/architecture/interfaces/oracle-app/**
+      - docs/architecture/functions/queue/**
+      - docs/architecture/functions/windows/**
+      - docs/architecture/functions/conversation/**
+      - docs/architecture/functions/signing/**
+      - docs/architecture/functions/reviews/**
+      - docs/architecture/functions/oracle-page/**
+      - docs/architecture/deployment/background-programs.rst
     ruled:
       by: "Mindchallenges"
       date: "2026-12-10"
@@ -601,6 +624,15 @@ rules:
       - src/invariant/oracle/webpage.py
       - src/invariant/oracle/web.py
       - docs/architecture/oracle-panel.rst
+      - docs/architecture/interfaces/oracle-page/**
+      - docs/architecture/interfaces/oracle-app/**
+      - docs/architecture/functions/queue/**
+      - docs/architecture/functions/windows/**
+      - docs/architecture/functions/conversation/**
+      - docs/architecture/functions/signing/**
+      - docs/architecture/functions/reviews/**
+      - docs/architecture/functions/oracle-page/**
+      - docs/architecture/deployment/background-programs.rst
     check:
       kind: judgement
       evidence: citation
@@ -617,6 +649,15 @@ rules:
       - DEC_ADR_043_D2
       - DEC_ADR_043_D3
       - docs/architecture/oracle-panel.rst
+      - docs/architecture/interfaces/oracle-page/**
+      - docs/architecture/interfaces/oracle-app/**
+      - docs/architecture/functions/queue/**
+      - docs/architecture/functions/windows/**
+      - docs/architecture/functions/conversation/**
+      - docs/architecture/functions/signing/**
+      - docs/architecture/functions/reviews/**
+      - docs/architecture/functions/oracle-page/**
+      - docs/architecture/deployment/background-programs.rst
     ruled:
       by: "Mindchallenges"
       date: "2026-12-10"
@@ -636,6 +677,15 @@ rules:
       - src/invariant/oracle/webpage.py
       - src/invariant/oracle/web.py
       - docs/architecture/oracle-panel.rst
+      - docs/architecture/interfaces/oracle-page/**
+      - docs/architecture/interfaces/oracle-app/**
+      - docs/architecture/functions/queue/**
+      - docs/architecture/functions/windows/**
+      - docs/architecture/functions/conversation/**
+      - docs/architecture/functions/signing/**
+      - docs/architecture/functions/reviews/**
+      - docs/architecture/functions/oracle-page/**
+      - docs/architecture/deployment/background-programs.rst
     check:
       kind: judgement
       evidence: citation
@@ -652,6 +702,15 @@ rules:
       - DEC_ADR_043_D2
       - DEC_ADR_043_D3
       - docs/architecture/oracle-panel.rst
+      - docs/architecture/interfaces/oracle-page/**
+      - docs/architecture/interfaces/oracle-app/**
+      - docs/architecture/functions/queue/**
+      - docs/architecture/functions/windows/**
+      - docs/architecture/functions/conversation/**
+      - docs/architecture/functions/signing/**
+      - docs/architecture/functions/reviews/**
+      - docs/architecture/functions/oracle-page/**
+      - docs/architecture/deployment/background-programs.rst
     ruled:
       by: "Mindchallenges"
       date: "2026-12-10"
@@ -671,6 +730,15 @@ rules:
       - src/invariant/oracle/webpage.py
       - src/invariant/oracle/web.py
       - docs/architecture/oracle-panel.rst
+      - docs/architecture/interfaces/oracle-page/**
+      - docs/architecture/interfaces/oracle-app/**
+      - docs/architecture/functions/queue/**
+      - docs/architecture/functions/windows/**
+      - docs/architecture/functions/conversation/**
+      - docs/architecture/functions/signing/**
+      - docs/architecture/functions/reviews/**
+      - docs/architecture/functions/oracle-page/**
+      - docs/architecture/deployment/background-programs.rst
     check:
       kind: judgement
       evidence: citation
@@ -687,6 +755,15 @@ rules:
       - DEC_ADR_043_D2
       - DEC_ADR_043_D3
       - docs/architecture/oracle-panel.rst
+      - docs/architecture/interfaces/oracle-page/**
+      - docs/architecture/interfaces/oracle-app/**
+      - docs/architecture/functions/queue/**
+      - docs/architecture/functions/windows/**
+      - docs/architecture/functions/conversation/**
+      - docs/architecture/functions/signing/**
+      - docs/architecture/functions/reviews/**
+      - docs/architecture/functions/oracle-page/**
+      - docs/architecture/deployment/background-programs.rst
     ruled:
       by: "Mindchallenges"
       date: "2026-12-10"
@@ -706,6 +783,15 @@ rules:
       - src/invariant/oracle/webpage.py
       - src/invariant/oracle/web.py
       - docs/architecture/oracle-panel.rst
+      - docs/architecture/interfaces/oracle-page/**
+      - docs/architecture/interfaces/oracle-app/**
+      - docs/architecture/functions/queue/**
+      - docs/architecture/functions/windows/**
+      - docs/architecture/functions/conversation/**
+      - docs/architecture/functions/signing/**
+      - docs/architecture/functions/reviews/**
+      - docs/architecture/functions/oracle-page/**
+      - docs/architecture/deployment/background-programs.rst
     check:
       kind: judgement
       evidence: citation
@@ -722,6 +808,15 @@ rules:
       - DEC_ADR_043_D2
       - DEC_ADR_043_D3
       - docs/architecture/oracle-panel.rst
+      - docs/architecture/interfaces/oracle-page/**
+      - docs/architecture/interfaces/oracle-app/**
+      - docs/architecture/functions/queue/**
+      - docs/architecture/functions/windows/**
+      - docs/architecture/functions/conversation/**
+      - docs/architecture/functions/signing/**
+      - docs/architecture/functions/reviews/**
+      - docs/architecture/functions/oracle-page/**
+      - docs/architecture/deployment/background-programs.rst
     ruled:
       by: "Mindchallenges"
       date: "2026-12-10"
@@ -741,6 +836,15 @@ rules:
       - src/invariant/oracle/webpage.py
       - src/invariant/oracle/web.py
       - docs/architecture/oracle-panel.rst
+      - docs/architecture/interfaces/oracle-page/**
+      - docs/architecture/interfaces/oracle-app/**
+      - docs/architecture/functions/queue/**
+      - docs/architecture/functions/windows/**
+      - docs/architecture/functions/conversation/**
+      - docs/architecture/functions/signing/**
+      - docs/architecture/functions/reviews/**
+      - docs/architecture/functions/oracle-page/**
+      - docs/architecture/deployment/background-programs.rst
     check:
       kind: judgement
       evidence: citation
@@ -757,6 +861,15 @@ rules:
       - DEC_ADR_043_D2
       - DEC_ADR_043_D3
       - docs/architecture/oracle-panel.rst
+      - docs/architecture/interfaces/oracle-page/**
+      - docs/architecture/interfaces/oracle-app/**
+      - docs/architecture/functions/queue/**
+      - docs/architecture/functions/windows/**
+      - docs/architecture/functions/conversation/**
+      - docs/architecture/functions/signing/**
+      - docs/architecture/functions/reviews/**
+      - docs/architecture/functions/oracle-page/**
+      - docs/architecture/deployment/background-programs.rst
     ruled:
       by: "Mindchallenges"
       date: "2026-12-10"
@@ -777,6 +890,15 @@ rules:
       - src/invariant/oracle/webpage.py
       - src/invariant/oracle/web.py
       - docs/architecture/oracle-panel.rst
+      - docs/architecture/interfaces/oracle-page/**
+      - docs/architecture/interfaces/oracle-app/**
+      - docs/architecture/functions/queue/**
+      - docs/architecture/functions/windows/**
+      - docs/architecture/functions/conversation/**
+      - docs/architecture/functions/signing/**
+      - docs/architecture/functions/reviews/**
+      - docs/architecture/functions/oracle-page/**
+      - docs/architecture/deployment/background-programs.rst
     check:
       kind: judgement
       evidence: citation
@@ -793,6 +915,15 @@ rules:
       - DEC_ADR_043_D2
       - DEC_ADR_043_D3
       - docs/architecture/oracle-panel.rst
+      - docs/architecture/interfaces/oracle-page/**
+      - docs/architecture/interfaces/oracle-app/**
+      - docs/architecture/functions/queue/**
+      - docs/architecture/functions/windows/**
+      - docs/architecture/functions/conversation/**
+      - docs/architecture/functions/signing/**
+      - docs/architecture/functions/reviews/**
+      - docs/architecture/functions/oracle-page/**
+      - docs/architecture/deployment/background-programs.rst
     ruled:
       by: "Mindchallenges"
       date: "2026-12-10"

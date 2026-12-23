@@ -235,8 +235,8 @@ back that quietly does nothing is worse than one never offered.
   which of that ecosystem's success signals are unreliable. That last part —
   `hazards()` — is why the abstraction earns its place. A hazard is not a rule;
   it annotates a result so a green is not mistaken for proof.
-- **A backend** stores work items as markdown files, JSON, or directives in a
-  reStructuredText page. Lifecycle semantics live above it, so switching
+- **A backend** stores work items as markdown files, JSON, or directives in
+  reStructuredText pages. Lifecycle semantics live above it, so switching
   formats changes nothing about what a status means.
 - **A host** is the binding to an agent tool. Claude Code ships; the core is
   host-agnostic, reaching it only through the CLI.
@@ -248,26 +248,28 @@ back that quietly does nothing is worse than one never offered.
 - [Installation](docs/guide/installation.md) · [Quickstart](docs/guide/quickstart.md)
 - [Daily workflow](docs/guide/workflow.md) — sessions, pipelines, deliverable plans, resuming
 - [The agents](docs/guide/agents.md) · [Configuration](docs/guide/configuration.md)
-- [The oracle on your phone](docs/guide/oracle-web.md) — the Session Oracle's panel, pairing, closing leftover windows
+- [The documentation](docs/guide/documentation.md) — where a document goes, how long a page may be, cutting one that is full
+- [The oracle on your phone](docs/guide/oracle-web.md) — setting up the Session Oracle's panel, pairing · [Using the oracle's page](docs/guide/oracle-page.md) — each screen, closing leftover windows
 - [Work items and memory](docs/guide/backlog-and-memory.md)
 - [Troubleshooting](docs/guide/troubleshooting.md) · [Extending it](docs/guide/extending.md) · [Uninstall](docs/guide/uninstall.md)
 
 **Reference** — invariant's docs project at `docs/` (ADR-018), whose
 architecture pages under `docs/architecture/` are the documents the docs-first
-gate reads:
+gate reads. [The index](docs/architecture/index.rst) leads to all of them; they
+are sorted by level, a folder each (ADR-047):
 
-- [`overview.rst`](docs/architecture/overview.rst) — layers, the dependency rule and every component as an element need
-- [`state_model.rst`](docs/architecture/state_model.rst) — the machines and the storage layout
-- [`manifest.rst`](docs/architecture/manifest.rst) — full schema and the adapter interface
-- [`cli.rst`](docs/architecture/cli.rst) — the complete command surface
-- [`oracle.rst`](docs/architecture/oracle.rst) · [`oracle-panel.rst`](docs/architecture/oracle-panel.rst) — the Session Oracle: scan, signals, host liveness, closing a host, the phone panel
+- `system/`, `subsystems/`, `components/` — the layers and the dependency rule, the big parts, and a page per component with what it owns and never does
+- `domains/` — the machines, the records and the storage layout
+- `functions/` — what it does from start to end, such as starting the next session
+- `interfaces/` — the command surface, the settings file and its schema, the adapter interface, the hooks, the oracle's pages
+- `deployment/` — what runs on the Mac and how the phone reaches it
 
-**Decisions** — `docs/decisions/`, one page per record, each decision a need
-linked to the elements it shapes; ADR-001 is why scripted state, with every
-design decision and the alternative that was rejected. ADR-007 to ADR-009
-cover the oracle: read-only by default, Tailscale only, and the phone page as a
-confirm-first control panel. The backlog is `docs/backlog.rst`, every item a
-need.
+**Decisions** — `docs/decisions/`, one page per record and a folder beside a
+long one, each decision a need linked to the elements it shapes; ADR-001 is why
+scripted state, with every design decision and the alternative that was
+rejected. ADR-007 to ADR-009 cover the oracle: read-only by default, Tailscale
+only, and the phone page as a confirm-first control panel. The backlog is
+`docs/backlog/`, several items to a page, every item a need.
 
 Build it strictly in its pinned environment with `invariant docs venv` and
 `invariant docs build`.

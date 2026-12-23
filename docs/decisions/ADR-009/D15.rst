@@ -1,0 +1,263 @@
+ADR-009: D15 to D17
+===================
+
+.. dec:: Close host ends Claude and then closes its Terminal tab (increment 6)
+   :id: DEC_ADR_009_D15
+   :status: accepted
+   :part_of: DEC_ADR_009
+   :affects: COMP_ORACLE_CLOSEHOST, COMP_ORACLE_RECOMMEND
+
+   *Added 2026-10-25 with increment 6. The user approved the mockup's Leftovers
+   screen, with its "Close…" pills and destructive confirm, and then said: "My
+   aim from what I said is to be able to close the Claude Code session and its
+   terminal window properly from Oracle."*
+
+   **This departs from ADR-005 D7's rejection of closing the Terminal window
+   through AppleScript, for one case only: a confirmed oracle close of a
+   leftover host.** D7 rejected it for the handoff closer, where the host ends
+   itself 20 seconds after launching its successor: closing the window there
+   would end the shell the person may still use, it does nothing over Remote
+   Control, and nothing knew which window the host ran in. A leftover close is
+   different on each count. The person asked for that window to be gone, on a
+   confirm that names it; the host's terminal is now known, from ``ps`` and
+   Claude Code's per-process record (IDEA_024); and the tab is closed only when
+   nothing but its shell is left, so no shell with anything in it is ended. A
+   window over Remote Control, in an editor or in another terminal app is left
+   open and the result says so. The handoff closer is unchanged: it still
+   signals the process and never touches a window.
+
+   Who is offered Close: an orphan host of IDEA_025's leftover or unmanaged
+   class, and only when all of these hold. It is alive; its pid comes from
+   Claude Code's per-process record (``pid_source`` ``record`` or ``both``) with a
+   start token; no other source disputes it (no ``pid_conflict``); its record's
+   ``cwd`` is this project's root, a folder under it or one of its worktrees, so
+   the evidence ties it to this project; and no live session in any registered
+   project lists it, the BUG_040 case (D7). An unmanaged host is offered
+   Attach instead only when the match is unique both ways: it is the only live
+   orphan host in the project that the project's one adoptable session could
+   take, and that session is the only one it could take (*amended 2026-10-25*:
+   six idle hosts were each offered Attach into one session, which none of them
+   could take, and it hid their Close). A row carries one step, so a host
+   offered Attach does not also show Close; that waits for the panel's second
+   action. A conflict row, a gone row, an active
+   one and a row of unknown liveness are offered nothing, and the panel says
+   "Its process ids disagree" on a conflict row rather than "process id not
+   recorded".
+
+   *Amended 2026-10-28 (BUG_099)*: a host Claude Code keeps no per-process
+   record for (its environment inherited ``CLAUDE_CODE_CHILD_SESSION``) was never
+   closeable, whatever the evidence. The user asked that a live, verified Claude
+   host be closeable whichever source named its pid, with the same pid-reuse
+   safety, and that a window that cannot be verified say why. So the pid may
+   also be the attention record's, when the scan verifies it with evidence for
+   each guard rather than by relaxing one: ``ps`` says it is ``claude`` and gives
+   its start and tty; it started before the attention record was last written,
+   which ties it to the host as the record's ``sessionId`` does; Claude Code's
+   records were read and none names the pid for another host; and ``lsof`` reads
+   its working directory for ``rooted_here``. Such a row is ``pid_source``
+   ``attention+ps``. ``close-host`` checks it again without a record: a fresh scan
+   must show the same verified pid at the same start, and every ``ps`` check
+   applies as before. A live leftover or unmanaged window that fails a guard
+   says which on its leftovers row instead of the generic line
+   (:doc:`oracle.md </architecture/oracle>`, "oracle/recommend").
+
+   *Amended 2026-10-25 (BUG_087)*: "active" and "idle" are read from one
+   mid-turn answer, ``signals.turn_state``, which the signals and the gate cache
+   share. When Claude Code's per-process record verified the host, its
+   ``status`` outranks the attention turn: ``busy`` is active, ``idle`` lets the host
+   become leftover or unmanaged once it has been quiet past
+   ``orphan_idle_minutes``, and ``waiting`` is never closeable: the row is active
+   and raises the existing ``waiting`` alert, so the panel shows it under Needs
+   you as waiting, with no button. Without a record status, a ``running``
+   attention turn counts as mid-turn only while the host was heard from within
+   ``orphan_idle_minutes``, because a missed Stop left six idle hosts ``active``
+   for up to 44 hours. The guards above are unchanged.
+
+   The confirm is D7's destructive sheet. Under "This ends" it names the
+   project, the Claude session id (its first 8 characters), the pid and the
+   idle time (true since BUG_078); the sentence is "Ends Claude in this window,
+   then closes the Terminal tab", with the ``claude --resume`` note; "Checked just
+   now" says no invariant session uses the window and that it is checked again
+   on Close window; the exact command sits behind its toggle, and the nonce
+   counts down.
+
+   The action is a new subcommand the ``run`` kind calls with its argv as data:
+   ``invariant oracle close-host <host-id> --pid N --start TOKEN [--tty ttysNNN]``. At the moment it runs it checks everything again and refuses with
+   a plain reason, having signalled nothing: Claude Code's record for the pid
+   must still exist, name this host session and carry this start; ``kill 0``
+   must find the pid; ``ps`` must say it is ``claude``, started at this start, on
+   this tty; and a fresh scan must find no live session listing the host. The
+   server re-derives the step from a fresh scan before it runs anything, as for
+   every action (D1), so an orphan that became active since the confirm is
+   refused there.
+
+   Ending Claude is one SIGTERM, then a wait of up to 10 seconds for the exit.
+   It never escalates to SIGKILL: a Claude that does not exit is reported as
+   "Claude did not exit; nothing else was done", and the window is left. Only
+   once Claude has gone, and only when its parent chain shows Terminal.app,
+   does an AppleScript find the tab whose tty is ``/dev/<tty>``. The tty is the
+   script's argument (``on run argv``), never text in it. The tab is closed when
+   it is not busy and only a login shell is left in it, with its window when it
+   was the only tab; a busy tab, no matching tab, or a Terminal that is not
+   running is left as it is ("Claude ended; the window was left open because
+   …"). The script never names Terminal in a ``tell`` unless it is running, so it
+   cannot start it. The handoff closer's kill-time ``ps -p`` check is reused as
+   its primitives (``process_facts``, ``is_claude_process_name``), not the detached
+   closer itself, because a close waits for the exit and reports it.
+
+   macOS asks for Automation permission the first time a process controls
+   Terminal. From the web agent under launchd that is a prompt on the Mac, or
+   error -1743; either reads "Claude ended; macOS has not allowed the oracle to
+   control Terminal", with where to grant it (System Settings > Privacy &
+   Security > Automation), and the ``osascript`` is bounded by a 30-second timeout
+   so an unanswered prompt cannot hold the job.
+
+   The result sheet is increment 5's: a refusal is "Why: invariant said: nothing
+   was done: …", and a close that ran says what happened under "What happened",
+   from the last line the command wrote.
+
+   Every host fact and effect is a seam (``oracle/closehost.HostSeams``): the
+   record reader, ``ps``, ``kill 0``, the signal, the parent chain and the
+   AppleScript runner. The oracle imports nothing from ``hosts/``; the CLI's
+   ``_oracle_host_seams`` joins Claude Code's. The suite replaces it everywhere,
+   and a ``conftest.py`` guard refuses ``os.kill`` and ``os.killpg`` with any signal
+   but 0 unless the pid is a child the test spawned, beside the ``osascript``
+   guard.
+
+   *Rejected:* closing the window whatever runs in it. It would end a shell, or
+   a command in it, that nothing asked to end. *Rejected:* SIGKILL after the
+   grace. A Claude that will not exit on SIGTERM may be writing; forcing it is a
+   decision the person makes at the Mac. *Amended 2026-12-09 by*
+   :need:`DEC_ADR_042_D2` (:ref:`ADR-042 ruling 9 <adr-042-ruling-9>`): the
+   user ruled that the confirmed Close is forced, so a Claude still running
+   ``oracle.chain.kill_after`` seconds (10) after its SIGTERM gets SIGKILL, to
+   that one pid; one that outlives the kill is reported and its window left.
+   *Rejected:* a separate action kind
+   that runs the close in the server. The subcommand keeps the close on the
+   same path as every other action, with its refusals in one place (D7).
+
+   Out of scope here: the leftover folders' "Remove…" (increment 7), IDEA_029's
+   last message, and IDEA_017's actions. IDEA_025's one summary line per
+   project in ``oracle list`` and the TUI is not built in this increment.
+
+.. dec:: The oracle may start a new Claude window, confirmed, in a registered project (IDEA_030)
+   :id: DEC_ADR_009_D16
+   :status: accepted
+   :part_of: DEC_ADR_009
+   :affects: COMP_ORACLE_INDEX, COMP_HOSTS_CLAUDE_CODE_LAUNCH
+
+   *Added 2026-10-26. The user asked that the "Oracle can start a new session
+   with a remote control enabled on any of the projects that I want", and
+   settled the shape on IDEA_030 the same day.*
+
+   Until now every confirmed action ran a step in a session that exists, or
+   closed a window that exists. Starting a new ``claude`` process on the Mac at
+   a phone's request is a new power, and it is bounded as follows:
+
+   - **Confirm-first.** The start is an action like D1's: the panel's sheet and
+     the TUI's modal show the exact command, the full first prompt and the two
+     facts below before anything runs, and the server derives the start from
+     its own fresh read (ADR-008 D9, D10, D13). The CLI command,
+     ``invariant oracle start-session``, is what the confirm runs.
+   - **Registered projects only.** The project is named by its key, root or
+     name in the oracle's project index (``oracle/index``), and nothing else is
+     launchable: no free path, and an entry whose root no longer carries a
+     manifest is refused. The window starts in the entry's recorded root, the
+     project's main checkout.
+   - **Remote Control on, and named.** The command line is always ``claude --name <name> --remote-control <name> [prompt]``. The name is
+     ``<project>-<label>``, slugged; the label defaults to the time of the start
+     (``MMDD-HHMM``, local). A name a live Claude window holds, in Claude Code's
+     per-process records or in the process table, gets ``-2``, ``-3``, the user's
+     choice over refusing it. ``LaunchPlan`` refuses an argv without the pair
+     (ADR-005 D3). *Amended 2026-11-21 by* :need:`DEC_ADR_030_D6` *(ruling:
+     user): the command line carries* ``--model <model>`` *before the prompt,
+     the configured window model unless the person chose one, and a model the
+     forbidden-model list holds is refused.*
+   - **Claude's default permission mode only.** There is no mode picker. The
+     command never carries ``--dangerously-skip-permissions``,
+     ``--allow-dangerously-skip-permissions`` or ``--permission-mode``:
+     ``LaunchPlan`` refuses an argv that does, and a first prompt that starts
+     with ``-``, which ``claude`` would read as a flag, is refused before a plan
+     is built. Every permission prompt of the new window reaches the person
+     through Remote Control, and the oracle answers none (D8).
+   - **The prompt is data.** It is one positional argument, quoted by ``shlex``
+     into the private launch file the handoff already writes (ADR-005 D3,
+     BUG_075), and never part of a shell string or the typed line.
+   - **No invariant session is pre-created.** Claude starts one itself when the
+     work begins, as in any window. The launch also unsets an inherited
+     ``INVARIANT_HANDOFF``, so the new window claims no note it was not launched
+     for (ADR-005 D6).
+   - **Facts that inform, not block.** The confirm shows how many Claude
+     windows the scan knows to be alive in the project and whether its main
+     checkout has uncommitted changes. Neither stops the start: the new session
+     isolates before it edits, and a second window is the person's choice. The
+     checkout is read with ``GIT_OPTIONAL_LOCKS=0`` (ADR-007 D16).
+   - **One launcher.** ``session handoff``, the dashboard's terminal step and the
+     start all open their window through one CLI function over
+     ``hosts/claude_code_launch``'s plan, launcher and successor watch; a start
+     counts once a successor is seen alive. IDEA_029's hand-off will reuse it
+     with a prepared prompt.
+
+   **What a stolen paired device token can now do.** A device token is still
+   reached only over Tailscale (ADR-008 D1), and its holder could already run
+   any recommended step and close a leftover window. With D16 it can also open
+   new Claude windows on the Mac. That is bounded three ways: only in the
+   registered projects, never in a path it names; only through the confirm,
+   which spends a single-use nonce bound to the device (ADR-008 D10); and only
+   in Claude's default permission mode, so every tool call that needs a
+   permission stops at a prompt the person sees in Remote Control, and the
+   oracle answers none. A start is written to the audit log like every action
+   (ADR-008 D13), and ``oracle web revoke`` ends the token. What it can do is
+   start a window and give it a first prompt; it cannot make that window act
+   without the person's permission where Claude asks for one.
+
+   *Rejected:* a free path or a folder picker. It would let a token start
+   Claude anywhere the user can write. *Rejected:* a permission-mode choice on
+   the sheet. A phone confirm is the wrong place to waive every later prompt.
+   *Rejected:* refusing a name in use. The user chose the suffix, and a second
+   start in the same minute is ordinary. *Rejected:* creating the invariant
+   session first. It would bind a session to a window that may never start,
+   and Claude starts the session in its own turn.
+
+.. dec:: A session's own text reaches paired devices only, capped, as plain text, and is stored nowhere
+   :id: DEC_ADR_009_D17
+   :status: accepted
+   :part_of: DEC_ADR_009
+   :affects: COMP_ORACLE_WEB, COMP_ORACLE_WEBPAGE, COMP_ORACLE_PANEL, COMP_HOSTS_CLAUDE_CODE_TELEMETRY, COMP_HOSTS_CLAUDE_CODE_TALK, COMP_ORACLE_TALK
+
+   *Written 2026-11-20 with ADR-029 and accepted with it the same day
+   (ruling: user); built with ADR-029 increment 1, and the page's drop in
+   the background with its increment 2 (:need:`DEC_ADR_029_D24`). IDEA_029 reserved
+   this number for its transcript decision; IDEA_060 took in IDEA_029's Read
+   half, and the user settled it in ADR-029's rulings 7 (2026-11-19), 13
+   and 14 (2026-11-20). It is written here, where the number was reserved, rather than
+   as a decision of ADR-029, which reads and draws the text
+   (:need:`DEC_ADR_029_D11`).*
+
+   Transcript text on a phone is content the oracle has never served: the
+   last-message excerpt and, with ADR-029, a session's recent conversation.
+   It is bounded as follows.
+
+   - **Paired devices only.** It is served only on a request whose token
+     verifies (ADR-008 D4), checked before any transcript is read. An
+     unpaired request gets the "not paired" page and no text from any route.
+   - **Stored nowhere.** No transcript text is written to any oracle file,
+     log or record: not the ``assess`` document, the watcher's snapshot,
+     ``oracle list``'s output, the audit log, the chain ledger, a
+     notification or a web push payload (ADR-027 ruling 17 already keeps it
+     out of push). The web server holds only the live read: the request's own
+     read and the transcript reader's in-memory tail. Every response is
+     ``Cache-Control: no-store`` as today, so the browser keeps no copy, and
+     the page drops the text from its memory and its screen once it has been
+     in the background for 60 seconds, reading it again when it comes back.
+   - **No masking.** The user's ruling (2026-11-20): the text is shown as it
+     is. The project's privacy patterns are not applied to it, which settles
+     IDEA_029's open question on redaction.
+   - **Capped.** The reader walks back at most the tail reader's 2 MiB. An
+     entry's text is cut at 20 000 characters, a conversation read is at most
+     40 entries and 512 KiB, a card shows at most three lines.
+   - **Plain text.** The page puts the text into text nodes and never into
+     markup: no HTML, no markdown rendering, no link made live, whatever the
+     text holds. Text containing ``<script>`` or a markdown link displays as
+     those characters and runs nothing. The Content-Security-Policy is
+     unchanged, so nothing loads from another origin.

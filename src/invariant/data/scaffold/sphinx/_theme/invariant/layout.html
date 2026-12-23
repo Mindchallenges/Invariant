@@ -1,0 +1,94 @@
+{#- One page: the chapters at the left, the text in the middle, what is on the
+    page at the right. On a phone they stand under one another and the first
+    and the last fold behind their names. The page's level is the first of its
+    folders that is one, and the style sheet colours by it. -#}
+{%- extends "basic/layout.html" %}
+
+{%- set level_folders = ["system", "subsystems", "components", "domains",
+                         "functions", "interfaces", "hardware", "deployment"] %}
+{%- set level = pagename.split("/")[:-1] | select("in", level_folders) | first | default("") %}
+
+{%- block extrahead %}
+    <meta name="color-scheme" content="light dark" />
+    <link rel="preload" href="{{ pathto('_static/fonts/overpass-latin.woff2', resource=True) }}" as="font" type="font/woff2" crossorigin />
+    {{- super() }}
+{%- endblock %}
+
+{%- block body_tag %}<body{% if level %} data-level="{{ level }}"{% endif %}>{% endblock %}
+
+{%- block header %}
+    <a class="skip" href="#page">{{ _('Skip to the page') }}</a>
+    <header class="top">
+      <a class="name" href="{{ pathto(root_doc)|e }}">{{ project|e }}</a>
+      {%- if pagename != "search" and builder != "singlehtml" %}
+      <form class="find" role="search" action="{{ pathto('search') }}" method="get">
+        <input type="search" name="q" aria-label="{{ _('Search') }}" placeholder="{{ _('Search') }}" autocomplete="off" autocapitalize="off" spellcheck="false" />
+      </form>
+      {%- endif %}
+    </header>
+{%- endblock %}
+
+{%- block relbar1 %}{% endblock %}
+{%- block relbar2 %}{% endblock %}
+
+{%- block content %}
+    <div class="columns">
+      <details class="chapters" data-fold="(max-width: 959px)" open>
+        <summary>{{ _('All pages') }}</summary>
+        <nav aria-label="{{ _('All pages') }}">
+          {{ toctree(maxdepth=-1, collapse=True, includehidden=True, titles_only=True) }}
+        </nav>
+      </details>
+      {%- if display_toc %}
+      <details class="here" data-fold="(max-width: 1239px)" open>
+        <summary>{{ _('On this page') }}</summary>
+        <nav aria-label="{{ _('On this page') }}">
+          {{ toc }}
+        </nav>
+      </details>
+      {%- endif %}
+      <script>
+        document.querySelectorAll("details[data-fold]").forEach(function (part) {
+          var narrow = window.matchMedia(part.dataset.fold);
+          var fold = function () { part.open = !narrow.matches; };
+          var at = part.querySelector("a.current");
+          fold();
+          narrow.addEventListener("change", fold);
+          if (at && part.open) part.scrollTop = at.offsetTop - part.clientHeight / 2;
+        });
+      </script>
+      <div id="page" class="page">
+        <p class="where">
+          {%- if pagename != root_doc %}
+          <a href="{{ pathto(root_doc)|e }}">{{ project|e }}</a>
+          {%- for parent in parents %}
+          <span aria-hidden="true">&rsaquo;</span> <a href="{{ parent.link|e }}">{{ parent.title }}</a>
+          {%- endfor %}
+          {%- endif %}
+        </p>
+        <div class="body" role="main">
+          {%- block body %}{% endblock %}
+        </div>
+        <script>
+          document.querySelectorAll(".body table.docutils:not(.need, .NEEDS_DATATABLES)").forEach(function (table) {
+            var box = document.createElement("div");
+            box.className = "scroll";
+            table.before(box);
+            box.append(table);
+          });
+        </script>
+        {%- if prev or next %}
+        <nav class="beside" aria-label="{{ _('Before and after') }}">
+          {%- if prev %}
+          <a rel="prev" href="{{ prev.link|e }}"><span>{{ _('Before') }}</span> <b>{{ prev.title }}</b></a>
+          {%- endif %}
+          {%- if next %}
+          <a rel="next" href="{{ next.link|e }}"><span>{{ _('Next') }}</span> <b>{{ next.title }}</b></a>
+          {%- endif %}
+        </nav>
+        {%- endif %}
+      </div>
+    </div>
+{%- endblock %}
+
+{%- block footer %}{% if copyright or last_updated %}{{ super() }}{% endif %}{% endblock %}

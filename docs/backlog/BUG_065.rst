@@ -1,0 +1,475 @@
+Bugs from BUG_065
+=================
+
+.. bug:: item transition rewrites a multi-line RST entry: a wrapped option is reflowed, an inline role becomes a field, the trailing blank line is lost
+   :id: BUG_065
+   :status: fixed
+   :severity: high
+   :priority: high
+   :area: core/items
+   :slug: transition-serializer-corrupts-multi-line-rst-entries
+   :affects: COMP_CORE_ITEMS
+
+   **Symptom.** In a consuming project whose backlog is a reStructuredText
+   document on the sphinx-needs backend, ``invariant item transition`` rewrote a
+   bug entry in three wrong ways. Observed twice on 2026-10-17, both on
+   ``filed -> reproduced`` transitions:
+
+   - (a) a multi-line ``:area:`` option value is reflowed onto one line;
+   - (b) a ``:doc:`` role that opens a continuation line of ``:area:`` is split out
+     into a bogus separate ``:doc:`` option line;
+   - (c) the blank line between the end of the entry and the next section
+     heading is deleted, which breaks the document as reStructuredText.
+
+   **Expected.** A transition changes the status (and appends history) and
+   nothing else. Every other option, its line structure, and the blank-line
+   separation from whatever follows the directive survive byte-for-byte.
+
+   **Repro.** A sphinx-needs backlog with an entry whose ``:area:`` value wraps,
+   the continuation line beginning with an inline role such as ``:doc:``, and a
+   section heading directly after the entry separated by one blank line. Run
+   ``invariant item show`` on it first: the parser already reports a separate
+   ``doc`` field and a truncated ``area`` before any write. Then run
+   ``invariant item transition <id> reproduced`` and diff the file.
+
+   **Suspected cause.** A READ defect first, a write defect second. The option
+   parser treats any continuation line that starts with ``:word:`` as a new option,
+   so an inline role at the start of a wrapped value is mis-read as an option
+   name. The serializer then writes back what the parser produced: a single-line
+   area, a new ``doc`` option, and an entry block re-emitted without the trailing
+   blank line that separated it from the next heading. This is the residue of
+   :need:`BUG_007 <BUG_007>`, whose fix taught the parser that a wrapped value
+   continues the option above it; that fix evidently does not cover a
+   continuation line that itself looks like an option. The trailing-blank-line
+   loss is a separate serializer property (re-emitting a directive without
+   preserving its terminator) and may share a cause with the insertion work in
+   :need:`BUG_006 <BUG_006>`.
+
+   **Impact.** Every transition on a multi-line entry silently corrupts the
+   backlog, and closing a bug will repeat it. The workaround in use is a hand
+   repair after every transition — the same committed-shaped intermediate state
+   BUG_006 was filed against. Silent, so a consumer that does not diff after
+   each transition does not know.
+
+   **Affected.** ``core/items`` — the work-item model and its pluggable store
+   backends (see overview.md, the ``items`` row), specifically the sphinx-needs
+   option parser and the save path ``invariant item transition`` goes through.
+
+   **Fix sketch / next step.** Red tests first, two of them, against the
+   sphinx-needs backend on a fixture shaped like the repro: (1) a parse test —
+   ``show`` on an entry whose wrapped ``:area:`` continuation begins with ``:doc:``
+   must return one ``area`` field holding both lines and no ``doc`` field; (2) a
+   round-trip test — ``transition`` on that entry followed by a diff must change
+   only the status and history lines and must keep the blank line before the
+   next heading. A continuation line is distinguishable from a new option by its
+   indentation relative to the option block, not by its leading characters; the
+   serializer should preserve the original option text for any field it did not
+   change rather than re-flowing it.
+
+   **Provenance.** Reported 2026-10-17 by a consuming project from two live
+   transitions. Not reproduced in this repository yet.
+
+   **Repro proof:** tests/test_bug_065_repro.py::test_BUG_065_show_reads_the_whole_wrapped_area_and_no_doc_field and ::test_BUG_065_transition_changes_only_the_status_line, committed (2026-10-21) on the session branch — on a sphinx-needs fixture whose entry wraps ``:area:`` over three lines, the last opening on a ``:doc:`` role, with a neighbouring entry before it and a section heading one blank line after it. The read test asserts ``show`` returns one ``area`` holding all three lines and no ``doc`` field; today it returns ``area='core/items, the store backends, see'`` and :literal:`doc='\`architecture/overview\` for the owner'`. The write test asserts a real ``WorkItemDomain.transition(filed -> reproduced)`` removes no original line but the status line; today the diff also removes the three ``:area:`` lines (replaced by a one-line ``:area:`` and a ``:doc: ...`` option line) and the blank line before the next heading. All three reported symptoms (a), (b), (c) fire. Both wrapped in strict xfail; recorded red via ``pipeline test --phase reproducing``. The fix deletes the markers and keeps the assertions.
+
+   .. invariant-history:
+      - from: filed
+        to: reproduced
+        reason: strict-xfail repro fails as reported
+        forced: false
+      - from: reproduced
+        to: fixed
+        reason: fixed in 983e0ab
+        forced: false
+
+.. bug:: A repro-only session cannot land its proof: no terminal short of fixing, and a strict expected failure records as a pass
+   :id: BUG_066
+   :status: fixed
+   :severity: medium
+   :priority: high
+   :area: data/machines,core/rules
+   :batch: unsatisfiable-gates
+   :slug: repro-only-session-cannot-land-its-proof
+   :residue: DECISION 2026-10-20 (user-approved): Do BOTH — add a landable terminal after reproducing on the bugfix machine (gated on a recorded red run, accepted by pipeline.complete and the review boundary), AND teach the red-phase recorder that a strict expected failure that fails is a red run.
+   :affects: COMP_CORE_RULES
+
+   **Symptom.** A session whose only job is to prove a bug real — the
+   ``bug-reproducer`` role, which must commit its red test wrapped in a strict
+   expected-failure marker and must never fix — has no lawful way to land that
+   proof on the base branch:
+
+   - Under the ``tdd`` machine the session cannot reach ``reviewed``:
+     ``pipeline.complete`` refuses because the pipeline is still in ``red``, and the
+     only way out of ``red`` is forward into ``green``, which is fixing.
+   - Under the ``bugfix`` machine no terminal is reachable from ``reproducing``
+     except through ``fixing -> verifying -> committed``, or by declaring the bug
+     ``not_reproducible`` or ``abandoned`` — both of which are false for a proof that
+     fired.
+   - Recording the expected-failure-wrapped proof with
+     ``invariant pipeline test --phase red`` (or the machine's own red phase) counts
+     as a PASS, because a strict expected failure that fails exits clean. So
+     ``test.new_test_fails`` reads "the run recorded in the red phase passed". The
+     gate is only satisfiable once the fixer removes the wrapper — which
+     feature-architect.md documents as its first edit, so on the fixer's side that
+     half works as designed.
+
+   **Expected.** A repro-only session can end lawfully with its committed red
+   test merged to the base branch, the bug at ``reproduced``, and the fix left to a
+   later session — which is exactly the split the work-item lifecycle and the
+   bug-reproducer role describe.
+
+   **Repro.** In any consuming project: start a ``bugfix`` (or ``tdd``) pipeline for
+   a filed bug, commit a strict expected-failure test that fails on the symptom,
+   record it with ``invariant pipeline test --phase <red phase>``, then try to reach
+   a terminal state and ``invariant session merge`` without editing production
+   code. Every route is refused or requires a false status.
+
+   **Impact.** A proof cannot reach the base branch until its fix does. In
+   practice proofs are stranded on unmerged session branches — seen at least
+   twice in the reporting project — so the next session either cannot find the
+   red test or re-derives it, and the work-item backlog says ``reproduced`` about a
+   test that is not on the base branch.
+
+   **Suspected cause.** Two gaps, both confirmed only from the reported
+   behaviour: (1) neither shipped machine models "proved, not fixed" as a
+   landable outcome — the bug-reproducer role was written against the work-item
+   lifecycle, which has a ``reproduced`` state, while the pipeline machines have no
+   counterpart; (2) the red-phase recorder reads only the run exit status, so it
+   cannot tell a strict expected failure (the test failed, as intended) from a
+   passing test.
+
+   **Affected.** ``data/machines`` (``tdd.yaml``, ``bugfix.yaml``; see state_model.md,
+   the methodology table) and ``core/rules`` (``test.new_test_fails``,
+   ``pipeline.complete``), plus the red-phase recording path behind
+   ``invariant pipeline test``.
+
+   **Fix sketch / next step.** Options, not ranked:
+
+   - **A landable terminal after ``reproducing``** — for example ``reproduced`` on
+     the ``bugfix`` machine, gated on a recorded red run, accepted by
+     ``pipeline.complete`` and therefore by the review boundary.
+   - **Teach the red-phase recorder about strict expected failures** — when the
+     selector names the repro test and the run reports it as an expected failure
+     under a strict marker, record the run as red. This keeps the wrapper honest
+     and makes ``test.new_test_fails`` satisfiable before the fix.
+
+   Probably both: the first lets the session end, the second lets the evidence
+   say what actually happened. Red test first: a ``bugfix`` pipeline in
+   ``reproducing`` with a strict expected-failure run recorded must have some
+   lawful edge to a terminal the merge accepts.
+
+   **Related:** :need:`BUG_030 <BUG_030>` made ``test.new_test_fails`` satisfiable from
+   the bugfix machine at all (the phase-name half); this is the polarity half —
+   the run is in the right phase but reads as a pass.
+   :need:`BUG_029 <BUG_029>` is the same rule refusing an unparseable failure count.
+   :need:`BUG_021 <BUG_021>` is the closest sibling in shape: a gate the actor it
+   applies to cannot clear.
+
+   **Provenance.** Reported 2026-10-17 by a consuming project after repeated
+   repro-only sessions. Not reproduced in this repository yet.
+
+   **Repro proof:** ``tests/test_bug_066_repro.py``, committed (2026-10-20)
+   on session branch ``session/a8e177ea`` — NOT yet on the base branch, because the
+   merge is exactly what this bug blocks (see below). Two tests, each wrapped in
+   ``pytest.mark.xfail(strict=True)``; the fixer deletes both markers first.
+
+   - ``test_BUG_066_a_reproduced_bugfix_pipeline_has_a_lawful_terminal`` — walks
+     every state reachable from ``reproducing`` without entering ``fixing``, drops the
+     terminals that would be false for a proof that fired (``not_reproducible``,
+     ``abandoned``), and asks ``pipeline.complete`` (the entry gate of the session's
+     ``reviewed`` and ``merged``) about each remainder with a red run on record.
+     Today: ``reaches no terminal pipeline.complete accepts without fixing; terminals reachable without fixing: ['abandoned', 'not_reproducible']``.
+   - ``test_BUG_066_a_strict_expected_failure_that_fails_is_a_red_run`` — builds a
+     real python project whose only test is a failing strict xfail, records it
+     through ``PipelineDomain.run_tests(phase="reproducing", selectors=[...])``, and
+     evaluates ``test.new_test_fails``. Today: ``the run recorded in the reproducing phase passed`` (the recorded run: ``passed: True, exit_code: 0, executed: None, failed: None`` — pytest prints ``1 xfailed``, which the adapter counts as
+     neither passed nor failed).
+
+   Live corroboration in the reproducing session itself: recording the wrapped
+   proof with ``invariant pipeline test --phase reproducing --selector tests/test_bug_066_repro.py`` recorded ``passed``, ``pipeline gates`` then read
+   ``to fixing: test.new_test_fails: the run recorded in the reproducing phase passed``, and the only other legal destinations were ``not_reproducible`` and
+   ``abandoned``.
+
+   Note for the fixer: half (2) needs more than flipping ``passed``.
+   ``_why_not_proof`` also requires a parsed non-zero ``failed`` count, and the python
+   adapter does not count ``xfailed`` today, so a recorder that only flipped the
+   polarity would trade "passed" for "no failure count could be parsed".
+
+   .. invariant-history:
+      - from: filed
+        to: reproduced
+        reason: two strict-xfail repros red in on session/a8e177ea
+        forced: false
+      - from: reproduced
+        to: fixed
+        reason: fixed in c89bc0a
+        forced: false
+
+.. bug:: privacy.clean blames -m for an unreadable -F file that the same command writes
+   :id: BUG_067
+   :status: fixed
+   :severity: low
+   :priority: medium
+   :area: core/rules
+   :affects: COMP_CORE_RULES
+
+   **Symptom.** When ``privacy.clean`` refuses a ``git commit -F <file>`` because the
+   file could not be read at scan time, its remedy names the wrong cause if the
+   same Bash command is the one that creates the file. Observed 2026-10-20 in this
+   repository on:
+
+   ::
+
+      f=<abs>/msg.txt && printf '...' > "$f" && git commit -q -F <abs>/msg.txt docs/backlog/IDEA_008.md
+
+   The PreToolUse refusal read:
+
+   ::
+
+      [BLOCK] privacy.clean: the commit message could not be scanned
+      -F names '<abs>/msg.txt', which could not be read at scan time. The message would land in history unscanned.
+      try: write the message inline with -m '<message>'
+
+   The hook runs before the command, so a file the command itself writes (a ``>`` or
+   ``>>`` redirect, ``tee``, a ``cat > f <<EOF`` heredoc) can never exist at scan time.
+   The refusal does not say so; it points only at ``-m``, and because a denied
+   PreToolUse cancels the whole call, the file is still missing on a retry and the
+   next refusal looks like a different fault. It has cost real turns more than
+   once; the project memory "Commit messages need a file, not stdin" exists
+   because of it.
+
+   **Expected.** The same refusal, still a BLOCK — failing closed is correct and
+   must stay. When the command writes the ``-F`` target, the reason and the ``try:``
+   line name that cause: the file is written by this same command, which the hook
+   runs before; write it in a separate call first, then commit — with ``-m`` as the
+   alternative. Every other unreadable ``-F`` case (a missing file, ``-F -`` from
+   stdin) keeps its current wording.
+
+   **Repro.** In a project whose ``privacy.scope`` includes ``commit_messages``, feed
+   the pre-tool-use hook a Bash command of the form
+   ``printf 'msg' > <abs>/m.txt && git commit -F <abs>/m.txt`` where ``<abs>/m.txt``
+   does not exist. The verdict is FAIL with detail "could not be read at scan
+   time" and the single fix "write the message inline with ``-m '<message>'``".
+
+   **Suspected cause.** ``_read_commit_message_file`` in ``src/invariant/core/rules.py``
+   reports any ``OSError`` with one generic sentence, and the ``commit_messages``
+   branch of the privacy rule attaches one fixed remedy
+   (``fixes=("write the message inline with -m '<message>'",)``). Neither looks at
+   the rest of the command for a write to the ``-F`` path.
+
+   **Affected.** ``privacy.clean``, ``commit_messages`` scope — documented under
+   "Privacy scope" in ``docs/architecture/manifest.md`` (AUD-09 fail-closed
+   convention).
+
+   **Fix sketch / next step.** Red test first: a hook-level case feeding the
+   command above and asserting the detail and ``try:`` line name the same-command
+   write and the separate-call fix, plus guard cases that a plain missing file and
+   ``-F -`` keep today's wording. Then, with the command's shell tokens already in
+   hand, detect a redirect (``>``, ``>>``, ``>|``), a ``tee [-a]`` argument, or a
+   heredoc-fed ``cat >`` whose target resolves (same cwd / ``-C`` resolution as the
+   ``-F`` read) to the ``-F`` path, and return a cause-specific detail and fix pair.
+   Adjacent but out of scope: an unexpanded ``$VAR`` in the ``-F`` path is the other
+   trap the memory records; a follow-up could name it the same way. Sibling on
+   the refusal-wording surface, different mechanism: BUG_060. No schema involved.
+
+   **Repro proof:** ``tests/test_cli.py::TestBUG_067_DashFWrittenByTheSameCommand::test_BUG_067_refusal_names_the_same_command_write_and_a_separate_call``,
+   committed (2026-10-20) on the session branch — feeds ``invariant hook pre-tool-use`` a Bash payload ``printf 'msg' > <abs>/m.txt && git commit -F <abs>/m.txt`` (file absent, default ``privacy.scope``) and asserts the
+   ``privacy.clean`` block says "same command" and that a ``try:`` line says
+   "separate". Today the block reads "-F names ``'<abs>/m.txt'``, which could not be
+   read at scan time" with the single ``try: write the message inline with -m '<message>'``, so the first assertion fails. Wrapped in a strict xfail; the
+   fixing session deletes the marker and keeps the assertions. The red run is
+   recorded in the bugfix pipeline (``--runxfail``, 1 executed, 1 failed). Guards
+   in the same class, not xfail and green today: the same-command case is still
+   a ``privacy.clean`` BLOCK with the file absent; a plain missing file keeps
+   "could not be read at scan time" and the ``-m`` fix; ``-F -`` keeps "reads the
+   message from stdin, which a hook cannot see" and the ``-m`` fix.
+
+   .. invariant-history:
+      - from: filed
+        to: reproduced
+        reason: red test on the session branch
+        forced: false
+      - from: reproduced
+        to: fixed
+        reason: fixed in 7f86e58
+        forced: false
+
+.. bug:: session handoff launches its successor with the parent Claude session's environment: broken colors, transcripts off
+   :id: BUG_068
+   :status: fixed
+   :severity: medium
+   :priority: high
+   :area: hosts/claude_code_launch
+   :affects: COMP_HOSTS_CLAUDE_CODE_LAUNCH
+
+   **Symptom.** A session started by ``invariant session handoff`` runs with the
+   environment of the Claude Code session that launched it. Observed 2026-10-20
+   with ``ps eww`` on the two sessions one handoff launched (one per project): both
+   carry ``CLAUDECODE=1``, ``CLAUDE_CODE_CHILD_SESSION=1``, the parent session's
+   ``CLAUDE_CODE_SESSION_ID`` (one ancestor's id, the same in both),
+   ``CLAUDE_CODE_BRIDGE_SESSION_ID``, ``CLAUDE_CODE_SSE_PORT``,
+   ``CLAUDE_CODE_MESSAGING_TOKEN`` / ``CLAUDE_CODE_MESSAGING_SOCKET``,
+   ``CLAUDE_CODE_EXECPATH``, ``CLAUDE_CODE_SESSION_ATTENDED`` and
+   ``COLORTERM=truecolor``, alongside ``TERM_PROGRAM=Apple_Terminal``. Two visible
+   effects:
+
+   - **Broken colors.** The launched Terminal window draws highlight blocks behind
+     every line of text and full-width colored bars.
+   - **Transcripts off.** The launched session's status line reads "Transcript
+     saving is off — inherited CLAUDE_CODE_CHILD_SESSION marker — restart with
+     CLAUDE_CODE_FORCE_SESSION_PERSISTENCE=1". With no transcript,
+     ``claude_code_telemetry`` has nothing to read, so ``invariant stats`` silently
+     knows nothing about any handed-off session.
+
+   **Expected.** A handed-off session starts as a fresh, top-level host session:
+   none of the launcher's host markers, its own session id, transcripts saved,
+   and the color depth the terminal it runs in actually renders — while keeping
+   the user's own environment (PATH from the login shell, their exports).
+
+   **Repro.** From inside a Claude Code session on macOS, with Terminal.app not
+   running, run ``invariant session handoff`` with a launch. In the new window, run
+   ``env | grep -E 'CLAUDE|COLORTERM'`` (or ``ps eww`` on the launched ``claude``) and
+   observe the markers above; the successor's status line shows transcript saving
+   off and its rendering shows the color artefacts.
+
+   **Suspected cause.** ``TerminalLauncher`` runs ``osascript`` as a child of the
+   launching session, so ``osascript`` carries that session's environment. When
+   Terminal.app is not already running, the AppleScript ``tell application "Terminal"`` starts it from that process, and Terminal.app takes the
+   environment with it; every window it opens afterwards inherits it, including
+   windows the user opens by hand. In the observed case Terminal.app had parent
+   pid 1 and had been running since an earlier handoff, so a polluted Terminal.app
+   stays polluted until it is quit. Then:
+
+   - the inherited ``CLAUDE_CODE_CHILD_SESSION=1`` makes the successor treat itself
+     as a child session and turn transcript saving off;
+   - the inherited ``COLORTERM=truecolor`` makes it emit 24-bit color, which
+     Terminal.app on macOS 15 (Darwin 24) does not render — Terminal.app does not
+     set ``COLORTERM`` itself, so the value can only have come from the launcher.
+
+   **Affected.** ``hosts/claude_code_launch`` — ``LaunchPlan`` and
+   ``TerminalLauncher`` (:need:`ADR-005 <DEC_ADR_005>`
+   D3; the ``hosts/`` section of the
+   :doc:`architecture overview </architecture/overview>`). Shipped in 2d8204a,
+   extended in 33b1bd1 (IDEA_008).
+
+   **Fix sketch / next step.** For the architect to decide; two directions, not
+   exclusive:
+
+   - (a) The typed shell line removes the inherited host markers before ``claude``
+     — for example ``env -u CLAUDECODE -u CLAUDE_CODE_… -u COLORTERM claude …`` —
+     without discarding the rest of the user's environment. This fixes the
+     successor even when Terminal.app is already polluted.
+   - (b) Stop handing the session's environment to Terminal.app: start it through
+     LaunchServices (``open -a Terminal``, which does not pass the caller's
+     environment) before the AppleScript runs, and/or run ``osascript`` itself with
+     the markers removed. This keeps a fresh Terminal.app clean, but cannot clean
+     one that is already running.
+
+   A repro test can assert on the ``LaunchPlan`` (the shell line strips the markers)
+   and on the environment ``TerminalLauncher`` passes to its subprocess, with no
+   window opened, through the existing ``_handoff_launcher`` seam. Which variables
+   count as "host markers" should be a named, owned list in the host module, not
+   scattered literals.
+
+   **Repro proof:** ``tests/test_handoff.py::TestBUG068SuccessorEnvironment::test_BUG_068_successor_claude_starts_without_the_launchers_host_markers``,
+   committed (2026-10-20) on the session branch — exports ``CLAUDECODE=1``,
+   ``CLAUDE_CODE_CHILD_SESSION=1``, ``CLAUDE_CODE_SESSION_ID=x``,
+   ``COLORTERM=truecolor`` and ``FOO=bar``, runs ``TerminalLauncher`` with ``osascript``
+   recorded (no window), then runs ``plan.shell_line`` with a real ``/bin/sh`` in the
+   environment ``osascript`` was handed (its ``env=``, or the caller's own when none)
+   and a fake ``claude`` dumps what it received. Asserts none of the four markers
+   reach ``claude``, while ``FOO`` and ``INVARIANT_HANDOFF`` do. Today the assertion
+   reads "successor claude inherited host markers" with all four present at the
+   values exported. Either fix direction turns it green: the shell line removing
+   the markers, or ``osascript`` handed a clean environment. Wrapped in a strict
+   xfail; the fixing session deletes the marker and keeps the assertions. The red
+   run is recorded in the bugfix pipeline (``--runxfail``, 1 executed, 1 failed).
+   Guard in the same class, not xfail and green today: ``FOO=bar`` and the claim
+   token reach the fake ``claude``, so a fix that wipes the whole environment
+   cannot pass.
+
+   .. invariant-history:
+      - from: filed
+        to: reproduced
+        reason: red test on the session branch
+        forced: false
+      - from: reproduced
+        to: fixed
+        reason: fixed in 7ab69a4
+        forced: false
+
+.. bug:: Handoff successor still inherits CLAUDE_EFFORT and GIT_EDITOR from the launching Claude session
+   :id: BUG_069
+   :status: fixed
+   :severity: medium
+   :priority: high
+   :area: hosts/claude_code_launch
+   :affects: COMP_HOSTS_CLAUDE_CODE_LAUNCH
+
+   **Symptom.** A session started by ``invariant session handoff`` still inherits
+   two variables the launching Claude Code session set: ``CLAUDE_EFFORT=medium`` and
+   ``GIT_EDITOR=true``. Inside a Claude Code session the Bash environment carries
+   both, and neither is set by the user (not in a shell rc file, not in settings);
+   Claude Code sets them. The handoff removes ``HOST_MARKERS`` from the typed launch
+   line (``env -u …``) and from the environment handed to ``osascript``, but neither
+   name is on that list, so the new Terminal window and the successor ``claude``
+   both receive them. Effects:
+
+   - ``GIT_EDITOR=true`` makes a ``git commit`` without ``-m``, or a ``git rebase -i``, run
+     in that Terminal window complete silently without ever opening an editor.
+   - ``CLAUDE_EFFORT=medium`` may pin the successor's effort level instead of the
+     user's default.
+
+   **Expected.** The successor starts with the user's normal environment. Both
+   names are host markers and are removed exactly like the BUG_068 set, while the
+   rest of the user's environment is kept.
+
+   **Repro.** In a Claude Code session run
+   ``invariant session handoff --dry-run --note "next: x"`` and inspect the typed
+   line: its ``env -u`` list names neither ``CLAUDE_EFFORT`` nor ``GIT_EDITOR``. In
+   isolation, ``without_host_markers({"CLAUDE_EFFORT": "medium", "GIT_EDITOR": "true"})`` returns both unchanged.
+
+   **Suspected cause.** ``HOST_MARKERS`` in ``hosts/claude_code_launch`` is
+   incomplete: the BUG_068 fix (7ab69a4) listed the ``CLAUDECODE`` /
+   ``CLAUDE_CODE_*`` / ``COLORTERM`` markers observed then, and did not include these
+   two Claude Code exports.
+
+   **Affected.** ``hosts/claude_code_launch`` — ``HOST_MARKERS`` and
+   ``without_host_markers``, consumed by the launch plan's shell line and by
+   ``TerminalLauncher``
+   (:need:`ADR-005 <DEC_ADR_005>` D3 note; the
+   ``hosts/`` section of the :doc:`architecture overview </architecture/overview>`;
+   the ``session handoff`` entry in the :doc:`CLI reference </architecture/cli>`).
+   Follow-up to BUG_068 (fixed in 7ab69a4); not a regression of it — the same
+   mechanism, two names its list missed.
+
+   **Fix sketch / next step.** Repro test first, beside the BUG_068 class in
+   ``tests/test_handoff.py``: export ``CLAUDE_EFFORT=medium`` and ``GIT_EDITOR=true``
+   and assert neither reaches the fake ``claude`` nor survives
+   ``without_host_markers``. Then add both names to ``HOST_MARKERS``, and update the
+   ADR-005 D3 note and the CLI reference's handoff section if they enumerate the
+   list. Whether ``GIT_EDITOR`` should instead be restored from the user's own
+   setting is moot: unsetting it lets git fall back to the user's configured
+   editor.
+
+   **Repro proof:** ``tests/test_handoff.py::TestBUG069SuccessorEnvironment::test_BUG_069_successor_starts_without_claude_effort_and_git_editor``,
+   committed (2026-10-20) on the session branch — with ``CLAUDE_EFFORT=medium``,
+   ``GIT_EDITOR=true`` and ``FOO=bar``, asserts that ``without_host_markers`` drops both
+   names, that ``plan_launch``'s typed line unsets both with ``env -u``, and that the
+   successor ``claude`` (the BUG_068 harness: ``TerminalLauncher`` with ``osascript``
+   recorded, then ``plan.shell_line`` through a real ``/bin/sh`` and a fake ``claude``)
+   starts without them while ``FOO`` and ``INVARIANT_HANDOFF`` still arrive. Today it
+   fails at the first assertion: "without_host_markers kept launcher exports:
+   {'FOO': 'bar', 'CLAUDE_EFFORT': 'medium', 'GIT_EDITOR': 'true'}"; the typed line
+   names neither and a real shell passes both through. Strict xfail; with both
+   names patched into ``HOST_MARKERS`` it reports XPASS(strict), so the fix deletes
+   the marker and the assertions pass unchanged.
+
+   .. invariant-history:
+      - from: filed
+        to: reproduced
+        reason: red test on the session branch
+        forced: false
+      - from: reproduced
+        to: fixed
+        reason: fixed in 46c56b5
+        forced: false

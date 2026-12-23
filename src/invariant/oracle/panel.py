@@ -747,6 +747,8 @@ _RULES = {
     "coverage.meets_floor": "coverage must meet the floor",
     "docs.read_architecture": "the architecture docs must be read first",
     "docs.updated": "the architecture docs must be updated",
+    "docs.page_size": "a page of the docs must not get too long",
+    "docs.page_level": "a new page of the docs must go in the folder of its level",
     "docs.diagrams_current": "the diagrams must be current",
     "agents.design_agent_ran": "the design agent must run",
     "agents.review_agent_ran": "the review agent must run",

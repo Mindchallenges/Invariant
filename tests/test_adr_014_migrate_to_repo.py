@@ -458,9 +458,9 @@ def test_refused_on_a_detached_head(stored, capsys):
 def test_refused_over_a_target_path_already_in_the_repository(stored, capsys):
     toy, store = stored
     (toy / "invariant-docs/architecture").mkdir(parents=True)
-    (toy / "invariant-docs/architecture/overview.rst").write_text("mine\n", encoding="utf-8")
+    (toy / "invariant-docs/architecture/index.rst").write_text("mine\n", encoding="utf-8")
     text = refused(capsys, toy, store)
-    assert "invariant-docs/architecture/overview.rst" in text and "never" in text
+    assert "invariant-docs/architecture/index.rst" in text and "never" in text
 
 
 def test_refused_over_a_wiring_path_git_would_not_overwrite(stored, capsys):

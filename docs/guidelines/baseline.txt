@@ -24,7 +24,6 @@ plugins.configure.imports-declared  src/invariant/cli/commands/configure/writes.
 plugins.configure.imports-declared  src/invariant/cli/commands/configure/writes.py  d42f983351c7  1
 plugins.context.entry  src/invariant/cli/commands/context  10cfeac9b358  1
 plugins.context.kit-tests  src/invariant/cli/commands/context  63d999de2fbc  1
-plugins.docs.entry  src/invariant/cli/commands/docs  300fa20964b2  1
 plugins.docs.kit-tests  src/invariant/cli/commands/docs  73a2cea69c16  1
 plugins.doctor.entry  src/invariant/cli/commands/doctor  3f95c7e89508  1
 plugins.doctor.kit-tests  src/invariant/cli/commands/doctor  4b276fc7e908  1

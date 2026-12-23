@@ -1,0 +1,483 @@
+ADR-012: B115 to D7
+===================
+
+.. dec:: DN-6 judges a rule the pin lacks against the tree, and the pin governs every rule it holds
+   :id: DEC_ADR_012_B115
+   :status: accepted
+   :part_of: DEC_ADR_012
+   :amends: DEC_ADR_012_D5
+   :affects: COMP_CORE_RULES, COMP_CORE_VERDICTS
+
+   BUG_115. DN-6 refused every verdict once the tree's ruleset digest
+   differed from the pin, so a change that adds a judgement guideline owed a
+   verdict on it that it could never record: the only route was an override.
+   DN-6 guards against a rule edited mid-pipeline to dodge its judgement, and
+   D3 says a mid-pipeline edit "does not change the running pipeline's
+   obligations". Both are about the rules the pin holds. The amendment keeps
+   the pin governing those rules and nothing repins; it only stops the whole
+   ruleset's digest standing in for every rule.
+
+   - **Which ruleset a verdict is judged against** (``core/verdicts``,
+     ``judged_against``). The tree is the pin, or nothing was pinned: the pin,
+     as before. The tree moved off the pin:
+
+     - *a rule the pin lacks* (the change added it) holds no pinned
+       obligation to dodge, so it is judged against the tree's ruleset, and
+       its record's ``ruleset`` is the tree's digest;
+     - *a rule the pin holds exactly as the tree does* (every field of the
+       rule equal, rationale and links included) has the obligation it had at
+       start, so it is judged against the pin, and its record's ``ruleset`` is
+       the pin, as before;
+     - *a rule the change edited* (the pin holds it, the tree's entry
+       differs) is refused at P1, naming the rule and both digests (DN-6's
+       guard). Its pinned definition is the obligation, and the tree no
+       longer holds it. The routes are the ones DN-6 always offered: restore
+       the rule as pinned, finish the pipeline and start a fresh one under
+       the edited ruleset, or an override (A4.5).
+
+   - **Where the pinned rules come from** (``core/rules``,
+     ``_pinned_rules``). The pin records a path and a digest, not the rules,
+     so they are read where the pinned bytes are: the pin's path at the base
+     ``guidelines.baseline_only_shrinks`` reads its base ruleset at (the merge
+     base, or the store's base, ``_base_trees``), and only when those bytes
+     have the pinned digest (``_base_rules`` with ``digest``). The pipeline
+     record and the state model are unchanged, so no record is migrated.
+     When they cannot be read (no path, no base recorded, no merge base, the
+     base's copy missing, unparsable or not the pinned bytes, as when the
+     pipeline was started after the session had already edited its ruleset),
+     every rule is judged by the digest alone, as DN-6 first ruled, and the
+     refusal names why.
+
+   - **At the gate.** ``guidelines.verdicts_complete`` re-checks a recorded
+     verdict through the same ``judged_against``, so its ``ruleset`` must equal
+     the digest the rule is judged against now. A verdict on an added rule
+     goes stale on any later edit of the ruleset (its record holds the tree's
+     digest of the time); a verdict on an unchanged pinned rule stays current
+     across edits of other rules; a verdict on a rule the change then edits
+     goes stale. A submission naming ``ruleset`` must name that same digest.
+
+   - **What this does not change.** Which rules are owed is still read from
+     the tree's ruleset (A4.3). A rule renamed by the change is a pinned rule
+     removed and a new rule added: the new id is judged against the tree, and
+     the removed one is owed nothing, as a removed rule already was. The
+     ruleset lane (D10) and its review are what see a removal. The
+     whole-ruleset alternative, an explicit recorded re-pin inside the
+     pipeline, was not taken: it would let a change edit a pinned rule, re-pin
+     and answer the looser text, which is the dodge DN-6 exists to stop.
+
+   The proofs are the reproducer's test, unchanged with its marker removed
+   (``tests/test_guidelines_verdicts_complete.py::TestBUG115``), and the
+   guards beside it: a rule the change edits is refused at submission and
+   stale at the gate; an edit elsewhere leaves a pinned rule answerable under
+   the pin; an added rule is recorded under the tree's digest and goes stale
+   when the ruleset moves again; and a pin whose rules cannot be read refuses
+   every rule, naming why (``tests/test_guidelines_verdicts.py``).
+
+.. dec:: The ratchet: existing violations are baselined, new ones block, and the baseline can only shrink
+   :id: DEC_ADR_012_D6
+   :status: accepted
+   :part_of: DEC_ADR_012
+   :affects: COMP_CORE_SWEEP
+
+   **Format.** A baseline file the manifest names, one entry per line, with ``#``
+   comments, modelled on ``coverage_baseline`` and the layering baseline idiom:
+
+   ::
+
+      # rule-id                       path                       fingerprint   count
+      di.views-no-concrete-services   App/UI/Library/Grid.swift  3f2a9c1b7e44  2
+
+   The fingerprint is the first twelve hex digits (the BUG_090 length) of a hash
+   of the rule id and the matched line's text with whitespace collapsed. It is
+   deliberately not a line number: moving code does not create a new finding,
+   and editing the offending line does.
+
+   **Semantics.**
+
+   - A finding whose (rule, path, fingerprint) has a baseline entry with count
+     left is pre-existing and does not fail the gate. The verdict names it as
+     baselined.
+   - A finding with no entry is new and fails at the rule's severity.
+   - **Touching a file never forfeits its baseline** (ruling 5). An entry
+     protects its finding whether or not the change touches the file; only new
+     findings block. There is no mode in which a touched file's entries stop
+     protecting it.
+   - A baseline entry for a touched file that no longer matches anything is
+     stale. The change that fixed it must prune it in the same change
+     (``invariant guidelines baseline --prune``); otherwise the gate fails. An entry
+     left behind would later re-admit the same violation as "pre-existing".
+     Pruning in the change that touched the file is what keeps the baseline
+     shrinking under a pure ratchet: every fix retires its entry.
+   - **Only shrinks.** ``guidelines.baseline_only_shrinks`` compares the baseline
+     in the change with the base branch's committed copy, read through ``git`` at a
+     ref as ``core/sweep`` reads records. An added entry or a raised count fails.
+     The one way to add entries is a ruleset edit that introduces or widens a
+     rule, recording its initial baseline in the same change, through the
+     ruleset lane (D10).
+   - **Read in full or not at all.** An unparseable line, an entry recorded twice
+     or a configured file that does not exist is an error, never a smaller
+     baseline, for the reason ``coverage_baseline`` gives: a record read in part
+     stops enforcing and stops honouring with nothing to say so.
+
+   **Always a pure ratchet (ruling 5).** The downstream project's own rule is
+   "touch means own": a touched file must be fully compliant, pre-existing
+   violations included. The engine does not offer that as a mode, neither as a
+   default nor behind a manifest switch. A gate that turns a file's old findings
+   into blockers the moment anyone edits it punishes the edit, not the
+   violation, and makes the cheapest compliant change "do not touch the file".
+   The ratchet's guarantee is the one the engine can hold for every project:
+   nothing new gets in, and what is fixed stays fixed. A project that wants
+   Boy-Scout writes it as a cited judgement guideline in its own ruleset
+   (Consequences).
+
+.. dec:: Phase-scoped injection: a rule reaches the agent in the states whose role it names
+   :id: DEC_ADR_012_D7
+   :status: accepted
+   :part_of: DEC_ADR_012
+   :affects: COMP_CORE_FINDINGS, COMP_CORE_RULES, COMP_CORE_VERDICTS, COMP_CORE_GUIDELINES, COMP_HOSTS_CLAUDE_CODE
+
+   Each rule lists the state roles it belongs to: ``design``, ``review``, ``landing``,
+   or ``always``. Roles, not state names, for the reason the docs-first gates are
+   injected by role: a methodology this library has never seen still receives
+   them when it labels its states.
+
+   What is injected, and where (ruling 8: layered and capped):
+
+   - **At the turn** (the ``UserPromptSubmit`` projection, ``invariant context``):
+     when the pipeline's current state carries role R, the index of rules for R
+     that apply to the session's declared or touched files, as ids and titles,
+     capped at a line budget. ``invariant guidelines show --phase R [--files ...]``
+     prints the full text on demand.
+   - **Just in time, on an edit** (``PostToolUse`` on an edit tool whose target
+     matches ``applies_to``, once the edit has landed): the statements of the
+     matching rules for the current phase, as context, capped. This is the point
+     where the rule can still change the code at no cost. The record first said
+     ``PreToolUse`` here. Ruling 9 and DN-8 place everything said at an edit after
+     it lands, so it is never a deny and a host that cannot deny can still carry
+     it; A3 increment 8 built the mechanical half there, and A5 adds the
+     statements on the same event.
+   - **The design agent** asks ``guidelines show --phase design`` for the
+     build-time subset it applies while designing. **The review agent** asks
+     ``--phase review`` for every applicable rule and answers each judgement rule
+     with a verdict.
+
+   The engine computes the set (``core/guidelines.select(role, paths)``), and the
+   host adapter only transports text. That keeps selection host-neutral and makes
+   the injected text a projection of state, reproducible with one command, as
+   ADR-001 asks of everything injected.
+
+   Mechanical checks are evaluated at the landing gate. On an edit they report
+   advisory context at ``PostToolUse`` ("this edit adds a new finding of X"). In
+   v1 no finding denies an edit, at any severity (ruling 9): the edit is advised
+   and the landing gate holds. A ``cochange`` finding could not be judged at the
+   edit anyway, since its second file may come later, so the advisory never
+   covers one (A3 increment 8, below).
+
+   **A5 rulings (the user's).** The user ruled on twelve questions before A5 was
+   built. They bind every A5 increment.
+
+   +-----+----------------------------------+---------------------------------------------+
+   | #   | Question                         | Ruling                                      |
+   +=====+==================================+=============================================+
+   | D1  | What a state with no role sees   | A state with no role (tdd's red, green and  |
+   |     |                                  | refactor, chore's doing, and other          |
+   |     |                                  | machines' working states) is a build state  |
+   |     |                                  | and sees design-phase plus always rules.    |
+   |     |                                  | This is decided from the machine alone,     |
+   |     |                                  | with no history.                            |
+   +-----+----------------------------------+---------------------------------------------+
+   | D2  | What the review phase sees       | Review, landing and always rules.           |
+   +-----+----------------------------------+---------------------------------------------+
+   | D3  | The turn index's file scope      | Declared plus changed files. When both are  |
+   |     |                                  | empty, it is the whole role index, capped.  |
+   +-----+----------------------------------+---------------------------------------------+
+   | D4  | What is injected at an edit      | Only judgement rules' statements.           |
+   +-----+----------------------------------+---------------------------------------------+
+   | D5  | Whether the edit layer remembers | No: stateless. Every matching edit carries  |
+   |     | what it said                     | them.                                       |
+   +-----+----------------------------------+---------------------------------------------+
+   | D6  | The cap at an edit               | One shared cap, findings first, one         |
+   |     |                                  | overflow line.                              |
+   +-----+----------------------------------+---------------------------------------------+
+   | D7  | ``guidelines.injection.on_edit`` | Accepted, default true.                     |
+   +-----+----------------------------------+---------------------------------------------+
+   | D8  | Where the renderers live         | Pure renderers live in ``core/guidelines``; |
+   |     |                                  | the host only wraps them.                   |
+   |     |                                  | ``render_advisory`` moves down beside them  |
+   |     |                                  | in A5.3.                                    |
+   +-----+----------------------------------+---------------------------------------------+
+   | D9  | Subagents                        | They wait for A6, getting only the edit     |
+   |     |                                  | layer until then.                           |
+   +-----+----------------------------------+---------------------------------------------+
+   | D10 | Verdict standings in the turn    | None.                                       |
+   |     | index                            |                                             |
+   +-----+----------------------------------+---------------------------------------------+
+   | D11 | A ``CLAUDE.md`` block in this    | None yet; revisit when an always rule is    |
+   |     | repository                       | added. Revisited 2026-11-08: the first      |
+   |     |                                  | always rule,                                |
+   |     |                                  | ``conduct.interview-when-input-is-needed``, |
+   |     |                                  | brought the block, and ``CLAUDE.md`` now    |
+   |     |                                  | holds the managed ``guidelines/index``      |
+   |     |                                  | block alone.                                |
+   +-----+----------------------------------+---------------------------------------------+
+   | D12 | Always rules at the turn         | The turn index always lists always rules by |
+   |     |                                  | id and title, and ``doctor`` and            |
+   |     |                                  | ``generated_current`` say when always rules |
+   |     |                                  | exist but no instruction file carries the   |
+   |     |                                  | block.                                      |
+   +-----+----------------------------------+---------------------------------------------+
+
+   A5 is built in four increments, recorded on its session's plan: selection
+   and ``guidelines show --phase`` (A5.1), the turn layer (A5.2), the edit layer
+   and ``on_edit`` (A5.3), and the always-layer warning and closure (A5.4).
+
+   **As built: A5 increment 1, selection and ``guidelines show --phase``.** Built
+   to D7, ruling 8 and the A5 rulings D1 to D3.
+
+   - *``core/guidelines.select(ruleset, roles, paths)``.* D7 sketched
+     ``select(role, paths)``; the ruleset is a parameter so the function stays
+     pure, and it takes a state's roles, plural, since a state may carry
+     several. ``ROLE_PHASES`` maps ``design`` to design and always rules, ``review``
+     to review, landing and always (D2), and ``landing`` and ``abandon`` to none.
+     ``phases_for(roles)`` is the union, in ``PHASES`` order. A state carrying none
+     of those four roles is a build state and sees ``BUILD_PHASES``, design and
+     always (D1). That reads the machine alone, never history. A rule is
+     selected when its phases meet those, and, when ``paths`` is not empty, when
+     at least one path meets it. Empty paths are no file filter. The result is
+     in declared order.
+   - *One reading of "this file brings the rule into play".* ``matches``,
+     ``meets`` and the path exception moved down from ``core/findings`` into
+     ``core/guidelines``, because ``core/findings`` imports ``core/guidelines`` and
+     selection could not ask it from there. ``core/findings`` and ``core/verdicts``
+     now import them, so the findings, the verdicts owed and the selection
+     read one predicate. A path exception with no fingerprint sets a file
+     aside; one naming a fingerprint excuses one finding and sets no file
+     aside. Nothing else changed in either module's behaviour.
+   - *``render_selected``.* It is a pure renderer beside the others (D8). It
+     writes one header line naming the ruleset's path and digest, the phases,
+     how many rules were selected out of how many, and the file scope. Then
+     each rule follows through the checklist's own per-rule writer, so a rule
+     reads the same in both texts. An empty selection says so.
+   - *``invariant guidelines show --phase R [--files ...] [--touched]``.* The
+     domain's ``select`` resolves the file scope and asks ``core/guidelines`` the
+     rest. A named file is read against the working directory and spelled
+     project-relative. ``--touched`` adds ``core/rules``' ``touched_paths``: the
+     session's declared plus changed files through ``_changed_set`` (D3), the
+     same union the gates read. The session is resolved from the working
+     directory. With both, the scope is the union. ``--json`` carries the phase,
+     its phases, the selected ids, the ruleset digest, the files and the text.
+     Plain ``guidelines show`` is unchanged.
+   - *Refusals.* Each is ``SelectionRefused``, exit 1, and writes nothing:
+
+     - an unknown phase, naming the four;
+     - ``--touched`` with no session;
+     - and, taken in the strict direction, ``--files`` or ``--touched`` without
+       ``--phase``, and a named file that names nothing inside the project. A
+       misspelt path dropped silently would widen the selection to every rule
+       of the phase with nothing to say so.
+
+   - *Readings taken where the rulings are silent.*
+
+     - A role the mapping does not know contributes no phases. So a state with
+       only such roles is a build state, the direction that shows more rules.
+     - ``--phase`` names a role, as D7 says. There is no ``build`` value: a build
+       state sees what ``design`` does, so ``--phase design`` is what it is shown.
+     - ``touched_paths`` keeps a path that is not, or no longer, a file in the
+       tree. A declared file the session is about to create is the one whose
+       rules it most needs before it exists. The verdicts' DN-3 reading, where
+       a deleted file owes nothing, is unchanged: it asks ``meets`` over present
+       files only.
+     - A changed set nothing could establish gives an empty scope. That is no
+       file filter, which hides no rule, so it is not refused.
+
+   - *What is not here.* The turn layer (A5.2), the edit layer and
+     ``guidelines.injection.on_edit`` (A5.3, still refused by name at load), and
+     the always-layer warning in ``doctor`` and ``generated_current`` (A5.4).
+   - *Tests.* ``tests/test_guidelines_select.py``: ``phases_for`` for every role
+     combination and every shipped tdd and chore state, ``select`` (order, the
+     union, the file filter, a path exception, no filter), the moved predicate
+     read by ``core/findings``, ``render_selected``, the domain's selection and each
+     refusal, ``--touched`` over a real repository, and the command through
+     ``main``.
+
+   **As built: A5 increment 2, the turn layer.** Built to D7, ruling 8 and the
+   A5 rulings D3, D10 and D12.
+
+   - *``core/rules.turn_guidelines(manifest, context)``.* It returns plain data,
+     a ``core/guidelines.TurnIndex``, or ``None`` for silence. It reads
+     ``guidelines.ruleset`` first; with none it never calls ``context`` and reads
+     no file and no git, the shape of ``edit_advisory``. Otherwise it reads the
+     pipeline's current state roles from the machine the pipeline was started
+     under, ``phases_for`` them, and returns ``None`` when that is empty (a landing
+     or abandon state). The file scope is ``touched_paths``'s union (D3), which
+     now shares ``_touched`` with it so the changed set is read once and its
+     ``answerable`` flag is kept. The ruleset is read from the tree in hand and
+     ``core/guidelines.select`` chooses over the scope. The pinned digest is
+     carried as ``pin`` only when it is set and differs from the tree's (DN-6's
+     reading: a null pin, or none, compares against the tree's).
+   - *``core/guidelines.render_turn_index(index, max_lines)``.* The pure renderer
+     (D8). A header naming the phases, the ruleset's path and digest, how many
+     rules are listed out of how many, and the file scope; then the pin line,
+     when there is one; then one line per rule, ``- id: title``, an always rule
+     marked ``(always)`` as the managed block marks it. The existing index format
+     carries neither severity nor kind, so neither is added. Past the cap the
+     last line counts the rules left out and names the reproducing command,
+     ``invariant guidelines show --phase R --touched``, R being the state's first
+     role that selects anything, or ``design`` for a build state. With no
+     pipeline it names ``invariant guidelines show``. No statement and no
+     verdict standing (D10).
+   - *``build_context`` appends it,* indented as the projection's other lines,
+     so ``UserPromptSubmit``, the ``SessionStart`` greeting and ``invariant context``
+     carry the same text; a test pins the hook's text equal to the command's.
+     The rule context is built from the session and pipeline the projection
+     already holds, rather than resolved again through ``Context.rule_context``,
+     so the index reads exactly the session the projection shows. The cap is
+     ``guidelines.injection.max_lines``.
+   - *Readings taken.*
+
+     - D12 is read as "listed unconditionally": the always rules are on every
+       turn index, whatever the phase and whatever the file scope, ahead of the
+       state's own rules. They are the standing instructions the managed block
+       also carries, so a file filter does not drop them. The state's other
+       rules are filtered as ``select`` filters them. So the overflow command
+       reproduces what the cap cut, which is never an always rule unless the
+       always rules alone pass the cap.
+     - No pipeline gives the always rules alone; a session with none bound gets
+       no turn index, since its projection is about starting one.
+     - A ruleset that does not load is one line, its failure plus
+       ``see invariant check guidelines.ruleset_valid``. A moved pin is one line
+       above the rules, which are still listed from the tree. An exception
+       inside the projection, a pinned machine that does not load included, is
+       one line; an exception in the host's own step is silence, and the rest
+       of the projection still stands.
+     - Nothing selected and no pin is silence: a header counting zero rules on
+       every turn says nothing the managed block does not.
+     - The A5.1 reviewer's note fits the header: when the scope is empty
+       because the changed set could not be established, it ends "with no file
+       filter, since the changed files could not be established".
+
+   - *What is not here.* The edit layer and ``guidelines.injection.on_edit``
+     (A5.3), and the always-layer warning in ``doctor`` and ``generated_current``
+     (A5.4). No subagent change (D9).
+   - *Tests.* ``tests/test_guidelines_turn.py``: every state of the shipped tdd
+     machine, no pipeline, the file scope, the unestablished scope, each
+     problem line, the pin, the renderer's cap and silence, and, through the
+     host against a real repository, the prompt hook, the greeting, the
+     manifest's cap, silence on a failure in the host's step, and the hook's
+     text equal to ``invariant context``'s.
+
+   **As built: A5 increment 3, the edit layer and ``guidelines.injection.on_edit``.**
+   Built to D7, rulings 8 and 9, D13 and the A5 rulings D4 to D9.
+
+   - *``core/rules.edit_guidelines(manifest, target, context)``.* It returns
+     plain data, a ``core/guidelines.EditGuidelines``, or ``None`` for silence. It
+     reads ``guidelines.ruleset`` and then ``guidelines.injection.on_edit`` first;
+     with no ruleset, or with ``on_edit`` false, it never calls ``context``, the
+     shape of ``edit_advisory``. Otherwise the edited file is placed in the tree
+     the gates read, as A3.8 places it, the current state's roles are read from
+     the machine the pipeline was started under and ``phases_for`` them (D1, D2),
+     and ``core/guidelines.select`` chooses over the one file, so ``applies_to``
+     and the path exception are read through ``meets`` as everywhere else. Of
+     what it selects, only ``judgement`` rules are kept (D4). Nothing is
+     remembered between edits (D5). The overflow command is
+     ``invariant guidelines show --phase R --files <path>``, R read as the turn
+     index reads it (``_show_phase``, now shared with ``turn_guidelines``, as is
+     ``_state_roles``), the path shell-quoted.
+   - *Silence.* No ruleset, ``on_edit`` false, an edit outside the session's
+     tree, a path that is no file, a landing or abandon state, and a file no
+     judgement rule of the phase covers.
+   - *One line.* A ruleset that does not load gives the line the findings half
+     gives, word for word (``_unloaded_at_edit``, shared by both), so the
+     renderer says it once. An exception inside is one line naming its type
+     and ``invariant guidelines show``.
+   - *The renderers (D6, D8).* ``AdvisedFinding``, ``EditAdvisory`` and
+     ``render_advisory`` moved down from ``core/rules`` and ``hosts/claude_code``
+     into ``core/guidelines``, beside ``TurnIndex``. ``render_edit(advisory, guidance, max_lines)`` writes the findings exactly as A3.8 did, then a
+     header naming the file and the phases and one line per carried rule, its
+     id, severity and statement with its whitespace collapsed onto one line.
+     One cap is shared. Past it the last line counts the items left out and
+     names ``invariant check guidelines.mechanical_clean``, the show command, or
+     both joined by ``;``, by which halves were cut. ``render_advisory`` is
+     ``render_edit`` with no statements, so the findings-only output is
+     unchanged, and its tests pass with only their imports moved.
+   - *The host only wraps.* ``_edit_advisory`` asks both projections through one
+     rule-context builder built at most once, has ``render_edit`` write the
+     lines, and returns them as ``additionalContext``. Never a
+     ``permissionDecision`` (ruling 9). An exception in the host's step is
+     silence. The A3.8 findings are unchanged: the ratchet applies and no
+     cochange is evaluated.
+   - *``guidelines.injection.on_edit``.* Accepted at load, default true (D7). A
+     value that is not a boolean is refused by name: a string ``"no"`` would read
+     as true and null as false. It turns off the statements alone; the findings
+     are advised either way. This repository's manifest does not name it
+     (BUG_050; the default is what it would say).
+   - *Readings taken where the rulings are silent.*
+
+     - No pipeline carries the always judgement rules alone, as the turn index
+       lists the always rules alone; its show command names ``--phase design``,
+       the nearest phase that prints them, since ``--files`` needs a phase.
+     - A header the cap leaves with nothing under it is dropped, unless it is
+       the first line, so a cap of 2 still names the file. The response may
+       then be one line short of the cap.
+     - A statement is collapsed, not cut: the rule's statement is what this
+       layer exists to carry.
+
+   - *Subagents (D9).* A subagent's edits reach the same ``PostToolUse``, so the
+     edit layer is what they get until A6. No agent text changed.
+   - *What is not here.* The always-layer warning in ``doctor`` and
+     ``generated_current`` (A5.4).
+   - *Tests.* ``tests/test_guidelines_edit_layer.py``: every tdd state, the
+     path exception, D4's engine rule left out, no pipeline, statelessness,
+     each silence including the no-ruleset and ``on_edit`` cost, each line, the
+     renderer's shared cap, its overflow commands and dropped header, the
+     findings-only output equal to ``render_advisory``'s, the host wrapping one
+     response with the context built once, and against a real repository
+     through ``handle``. ``tests/test_guidelines.py``: the key's default, a kept
+     value beside the default cap, and each refusal.
+
+   **As built: A5 increment 4, the always-layer warning, and A5 closed.** Built
+   to D3, D7, ruling 8 and the A5 rulings D11 and D12.
+
+   - *Status.* A5 is closed. Its four increments are built: selection and
+     ``guidelines show --phase`` (A5.1), the turn layer (A5.2), the edit layer and
+     ``on_edit`` (A5.3), and this one. All three of ruling 8's layers stand: the
+     ``guidelines/index`` block (A2.4), the turn index (A5.2) and what an edit
+     carries (A3.8, A5.3).
+   - *One reading, from the render plan.* ``RenderPlan`` now carries ``always``,
+     the ids of the ruleset's ``always`` rules. ``core/rules._always_layer_gap``
+     reads the plan: always rules, and no planned block whose status is other
+     than ``absent``, is the gap. A block that is present counts whatever its
+     state, since a stale or edited block is the drift gate's own finding. It
+     answers a message (the count, the files looked in, and that the turn index
+     still lists them on every turn) and a fix,
+     ``invariant guidelines render --insert guidelines/index``.
+   - *Host-neutral.* The files are the plan's: ``guidelines.instruction_files``,
+     or with that key null the host adapter's default, which the CLI already
+     hands every rule context as ``RuleContext.host_instruction_files`` (A2.5).
+     Nothing in ``core/`` names ``CLAUDE.md``. With no file to look in (the key null
+     and a host kind with no adapter) the message says no instruction file is
+     configured, and the fix names ``guidelines.instruction_files`` before the
+     render command. An explicit empty list (BUG_161, :need:`DEC_ADR_012_B161`) is a
+     deliberate choice of no block, so it raises no warning.
+   - *``guidelines.generated_current`` notes it (D12).* The note joins the detail,
+     beside the absent blocks a passing verdict already named, and never changes
+     the verdict: a passing rule stays passing. A failing verdict carries it
+     after its own detail, and its fixes are unchanged.
+   - *``doctor`` warns (D12).* ``core.rules.always_layer_summary`` is the row's
+     text, or ``None`` for no row: no ruleset, no always rules, a block present,
+     or a refused plan (the ``guidelines generated`` row already warns on a
+     refusal, and the ``guidelines ruleset`` row fails a ruleset that does not
+     load). The row, ``guidelines always layer``, warns and never sets the exit
+     code, as the drift row does. ``--json`` marks it ``"ok": true, "warn": true``.
+   - *D11.* This repository gets no ``CLAUDE.md``. Its ruleset has no always
+     rules, so neither the row nor the note appears here. (Later: the first
+     always rule brought the block, as D11's ledger row records.)
+   - *Tests.* ``tests/test_guidelines_always_layer.py``: the note with one and
+     with several always rules, beside the absent-block detail, none with the
+     block inserted, with a hand-edited block, with no always rules, or with a
+     block in one of several files; the configured files named over the host's;
+     no instruction file at all; a failing verdict that keeps its fixes;
+     ``always_layer_summary`` for no ruleset, a refused plan, a gap and a present
+     block; and the ``doctor`` row through ``main``, its ``--json`` warning, the exit
+     code unchanged, and no row with the block, without always rules or
+     without a ruleset.

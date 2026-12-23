@@ -18,12 +18,14 @@ descriptions; you rarely name one.
 
 ### feature-architect — design and build
 
-Reads the architecture docs first (the `docs.read_architecture` gate), plans
-the change against the dependency diagrams rather than by file search,
-implements with TDD to `methodology.gates.coverage_min` on every touched
-file, applies the Boy-Scout rule to files it touches, and updates the
-architecture docs so the diagrams stay true. It advances the pipeline through
-`red`, `green`, `refactor` and stops at `reviewing`; it does not commit.
+Reads the architecture index and the pages of the levels the task touches
+first (the `docs.read_architecture` gate), plans the change against the
+dependency diagrams rather than by file search, implements with TDD to
+`methodology.gates.coverage_min` on every touched file, applies the Boy-Scout
+rule to files it touches, and updates the architecture pages so the diagrams
+stay true: each piece on the page of its level, as [The
+documentation](documentation.md) says. It advances the pipeline through `red`,
+`green`, `refactor` and stops at `reviewing`; it does not commit.
 
 It **stops early** with a `STOP` report rather than guessing when the task
 needs a UI design, an ADR-worthy decision, a cross-cutting refactor you must
@@ -33,8 +35,9 @@ scope, or a schema migration you must confirm.
 
 Reviews the session's declared files against the project's compliance
 checklist and the engine's rules, resolves what it finds, builds, runs the
-suite and coverage, writes a risk assessment, and commits. Then it asks the
-engine whether the session's plan is complete:
+suite and coverage, writes a risk assessment, and commits. In the documents it
+looks for text on the wrong level, a page that became a diary and a page near
+the line limit. Then it asks the engine whether the session's plan is complete:
 
 - **open deliverables** → `VERDICT: INCREMENT COMMITTED`. The commit is on
   the session branch and the session stays open. This is a success and the
@@ -72,7 +75,7 @@ the judge, the reviewer. No agent dispatches another.
 
 Classifies what you said as an idea or a bug, interviews you one round at a
 time for the fields the entry needs, checks the backlog for duplicates, links
-the relevant architecture doc, scores it (value × effort for ideas, severity ×
+the architecture page it is about, scores it (value × effort for ideas, severity ×
 priority for bugs) and writes it through `invariant item new`. Work items are
 data, not code: the entry is committed immediately on the base branch, outside
 any session.

@@ -22,7 +22,7 @@ from invariant.core import queue as record
 from invariant.core.docformat import rst_increments
 from invariant.core.errors import UsageError
 from invariant.core.manifest import Manifest
-from invariant.core.queue import DONE, FAILED, STARTED
+from invariant.core.queue import DONE, FAILED, STARTED, increments_of
 from invariant.core.rules import evaluate
 from invariant.core.store import JsonStore
 from invariant.domains.queue import QueueDomain
@@ -461,6 +461,24 @@ class TestIncrementsCarried:
         two = queue.add("ADR-001 inc 2", increment="DEC_ADR_001#2")
         queue.mark(two.id, DONE)
         assert self._verdict(context).verdict.ok
+
+    def test_an_entry_for_several_increments_carries_each(self, toy):  # noqa: F811
+        """One session may build a run of increments: ``DEC_ADR_001#1-2``."""
+        context = self._context(toy)
+        _queue(toy).add("ADR-001 inc 1 and 2", increment="DEC_ADR_001#1-2")
+        assert self._verdict(context).verdict.ok
+
+    @pytest.mark.parametrize("ref, named", [
+        ("DEC_ADR_001#1-2", ("DEC_ADR_001#1", "DEC_ADR_001#2")),
+        ("DEC_ADR_001#10-12", ("DEC_ADR_001#10", "DEC_ADR_001#11", "DEC_ADR_001#12")),
+        ("DEC_ADR_001#2", ("DEC_ADR_001#2",)),
+        ("DEC_ADR_001#7a", ("DEC_ADR_001#7a",)),
+        ("DEC_ADR_001#3-1", ("DEC_ADR_001#3-1",)),
+        ("DEC_ADR_001#fast-follow", ("DEC_ADR_001#fast-follow",)),
+        (None, ()),
+    ])
+    def test_which_increments_a_reference_names(self, ref, named):
+        assert increments_of(ref) == named
 
     def test_a_failed_entry_carries_nothing(self, toy):  # noqa: F811
         context = self._context(toy, one=" **Built.**")

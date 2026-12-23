@@ -1,0 +1,485 @@
+ADR-044: D3 to D7
+=================
+
+.. dec:: Ruling 2: what follows a pass is derived from how the rule is checked, and always shown
+   :id: DEC_ADR_044_D3
+   :status: accepted
+   :part_of: DEC_ADR_044
+   :affects: COMP_CORE_GUIDELINES, COMP_CORE_RULES
+
+   A rule let through either comes back or never does, and the difference
+   lies in what the rule compares. Each way of checking declares one of six
+   answers (``core/routes.Returns``); an engine or a gate that declares
+   none does not load, so the sentence is always there.
+
+   .. list-table::
+      :header-rows: 1
+      :widths: 14 86
+
+      * - Answer
+        - The sentence shown, "If it lands without a fix"
+      * - ``file``
+        - It comes back. The rule reads the whole file, so the same finding
+          stops the next change that touches it.
+      * - ``change``
+        - It comes back. The next change that needs this check meets the
+          same problem.
+      * - ``step``
+        - It comes back. The rule is asked again the next time a session
+          does this.
+      * - ``main``
+        - Permanent. The rule compares a change with the main branch. Once
+          this lands it counts as already there, and no later change is
+          asked about it.
+      * - ``once``
+        - Permanent. Each change is asked about once. After this one lands,
+          nobody is asked about it again, and later changes are judged only
+          on what they change themselves.
+      * - ``history``
+        - Permanent. Once it is in the project's history, a later change
+          can take it out of the file, but not out of the history.
+
+   **The guidelines**, each read in the code on 2026-12-22:
+
+   .. list-table::
+      :header-rows: 1
+      :widths: 26 46 14 14
+
+      * - Checked by
+        - What it reads
+        - Answer
+        - Known list
+      * - ``pattern``, ``regex``
+        - the whole text of each changed file
+        - ``file``
+        - can hold it
+      * - ``pattern``, ``markers``
+        - the markers a changed file gained over the merge base
+        - ``main``
+        - never
+      * - ``boundary``, ``imports``
+        - every import of each changed file
+        - ``file``
+        - can hold it
+      * - ``boundary``, ``fitness``
+        - the latest recorded run of the rule's test, when the change
+          touches a file it covers
+        - ``change``
+        - never
+      * - ``cochange``, pair
+        - which files changed together in this change
+        - ``main``
+        - never
+      * - ``cochange``, registry
+        - whether an open entry of the project's registry lists a changed
+          file; the entry stays open
+        - ``file``
+        - never
+      * - ``exists``, ``listed``, and the plug-in kinds ``declared``,
+          ``ranged``, ``approved``
+        - the project as it stands, when the change touches a file the rule
+          covers
+        - ``change``
+        - can hold it
+      * - ``semver`` (the plug-in surface's version)
+        - its test's latest run, and whether the version rose over the main
+          branch
+        - ``change``
+        - never
+      * - ``judgement``, scope ``diff``
+        - this change, judged once
+        - ``once``
+        - never
+      * - ``judgement``, scope ``file``
+        - the changed files whole, judged again in the next change that
+          touches them
+        - ``file``
+        - never
+      * - ``engine``
+        - nothing of its own; the check it names answers
+        - that check's
+        - never
+
+   So not every ``cochange`` is permanent: the registry form comes back,
+   because its entry is still open. And a judgement over the diff is as
+   permanent as a marker, for another reason: no later judge is handed this
+   change.
+
+   **The engine's gates.** The title is how a surface names it.
+
+   .. list-table::
+      :header-rows: 1
+      :widths: 32 36 12 20
+
+      * - Gate
+        - Title
+        - Answer
+        - Routes beside the fix and the force
+      * - ``test.all_pass``
+        - The tests must pass
+        - ``change``
+        - check
+      * - ``test.new_test_fails``
+        - A new test must fail first
+        - ``once``
+        - check
+      * - ``coverage.meets_floor``
+        - Tests must cover the changed files
+        - ``file``
+        - check
+      * - ``build.passes``
+        - The build must pass
+        - ``change``
+        - check
+      * - ``lint.clean``
+        - The changed files must be clean of lint findings
+        - ``file``
+        - check
+      * - ``docs.read_architecture``
+        - The architecture docs must be read first
+        - ``once``
+        - check
+      * - ``docs.ahead_of_code``
+        - The design must be written before the code
+        - ``once``
+        - check
+      * - ``docs.updated``, ``docs.diagrams_current``
+        - The architecture docs (their diagrams) must follow the change
+        - ``once``
+        - check
+      * - ``docs.area_documented``
+        - Each touched part must be named in the docs
+        - ``change``
+        - check
+      * - ``docs.builds_strict``, ``docs.needs_traceable``
+        - The docs must build (and link) cleanly
+        - ``change``
+        - check, but where the docs are held strictly
+      * - ``docs.decisions_recorded``
+        - Every decision must be written down
+        - ``once``
+        - check, but where the docs are held strictly
+      * - ``docs.increments_carried``
+        - Every planned increment must have a place
+        - ``change``
+        - check
+      * - ``items.decisions_linked``
+        - A backlog item may name only decisions that exist
+        - ``main``
+        - check, but where the docs are held strictly; at a hook, once
+      * - ``docs.mandate_kept``
+        - The docs must stay held strictly
+        - ``main``
+        - none
+      * - ``agents.*_agent_ran``
+        - The design (review, judge) agent must run
+        - ``once``
+        - check, but never for a forbidden model
+      * - ``guidelines.ruleset_valid``, ``guidelines.generated_current``
+        - The project's rules must load (and be rendered)
+        - ``change``
+        - check
+      * - ``guidelines.user_rules_ruled``
+        - A rule of yours may change only by your ruling
+        - ``main``
+        - the ruling the change lacks (line, file, warn, retire, approve,
+          essential); check
+      * - ``guidelines.baseline_only_shrinks``
+        - The list of known findings may only shrink
+        - ``main`` for an entry added; ``file`` for one no finding holds
+        - check
+      * - ``plugins.removal_proven``
+        - The build must work without each touched plug-in
+        - ``change``
+        - check; essential for a "locked" run
+      * - ``privacy.clean``
+        - No personal data may be written down
+        - ``history``
+        - mark, check; at a hook, once
+      * - ``step.<name>``
+        - The project's own step, by its summary
+        - ``change``
+        - the project's own setting of its step
+      * - ``pipeline.complete``, ``session.deliverables_complete``,
+          ``session.brief_accounted``, ``session.named_after_isolating``
+        - The run (the plan, the brief, the name) must be finished first
+        - ``once``
+        - check
+      * - ``session.ff_merge_target``, ``session.push_barrier``,
+          ``session.push_enabled``
+        - A merge or a push must be made the safe way
+        - ``step``
+        - check; at a hook, once
+      * - ``session.isolated_before_edit``,
+          ``session.no_edit_in_main_checkout``,
+          ``pipeline.started_before_edit``, ``docs.design_home``,
+          ``config.rulings_by_user``, ``store.docs_lock_held``,
+          ``session.work_would_be_stranded``, ``sweep.no_full_run``
+        - what the rule's own summary says, in plain words
+        - ``step``
+        - once; check, but not ``docs.design_home`` where the docs are held
+          strictly
+      * - ``store.docs_lock_released``
+        - The docs must be given back first
+        - ``step``
+        - check
+      * - ``item.bug_reproduced_before_fix``
+        - A bug must be proven before it is fixed
+        - ``once``
+        - check
+
+   - **An exception or a lowering is worded over the same answer.** Where
+     the answer is ``file``, ``change`` or ``step``, an exception says
+     "Stays until somebody takes it out; then the rule asks there again."
+     Where it is ``main``, ``once`` or ``history``, it says "You can take it
+     out later, but the rule will not ask about this change again: it has
+     landed by then." A lowering says "From now on, until it is raised
+     again", and in the second case adds "What lands in the meantime is
+     never asked about." So a permanent case says so whichever way it is let through.
+     Removing the rule says "Permanent. No later change is asked about this
+     rule."
+   - **A forced step** carries its own sentence and the case's, because it
+     passes more than one check, each with its own answer: the checks whose
+     answer is permanent are named, by title.
+   - **A pass at a file rule can meet the user again soon.** After an
+     override the finding is not on the known list, and the list may not
+     grow, so the next change to that file stops on it. The ``file``
+     sentence says so, and it is the honest price of ``once`` there.
+
+.. dec:: Which routes a case has, who refuses one, and how the reason is shown
+   :id: DEC_ADR_044_D4
+   :status: accepted
+   :part_of: DEC_ADR_044
+   :amends: DEC_ADR_012_D4, DEC_ADR_041_D13
+   :affects: COMP_CORE_RULES, COMP_CORE_GUIDELINES, COMP_DOMAINS_GUIDELINES
+
+   A route is offered only where its command would be accepted and would
+   clear this case. The refusal stays with the code that refuses the
+   command; the route asks it, so the list and the command cannot disagree.
+
+   .. list-table::
+      :header-rows: 1
+      :widths: 14 50 36
+
+      * - Route
+        - Offered when
+        - Not offered: the reason shown
+      * - ``fix``
+        - always
+        - (always open)
+      * - ``once``
+        - a guideline: ``guideline_override_refusal`` has no objection and
+          something other than an unreadable file stands against it. A
+          check: it is asked at a hook, or it is ``sweep.no_full_run``
+        - "A file nobody could read is never let through." · the refusal's
+          own plain sentence · "At this step a check cannot be let through
+          on its own."
+      * - ``line``
+        - each finding of the rule has a fingerprint
+        - "This rule is about the whole change, not about a line."
+      * - ``file``
+        - a guideline an exception reaches (not ``engine``, not derived
+          from the plug-ins list)
+        - "This rule comes from the project's list of plug-ins and takes
+          no exception of its own."
+      * - ``warn``, ``retire``
+        - a declared rule; ``warn`` on a layer rule lowers the map, and
+          ``retire`` is refused there
+        - "This rule comes from the layer map. Lower the map, or switch it
+          off." · the plug-ins list's as above
+      * - ``check``
+        - ``rules loosen``'s own planner accepts the check at ``warn``, or
+          says it needs no ruling there; then the line is the setting
+        - "This project holds its docs strictly, and that check cannot be
+          lowered." · "Work done on a forbidden model stops at every
+          level."
+      * - ``baseline``
+        - the known list can hold the finding, and the change adds or
+          redefines the rule, or the main branch keeps no list
+        - "The list of known findings can only shrink, and this rule is
+          older than the change."
+      * - ``approve``, ``essential``
+        - the finding is a plug-in's missing approval; a red or missing
+          "locked" run of a plug-in with no entitlement
+        - (not named: it is about another question)
+      * - ``mark``
+        - ``privacy.clean`` found a match in a file
+        - (not named)
+      * - ``force``
+        - the case stopped a step of the pipeline, a session or an item
+        - "There is no step to push through: the rule stopped one action."
+
+   - **A reason is shown, never a gap.** A route a reader would expect and
+     does not find is named with its reason, after the open ones. One that
+     answers another question is not named.
+   - **One refusal, two readers.** ``guideline_override_refusal`` answers a
+     value holding a plain sentence, held to :need:`DEC_ADR_044_D1`'s rule,
+     and the command's fuller text it has today, ids and commands included.
+     A surface draws the first and the refused command prints the second.
+   - **ADR-041 increment 8, in either order.** That increment makes the
+     same function refuse an override of a ``markers`` rule
+     (:ref:`its ruling 21 <adr-041-ruling-21>`). This record asks that
+     function and holds no list of rules of its own. Built first, this
+     record offers ``once`` on a marker with the ``main`` sentence, until
+     increment 8 adds its case and the route moves to "not offered" on
+     every surface with no edit there. Built second, it takes the refusal
+     as it finds it, and the fix lines increment 8 wrote by hand give way
+     to the description. Its new gate ``guidelines.blocking_markers`` is
+     one more gate whose findings name their rules. The reason shown: "An
+     added marker takes no override: once it lands it counts as already
+     there, with no record in the rules."
+   - **Two ways that reach far past the case are no routes.** ``invariant
+     standdown`` would clear the check too, by switching almost every rule
+     off for the rest of the run; and for one guideline, so would lowering
+     the check that holds all of them. Each is named once, last under "not
+     offered": "Switch every rule off for a while: it would let through far
+     more than this." and "Make the whole guidelines check only warn: no
+     rule would stop anything any more."
+   - **A judgement the user overturned**, on a rule the project owns, offers
+     no ``once``: "You overturned this judgement, so the work is done again
+     first." ``guideline_override_refusal`` refuses it since BUG_203
+     (:need:`DEC_ADR_040_B203`), so the route asks it like any other. The
+     overturn stands until the change differs and the rule passes again
+     (:ref:`ADR-040 ruling 13 <adr-040-ruling-13>`), and ``once`` is back
+     only then. On a
+     rule the *user* owns ``once`` stays, and its request names the overturn.
+   - **A setting that narrows a check** (an excluded path, the coverage
+     floor, the paths a sweep holds back) is how a project is set up, not an
+     answer to one blocked change. Where a gate knows one that applies it
+     says so in its fix lines, as today.
+   - **Who may take it** is resolved from what the command asks: a route the
+     user signs says "at the Mac" where no signer is registered. ``check``
+     and ``force`` say "at the Mac" on every machine until increment 6 gives
+     their commands the signed route; then the answer changes in one place.
+   - **A route the engine cannot answer about** (a ruleset that does not
+     load, a merge base that cannot be read) leaves ``fix`` and ``force``,
+     and says "The project's rules cannot be read, so no other way can be
+     judged." or "The change cannot be compared with the main branch, so no
+     other way can be judged."; the read's own error is beside it, for the
+     CLI and for Technical details.
+
+.. dec:: Ruling 2: a rule may add one sentence of its own, which the user signs
+   :id: DEC_ADR_044_D5
+   :status: accepted
+   :part_of: DEC_ADR_044
+   :affects: COMP_CORE_GUIDELINES, COMP_DOMAINS_GUIDELINES, COMP_CMD_GUIDELINES, COMP_CORE_RULES
+
+   - **The key.** ``consequence``, optional on a rule of the ruleset: one
+     line of at most 200 characters. It is shown after the engine's
+     sentence, under "This rule adds", on every route but the fix, and
+     never in the engine's place. It is a plain-word field like the others
+     (:need:`DEC_ADR_044_D1`): one that holds a command, an option or an id
+     of a rule or a gate is refused, at the command and at load.
+   - **How it is written.** No command changes a rule's words today, and no
+     agent edits the ruleset by hand. A ruling command joins the group:
+     ``invariant guidelines consequence <rule> --say "<sentence>" (--by
+     <who> | --to <signer>) --reason <why>``, and ``--clear`` in place of
+     ``--say``. It confirms and signs as ``guidelines except`` does, and
+     writes the rule's ``ruled``. Its request says what it does as every
+     ruling's does (:need:`DEC_ADR_044_D8`).
+   - **It is guarded.** ``guidelines.user_rules_ruled`` counts the sentence
+     among the words of a rule: added, changed or removed on an ``owner:
+     user`` rule without a new ruling, it fails. A sentence that softened a
+     permanent pass would mislead the user at the moment of the choice.
+   - **It moves no verdict.** The sentence is in neither the statement, the
+     ``applies_to`` nor the check, so a verdict judged against the pin
+     stands (:ref:`ADR-037 ruling 11 <adr-037-ruling-11>`).
+   - **A derived rule takes none.** Its words are the map's; the command
+     refuses it, naming the map (*design reading*).
+   - The privacy scan reads it, as it reads every text the ruleset holds.
+
+.. dec:: The command's answer: fix lines say how to fix, then the routes, in text and in --json
+   :id: DEC_ADR_044_D6
+   :status: accepted
+   :part_of: DEC_ADR_044
+   :amends: DEC_ADR_012_D4, DEC_ADR_032_D7
+   :affects: COMP_CORE_RULES, COMP_CMD_PIPELINE, COMP_CMD_RULES, COMP_CMD_SESSION, COMP_HOSTS_CLAUDE_CODE, COMP_DATA_AGENTS
+
+   - **``fixes`` keeps one meaning**: how the cause is fixed. Every line
+     that names a way past the check leaves it, in every gate, and the same
+     line comes back as a route where it works. ``docs.updated`` no longer
+     tells a reader to force it, and ``privacy.clean`` no longer names an
+     override no step spends.
+   - **A fix line must clear the check.** Some checks read how the work was
+     done, which later work cannot change. ``docs.ahead_of_code`` today says
+     to update the documents now, and that does not clear it. Its fix says
+     what does: start the run again from its design, on the same branch,
+     with the documents as they now stand. Increment 2 holds each check's
+     fix lines to this.
+   - **Where the block is printed.** Where something was refused: an
+     advance, a merge, a session's or an item's move, ``pipeline ack``, a
+     tool call a hook denies; and by ``invariant check <rule>`` for a rule
+     named on its line. ``pipeline gates`` and a bare ``check`` list many
+     checks nobody has met yet, so they print one line per blocking one,
+     "to see how it can be settled: invariant check <rule>".
+   - **The block**, one per rule that stops the step (*design reading*, its
+     layout)::
+
+        “Open/closed” (solid.open-closed) stops this landing. The rule is yours.
+          It says: a new kind of row was added as a branch in panel.py.
+          If it lands without a fix: Permanent. Each change is asked about once.
+            After this one lands, nobody is asked about it again, and later
+            changes are judged only on what they change themselves.
+
+          * Fix the cause [fix] (recommended)
+              fix what the fail cites, then judge it again:
+              invariant guidelines verdict solid.open-closed --status pass
+          - Let it through once [once]
+              Reach: this rule, in this one landing. Skips: its failing judgement.
+              Recorded: on the session and in the log of signed rulings.
+              Cost: the project's rules do not show it.
+              Right when the rule is right and this one change has to go first.
+              You sign it: invariant override solid.open-closed --to <signer>
+                --reason "<why>" --json
+          - Allow this file [file] …
+          - Make the rule only warn [warn] …
+          - Remove the rule [retire] …
+          - Let everything through, this once [force] …
+          Not offered: Allow this one line: this rule is about the whole change,
+            not about a line.
+
+     Rules with the same open routes share one block, naming each rule, so
+     five fails do not print the same six routes five times.
+   - **``--json``.** Each blocking verdict gains ``choices``, a list of
+     ``{case, follows, permanent, adds, offers, withheld}``. An offer is
+     the route's fields with its words filled in, ``commands`` and ``asks``
+     (whether the user must rule). ``fixes`` stays a list of lines.
+   - **The agents.** The two templates that propose a way past a rule carry
+     no list of commands: they paste the block the engine printed under
+     ``PROPOSED EXCEPTIONS``, so what the user reads in a report is what the
+     page shows. "Fix the code", "propose, never waive" and who may run what
+     are unchanged.
+   - **A hook's denial** prints the title, the sentence of what follows and
+     each open route on two lines, because a host caps what a denial may
+     say. ``invariant check <rule>`` has the rest.
+
+.. dec:: The routes travel beside what is signed, never inside it
+   :id: DEC_ADR_044_D7
+   :status: accepted
+   :part_of: DEC_ADR_044
+   :affects: COMP_CORE_SIGNING, COMP_CORE_SIGNINGSTORE, COMP_DOMAINS_SIGNING, COMP_CMD_GUIDELINES
+
+   *Design reading.* A request gains ``choices``, the :need:`DEC_ADR_044_D1`
+   data for the case it is about, and for the route it asks for. It is not
+   part of the plan, so not of the digest, the challenge or the record.
+
+   - **Why beside.** The signature covers what will be written: the files
+     before and after, the lines, the question. The routes not taken write
+     nothing. Inside the digest they would break
+     :ref:`ADR-037 ruling 9 <adr-037-ruling-9>` and
+     :ref:`ruling 29 <adr-037-ruling-29>`: the same command run again finds
+     its request by the digest, and a reworded sentence, a second finding
+     or a newer invariant would make it another plan, a second push, and a
+     decline that no longer answers. The signed record would also carry six
+     routes nobody chose into the project's log.
+   - **"Nothing is signed that was not shown" holds.** What is signed is
+     still shown whole under "What you sign". The routes add to what is
+     shown and take nothing from it.
+   - **Whose words they are.** The engine derives them when the command
+     files the request. No agent hands them in, and no option of a ruling
+     command takes them.
+   - **As they stood.** A found request keeps the choices it was filed
+     with; they are not derived again on a rerun.
+   - **A request about no blocked check** (a model for a queue entry, rules
+     added or adopted, a plug-in approved ahead of need) carries none. Its
+     screen stays as it is.

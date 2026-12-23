@@ -27,6 +27,7 @@ leg, alone, bounded by the target's timeout, recorded in the record's
 
 from __future__ import annotations
 
+import hashlib
 import subprocess
 from collections.abc import Callable
 from dataclasses import asdict, dataclass, field, replace
@@ -562,8 +563,7 @@ class SweepDomain:
 
     def _file(self, keys, context: _Context, settled: core.Settled, dry_run: bool):
         """File each key as a bug, and say which store paths the filing changed."""
-        store = project_relative(self.manifest.get("items.path") or "docs/backlog", [self.root])
-        before = None if dry_run else git.status_paths(self.root, store or ".")
+        before = {} if dry_run else self._store_state()
         filed: list[dict] = []
         workitems = WorkItemDomain(self.manifest)
         for key in keys:
@@ -579,9 +579,21 @@ class SweepDomain:
             filed.append({"key": key, "item": item, "title": title})
         if dry_run or not keys:
             return filed, []
-        after = git.status_paths(self.root, store or ".") or set()
-        changed = sorted(line[3:] for line in after - (before or set()))
-        return filed, changed
+        after = self._store_state()
+        return filed, sorted(path for path, held in after.items() if before.get(path) != held)
+
+    def _store_state(self) -> dict[str, str]:
+        """Each file of the items store that git reports, with a digest of what
+        it holds. Its status alone would not do: a page of several items that
+        nobody has committed yet is untracked before a bug is filed on it and
+        untracked after (ADR-047 D7)."""
+        store = project_relative(self.manifest.get("items.path") or "docs/backlog", [self.root])
+        state = {}
+        for line in git.status_paths(self.root, store or ".") or ():
+            path = self.root / line[3:]
+            held = path.read_bytes() if path.is_file() else b""
+            state[line[3:]] = hashlib.sha256(held).hexdigest()
+        return state
 
     # -- the record and its commit (D9) ------------------------------------
 

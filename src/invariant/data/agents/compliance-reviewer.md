@@ -492,6 +492,38 @@ injection · migrations & data safety · the project's documented store/scope
 invariants · UI rules · testing rules · ecosystem gotchas · code quality —
 including the duplication-registry cross-check, if the docs keep one.
 
+**The documents the change touches.** Ask the engine for their length and
+their place, and paste what it prints:
+
+```
+invariant check docs.page_size docs.page_level
+```
+
+`docs.page_size` fails a page of more than `docs.pages.max_lines` lines that
+the change made longer, and names the command that cuts it: `invariant docs
+move` for an architecture page, `invariant docs decision split` for a
+decision record. `docs.page_level` fails a new architecture page that lies in
+no level's folder; `invariant docs page new` puts one where it belongs. Both
+start once the project's pages are sorted by level, and their N/A before that
+is the engine's. Clear a fail in Phase 3. Never raise the limit and never
+lower either rule to get past one: that is the user's ruling, so a page you
+cannot cut is `[NEEDS-USER]`.
+
+Then read those pages for what no rule sees. Each finding is a `[WARN]` with
+its page and line, put right in Phase 3:
+
+- **Text on the wrong level**, where the pages are sorted by level. What a
+  part owns belongs on its component page, what the system does from start to
+  end on a function page, what it keeps track of on a domain page, where
+  something outside meets it on an interface page, a device on a hardware
+  page, where a part runs on a deployment page; the layers and what crosses
+  them on the system and subsystem pages.
+- **A page that became a diary.** A page describes its one subject as it
+  stands; "Built in increment 3" belongs in the decision record. Text the
+  change only moved keeps its words and is no finding.
+- **A page near the limit**, within a tenth of it, where `docs.page_size` has
+  started: cut it now, or the next change is stopped.
+
 ---
 
 <!-- invariant:section phase-3 -->
@@ -517,7 +549,9 @@ For each `[BLOCKER]` and `[WARN]` found in Phase 2, attempt to fix it. Categoriz
 - For every touched source file under the configured coverage floor, write tests in the paired test file to bring it over. Write failing tests first, then verify they pass in Phase 6. Use the project's existing test patterns (its in-memory store fixtures, its mock dependency container, etc.).
 
 ### Doc fill (do it now)
-- For every structural change, update the relevant architecture doc under `paths.docs` — diagrams, dependency arrows, data-flow lists. After edits, rebuild docs in Phase 6.
+- For every structural change, update the relevant architecture doc under `paths.docs` — diagrams, dependency arrows, data-flow lists. Where the pages are sorted by level, that is the page of its level, added with `invariant docs page new <level> "<title>"` when the subject has none. After edits, rebuild docs in Phase 6.
+- Text the change wrote on the wrong level goes to the page of its level, and a diary entry to the decision record; the page then says what is.
+- A page over or near the limit is cut with `invariant docs move <plan.yaml>`, which puts sections on pages of their own and keeps a page the plan names among the new ones too, or with `invariant docs decision split <ADR-nnn>` for a decision record. Both refuse a cut that loses a line, a need or a label, so never cut a page by hand where they serve.
 
 ### Judgment-call BAIL (do NOT auto-fix — report and stop)
 Stop the pipeline (no commit) and report if any of these are needed:
@@ -899,6 +933,8 @@ REVIEW (every rule reviewed by hand)
   [WARN]    ui.swap-subscription   new VM missing the swap-event subscription — FooVM.<ext>:22
   [OK]      arch.no-singletons-in-views   (12 view files inspected)
   [OK]      debug-gating   all debug affordances guarded
+  [OK]      docs.page_size, docs.page_level   (as printed by invariant check)
+  [WARN]    docs.wrong-level   the import flow on a component page — <paths.docs>/components/importer:41, belongs on functions/import
   [N/A]     migrations   no migrations touched
   …
   (every rule listed)

@@ -1,0 +1,54 @@
+``cli/main``
+============
+
+.. comp:: ``cli/main``
+   :id: COMP_CLI_MAIN
+   :part_of: SUB_COMMAND_LINE
+
+   **Owns:** the ``invariant`` command line, every command group of :doc:`/architecture/cli`,
+   the one route into the engine for hooks, agents and people alike; building
+   each command's context and injecting host and oracle seams into the layers
+   below. It is the plugins map's composition root and presence registry
+   (:need:`DEC_ADR_033_I7`): ``build_parser(without=...)`` builds the parser
+   with the named top-level groups left out, which only the removal harness
+   asks for; ``main`` builds every group. ``cmd_pipeline_build`` and
+   ``cmd_pipeline_lint`` import the ``pipeline`` plug-in's entry only when
+   they run and inject the domain's ``run_builds`` and ``run_lints`` into its
+   handlers (ADR-041 D11, :need:`DEC_ADR_041_I1`, :need:`DEC_ADR_041_I2`).
+   ``doctor``'s ``commands.build`` and ``commands.lint`` rows are one
+   function asked by command name (``armed_command_row``). ``oracle web``
+   composes the Recent reviews reader (``_oracle_review_reader``), and
+   ``session merge`` records the landed commit in the session's pipeline
+   (:need:`DEC_ADR_040_I3`).
+   The launch hosts (:need:`DEC_ADR_042_D3`, :need:`DEC_ADR_042_I4`):
+   ``LAUNCH_HOSTS``, one ``LaunchHost`` entry per value of ``host.launch``
+   (``tmux``, ``terminal``), each the family a launch host makes
+   (``patterns.rst#gof.abstract-factory``: the launcher, the plan's
+   terminal-app port, whether the window closes itself with nothing armed,
+   the words for where it runs); ``_launch_host``, the entry for a root, an
+   unknown name refused naming them; ``ConfiguredLauncher``
+   (``patterns.rst#gof.proxy``), the real launcher behind
+   ``_handoff_launcher``, which stands in for the launcher until a plan
+   names its root and then launches it with that root's;
+   and the tmux typer and reader composed in front of Terminal's for the
+   chain's lines (``_real_chain_typer``) and the page's talk path
+   (``_real_oracle_talk``). Since ADR-042 increment 7
+   (:need:`DEC_ADR_042_I7`) a ``LaunchHost`` also names the program it needs
+   on this machine (``program``: ``tmux``'s ``TmuxProgram``, handed
+   ``hosts/homebrew``'s ``Homebrew``; none for ``terminal``);
+   ``_launch_host_named`` is the one lookup by name, an unknown name refused;
+   ``_launch_program`` (a seam over ``_real_launch_program``) answers the
+   program for a ``host.launch`` value, for ``doctor``'s row and ``init``'s
+   offer; ``_program_install_prompter`` is the offer's prompter seam.
+   Since ADR-042 increment 5 (:need:`DEC_ADR_042_I5`), ``oracle attach``:
+   ``_oracle_windows`` (a seam over ``hosts/tmux``'s ``TmuxPanes``), the
+   scan's ``WindowProbe`` in ``_oracle_cache`` and the lookup by name, and
+   ``_oracle_attach`` (a seam over ``tmux.attach`` with
+   ``terminal_tabs.open_window`` handed in). Since ADR-042 increment 6
+   (:need:`DEC_ADR_042_I6`), ``_oracle_reaper`` (a seam over
+   ``_real_oracle_reaper``): the watcher's reaper with ``hosts/tmux``'s
+   ``TmuxSessions``, ``host_close.ReapEnder`` over ``_oracle_host_seams`` and
+   ``AuditLog.record``; ``oracle watch`` prints each of its actions as a
+   ``REAP`` line.
+
+   **Never does:** hold policy of its own; a command asks a domain or a rule.

@@ -1,0 +1,380 @@
+ADR-041: D11 to I2
+==================
+
+.. dec:: Where each piece lives: host code and the pipeline plug-in; the patterns each new abstraction applies
+   :id: DEC_ADR_041_D11
+   :status: accepted
+   :part_of: DEC_ADR_041
+   :affects: COMP_CORE_RULES, COMP_DOMAINS_PIPELINE, COMP_DOMAINS_SWEEP, COMP_ADAPTERS_BASE, COMP_CMD_PIPELINE, COMP_CLI_MAIN
+
+   ``plugins.features-are-plugins`` and ``patterns.named-or-declined``.
+
+   - **Layers.** The gates, the counting and the record fields are Entities
+     (``core/``). Running builds, lints and legs is Use Cases
+     (``domains/pipeline``, ``domains/sweep``). The readers are Interface
+     Adapters (``adapters/``). Every new arrow points inward:
+
+     - ``domains/sweep`` depends on ``domains/pipeline``'s seam and on
+       ``core``.
+     - ``core/rules`` reads evidence and calls adapter questions through
+       the existing injection.
+     - No adapter imports the engine.
+   - **Plug-ins.** In this repository's map the plug-ins are command
+     groups.
+
+     - ``invariant pipeline build`` and ``invariant pipeline lint`` belong
+       to plug-in ``pipeline``. Their handlers are written in the plug-in's
+       home, ``src/invariant/cli/commands/pipeline/``, and reached through
+       its entry from the composition root.
+     - The rest of the group stays in ``cli/main.py`` until it moves, as
+       backlog work.
+     - ``sweep``'s CLI is unchanged.
+     - Everything else is host code.
+   - **Removal runs owed.** Every increment touches host code, so each
+     owes ``empty``. Increments 1 and 2 also owe ``absent:pipeline`` and
+     ``locked:pipeline``. ``invariant check plugins.removal_proven`` gives
+     the engine's own list per increment.
+   - **Patterns.**
+
+     - The per-ecosystem readers (``lint_findings``, ``markers``,
+       ``command_hazards``, ``selector_for``) are further strategies on the
+       adapter seam (``patterns.rst#gof.strategy``), with base answers that
+       claim nothing.
+     - ``LintFinding``, ``Marker``, ``CommandReading`` and a target are
+       value objects (``patterns.rst#domain.value-object``).
+     - The ``markers`` engine is a predicate over a change, compared with
+       its base (``patterns.rst#domain.specification``).
+     - The region reader is a function, not an abstraction: none fits, and
+       none is added.
+   - **SOLID.**
+
+     - Each new adapter question has one owner and one caller role, so no
+       adapter stubs what it cannot answer beyond the base's "cannot tell"
+       (interface segregation).
+     - New ecosystems join by answering questions, never by a branch on an
+       ecosystem's name in ``core`` (open/closed).
+     - Every implementation keeps the three-valued contract, ``None``
+       relaxing nothing (Liskov substitution).
+
+.. dec:: The proof: a throwaway five-platform app outside the repository; the Windows and Linux legs owed
+   :id: DEC_ADR_041_D12
+   :status: accepted
+   :part_of: DEC_ADR_041
+   :affects: COMP_ADAPTERS_DART
+
+   Rulings :ref:`2 <adr-041-ruling-2>` and :ref:`7 <adr-041-ruling-7>`.
+
+   - The proof runs on an app made by ``flutter create
+     --platforms=ios,android,macos,windows,linux`` in a scratch directory
+     outside the repository, with ``INVARIANT_HOME`` in that directory, so
+     no real index or record is written. It uses the Flutter installed on
+     this Mac.
+   - For each gate and hazard, it shows the failing case and its fix:
+
+     - ``build.passes`` (a broken build, then fixed);
+     - ``lint.clean`` (the sample analyzer plugin's finding in a touched
+       file);
+     - the four hazards;
+     - the three marker rules (an excepted marker, and a generated file
+       set aside);
+     - a literal style value rejected through the mask;
+     - a comment-only ``.dart`` edit set aside;
+     - the sweep's matrix with an integration red filed per target.
+   - It runs the macOS, iOS and Android legs. The Windows and Linux legs
+     are recorded **owed**: in the proof's sweep they are targets whose
+     runner exits 75 until the consuming project provisions its container
+     and VM (its own work item). IDEA_091 may close with those legs owed.
+     The record says so, and the consumer's first real sweep proves them.
+
+.. dec:: What the proof changed: an explicit gate command is written, an added marker blocks in standard and takes no override, and an analyzer plugin is reached through dart analyze
+   :id: DEC_ADR_041_D13
+   :status: accepted
+   :part_of: DEC_ADR_041
+   :amends: DEC_ADR_017_D5, DEC_ADR_012_D12, DEC_ADR_012_D4
+   :affects: COMP_CORE_HOME, COMP_CORE_RULES, COMP_CORE_GUIDELINES, COMP_DOMAINS_GUIDELINES, COMP_DATA_PROFILES, COMP_ADAPTERS_DART
+
+   *Amended 2026-12-22 by* :need:`DEC_ADR_044_D4` (IDEA_096; its increment
+   1, not built): the fix lines below come from that record's description of
+   the routes, which asks ``guideline_override_refusal``. The two are built
+   in either order.
+
+   Rulings :ref:`19 <adr-041-ruling-19>`, :ref:`20 <adr-041-ruling-20>`,
+   :ref:`21 <adr-041-ruling-21>` and :ref:`22 <adr-041-ruling-22>`, on what
+   increment 7's proof found (:need:`DEC_ADR_041_I7`). Increment 8 builds
+   this decision. Each point marked *design reading* is the record's
+   reading of a ruling, for increment 8's design to confirm in the
+   architecture docs before its code.
+
+   - **An explicit gate command is written** (ruling 19, amending
+     :need:`DEC_ADR_017_D5` for these keys only). The keys are
+     ``commands.build`` and ``commands.lint``, and ``commands.<eco>.build``
+     and ``commands.<eco>.lint`` for every further ecosystem: the keys
+     whose provenance arms ``build.passes`` or ``lint.clean`` (ruling 8).
+
+     - For these keys, "what the levels below resolve" counts only the
+       configuration levels (the user's, a store's, the repository's). An
+       adapter's default is not a level. So an explicit answer equal to the
+       adapter's default is written at its level and arms the gate, through
+       ``init`` and through ``configure`` alike.
+     - An answer equal to what a configuration level below already sets
+       still writes nothing at its level, and one at a level that sets the
+       key still removes it there, as D5 has it: the gate stays armed from
+       below.
+     - What is explicit (*design reading*): an answer given through
+       ``--set``, or typed at the question. For these keys the question
+       shows the adapter's default as a hint, never as the pre-filled
+       answer, so an empty answer, and a run that may not ask, leave the
+       key unset and the gate unarmed. The questionnaire's review says,
+       beside each such answer, whether it arms the gate.
+     - Clearing is unchanged: a cleared answer removes the key, and the
+       gate is N/A again.
+     - Every other key keeps ruling 4 of ADR-017 as it is.
+   - **An added marker blocks in standard** (ruling 20, amending
+     :need:`DEC_ADR_012_D12`'s default levels for these findings only).
+
+     - A new registered rule, the mechanical twin of
+       ``guidelines.blocking_verdicts`` (:need:`DEC_ADR_032_D7`), rides the
+       landing entry beside it, at ``block`` in ``standard`` and
+       ``strict`` and ``warn`` in ``loose``. Its name is
+       ``guidelines.blocking_markers`` (*design reading*).
+     - It fails on each new or unanswerable finding of a ``blocker`` rule
+       of the ``markers`` engine in the change, unless a user-ruled
+       exception covers its line fingerprint or its path. It reads the same
+       evaluation ``guidelines.mechanical_clean`` reads, so the two cannot
+       disagree on what was added.
+     - ``guidelines.mechanical_clean`` keeps its levels and still reports
+       these findings beside its own. Its other findings, the cochange
+       kind's among them, are unchanged (*design reading*: the ruling
+       names the ``markers`` engine).
+     - A ``warn`` rule's findings never block, as for every guideline, so
+       a rule the user loosened to ``warn`` reports only.
+   - **No override for an added marker** (ruling 21, amending
+     :need:`DEC_ADR_012_D12` and the override by guideline id built under
+     :need:`DEC_ADR_012_D4` for these rules only).
+
+     - ``invariant override <rule>`` naming a rule of the ``markers``
+       engine is refused, and nothing is held. The refusal names the routes
+       below. An override naming the twin rule is refused the same way,
+       since it holds nothing but those findings (*design reading*). A
+       grant naming ``guidelines.mechanical_clean`` passes nothing the twin
+       reads.
+     - The verdict's fix lines, on both gates, offer only:
+
+       - remove the marker;
+       - ``invariant guidelines except <rule> <path> --fingerprint <fp>``
+         for the line, or ``guidelines except`` over a path (a glob where
+         the command takes one);
+       - where the rule itself is wrong, ``invariant guidelines loosen
+         <rule>`` or ``invariant guidelines retire <rule>``.
+
+       Each is the user's, given at a terminal or signed (``--to
+       <signer>``, ADR-037). Each is recorded in the ruleset, so it stays
+       visible and can be undone.
+     - A forced advance stays the user's emergency route past any gate,
+       unchanged.
+   - **An analyzer plugin is reached through dart analyze** (ruling 22,
+     refining :ref:`ruling 5 <adr-041-ruling-5>` and D5's analyzer-plugin
+     point). A project whose ``analysis_options.yaml`` enables an analyzer
+     plugin sets ``commands.lint`` to ``dart analyze``. The architecture
+     docs' lint gate says so, beside the ``flutter`` adapter's default.
+     ``flutter analyze`` on Flutter 3.47.9 ends before a plugin answers (the
+     proof's reading). No hazard is added, and D5's readers are unchanged:
+     ``dart analyze`` prints the line format they already read for both
+     tools.
+   - **Where it lives.** The write rule is host code beside the
+     questionnaire (``core/home``), used by ``init`` and ``configure``. The
+     twin rule, its levels and the override refusal are Entities
+     (``core/rules``, ``core/guidelines``) and data (``data/profiles``).
+     Every new arrow points inward. No new abstraction: the twin is one
+     more registered rule over an existing evaluation, and the refusal is
+     one more case of ``guideline_override_refusal``; no pattern applies
+     (``patterns.named-or-declined``). The removal runs are the engine's
+     list (``invariant check plugins.removal_proven``): ``empty`` for host
+     code, and ``absent:`` and ``locked:`` of the ``init`` or
+     ``configure`` plug-in where the change touches its home.
+   - **This repository.** invariant declares no Dart ecosystem, so no
+     ``markers`` rule is in its ruleset and the twin is N/A here. Its
+     ``commands.lint`` is already written at its repository level. No edit
+     to ``docs/guidelines/ruleset.yaml`` is owed.
+
+As built: increment 1 (2026-12-08)
+----------------------------------
+
+D1 and D2's timeout, as the architecture docs describe them (``manifest.rst``,
+"The build gate"; ``state_model.rst``, the pipeline domain's build runs;
+``cli.rst``, ``pipeline build`` and ``doctor``'s ``commands.build`` row;
+``overview.rst``, ``core/builds``, ``cli/commands/pipeline`` and the
+components they change). Where the build settles what the text left open:
+
+.. dec:: ADR-041 increment 1 as built: the build gate, armed by provenance, recorded per ecosystem, held at the landing of the lanes that land code
+   :id: DEC_ADR_041_I1
+   :status: accepted
+   :part_of: DEC_ADR_041
+   :affects: COMP_CORE_BUILDS, COMP_CORE_MANIFEST, COMP_CORE_RULES, COMP_CORE_MACHINES, COMP_DOMAINS_PIPELINE, COMP_CMD_PIPELINE, COMP_CLI_PIPELINE, COMP_CLI_MAIN, COMP_DATA_PROFILES
+
+   Every item below is a *design reading*; none changes a ruling.
+
+   - **Armed by provenance.** ``Manifest.set_by_configuration(dotted)``
+     answers whether a value's provenance is a configuration level, the
+     user's, a store's or the repository's (``CONFIG_LEVELS``: ``user:``,
+     ``store:``, ``repo:``); ``default``, ``adapter:<eco>``, ``profile:``
+     and ``env:`` are not. ``core/builds.arming(manifest, name)`` answers
+     one ``Arming`` per declared ecosystem (``patterns.rst#domain.value-object``):
+     its key (``command_key``), its template, its provenance and whether it
+     is armed, which is a non-empty template set at a configuration level.
+     It is asked by command name, so increment 2's lint gate arms the same
+     way.
+   - **One module owns the record.** ``core/builds`` (Entities) writes and
+     reads ``evidence["build_runs"]``: ``build_record`` builds the entry D1
+     fixes, and ``build_answer`` reads the latest run of an ecosystem over
+     the tree in hand (signed before and after it, the two equal and equal
+     to the tree now, as a fitness run is read), answering ``pass``,
+     ``fail`` or ``missing`` with a note (``BuildAnswer``, a value object).
+     The writer, ``domains/pipeline``, and the reader, ``core/rules``,
+     share one shape.
+   - **The run.** ``PipelineDomain.run_builds`` runs each armed ecosystem's
+     build, one after another, each recorded under the record's lock as it
+     ends. ``passed`` is exit 0 within the bound. A run past
+     ``methodology.gates.build_timeout`` has ``exit_code`` null,
+     ``timed_out`` true and a note naming the bound. A command that cannot
+     be started is red, ``exit_code`` null, the reason in ``note``. A red
+     run's note is the last line it printed, at most 200 characters.
+     ``hazards`` are the ecosystem adapter's output hazards that match what
+     the run printed, the reading a test run already takes. ``--ecosystem``
+     naming an ecosystem the project does not declare, or one not armed, is
+     refused and nothing runs. With nothing armed the command runs and
+     records nothing and says why, exit 0; it exits 1 when a build it
+     recorded is red.
+   - **Outside the code.** D1's "the docs project, the declared stores and
+     the records" is every path a record key of the manifest holds
+     (``RECORD_PATH_KEYS``: the docs, the backlog, the guidelines records,
+     memory, reports, sweeps and the queue) and the docs project's source
+     directory. Every other path is code: the manifest, a test, a
+     ``pubspec.yaml``, a platform folder, a build script.
+   - **The lanes that land code.** D1 names ``tdd``, ``bugfix``, ``chore``
+     and ``spec-first``, never ``docs`` or ``docs-project``, and
+     ``docs-project`` also carries ``test.all_pass`` at its landing. So
+     ``core/machines.lands_code`` asks two things of a lane: its landing
+     state's entry carries ``test.all_pass``, and it has a work state, one
+     with none of the ``design``, ``review``, ``landing`` and ``abandon``
+     roles. ``docs`` and ``docs-project`` write in their design state and
+     have none. It is read by role, so no machine file names the gate, and
+     a project's own lane is read the same way.
+   - **Doctor.** ``command_needs`` reads ``build.passes`` as a gate on
+     ``commands.build`` (``command_of_gate``), so the row names the lanes
+     whose landing reads it from the same assembly the test and coverage
+     rows read, and passes whether or not a build is armed.
+   - **The handler is the pipeline plug-in's.** ``cli/commands/pipeline``
+     holds ``pipeline build``'s handler behind its entry, ``__init__``. The
+     host names no SDK surface, so the plug-in imports no host code: the
+     composition root injects the domain's runner, the reason nothing is
+     armed and the output function
+     (``patterns.rst#enterprise.dependency-injection``), and imports the
+     entry only inside ``cmd_pipeline_build``, so a build without the
+     plug-in imports none of it.
+   - **Not in this increment:** the cadence (``build.passes`` is not
+     schedulable until increment 3), ``Hazard.command`` and
+     ``command_hazards`` (increment 6), the lint gate (increment 2).
+
+As built: increment 2 (2026-12-08)
+----------------------------------
+
+D5, as the architecture docs describe it (``manifest.rst``, "The lint gate";
+``state_model.rst``, the pipeline domain's lint runs; ``cli.rst``, ``pipeline
+lint`` and ``doctor``'s ``commands.lint`` row; ``overview.rst``,
+``core/lints``, the adapters' ``lint_findings`` and the components they
+change). Where the build settles what the text left open:
+
+.. dec:: ADR-041 increment 2 as built: the lint gate, armed by provenance, its findings read by path and line from what the tool prints, blocking only in touched files
+   :id: DEC_ADR_041_I2
+   :status: accepted
+   :part_of: DEC_ADR_041
+   :affects: COMP_CORE_LINTS, COMP_CORE_BUILDS, COMP_CORE_RULES, COMP_CORE_MACHINES, COMP_DOMAINS_PIPELINE, COMP_ADAPTERS_BASE, COMP_ADAPTERS_PYTHON, COMP_ADAPTERS_DART, COMP_CMD_PIPELINE, COMP_CLI_PIPELINE, COMP_CLI_MAIN, COMP_DATA_PROFILES
+
+   Every item below is a *design reading*; none changes a ruling.
+
+   - **Armed as the build is.** ``core/builds.arming(manifest, "lint")``,
+     the reading increment 1 built to be asked by name: a declared
+     ecosystem's lint is armed where a configuration level sets its
+     ``commands.lint`` (``commands.<eco>.lint``). ``unarmed_reason`` names
+     the command it reads, so the lint's reason says "no lint is armed".
+   - **One module owns the lint record.** ``core/lints`` (Entities) writes
+     ``evidence["lint_runs"]`` (``lint_record``: exactly D5's ``{ecosystem,
+     command, exit_code, findings, tree, note}``) and reads it
+     (``lint_answer``, a ``LintAnswer`` value object,
+     ``patterns.rst#domain.value-object``: ``pass``, ``fail`` or ``missing``,
+     the findings that block and those only reported). A run is over the
+     tree in hand by the build's own test (``core/builds.over_tree``, made
+     public for it). Findings are recorded as plain mappings, ``{path, line,
+     code, message}``, so the engine reads them without importing the
+     adapter's ``LintFinding``.
+   - **An empty list beside a non-zero exit.** The reader cannot see the
+     exit status, so ``lint_record`` applies D5's rule as it writes: an
+     empty list from a run that exited non-zero, or could not start, is
+     recorded as ``findings: null``.
+   - **Where ``LintFinding`` lives.** In ``adapters/base`` beside
+     ``Reference``, since no adapter imports the engine (D11). The base's
+     ``lint_findings`` answers ``None``; ``placed_findings`` is the one
+     place a printed path is placed: an absolute path inside the project is
+     made relative, one outside it is dropped, as is a relative one that
+     climbs out of it; a relative path is read against the project root,
+     where the lint runs, and one naming no file there makes the whole
+     reading ``None``. A lint run from a subfolder prints paths relative to
+     it, and placing them at the root would pass a finding in a touched file.
+   - **What a reader reads.** Each reader reads the findings from the
+     standard output, where ruff, ``dart analyze`` and ``flutter analyze``
+     print them, and must account for every non-blank line there: a finding
+     or a line the tool is known to print (a progress line, a summary, ruff's
+     source context, help and separators). Any other line answers ``None``.
+     The standard error is not read for findings: it carries the runner's
+     and the tool's own messages (``uv``'s environment lines, ``flutter
+     analyze``'s closing count). A tool that stops before linting prints no
+     finding and exits non-zero, which is recorded ``null`` above.
+   - **Ruff's two formats.** Ruff 0.16 prints its ``full`` format by
+     default (run on this repository): a header ``<code> [*] <message>``, an
+     arrow line, ``--> <path>:<line>:<col>``, then the source in a numbered
+     gutter, ``help:`` lines and diff separators. The python reader accounts
+     for it and for the ``concise`` one-liner D5 names
+     (``adapters/python_lint``), so this repository's
+     ``commands.lint`` (``uv run ruff check .``) stays as it is. A header ruff
+     gives no rule code (``invalid-syntax``) is a line the reader cannot
+     account for, so a syntax error falls back to the exit status.
+   - **Dart and flutter read both formats.** The format is the tool's, not
+     the ecosystem's, and a Flutter project may lint with ``dart analyze``,
+     so ``DartAdapter.lint_findings``, which ``FlutterAdapter`` inherits,
+     reads both lines D5 names (``adapters/dart_lint``), the severities ``error``, ``warning``,
+     ``info``, ``lint`` and ``hint`` with their padding, the ``Analyzing
+     ...`` line and the counts. ``--format=machine`` is not read.
+   - **No bound.** A lint has no timeout: D2's ``build_timeout`` is the
+     build's, and none was ruled for the lint. A lint that cannot start is
+     recorded with ``exit_code`` and ``findings`` null and the reason as its
+     note, so the exit status fails it.
+   - **The gate.** ``lint.clean`` takes ``build.passes``'s N/A by the same
+     code (``_code_change`` in ``core/rules``): nothing armed, a change
+     touching nothing, and one whose every touched file lies outside the
+     code. Each armed ecosystem is answered on its own. A finding fails
+     where its path is a file the change touches in the tree in hand; every
+     other finding is named in the clean verdict's detail as reported. With
+     several ecosystems the fix names each one,
+     ``invariant pipeline lint --ecosystem <eco>``.
+   - **Injected beside the build.** ``core/machines.LINT_GATES`` puts
+     ``lint.clean`` on the landing entry of the lanes ``lands_code`` names,
+     next to ``build.passes``; ``command_of_gate`` reads it as a gate on
+     ``commands.lint``, so ``command_needs`` names its lanes.
+   - **Doctor.** One row function, ``armed_command_row``, answers both the
+     ``commands.build`` and the ``commands.lint`` rows by command name and
+     gate, so the lint row is the build row's reading.
+   - **The handler is the pipeline plug-in's.** ``cli/commands/pipeline/lint``
+     beside ``build``, behind the same entry: the composition root injects
+     the domain's ``run_lints``, the reason nothing is armed and ``emit``,
+     and imports the entry only inside ``cmd_pipeline_lint``. The command
+     exits 1 when a lint it recorded exited non-zero or could not start, as
+     the tool did; ``lint.clean`` judges the findings against the change.
+   - **This repository.** Its ``commands.lint`` is set at the repository
+     level (``repo:.claude/invariant.yaml``), so python is armed and every
+     landing of a lane that lands code owes a ruff run over the tree in
+     hand. Ruff's findings in files the change does not touch are reported
+     only; a touched file must be clean.
+   - **Not in this increment:** ``Hazard.command`` and the hazards a lint run
+     could carry (increment 6); the proof's sample analyzer plugin
+     (increment 7).

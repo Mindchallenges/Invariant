@@ -40,7 +40,9 @@ from .agents import TIERS
 from .errors import ManifestError, UnknownRuleError
 from .home import UserConfig, load_user_config
 from .identity import repo_identity
+from .levels import level_problems
 from .needs import ITEM_ROLES
+from .pages import DEFAULT_LIMIT
 from .privacy import DEFAULT_PATTERNS, parse_allow
 from .stores import (
     POINTER,
@@ -341,11 +343,18 @@ DEFAULTS: dict[str, Any] = {
         "diagrams": "mermaid",
         "index": None,
         "require_diagram_update": True,
-        # The architecture docs assessment (ADR-016 D1, D2, D9). Read-only:
-        # it feeds `docs assess` and the `docs.assessment` doctor row, and no
-        # gate. The defaults are the starter overview.md's shape.
+        # The levels the architecture pages are sorted by (ADR-047 D1): null
+        # is the template's eight (core/levels), and a list replaces them
+        # whole, each entry an id and a folder under `paths.docs`.
+        "levels": None,
+        # How long one page of the docs project may be, in lines (ADR-047 D2);
+        # null turns the limit off.
+        "pages": {"max_lines": DEFAULT_LIMIT},
+        # The architecture docs assessment (ADR-016 D1, D2, D9; ADR-047 D3).
+        # Read-only: it feeds `docs assess` and the `docs.assessment` doctor
+        # row, and no gate. The defaults are the starter's shape.
         "assess": {
-            "checks": ["sections", "areas", "links"],
+            "checks": ["sections", "areas", "links", "size", "levels"],
             "sections": ["Layers", "Component responsibilities", "Compliance checklist"],
             "areas": {"from": "adapter", "globs": [], "declared": [], "exclude": []},
         },
@@ -361,8 +370,8 @@ DEFAULTS: dict[str, Any] = {
         "adopt": {"mode": None, "source": None},
         # The docs project's needs (ADR-018 D2, D3, D6, D10). `state` is
         # `migrating` until the migration's last step writes `enforced`.
-        # `types` null means the seven baseline types (core/needs), the item
-        # types following `items.id_prefix`; a list replaces them whole.
+        # `types` null means the default types (core/needs), the item types
+        # following `items.id_prefix`; a list replaces them whole.
         # `srcdir` null means the nearest directory at or above `paths.docs`
         # holding a conf.py, below the root.
         # `refused_paths` null means D8's default globs (core/needs,
@@ -492,7 +501,8 @@ DEFAULTS: dict[str, Any] = {
         "plan_stale_days": 7,
     },
     # The markdown backend stores one file per item, so its path is a
-    # directory. The json and sphinx_needs backends treat it as a single file.
+    # directory, and json's is a single file. sphinx_needs takes either: one
+    # page (`<name>.rst`), or a folder of pages of several items (ADR-047 D7).
     "items": {
         "backend": "markdown",
         "path": "docs/backlog",
@@ -504,7 +514,7 @@ DEFAULTS: dict[str, Any] = {
         # inconsistent with its neighbours and unlinkable.
         "id_strategy": "numeric",
         # Where retired entries live, in the backend's own format: a file for
-        # json and sphinx_needs, a directory for markdown. Unset, there is no
+        # json, a directory for markdown, either for sphinx_needs. Unset, there is no
         # closed store. Set, id minting and an explicit id's uniqueness check
         # read it too, so a retired id is never spent twice (BUG_074 (c)).
         # Nothing writes it yet: retirement on close is deferred (IDEA_019).
@@ -792,9 +802,11 @@ _VERDICTS_KEYS = ("note_max_chars",)
 _ASSESS_KEYS = ("checks", "sections", "areas")
 #: The `docs` keys this build reads, and the onboarding modes (ADR-016 D9).
 _DOCS_KEYS = (
-    "format", "diagrams", "index", "require_diagram_update", "assess", "onboarding", "adopt",
-    "needs",
+    "format", "diagrams", "index", "require_diagram_update", "levels", "pages", "assess",
+    "onboarding", "adopt", "needs",
 )
+#: The `docs.pages` keys this build reads (ADR-047 D2).
+_PAGES_KEYS = ("max_lines",)
 #: The `docs.needs` keys this build reads (ADR-018 increment 3).
 _NEEDS_KEYS = (
     "state", "types", "srcdir", "require_links", "decision_statuses", "refused_paths",
@@ -819,7 +831,7 @@ ONBOARDING_MODES = ("off", "incremental", "all_at_once")
 #: The `docs.adopt` keys and modes (ADR-016 D7, D9); null is no adoption.
 _ADOPT_KEYS = ("mode", "source")
 ADOPT_MODES = ("in_place", "copy")
-ASSESS_CHECKS = ("sections", "areas", "links")
+ASSESS_CHECKS = ("sections", "areas", "links", "size", "levels")
 _AREAS_KEYS = ("from", "globs", "declared", "exclude")
 AREA_SOURCES = ("adapter", "globs", "declared")
 _DECLARED_AREA_KEYS = ("path", "name")
@@ -1456,6 +1468,7 @@ class Manifest:
         self._validate_freshness_level()
         self._validate_guidelines()
         self._validate_docs()
+        self._validate_docs_pages()
         self._validate_docs_needs()
         self._validate_floor()
         self._validate_rulings()
@@ -2089,6 +2102,28 @@ class Manifest:
             raise ManifestError(
                 f"docs.onboarding is {mode!r}; it is one of "
                 f"{', '.join(ONBOARDING_MODES)}."
+            )
+
+    def _validate_docs_pages(self) -> None:
+        """Refuse a `docs.levels` or `docs.pages` value this build cannot read
+        (ADR-047 D1, D2), naming it: a level list with a problem
+        (``core/levels``), or a limit that is not null or a whole number of at
+        least 1. ``true`` is refused: it would read as a limit of one line."""
+        levels = self.get("docs.levels")
+        problems = [] if levels is None else level_problems(levels)
+        if problems:
+            raise ManifestError("docs.levels: " + "; ".join(problems))
+        pages = self.get("docs.pages")
+        if not isinstance(pages, Mapping):
+            raise ManifestError(f"docs.pages must be a mapping, got {pages!r}")
+        _refuse_unknown("docs.pages", pages, _PAGES_KEYS)
+        limit = pages.get("max_lines")
+        if limit is not None and (
+            isinstance(limit, bool) or not isinstance(limit, int) or limit < 1
+        ):
+            raise ManifestError(
+                f"docs.pages.max_lines is {limit!r}; give the most lines one page of "
+                f"the docs may have, a whole number of at least 1, or null for no limit"
             )
 
     def _validate_docs_needs(self) -> None:

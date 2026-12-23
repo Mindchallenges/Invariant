@@ -7,13 +7,14 @@ builds it strictly, and a change that touches it lands only on a green build.
 
 .. toctree::
    :maxdepth: 2
+   :titlesonly:
 
-   {{architecture}}
+   {{architecture}}/index
    requirements
    decisions/index
    ui
    rules
    checklist
    patterns
-   backlog
+   backlog/index
    plan

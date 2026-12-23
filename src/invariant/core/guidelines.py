@@ -95,12 +95,14 @@ from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, fields, is_dataclass, replace
 from datetime import date
 from difflib import get_close_matches
-from pathlib import Path
+from itertools import chain
+from pathlib import Path, PurePosixPath
 from typing import Any
 
 import yaml
 
 from . import needs as needs_reader
+from . import pages as page_reader
 from .errors import InvariantError
 from .manifest import glob_matches, project_relative
 
@@ -2721,6 +2723,116 @@ def set_plugin_ruling(text: str, plugin_id: str, key: str, value: Mapping) -> Ru
     edited = "".join(lines)
     _exact(edited, expected, entry)
     return RulesetEdit(edited, entry)
+
+
+def widen_rule(
+    text: str, rule_id: str, applies_to: Sequence[str] = (), links: Sequence[str] = ()
+) -> str:
+    """``text`` with each path the rule ``rule_id`` does not hold yet added at
+    the end of its ``applies_to`` and its ``links`` (ADR-047 D6).
+
+    Where a page's text moves, a rule that names the page names its new places
+    too, and keeps the old name beside them. Adding widens, so it needs no
+    ruling (DEC_ADR_032_D7), and nothing here takes a path out. A path is
+    written in the list's own style and spelled as its last entry is; a list
+    the rule lacks is written at the rule's end, in the style of its
+    ``applies_to``. Every other byte is kept, and ``text`` itself comes back
+    where there is nothing to add.
+
+    Refused (:class:`RulesetError`) for a rule the text does not write, one
+    derived from a map included, and for a key that is not a list;
+    :class:`EditUnwritable` where the result does not read back as the ruleset
+    with those paths added, as for a list two rules share. Pure.
+    """
+    data = _mapping(text, "the ruleset")
+    expected = copy.deepcopy(dict(data))
+    rule = next((r for r in _entries(expected, "rules") if r.get("id") == rule_id), None)
+    if rule is None:
+        raise RulesetError([(
+            f"the ruleset writes no rule {rule_id!r}, so nothing it watches is widened; a "
+            f"rule derived from a map is widened in the map"
+        )])
+    added: dict[str, list[str]] = {}
+    for key, paths in (("applies_to", applies_to), ("links", links)):
+        held = rule.get(key, [])
+        if not isinstance(held, list):
+            raise RulesetError([f"rule {rule_id!r}: {key} is not a list to add to"])
+        new = [path for path in dict.fromkeys(paths) if path not in held]
+        if new:
+            added[key] = new
+            rule[key] = [*held, *new]
+    if not added:
+        return text
+    entry = "".join(
+        f"{key}:\n" + "".join(f"  - {_quoted(path)}\n" for path in new)
+        for key, new in added.items()
+    )
+    lines = _text_lines(text)
+    start, end, _indent = _rule_span(lines, data, rule_id)
+    begins = sum(len(line) for line in lines[:start])
+    ends = begins + sum(len(line) for line in lines[start:_last_content(lines, start, end)])
+    written = text[begins:ends]
+    try:
+        for key, new in added.items():
+            written = _with_paths(written, key, new)
+    except yaml.YAMLError as exc:  # an alias of something outside the rule
+        raise EditUnwritable(
+            [f"rule {rule_id!r} is not written whole in one place"], entry
+        ) from exc
+    edited = text[:begins] + written + text[ends:]
+    _exact(edited, expected, entry)
+    return edited
+
+
+def _with_paths(rule: str, key: str, new: Sequence[str]) -> str:
+    """``rule``, the lines that write one rule, with ``new`` at the end of its
+    list ``key``, or with that list at the rule's end where it has none."""
+    node = yaml.compose(rule).value[0]
+    held = _node_value(node, key)
+    like = held or _node_value(node, "applies_to")
+    entries = like.value if isinstance(like, yaml.SequenceNode) else []
+    style = entries[-1].style if entries and isinstance(entries[-1], yaml.ScalarNode) else '"'
+    spelled = [_spelled_like(path, style) for path in new]
+    inline = ", ".join(spelled)
+    if held is not None and held.flow_style:
+        at, lead = (entries[-1].end_mark.index, ", ") if entries else (held.end_mark.index - 1, "")
+        return f"{rule[:at]}{lead}{inline}{rule[at:]}"
+    if held is None and node.flow_style:
+        at = node.value[-1][1].end_mark.index
+        return f"{rule[:at]}, {key}: [{inline}]{rule[at:]}"
+    after = len(rule.rstrip()) if held is None else entries[-1].end_mark.index
+    at, line_break = _line_end(rule, after)
+    pad = line_break + " " * (held or node).start_mark.column
+    if held is not None:
+        added = "".join(f"{pad}- {path}" for path in spelled)
+    elif like is not None and like.flow_style:
+        added = f"{pad}{key}: [{inline}]"
+    else:
+        added = f"{pad}{key}:" + "".join(f"{pad}  - {path}" for path in spelled)
+    return f"{rule[:at]}{added}{rule[at:]}"
+
+
+def _line_end(text: str, at: int) -> tuple[int, str]:
+    """Where the line ``at`` lies on ends, and the line break it ends with, a
+    plain one for the last line of a text that ends without."""
+    end = text.find("\n", at)
+    if end == -1:
+        return len(text), "\n"
+    return (end - 1, "\r\n") if text[end - 1 : end] == "\r" else (end, "\n")
+
+
+#: A path YAML reads bare as the text it is, in either style of list.
+_BARE_PATH = re.compile(r"[A-Za-z0-9_.][A-Za-z0-9_./*-]*")
+
+
+def _spelled_like(path: str, style: str | None) -> str:
+    """``path`` as a list whose entries are written in ``style`` spells it:
+    bare (``None``) where YAML reads it so as the same text, else quoted."""
+    if style is None and _BARE_PATH.fullmatch(path) and yaml.safe_load(path) == path:
+        return path
+    if style == "'" and path.isprintable():
+        return "'" + path.replace("'", "''") + "'"
+    return _quoted(path)
 
 
 def fill_defaults(defaults: str, layers: Mapping[str, Iterable[str]] | None = None) -> str:
@@ -5462,8 +5574,19 @@ class _Reader:
 # -- the generated checklist (ADR-012 D3, ruling DN-B) ---------------------------
 
 
+@dataclass(frozen=True)
+class GeneratedPage:
+    """One file render writes (ADR-047 D8): its ``path``, from the folder the
+    page at its kind's own address lies in, and its ``text``, managed marker
+    first. A value object (``patterns.rst#domain.value-object``)."""
+
+    path: str
+    text: str
+
+
 def render_checklist(ruleset: Ruleset | None, fmt: str, *, source: str | None) -> str:
-    """The human checklist for ``ruleset`` in ``fmt``, marker line first.
+    """The human checklist for ``ruleset`` in ``fmt`` on one page, marker line
+    first (:func:`checklist_pages` cuts it where it is too long for one).
 
     ``source`` is the ruleset's project-relative path, named in the header so
     a reader knows where to make a change. The marker's digest is the digest
@@ -5472,8 +5595,22 @@ def render_checklist(ruleset: Ruleset | None, fmt: str, *, source: str | None) -
     says how to get one: the docs starter writes it so that its toctree
     names a page that exists before any ruleset does (ADR-018 D12).
     """
-    _format(fmt)
-    return _managed(_MarkdownWriter() if fmt == "markdown" else _RstWriter(), ruleset, source)
+    return checklist_pages(ruleset, fmt, source=source, limit=None)[0].text
+
+
+def checklist_pages(
+    ruleset: Ruleset | None, fmt: str, *, source: str | None, limit: int | None,
+    page: str | None = None,
+) -> tuple[GeneratedPage, ...]:
+    """The checklist as the files render writes (ADR-047 D8): the page
+    :func:`render_checklist` gives, where it is within ``limit`` lines or
+    ``limit`` is ``None``; else, in ``sphinx``, an index at ``page`` and a
+    page per section in a folder of its name. The index is always first.
+    ``page`` is the checklist's own file name, ``checklist`` with ``fmt``'s
+    suffix where none is given."""
+    name = page or f"checklist{CHECKLIST_SUFFIXES[_format(fmt)]}"
+    writer = _writer(fmt)
+    return writer.pages(name, writer.document(ruleset, source), limit)
 
 
 #: The rules page's file name, in the docs project's source directory (ADR-018 D12).
@@ -5502,13 +5639,27 @@ def render_rule_needs(
     :func:`rule_need_id`. The need ids among the rule's ``links`` and its
     amendments' ``adr`` are its ``decided_by`` links, so a ``rule → decision``
     link rule can be met; a path link stays text. The need's content is the
-    checklist's text of the rule. With no ruleset, a page with no rules.
+    checklist's text of the rule. With no ruleset, a page with no rules. All
+    on one page: :func:`rule_pages` cuts it where it is too long for one.
     """
-    return _managed(_RuleNeedsWriter(directive, prefix), ruleset, source)
+    return rule_pages(
+        ruleset, source=source, limit=None, directive=directive, prefix=prefix
+    )[0].text
 
 
-def _managed(writer: _Writer, ruleset: Ruleset | None, source: str | None) -> str:
-    return _marked(writer, writer.render(ruleset, source))
+def rule_pages(
+    ruleset: Ruleset | None,
+    *,
+    source: str | None,
+    limit: int | None,
+    directive: str = DEFAULT_RULE_DIRECTIVE,
+    prefix: str = DEFAULT_RULE_PREFIX,
+) -> tuple[GeneratedPage, ...]:
+    """The rules as needs on the files render writes, :data:`RULES_PAGE` first
+    (ADR-047 D8): that page alone within ``limit`` lines, else an index there
+    and ``rules/<section>.rst``. A need's id and text are the same on either."""
+    writer = _RuleNeedsWriter(directive, prefix)
+    return writer.pages(RULES_PAGE, writer.document(ruleset, source), limit)
 
 
 def managed_text(text: str, fmt: str) -> str:
@@ -5519,7 +5670,7 @@ def managed_text(text: str, fmt: str) -> str:
     another module renders (the plan page, ADR-032 increment 6) exactly as
     they read these.
     """
-    return _marked(_MarkdownWriter() if _format(fmt) == "markdown" else _RstWriter(), text)
+    return _marked(_writer(fmt), text)
 
 
 def managed_state(existing: str | None, text: str, fmt: str) -> str:
@@ -5561,42 +5712,63 @@ def render_patterns(catalogue: Catalogue | None, *, source: str | None) -> str:
     One section per family, and per pattern a label holding its id, so a
     design names a pattern by id and a verdict cites ``patterns.rst#<id>``.
     With no catalogue, a page saying how to get one: the docs starter's
-    toctree names the page before any catalogue need exist.
+    toctree names the page before any catalogue need exist. All on one page:
+    :func:`pattern_pages` cuts it where it is too long for one.
     """
+    return pattern_pages(catalogue, source=source, limit=None)[0].text
+
+
+def pattern_pages(
+    catalogue: Catalogue | None, *, source: str | None, limit: int | None
+) -> tuple[GeneratedPage, ...]:
+    """The catalogue on the files render writes, :data:`PATTERNS_PAGE` first
+    (ADR-047 D8): that page alone within ``limit`` lines, else an index there
+    and ``patterns/<family>.rst``. A pattern's label is its id on either, and
+    the index names each id, so ``patterns.rst#<id>`` still leads to it."""
     writer = _RstWriter()
-    lines = writer.heading("Design patterns", 1)
     if catalogue is None or source is None:
-        lines.append(
+        document = _Document("Design patterns", (
             "No pattern catalogue is configured, so there are no patterns yet. Name "
             "one with the ruleset's ``catalogue`` key, then run ``invariant "
             "guidelines render``: it writes this page from the catalogue."
-        )
-        return _marked(writer, "\n".join(lines) + "\n")
-    lines += [
-        (
-            f"Generated by ``invariant guidelines render`` from ``{source}`` (catalogue "
-            f"{catalogue.digest}). Do not edit this file: change the catalogue, then "
-            f"render. A design names the pattern a new abstraction applies by its id, "
-            f"or says why none fits."
-        ),
-        "",
+        ))
+        return writer.pages(PATTERNS_PAGE, document, limit)
+    families = [
+        (family, [entry for entry in catalogue.patterns if entry.family == family])
+        for family in PATTERN_FAMILIES
     ]
-    for family in PATTERN_FAMILIES:
-        entries = [entry for entry in catalogue.patterns if entry.family == family]
-        if not entries:
-            continue
-        lines += writer.heading(_FAMILY_TITLES[family], 2)
-        for entry in entries:
-            lines += [f".. _{entry.id}:", ""]
-            lines += writer.heading(entry.name, 3)
-            for paragraph in _paragraphs(entry.intent):
-                lines += [paragraph, ""]
-            lines += [f"- Id: ``{entry.id}``", "", "Use when:", ""]
-            lines += [f"- {line}" for line in entry.use_when]
-            lines += ["", "Avoid when:", ""]
-            lines += [f"- {line}" for line in entry.avoid_when]
-            lines.append("")
-    return _marked(writer, "\n".join(lines).rstrip("\n") + "\n")
+    rule = (
+        "Do not edit this file: change the catalogue, then render. A design names the "
+        "pattern a new abstraction applies by its id, or says why none fits."
+    )
+    made = f"by ``invariant guidelines render`` from ``{source}``"
+    document = _Document(
+        title="Design patterns",
+        intro=f"Generated {made} (catalogue {catalogue.digest}). {rule}",
+        part_intro=f"generated {made}. {rule}",
+        lead=f"{_counted(len(catalogue.patterns), 'pattern')}, a page per family:",
+        parts=tuple(
+            _Part(
+                name=family, title=_FAMILY_TITLES[family],
+                held=_counted(len(entries), "pattern"),
+                entries=tuple(tuple(_pattern_lines(writer, entry)) for entry in entries),
+                listed=tuple(f"``{entry.id}``: :ref:`{entry.id}`" for entry in entries),
+            )
+            for family, entries in families if entries
+        ),
+    )
+    return writer.pages(PATTERNS_PAGE, document, limit)
+
+
+def _pattern_lines(writer: _RstWriter, entry: Pattern) -> list[str]:
+    lines = [f".. _{entry.id}:", "", *writer.heading(entry.name, 3)]
+    for paragraph in _paragraphs(entry.intent):
+        lines += [paragraph, ""]
+    lines += [f"- Id: ``{entry.id}``", "", "Use when:", ""]
+    lines += [f"- {line}" for line in entry.use_when]
+    lines += ["", "Avoid when:", ""]
+    lines += [f"- {line}" for line in entry.avoid_when]
+    return [*lines, ""]
 
 
 def split_managed(text: str, fmt: str) -> tuple[str | None, str]:
@@ -5611,6 +5783,10 @@ def split_managed(text: str, fmt: str) -> tuple[str | None, str]:
     if found is None or not newline:
         return None, text
     return found.group(1), body
+
+
+def _writer(fmt: str) -> _Writer:
+    return _MarkdownWriter() if _format(fmt) == "markdown" else _RstWriter()
 
 
 def _format(fmt: str) -> str:
@@ -5788,6 +5964,42 @@ def _pair_summary(check: Check, code, codes) -> str:
     return f"cochange: {trigger}, {owed} must change too"
 
 
+@dataclass(frozen=True)
+class _Part:
+    """One section of a generated document, whatever pages it is laid out on.
+
+    ``name`` is its page's where it gets one of its own, and ``held`` what the
+    index says is on it. Its ``entries`` are the lines of each rule or
+    pattern: a section too long for one page is cut between two of them,
+    never inside one. ``listed`` are the lines the index gives it beside
+    that, one per entry a reader looks up there by its id."""
+
+    name: str
+    title: str
+    held: str
+    entries: tuple[tuple[str, ...], ...]
+    listed: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
+class _Document:
+    """A generated document before it is laid out: its ``title``, what it says
+    of itself first (``intro``), and its ``parts``. ``lead`` introduces the
+    list of them on an index. ``part_intro`` says of itself what a part's own
+    page does, and names no digest, so that a change to one rule changes its
+    page and the index and no other."""
+
+    title: str
+    intro: str
+    part_intro: str = ""
+    lead: str = ""
+    parts: tuple[_Part, ...] = ()
+
+
+def _counted(count: int, noun: str) -> str:
+    return f"{count or 'no'} {noun}{'' if count == 1 else 's'}"
+
+
 class _Writer:
     """What the two formats share: the order and the fields of a rule."""
 
@@ -5797,32 +6009,57 @@ class _Writer:
     heading: Callable[[str, int], list[str]]
     code: Callable[[str], str]
 
-    def render(self, ruleset: Ruleset | None, source: str | None) -> str:
-        lines = self.heading(self.title, 1)
+    def document(self, ruleset: Ruleset | None, source: str | None) -> _Document:
+        """The rules by section, then the plug-in map, where there is one."""
         if ruleset is None or source is None:
-            lines.append(
+            return _Document(self.title, (
                 f"No guidelines ruleset is configured, so there are no rules yet. "
                 f"Set {self.code('guidelines.ruleset')} to the project's ruleset, "
                 f"then run {self.code('invariant guidelines render')}: it writes "
                 f"this page from the ruleset."
-            )
-            return "\n".join(lines).rstrip("\n") + "\n"
-        lines.append(
-            f"Generated by {self.code('invariant guidelines render')} from "
-            f"{self.code(source)} (ruleset {ruleset.digest}). Do not edit this "
-            f"file: change the ruleset, then render."
-        )
-        lines.append("")
-        for section in ruleset.sections:
-            lines += self.heading(section.title, 2)
-            rules = [r for r in ruleset.rules if r.section == section.id]
-            if not rules:
-                lines += ["No rules in this section.", ""]
-            for rule in rules:
-                lines += self.rule(rule)
+            ))
+        made = f"by {self.code('invariant guidelines render')} from {self.code(source)}"
+        kept = "Do not edit this file: change the ruleset, then render."
+        parts = [self.section(section, ruleset) for section in ruleset.sections]
         if ruleset.plugins is not None:
-            lines += self.plugin_map(ruleset.plugins)
-        return "\n".join(lines).rstrip("\n") + "\n"
+            parts.append(_Part(
+                name="plugin-map", title="Plug-in map",
+                held=_counted(len(ruleset.plugins.plugins), "plug-in"),
+                entries=(
+                    tuple(self.plugin_map(ruleset.plugins)),
+                    tuple(self.removal_contract(ruleset.plugins)),
+                ),
+            ))
+        return _Document(
+            title=self.title,
+            intro=f"Generated {made} (ruleset {ruleset.digest}). {kept}",
+            part_intro=f"generated {made}. {kept}",
+            lead=f"{_counted(len(ruleset.rules), 'rule')}, a page per section:",
+            parts=tuple(parts),
+        )
+
+    def section(self, section: Section, ruleset: Ruleset) -> _Part:
+        rules = [r for r in ruleset.rules if r.section == section.id]
+        return _Part(
+            name=section.id, title=section.title, held=_counted(len(rules), "rule"),
+            entries=tuple(tuple(self.rule(rule)) for rule in rules),
+        )
+
+    def pages(
+        self, page: str, document: _Document, limit: int | None
+    ) -> tuple[GeneratedPage, ...]:
+        """``document`` as files, ``page`` first: one file, in a format with no
+        list of pages that leads a reader from one to the others."""
+        lines = [*self.heading(document.title, 1), document.intro, ""]
+        for part in document.parts:
+            lines += self.heading(part.title, 2)
+            lines += chain.from_iterable(part.entries) if part.entries else (
+                f"{part.held.capitalize()} in this section.", ""
+            )
+        return (GeneratedPage(page, self.marked(lines)),)
+
+    def marked(self, lines: Iterable[str]) -> str:
+        return _marked(self, "\n".join(lines).rstrip("\n") + "\n")
 
     def plugin_map(self, block: PluginMap) -> list[str]:
         """The plugins block as the pages show it (ADR-033 increment 1)."""
@@ -5832,8 +6069,7 @@ class _Writer:
 
         host = block.host
         version = "not set" if host.sdk_version is None else str(host.sdk_version)
-        lines = self.heading("Plug-in map", 2)
-        lines += [
+        lines = [
             (
                 f"From the ruleset's {self.code('plugins')} block (ADR-033): change the "
                 f"block, not this page."
@@ -5864,7 +6100,7 @@ class _Writer:
             return [*lines, (
                 "The plugins map names no plug-in yet: fill its map in the ruleset, and "
                 "the mechanical rules are derived from it."
-            ), "", *self.removal_contract(block)]
+            ), ""]
         for plugin in block.plugins:
             where = (
                 f"package {self.code(plugin.source.package)} ({self.code(plugin.source.version)})"
@@ -5903,7 +6139,7 @@ class _Writer:
             f"{self.code(block.separator)}"
             for ns in block.namespaces
         ]
-        return [*lines, "", *self.removal_contract(block)]
+        return [*lines, ""]
 
     def removal_contract(self, block: PluginMap) -> list[str]:
         """The removal proof's contract, which the project's harness meets
@@ -6053,6 +6289,90 @@ class _RstWriter(_Writer):
 
     def code(self, text: str) -> str:
         return f"``{text}``"
+
+    def pages(
+        self, page: str, document: _Document, limit: int | None
+    ) -> tuple[GeneratedPage, ...]:
+        """The one page where it is within ``limit``; else an index at ``page``
+        that counts and links what a page per part holds, in a folder of
+        ``page``'s name (ADR-047 D8)."""
+        whole = super().pages(page, document, limit)
+        if limit is None or page_reader.length(whole[0].text) <= limit or not document.parts:
+            return whole
+        stem = PurePosixPath(page).stem
+        taken = {_INDEX}
+        found: list[GeneratedPage] = []
+        listed: list[str] = []
+        for part in document.parts:
+            texts = self.part_texts(stem, document, part, limit)
+            names = [f"{stem}/{_free_name(_file_stem(part.name), taken)}" for _text in texts]
+            found += [
+                GeneratedPage(f"{name}.rst", text) for name, text in zip(names, texts, strict=True)
+            ]
+            listed += self.listing(part, names)
+        if not listed[-1]:
+            listed.pop()  # a nested list that ended the last part left its blank line
+        index = [
+            *self.heading(document.title, 1), document.intro, "", document.lead, "", *listed, "",
+            ".. toctree::", "   :hidden:", "",
+            *(f"   {part.path.removesuffix('.rst')}" for part in found),
+        ]
+        return (GeneratedPage(page, self.marked(index)), *found)
+
+    def part_texts(
+        self, stem: str, document: _Document, part: _Part, limit: int
+    ) -> list[str]:
+        """The pages of one part, none for a part with nothing on it: its
+        entries packed in order, as many as fit (``core/pages.pack``)."""
+
+        def text(title: str, entries: Iterable[Iterable[str]]) -> str:
+            says = f"{part_of(stem)}, {document.part_intro}"
+            return self.marked([*self.heading(title, 1), says, "", *chain.from_iterable(entries)])
+
+        overhead = page_reader.length(text(part.title, ())) + 1
+        packed = page_reader.pack([len(entry) for entry in part.entries], limit, overhead)
+        return [
+            text(part.title if number == 1 else f"{part.title}, page {number}",
+                 part.entries[first:end])
+            for number, (first, end) in enumerate(packed, start=1)
+        ]
+
+    def listing(self, part: _Part, names: Sequence[str]) -> list[str]:
+        """What the index says of one part: how much is on it, and where."""
+        where = f":doc:`{names[0]}`" if names else part.title
+        rest = [f":doc:`page {n} <{name}>`" for n, name in enumerate(names[1:], start=2)]
+        more = f", continued on {', '.join(rest)}" if rest else ""
+        under = ["", *(f"  - {line}" for line in part.listed), ""] if part.listed else []
+        return [f"- {where}: {part.held}{more}", *under]
+
+
+#: A file name no part takes: one Sphinx builder writes the page ``rules`` as
+#: ``rules/index.html``.
+_INDEX = "index"
+
+
+def part_of(stem: str) -> str:
+    """How the page of a part begins: it names the page ``stem`` whose part it
+    is, by which a page left over from an earlier render is told from a file
+    of somebody else's in the same folder."""
+    return f"One part of :doc:`../{stem}`"
+
+
+def _file_stem(name: str) -> str:
+    """A section's id as a file name: lower case, since a file system may not
+    tell the case, with a hyphen for everything but letters and digits."""
+    return re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-") or "section"
+
+
+def _free_name(wanted: str, taken: set[str]) -> str:
+    """``wanted``, or the first of ``wanted-2``, ``wanted-3`` and so on that is
+    not ``taken`` yet; it is taken now."""
+    name, number = wanted, 1
+    while name in taken:
+        number += 1
+        name = f"{wanted}-{number}"
+    taken.add(name)
+    return name
 
 
 class _RuleNeedsWriter(_RstWriter):

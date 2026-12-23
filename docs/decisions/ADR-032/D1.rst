@@ -1,0 +1,476 @@
+ADR-032: D1 to D10
+==================
+
+.. dec:: Owners: the ruleset carries the content, core/guidelines derives, domains/guidelines writes, the gates judge
+   :id: DEC_ADR_032_D1
+   :status: accepted
+   :part_of: DEC_ADR_032
+   :affects: COMP_CORE_GUIDELINES, COMP_DOMAINS_GUIDELINES, COMP_CMD_GUIDELINES, COMP_CORE_RULES, COMP_CORE_VERDICTS, COMP_DATA_SCAFFOLD
+
+   Every responsibility here already has an owner in
+   :doc:`/architecture/overview`; none is forked.
+
+   - **The defaults are content, so they are a ruleset.** ADR-012 D2 gives
+     rule content to the project and the schema to invariant. The defaults
+     are the starter ruleset invariant ships
+     (``data/scaffold/guidelines/ruleset.yaml``) plus a pattern catalogue
+     beside it (``data/scaffold/guidelines/patterns.yaml``,
+     :need:`DEC_ADR_032_D5`). They are the one copy of the defaults: the
+     starter at ``init`` and the adopt command (:need:`DEC_ADR_032_D8`) both
+     read them, and nothing else holds a second.
+   - **The schema and the derivation are ``core/guidelines``'s.** The layer
+     map's validation and the boundary rules derived from it
+     (:need:`DEC_ADR_032_D2`), the ``owner`` and ``ruled`` keys
+     (:need:`DEC_ADR_032_D7`) and the catalogue's validation are pure
+     functions over the parsed ruleset, beside the five check kinds.
+   - **Writing a project's ruleset is ``domains/guidelines``'.** The adopt
+     merge, the user's exception and its recording (D7, D8) live there;
+     ``domains/docs``' starter calls it for a new project, so ``init`` and
+     ``adopt`` share one writer.
+   - **The gates are ``core/rules``'.** ``docs.ahead_of_code``
+     (:need:`DEC_ADR_032_D6`), ``guidelines.blocking_verdicts`` and
+     ``guidelines.user_rules_ruled`` (D7) are registered rules; the
+     submission refusals are ``core/verdicts``' predicates.
+   - **The engines are the adapters'.** Dart and TypeScript answer
+     ``references`` (``adapters/base``' existing seam); the ``fitness``
+     engine reads recorded test runs and needs no adapter
+     (:need:`DEC_ADR_032_D3`).
+   - **The plan page is the queue's.** ``core/queue`` renders it,
+     ``domains/queue`` writes it (:need:`DEC_ADR_032_D11`).
+   - **Arrows.** ``DOCSD --> GDOM`` is added (the starter calls the adopt
+     writer). Every other arrow these decisions use exists. The overview's
+     Layers diagram gains it in increment 2.
+
+.. dec:: Ruleset version 2: a layer map, and one direction rule derived per layer
+   :id: DEC_ADR_032_D2
+   :status: accepted
+   :part_of: DEC_ADR_032
+   :amends: DEC_ADR_012_D3
+   :affects: COMP_CORE_GUIDELINES, COMP_CMD_GUIDELINES
+
+   Ruling :ref:`1 <adr-032-ruling-1>`.
+
+   - **The version.** The ruleset schema becomes version 2. A version-1
+     ruleset loads as before, with no layers. A build that reads only
+     version 1 refuses a version-2 file by its version, which says why,
+     rather than by an unknown key.
+   - **Paused and retired (ruling** :ref:`13 <adr-032-ruling-13>`\ **).**
+     Version 2 also reads ``severity: off`` on a rule or the map (paused:
+     kept, never evaluated) and a top-level ``retired: [{id, ruled}]`` list
+     of rules the user removed (:need:`DEC_ADR_032_D7`).
+   - **The map.** An optional top-level ``layers`` block lists the layers
+     innermost first. Each has an ``id``, a ``title`` (renameable) and
+     ``paths`` (globs, project-relative, as ``applies_to``), and may carry
+     ``exclude`` globs. The block may set ``severity`` (default
+     ``blocker``), ``phases`` (default design, review and landing),
+     ``evidence`` (:need:`DEC_ADR_032_D3`) and per-layer ``exceptions``. The
+     starter's block names the four default layers with empty ``paths``.
+
+     .. code-block:: yaml
+
+        layers:
+          severity: blocker
+          map:
+            - id: entities
+              title: Entities
+              paths: ["src/app/domain/**"]
+            - id: use-cases
+              title: Use Cases
+              paths: ["src/app/usecases/**"]
+            - id: interface-adapters
+              title: Interface Adapters
+              paths: ["src/app/adapters/**"]
+            - id: frameworks-drivers
+              title: Frameworks & Drivers
+              paths: ["src/app/cli/**", "src/app/web/**"]
+
+   - **The derivation.** At load, ``core/guidelines`` derives one rule per
+     layer that has an outer layer: id ``layers.<layer id>-depends-inward``,
+     section ``layers``, applies to that layer's ``paths`` minus its
+     ``exclude``, ``check: {kind: boundary, engine: <the layer's engine>,
+     forbid: <every outer layer's paths>}``. The statement and the fix
+     guidance are written from the titles ("Nothing in Use Cases imports
+     Interface Adapters or Frameworks & Drivers; to fix, define the shape
+     Use Cases needs as an interface in Use Cases, implement it outward, and
+     inject it"). A derived rule is a rule like any other: rendered into the
+     checklist and the rule needs with a "derived from the layer map" note,
+     selected by ``guidelines show``, baselined, overridable only as D7
+     says.
+   - **A file in two layers** is a finding of the derived rules, unanswered
+     and so failing, naming both layers; the fix is an ``exclude``. A source
+     file in no layer is named by ``guidelines show --layers`` and
+     ``doctor``, never a finding: an unmapped folder (Heap's ``Services/``
+     today) is the project's to place.
+   - **A layer with no ``paths``** is valid (the starter's state) and
+     derives nothing for it; ``guidelines.ruleset_valid`` says "layer
+     <title> maps no files" as a note, so a new project is told to map its
+     folders and is not blocked by an empty map.
+   - **Not derived:** rules within one layer, or between two layers both
+     inner of a third. A project that wants a finer rule writes it as a
+     boundary rule of its own, as invariant's two oracle bans are today.
+
+.. dec:: A layer's evidence: the imports engine, a registered fitness test, or judgement
+   :id: DEC_ADR_032_D3
+   :status: accepted
+   :part_of: DEC_ADR_032
+   :amends: DEC_ADR_012_D4
+   :affects: COMP_CORE_GUIDELINES, COMP_CORE_RULES, COMP_ADAPTERS_DART, COMP_ADAPTERS_NODE, COMP_ADAPTERS_SWIFT_XCODE, COMP_ADAPTERS_BASE
+
+   Ruling :ref:`6 <adr-032-ruling-6>`, and the mechanical half of ruling
+   :ref:`9 <adr-032-ruling-9>`.
+
+   - **``imports``, where an adapter answers it.** The derived rule uses
+     ``engine: imports`` by default. ``adapters/dart`` and ``adapters/node``
+     gain ``references`` (``import``/``export``/``part`` directives for Dart,
+     ``import``/``export``/``require``/dynamic ``import()`` with a string
+     literal for TypeScript and JavaScript), resolved to project files
+     through ``package:`` names and the package's ``lib/`` for Dart, and
+     ``tsconfig.json``'s ``baseUrl``/``paths`` and relative specifiers for
+     TypeScript. An import that resolves outside the project is outside the
+     kind (DN-A2); one that cannot be resolved makes the file unanswerable,
+     never clean. Each lists ``imports`` in ``guideline_engines``. A file of
+     a kind that cannot import has none, and is clean
+     (:need:`DEC_ADR_012_B188`).
+   - **``fitness``, a project's own test.** A new boundary engine,
+     ``engine: fitness``, with a ``test`` selector in place of ``forbid``.
+     It needs no adapter: it reads the pipeline's recorded runs
+     (``test_runs``) and answers from the latest run that included the
+     selector over the final tree: passed is clean for every file the rule
+     applies to, failed is one finding naming the test, no such run is
+     unanswerable and fails with the ``invariant pipeline test --selector``
+     line that records one. Swift projects name their layering fitness test
+     here (Heap's ``ArchLayeringFitnessTests``); any ecosystem may. Its
+     findings are not baselined by invariant: the test keeps its own
+     ratchet.
+   - **``judgement``, until either exists.** The layer block's ``evidence:
+     judgement`` derives judgement rules (``evidence: citation``) with the
+     same statements. ``guidelines.ruleset_valid`` already refuses an
+     ``imports`` rule no configured adapter answers and names judgement as
+     the alternative; it now names ``fitness`` too.
+   - **Dependency inversion, mechanically.** Where the derived rules run on
+     ``imports`` or ``fitness``, they are the mechanical check of the part of
+     dependency inversion an import graph can see: no inner layer names an
+     outer one. ``solid.dependency-inversion`` (:need:`DEC_ADR_032_D4`) stays
+     a judgement rule for what imports cannot see: a high-level policy that
+     constructs its own concrete collaborators within a layer, a
+     service-locator lookup, an interface owned by the implementer instead of
+     the user.
+
+.. dec:: SOLID: five enforced judgement rules, one per principle
+   :id: DEC_ADR_032_D4
+   :status: accepted
+   :part_of: DEC_ADR_032
+   :affects: COMP_DATA_SCAFFOLD, COMP_CORE_GUIDELINES, COMP_CORE_VERDICTS
+
+   Rulings :ref:`9 <adr-032-ruling-9>` and :ref:`10 <adr-032-ruling-10>`.
+   Five rules in a ``solid`` section of the starter, copied into invariant's
+   own ruleset in increment 1. Each:
+
+   - ``severity: blocker``, ``owner: user`` (D7), ``phases: [design, review,
+     landing]``, ``applies_to`` the project's source globs (the starter
+     writes the adapter's source globs; ``adopt`` asks),
+     ``check: {kind: judgement, evidence: citation, scope: diff}``.
+   - **N/A only on facts the engine checks.** The only
+     ``not_applicable_when`` is the mechanical ``no_executable_change`` (a
+     rename, a comment or a format change). No claim-form condition: an
+     agent cannot answer one of these rules N/A (D7).
+
+   The five (statement, then the rationale and fix guidance the rule
+   carries):
+
+   - ``solid.single-responsibility`` — **Single responsibility.** Each module,
+     type and function a change adds or edits has one reason to change: it
+     answers to one owner, named in the architecture docs. *Fix:* split the
+     unit along its owners and name each part's owner in the docs; a unit
+     doing two things for two callers is two units.
+   - ``solid.open-closed`` — **Open/closed.** New behaviour is added by
+     extension (a new implementation of an existing seam, a new data entry,
+     a new strategy), not by growing a conditional over kinds inside code
+     that already works. *Fix:* where a change adds a branch on a type or
+     kind tag, introduce or reuse the seam and add the new case as its
+     implementation.
+   - ``solid.liskov-substitution`` — **Liskov substitution.** Every
+     implementation of an interface or subclass honours its contract: it
+     accepts what the base accepts, promises what it promises, and raises
+     nothing the base does not declare. No caller checks which
+     implementation it holds. *Fix:* where an implementation narrows input,
+     weakens output or is type-checked by a caller, change the contract in
+     the docs or stop implementing it.
+   - ``solid.interface-segregation`` — **Interface segregation.** A client
+     depends only on the operations it uses. An interface a change adds or
+     widens is shaped by its callers, and no implementation is forced to
+     stub operations it cannot honour. *Fix:* split the interface by client
+     role; let each caller depend on its own role.
+   - ``solid.dependency-inversion`` — **Dependency inversion.** Policy
+     depends on abstractions it owns; details implement them and are
+     injected at the composition root. No high-level unit constructs or
+     looks up a concrete detail. *Fix:* define the abstraction where the
+     policy lives, implement it outward, and inject it from the entry point.
+     The import-visible half is the derived layer rules' (D3).
+
+   The rationale each rule carries says what it protects (change isolated to
+   one owner; working code left untouched; substitutable seams; narrow
+   coupling; testable policy) and cites the overview's component
+   responsibilities as the place a unit's owner is named.
+
+.. dec:: The pattern catalogue is a data file; a new abstraction names its pattern or says why none fits
+   :id: DEC_ADR_032_D5
+   :status: accepted
+   :part_of: DEC_ADR_032
+   :affects: COMP_DATA_SCAFFOLD, COMP_CORE_GUIDELINES, COMP_CMD_GUIDELINES
+
+   *Amended 2026-12-23 by* :need:`DEC_ADR_047_D8`: a catalogue page over the page limit is
+   an index with a managed page per family; each pattern keeps its anchor.
+
+   Rulings :ref:`2 <adr-032-ruling-2>` and :ref:`3 <adr-032-ruling-3>`.
+
+   - **The file.** ``data/scaffold/guidelines/patterns.yaml``: version 1,
+     32 entries, each ``id`` (``gof.abstract-factory``,
+     ``enterprise.repository``, ...), ``name``, ``family`` (creational,
+     structural, behavioural for the 23 Gang-of-Four patterns; enterprise or
+     domain for Repository, Unit of Work, Dependency Injection, Service
+     Layer, Data Mapper, Specification, Domain Event, Value Object, Null
+     Object), a one-paragraph ``intent`` written for this file, and
+     ``use_when`` / ``avoid_when`` lines. No text is copied from a book.
+   - **Copied, then the project's.** As the rules are (ruling 5), the file
+     is copied beside the project's ruleset, and the ruleset names it
+     (top-level ``catalogue: patterns.yaml``, version 2). The project may add,
+     drop or reword entries; ``guidelines.ruleset_valid`` validates the
+     file's shape and refuses a duplicate id. A project with no
+     ``catalogue`` key has none, and the pattern rule then says "no
+     catalogue configured" instead of inventing one.
+   - **Rendered.** ``invariant guidelines render`` writes the catalogue as a
+     generated page beside the rules page (``patterns.rst``, managed marker,
+     one anchor per id), checked by ``guidelines.generated_current`` as the
+     rules page is. A verdict cites ``patterns.rst#<id>``.
+   - **The rule.** ``patterns.named-or-declined``: "Every new abstraction a
+     change introduces (an interface, protocol, base class, or a type that
+     mediates between two others) names in its design the catalogue pattern
+     it applies, or states why none fits." ``severity: warn``, ``owner:
+     user``, phases design and review, judgement with citation, scope diff;
+     its one N/A is mechanical (``no_added_match`` on the adapter's
+     declaration forms where a pattern rule can express them, else none).
+     The architect writes the naming in the design; the reviewer cites it.
+
+.. dec:: docs.ahead_of_code: the design docs are recorded as changed when the design state is left
+   :id: DEC_ADR_032_D6
+   :status: accepted
+   :part_of: DEC_ADR_032
+   :affects: COMP_CORE_RULES, COMP_DOMAINS_PIPELINE, COMP_CMD_PIPELINE, COMP_DATA_PROFILES
+
+   Ruling :ref:`4 <adr-032-ruling-4>`.
+
+   - **The record, taken at the boundary.** When a pipeline advances out of
+     a state with the ``design`` role into one without it, the advance
+     records ``design_snapshot`` evidence: which design documents differ
+     from the merge base at that moment (paths and content digests), and
+     whether any source file does. Design documents are the files under
+     ``paths.docs`` and the pages holding a need of the decision role
+     (``core/needs``); under a store docs lock, the store leg as
+     ``docs.updated`` reads it, where the doc is already committed by design's
+     end. The snapshot is the tree's, taken by the engine at the advance, so
+     it needs no host hook and is the same for every host.
+   - **The judgement, where structure is known.** ``docs.ahead_of_code`` is a
+     registered rule evaluated with ``docs.updated``, on entering the review
+     role's state. It reuses ``docs.updated``'s one reading of "structural
+     change" (the same function, not a second copy). Not structural: clean.
+     Structural and the snapshot shows at least one design document changed:
+     clean, naming them. Structural and the snapshot shows none: fail, "the
+     design documents were not changed before the build began". No snapshot
+     (a methodology with no design-role state, such as ``chore``, or a
+     pipeline started before this build): N/A, saying which.
+   - **Said early, where it is still cheap.** The advance out of design
+     prints the snapshot, and with none changed says that a structural
+     change will fail ``docs.ahead_of_code`` at review: write the doc now.
+   - **Levels.** ``block`` in ``standard`` and ``strict``, ``warn`` in
+     ``loose``. Lowering it is a loosening that needs the user's ruling
+     (ADR-021 D6), as for every registered rule.
+   - **Known limit.** Source edited during the design state itself is not
+     judged here; the reviewer's ``docs.design-before-code`` judgement rule
+     covers it, and covers whether the doc edit actually describes the
+     change.
+   - **The judgement rule beside it.** ``docs.design-before-code`` joins
+     the starter's ``docs`` section: "Read the architecture docs, update the
+     design documents (diagram, component responsibilities, decision needs)
+     to describe the change, then implement; the design documents stay level
+     with or ahead of the code." ``severity: warn``, ``owner: user``, phases
+     design and review, judgement with citation, scope diff, no N/A.
+
+.. dec:: Only the user excepts, loosens or rewords a default rule; an agent proposes
+   :id: DEC_ADR_032_D7
+   :status: accepted
+   :part_of: DEC_ADR_032
+   :amends: DEC_ADR_012_D5, DEC_ADR_021_I3
+   :affects: COMP_CORE_GUIDELINES, COMP_DOMAINS_GUIDELINES, COMP_CMD_GUIDELINES, COMP_CORE_VERDICTS, COMP_CORE_RULES, COMP_HOSTS_CLAUDE_CODE, COMP_DATA_PROFILES
+
+   *Amended 2026-12-22 by* :need:`DEC_ADR_044_D6` (IDEA_096; its increment
+   1, not built): the three routes past a finding stay as they are, and
+   every surface words them, with what each records and costs, from one
+   description.
+
+   Ruling :ref:`10 <adr-032-ruling-10>`. The ruling's record has the shape
+   ADR-021 D6 already gives a loosening (``by``, ``date``, ``reason``),
+   recorded by the user at a terminal as ADR-021 D7 records one.
+   *Amended 2026-12-06 by* :need:`DEC_ADR_040_D4` (ADR-040 ruling 12, the
+   user's): ``guidelines loosen`` takes its severity as ``--level
+   warn|off``, and its ``--to`` names the signer asked on the signing
+   route; the ``--to warn|off`` below is the spelling before that ruling,
+   and is refused now, naming ``--level``.
+
+   - **``owner: user``.** A rule key in version 2, default ``project``.
+     Every rule this record adds carries ``owner: user``, the layer map
+     included. It marks the rules whose exceptions and changes only the user
+     makes.
+   - **The three routes past a finding**, and no fourth:
+
+     1. *Fix the code.*
+     2. *A user-ruled exception.* ``invariant guidelines except <rule-id>
+        <path> [--fingerprint <fp>] --by <who> --reason <why>`` writes an
+        ``exceptions`` entry on the rule with ``ruled: {by, date, reason}``,
+        dated today. Like ``rules loosen``, it asks for confirmation on a
+        terminal and refuses without one (no ``--yes``, ``--json`` refuses),
+        so the user runs it. An exception on an ``owner: user`` rule without
+        ``ruled`` is refused at load.
+     3. *The user changes the rule* in the project's ruleset: lowers its
+        severity, turns it off, narrows it or rewords it. The changed rule
+        carries a fresh ``ruled: {by, date, reason}``. ``invariant
+        guidelines loosen <rule-id> --to warn|off`` writes the common case
+        at a terminal; a hand edit by the user is equally valid. Per ruling
+        :ref:`13 <adr-032-ruling-13>`, ``off`` is a severity (version 2): the
+        rule stays, paused, never owed or evaluated, and may be raised
+        again; ``invariant guidelines retire <rule-id>`` removes it into the
+        ruleset's ``retired: [{id, ruled}]`` list instead, for good. The
+        ruling of a retired rule is its ``retired`` entry.
+
+   - **What an agent cannot do, mechanically.**
+
+     - *N/A.* ``core/verdicts`` refuses a submitted ``na`` verdict on an
+       ``owner: user`` rule; only the engine's mechanical N/A conditions
+       answer one N/A. A claim-form ``not_applicable_when`` on such a rule is
+       refused at load.
+     - *A waiver by grant.* ``invariant override <rule-id>`` naming an
+       ``owner: user`` guideline needs a terminal confirmation with
+       ``--by``, as ``rules loosen`` does, and is refused without one.
+       *Amended 2026-12-22 for BUG_203 by* :need:`DEC_ADR_040_B203`: where
+       the user overturned the rule's verdict, what the user confirms names
+       that overturn, and only a grant given over it passes it.
+     - *A waiver by edit.* ``config.rulings_by_user`` (ADR-021 I3) extends
+       its reach to the configured ruleset and catalogue: it refuses an
+       agent's Edit, Write or MultiEdit that adds or changes a ``ruled``
+       entry. Its level and its "block in every profile" are unchanged.
+     - *A silent change.* ``guidelines.user_rules_ruled``, a new registered
+       rule at ``block`` in every profile, compares the ruleset with the
+       base branch's copy (as ``guidelines.baseline_only_shrinks`` does): an
+       ``owner: user`` rule or the layer map removed, lowered, narrowed,
+       reworded, or given an exception, without a ``ruled`` entry that is new
+       in the same change, fails; a rule removed is ruled by a ``retired``
+       entry for it that is new in the change (ruling 13). Raising a severity or widening a rule needs
+       nothing (as ADR-021 D6 treats raising a level).
+
+   - **A blocker judgement finding blocks.** ``guidelines.verdicts_complete``
+     stays ``warn`` in ``standard``, so a blocker's ``fail`` would only warn
+     there. ``guidelines.blocking_verdicts``, a new registered rule (``block``
+     in ``standard`` and ``strict``, ``warn`` in ``loose``), fails on a
+     missing, stale or ``fail`` verdict for a judgement rule at ``blocker``
+     severity that the change owes, unless a user-ruled exception covers the
+     path. It reads ``core/verdicts.owed`` and ``read_standings``, so it and
+     ``verdicts_complete`` cannot disagree on what is owed.
+   - **What an agent does instead.** It proposes: the report names the
+     finding, the exception it suggests and why, and the exact ``invariant
+     guidelines except`` line for the user to run. The agent templates say
+     so (:need:`DEC_ADR_032_D10`).
+   - **Per project, configurable.** Every severity here is the default
+     copied into the project's ruleset; the project's user changes it
+     through route 3. Nothing in the engine pins a project to the defaults.
+
+.. dec:: The defaults are copied: the starter at init, guidelines adopt for an existing project, again on each engine change
+   :id: DEC_ADR_032_D8
+   :status: accepted
+   :part_of: DEC_ADR_032
+   :amends: DEC_ADR_018_D11, DEC_ADR_020_D10
+   :affects: COMP_DOMAINS_GUIDELINES, COMP_CMD_GUIDELINES, COMP_DOMAINS_DOCS, COMP_CMD_SETUP, COMP_DATA_SCAFFOLD
+
+   Ruling :ref:`5 <adr-032-ruling-5>`.
+
+   - **``origin``.** Each default rule carries ``origin: {set: defaults,
+     version: <n>, digest: <12 hex>}`` (version 2 key): the defaults'
+     version it was copied from, and the digest of the rule as shipped. It
+     is how a later run tells "the project's copy, unchanged" from "the
+     project's copy, changed by the user" without guessing.
+   - **``init``.** The starter (ADR-018 D11, at ADR-020 D10's place) writes
+     the whole default set, layers with empty ``paths``, SOLID, patterns,
+     docs, and copies the catalogue, through the adopt writer.
+   - **``invariant guidelines adopt``** for an existing project:
+
+     - With no ruleset: writes one at ADR-020 D10's place, sets
+       ``guidelines.ruleset``, copies the catalogue.
+     - With one: adds each default rule whose id is absent and the layer
+       block if absent, and never rewrites a rule the project has. A default
+       whose shipped digest moved while the project's copy still matches its
+       old ``origin.digest`` is listed as updatable (``--update <id>``
+       replaces it); one the user changed is listed as diverged and left.
+     - ``--layer <id>=<glob>`` (repeatable) fills the map; without it the
+       map stays empty and the run says so.
+     - Records the initial baseline for the rules it added, in the same
+       change, as ADR-012 D6 requires of a ruleset edit that introduces a
+       rule, and runs ``guidelines render``.
+     - Runs at a terminal, like ``rules loosen``: adopting is the user's
+       decision, so the copied rules are the user's from the start.
+       ``--dry-run`` prints the plan anywhere.
+
+   - **Re-running is how an engine change arrives.** A later release with
+     changed defaults reaches a project only when ``adopt`` runs there;
+     ``doctor`` says "N default rule(s) updatable" when the shipped version
+     is newer than the newest ``origin.version`` in the ruleset.
+
+.. dec:: Existing code is baselined; each project's checklist folds into its ruleset in its rollout
+   :id: DEC_ADR_032_D9
+   :status: accepted
+   :part_of: DEC_ADR_032
+   :affects: COMP_CORE_GUIDELINES, COMP_DOMAINS_GUIDELINES
+
+   Ruling :ref:`7 <adr-032-ruling-7>`.
+
+   - Mechanical findings of the derived layer rules are baselined by the
+     existing ``invariant guidelines baseline`` (D6's pure ratchet,
+     unchanged): pre-existing findings pass, new ones block, a fixed one is
+     pruned in the change that fixes it.
+   - Judgement rules have no baseline (ADR-012 D6's kinds). A SOLID finding
+     on old code surfaces only when a change touches that code, through a
+     verdict on the diff (``scope: diff``); the Boy-Scout rule pays it down
+     there, or the user rules an exception (D7).
+   - A project's hand-written checklist (Heap's ``compliance_rules.rst``,
+     Darvag's checklist in ``overview.md``) folds into its ruleset during
+     its own rollout session (:need:`DEC_ADR_032_D13`): each prose rule
+     becomes a rule with an id, the checklist page becomes the generated
+     one, and a rule the defaults already carry is dropped from the prose in
+     favour of the default.
+
+.. dec:: feature-architect and compliance-reviewer name layers, each SOLID principle, patterns and docs-ahead in their steps
+   :id: DEC_ADR_032_D10
+   :status: accepted
+   :part_of: DEC_ADR_032
+   :affects: COMP_DATA_AGENTS
+
+   Rulings :ref:`3 <adr-032-ruling-3>`, :ref:`9 <adr-032-ruling-9>` and
+   :ref:`10 <adr-032-ruling-10>`. The rules reach every agent through the
+   ruleset (ADR-012 D7); these steps make the two roles that answer for
+   them say so explicitly. The text names no host and no model.
+
+   - **feature-architect**, Phase 2 (the design): each affected component's
+     layer, and each new or changed arrow shown to point inward; a
+     **SOLID** block naming the five principles one by one (single
+     responsibility, open/closed, Liskov substitution, interface
+     segregation, dependency inversion) and how the design meets each; each
+     new abstraction's catalogue pattern or why none fits; the design docs
+     it updates before leaving the design state. Phase 4 (Boy-Scout) applies
+     the same five principles to every touched file. A finding it would
+     otherwise waive goes in the report as a proposed exception with the
+     ``invariant guidelines except`` line for the user, never as an N/A.
+   - **compliance-reviewer**, Phase 2 (the review): a cited verdict on each
+     of the five SOLID rules by name, the derived layer rules' findings, the
+     pattern rule, ``docs.design-before-code``, and ``docs.ahead_of_code``'s
+     result. The same refusal to waive, and the same proposal shape.
+   - Other agents may read the rules; no other template changes.
+   - The templates are re-rendered (``invariant agents install``) in the same
+     increment, in invariant; each other project re-renders in its rollout.

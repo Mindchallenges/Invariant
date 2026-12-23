@@ -75,9 +75,9 @@ crash in the test's own setup, a precondition the entry never claimed). Phase
    found among open bugs, check the closed statuses (`invariant item list`):
    a closed entry means the bug was retired, and a closed entry is a
    REGRESSION report, not a repro job — say so and stop. If the backend is a
-   single large file, parse it **entry-by-entry** via the CLI, never with a
-   regex over the whole file — a whole-file regex over a very large backlog
-   backtracks badly and hangs.
+   single large file or a folder of pages, parse it **entry-by-entry** via the
+   CLI, never with a regex over the whole of it — a whole-file regex over a
+   very large backlog backtracks badly and hangs.
 4. Check the entry's existing repro state:
    - already `reproduced` → a proof already exists. Verify the recorded test
      still fails (cheap), and report `RED-CONFIRMED` citing the existing test.
@@ -93,14 +93,15 @@ crash in the test's own setup, a precondition the entry never claimed). Phase
 ## Phase 1 — Read the docs FIRST (the docs-first gate)
 
 The entry's `area` and `**Affected:**` blocks name the documented owner.
-Read the applicable architecture doc at the configured `paths.docs` **in
-full** before deciding where the test goes:
+Find the page that owns the area in the architecture index at the configured
+`paths.docs`, and read it **in full** before deciding where the test goes (in
+parentheses, the doc of a project with no level folders yet):
 
-- Service / store / engine / resolver defect → the service-layer doc
-- View / screen / view-model defect → the UI doc
-- End-to-end flow (ingest, transform, delete, import, swap) → the data-flows doc
-- Schema / column / projection defect → the data-model doc
-- Crosses layers → the overview doc
+- Service / store / engine / resolver defect → its component page (the service-layer doc)
+- View / screen / view-model defect → its component page, and the screen's interface page (the UI doc)
+- End-to-end flow (ingest, transform, delete, import, swap) → its function page (the data-flows doc)
+- State / schema / column / projection defect → its domain page (the data-model doc)
+- Crosses layers → the function page of the flow and the system page (the overview doc)
 
 The dependency diagrams tell you which seam the defect must be observable at.
 **Do not find that by searching the codebase.** Only open a specific source

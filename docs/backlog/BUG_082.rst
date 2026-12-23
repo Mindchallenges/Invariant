@@ -1,0 +1,422 @@
+Bugs from BUG_082
+=================
+
+.. bug:: A subagent's architecture-doc reads are credited to its parent host's bound session, not to the session whose worktree it reads in
+   :id: BUG_082
+   :status: filed
+   :severity: medium
+   :priority: medium
+   :area: hosts/claude_code hooks and session attribution
+   :batch: unsatisfiable-gates
+   :affects: COMP_HOSTS_CLAUDE_CODE
+
+   **Symptom:** A subagent that starts its own session has its architecture-doc
+   reads, and its first edit, credited to the session its parent host is bound
+   to, not to the session whose worktree it is working in. Observed 2026-10-22:
+   the parent host was bound to the session running the BUG_079 bugfix pipeline.
+   A ``bug-reproducer`` subagent started a second session and read
+   ``docs/architecture/oracle.md`` inside that second session's worktree. The
+   ``docs_read`` evidence landed on the parent's session, still naming the path in
+   the second session's worktree. The second session's ``triaging -> reproducing``
+   was then blocked by ``docs.read_architecture``, and the agent had to run
+   ``pipeline advance --force`` with a reason; the force is in that pipeline's
+   history. The same agent also had to move its session from ``isolated`` to
+   ``working`` by hand with ``invariant session transition``, because the hook
+   credited its first edit to the parent's session.
+
+   **Expected:** A read or an edit whose path lies inside a session's worktree is
+   credited to that session, whichever host made it. A subagent working in its
+   own session's worktree satisfies that session's gates and walks that
+   session's first-edit edge without a force or a manual transition.
+
+   **Repro:** One project, two live sessions. Bind the host to session A. From a
+   subagent of that host (the payload carries ``agent_type``), start session B,
+   then fire a PostToolUse ``Read`` naming an architecture doc by its absolute path
+   inside B's worktree, and a first edit inside B's worktree. Check
+   ``invariant pipeline gates`` on B, and B's session state. Observed: B still
+   reports no architecture doc read, B stays ``isolated``, and A's pipeline holds a
+   ``docs_read`` entry naming B's worktree path.
+
+   **Suspected cause:** Not yet verified in code. The documented attribution order
+   in ``docs/architecture/state_model.md``, "Attribution", puts the host identifier
+   (step 2) above the path the call names (step 3), and a subagent shares its
+   parent's host identifier. The same section documents one exception: for an
+   ACTOR row, when the host names an actor and the location contradicts the
+   binding, the location wins (introduced with BUG_028). The docs-read recording
+   and the first-edit hook do not apply that exception, so the binding wins and
+   the work lands on the parent. Correction to the reporting agent's diagnosis:
+   the edit was misattributed too, so it is not only the docs-read path. The
+   missing exception is on every recording path except the actor row. BUG_010's
+   narrow-half fix pinned "the host identifier still outranks the path (a read
+   inside a peer's worktree stays the reader's)" with a test. That is right for a
+   main-loop turn reaching into a peer's worktree, and wrong for a subagent that
+   created the peer session itself.
+
+   **Affected:** ``hosts/claude_code`` (``_post_tool_use``, and the first-edit hook
+   that walks ``isolated -> working``), plus ``Context.session_for_payload`` /
+   ``Context.resolution_for_payload`` where the order is applied. See
+   ``docs/architecture/state_model.md``, "Attribution" (the order and the actor-row
+   inversion), "Host binding", and "The one edge a hook walks: the first edit";
+   and ``docs/architecture/overview.md``, "Component responsibilities", on the
+   ``agent_type`` key in the normalised payload contract.
+
+   **Fix sketch / next step:** Run ``bug-reproducer`` first. The red test is BUG_010's
+   two-session setup with an ``agent_type`` added to the payload: a Read inside B's
+   worktree should satisfy B's ``docs.read_architecture``, and a first edit there
+   should walk B to ``working``. Then apply the actor-row rule (location wins over
+   binding only when the host names an actor) to the docs-read and first-edit
+   recording paths. A main-loop turn without ``agent_type`` must stay attributed to
+   the reacher, so BUG_010's pinned test stays green as written. Whether that
+   inversion may move the host binding, or only the recorded row, is a design
+   question for ``feature-architect``. Workaround in use: run the follow-up work
+   inside the parent's bound session, or rebind the parent host with
+   ``session start`` first.
+
+   **Related:** BUG_010 (fixed), the narrow half that made Read resolve by path at
+   all. The repro session ``repro-bug010-read-attribution`` belongs to it. Not a
+   duplicate: BUG_010 was a read with no path resolution. This is path resolution
+   that loses to a shared host identifier. BUG_028 (fixed) added the actor-row
+   inversion this entry asks to extend. BUG_040 (filed, same batch) is the
+   cross-repository version of a parent host's binding absorbing work done
+   elsewhere. Memory note: "drive a pipeline from a host rooted in that project".
+
+.. bug:: Over HTTPS every connection to the oracle web page crashes: the CLI passes the certificate holder into WebServer's request_timeout
+   :id: BUG_083
+   :status: fixed
+   :severity: critical
+   :priority: high
+   :area: oracle/web, cli
+   :affects: COMP_ORACLE_WEB, COMP_CLI_MAIN
+
+   **Symptom:** Once a certificate is kept, the oracle web page answers nothing
+   at all. Observed live on 2026-10-22, right after IDEA_026 merged (commit
+   888af9b): a TLS connection to the page is reset at the client hello, and a
+   plain-HTTP request to the bare tailnet address gets nothing either, where it
+   should get the ``307`` to the https name. The page agent's ``web.log`` shows,
+   per connection:
+   ``TypeError: 'invariant.oracle.tls.Served' object cannot be interpreted as an integer or float``.
+   Whenever HTTPS works, the always-on page is completely dead.
+
+   **Expected:** With a kept certificate the page serves HTTPS at the
+   certificate's name and answers a plain-HTTP request with ``307`` (oracle.md,
+   "Over HTTPS (IDEA_026)"). The CLI hands the listener its certificate holder
+   as the certificate holder.
+
+   **Repro:** Enable HTTPS Certificates on the tailnet, let ``oracle web --wait``
+   (the ``dev.invariant.oracle.web`` LaunchAgent) fetch and keep a certificate,
+   then connect with any browser or ``curl`` over https or http. Every connection
+   fails; ``web.log`` carries the TypeError above. In the suite it never fires.
+
+   **Suspected cause (verified in code):** ``cmd_oracle_web`` in
+   ``src/invariant/cli/main.py`` (around line 3316) calls
+   ``_oracle_web_server()(app, bound, port, served)``. ``WebServer``'s signature is
+   ``(app, addresses, port, request_timeout=..., max_connections=..., served=None)``,
+   so the ``Served`` holder lands in ``request_timeout``. ``_Server.finish_request``
+   then calls ``request.settimeout(<Served>)`` and raises on every connection.
+   The suite missed it on both sides of the seam: the ``RecordingServer`` that
+   replaces ``_oracle_web_server`` accepts ``served`` positionally, and the
+   real-TLS loopback tests build ``WebServer`` with ``served=`` as a keyword, so
+   nothing ever drives the CLI's call against the real constructor.
+
+   **Affected:** the CLI's web server seam (``_oracle_web_server``, ADR-008 D7)
+   and the ``WebServer`` listener's TLS path, per
+   :doc:`oracle.md </architecture/oracle>`, "Over HTTPS (IDEA_026)" and
+   :need:`ADR-008 <DEC_ADR_008>` D19-D24.
+   Regression introduced by IDEA_026 (commit 888af9b). Related: BUG_084 (the
+   launchd environment bug whose workaround exposed this one).
+
+   **Fix sketch / next step:** bug-reproducer first: a red test that drives
+   ``cmd_oracle_web``'s real server factory with a kept fixture certificate (or
+   pins the seam's call against ``WebServer``'s actual signature, e.g. a
+   ``RecordingServer`` built with ``inspect.signature(WebServer)`` binding) and
+   shows a connection fails. Likely fix: pass ``served=`` by keyword. Also make
+   the ``RecordingServer`` seam reject arguments ``WebServer`` would misbind, so the
+   seam cannot drift from the real constructor again.
+
+   **Live state 2026-10-22:** service was restored by hand by removing the kept
+   certificate and restarting the page agent, so the page currently serves
+   plain HTTP with the red warning.
+
+   **Repro proof:** tests/test_bug_083_repro.py::test_BUG_083_a_kept_certificate_serves_https_and_redirects_http, committed (2026-10-22) on session/841185a1 — runs ``oracle web`` with the suite's certificate recorder handing it fixture certificate a, and lets the command build its listener through the real ``WebServer`` constructor with the command's own arguments (only the bind moved to loopback port 0). It asserts that a TLS client asking for ``/`` at the certificate's name gets 401 and a plain-HTTP request gets ``307`` to ``https://<name>:<port>/``. Today both get ``ConnectionResetError: [Errno 54] Connection reset by peer``, and the server logs, per connection, ``TypeError: 'invariant.oracle.tls.Served' object cannot be interpreted as an integer or float``. That is raised from ``socketserver.StreamRequestHandler.setup``'s ``settimeout``, reached through ``_Handler.setup``; because ``served`` is misbound, ``_Server.served`` is ``None`` and the TLS branch of ``_Server.finish_request`` never runs. Wrapped in a strict xfail. Control (scratch, not committed): the same test with the factory passing the holder as ``served=`` passes, so the harness reaches the surface. The fix deletes the marker and keeps the assertion.
+
+   .. invariant-history:
+      - from: filed
+        to: reproduced
+        reason: strict-xfail repro 
+        forced: false
+      - from: reproduced
+        to: fixed
+        reason: 'fix 587c4f8: served= by keyword, recorder holds WebServer''s signature; repro xfail removed'
+        forced: false
+
+.. bug:: Under launchd the Tailscale app's CLI starts its GUI instead of answering, so the page agent never fetches a certificate
+   :id: BUG_084
+   :status: closed
+   :severity: high
+   :priority: high
+   :area: oracle/tls, oracle/launchd
+   :affects: COMP_ORACLE_TLS, COMP_ORACLE_LAUNCHD
+
+   **Verified 2026-10-23, device leg done; closed.** After 587c4f8 merged, the
+   real dev.invariant.oracle.web LaunchAgent was restarted (launchctl kickstart).
+   With no TERM from launchd it fetched and kept the Let's Encrypt certificate:
+   web.json showed scheme https, an expiry of 2027-01-20, error none; oracle.pem
+   mode 0600. openssl verified the certificate (CN the Mac's tailnet name, issuer
+   Let's Encrypt, return code 0). Plain http by IP redirected 307, https by IP
+   gave 421, no tracebacks in the log, and a phone then used the page. The
+   "device leg owed" residue is discharged.
+
+   **Symptom:** Under launchd the page agent never gets a certificate. Its
+   ``web.json`` reports the certificate error
+   ``tailscale status --json did not print JSON: Expecting value: line 1 column 1 (char 0)``,
+   and the page stays on plain HTTP with the red warning, even though HTTPS
+   Certificates is enabled on the tailnet. Observed live on 2026-10-22, right
+   after IDEA_026 merged (commit 888af9b).
+
+   **Expected:** With HTTPS Certificates enabled, the LaunchAgent fetches and
+   keeps the certificate and serves HTTPS (oracle.md, "Over HTTPS (IDEA_026)").
+   Concretely:
+
+   - The oracle runs the Tailscale CLI with ``TERM`` set, either in
+     ``run_program``'s environment for that binary or in the web plist's
+     ``EnvironmentVariables``.
+   - A CLI answer that is not JSON is reported by the CLI's own first line, not
+     by a JSON parse error.
+   - ADR-008 D19 and the guide (:doc:`The oracle on your phone </guide/oracle-web>`)
+     note the requirement.
+
+   **Repro:** With the Mac App Store or standalone Tailscale app,
+   ``env -i HOME=$HOME PATH=/usr/bin:/bin /Applications/Tailscale.app/Contents/MacOS/Tailscale status --json``
+   prints "The Tailscale GUI failed to start: ... Tailscale.CLIError", exits 0,
+   and prints nothing useful on stdout. The same command with ``TERM=xterm`` or
+   ``TERM=dumb`` added prints the JSON.
+
+   **Suspected cause (verified live):** the app bundle's binary decides whether
+   it is the CLI or the GUI from its environment. With no ``TERM`` it tries to
+   start the GUI, fails, and exits 0. The launchd agent's environment has no
+   ``TERM``, so every ``status --json`` and ``cert`` call made by ``oracle/tls.issue``
+   through ``web.tailscale_binaries`` gets the GUI's failure instead of an
+   answer, and the exit status 0 hides it until the JSON parse.
+
+   **Affected:** ``oracle/tls`` (``issue``, the certificate fetch, ADR-008 D19) and
+   ``oracle/launchd`` (the ``dev.invariant.oracle.web`` plist's environment), per
+   :doc:`oracle.md </architecture/oracle>`, "Over HTTPS (IDEA_026)" and
+   "Shipped: the launchd agent", and
+   :need:`ADR-008 <DEC_ADR_008>` D19
+   ("One lookup for the CLI", which falls back to the app bundle's path).
+   Regression of IDEA_026's design assumption (commit 888af9b). Related:
+   BUG_083, which the workaround below exposed.
+
+   **Workaround tried 2026-10-22:** adding ``TERM=dumb`` to the plist's
+   ``EnvironmentVariables`` got the certificate fetched and kept. That exposed
+   BUG_083 (every connection then crashed); the certificate was removed again.
+
+   **Fix sketch / next step:** bug-reproducer first: a red test that runs the
+   certificate fetch through the program seam with an environment lacking
+   ``TERM`` and asserts the CLI is invoked with ``TERM`` set, plus one that feeds a
+   non-JSON answer and asserts the reported error carries the CLI's first line.
+   The device leg (a real launchd agent against the app's CLI) stays owed.
+   Decide with the architect whether ``TERM`` belongs in ``run_program``'s
+   environment for the Tailscale binary (covers address discovery too) or in
+   the plist; then update ADR-008 D19 and the guide.
+
+   **Repro proof:** tests/test_bug_084_repro.py, committed (2026-10-22) on session/841185a1, two strict-xfail tests. No ``tailscale`` runs: a stand-in for ``subprocess.run`` plays the app bundle's binary as recorded above (no ``TERM``: the GUI failure on stderr, exit 0; with ``TERM``: the CLI's answers, the fixture certificate).
+
+   - ``test_BUG_084_the_web_agent_fetches_a_certificate_with_no_TERM_from_launchd`` puts the web plist's ``EnvironmentVariables`` in the environment, without ``TERM``. It drives the real certificate seam (``_real_oracle_web_certificates``, through the real ``run_program``) and asserts that it returns the certificate. Today it raises ``CertError: tailscale status --json did not print JSON: Expecting value: line 1 column 1 (char 0)``, the live ``web.json`` error verbatim. The test passes whether ``TERM`` is added in ``run_program``'s environment or in the plist. Control (scratch, not committed): the same test with ``TERM=dumb`` set passes.
+   - ``test_BUG_084_an_answer_that_is_not_json_is_reported_by_its_first_line`` asserts that ``issue``'s error carries "The Tailscale GUI failed to start". Today the error is the JSON parse message.
+     The real-launchd leg stays owed (residue above).
+
+   .. invariant-history:
+      - from: filed
+        to: reproduced
+        reason: strict-xfail repros 
+        forced: false
+      - from: reproduced
+        to: fixed
+        reason: 'fix 587c4f8: run_program sets TERM=dumb when missing; non-JSON reported by first line; device leg still owed (residue)'
+        forced: false
+      - from: fixed
+        to: verified
+        reason: 'device leg done 2026-10-23: real web LaunchAgent restarted after 587c4f8, fetched and kept the Let''s Encrypt certificate with no TERM from launchd; page served https; residue discharged'
+        forced: false
+      - from: verified
+        to: closed
+        reason: verified live on device 2026-10-23; no residue owed
+        forced: false
+
+.. bug:: A touched Podfile or Podfile.lock gets an unsatisfiable coverage gate under swift_xcode
+   :id: BUG_085
+   :status: fixed
+   :severity: high
+   :priority: high
+   :area: adapters/swift_xcode
+   :batch: unsatisfiable-gates
+   :affects: COMP_ADAPTERS_SWIFT_XCODE
+
+   **Symptom.** In a consuming iOS project's session, ``coverage.meets_floor``
+   blocked a finished change because the change touched ``Podfile`` and
+   ``Podfile.lock``. The verdict lists both as changed source files with no
+   coverage row and no explanation. No test can clear it: ``pipeline ack`` refuses
+   a blocking rule, so ``--force`` is the only way past.
+
+   **Expected.** For the ``swift_xcode`` ecosystem, a touched ``Podfile`` or
+   ``Podfile.lock`` is set aside as "no executable lines to measure", just as a
+   touched ``Info.plist`` has been since :need:`BUG_039 <BUG_039>`. These are CocoaPods
+   files, a Ruby DSL and its lockfile. No Xcode target compiles them, so ``xccov``
+   can never emit a row for either.
+
+   **Repro.** Run a session in a project using the ``swift_xcode`` adapter, change
+   ``Podfile`` (or ``Podfile.lock``) along with any other edit, and run the coverage
+   gate. Both files come back as unexplained and the gate blocks. Adapter-level:
+   ``SwiftXcodeAdapter.carries_executable_code(Path("Podfile"))`` returns ``None``
+   where it should return ``False``. The same holds for ``Podfile.lock``.
+
+   **Suspected cause.** The cause sits in ``adapters/swift_xcode.py``, in
+   ``carries_executable_code`` and ``_xcode_resource_kind``. The BUG_039 allowlist is
+   keyed on suffix (``_COMPILED_SUFFIXES``, ``_RESOURCE_SUFFIXES``) and on a
+   resource-bundle ancestor directory. ``Podfile`` has no suffix at all, and
+   ``Podfile.lock``'s suffix ``.lock`` is in neither table. None of the three rules
+   fires, so the adapter answers "cannot tell". ``_explain_absent_rows`` in
+   ``core/rules.py`` then refuses to relax, which is correct. The rule is not at
+   fault. The adapter is missing its ecosystem's dependency-manager manifests.
+
+   **Affected.** The ``swift_xcode`` adapter: see the ``adapters/`` section of
+   :doc:`the architecture overview </architecture/overview>`. The gate in
+   ``core/rules.py`` (``coverage.meets_floor``, ``_explain_absent_rows``) only
+   consumes the adapter's answer.
+
+   **Fix sketch / next step.** Start with ``bug-reproducer``. Write a failing
+   adapter assertion that ``carries_executable_code`` answers ``False`` for
+   ``Podfile`` and ``Podfile.lock``, both at the root and nested in a subdirectory.
+   Add a gate-level test that reproduces the "no coverage row" block. The likely
+   fix is an exact-filename allowlist next to the suffix tables, checked after
+   the compiled kinds the same way BUG_039's tables are. It must stay an
+   allowlist, never a denylist. Questions for the design step:
+
+   - Should sibling dependency manifests ride along, such as ``Gemfile`` /
+     ``Gemfile.lock``, ``Cartfile`` / ``Cartfile.resolved``, and SwiftPM's
+     ``Package.resolved``? ``Package.swift`` must keep its ``.swift`` content path.
+   - The ``Pods/`` directory must NOT be called inert. It holds vendored ObjC/C
+     that ``xccov`` can measure (:need:`BUG_041 <BUG_041>`), so the fix covers the
+     manifest files and nothing under them.
+
+   Use BUG_039's tightness check again: rerun it over a consuming project's
+   tracked files and show that no answer flips ``True`` to ``False``.
+
+   **Related.** :need:`BUG_039 <BUG_039>` (fixed) introduced the allowlist this
+   entry extends. This is a gap in that fix's coverage, not a regression of it.
+   :need:`BUG_036 <BUG_036>` (fixed) is the same family: a changed non-code file
+   that every set-aside branch answered "cannot tell" for. The user ruled this
+   an engine defect, so the fix belongs in the adapter, not in a project-side
+   override.
+
+   **Repro proof:** ``tests/test_adapters.py::TestCarriesExecutableCode::test_BUG_085_a_cocoapods_manifest_carries_no_executable_code``
+   (parametrized over ``Podfile``, ``Podfile.lock``, ``ios/Podfile``, ``ios/Podfile.lock``)
+   and ``tests/test_rules.py::TestFilesThatCannotHaveACoverageRow::test_BUG_085_a_touched_podfile_and_lockfile_are_set_aside_and_named``,
+   committed (2026-10-24) on the session branch. The adapter test asserts
+   ``carries_executable_code(path, relative)`` is ``False`` for each; today every case
+   fails with "assert None is False". The rule test touches ``Podfile`` and
+   ``Podfile.lock`` beside a measured Swift file and asserts the gate passes and
+   names both as "no executable lines to measure", in the style of the BUG_039
+   ``Info.plist`` test; today it fails with "2 changed source file(s) have no
+   coverage row" and detail "Podfile, Podfile.lock". The ``Info.plist`` control in
+   the same harness passes. Strict xfail; with ``_xcode_resource_kind`` patched to
+   answer ``False`` for the two names, all five report XPASS(strict), so the fix
+   deletes both markers and the assertions pass unchanged. Red run recorded with
+   ``pipeline test --phase reproducing`` (5 strict expected failures read as red).
+
+   .. invariant-history:
+      - from: filed
+        to: reproduced
+        reason: strict-xfail repro committed on session/7107852a
+        forced: false
+      - from: reproduced
+        to: fixed
+        reason: fixed in cbfafcf
+        forced: false
+
+.. bug:: A live Claude host reads host_gone: the pid-reuse guard compares the record's UTC procStart with ps's local-time start
+   :id: BUG_086
+   :status: fixed
+   :severity: high
+   :priority: high
+   :area: hosts/claude_code_launch, oracle/scan
+   :affects: COMP_HOSTS_CLAUDE_CODE_LAUNCH, COMP_ORACLE_SCAN
+
+   **Symptom.** On 2026-10-25, right after IDEA_024 (32b104a) and IDEA_027
+   increment 6 (1702185) merged, ``invariant oracle list --json`` showed live
+   Claude Code hosts as ``alive: false`` with the ``host_gone`` signal and
+   ``pid_source: both``, while their processes were running. Three such hosts
+   (pids 8601, 94916 and 40767; ``ps`` names 8601 as ``/usr/local/bin/claude`` on
+   a terminal) and the host driving the oracle's own session (pid 57127) all
+   read ``host_gone``. Consequences: increment 6's Close is never offered, since
+   it needs ``alive`` true; and the panel tells the operator a live window closed
+   ("Its Claude window closed"), which invites a ``session resume --force`` onto
+   a session that is still running.
+
+   **Expected.** A running host whose per-process record and process table
+   describe the same process reads ``alive: true``, its pid verified. The start
+   comparison treats the record's ``procStart`` as UTC (or compares instants with
+   both zones handled), so the same instant spelled in two zones is equal.
+
+   **Repro.** On a Mac whose local zone is not UTC (here UTC+2), compare
+   ``procStart`` in ``~/.claude/sessions/<pid>.json`` with ``ps -o lstart= -p <pid>``
+   for any running Claude Code host. Every pair observed is the same instant
+   exactly the UTC offset apart, to the second: pid 8601 (both on
+   2026-10-25), pid 94916 (both on 2026-10-23) and pid 57127 (both on
+   2026-10-21) each read two hours earlier in the record than in ``ps``.
+   ``invariant oracle list --json`` then reports each of those hosts
+   ``host_gone``.
+
+   **Suspected cause.** Claude Code writes ``procStart`` in UTC, while
+   ``ps -o lstart=`` prints local time. The reuse guard in
+   ``ScanCache.process_alive`` compares the two start tokens
+   (``process_start_token``) as plain strings or naive times, reads every pair as
+   different, treats the pid as reused, and marks the host not alive. The
+   close-host re-check in ``oracle/closehost`` ("``ps`` describes it ... started
+   at ``--start``") compares the same way, so it would refuse a Close too. The
+   tests missed it because their fixtures wrote ``procStart`` and the canned
+   ``ps`` output in the same zone.
+
+   **Affected.** ``hosts/claude_code_launch`` (``ClaudeCodeProbe.process_facts``,
+   ``process_start_token``); ``oracle/scan`` (``ScanCache.process_alive``, the
+   recorded-pid start check described in
+   :doc:`oracle.md, oracle/scan </architecture/oracle>`); ``oracle/closehost``
+   (the start check in its refusal table, same doc). ADR-009 D15 (Close host)
+   is blocked by it. Introduced by IDEA_024 (32b104a); blocks IDEA_027
+   increment 6 (1702185) in practice.
+
+   **Fix sketch / next step.** Red test first, in a non-UTC local zone (set
+   ``TZ`` to a fixed non-zero offset in the test), with a record ``procStart`` in
+   UTC and canned ``ps lstart`` output in local time for the same instant: the
+   host must read alive and the close re-check must pass; today both refuse.
+   Fix in ``process_facts`` / ``process_start_token``, one of: run ``ps`` with
+   ``TZ=UTC`` in its environment so both sides are UTC, or parse both sides to
+   an epoch, the record as UTC and ``ps`` as local time. Keep the existing rule
+   that a start either side cannot read is not compared. Check that the
+   close-host path uses the same normalised token, not a second comparison.
+
+   **Repro proof:** ``tests/test_bug_086_repro.py::test_BUG_086_a_live_host_reads_alive_when_procStart_is_UTC_and_ps_is_local``
+   and ``tests/test_bug_086_repro.py::test_BUG_086_close_host_start_recheck_accepts_the_same_process``,
+   committed (2026-10-25) on the session branch, both strict xfail. With
+   the local zone fixed at UTC+2 (``Etc/GMT-2``), a synthetic record whose
+   ``procStart`` is one instant in UTC, and canned ``ps`` output printing the same
+   instant in local time, both read through the real ``ClaudeCodeProbe``: the scan
+   test asserts the host row reads ``alive`` true; today it reads ``alive=False``,
+   its two start tokens exactly the two-hour offset apart. The close-host test
+   asserts the start re-check passes and one SIGTERM goes to a fake; today it
+   refuses with "process 8601 started at another time than the Claude window
+   confirmed, so it is another process". The same tests pass with ``ps`` printing
+   the record's zone, which is why the earlier fixtures missed it. Checked
+   read-only against live records on 2026-10-25: ``TZ=UTC ps -o lstart=`` matches
+   each record's ``procStart`` exactly.
+
+   .. invariant-history:
+      - from: filed
+        to: reproduced
+        reason: strict-xfail repro committed on session/903da837
+        forced: false
+      - from: reproduced
+        to: fixed
+        reason: 'fixed in b876e41: ps runs with TZ=UTC so its start matches Claude Code''s UTC procStart'
+        forced: false

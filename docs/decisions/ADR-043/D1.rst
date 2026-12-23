@@ -1,0 +1,438 @@
+ADR-043: D1 to D10
+==================
+
+.. dec:: Rulings 1 and 2: everything the page shows is sorted by one question: does it wait for the user, is it broken, or is it information
+   :id: DEC_ADR_043_D1
+   :status: accepted
+   :part_of: DEC_ADR_043
+   :amends: DEC_ADR_009_D2
+   :affects: COMP_ORACLE_PANEL, COMP_ORACLE_WEBPAGE
+
+   *Amended 2026-12-23 by* :need:`DEC_ADR_045` (IDEA_097, accepted, not
+   built): the order of the first screen changes and its tiles go
+   (:need:`DEC_ADR_045_D3`).
+
+   .. mermaid::
+
+      flowchart LR
+          E[Something happens: a session, a landing, a request] --> Q1{Is someone waiting for the user?}
+          Q1 -- yes --> N[Needs you: a card with the action on it]
+          Q1 -- no --> Q2{Is something broken?}
+          Q2 -- yes --> P[Problems: what broke, and the step that fixes it]
+          Q2 -- no --> I[Information: one counted row, opening its own screen]
+          N -. nothing to press .-> X[not a card here: a problem, or information]
+          I -. only the exceptions are named .-> S[its screen counts the rest]
+
+   - **Needs you** is what a person, an agent or a command waits on the
+     user for: a permission prompt, a question, input, a finished session,
+     a signing request (:need:`DEC_ADR_043_D4`), a proposal
+     (:need:`DEC_ADR_043_D9`). Every card carries its action.
+   - **Problems** is what is broken and will not mend itself, as
+     :need:`DEC_ADR_009_D2` has it.
+   - **Working** and **Idle** are unchanged. *Amended by*
+     :ref:`ruling 15 <adr-043-ruling-15>` (2026-12-15): past three cards,
+     each folds into "<n> more", as Problems does.
+   - **Information** is everything else the page knows: the reviews and
+     the leftovers. Each is one row of a quiet list headed "Nothing here
+     needs you", after Projects, saying its count and its exceptions and
+     opening its own screen. Information is never a card per item on the
+     overview and never a strip tile of its own. The Leftovers tile stays,
+     as the mockup the user approved in 2026-10 drew it, and its summary
+     card becomes that list's Leftovers row (*design reading*).
+   - **The strip** is four tiles again: Need you, Problems, Working,
+     Leftovers. The Reviews tile and its unseen count go.
+   - **Settings** is not content: the header carries a button that opens
+     the Settings screen (:need:`DEC_ADR_043_D4`). "New session…" leaves
+     the header for the head of the Projects section, where the approved
+     mockup draws it; the sheet it opens is unchanged, and a project's row
+     keeps its own pill (:need:`DEC_ADR_027_D36`) (*design reading*).
+   - The order of the overview: the header, the strip, Needs you,
+     Problems, Working, Idle, Projects, "Nothing here needs you".
+
+.. dec:: Ruling 7: the seven guidelines of the oracle page, as the user accepted them
+   :id: DEC_ADR_043_D2
+   :status: accepted
+   :part_of: DEC_ADR_043
+   :affects: COMP_ORACLE_PANEL, COMP_ORACLE_WEBPAGE, COMP_CORE_GUIDELINES
+
+   *Amended 2026-12-23 by* :need:`DEC_ADR_045` (IDEA_097, accepted, not
+   built): guidelines 3 and 4 get one exception, a project's line, whose
+   exact words the user signs first (:need:`DEC_ADR_045_D4`, :ref:`ruling
+   14 <adr-045-ruling-14>`).
+
+   1. **Every row acts or explains.** A card under Needs you or Problems
+      carries an action the user can take there, or one sentence saying
+      where to act; otherwise it is not drawn.
+   2. **What holds an agent comes first.** A signature, an answer or a
+      permission someone is waiting on is a Needs you card at the top,
+      with its action on it.
+   3. **Information is counted, not listed.** It gets one row and its own
+      screen, never a card per item, a strip tile or an alert.
+   4. **Only exceptions are named.** A list of like items names the ones
+      that differ and counts the rest; more than three like cards fold
+      into one row.
+   5. **Plain words.** No session id, commit hash, rule id or state name
+      outside Technical details; a landing and a rule go by their titles.
+   6. **Each screen says what is asked.** Its first lines say whether
+      anything is asked of the user, and what happens if they do nothing.
+   7. **A new surface gets a mockup first.** A new section, screen or kind
+      of row is shown to the user as a mockup before it is built, unless
+      an approved pattern already covers that kind of row.
+
+   Guideline 5 restates :need:`DEC_ADR_009_D3` as something a judge can
+   hold a change to; a command the user signs or runs is still shown as it
+   is, in its own block (:need:`DEC_ADR_009_D6`), which is neither a card's
+   words nor a title (*design reading*). Guideline 3 takes the Reviews
+   tile and leaves the Leftovers tile, which both approved mockups draw
+   (:need:`DEC_ADR_043_D1`, *design reading*). Guideline 7 ends the "no mockup
+   round" by which the feed was built: what counts as an approved pattern
+   is a kind of row the panel's design document already draws with the
+   user's approval recorded.
+
+.. dec:: Rulings 8 and 11: the guidelines are blocker rules of the ruleset the user owns, added through a ruling the user signs, never by hand
+   :id: DEC_ADR_043_D3
+   :status: accepted
+   :part_of: DEC_ADR_043
+   :affects: COMP_CORE_GUIDELINES, COMP_CMD_GUIDELINES
+
+   *Amended 2026-12-23 by* :need:`DEC_ADR_045` (IDEA_097, accepted, not
+   built): ``guidelines amend`` puts a change of a rule's words to the
+   user's signature (:need:`DEC_ADR_045_D4`).
+
+   - **The rules.** A section ``oracle``, "Oracle page", and seven rules,
+     ``oracle.every-row-acts-or-explains``,
+     ``oracle.what-waits-comes-first``,
+     ``oracle.information-is-counted``,
+     ``oracle.only-exceptions-are-named``, ``oracle.plain-words``,
+     ``oracle.screen-says-what-is-asked`` and
+     ``oracle.new-surface-gets-a-mockup``, each with the statement of
+     :need:`DEC_ADR_043_D2` and this record as its rationale. Each is
+     ``owner: user``, a judgement rule with a citation as evidence, over
+     the diff, in the design and review phases, applying to the modules
+     that decide and draw the page (``oracle/panel``, ``oracle/webpage``,
+     ``oracle/web``) and to the panel's design document; not applicable
+     where a change touches none of what the page shows (*design
+     reading*, the ids, the phases and the scope).
+   - **Severity** (:ref:`ruling 11 <adr-043-ruling-11>`): ``blocker``,
+     every one. A fail goes the way of every fail on a rule the user owns,
+     to the user as a question (ADR-040 ruling 4), and an exception is the
+     user's to sign. Their fix kind is ``design`` (*design reading*): a
+     finding is mended in the design document first.
+   - **How they get there.** The ruleset has no command that adds a rule
+     of a project's own: ``except``, ``loosen`` and ``retire`` change what
+     is there, ``adopt`` copies in the default set, and
+     ``guidelines.user_rules_ruled`` asks nothing of an added rule. The user ruled that this addition is theirs to sign, so
+     the increment that adds the rules adds them through a ruling command
+     on the signing route of :need:`DEC_ADR_040_D4`: the plan shows the
+     rules in full, the user signs it on the oracle page, and the rules
+     are written carrying the signed record, as every signed ruling is
+     (ADR-037 ruling 4). Whether that command is a new verb of the
+     guidelines group or an existing one widened is that increment's
+     design (*design reading*); what is fixed here is that no agent writes
+     the rules without the user's verified signature, and that no file of
+     the ruleset is edited by hand. Increment 1 settles it as a new verb,
+     ``guidelines add`` (:need:`DEC_ADR_043_I1`).
+   - **Rendered.** The checklist and the instruction file's block are
+     rendered again in the same increment, as after every ruleset change.
+   - **This repository only.** The oracle page is invariant's own code, so
+     the rules join invariant's ruleset and not the default set a managed
+     project adopts.
+
+.. dec:: Ruling 5: a signing request is a Needs you card with Sign… and Decline… on it and a screen of its own; the passkey's rows move to Settings
+   :id: DEC_ADR_043_D4
+   :status: accepted
+   :part_of: DEC_ADR_043
+   :amends: DEC_ADR_037_D9, DEC_ADR_037_D15, DEC_ADR_037_D30, DEC_ADR_027_D42, DEC_ADR_029_D55
+   :affects: COMP_ORACLE_PANEL, COMP_ORACLE_WEBPAGE, COMP_ORACLE_WEB, COMP_ORACLE_SIGNING
+
+   *Amended 2026-12-23 by* :need:`DEC_ADR_045` (IDEA_097, accepted, not
+   built): the signature's screen and the settings are drawn in the new app
+   (:need:`DEC_ADR_045_D16`, :need:`DEC_ADR_045_D8`).
+
+   *Amended 2026-12-22 by* :need:`DEC_ADR_044_D8` (ADR-044 rulings 4 and 7,
+   the user's; its increment 4, not built): the request's screen also shows
+   the other ways to settle it, after its buttons, to a mockup the user
+   approved, and a ruling's title and "What it does" come from the route's
+   description.
+
+   .. mermaid::
+
+      flowchart LR
+          A[An agent needs the user's ruling] --> B[A request is filed; the phone is notified; the session shows as waiting]
+          B --> C[A card under Needs you]
+          C --> S[The user signs with the passkey: the ruling is written, the session carries on]
+          C --> D[The user declines, with a note: nothing is written, the agent reads the note]
+          C --> T[24 hours pass: the request ends, the session stays under Needs you]
+
+   - **The card.** An open request is a full card of the Needs you group,
+     ahead of every other card of the group (*design reading*: an agent
+     and often a chain are held by it): the project as the kicker with the
+     request's age, a title in plain words for what is asked, the chip
+     "Waiting for your signature", one note line saying what cannot go on
+     without it, and the buttons "Sign…" and "Decline…". It counts in the
+     Need you tile and in the document title.
+   - **How the panel gets it** (*design reading*). Today ``oracle/web``
+     sets ``view.signing`` beside the view the panel returns, so the panel
+     never sees a request and can neither place nor count one. Increment
+     2 has ``oracle/web`` hand ``panel.view`` the signing read
+     (``SigningPage.view``), as it hands it the chain's and the reviews'
+     reads; the panel words what it is handed and reads nothing itself. No
+     module arrow is added and none the layering rules forbid is needed:
+     ``web → signing`` and ``signing → panel`` (its words) are there, and
+     ``panel`` imports no ``signing``, which would close a cycle. No
+     abstraction is added either: ``SigningPage`` stays the page's Facade
+     (``patterns.rst#gof.facade``, ADR-037).
+   - **Its screen.** A tap on the card, or on either button where the
+     browser must open the screen first, opens the request: "What it
+     does" in plain words; "Who asks, and why", with the agent's own note;
+     "What you sign", the lines the signature covers, in monospace, as the
+     card of :need:`DEC_ADR_037_D9` shows them today; "Sign with your
+     passkey" and "Decline…"; then what happens if the user signs,
+     declines or does neither, with the time the request has left; then
+     Technical details.
+   - **The passkey's sheet stays the confirm**, and the tap's first deed
+     is still the credential call (:need:`DEC_ADR_037_B175`): the card's
+     and the screen's Sign act as the Signatures card's Sign does, with
+     the challenge already in the view. Decline… keeps its note field and
+     its route (:need:`DEC_ADR_037_D30`).
+   - **The words** come from the panel's table: the plain title and the
+     "What it does" sentence are worded per ruling command from the
+     request's plan; a command the table does not know is titled "Sign a
+     ruling" and shows its lines, never a raw command as a title
+     (guideline 5).
+   - **Settings.** A screen opened from the header: Signing (this
+     device's passkey and who it signs as, Register…, a pending
+     registration's Approve… or its terminal line), Notifications (the
+     row of ADR-027 increment 4), Permissions (the Phone rules row) and
+     Reviews (how long landings are kept). The overview loses its
+     Signatures, Notifications (:need:`DEC_ADR_027_D42`) and Phone rules
+     (:need:`DEC_ADR_029_D55`) blocks; nothing else about them changes,
+     but that the Notifications row's line says a review never alerts
+     (:need:`DEC_ADR_043_D5`).
+   - **Where signing cannot be offered** (plain HTTP, a browser without
+     passkeys): the card still shows, says why in its note, and offers
+     Decline… (guideline 1). *Design reading*, and over plain HTTP it is
+     new: today the view lists no request there and the decline route
+     answers only over HTTPS (:need:`DEC_ADR_037_D9`,
+     :need:`DEC_ADR_037_D30`). Increment 2 lists the open requests and
+     takes a decline over plain HTTP too, behind the device token and from
+     the page's own origin, as every action of the page is; a decline
+     takes no passkey. Signing, registering and approving stay HTTPS-only.
+
+.. dec:: Ruling 2: reviews are information: one counted row on the overview and a Reviews screen, with no tile, no unseen count and no alert
+   :id: DEC_ADR_043_D5
+   :status: accepted
+   :part_of: DEC_ADR_043
+   :amends: DEC_ADR_040_D8
+   :affects: COMP_ORACLE_PANEL, COMP_ORACLE_WEBPAGE, COMP_ORACLE_WEB, COMP_ORACLE_REVIEWS
+
+   *Amended 2026-12-23 by* :need:`DEC_ADR_045` (IDEA_097, accepted, not
+   built): the Reviews row becomes one of the counts under the lines; the
+   screen behind it stays (:need:`DEC_ADR_045_D3`).
+
+   .. mermaid::
+
+      flowchart LR
+          J[A judge records its verdicts; the engine checks each one] --> L[The work lands; nothing waits for the user]
+          L --> R[It joins Reviews: information, on its own screen]
+          R --> W[Worth a look: named on the Reviews screen]
+          R --> C[All clear: counted in its day's row]
+          W --> O[The user overturns a verdict: a follow-up goes first on the project's queue]
+          C --> O
+
+   - **The row.** "Reviews" over one line, "<n> landings in <days> days ·
+     <k> worth a look" (the second part absent at none), in the "Nothing
+     here needs you" list. It opens the Reviews screen.
+   - **The screen.** The kicker "Nothing here needs you", the title
+     "Reviews", and a sentence: what the agents judged on work that has
+     already landed; the user signs none of it; a judgement that looks
+     wrong can be overturned, and the work reopens. Then **Worth a look**
+     (:need:`DEC_ADR_043_D6`), one card per named landing, the newest
+     first, folding past three (guideline 4); then **All clear**, one row
+     per day ("Today", "Yesterday", then by week), each saying how many
+     landings it holds and opening to their list; then what the count
+     includes (:need:`DEC_ADR_043_D7`) and how long landings are kept.
+   - **What goes.** The overview's Recent reviews section, the Reviews
+     tile, the "New" chip and the browser's store of opened landings
+     (``invariant-oracle-reviews-seen``): nothing is "unseen", because
+     nothing here is owed a look. The Chain screen's review cards go too;
+     that screen gains one row, "Reviews", opening the Reviews screen
+     (*design reading*: the Reviews screen says each landing's project, so
+     one screen serves every project).
+   - **No alert.** A landing and a verdict send no notification and no web
+     push. An overturn's follow-up is queue work and alerts as queue work
+     does.
+   - **The read keeps its port.** The ``Reviews`` port, its window
+     (``oracle.reviews.days``) and its failed reads stay as
+     :need:`DEC_ADR_040_I3` built them, and ``oracle/web`` still hands the
+     read to the panel; a read that fails is said on the row and on the
+     screen. What the read carries of a landing grows by
+     :need:`DEC_ADR_043_D6`'s and :need:`DEC_ADR_043_D8`'s (*design
+     reading*).
+
+.. dec:: Ruling 3: a landing is worth a look when it landed with a fail, under the user's ruling, or with a verdict the user overturned
+   :id: DEC_ADR_043_D6
+   :status: accepted
+   :part_of: DEC_ADR_043
+   :affects: COMP_ORACLE_REVIEWS, COMP_ORACLE_PANEL
+
+   - **Landed with a fail.** A rule's standing verdict at the landing, the
+     last recorded on that rule in the session, is a fail. An earlier fail
+     a later verdict superseded is history: it is neither counted in the
+     landing's line nor a reason to name it, and it reads as "judged
+     again" where the landing's verdicts are listed.
+   - **Landed under the user's ruling.** An exception, an override or a
+     grant the user gave let the landing through. The card says which and
+     when ("Under the exception you signed earlier today"). Where the
+     ruling is read from (the pipeline's landing evidence, the signed
+     rulings' log) is the increment's design (*design reading*).
+   - **Overturned by the user.** A landing stays named from the user's
+     overturn until the follow-up it queued has landed.
+   - **Not a reason.** A verdict with no judge stamp (ruling 3). The
+     landing's screen says "Not stamped" under Technical details, and the
+     missing stamp is a defect filed on its own.
+   - **How the read learns them** (*design reading*). All three reach the
+     page through the ``Reviews`` port, whose read of a landing grows by
+     why it is named; ``oracle/web`` hands that read to the panel, which
+     words it and reads nothing itself, so there is still no ``panel →
+     reviews`` arrow. ``ReviewReader`` finds each in the project's own
+     records: the standing verdict among the verdicts it already reads
+     (the latest on a rule, as Overturn…'s offer takes it); the ruling
+     where the increment's design finds it; the overturn in the follow-up
+     :need:`DEC_ADR_040_I4` files for it, open until its work lands. Those
+     records are ``core/``'s and ``domains/``'s, so every arrow the reader
+     gains points inward and none reaches ``hosts/``. No port and no other
+     abstraction is added: ``Reviews`` stays the Repository it is
+     (``patterns.rst#enterprise.repository``), still composed by the CLI.
+   - The card: the project and the age, the landing's title, one chip
+     saying why it is named ("Landed with 1 fail", "Landed under your
+     ruling", "You overturned 1 verdict"), and one note line.
+
+.. dec:: Ruling 4: a landing with no kept commit or no verdicts is counted, and says why in plain words when opened
+   :id: DEC_ADR_043_D7
+   :status: accepted
+   :part_of: DEC_ADR_043
+   :affects: COMP_ORACLE_PANEL, COMP_ORACLE_REVIEWS
+
+   - Such a landing is counted in its day's row as any other.
+   - Opened, it says "Landed before 8 December 2026, when invariant began
+     keeping the landed commit" in place of "Commit not recorded" (the
+     date is the day :need:`DEC_ADR_040_I3` landed, worded from a constant
+     beside the reader), and "No rule applied to this change" in place of
+     "No verdicts recorded".
+   - The Reviews screen says once, under All clear, how many of the
+     counted landings are of each kind, while there are any.
+   - A landing made on or after that day with no kept commit (the stamp
+     could not be written, which costs a merge nothing,
+     :need:`DEC_ADR_040_I3`) is not worded as an old one: its sentence is
+     the increment's (*design reading*).
+   - No commit is backfilled, and no landing is left out.
+
+.. dec:: A landing's screen names the work and each rule by its title, shows what did not pass first, and keeps Overturn… where it is read
+   :id: DEC_ADR_043_D8
+   :status: accepted
+   :part_of: DEC_ADR_043
+   :affects: COMP_ORACLE_PANEL, COMP_ORACLE_WEBPAGE, COMP_ORACLE_REVIEWS
+
+   *Design reading* within rulings 2 and 9 and guideline 5; the screen is
+   the mockup's fourth.
+
+   - **The title** is the landing's work in plain words, as a session's
+     card titles it (the session's name without its id), never the raw
+     session name. The kicker is the project and the landing's age; a line
+     gives the count of rules judged. The commit's short form, which this
+     line first carried beside the count, is under Technical details with the
+     full commit: guideline 5 (:need:`DEC_ADR_043_I4`).
+   - **Did not pass** first: one card per standing fail, with the rule's
+     title, the judge's note, the cited lines in monospace, the ruling it
+     landed under where there is one, and the sentence "A fail cannot be
+     overturned: it already stands against the work."
+   - **Passed** (and not applicable): a list of the rules by title. A row
+     opens in place to the judge's note, the cited lines, who judged it,
+     and the field "Disagree? Say why, for the session" with "Overturn…",
+     which is :need:`DEC_ADR_040_D9`'s action unchanged: the same key, the
+     same confirm sheet, the same command.
+   - A sentence says what an overturn does. Rule ids, the session id and
+     the full commit sit under Technical details.
+   - A rule's title is read from the project's ruleset where the rule is
+     still there, else its id is shown as its title (a retired rule). The
+     ``Reviews`` port's reader reads it and the read carries it: the panel
+     opens no ruleset. Built by increment 3, with rule ids only under
+     Technical details, by the user's ruling of 2026-12-11
+     (:need:`DEC_ADR_043_I3`); the rest of this screen is built by
+     increment 4 (:need:`DEC_ADR_043_I4`).
+
+.. dec:: Ruling 6: a proposal's card offers Add to queue…, Start now… and Dismiss…, and more than three fold into one row
+   :id: DEC_ADR_043_D9
+   :status: accepted
+   :part_of: DEC_ADR_043
+   :amends: DEC_ADR_027_D34
+   :affects: COMP_ORACLE_CHAINVIEW, COMP_ORACLE_PANEL, COMP_ORACLE_WEBPAGE, COMP_CMD_QUEUE, COMP_DOMAINS_QUEUE
+
+   - **Add to queue…** turns the proposal into an ordinary queued entry
+     where it stands, which the chain runs in its turn. The queue has no
+     such verb today; the increment adds one, a confirmed step as every
+     queue action is (*design reading*). It is a verb of ``invariant
+     queue`` over ``domains/queue``, and the page runs it as the step
+     ``oracle/chainview`` derives for an offered action, as it runs a
+     move or a remove: the oracle writes nothing itself, and no module
+     arrow is new.
+   - **Start now…** is the Start of :need:`DEC_ADR_027_D34`. Where it
+     cannot be offered (the project's chain follows a start), the card
+     does not draw it and says so in its note; the other two remain, so no
+     proposal card is ever without an action (guideline 1).
+   - **Dismiss…** takes the entry off the queue, as Remove… does on the
+     Chain screen; a backlog item it came from stays open. As Remove…, it
+     is not offered on an entry another queued entry waits on
+     (:need:`DEC_ADR_027_D70`); Add to queue… is offered on every
+     proposal, so the card still has an action (*design reading*).
+   - **A proposal with no entry.** A proposal may be a backlog item no
+     queue entry names (:need:`DEC_ADR_027_D34`'s ``--item``): it has no
+     entry to turn or to take off. What its Add to queue… and Dismiss…
+     run is the increment's design (*design reading*).
+   - **Folding.** A project's first three proposals are cards; the rest
+     are one row, "<n> more proposals from sessions", opening the
+     project's Chain screen (guideline 4).
+   - **The words.** The chip reads "Proposed by a session" and the note
+     "Not on the queue. It runs only if you take it." The Chain screen's
+     Proposed rows offer the same three.
+   - invariant writes no proposal of its own (:need:`DEC_ADR_027_D78`);
+     this is for the proposals that exist and any the user's own
+     ``--propose`` makes. It closes BUG_171 and the first half of BUG_160,
+     and supersedes IDEA_066, whose defer and send-to-backlog the user did
+     not choose.
+
+.. dec:: Ruling 9: the approved mockup is the design of record once its values are in the panel's design document; the other screens stay as approved
+   :id: DEC_ADR_043_D10
+   :status: accepted
+   :part_of: DEC_ADR_043
+   :affects: COMP_ORACLE_PANEL, COMP_ORACLE_WEBPAGE
+
+   *Amended 2026-12-23 by* :need:`DEC_ADR_045` (IDEA_097, accepted, not
+   built): the line map becomes the design of record as its increments land
+   (:need:`DEC_ADR_045_D3`, :need:`DEC_ADR_045_D17`).
+
+   - **The mockup** is a private claude.ai design canvas of nine boards:
+     today's page with the live numbers, the five proposed screens, and
+     three workflow diagrams. The files it was drawn from do not outlive
+     the session that made them, so
+     :doc:`oracle-panel.rst </architecture/oracle-panel>`, "The redesign
+     of record (ADR-043)", copies what the build needs; where the two
+     disagree, that page wins. The mockup introduces no token and no
+     component: every value is the panel's own.
+   - **Unchanged**: Session detail, the confirm, destructive and result
+     sheets, Leftovers, Chain (but for :need:`DEC_ADR_043_D5` and
+     :need:`DEC_ADR_043_D9`), New session, Conversation and Phone rules;
+     the transport, pairing, confirm-first actions and auto-refresh of
+     ADR-008 and ADR-009. The terminal dashboard and ``oracle list`` show
+     neither reviews nor signing requests and are not changed here.
+   - **Plug-ins.** None added. The page's modules are host code, as
+     :need:`DEC_ADR_040_D11` found for the same modules, and a change to
+     them owes the ``empty`` removal run. Increment 1's ruling command
+     and increment 5's queue verb are commands of the map's ``guidelines``
+     and ``queue`` plug-ins, whose groups still sit in the composition
+     root (ADR-033 ruling 25): where each increment puts its command, and
+     so which removal runs it owes, is that increment's design (*design
+     reading*).
+   - **Host-neutral.** Nothing here names a host: the page's words are the
+     panel's, and what a host stamps or signs reaches it as data.

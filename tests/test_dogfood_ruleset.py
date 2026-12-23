@@ -129,9 +129,13 @@ class TestThisRepositorysRuleset:
                 "oracle", "blocker", "user", "design")
             assert rule.phases == ("design", "review")
             assert rule.check.kind == "judgement"
-            assert rule.applies_to == (
+            assert rule.applies_to[:4] == (
                 "src/invariant/oracle/panel.py", "src/invariant/oracle/webpage.py",
                 "src/invariant/oracle/web.py", "docs/architecture/oracle-panel.rst")
+            # That page's text is on several pages now, and every one of them is
+            # watched beside it: widened, never narrowed (ADR-047 D6).
+            assert "docs/architecture/interfaces/oracle-page/**" in rule.applies_to[4:]
+            assert all(path.startswith("docs/architecture/") for path in rule.applies_to[4:])
 
     def test_the_layering_rules_are_blocking_import_boundaries(self):
         ruleset, _ = load_ruleset(repo_context())

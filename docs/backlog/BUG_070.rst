@@ -1,0 +1,489 @@
+Bugs from BUG_070
+=================
+
+.. bug:: item.history_matches_status warning states a count that doesn't match the items it lists
+   :id: BUG_070
+   :status: filed
+   :severity: low
+   :priority: low
+   :area: core/rules
+   :affects: COMP_CORE_RULES
+
+   **Symptom.** The ``item.history_matches_status`` Stop-hook warning gives one
+   count in its headline and lists fewer items in its detail, with nothing to say
+   the list was cut. Observed 2026-10-20 in this repository, before the history
+   backfill on the hand-set ``fixed`` bugs (commit 5933ea2): after every turn the
+   warning reported 8 items holding a status their history does not explain, but
+   the detail named only 6. BUG_008 and BUG_057 were left out, with no "and N
+   more" marker, so the reader cannot tell the list is incomplete and has no way
+   to learn which items are missing short of running the walk by hand.
+
+   **Expected.** The headline count and the listing agree. Either every item is
+   listed, or the listing ends with how many were left out (for example
+   "… and 2 more"), so a truncated list reads as truncated.
+
+   **Repro.** The warning no longer fires here: the backfill cleared the
+   condition. Reproducing it needs a fixture item store with more than six items
+   whose status their history does not explain (for example seven or more bugs at
+   ``fixed`` with ``history: []``). Run the rule on the ``stop`` event: the headline
+   says "7 item(s) hold a status their history does not explain" and the detail
+   names six.
+
+   **Suspected cause.** ``_history_matches_status`` in ``src/invariant/core/rules.py``
+   builds the detail with ``"; ".join(problems[:6])`` and the headline with
+   ``len(problems)``, and never appends the remainder. (``_history_problems`` returns
+   at most one problem per item, so the count is a true item count; only the
+   listing is cut.)
+
+   **Affected.** The ``item.history_matches_status`` rule, documented under "The
+   store the gates cannot sit in front of" in
+   :doc:`state_model.md </architecture/state_model>`.
+
+   **Fix sketch / next step.** Red test first: a fixture store with seven
+   unexplained items, asserting the detail either names all seven or ends with a
+   "and 1 more" remainder. The same silent ``[:N]`` cut appears at several other
+   ``Verdict.fail`` detail sites in ``rules.py`` (the ``privacy.clean`` findings list,
+   the memory-store check, the residue list, the coverage below-floor and
+   regressed lists, the stray-paths list); a fix may want one shared helper that
+   appends the remainder, applied across them. Message-wording sibling:
+   :need:`BUG_067 <BUG_067>`.
+
+   **Batch.** Unbatched — no open batch shares the mechanism (a truncated listing
+   in a verdict message). ``inert-instruments`` and ``unsatisfiable-gates`` are about
+   checks that drop input or cannot be satisfied, not about message wording.
+
+.. bug:: An items.path spelled with a leading ./ silently loses the work-item exemption from session isolation
+   :id: BUG_071
+   :status: fixed
+   :severity: medium
+   :priority: medium
+   :area: core/rules
+   :slug: dot-slash-items-path-loses-exemption
+   :affects: COMP_CORE_RULES
+
+   **Symptom.** With ``items.path: ./docs/backlog`` in the manifest and
+   ``items.exempt`` at its default (true), writes to the work-item store in the main
+   checkout are DENIED by ``session.no_edit_in_main_checkout`` or
+   ``session.isolated_before_edit``. This happens for isolated, registered and
+   sessionless setups alike. The same layout spelled ``docs/backlog`` or
+   ``docs/backlog/`` is allowed. Nothing says the exemption was lost: the
+   declaration looks right and the refusal names an isolation rule, not the path.
+   The refusal also arrives only when the first write is attempted, so a dispatched
+   filing agent has already done all its work before the refusal (the cost
+   :need:`BUG_032 <BUG_032>` describes).
+
+   **Expected.** Equivalent spellings of the same path exempt identically. The
+   manifest contract (:doc:`manifest.md </architecture/manifest>`, "Declared stores
+   are writable stores") says declaring ``items.path`` is what exempts it from
+   session isolation. How the declaration is spelled should not decide whether the
+   exemption applies.
+
+   **Repro.** Found by the 2026-10-21 bug-reproducer run on BUG_032 (entry updated
+   in 280469a). It ran a 2600-call in-target matrix, a real ``invariant hook pre-tool-use`` subprocess per call, against temporary git projects with the
+   markdown and sphinx_needs backends and Write/Edit/MultiEdit of the store. All 72
+   denials in that matrix came from this one spelling. Minimal: a temporary git
+   project whose manifest sets ``items.path: ./docs/backlog``; drive ``invariant hook pre-tool-use`` with an Edit of ``docs/backlog/<any item>.md`` in the main
+   checkout; the verdict is a block from an isolation rule. Change the value to
+   ``docs/backlog`` and the same call is allowed.
+
+   **Suspected cause.** ``_is_exempt`` in ``src/invariant/core/rules.py`` builds the
+   glob patterns ``<items.path>`` and ``<items.path>/**`` from the raw manifest string
+   and fnmatches the target's project-relative forms against them without
+   normalising either side. A project-relative form never starts with ``./``, so a
+   pattern that does can never match.
+
+   **Affected.** The isolation-exemption decision in core/rules (``_is_exempt``,
+   consulted first by ``session.isolated_before_edit``,
+   ``session.no_edit_in_main_checkout`` and ``pipeline.started_before_edit``). The
+   contract it breaks is in :doc:`manifest.md </architecture/manifest>`. The
+   exemption itself was decided in :need:`BUG_008 <BUG_008>`.
+
+   **Fix sketch / next step.** Red test first: a fixture manifest with ``items.path: ./docs/backlog`` and an Edit of a store file in the main checkout, asserting the
+   isolation rules return n/a, as they do for ``docs/backlog``. Then normalise the
+   declared path once, where the manifest is loaded or where the exempt patterns
+   are built (strip ``./``, collapse redundant separators, drop a trailing ``/``), and
+   do not patch the ``./`` case alone. Check before fixing whether the other exempt
+   sources share the same un-normalised handling: ``session.exempt_paths``,
+   ``paths.memory``, ``paths.reports``, and the coverage / non-source globs. If they
+   do, one shared normaliser covers them all. Whether to normalise or to reject a
+   non-canonical spelling at manifest validation is a design choice for
+   feature-architect. Silent non-matching is the one outcome that must go.
+
+   **Related.** :need:`BUG_032 <BUG_032>`: this entry came out of investigating it, but
+   it is NOT BUG_032's cause. The ``./`` spelling denies non-isolated sessions too,
+   which contradicts BUG_032's report that a non-isolated dispatch works.
+   :need:`BUG_008 <BUG_008>` is the exemption decision this defect quietly turns off.
+
+   **Batch.** Unbatched. No open batch shares the mechanism (a declared path used
+   as a match pattern without normalisation). BUG_032 sits in
+   ``unsatisfiable-gates``, but that batch shares the symptom family with this
+   entry, not the root cause.
+
+   **Repro proof:** tests/test_bug_071_repro.py::test_BUG_071_dot_slash_items_path_store_write_is_not_denied, committed (2026-10-21) — asserts that a Write to a store file in the main checkout, driven through the real ``pre-tool-use`` hook in a sessionless temporary git project whose manifest says ``items.path: ./docs/backlog``, is not refused. Today it is denied by ``session.isolated_before_edit`` and ``session.no_edit_in_main_checkout``. Wrapped in a strict xfail; recorded red via ``pipeline test --phase reproducing``. The same harness with ``docs/backlog`` passes (scratch control, not committed). The fix deletes the marker and keeps the assertion.
+
+   .. invariant-history:
+      - from: filed
+        to: reproduced
+        reason: strict-xfail repro fails as reported
+        forced: false
+      - from: reproduced
+        to: fixed
+        reason: fixed in a3748c4
+        forced: false
+
+.. bug:: A declared paths.memory is documented as exempt from session isolation, but the exemption never adds it
+   :id: BUG_072
+   :status: filed
+   :severity: low
+   :priority: low
+   :area: core/rules, docs/architecture
+   :residue: DECISION 2026-10-21 (user-approved): Fix by correcting the docs, not by widening the exemption. Narrow docs/architecture/manifest.md ('Declared stores are writable stores') and docs/architecture/cli.md (~line 43) to what the code does: items.path and paths.reports are exempt\; a declared paths.memory is not (the default .claude/memory is exempt only via .claude/*).
+   :affects: COMP_CORE_RULES
+
+   **Symptom.** Two architecture docs state that declaring ``paths.memory`` exempts
+   the memory store from session isolation, as declaring ``items.path`` or
+   ``paths.reports`` does: docs/architecture/manifest.md ("Declared stores are
+   writable stores") and docs/architecture/cli.md (the write-scope invariant, "the
+   stores the manifest declares ... exempt from session isolation by the same
+   mechanism that already exempts the backlog"). ``_is_exempt`` in
+   src/invariant/core/rules.py adds ``items.path`` (unless ``items.exempt: false``)
+   and ``paths.reports``, and never adds ``paths.memory``. The default ``.claude/memory``
+   is exempt only by accident, because it matches the ``.claude/*`` pattern. A
+   memory store declared anywhere else is not exempt, so the isolation rules
+   (``session.no_edit_in_main_checkout``, ``session.isolated_before_edit``) refuse
+   memory writes from an isolated session and in the main checkout.
+
+   **Expected.** The code and the docs agree. Either the exemption covers a
+   declared ``paths.memory``, or the docs stop claiming that it does. Covering it
+   widens an exemption, so it is a deliberate decision (compare
+   :need:`BUG_008 <BUG_008>`'s reasoning for ``items.exempt``, which includes an
+   opt-out).
+
+   **Repro.** In a project whose manifest sets ``paths.memory`` outside ``.claude/``
+   (for example ``docs/memory``), write a memory file in the main checkout through
+   the ``pre-tool-use`` hook. The write is refused by an isolation rule. The same
+   write with the default ``.claude/memory`` is allowed.
+
+   **Suspected cause.** ``_is_exempt`` was extended store by store (``items.path``,
+   then ``paths.reports`` under ADR-002 D4), and ``paths.memory`` was never added. The
+   default location hid the gap.
+
+   **Affected.** ``_is_exempt`` in core/rules (the session-isolation rules);
+   docs/architecture/manifest.md and docs/architecture/cli.md (the claims).
+
+   **Fix sketch / next step.** Prove it first. A hook-driven test in a temporary
+   project with ``paths.memory: docs/memory`` that asserts a store write is not
+   refused should fail today. Then decide: (a) add ``paths.memory`` to ``_is_exempt``
+   through the same declared-path normaliser BUG_071's fix introduces
+   (``project_relative`` in core/manifest), possibly with an opt-out like
+   ``items.exempt``; or (b) narrow the two docs to the stores that are actually
+   exempt. Option (a) widens an exemption and needs its own decision.
+
+   **History.** Found 2026-10-21 by a feature-architect audit during the
+   :need:`BUG_071 <BUG_071>` fix. It was left out of that fix on purpose: closing it
+   widens an exemption. BUG_071's fix records the gap in manifest.md. This is the
+   same class of defect as :need:`BUG_022 <BUG_022>`: an authoritative doc stating
+   behaviour the code does not implement.
+
+   **Batch.** Unbatched. It has the same owner as BUG_071 (``_is_exempt``) but a
+   different mechanism: a missing store, not an unnormalised spelling. BUG_071 is
+   also being fixed now, so a batch of the two would hold one open member.
+
+.. bug:: The sphinx_needs backend never persists item history, so item.history_matches_status fires falsely
+   :id: BUG_073
+   :status: fixed
+   :severity: medium
+   :priority: medium
+   :area: core/items, core/rules
+   :residue: DECISION 2026-10-21 (user-approved): Option B — persist history as an RST comment block inside the directive body (e.g. '.. invariant-history::' with indented YAML): renders nothing, needs no conf.py change, appended byte-stably\; the body parser must exclude it. Not A (conf.py registration + escaping), not C (sidecar), not Interim-only.
+   :affects: COMP_CORE_ITEMS, COMP_CORE_RULES
+
+   **Symptom.** ``SphinxNeedsBackend`` in src/invariant/core/items.py never writes
+   ``Item.history``, and its parser never reads one. ``WorkItemDomain.transition``
+   appends a history row and calls ``save``, and the backend drops the row. This has
+   three effects on every ``sphinx_needs`` project:
+
+   - ``item.history_matches_status`` (a Stop event, a warning under ``standard``)
+     reports "status X with no recorded history (the machine starts at 'filed')"
+     for every item that has moved past its initial status. The finding is false
+     and it fires on every turn.
+   - The forced/reason audit trail of ``--force`` transitions is lost entirely.
+   - ``item.bug_reproduced_before_fix`` passes only by accident, because it also
+     accepts the current status.
+
+   **Expected.** History round-trips on every backend that claims the work-item
+   contract. Otherwise the backend declares that it does not persist history, and
+   the rule stands aside instead of reporting a false cause.
+
+   **Repro.** In a project with ``items.backend: sphinx_needs``, file a bug and
+   transition it (for example ``filed`` to ``reproduced``). Read the item back: its
+   history is empty. End the turn: ``item.history_matches_status`` warns about the
+   item. The same steps on the ``markdown`` backend keep the history row and do not
+   warn.
+
+   **Suspected cause.** The sphinx_needs serialiser and parser have no
+   representation for history. The directive format has no slot for it, and none
+   was added when history joined the work-item record.
+
+   **Affected.** ``SphinxNeedsBackend`` in core/items (the persistence gap);
+   ``item.history_matches_status`` and ``item.bug_reproduced_before_fix`` in
+   core/rules (the consumers); docs/architecture/manifest.md (the backend table,
+   and the sphinx_needs round-trip limitation BUG_065's fix documents).
+
+   **Fix sketch / next step.** Prove it first: a backend round-trip test that
+   transitions a sphinx_needs item and asserts its history survives a reload
+   should fail today. The fix needs a decision. Two constraints apply. Sphinx-needs
+   rejects unknown directive options unless the consumer registers them in
+   ``needs_extra_options`` in conf.py. History reasons are free text, so they need
+   escaping. The options, not ranked:
+
+   - **(A)** A ``:history:`` directive option with one transition per continuation
+     line. Needs conf.py registration and an escaping rule.
+   - **(B)** An RST comment block inside the directive body (for example
+     ``.. invariant-history::`` with indented YAML). It renders nothing, needs no
+     conf.py change, and appends byte-stably. The body parser must exclude it.
+   - **(C)** A sidecar file next to the .rst.
+   - **(Interim)** A backend capability flag (``persists_history = False``) so
+     ``item.history_matches_status`` returns N/A on this backend. Small, but it is
+     a policy decision: it accepts the lost audit trail.
+
+   Also undocumented: the existing ``:residue:`` option already requires a
+   ``needs_extra_options`` registration in the consumer's conf.py, and no doc says
+   so. Any option-based fix (A) adds a second such cost.
+
+   **History.** Found 2026-10-21 by the feature-architect during the
+   :need:`BUG_065 <BUG_065>` fix, and confirmed by code reading. BUG_065's fix
+   documents the limitation in manifest.md ("The sphinx_needs round trip").
+   Related: :need:`BUG_070 <BUG_070>` (the same rule, a different defect: its
+   count); :need:`BUG_006 <BUG_006>` and :need:`BUG_007 <BUG_007>` (the same backend).
+
+   **Batch.** Unbatched. BUG_065 shares the backend but its mechanism is the
+   rewrite of existing lines, not a missing field. BUG_070 shares the rule but its
+   mechanism is the message count.
+
+   **Repro proof:** tests/test_bug_073_repro.py::test_BUG_073_sphinx_needs_history_reads_back_after_a_ruled_closure,
+   committed 83fe022 (2026-11-09) on the session 27bb15be branch, strict xfail — asserts
+   that a sphinx_needs bug closed by a ruling (filed -> reproduced -> fixed) reads back
+   both history rows with ruling and evidence; today it reads back status fixed and
+   history []. The same assertion passes on the json backend.
+
+   .. invariant-history:
+      - from: filed
+        to: reproduced
+        reason: 'red recorded: tests/test_bug_073_repro.py, commit 83fe022 on session 27bb15be'
+        forced: false
+      - from: reproduced
+        to: fixed
+        reason: 'fixed by commit 46b27eb on session 27bb15be (ADR-018 increment 1): history persisted in an .. invariant-history: comment block'
+        forced: false
+
+.. bug:: item new cannot file on a sectioned sphinx_needs backlog: --field duplicates id and status, no section placement, closed store unchecked
+   :id: BUG_074
+   :status: fixed
+   :severity: medium
+   :priority: high
+   :area: core/items, cli
+   :affects: COMP_CORE_ITEMS, COMP_CLI_MAIN
+
+   **Symptom.** On a ``sphinx_needs`` backlog laid out in named sections with a
+   separate closed store, ``invariant item new`` cannot file an entry correctly.
+   There are three defects:
+
+   - (a) ``--field id=X`` APPENDS a second ``:id:`` option instead of replacing the
+     minted one. A scratch-repo probe produced one directive carrying both
+     ``:id: BUG_PROBE_ONE`` and ``:id: BUG_EXPLICIT``. ``--field status=...`` behaves
+     the same way.
+   - (b) The new entry always lands after the last directive of its type (the
+     :need:`BUG_006 <BUG_006>` fix). It cannot be placed in a named section, so a
+     backlog grouped into batch sections puts every new bug in the wrong one.
+   - (c) The id uniqueness check reads only ``items.path``. A backend whose
+     retired entries live in a closed store can mint an id that already exists
+     there.
+
+   **Expected.** A ``--field`` that names a field the backend already writes
+   replaces it and never produces a duplicate. An explicit id is checked for
+   uniqueness and refused on a collision. The caller can name the placement, as
+   ``--section "<title>"`` or after a named item id. With no placement given, the
+   behaviour falls back to what it is today. Uniqueness covers every store the
+   backend reads, the closed store included.
+
+   **Repro.** In a scratch repo with ``items.backend: sphinx_needs``, run
+   ``invariant item new bug --title "probe" --field id=BUG_EXPLICIT`` and read the
+   file: two ``:id:`` lines in one directive. Do the same with ``--field status=reproduced``: two ``:status:`` lines. For (b), use a backlog with two
+   section headings, each holding bugs: the new bug lands under the last one
+   whatever its batch. For (c), put an entry in the closed store whose id the
+   next mint would produce, then file: the minted id collides.
+
+   **Not a defect.** Slug ids already exist: ``items.id_strategy: slug`` (since
+   19ea5a4, see :doc:`manifest.md </architecture/manifest>`). The reporting
+   project had not set it. It is part of why its curator passed ``--field id=``,
+   which is how (a) surfaced. The fix should not add a second slug mechanism.
+
+   **Suspected cause.** (a) ``item new`` merges ``--field`` pairs into the option
+   list by appending, without checking which keys the backend already emits
+   (``id``, ``status``). (b) BUG_006's fix chose "after the last directive of the
+   same type" and deliberately does not parse document structure, so it has no
+   notion of a section to aim at. (c) The id allocator scans ``items.path`` only.
+   The backend has no declared closed store, so there is nothing else for it to
+   scan.
+
+   **Impact.** It blocks the reporting project's backlog curator. That curator
+   has reverted and hand-edited its backlog twice after ``item new``, which leaves
+   the same committed-shaped intermediate state BUG_006 was filed against.
+
+   **Affected.** ``core/items`` (the work-item model and its store backends, see
+   :doc:`overview.md </architecture/overview>`, the ``items`` row): the
+   sphinx_needs serialiser, its insertion point, and the id allocator. The ``cli``
+   ``item new`` surface (see :doc:`cli.md </architecture/cli>`, "Work items") for
+   the new placement option.
+
+   **Fix sketch / next step.** Prove it first with three red tests against the
+   sphinx_needs backend: (1) ``item new --field id=X`` yields exactly one ``:id:``,
+   equal to X, and the same for ``status``; (2) an explicit id equal to an existing
+   open id is refused; (3) with a closed store declared, an id present only there
+   is never minted. (b) is new surface, not a regression. It needs
+   ``--section``/``--after``, and an error when the named section does not exist,
+   never a silent fallback. (c) needs the backend to declare its closed store.
+   That is the same declaration :need:`IDEA_019 <IDEA_019>` needs for retirement, so
+   agree the key once.
+
+   **History.** Reported 2026-10-20 by two sessions of a consuming project
+   (sphinx_needs backend, sectioned backlog, separate closed store). Verified
+   2026-10-21 against main at 61f86b5. Related: BUG_006 (the placement rule (b)
+   outgrows), :need:`BUG_065 <BUG_065>` and :need:`BUG_073 <BUG_073>` (the same backend,
+   other write-path defects).
+
+   **Batch.** Unbatched. BUG_065 and BUG_073 share the backend, but their
+   mechanisms are rewriting existing lines and a missing history field. This one
+   is the ``new`` path: field merging, placement and the id scan. No open batch
+   (``unsatisfiable-gates``, ``inert-instruments``, ``adr-002-followups``) shares it.
+
+   **Repro proof (2026-10-22):** ``tests/test_bug_074_repro.py``, committed
+   1f129c0. Four strict xfails, recorded red in the ``reproducing`` phase:
+
+   - ``TestBUG_074_a_FieldNamingAWrittenKey::test_BUG_074_a_explicit_id_becomes_the_entry_id``
+     asserts that ``item new --field id=BUG_EXPLICIT`` writes one ``:id:`` equal to
+     ``BUG_EXPLICIT``. Today it exits 0 and writes ``:id: BUG_PROBE_ONE``.
+   - ``...::test_BUG_074_a_explicit_id_colliding_with_an_open_id_is_refused``
+     asserts that ``--field id=<an open id>`` is refused and leaves the file as it
+     was. Today it exits 0.
+   - ``...::test_BUG_074_a_explicit_status_is_not_silently_dropped`` asserts that
+     ``--field status=reproduced`` is either refused or honoured. Today it exits 0
+     and writes ``:status: filed``. Which of the two the fix chooses is the fixer's
+     call: the ``filed -> reproduced`` invariant argues for refusing.
+   - ``TestBUG_074_b_SectionPlacement::test_BUG_074_b_new_bug_lands_in_the_named_section``
+     asserts that ``--section "Batch one"`` lands the bug under that heading. Today
+     the option is rejected as unrecognised (exit 2) and nothing is filed. The
+     test uses the surface named under Expected, so it is an acceptance
+     criterion for new surface, not a regression test.
+
+   The symptom (a) was filed with, two ``:id:`` / ``:status:`` lines in one
+   directive, no longer fires. 983e0ab (BUG_065, 2026-10-21) holds ``id``,
+   ``status`` and ``residue`` out of the written fields. That commit landed after
+   the 61f86b5 probe. So (a) is now a silent drop: the value is never written
+   twice, and it is never honoured. (c) has no test. The engine declares no
+   closed store (``items.closed_path`` is only a proposal, IDEA_019), so the scan
+   has no second store to miss. (c) needs design, not reproduction.
+
+   .. invariant-history:
+      - from: filed
+        to: reproduced
+        reason: 'red: tests/test_bug_074_repro.py, 1f129c0'
+        forced: false
+      - from: reproduced
+        to: fixed
+        reason: fixed in 07ee5c7
+        forced: false
+
+.. bug:: session handoff with a long note never starts the successor, reports success, then SIGTERMs the parent
+   :id: BUG_075
+   :status: fixed
+   :severity: high
+   :priority: high
+   :area: hosts/claude_code_launch, cli/main
+   :affects: COMP_HOSTS_CLAUDE_CODE_LAUNCH, COMP_CLI_MAIN
+
+   **Symptom.** When the note is long, ``invariant session handoff`` silently fails
+   to launch the successor, reports success anyway, and then SIGTERMs the
+   launching session. The result is no session at all. In a consuming project on
+   2026-10-20, a handoff's new Terminal tab received exactly 1024 bytes of the
+   typed command line. No ``claude`` process started, and the tab showed only a
+   bare shell prompt. The command still printed "opened a new Terminal window"
+   and exited 0. Without ``--keep-open`` it sent SIGTERM to the launching session
+   about 20 seconds later.
+
+   **Expected.** A handoff with a note of any length launches a live successor.
+   If it cannot, it says so, exits non-zero, and leaves the parent session
+   running. Success is reported, and the parent is ended, only after a successor
+   has been seen alive.
+
+   **Repro.** On macOS, run ``invariant session handoff --note "<a note over ~540 bytes>"`` (no ``--keep-open``). The new tab shows a shell with a
+   truncated, unterminated command. No ``claude`` starts, the command reports
+   success, and the parent receives SIGTERM.
+
+   **Suspected cause.** Confirmed by measurement. ``plan_launch`` in
+   ``hosts/claude_code_launch.py`` builds ONE shell line: ``cd`` + ``env -u ...`` +
+   ``claude --name N --remote-control N '<note>'``. Terminal's ``do script`` TYPES
+   that line into the tty, and macOS canonical input (MAX_CANON) is 1024 bytes.
+   With a 10-byte note the line is already 487 bytes, so any note over about 540
+   bytes is cut mid-quote and the shell never runs ``claude``. The success path in
+   ``cli/main.py`` handoff takes "Terminal accepted the script" as "successor
+   launched". It never checks for a successor process before reporting and
+   signalling.
+
+   **Affected.** ``claude_code_launch`` in ``hosts/`` (see
+   :doc:`overview.md </architecture/overview>`) and the ``session handoff`` command
+   (see :doc:`cli.md </architecture/cli>`, "Session", and
+   :doc:`state_model.md </architecture/state_model>`, "Handing off: an event, not
+   an edge").
+
+   **Required fix (maintainer ruling, 2026-10-20).**
+
+   1. Write the note to a temp file and pass its location, not its text, so the
+      typed line stays short whatever the note's length. Clean up or expire the
+      file once it has been read. Keep it out of anything committed: privacy
+      rules apply to its content and its path.
+   2. Before reporting success or sending any SIGTERM, verify a live successor
+      process whose argv carries ``--name <slug>`` and ``--remote-control <slug>``,
+      still alive after a short grace period. If it is absent, fail non-zero and
+      never SIGTERM the parent.
+   3. Remote Control is mandatory in the plan. ``plan_launch`` refuses to build a
+      plan without it, with a pinning test.
+   4. A regression test with a note of 2000+ bytes.
+
+   **Fix sketch / next step.** Red first. A ``plan_launch`` test asserts the typed
+   line stays under MAX_CANON for a 2000-byte note: it fails today, at
+   about 2500 bytes. A handoff test with a launcher stub that starts no successor
+   asserts a non-zero exit and no SIGTERM: it fails today with exit 0 and a
+   signal. :need:`BUG_069 <BUG_069>` touched the same file and is fixed, so there is
+   no sequencing conflict.
+
+   **History.** Reported 2026-10-20 by a consuming project from a live handoff.
+   Line length measured, and the 1024-byte cut matched, on 2026-10-21 against
+   main at 61f86b5. Related: :need:`IDEA_009 <IDEA_009>` (the SIGTERM-on-launch
+   behaviour this makes destructive), :need:`BUG_068 <BUG_068>` and BUG_069 (the
+   same launcher, environment defects).
+
+   **Batch.** Unbatched. BUG_068 and BUG_069 share the launcher but are fixed,
+   and their mechanism was inherited environment, not line length or an
+   unverified launch. No open batch shares the mechanism.
+
+   **Repro proof:** ``tests/test_handoff.py::TestBUG075LongNoteHandoff``, committed
+   2ff310a (2026-10-22) on the session branch — three strict xfails, one per
+   mechanism, with a 1962-character, 2005-byte note that a real handoff accepts
+   (a non-xfail guard pins that). ``test_BUG_075_typed_line_fits_the_tty_for_a_2000_byte_note``
+   asserts ``plan_launch``'s typed line plus its newline fits MAX_CANON (1024 bytes);
+   today "typed line is 2543 bytes; the tty keeps 1024".
+   ``test_BUG_075_the_line_a_tty_delivers_still_starts_claude`` runs the first 1024
+   bytes of the line through a real ``/bin/sh`` with a fake ``claude``; today the shell
+   stops at "unexpected EOF while looking for matching ``''" and "no claude started from the line the tty delivered" (with a short note the same harness does start it).``\ test_BUG_075_no_live_successor_means_no_success_and_no_sigterm\ ``runs the command with a launcher stub that starts nothing and``\ CLAUDE_PID\ ``set; today it exits 0 and schedules "SIGTERM ... with no successor: [(4242, 20)]". The fix deletes the three markers and the assertions pass unchanged. The third also needs the fix's successor check to find no successor under the stub launcher. Recorded red through``\ invariant pipeline test --phase reproducing\`.
+
+   .. invariant-history:
+      - from: filed
+        to: reproduced
+        reason: 'red: tests/test_handoff.py::TestBUG075LongNoteHandoff, 3 strict xfails, committed 2ff310a'
+        forced: false
+      - from: reproduced
+        to: fixed
+        reason: fixed in af99365
+        forced: false

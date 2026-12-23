@@ -1,0 +1,486 @@
+ADR-029: D35 to D50
+===================
+
+.. dec:: Stop types only into the running turn the person saw, with no prompt open and an empty input line
+   :id: DEC_ADR_029_D35
+   :status: accepted
+   :part_of: DEC_ADR_029
+   :affects: COMP_ORACLE_TALK, COMP_ORACLE_WEB, COMP_ORACLE_WEBPAGE, COMP_ORACLE_PANEL
+
+   D2, D3, D6, D7 and D28 made exact for the interrupt.
+
+   - **Offered** while the window's turn runs (D28's not ready), in a
+     Terminal tab where Claude runs, with no question or permission prompt
+     open (the record's ``waiting`` or Claude Code's own ``waiting`` status).
+     It stays offered when the session cannot be read (ruling 11), and a tab
+     whose input box was unreadable keeps it; only a tab without Claude in it
+     turns it off. The read issues the talk nonce for it even where send is
+     off.
+   - **The tap** is D2's: one tap, the talk nonce, 5 seconds of Undo held on
+     the server, an audit line of the kind ``interrupt`` with no text. A read
+     that showed Claude waiting for input or on a prompt is refused at the
+     tap ("Claude's turn had already ended.", "Claude is waiting on a prompt
+     — answer it on the Mac.").
+   - **Due** at the end of the Undo window, typed at once, never queued (D7)
+     and with no wait for quiet (D6); a window with a delivery under way waits
+     one beat. Under the typist's lock the fresh scan must find the same
+     window, process and terminal, the turn still running, no prompt open and
+     the same ``turn`` and ``turn_since``; a turn that ended in the Undo window
+     is refused, "Claude's turn had already ended.", and nothing is typed.
+   - **One look, not a quiet wait.** The interrupt does not wait three
+     seconds, since stopping is its point, but one look at the tab must find
+     Claude Code's input box with its line empty: Esc with text on the line
+     and the Return after it would send that text as a prompt (measured).
+     Text there refuses, "Someone is typing on the Mac."; a tab with no box
+     the host knows (a menu or a prompt drawn over it) refuses as unreadable
+     without turning Stop off.
+   - *Not offered on an open prompt.* Esc there declines the tool, which is
+     a permission answer the confirm sheet of increment 6 gives with its
+     choices; and the prompt hides the input line the look must see empty.
+
+.. dec:: The interrupt's receipt is the transcript's next entry of the person's; the seam grows interrupt and receipt
+   :id: DEC_ADR_029_D36
+   :status: accepted
+   :part_of: DEC_ADR_029
+   :affects: COMP_ORACLE_TALK, COMP_HOSTS_CLAUDE_CODE_TALK, COMP_ORACLE_WEBPAGE, COMP_ORACLE_PANEL
+
+   - **No hook fires for an interrupt**, not even ``Stop`` (measured), so its
+     evidence is the transcript's (D3). ``SessionTalk.receipt(host, kind,
+     since)`` answers the first entry of the person's written since the key:
+     Claude Code's own marker, "[Request interrupted by user]" or "…for tool
+     use", written within milliseconds of the key, is the interrupt's digest
+     and reads "Delivered"; a prompt in its place carries another hash and
+     reads "Not confirmed"; nothing within 5 seconds reads "Not confirmed",
+     with D27's one alert. A line it cannot read ends the search with no
+     evidence. ``SessionTalk.interrupt(host)`` types the key (D34).
+   - **The attention record keeps "running"** after an interrupt, since
+     ``Stop`` does not fire; Claude Code's own status (BUG_087) is what reads
+     it idle. Where that status is not vouched for, Stop stays offered, and a
+     second Stop finds an empty idle line, where the key does nothing, and
+     reads "Not confirmed": said, never wrong.
+   - **On the page** Stop is D2's 44 px round secondary button with a filled
+     square, beside Send in the composer, and alone in the composer's place
+     when send is off. It never touches the draft. A stop shows as a "You"
+     quiet card reading "Stop" with the send's state line and Undo, and the
+     conversation then shows Claude Code's marker as written. "Stop", "Claude's
+     turn had already ended." and "Claude is waiting on a prompt — answer it
+     on the Mac." join ``panel.WORDS``.
+
+.. dec:: Slash commands are messages; one that opens a menu is refused at the tap
+   :id: DEC_ADR_029_D37
+   :status: accepted
+   :part_of: DEC_ADR_029
+   :amends: DEC_ADR_029_D26
+   :affects: COMP_HOSTS_CLAUDE_CODE_TALK, COMP_ORACLE_TALK, COMP_ORACLE_PANEL
+
+   Rulings :ref:`4 <adr-029-ruling-4>` and :ref:`15 <adr-029-ruling-15>`.
+   D26's refusal of a message opening with "/" is lifted; "!", "#" and "&"
+   stay refused.
+
+   - **Typed as a message.** A slash command is D1's message: one tap and
+     Undo, typed only while Claude waits for input (D28), after quiet (D6),
+     queued while a turn runs (D7), as the text and then a lone Return (D26).
+     Claude Code runs the command on the first Return and the second does
+     nothing (seen in a pseudo-terminal on 2.1.291).
+   - **Refused when it opens a menu** (ruling 15). ``hosts/claude_code_talk``
+     names the commands Claude Code 2.1.291 was seen to open a menu or
+     dialog for when typed alone (``MENU_COMMANDS``, ``MENU_COMMANDS_SEEN_ON``):
+     add-dir, config, cost, effort, export, help, hooks, mcp, memory, model,
+     permissions, plugin, privacy-settings, release-notes, resume, rewind,
+     sandbox, status, tasks, theme and usage. Alone, one is refused at the tap
+     (``menu_command``, "This command opens a menu — use it on the Mac.");
+     with arguments (``/model sonnet``) it is typed. A command not on the
+     list is typed; if it opens a menu all the same, its receipt reads "Not
+     confirmed" and D29 turns send off for the window: said, never wrong.
+
+.. dec:: A command's receipt: the hook where one fires, else the window's evidence, followed past /clear and /exit
+   :id: DEC_ADR_029_D38
+   :status: accepted
+   :part_of: DEC_ADR_029
+   :affects: COMP_ORACLE_TALK, COMP_HOSTS_CLAUDE_CODE_TALK
+
+   D3's "where Claude Code fires no hook, the evidence is the transcript's
+   next entry for that input", made exact from what 2.1.291 writes.
+
+   - **The hook first.** A custom command or a skill fires
+     ``UserPromptSubmit`` with the text as typed (``/hello there``), so D27's
+     receipt confirms it as a message. A built-in command fires none.
+   - **Else the window's evidence.** For every message the oracle reads the
+     hook's receipt first and, while none has come, asks
+     ``SessionTalk.receipt``: the first entry of the person's written since
+     the typing. A command's echo (``<command-name>``, ``<command-args>``, as
+     the person's entry or, for a command that opened a menu, a ``system``
+     ``local_command`` record) is read as ``/name args`` and hashed as a
+     prompt; ``/compact`` writes its plain text at once, while its echo comes
+     after the compaction, which can take a minute, so the plain entry
+     confirms it within D3's 5 seconds.
+   - **``/clear``** ends the window's session and starts a new one in the same
+     process, whose transcript holds the echo. ``TalkHost`` gains the
+     window's ``pid``; the host reads Claude Code's per-process record for
+     the session it runs now and looks there.
+   - **``/exit``** writes nothing. Its evidence is the window's process having
+     ended, with its own digest (``ENDED_DIGEST``), which only ``/exit`` is
+     hashed as: a process that ends after another message reads "Not
+     confirmed".
+   - After ``/clear`` a session row's window is the new session, whose
+     conversation the page shows; after ``/exit`` the row reads "The Claude
+     window is gone.". The send keeps its "Delivered".
+
+.. dec:: A command reads in the conversation as the person's turn, its output not shown
+   :id: DEC_ADR_029_D39
+   :status: accepted
+   :part_of: DEC_ADR_029
+   :amends: DEC_ADR_029_D15
+   :affects: COMP_HOSTS_CLAUDE_CODE_TALK
+
+   D15 left how a slash command reads to this increment. A command's echo is
+   the person's turn, ``/name args``, from the Mac or the phone alike; its
+   output (``<local-command-stdout>``) and Claude Code's caveat stay skipped,
+   since ruling 2's conversation is the person's messages and Claude's
+   replies. ``/compact``'s plain entry and its echo just after it are one turn.
+   An echo without a time is skipped, as before.
+
+Decisions recorded with increment 5
+-----------------------------------
+
+Increment 5 settled what the plan left to the build. Each is inferred from
+the rulings, the decisions above, the design of record
+(:doc:`oracle-panel.md </architecture/oracle-panel>`, "9 · Conversation" and
+its Words) and what Claude Code 2.1.330 was seen to do in a pseudo-terminal on
+2026-11-22, not asked.
+
+.. dec:: A question is answered by arrow keys and Terminal's own Return, one step a script, the tab read after each
+   :id: DEC_ADR_029_D40
+   :status: accepted
+   :part_of: DEC_ADR_029
+   :affects: COMP_HOSTS_CLAUDE_CODE_TALK, COMP_HOSTS_CLAUDE_CODE_LAUNCH
+
+   D8 leaves the keys to the host layer, "from the shape it recognised".
+   Measured on Claude Code 2.1.330 (``QUESTION_SEEN_ON``), the
+   ``AskUserQuestion`` view takes the arrow keys and Return: Return picks the
+   highlighted choice of a single-select question (and moves to the next
+   question), ticks or clears the highlighted box of a multi-select one, and
+   on its Submit row moves on; after several questions, or a lone
+   multi-select, a "Review your answers" screen waits on its Submit answers.
+   Arrow keys sent together in one write are each read as a key; typed on the
+   "Type something" row, text becomes the "Other" answer. Three things are
+   not used, each seen to go wrong: digits sent together are read as no key,
+   a line feed is not a Return (two of them walked the highlight onto "Chat
+   about this", which declines the question), and a Return on an empty
+   "Type something" row declines the question.
+
+   - **One step, one script.** Terminal's ``do script`` ends every text with
+     a Return (D34), so each step is one script of arrow keys and, for
+     "Other", its text, whose Return is the step's own: the choice, the tick,
+     the Submit row, the review's Submit answers. ``TerminalTyper.keys``
+     types it: the moves' names and the text are ``on run argv`` arguments,
+     their bytes made in ``TERMINAL_KEYS_SCRIPT``; no moves and no text is a
+     lone Return.
+   - **Read after every step.** The tab is read before the first key and
+     after each step until it shows the step's effect (``question_screen``):
+     the next question, the ticked box, the "Other" text, the review, or no
+     question left. A screen that did not follow stops the typing there, as
+     "not confirmed" by its receipt: keys have gone in, so it is never
+     retried. An "Other" text whose Return was not taken (seen with a
+     multi-select) is given one lone Return once the tab shows the text on
+     its row.
+   - The moves start from the highlight the tab shows, so a highlight moved
+     at the Mac is followed, not assumed. The real-Terminal check owed since
+     increment 3 covers these keys too.
+
+.. dec:: ``pending`` reads the open call from the transcript; the tab must show that question, nothing chosen
+   :id: DEC_ADR_029_D41
+   :status: accepted
+   :part_of: DEC_ADR_029
+   :affects: COMP_HOSTS_CLAUDE_CODE_TALK, COMP_ORACLE_TALK
+
+   - **The read.** ``SessionTalk.pending`` is the window's newest
+     ``AskUserQuestion`` call that no tool result answers, read back from the
+     transcript (``read_pending``); a subagent's call is not the window's, and
+     a person's prompt newer than any call ends the search. Its known shape is
+     one to 8 questions, each with its text, header, a boolean
+     ``multiSelect`` and two to 16 choices of a label and a description; a
+     key it does not know, a value of another type, or a question or label
+     named twice is ``Unreadable``, as is a line that is not JSON (ruling 11).
+     "Other" is offered on every question: Claude Code 2.1.330 draws its
+     "Type something" row on each.
+   - **The tab.** ``quiet`` now says what the tab ``shows``: Claude's input
+     box, or the question view, whose ``empty`` is that nothing on it is
+     chosen (no tab ticked, no box, no "Other" text, not the review). D6's
+     quiet is that view unchanged and untouched for 3 seconds; a view someone
+     began to answer is busy, refused after a minute ("Someone is typing on
+     the Mac."). A question on the tab is never quiet for a message, and the
+     input box back is the question answered or dismissed at the Mac. Before
+     the first key the view must show the call's first question, its words
+     and its choices' labels in order; a view the host does not know is
+     ``unknown_shape`` and turns send and answer off for the window (D11).
+
+.. dec:: An answer names choices by index and an optional one-line "Other"; audited by index
+   :id: DEC_ADR_029_D42
+   :status: accepted
+   :part_of: DEC_ADR_029
+   :amends: DEC_ADR_029_D5
+   :affects: COMP_ORACLE_TALK, COMP_ORACLE_WEB, COMP_ORACLE_WEBACTIONS
+
+   D5's ``choice`` for a question is ``answers``: one entry per question,
+   ``{choices: [index...], other: text | null}``, as JSON. A single-select
+   question takes one choice or an "Other"; a multi-select one any number of
+   distinct choices and an "Other", at least one in all. "Other" is one line
+   (the page's field is one line, and a line break would be a Return in the
+   view) of at most 8000 characters, with D26's control characters refused.
+
+   - **Checked twice** (D2). The read binds the question it served to the
+     talk nonce; the tap's indexes are checked against that read (a misfit is
+     400, ``answer``). At its due time a fresh ``pending`` must be the same
+     call with the same words and choices, or it is refused, "Claude is no
+     longer waiting on that question.".
+   - **Audited by index.** The audit line's ``choice`` is each question's
+     indexes, "Other" as the index after its last choice; ``length`` is the
+     "Other" texts' length and ``hash`` the SHA-256 of the indexes and those
+     texts. Never a label, a question or an "Other" text. The page holds what
+     it shows on the send's "You" card (the chosen labels) in memory only, as
+     a message's text.
+
+.. dec:: The answer's receipt is the PostToolUse of AskUserQuestion; the transcript's result is the window's evidence
+   :id: DEC_ADR_029_D43
+   :status: accepted
+   :part_of: DEC_ADR_029
+   :amends: DEC_ADR_007_D5, DEC_ADR_029_D27
+   :affects: COMP_HOSTS_CLAUDE_CODE, COMP_HOSTS_CLAUDE_CODE_TALK, COMP_ORACLE_ATTENTION, COMP_CLI_MAIN, COMP_ORACLE_TALK
+
+   D3's "the answered tool's hook". ``PostToolUse`` of ``AskUserQuestion``
+   carries the call's id, its questions and Claude Code's ``answers`` (a
+   question's text to its answer: the label, the "Other" text, or a
+   multi-select's joined by ", "). ``claude_code_talk.answer_digest`` hashes
+   the id and, per question in order, its text and the answer's parts split
+   at ", ", trimmed and sorted, so the order a box was ticked in does not
+   count; the oracle computes the same from the picks it typed.
+
+   - The hook path records ``received: {kind: "question", hash, at}`` with
+     the write that clears ``waiting``; ``received`` gains the kind
+     ``question`` (:doc:`state_model.md </architecture/state_model>`).
+   - Matched as D27's: new since the typing, within 5 seconds, the same hash
+     is "Delivered", another hash or none "Not confirmed" with one alert.
+   - While no hook has answered, ``SessionTalk.receipt(host, "question",
+     since)`` reads the transcript's tool result for the call (its
+     ``toolUseResult``), hashed the same way: D38's window evidence.
+
+.. dec:: An answer is due at the end of its Undo, never queued, typed only while the same question waits
+   :id: DEC_ADR_029_D44
+   :status: accepted
+   :part_of: DEC_ADR_029
+   :affects: COMP_ORACLE_TALK, COMP_ORACLE_WEB
+
+   D7's "an answer is refused unless its prompt is waiting now", made exact.
+
+   - **Offered** while the window's attention record says a question waits
+     (``waiting`` of the kind ``question``), in a Terminal tab nothing turned
+     off, when the session and the question both read. A window whose record
+     says nothing, though Claude Code's own status says it waits, is not
+     answered: the fingerprint's waiting identity is the record's (D8), and
+     without it nothing would tell this question from the next.
+   - **Due** at the end of the Undo window and never queued; a window with a
+     delivery under way waits one beat. After quiet (D41), under the
+     typist's lock, the fresh scan must find the same window, process and
+     terminal, still waiting on a question with the same ``since``, and a
+     fresh ``pending`` the same call (D42); otherwise "Claude is no longer
+     waiting on that question." and nothing is typed.
+   - What the host found before its first key refuses: busy ("Someone is
+     typing on the Mac."), answered, a view it does not know (unreadable, and
+     answer off for the window), or no tab. Once keys have gone in, the
+     answer waits for its receipt like a typed message.
+
+.. dec:: "Answer…" is built for a question in increment 5; a permission row keeps its card until increment 6
+   :id: DEC_ADR_029_D45
+   :status: accepted
+   :part_of: DEC_ADR_029
+   :amends: DEC_ADR_029_D10
+   :affects: COMP_ORACLE_PANEL, COMP_ORACLE_WEB, COMP_ORACLE_WEBPAGE
+
+   The design of record's Words give the waiting card "Answer… (a question
+   or a permission, inc 5)", and the Increments table gives permission
+   answers to increment 6. A button on a permission row now would open a
+   Conversation with nothing to answer, so "Answer…" lands for a question
+   here, and for a permission prompt with its confirm sheet in increment 6.
+
+   - **The card.** A Needs you card waiting on a question that the page can
+     answer (``oracle/web`` read it, the page sends, the window is live)
+     has the primary button "Answer…", before Details, opening the
+     Conversation at its question. Its note is the question's first line, at
+     most 200 characters, the session's own text drawn as text (D10); a
+     question that cannot be read keeps ADR-009 D8's card with "Can't read
+     this prompt here — use the Mac." as its note. ``/api/state`` reads each
+     waiting question for this, each on its own.
+   - **The sentences.** "This panel never answers prompts." is gone. A
+     question reads "Claude asked you a question N min ago. Answer it here or
+     on the Mac."; waiting for input "Claude is waiting for your next
+     message." (its card's note too); a permission prompt "Claude asked for
+     permission N min ago. Answer it in Claude on your Mac or phone." until
+     increment 6 words it.
+
+.. dec:: The page's question block: choices as 48 px buttons, one tap for a lone single-select, toggles and Send answer otherwise
+   :id: DEC_ADR_029_D46
+   :status: accepted
+   :part_of: DEC_ADR_029
+   :affects: COMP_ORACLE_WEBPAGE, COMP_ORACLE_PANEL
+
+   Screen 9's item 4 for a question, built from the panel's tokens.
+
+   - The block is a card on ``tile-needs``, the needs tone's ground (the
+     design's ``tint-needs``; the tokens have no such name). Each question's
+     text in 17 px semibold, then one 48 px secondary button per choice,
+     full width, its label over its description in 13 px when it has one
+     (Claude Code shows the description, and a label alone can be
+     ambiguous).
+   - A lone single-select question sends on the tap of a choice (D2's one
+     tap). Several questions, or a multi-select, make each choice a toggle
+     (``aria-pressed``, the primary colour when on) and one primary "Send
+     answer", enabled once every question has an answer. "Other…" opens a
+     16 px one-line field, and for a lone single-select its own "Send".
+   - The block keeps what was chosen across the two-second reads, and a read
+     waits while the person types in "Other"; a new question starts afresh.
+     While its answer is held, being typed or checked, the block is hidden
+     and the send shows as a "You" card with the chosen labels and a send's
+     line; Undo brings the block back as it was.
+   - "Chat about this", which declines the question in Claude Code, is not
+     offered: ruling 5 asks for the choices and "Other", and a decline from
+     the phone is a step the person did not ask for.
+
+Decisions recorded with increment 6
+-----------------------------------
+
+Increment 6 settled what the plan left to the build. Each is inferred from
+the rulings, the decisions above, the design of record
+(:doc:`oracle-panel.md </architecture/oracle-panel>`, "9 · Conversation",
+"Confirm a permission answer", "10 · Phone rules" and its Words) and what
+Claude Code 2.1.332 was seen to do in a pseudo-terminal on 2026-11-27, not
+asked.
+
+.. dec:: A permission prompt is answered by arrow keys and Terminal's own Return, in one step, the tab read until it closes
+   :id: DEC_ADR_029_D47
+   :status: accepted
+   :part_of: DEC_ADR_029
+   :affects: COMP_HOSTS_CLAUDE_CODE_TALK, COMP_HOSTS_CLAUDE_CODE_LAUNCH
+
+   D9 leaves the prompt's shape and its keys to the host layer. Measured on
+   Claude Code 2.1.332 (``PERMISSION_SEEN_ON``), the prompt is drawn at the
+   bottom of the tab under a rule of box lines: a title ("Bash command",
+   "Create file", "Read file"), lines of its own, what it asks between two
+   dashed rules, a line "Do you want …?", the numbered choices with the
+   highlight sign on one, a long one wrapped onto indented lines, and a
+   footer ("Esc to cancel · Tab to amend", or "Esc to cancel"). It opens with
+   the first choice highlighted. The arrow keys move the highlight and Return
+   picks it; the input box is hidden while it is open.
+
+   - **One step.** A choice is one script of ``TerminalTyper.keys``: the
+     arrow keys from the highlight the tab shows to the choice, and the
+     Return ``do script`` ends every text with (D34, D40). No digits and no
+     Esc are typed: D40 saw digits sent together read as no key, and Esc
+     declines whatever is highlighted.
+   - **Read until it closes.** The tab is read before the keys, which must
+     find the same prompt with its highlight where the look left it, and
+     after them until the prompt is gone; a prompt still there after the
+     step's wait is ``failed``, since a key has gone in, and its receipt
+     decides (D52). "Tab to amend", which turns a choice into a message, is
+     a key and not a choice, and is not typed (D48).
+
+.. dec:: Every choice is offered, named by what it does: once, always, for this session, or deny
+   :id: DEC_ADR_029_D48
+   :status: accepted
+   :part_of: DEC_ADR_029
+   :affects: COMP_HOSTS_CLAUDE_CODE_TALK, COMP_ORACLE_TALK, COMP_ORACLE_PANEL
+
+   Rulings :ref:`5 <adr-029-ruling-5>`, :ref:`11 <adr-029-ruling-11>`,
+   :ref:`12 <adr-029-ruling-12>` and :ref:`16 <adr-029-ruling-16>`. The design of record named three choices;
+   2.1.332 offers more, and ruling 5 asks for every one. The host layer
+   names each choice's kind from its words, by named patterns seen on
+   2.1.332 (``PERMISSION_CHOICES``):
+
+   - **once**: "Yes".
+   - **always**: "Yes, and don't ask again for: ``<rule>``" (with either
+     apostrophe, with or without the colon). It saves a rule in the
+     project's Claude settings (measured: ``Bash(python3 *)`` in
+     ``.claude/settings.local.json`` for "python3 \*"), so it is D9's
+     allow-always, its rule as the prompt words it.
+   - **for this session**: "Yes, and switch to auto mode", "Yes, and switch
+     to accept edits … for this session", "Yes, allow reading from … during
+     this session" and "Yes, and always allow access to ``<folder>`` from this
+     project". Each was chosen in a scratch project and saved nothing in
+     any settings file (the last one, its wording notwithstanding, was asked
+     again for the same folder in the same window); each changes only what
+     the running window allows until it ends. Ruling 16, the user's, settles
+     them: they are offered (ruling 5); they add no rule, so they are not on
+     the phone-rule list (ruling 12 lists what is kept), and the sheet says that the choice lasts until the
+     window ends and that nothing is saved. Every answer is an audit line
+     with its kind (D5).
+   - **deny**: "No", "No, and tell Claude what to do differently".
+
+   A choice whose words match no pattern, two choices of one label, or a
+   list with no deny makes the whole prompt ``Unreadable`` (ruling 11):
+   "Can't read this prompt here — use the Mac.". The sheet quotes each
+   choice as the prompt words it, so the person reads Claude Code's own
+   words with the kind beside them.
+
+.. dec:: ``pending`` reads a permission prompt from the tab, tied to the transcript's open tool call by what it asks
+   :id: DEC_ADR_029_D49
+   :status: accepted
+   :part_of: DEC_ADR_029
+   :affects: COMP_HOSTS_CLAUDE_CODE_TALK, COMP_ORACLE_TALK, COMP_ORACLE_WEB
+
+   D9: "the tool and its input from the pending tool call in the transcript,
+   and the choices from the prompt in the tab". ``SessionTalk.pending`` now
+   answers a permission prompt too, of the kind ``permission``, when no
+   question is open.
+
+   - **The call.** The window's own tool calls that no result answers yet,
+     newer than the person's last prompt (``open_calls``); a subagent's are
+     not the window's. Of those, the one whose input the tab's prompt shows
+     is the call: its command for ``Bash``, the file's name for ``Read``,
+     ``Write``, ``Edit``, ``MultiEdit`` and ``NotebookEdit``, its pattern for
+     ``Glob`` and ``Grep``, its address for ``WebFetch``
+     (``PERMISSION_FIELDS``), compared on its first 60 characters with every
+     blank removed, so a wrapped line still matches. None, or more than one,
+     is ``Unreadable``.
+   - **Not read here.** A prompt for a tool without a field in that table (a
+     Model Context Protocol tool), or one a subagent raised (on 2.1.332 every
+     ``WebFetch`` runs in its ``web-fetch`` agent, whose call is not in the
+     window's transcript), is ``Unreadable``: the page shows "Can't read this
+     prompt here — use the Mac." and the person answers at the Mac. Never a
+     choice it could mis-describe (ruling 11).
+   - **What the page is served.** The tool's name, what it asks (the field's
+     text, at most 4000 characters), the prompt's "Do you want …?" line, and
+     each choice's label, kind and, for an always, its rule as worded. A
+     tab with Claude's input box and no prompt is no prompt; any other view
+     is ``Unreadable``.
+
+.. dec:: A permission choice opens a confirm sheet whose nonce binds the choice; the answer is due at once
+   :id: DEC_ADR_029_D50
+   :status: accepted
+   :part_of: DEC_ADR_029
+   :amends: DEC_ADR_029_D5
+   :affects: COMP_ORACLE_TALK, COMP_ORACLE_WEB, COMP_ORACLE_PANEL, COMP_ORACLE_WEBPAGE
+
+   D2 and D5 made exact for the permission answer.
+
+   - ``GET /api/talk/confirm?row=<key>&choice=<n>`` reads the row's window
+     fresh: the same checks as ``/api/session`` (paired, live, a Terminal
+     tab, waiting on a permission prompt the host read) and ``n`` one of its
+     choices. It answers the sheet's words and a **confirm nonce** bound to
+     the device, the row, the choice, the fingerprint and the prompt read,
+     good for 120 seconds, one per device and row, spent by the first post.
+     A refusal is a 409 with one reason, which the sheet says.
+   - ``POST /api/talk`` with ``kind: permission``, the nonce and ``choice``
+     spends it: another choice than the one bound is refused (403). There is
+     no Undo: the send is held only until the next beat of the delivery
+     loop, at most a second, and cannot be cancelled.
+   - **The sheet** is D9's: its title by the choice's kind ("Allow Claude to
+     run this once?", "Always allow this?", "Allow this for this session?",
+     "Deny this?"), "In ``<project>`` › ``<title>``.", the tool and what it
+     asks in a monospace block, the choice as the prompt words it, for an
+     always "Adds this rule" with the rule and where it is kept, for a
+     session choice "Lasts until this Claude window ends. Nothing is saved.",
+     and the deed, "Allow once", "Always allow", "Allow for this session" or
+     "Deny" (Deny secondary), with Cancel focused and the expiry line.
+   - **Audited by index and kind** (D5): the lines' ``choice`` is ``[n]``
+     and ``choice_kind`` the kind; ``length`` is 0 and ``hash`` the SHA-256
+     of the index. Never a label or a rule.

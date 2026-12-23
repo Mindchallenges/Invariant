@@ -1,0 +1,318 @@
+invariant queue
+===============
+
+::
+
+   invariant queue add REF [--brief "<line>"] [--at N] [--priority high|medium|low] [--tier N] [--propose] [--serves ITEM] [--increment REF] [--waits-on REF]... [--retry-of Q<n>] [--model MODEL] [--by NAME] [--project <name|key|root>] [--id <id>] [--json]
+       Put work on the project's queue: a session's entry by rank, a user's
+       at the end, or either at position N (counting from 1). REF is a work item id, which must name an item in no terminal
+       state of its machine, or any other one-line label (at most 200
+       characters), taken as is. A REF a queued or started entry already holds
+       is refused. --brief is the next session's first prompt: one line, at
+       most 2000 characters. REF and --brief are vetted as a handoff note is
+       and refused (exit 1) on a privacy finding. The entry's added_by is the
+       session the call resolves (--id, INVARIANT_SESSION_ID, or a session the
+       call proves), else `user`. --propose makes the entry one the oracle only
+       offers and never starts on its own (`oracle chain start` does; ADR-027
+       ruling 9). It is the user's alone: no engine path, agent or default
+       brief passes it (ADR-027 ruling 24). --project queues in another registered project, matched as
+       `oracle projects remove` matches, from wherever the command runs; the
+       adder is then `user` when no session here can be resolved. --serves
+       names the open work item the entry serves (ADR-027 ruling 18): the
+       backlog mirror skips that item while the entry is queued or started.
+       --increment names the decision record's increment the entry carries,
+       <record id>#<increment> (ADR-031 increment 7, DEC_ADR_031_D20); any
+       other shape is refused (exit 2). --waits-on names what the entry waits
+       on (ADR-027 ruling 22, DEC_ADR_027_D63, D67): an entry id (Q<n>) or a
+       work item id, repeatable and each comma-separated, a range such as
+       Q215-Q219 expanded to the entries the queue holds between the two
+       (printed). An entry whose ref is a work item is stored as that item
+       (said). Refused (exit 2), writing nothing: an entry the queue does not
+       hold (a range endpoint too), a work item id that names no item, any
+       other text, and a dependency that can already never finish (a failed
+       entry with no retry left, a dropped, wont_fix or not_reproducible
+       item). A dependency already finished is accepted and said. The chain
+       passes the entry over until every dependency is finished.
+       --retry-of Q<n> adds a retry of failed entry Q<n> (ADR-027 ruling 23,
+       DEC_ADR_027_D77), checked under the queue's lock: refused (exit 2),
+       writing nothing, unless Q<n> is failed, its ref is REF, and no queued
+       or started retry of that work is on the queue. The entry's retry_of is
+       the first entry of the work (Q<n>'s own retry_of, else Q<n>), as the
+       chain's retry stores it, so a triage brief and a wait find it; with no
+       --brief it takes Q<n>'s brief, with no --waits-on its waits, and its
+       mode; with no --model, its model (never its signature).
+       --model names the model the entry's window runs on, one word of the
+       host's own text (ADR-037 rulings 16 to 19, DEC_ADR_037_D22,
+       DEC_ADR_037_D23); with none the window takes host.window_model as
+       before. A model that is blank, holds a space or starts with '-', or
+       one the forbidden-model list holds, is refused (exit 2). The model
+       line is the user config's signing.minimum_model on its
+       signing.model_ladder, each else the host adapter's (Claude Code:
+       fable on haiku < sonnet < opus < fable); a model is placed on the
+       ladder as a forbidden model is matched, ignoring case, and one on no
+       rung counts as at or above the minimum. An entry at or above the line
+       needs the user's signature, at a terminal too: every check that
+       writes nothing runs first, then the add files a signing request (the
+       command "queue add", the shown lines, "Add this entry on <model>?",
+       the add's own arguments as the payload), announces it and waits up to
+       signing.wait_minutes, as a ruling's signed route does (DEC_ADR_037_D1;
+       --by names the signer, else the only one). Signed, the entry is
+       written with its model and signed: {by, request, record}, and is an
+       ordinary entry from then on. Refused, exit 1, nothing written: no
+       signer registered (naming guidelines signer list), not signed in the
+       wait ("not signed yet", naming the request: run the same command
+       again once it is signed), a signature that does not verify, several
+       signers and no --by; under --json {"written": false, "refused",
+       "request", "signed": null}. Declined on the oracle page (ADR-037
+       rulings 28 and 31, DEC_ADR_037_D31): exit 1, nothing written,
+       refused "declined" with declined: {note}, its text "declined on the
+       oracle page: <note>. Nothing was written."; the same command
+       answers so again at once until the request expires (24 h). Adding
+       the entry with no --model, on the default model, is the queuing
+       session's own next step. A model below the line needs nothing.
+       A session's entry with no --at is placed by rank (ADR-031 ruling 9,
+       DEC_ADR_031_D10, DEC_ADR_031_I3): before the first queued ranked entry
+       (added_by `backlog`, or placed by rank) that ranks after it by
+       core/queue.rank_key, else at the end; hand-queued, the oracle's and
+       started, done or failed entries are never moved or ranked against. A
+       work item ranks by its tier, priority and id in the main checkout's
+       backlog (or the store); one the main checkout does not hold yet ranks
+       by --tier and --priority, else last. A free label from a session must
+       name --priority (refused, exit 2, without it, --at or not) and ranks as
+       an item of that priority, its tier --tier, else its --serves item's,
+       else none (after every tiered item); a label ties with nothing and
+       goes behind the entries of its own tier and priority. The entry
+       keeps `rank: {tier, priority}` and `placed: rank`, and the mirror
+       places later items around it. --at from a session places exactly
+       (a hand-placed entry, its rank kept). A user's add (no session)
+       appends; --priority or --tier there is refused (exit 2). The text
+       says how the entry was placed, and the lines --waits-on's check said
+       (a range expanded, an entry stored as its item, a dependency finished
+       already). Every refusal writes nothing. JSON: {"entry", "told",
+       "path", "next", "entries"}.
+
+Read and change the queue
+-------------------------
+
+::
+
+   invariant queue list [--project <name|key|root>] [--json]
+       The queue, in order: position, id, state, ref, who added it, and the
+       brief; a proposed entry is marked [proposed], and one serving an item
+       (serves ITEM), one a session placed by rank (by rank), one that
+       waits (waits on Q215, IDEA_081: every id stored), a retry (retry of
+       Q<n>) and a triage (triage of Q<n>). JSON:
+       {"path", "next", "entries": [{"id", "ref", "added_by", "state",
+       "brief", "session", "reason", "mode", "triage_of", "retry_of",
+       "serves", "blind", "rank", "placed", "increment", "waits_on",
+       "resumes", "model", "signed"}]}, an unset key
+       left out; an entry naming an increment shows (increment REF), and a
+       session's continuation (resumes <session>) (ADR-038 increment 1); an
+       entry in a loop of waits standing on the queue is marked [in a loop],
+       and the list ends with one "error: a loop holds Q1, Q2, Q3: Q1 → Q2
+       carried by Q3 → Q1; drop Q1's wait on Q2: invariant queue wait-on Q1
+       --clear" line per loop; JSON adds "loops": [{"entries", "loop",
+       "drop", "command"}] (ADR-027 ruling 25, DEC_ADR_027_D81); still exit 0; an
+       entry naming a model (model MODEL), with ", signed by NAME" when it
+       carries a signature (ADR-037 increment 7).
+   invariant queue remove (ID | --retry-of Q<n>) [--if-queued-at N] [--json]
+       Take entry ID (Q<n>) off the queue; its id is never issued again.
+       --retry-of Q<n> names the entry by the failed one it retries (ADR-027
+       ruling 23, DEC_ADR_027_D77): the newest queued or started retry of
+       Q<n>'s work minted after it, refused (exit 2) when there is none; the
+       triage brief names this form, so it survives any edit of the queue.
+       ID and --retry-of are exclusive.
+       --if-queued-at N refuses (exit 2), writing nothing, unless the entry is
+       still queued at position N, checked under the queue's lock: the phone's
+       confirmed remove (ADR-027 increment 3, DEC_ADR_027_D33). An entry a
+       queued entry waits on is refused (exit 2), naming the waiters
+       (DEC_ADR_027_D67): clear their waits with `queue wait-on` first.
+       JSON: {"removed", "path", "next", "entries"}.
+   invariant queue accept ID [--if-queued-at N] [--json]
+       Built (ADR-043 increment 5, ruling 6, DEC_ADR_043_D9,
+       DEC_ADR_043_I5). Turn queued entry ID, of the propose mode (add
+       --propose), into an ordinary entry where it stands: its mode is
+       cleared, and its position, brief, waits, serves, model and the model's
+       signature are kept. The chain then runs it in its turn. Refused (exit
+       2), writing nothing: an entry the queue does not hold, one that is not
+       queued, one of no propose mode ("ID is not a proposal"), and with
+       --if-queued-at N one no longer queued at position N, checked under the
+       queue's lock: the phone's confirmed Add to queue…. The plan page is
+       rendered again and the write committed as every edit's. JSON:
+       {"accepted", "path", "next", "entries"}.
+   invariant queue prune --triage [--project <name|key|root>] [--json]
+       Built (ADR-038 increment 1, ruling 5, DEC_ADR_038_D3). The user's
+       one-time cleanup of the triage entries ruling 9 queued: every entry
+       with triage_of set, in any state, is removed, its id never issued
+       again; one a queued entry waits on is kept and named. Nothing runs
+       it on its own. --triage is required: it is the only kind pruned.
+       Exit 0, "nothing to prune" when there is none. JSON: {"removed":
+       [{"entry", "ref"}], "kept": [{"entry", "ref", "waiters"}], "path",
+       "next", "entries"}.
+   invariant queue done ID --reason "<ruling>" [--project <name|key|root>] [--json]
+       Close queued or started entry ID as done by the user's ruling
+       (ADR-027 ruling 23, DEC_ADR_027_D76): its reason is "done by the
+       user's ruling: <ruling>" (one line, vetted as a brief is). No failed
+       mark, no triage and no retry. A started entry the oracle's chain
+       follows also leaves the chain ledger: the start is recorded done with
+       the ruling and its session is released (it no longer holds the
+       project); its window is left open. Refused (exit 2), writing nothing,
+       for an entry already done or failed, or one the queue does not hold.
+       JSON: {"done", "dropped", "path", "next", "entries"}, "dropped" the
+       chain start let go, or null.
+   invariant queue move ID --to N [--if-queued-at P] [--json]
+       Put entry ID at position N, counting from 1. --if-queued-at P refuses
+       (exit 2), writing nothing, unless the entry is still queued at
+       position P. JSON: {"path", "next", "entries"}.
+   invariant queue increment ID (REF | --clear) [--json]
+       Built (ADR-031 increment 7, DEC_ADR_031_D20). Say which decision
+       record's increment entry ID carries, as <record id>#<increment> (for
+       example DEC_ADR_035#2), or --clear it; naming both, or neither, or a
+       reference of another shape, is refused (exit 2). An entry that carries
+       several names the run, DEC_ADR_045#2-3 (DEC_ADR_031_D22).
+       `docs.increments_carried` reads it. JSON: {"entry"}.
+   invariant queue model ID (MODEL | --clear) [--by NAME] [--json]
+       Built (ADR-037 increment 7, ruling 20, DEC_ADR_037_D24). Switch
+       queued entry ID to MODEL, or --clear it to the default window model;
+       naming both, or neither, an entry that is not queued, or a model
+       --model refuses, is refused (exit 2) with nothing written. At or
+       above the model line the switch is signed exactly as queue add
+       --model is (the command "queue model", "Run ID on MODEL?", the
+       payload {entry, ref, brief, model}), with the same exits, a decline
+       on the oracle page included; signed, the entry's model and signed are
+       replaced. Below the line, or --clear, it
+       is written at once and any signature the entry carried is dropped.
+       JSON: {"entry"}.
+   invariant queue wait-on ID (REF... | --clear) [--json]
+       Built (ADR-027 increment 7, DEC_ADR_027_D67). Replace what queued
+       entry ID waits on with REF... (each as --waits-on takes them), or
+       --clear it; naming both, or neither, an entry that is not queued, and
+       every refusal of --waits-on, plus the entry itself and any cycle
+       through the entries' waits, is refused (exit 2) with nothing written.
+       Since ADR-027 ruling 25 (DEC_ADR_027_D79, D80) a cycle counts a done
+       entry's carriers and a failed entry's retry as links, and the refusal
+       names the loop ("Q3 → Q1 → Q2 carried by Q3") and the wait to drop;
+       `queue add --waits-on` and `--retry-of` refuse a loop the same way.
+       Prints what it now waits on, each with its standing, and what the
+       check said. JSON: {"entry", "told"}.
+   invariant queue link ID (ITEM | --clear) [--json]
+       Say which open work item entry ID serves, or --clear it; naming both,
+       or neither, is refused (exit 2). A label such as "ADR-029 inc 1"
+       serving IDEA_060 keeps the mirror from queueing that idea while the
+       label is live (ADR-027 ruling 18, DEC_ADR_027_D48). JSON: {"entry"}.
+   invariant queue mirror [--project <name|key|root>] [--json]
+       Mirror the backlog onto the queue now, as the oracle's chain step does
+       on its own once a minute while a project is idle (ADR-027 ruling 18,
+       DEC_ADR_027_D44 to D47): every open item in a mirrored state goes on
+       the queue once, added_by `backlog`, by backlog rank among the mirrored
+       entries and those a session placed by rank (ADR-031 D10); a queued
+       mirrored entry leaves when its item closes or
+       another live entry serves it, unless a queued entry waits on it by
+       its id (DEC_ADR_027_D67). It reads the main checkout's backlog.
+       Exit 0; "oracle.chain.mirror is off" when it is; a mirrored state the
+       machine does not have is refused (exit 2). JSON: {"off", "added":
+       [{"entry", "ref"}], "removed": [{"entry", "ref"}]}.
+   invariant queue render [--project <name|key|root>] [--json]
+       Render the plan page (ADR-032 D11, DEC_ADR_032_I6): `plan.rst` in the
+       docs project's source directory, read in the main checkout beside the
+       queue (the store's, where the docs and the queue are both kept
+       there), or, for a queue in an in-repo project's data store, `plan.rst`
+       beside the queue file in that store, its linked items plain text
+       (DEC_ADR_035_D8), committed there with the queue. The page is the queue in order (position, entry, ref, kind,
+       linked item as a :need: reference where it is a need in the docs
+       project, else plain text, and status) under the managed marker and
+       the queue's digest, then each live session's deliverable plan as of
+       today's date. Written under the queue's lock. Prints "<path>: new",
+       "current" (not written), "stale" or "edited" (written over the hand
+       edit). With no page home, "no plan page: <reason>", exit 0. A file
+       there without the marker, or a privacy finding in the text, is
+       refused (exit 2) with nothing written. Every other queue command
+       above, and the chain's writes, render the page again after their
+       edit, under the same lock; a refusal there never fails the edit and
+       is printed on stderr ("plan page not rendered: <reason>").
+       `docs.plan_current` (warn in every profile; `invariant check`)
+       fails when the page's queue digest is not the record's. JSON:
+       {"path", "status", "written"}, or {"path": null, "reason"}.
+
+The queue is one JSON file at ``paths.queue`` (``docs/queue.json``), where
+``records.queue`` places it, which follows ``records.backlog`` unless set
+(manifest.md, "Records and their locations"). A repository queue is read and
+written in the main checkout whatever worktree the command runs in, so it is
+committed from there. Each edit holds the state root's ``locks/queue.lock`` and replaces the file atomically.
+Increment 1 wrote ``queued`` only. Since increment 2 the watcher's chain step
+writes ``started`` (with the session once bound), ``done`` and ``failed``, and
+until ADR-038 increment 1 queued a failure's triage and retry (ADR-027 ruling
+9; since then a failure is only marked, :need:`DEC_ADR_038_D3`); since
+ADR-038 a finished session's hand-over writes ``started`` and ``failed``, and
+a continuation's entry (``resumes``), through the same domain. The chain's
+writes go always through the
+CLI's ``ChainHands`` over ``domains/queue``: the oracle writes no record
+(:need:`DEC_ADR_027_D18`). A repository queue's writes land in the main
+checkout, and the reviewer's memory/config sync commits them
+(:need:`DEC_ADR_027_D22`). Since increment 5 the step also mirrors the backlog
+(``ChainHands.mirror``) and routes a reproduce-first session's verdict
+(``ChainHands.reproduced``), through the same hands. Since ADR-032 increment
+6 each of those writes renders the plan page beside the queue again, so the
+reviewer's memory/config sync commits the page with ``paths.queue``
+(:need:`DEC_ADR_032_I6`).
+
+**A queue in a data store** (:need:`DEC_ADR_035`, increment 2,
+:need:`DEC_ADR_035_I2`). An in-repo project may keep its queue in a data
+store (``records.queue: store``, the store found through the user level,
+:need:`DEC_ADR_035_I1`). There, ``paths.queue`` is joined onto the store's
+main checkout, and every queue write above, the chain's through
+``ChainHands`` and the landing's page render included, is committed in that
+checkout, still under ``locks/queue.lock``: exactly the queue file and its
+plan page, staged by pathspec (``core/stores.commit_paths``), never with
+``--no-verify``, so the store's own hooks screen each commit. The message is
+one line, ``Queue: <verb> <entry id>[, <entry id>...]`` (``Queue: add Q12``,
+``Queue: mark Q9 done``, ``Queue: mirror Q13, Q14``, ``Queue: render``),
+with no clock time, path or brief. The record is written before the commit
+runs, so a commit that fails (a hook's refusal, git refusing) never fails
+the edit: it is printed on stderr as "queue not committed: <reason>" and
+the next write's commit takes the paths again. The plan page is
+``plan.rst`` in the queue file's own directory, beside it in the store; it
+belongs to no docs project, so ``docs.format`` is not asked and every
+linked item is plain text. Nothing is written or committed on the
+repository's base branch, so the reviewer's memory/config sync finds no
+queue paths. The queue's path is resolved after the lock is taken, so a
+writer that waited while the queue changed home writes to the new one. A
+project whose configuration lives in a store, and a repository queue, are
+not committed by the queue: their writes are as above.
+
+A clone with no data store loads (:need:`DEC_ADR_035_D12`), and the queue is
+unavailable there: every queue command exits 2 with "queue not on this
+machine: <reason>; link the store's folder with 'invariant store link
+<path>'", the chain's writes are refused the same way, ``docs.plan_current``,
+``session.brief_accounted`` and ``docs.increments_carried`` are N/A naming
+why, and the oracle's chain view shows the same line. Nothing falls back to
+the repository's ``paths.queue``.
+
+.. comp:: The queue commands
+   :id: COMP_CMD_QUEUE
+   :part_of: COMP_CLI_MAIN
+
+   The command group for ``invariant queue``: add, list, remove, move, and
+   since increment 5 link and mirror (:need:`ADR-027 <DEC_ADR_027>` D2,
+   :need:`DEC_ADR_027_D10`, :need:`DEC_ADR_027_D44`,
+   :need:`DEC_ADR_027_D48`), and since ADR-032 increment 6 render, the plan
+   page (:need:`DEC_ADR_032_I6`). Since ADR-031 increment 3 a session's
+   ``queue add`` is placed by rank and takes ``--priority`` and ``--tier``
+   (:need:`DEC_ADR_031_D10`, :need:`DEC_ADR_031_I3`). Since ADR-027
+   increment 7 an entry names what it waits on, ``add --waits-on`` and
+   ``wait-on`` (ruling 22, :need:`DEC_ADR_027_D67`,
+   :need:`DEC_ADR_027_D69`). Since ADR-027 increment 8 (ruling 23, BUG_162)
+   ``done`` closes an entry by the user's ruling, ``remove --retry-of`` and
+   ``add --retry-of`` find and link a retry from its failed entry, and
+   ``list`` says "retry of" and "triage of" (:need:`DEC_ADR_027_D76`,
+   :need:`DEC_ADR_027_D77`); each command's contract is in this section.
+   Since ADR-037 increment 7 (IDEA_087, :need:`DEC_ADR_037_D23`,
+   :need:`DEC_ADR_037_D24`) an entry names the model it runs on, ``add
+   --model``, and ``model`` switches a queued entry's; an entry at or above
+   the user's minimum model is written only once the user signs it on the
+   oracle page. Since ADR-027 ruling 25 (BUG_194, :need:`DEC_ADR_027_D80`,
+   :need:`DEC_ADR_027_D81`) every write that would close a loop of waits,
+   carried-by links and retries is refused naming it, and ``list`` flags a
+   loop already standing. Since ADR-043 increment 5 (:need:`DEC_ADR_043_I5`)
+   ``accept`` turns a proposed entry into an ordinary one where it stands:
+   the oracle page's Add to queue….

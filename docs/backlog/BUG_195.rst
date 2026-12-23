@@ -1,0 +1,483 @@
+Bugs from BUG_195
+=================
+
+.. bug:: With the queue's head deadlocked, the hand-over silently starts a low-ranked entry instead of stopping for the user
+   :id: BUG_195
+   :status: fixed
+   :severity: critical
+   :priority: high
+   :area: oracle/chain
+   :affects: COMP_ORACLE_CHAIN, COMP_ORACLE_CHAINSTEP, COMP_CMD_SESSION, COMP_CLI_SESSION_NEXT
+
+   **Symptom:** With the head of a consuming project's queue held by a dependency cycle (see the companion bug on carried-by cycles), the ADR-038 hand-over (``session next``, the chain) started the queue's first runnable entry. That was a backlog-added entry at position 71, an item the user had ruled for after the release. It started silently: no warning, no needs-user report, no oracle attention row. The successor window got only that entry's one-line ref as its brief, with nothing saying that the user's ranked work above it was blocked or why. It built the wrong work until the user noticed and asked where the planned work had gone.
+
+   **Expected:** When the queue's ranked head can't run because its waits can never be met by work outside them (a cycle, or a wait only a later entry can meet), the hand-over doesn't fall through to a lower entry on its own. It stops the chain for the user: the oracle shows a Needs you card naming the blocked entries, the loop and the edge to drop, and ``session report``/notify fires. More generally, when the entry it would start is not the first queued entry, it says why each entry above it was skipped (``session next --dry-run`` shows this too). The successor's brief states that it was started out of rank and over which entries. A ``session start`` for an entry that is not the first runnable by rank warns the same way.
+
+   **Found:** 2026-12-10. The user ruled it urgent, top of invariant's queue.
+
+   **Repro proof:** ``tests/test_adr_038_inc1.py::test_BUG_195_a_deadlocked_head_is_not_passed_over_for_a_lower_entry`` on the session branch, under a strict xfail. At the selection level (``oracle/chain.successor``, what the hand-over's ``choose`` calls), with an in-memory queue of Q1 to Q4: Q1 waits on Q2, Q2 is done with the reason ``carried_reason(["Q3"])``, Q3 waits on Q1, Q4 waits on nothing. It checks that the verdict's ``waiting`` already names Q1 and Q3, then asserts the choice does not start Q4 and that its reasons name the held head Q1. Today it answers ``start Q4`` with reasons "the queue's head is Q4, IDEA_4" and "oracle.chain.queue is auto": the held head is passed over silently and the lower entry is called the head. The cycle is written straight onto the queue model, not through ``queue wait-on``, so the test stays valid once the companion bug refuses that write. Not asserted: the shape of the stop (verdict kind, Needs you card, notify), the brief's out-of-rank line, ``session next --dry-run`` or the ``session start`` warning; the expected behaviour names all of those too.
+
+   .. invariant-history:
+      - field: affects
+        was: null
+        now: COMP_ORACLE_CHAIN, COMP_ORACLE_CHAINSTEP, COMP_CMD_SESSION, COMP_CLI_SESSION_NEXT
+        reason: link owning components for docs.needs_traceable
+        date: '2026-12-10'
+      - from: filed
+        to: reproduced
+        reason: 'red: tests/test_adr_038_inc1.py::test_BUG_195_a_deadlocked_head_is_not_passed_over_for_a_lower_entry, chain.successor answers start Q4 over a head held by a carried-by cycle, naming no held entry'
+        forced: false
+        evidence: 4b972ecda8117ce4612fe222b721cdfadfd79c00
+      - from: reproduced
+        to: fixed
+        reason: hand-over stops for a held head; skip reasons shown; fixed in session 5cd5258f
+        forced: false
+        evidence: 904c02c7f42f20b6ab5f035a4b1ee97e0af8c791
+
+.. bug:: The hand-over picks the next entry before it settles its own, so entries waiting on the finishing one are skipped for a lower entry
+   :id: BUG_196
+   :status: fixed
+   :severity: high
+   :priority: high
+   :area: oracle/chain
+   :affects: COMP_ORACLE_CHAIN, COMP_ORACLE_CHAINSTEP, COMP_CLI_SESSION_NEXT
+
+   **Symptom:** A finished session's hand-over (``session next``) started an unrelated backlog idea at position 85 of a consuming project's queue, though the next ranked entry, a release blocker at position 5, waited only on the entry that had just finished. The successor's prompt says why it was passed over: "waits on Q215 (started)". Q215 was the finishing session's own entry; its work was merged and its session torn down. About 15 seconds later the queue showed Q215 done and ``oracle next`` named the release blocker. The successor window did no work, but it held the chain until the user ruled on it.
+
+   **Cause (read in the code):** ``CliHandOverHands.choose`` (``cli/session_next.py``) judges the waits over the queue as it stands. The finished session's entry is marked done only afterwards, in ``claim``, when ``ChainStep.session_start`` (``oracle/chainstep.py``) follows the current start to its end. So ``oracle/chain.successor`` sees the finishing entry as ``started`` and holds every entry that waits on it. The guards of BUG_195 do not catch it: they act on a loop and on a wait only lower entries can meet, and a started entry counts as outside work.
+
+   **Expected:** The hand-over settles the finishing session's own entry, by the same rules as today (done, partial, failed, yielded), before it chooses, or chooses over the queue as it will be once that entry is settled. An entry that waits only on the finishing entry is runnable for that hand-over. If the finishing entry ends partial or failed, its waits are judged by that outcome. ``session next --dry-run`` gives the same answer and writes nothing.
+
+   **Reproduce:** A queue of Q1 (started, the finishing session's entry, brief met, session torn down), Q2 waiting on Q1, and Q3 waiting on nothing. Run the hand-over for Q1's session. It starts Q3; it should start Q2.
+
+   **Found:** 2026-12-13, in a consuming project. The user asked on 2026-12-14 for a fix so that it does not happen again.
+
+   **Related:** BUG_195 (a deadlocked head passed over for a lower entry), ADR-038 ruling 14.
+
+   **Repro proof:** ``tests/test_bug_196_repro.py::test_BUG_196_hand_over_starts_the_entry_waiting_only_on_the_finishing_one``, under a strict xfail. Through the real CLI, ``invariant session next --dry-run --json``, over a real project (only the limits seam replaced: no pause, hold or cap): Q1 started by a landed session whose brief is met and which is torn down, the oracle ledger's ``current`` start being Q1's by that session; Q2 waiting on Q1; Q3 waiting on nothing. It asserts the hand-over would start Q2. Today it answers ``start Q3`` with reasons "Q2 the work that waits on it is skipped: it waits on Q1 (started)" and "the first runnable entry is Q3, unrelated lower work". Two throwaway checks on the same fixture, not committed: with Q1 marked done before the dry run the same harness answers Q2, so the assertion can go green; and the real ``ChainStep.session_start`` (what ``claim`` calls) for that session marks Q1 done, but only after the choice, with Q3 already started. Not asserted: how the fix settles the entry, the partial and failed outcomes, or that the dry run writes nothing; the expected behaviour names all of those too.
+
+   .. invariant-history:
+      - from: filed
+        to: reproduced
+        reason: 'red: tests/test_bug_196_repro.py::test_BUG_196_hand_over_starts_the_entry_waiting_only_on_the_finishing_one, session next --dry-run for Q1''s finished session answers start Q3 over Q2, which waits only on Q1 (started)'
+        forced: false
+        evidence: 07260b27d70c016a697fc35a31ba5a2aa2663d2d
+      - from: reproduced
+        to: fixed
+        reason: the hand-over chooses over the queue as its own entry, settled, leaves it (DEC_ADR_038_D15, D16); fixed in session 08c97cd9
+        forced: false
+        evidence: ffea3954d3801079bc5a03ce9752a678f42b8f4f
+
+.. bug:: The queue ignores an item's requires field, so the backlog mirror queues a blocked idea as runnable
+   :id: BUG_197
+   :status: filed
+   :severity: medium
+   :priority: medium
+   :area: oracle/chain
+   :affects: COMP_ORACLE_CHAIN
+
+   **Symptom:** A consuming project's idea carries ``:requires:`` naming an open question its backlog text calls a blocker. The backlog mirror put the idea on the queue with no ``waits_on`` and no word of the requirement, so the queue showed it as runnable and the hand-over started it. The session found the blocker only by reading the item.
+
+   **Cause (read in the code):** ``QueueDomain.mirror`` (``domains/queue.py``) adds an entry by the item's status and rank only, and neither ``domains/queue.py`` nor ``core/queue.py`` reads ``requires``. ``queue wait-on`` takes only queue entries and work items, so an open question or another need cannot be named as a wait by hand either.
+
+   **Expected:** An entry whose item has an unmet ``requires`` is not started silently. The queue shows the unmet requirement, and the chain skips the entry with that reason, or stops for the user if nothing else is runnable. When the requirement is met (the question closed, the required item delivered) the entry becomes runnable with no edit by hand. How a requirement that is not a work item is judged met, and whether a person can overrule it, is for the design.
+
+   **Reproduce:** An open idea with ``:requires:`` naming an open issue need, mirrored onto an otherwise empty queue. ``oracle next`` names it as the first runnable entry.
+
+   **Found:** 2026-12-13, in a consuming project, together with the hand-over bug that chose the idea out of turn. The user asked on 2026-12-14 for a fix so that it does not happen again.
+
+.. bug:: The oracle health check types into a window that holds an open question for the user, and repeats while the session already waits on the user
+   :id: BUG_198
+   :status: filed
+   :severity: high
+   :priority: high
+   :area: oracle/chain
+   :affects: COMP_ORACLE_CHAIN,COMP_ORACLE_TALK
+
+   **Symptom:** The oracle's health check types its line into a session's window even when the window shows a question for the user. In one long session the window showed Claude Code's multiple-choice dialog (four design questions), and the typed health line landed in that dialog and was submitted as the answer to all four questions, twice, on two different days. Later the check kept firing every few hours although the session's own latest report already said needs-user and then stuck, for the same reason (waiting on the user): seven times over three days.
+
+   **Expected:** The check never types into a window that has an open prompt or question for the user; it waits, or notifies the user, instead. It does not re-ask a session whose latest report is needs-user or stuck for the user and has not changed since.
+
+   **Repro:** Run a session past the health interval (``HEALTH_AFTER``, 14400 s) while its window shows an open multiple-choice question. The oracle types ``HEALTH_LINE`` (``oracle/chain.py``) into the window and it is taken as the user's answer. Then let the session report needs-user and stuck; the check keeps firing every interval.
+
+   **Suspected cause:** ADR-038 D9 fires on elapsed time alone. It reads neither the window's state (an open prompt) nor the session's latest report before typing.
+
+   **Affected:** COMP_ORACLE_CHAIN, COMP_ORACLE_TALK (the typer into windows, ADR-029 and the tmux typer of ADR-042).
+
+   **Fix sketch / next step:** Reproduce first with a test where the window's screen shows an open question and a test where the latest report is needs-user or stuck with no change; the check must send nothing in both. A machine-typed line passing for a user ruling is what the oversight model forbids, so the prompt guard must be a hard refusal, not a best effort.
+
+   **Found:** 2026-12-12 and 2026-12-13, by an audit of a long session. The user agreed on 2026-12-15 to file it.
+
+   **Related:** ADR-038 D9, ADR-029, ADR-042.
+
+.. bug:: Oracle page texts say a new Terminal window opens although launched sessions run in a background tmux session
+   :id: BUG_199
+   :status: filed
+   :severity: low
+   :priority: medium
+   :area: oracle/panel
+   :affects: COMP_ORACLE_PANEL,COMP_ORACLE_WEBACTIONS
+
+   **Symptom:** Oracle page texts still say a "new Terminal window" opens when a session is launched, but launched sessions now run in a background tmux session (ADR-042 D3, ``host.launch`` default tmux). The wording is in the New session sheet sentence (``oracle/panel.py``, two places), the launch preview (``oracle/actions.py``, "opens a new Terminal window running:") and the TUI start text (``oracle/tui.py``).
+
+   **Expected:** The words follow the configured launcher and name no particular host application: a tmux launch says a background session starts, a terminal-app launch says a window opens.
+
+   **Repro:** With ``host.launch`` at its default, open the oracle page's New session sheet, or preview a launch in the TUI. The text promises a Terminal window that does not appear.
+
+   **Suspected cause:** The sentences were written before ADR-042 and were never tied to the launcher setting.
+
+   **Affected:** COMP_ORACLE_PANEL, COMP_ORACLE_WEBACTIONS.
+
+   **Fix sketch / next step:** Derive the sentence from the configured launcher in one place and have the four sites use it; a test per launcher value that the text matches and says no Terminal for tmux.
+
+   **Found:** 2026-12-15, by an audit during ADR-043 increment 6.
+
+   **Related:** ADR-042 D3.
+
+.. bug:: A multi-selector test run tests only the first selector when the project's test command takes one target
+   :id: BUG_200
+   :status: filed
+   :severity: medium
+   :priority: medium
+   :area: adapters/dart
+   :affects: COMP_ADAPTERS_DART
+
+   **Symptom:** A recorded multi-selector test run executes only the first selector in a consumer project whose per-target test command takes one target. Seen in the Dang project on 2026-12-20 (session e64393c3, Dang BUG_048): the red-phase run ``invariant pipeline test --phase red`` with 7 selectors recorded "7 run, 7 failed", but only the first selector (a repro test) really ran. The other six reached the project's per-target script (its configured ``commands.test_one``) as extra paths, were load errors, and were counted as failures.
+
+   **Expected:** A multi-selector run runs every selector, for example one invocation per selector when the command template takes a single ``{selector}``, or a joining mode the project declares in its config. A selector that fails to load is reported as a load error, not counted as a failing test.
+
+   **Repro:** In a project whose ``commands.test_one`` wraps a script that accepts exactly one target and forwards the rest to the runner as paths, run ``invariant pipeline test --phase red --selector A --selector B ...`` with several selectors. Only the first runs; the record claims every selector failed first.
+
+   **Suspected cause:** The dart adapter's ``join_selectors`` joins all selectors with spaces into one command line, assuming the template's ``{selector}`` slot takes a space-separated list of paths. A project that rewrote the template to a single-target script breaks that assumption, and the run's failure count does not distinguish a load error from a failing test. It is the same trap as BUG_031 on the consumer side (the template's shape is guessed, not known), and it is related to IDEA_033 (swift_xcode declines to join for the same reason).
+
+   **Affected:** COMP_ADAPTERS_DART (``join_selectors``), COMP_ADAPTERS_BASE (the join contract), COMP_PIPELINE (the pipeline commands; the recorded run counts and the red/green evidence).
+
+   **Fix sketch / next step:** Reproduce with a stub single-target command and a dart-adapter run over two selectors, asserting both ran. Decide the general shape: a declared joining mode in the config (join, or one run per selector) rather than a guess per adapter. Keep BUG_031's finding in mind: separate per-selector runs must still be recorded so ``test.all_pass``, which reads the last run, cannot read green from a passing last leg after a failing one. Add a load-error outcome distinct from a test failure so an unloadable selector never counts as red or green evidence. Design generally for any user's configured pipeline.
+
+.. bug:: The chain never retrieves an unfinished job whose window ended, and keeps saying it is running
+   :id: BUG_201
+   :status: fixed
+   :severity: critical
+   :priority: critical
+   :area: oracle/chain
+   :affects: COMP_ORACLE_CHAINSTEP,COMP_ORACLE_SCAN,COMP_CMD_ORACLE
+   :decided_by: DEC_ADR_038_D7,DEC_ADR_038_D17,DEC_ADR_038_D18,DEC_ADR_038_D19,DEC_ADR_038_D20,DEC_ADR_038_D21,DEC_ADR_038_D22,DEC_ADR_042_D9
+
+   **Symptom:** On 2026-12-22 the windows of the followed starts of two projects ended (here Q308, session f99d7a6d, start C302, host d36cda9a; and one in a second project). For about 100 minutes, until the user noticed, ``oracle chain status`` said running and following Q308, nothing was started, no alert was raised, and the row was only ``parked`` (INFO, no notification). The watcher log holds no "reopened" or "not reopened" line at all, for any project.
+
+   **Expected:** On an unpaused chain, a job whose window is gone, however it ended, is reopened on its own conversation within about a minute. Where that cannot be done the user is alerted, and the status says it is stuck, never running. An unpaused chain with nothing running and work it could start does not stay idle. The chain does not pause itself, and no busy or live window is ended. Decided by :need:`DEC_ADR_038_D7`, :need:`DEC_ADR_038_D17`, :need:`DEC_ADR_038_D18`, :need:`DEC_ADR_038_D19`, :need:`DEC_ADR_038_D20`, :need:`DEC_ADR_038_D21`, :need:`DEC_ADR_038_D22` and :need:`DEC_ADR_042_D9`.
+
+   **Repro:** A bound chained start whose only host carries ``alive: None`` with the attention record ``ended: true``, stepped past ``GONE_SECONDS``: no resume is issued.
+
+   **Suspected cause:** Read in the code. ``_crashed`` in ``oracle/chainstep.py`` (:need:`DEC_ADR_038_D10`) needs every host to be ``alive is False``. A window that ends by SIGHUP, SIGTERM or a normal exit runs its session-end hook, which records ``ended: true`` and ``pid: null`` in the attention ledger, and its per-process record is gone, so ``_liveness`` in ``oracle/scan.py`` leaves ``alive: None`` for good. Only a window killed too hard to run its hook is seen dead. ``tests/test_adr_038_inc2.py`` covers only ``alive=False``.
+
+   **Further gaps in the same guarantee** (for the fix's design to settle):
+
+   * ``_crashed`` is also withheld while any other Claude window is open in the project, even one that has nothing to do with the job.
+   * After one reopen per host session it only notifies, and the job stays stranded.
+   * Queue entries can stay ``started`` with a torn-down session and nobody following them: here Q277 (session 452ea31a) and one in a second project, found 2026-12-22.
+   * ``chain status`` and the oracle page say running for a start whose window is gone.
+   * An unpaused chain following nothing, with runnable entries and no live session, is caught by nobody.
+
+   **Affected:** :need:`COMP_ORACLE_CHAINSTEP`, :need:`COMP_ORACLE_SCAN`, :need:`COMP_CMD_ORACLE`.
+
+   **Fix sketch / next step:** A failing test beside ``tests/test_adr_038_inc2.py`` for the ended-record host (``alive: None``, ``ended: true``), then design the further gaps against the expected behaviour above.
+
+   **Related:** BUG_160 (fixed; its closing note counts a followed start whose host ended as covered by :need:`DEC_ADR_038_D7` and :need:`DEC_ADR_038_D10`, which holds only for ``alive=False``), BUG_191, BUG_195, BUG_198, ADR-038 D4, D7 and D10, ADR-042. The stray kill that ended these windows is filed separately.
+
+   **Repro proof:** ``tests/test_bug_201_repro.py::test_BUG_201_an_unfinished_job_whose_window_ended_is_reopened``, under a strict xfail that expects only a failed assertion. A chained start is bound to its session, then its window ends through the real session-end hook and its per-process record goes; the real scan and chain step then judge it, unpaused and with no other window. The test asserts that the job's conversation is reopened once within ``GONE_SECONDS``. Today nothing is reopened, the host reads ``alive: None``, ``pid: None``, ``ended: true``, and the start is still followed as running. Control: with the scan made to read an ended host as not alive, the same test passes. Not asserted: how the host's liveness is settled, and the further gaps listed above.
+
+   .. invariant-history:
+      - from: filed
+        to: reproduced
+        reason: strict xfail tests/test_bug_201_repro.py fails on the symptom
+        forced: false
+        evidence: 18ce7c534bd3c8d26d6f283b754a43a07f21d025
+      - field: decided_by
+        was: null
+        now: DEC_ADR_038_D7,DEC_ADR_038_D17,DEC_ADR_038_D18,DEC_ADR_038_D19,DEC_ADR_038_D20,DEC_ADR_038_D21,DEC_ADR_038_D22,DEC_ADR_042_D9
+        reason: link the decisions its expected behaviour rests on, in place of rulings told as prose
+        date: '2026-12-22'
+      - from: reproduced
+        to: fixed
+        reason: the oracle reopens, reports and settles a job whose window ended (DEC_ADR_038_D17 to DEC_ADR_038_D22); fixed in session adacd5f9
+        forced: false
+        evidence: 0883ed5b93882bf5520d48402af6cd3c7c41a46e
+
+.. bug:: A stray pkill from any agent can end every window invariant launched
+   :id: BUG_202
+   :status: fixed
+   :severity: high
+   :priority: high
+   :area: hosts/launch
+   :affects: COMP_HOSTS_CLAUDE_CODE_LAUNCH,COMP_HOSTS_CLAUDE_CODE,COMP_CORE_RULES
+
+   **Symptom:** On 2026-12-22 an agent in one window ran ``pkill -f 'cat$' -U $(id -u)``, and the windows of other sessions, in this project and in a second project, ended. BSD pkill takes options placed after the pattern as further patterns, so it matched every command line containing the user id. The window that ran it survived because pkill excludes its own ancestors.
+
+   **Expected:** The launch path carries no user id, or other string a common pattern hits. invariant's pre-tool hook refuses a machine-wide kill by command line (``pkill -f``, ``killall``) in managed projects and points at killing by recorded pid. The guard is a new rule, so its scope and wording are for the design.
+
+   **Repro:** With a launched window open, list the matches of the same arguments with ``pgrep`` in place of ``pkill``: the launch shells of the other windows are listed.
+
+   **Suspected cause:** invariant launches each window through a shell script under a temporary folder named ``invariant-handoff-<uid>`` (``launch_dir`` in ``hosts/claude_code_launch.py``), and that shell stays the parent of ``claude``. All such command lines therefore contain the user id; SIGTERM on the shell closed the tmux pane and hung up ``claude``. No rule in the pre-tool hook looks at kill commands.
+
+   **Affected:** :need:`COMP_HOSTS_CLAUDE_CODE_LAUNCH` (the launch path), :need:`COMP_HOSTS_CLAUDE_CODE` (the pre-tool hook's protocol), :need:`COMP_CORE_RULES` (the rules it runs).
+
+   **Fix sketch / next step:** A failing test that the launch file's path holds no user id; then design the guard rule's scope and wording.
+
+   **Related:** The chain's failure to retrieve the jobs whose windows this ended is filed separately. ADR-042.
+
+   **Repro proof:** ``tests/test_bug_202_repro.py::test_BUG_202_a_pkill_meant_for_a_stray_cat_matches_no_launched_window``, under a strict xfail that expects only a failed assertion. It plans a launch through ``plan_launch`` and ``TmuxLauncher`` with a recorded runner, reads the reported arguments as BSD pkill does, and asserts that they match no command line the window leaves running. Today they match two, each only through the user id in the launch folder's name: the launch shell's and the tmux server's, which keeps the first launch's typed line as its own command line. Controls: the intended form, with the option before the pattern, matches neither line, and neither matches with the id taken out; with a launch folder that holds no id the same test passes. A read-only ``pgrep`` with the reported arguments on 2026-12-23 listed the launch shells of six windows. Nothing was signalled, so that a match ends the window rests on the report, not on the test.
+
+   **Not covered by the proof:** the pre-tool hook's rule on machine-wide kills, whose scope and wording are undesigned; it needs its own failing test once designed. Other strings in the launch path or the tmux server's line that a common pattern hits (``invariant``, ``handoff``, ``claude``, the checkout's path). A server already running keeps its old command line until it ends. ``tests/test_handoff.py::TestTheLaunchFile::test_the_default_place_is_the_users_temp_dir_not_the_tree`` asserts today that the folder's name holds the user id, so the fix changes it.
+
+   .. invariant-history:
+      - from: filed
+        to: reproduced
+        reason: tests/test_bug_202_repro.py fails on b2802dc under a strict xfail
+        forced: false
+        evidence: a76d4e1dc0a15d7c8bee72ad032bf2945768fdc4
+      - from: reproduced
+        to: fixed
+        reason: launch names hold no user id or word, earlier folder still swept (DEC_ADR_042_D12); pre-tool rule session.no_machine_wide_kill refuses a kill by name or command line (DEC_ADR_042_D13)
+        forced: false
+        evidence: 60bdbcbe8afacd7bcff005fc95e3bd1923cd71ee
+
+.. bug:: An override passes a verdict the user overturned on a project-owned rule, with no signature
+   :id: BUG_203
+   :status: fixed
+   :severity: high
+   :priority: high
+   :area: core/verdicts,cli/main
+   :affects: COMP_CORE_VERDICTS,COMP_CORE_RULES,COMP_CLI_MAIN
+   :decided_by: DEC_ADR_040_D9
+
+   **Symptom:** The user overturns a recorded verdict on a guideline the project owns (``owner: project``). The session then grants itself ``invariant override <rule>`` over that overturned standing, with no signature, and can land the work.
+
+   **Expected:** An overturn reopens the work. Until the session has reworked and been judged again, an override of an overturned standing is refused, or needs the user's signature. User ruling 2026-12-22: file it, fix it first.
+
+   **Repro:** (1) In an open session, record a pass on an ``owner: project`` blocker judgement rule. (2) The user overturns it. (3) Run ``invariant override <rule> --reason x``. (4) The pipeline advance that ``guidelines.verdicts_complete`` should stop goes through. Not yet reproduced by a test.
+
+   **Suspected cause:** Read in the code, not run. ``standing_of`` in ``core/verdicts.py`` applies a live grant to every failing standing, the ``overturned`` one included, and ``invariant override`` asks for the user only on an ``owner: user`` rule (``user_owned_guideline`` in ``core/rules.py``).
+
+   **Affected:** :need:`COMP_CORE_VERDICTS`, :need:`COMP_CORE_RULES`, :need:`COMP_CLI_MAIN`; ADR-040 D9 (:need:`DEC_ADR_040_D9`), ADR-012 ruling 4.
+
+   **Next step:** Run bug-reproducer first: a failing test for the repro above. Found while designing IDEA_096. Related: IDEA_096, BUG_182 (another override that needs no signature).
+
+   **Repro proof:** ``tests/test_bug_203_repro.py::test_BUG_203_an_unsigned_override_does_not_land_a_verdict_the_user_overturned``, under a strict xfail that expects only a failed assertion. It replays the shipped ``judgement-fail`` scenario (strict profile, no registered signer) through the real CLI: a cited pass on the blocker rule ``app.answer-is-stable``, the user's ``guidelines verdicts overturn`` from the main checkout, ``invariant override``, then ``pipeline advance committed``. It asserts that the pipeline does not reach ``committed``. Today it does, exit 0, and the session's record holds the spent override with neither ``by`` nor ``signed``. Controls in the test: with the pass alone no landing gate blocks, and after the overturn the same advance is refused by ``guidelines.blocking_verdicts`` and ``guidelines.verdicts_complete`` and by nothing else. Throwaway checks, not committed: without the override the pipeline stays in ``reviewing``; with the rule made ``owner: user`` the override is refused ("no terminal") and the landing stays held, so the assertion can go green; the hole is the same under the default profile and on a ``warn`` rule. **Also seen:** an override granted *before* the overturn, while the pass still held, lands the change too, straight after the overturn, so refusing only the command's grant would leave that way open. Not asserted: that order, the form or words of the refusal, or the suspected cause.
+
+   **Written design to change with the fix:** :need:`DEC_ADR_040_I4` says "A live grant passes it as it passes any failure", a design reading and not a ruling, and ``tests/test_adr_040_overturn.py::TestTheOverturnedStanding::test_a_grant_passes_it_as_any_failure`` holds it. :ref:`ADR-044 ruling 10 <adr-044-ruling-10>`, the user's and later, calls it a hole to be fixed.
+
+   .. invariant-history:
+      - from: filed
+        to: reproduced
+        reason: strict xfail tests/test_bug_203_repro.py fails on the symptom
+        forced: false
+        evidence: c3d240dce8ebe4d912a13c273cc4e8fe5dcab8a5
+      - from: reproduced
+        to: fixed
+        reason: null
+        forced: false
+        evidence: 41097827f38e07313ae4a1da1b1561dc744d7e53
+
+.. bug:: A forced session merge takes no reason and records 'ff-merge verified' as one
+   :id: BUG_204
+   :status: filed
+   :severity: medium
+   :priority: medium
+   :area: cli/main
+   :affects: COMP_CLI_MAIN,COMP_DOMAINS_SESSION
+
+   **Symptom:** ``invariant session merge --force`` takes no reason from the user and records the fixed text "ff-merge verified" as the reason, so the record of a forced merge says something untrue.
+
+   **Expected:** A forced merge requires a reason from whoever runs it and records that reason, as ``invariant pipeline advance --force`` does.
+
+   **Repro:** (1) Have a session whose merge a gate refuses. (2) Run ``invariant session merge --force``: no reason is asked for or accepted. (3) Read the session record: the reason on the forced move to ``merged`` is "ff-merge verified". Not yet reproduced.
+
+   **Suspected cause:** Read in the code, not run. ``_land_repo`` in ``cli/main.py`` passes that fixed text to the ``merged`` transition whether or not the merge is forced, and ``session merge`` defines no ``--reason``.
+
+   **Affected:** :need:`COMP_CLI_MAIN`, :need:`COMP_DOMAINS_SESSION`.
+
+   **Next step:** Run bug-reproducer first. Found while designing IDEA_096. BUG_063 notes the missing ``--reason`` as a related observation; this item now holds it. Related: IDEA_086, IDEA_096, BUG_063.
+
+.. bug:: session review and merge read no verdict gate, so a rebase that changes judged code lands without a new judgement
+   :id: BUG_205
+   :status: filed
+   :severity: medium
+   :priority: medium
+   :area: core/rules,domains/session
+   :affects: COMP_CORE_RULES,COMP_CORE_VERDICTS,COMP_DOMAINS_SESSION
+
+   **Symptom:** ``invariant session review`` and ``invariant session merge`` read no verdict gate. After a rebase that follows the pipeline's ``committed`` state, a verdict that no longer holds does not stop the landing, so a rebase that changed judged code would land it without a new judgement.
+
+   **Expected:** A landing whose rebase changed what was judged is held until the rule is judged again. A rebase that left the change and every cited line as they were still lands with no new judgement.
+
+   **Repro:** (1) Take a session's pipeline to ``committed`` with every owed verdict passing. (2) Let the base branch edit a file a verdict cites, then rebase the session's branch onto it. (3) ``invariant guidelines verdicts show`` reads the verdict stale and ``invariant check guidelines.blocking_verdicts`` blocks. (4) ``invariant session review``, then ``invariant session merge``: both go through.
+
+   **Evidence:** Seen when BUG_203 landed (4109782, session 548ea7bc): on the rebased tree ``guidelines.blocking_verdicts`` blocked on two stale blocker verdicts, and review and merge both succeeded. That landing was sound: the patch-id was equal before and after the rebase and every cited line was unchanged. Nothing in the engine checked that. Not yet reproduced by a test.
+
+   **Suspected cause:** The entry gates of ``reviewed`` and ``merged`` in ``data/machines/session.yaml`` name no verdict gate, and the pipeline's ``committed`` state is terminal, so it takes no new verdict either.
+
+   **Fix sketch / next step:** Run bug-reproducer first. The fix needs a design: a verdict goes stale when its file's blob changes, although the cited lines did not, so adding the gate as it stands would stop sound landings; and a blocked landing needs a legal way back to a state that takes verdicts.
+
+   **Affected:** :need:`COMP_CORE_RULES`, :need:`COMP_CORE_VERDICTS`, :need:`COMP_DOMAINS_SESSION`. Related: BUG_203, BUG_204.
+
+.. bug:: The judge and reviewer briefs and the overview lag behind the overturn fix
+   :id: BUG_206
+   :status: filed
+   :severity: low
+   :priority: low
+   :area: data/agents,docs
+   :affects: COMP_DATA_AGENTS,COMP_DOMAINS_SESSION
+
+   **Symptom:** Two texts lag behind the BUG_203 fix (:need:`DEC_ADR_040_B203`). (a) The ``guideline-judge`` and ``compliance-reviewer`` templates do not say that an overturn which recorded no ``change`` (made by an older invariant, or while git could not read the change) is cleared only once the user overturns the verdict again. An agent following the template alone could go round between judge and lander; the engine's own fix line does name the ask. (b) ``docs/architecture/overview.rst``, under domains/session, says the override refusal is answered "over the running pipeline", while the code also reads the session's earlier pipelines.
+
+   **Expected:** Each template says, in one sentence, to stop and ask the user to overturn again in that case. The overview says the refusal reads the session's pipelines, the earlier ones included.
+
+   **Repro:** Read the ``overturned`` passages of the two files under ``src/invariant/data/agents``, and the domains/session entry of the overview, against ``grant_override`` in ``domains/session.py``.
+
+   **Suspected cause:** Both were noted by the guideline judge in session 548ea7bc and left, since neither failed a rule.
+
+   **Affected:** :need:`COMP_DATA_AGENTS`, :need:`COMP_DOMAINS_SESSION`.
+
+   **Next step:** Edit the two templates and the overview, then ``invariant agents install``. Related: BUG_203.
+
+.. bug:: The machine-wide kill guard misses some forms and refuses one bounded one
+   :id: BUG_207
+   :status: filed
+   :severity: low
+   :priority: low
+   :area: core/kills
+   :affects: COMP_CORE_KILLS,COMP_CORE_RULES
+
+   **Symptom:** ``session.no_machine_wide_kill`` (:need:`DEC_ADR_042_D13`) answers some command texts wrongly. It refuses ``kill $(ps -o ppid= $$)``, although a bare pid operand bounds that ``ps``. It lets through text piped to a shell (``echo pkill node | sh``), pids held in a variable (``pids=$(pgrep x); kill $pids``), a loop over ``$(pgrep x)``, and ``tmux kill-server``, which ends every launched window.
+
+   **Expected:** A listing bounded by a bare pid operand passes. The forms the guard cannot see are either refused or listed in the decision record, which today omits text piped to a shell. :need:`DEC_ADR_044_D3`, the table of rules, lists this one.
+
+   **Repro:** Give each command text above to ``machine_wide`` in ``core/kills``, which reads the text only; nothing is run or signalled. The first answers a refusal, the others answer none.
+
+   **Suspected cause:** ``_ps`` in ``core/kills.py`` accepts only ``-p``, ``--pid`` and ``--ppid`` as bounds. Nothing reads a shell's standard input or follows a variable or a loop, and ``tmux kill-server`` has no entry. ADR-044 D3's table was written before the rule.
+
+   **Affected:** :need:`COMP_CORE_KILLS`, :need:`COMP_CORE_RULES`. Related: BUG_202.
+
+.. bug:: Drawings in the architecture pages do not parse, and nothing notices
+   :id: BUG_208
+   :status: filed
+   :severity: low
+   :priority: medium
+   :area: docs
+   :batch: inert-instruments
+   :affects: COMP_DOMAINS_DOCS,COMP_CORE_RULES
+
+   **Symptom:** Mermaid drawings in the architecture pages do not parse, so a reader sees an error where the drawing should be. The strict docs build passes all the same, and no gate reports it.
+
+   **Expected:** Every drawing in the documents parses, and the docs build or a gate says so when one does not.
+
+   **Repro:** Parse each ``.. mermaid::`` block under ``docs/architecture/`` with the Mermaid library, or build the documents and open the pages. ``invariant docs build`` succeeds over the same blocks.
+
+   **Observed:** 23 drawings fail: ``oracle.rst`` 17, and 2 each in ``overview.rst``, ``state_model.rst`` and ``oracle-panel.rst``. These counts come from one agent's run with the Mermaid library and have not been repeated. A text scan at filing, which parses nothing, found 20 sequence diagrams with a semicolon in them (``oracle.rst`` 16, ``state_model.rst`` 2, ``overview.rst`` 1, ``oracle-panel.rst`` 1), in line with that count.
+
+   **Suspected cause:** Two parts. In the failing drawings looked at, the cause is mostly a semicolon inside a sequence diagram's message, which Mermaid reads as the end of the statement; the other failures are not diagnosed. Nothing notices because the Sphinx build passes a drawing's text through without parsing it.
+
+   **Affected:** :need:`COMP_DOMAINS_DOCS` (``invariant docs build``), :need:`COMP_CORE_RULES` (``docs.builds_strict``); the broken drawings are in the architecture pages.
+
+   **Fix sketch / next step:** ``bug-reproducer`` first: parse the drawings and record which fail and why. Then repair them and add a check that fails on a drawing that does not parse. Which gate or build step does the check is left to the fix's design.
+
+   **Batch:** inert-instruments — a check that reads as a pass over input it never looked at.
+
+   **Found:** 2026-12-23, while parsing the drawings of a new record.
+
+.. bug:: Chain screen's first line says nothing is asked although something is
+   :id: BUG_209
+   :status: filed
+   :severity: medium
+   :priority: medium
+   :area: oracle/panel
+   :affects: COMP_ORACLE_PANEL
+
+   **Symptom:** With one task in a project, the first line of the oracle page's Chain screen says nothing is asked although something is.
+
+   * The task's session asks the user something, or has stopped (for example at a usage limit): the line reads "Nothing is asked of you. Leave it and the chain goes on by itself."
+   * A loop of waits holds the queue: the same first line, while the text below asks the user to drop one wait. From increment 4 of :need:`DEC_ADR_046` on, several tasks that are all running, or all reopening, inherit this.
+   * A paused chain whose task lost its window: until the next tick the text can still say that the chain reopens it by itself.
+
+   **Expected:** The first line says what is asked, as the rule ``oracle.screen-says-what-is-asked`` wants, and as it does for several tasks from increment 4 of :need:`DEC_ADR_046` on.
+
+   **Repro:** Open the Chain screen of a project whose one followed task is in one of the three states above.
+
+   **Suspected cause:** ``_chain_lead`` in ``src/invariant/oracle/panel.py`` chooses the first line by the chain's status (and by a usage hold or limit), not by what the task's session row or a loop's hold says. ``_chain_status_sentence`` writes the text below it. Increment 4 files a running task by ``group_of`` (``panel._task_kind``) only when several run.
+
+   **Affected:** :need:`COMP_ORACLE_PANEL`.
+
+   **Fix sketch / next step:** bug-reproducer: a red test on the screen's first line for each of the three states.
+
+   **Found:** 2026-12-23, by guideline-judge in session 40889492; read from the code and an in-memory script, not seen on a phone.
+
+.. bug:: Several running tasks: the pause button goes and words disagree
+   :id: BUG_210
+   :status: filed
+   :severity: medium
+   :priority: medium
+   :area: oracle/panel
+   :affects: COMP_ORACLE_PANEL,COMP_ORACLE_CHAINVIEW
+
+   **Arises with** increment 4 of :need:`DEC_ADR_046` (:need:`IDEA_098 <IDEA_098>`), which lands on 2026-12-23 from session 40889492. It can only be seen once several tasks run, which is increment 8 (queue entry Q354). **It should be fixed before or with increment 8.**
+
+   **Symptom:** With several tasks running, the Chain screen takes the pause button away or says things that disagree with what the page knows.
+
+   #. (First in weight.) One task whose window nothing reopens takes the pause button away while others run: "Resume chain…" stands where "Pause chain…" was. With another task reopening, the text even says "pause the chain to keep it closed", which cannot be pressed.
+   #. A task whose last test run failed while Claude still works reads "may need a look: it may have stopped", although the page knows that Claude is working.
+   #. A window open under ten minutes without a session counts as "starting" in the first line, while its card says "Running in a window on the Mac".
+   #. ``docs/architecture/oracle-panel.rst`` says that a signal added later "may need a look"; in the code that holds only while Claude is not working.
+   #. Test gap: ``TestGroups`` in ``tests/test_oracle_panel.py`` checks the page's filing by hand, but its first case lists neither ``stalled``, ``docs_granted`` nor a reported ``stuck``. The table test of ADR-046 takes that filing as the truth, so a wrong filing would pass.
+
+   **Expected:** The user can pause while any task runs, and the words agree with the cards.
+
+   **Repro:** Once several tasks can run (increment 8), open the Chain screen with tasks in the states listed above.
+
+   **Suspected cause:** unknown, needs investigation. The places to start are ``src/invariant/oracle/panel.py`` and ``src/invariant/oracle/chainview.py``.
+
+   **Affected:** :need:`COMP_ORACLE_PANEL`, :need:`COMP_ORACLE_CHAINVIEW`.
+
+   **Fix sketch / next step:** bug-reproducer on the increment 4 code once it is on main: a red test that the pause button stays while any task runs comes first.
+
+   **Related:** :need:`IDEA_098 <IDEA_098>`, :need:`DEC_ADR_046`.
+
+.. bug:: guidelines baseline --prune drops the findings about a plug-in's missing folder as if its file was deleted
+   :id: BUG_211
+   :status: filed
+   :severity: medium
+   :priority: medium
+   :area: guidelines
+   :affects: COMP_CORE_RULES
+
+   **Symptom:** ``invariant guidelines baseline --prune`` dropped 51 of 87 entries, each with the reason "its file was deleted". They are findings of the structure rules ``plugins.<id>.entry`` and ``plugins.<id>.kit-tests`` about folders that are not there yet, such as ``src/invariant/cli/commands/agents``. The findings still hold, so ``guidelines.mechanical_clean`` would name every one of them as new at the next landing.
+
+   **Expected:** An entry of a rule that asks for a file or a folder is judged by whether its finding still holds. Only the entries the change fixed go.
+
+   **Cause (read in the code):** ``_prune_baseline`` in ``core/rules.py`` takes an entry whose path does not exist for a deleted file. For a finding that says something is missing, the missing path is the finding itself.
+
+   **Reproduce:** In this repository, with a change that touches ``src/invariant/cli/main.py``: ``invariant guidelines baseline --prune --dry-run``.
+
+   **Way around:** ``invariant guidelines baseline --record --rule <rule>`` for the one rule whose findings changed.
+
+   **Found:** 2026-12-23, while landing IDEA_101, whose baseline had one stale entry. The file was restored before anything was committed.
+
+.. bug:: The gates ask git twice per changed file for the same answer, so a large landing waits a quarter of an hour
+   :id: BUG_212
+   :status: filed
+   :severity: medium
+   :priority: high
+   :area: gates
+   :affects: COMP_CORE_RULES,COMP_CORE_GIT
+
+   **Symptom:** The landing of IDEA_101, a change of 668 files, spent about 15 minutes in ``invariant pipeline advance committed``, and each single check over the change took three to ten.
+
+   **Cause (measured):** A profile of ``invariant check guidelines.blocking_verdicts`` over that change: 72 of 75 seconds went into 1,583 git processes. ``_tree_relative`` in ``core/rules.py`` calls ``git.main_checkout`` and ``git.toplevel`` for every changed file. Both give the same answer each time, and every gate that reads the changed set asks again.
+
+   **Expected:** Both are asked once per evaluation, and a check over several hundred files takes seconds.
+
+   **Reproduce:** Profile any guideline gate over a change of several hundred files.
+
+   **Why now:** Every project that takes the documentation template (DEC_ADR_047_D9) lands several hundred pages at once.
+
+   **Found:** 2026-12-23, while landing IDEA_101.

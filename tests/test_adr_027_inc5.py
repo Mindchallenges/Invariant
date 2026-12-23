@@ -86,7 +86,10 @@ def _file(item_type: str, title: str, tier=None, priority=None) -> str:
     if priority is not None:
         argv += ["--field", f"priority={priority}"]
     assert main(argv) == 0
-    return _domain(Path.cwd()).items.list()[-1].id
+    # By its title: the last item of the list is the last of its kind, since the
+    # backlog is a folder (ADR-047 D7), not the one filed last.
+    (filed,) = [item for item in _domain(Path.cwd()).items.list() if item.title == title]
+    return filed.id
 
 
 def _refs(root: Path) -> list[tuple[str, str, str]]:

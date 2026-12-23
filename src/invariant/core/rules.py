@@ -34,12 +34,14 @@ import yaml
 from ..adapters import Adapter, get_adapter
 from ..adapters.base import Reference
 from . import builds as builds_reader
-from . import doclock, git, shell, signing, signingstore, storescan
+from . import doclock, git, pagecheck, shell, signing, signingstore, storescan
 from . import findings as findings_reader
 from . import guidelines as guidelines_reader
 from . import home as home_reader
 from . import kills as kills_reader
+from . import levels as levels_reader
 from . import lints as lints_reader
+from . import pages as pages_reader
 from . import plan as plan_reader
 from . import queue as queue_reader
 from . import rulings as rulings_reader
@@ -2276,7 +2278,7 @@ def _docs_read_architecture(ctx: RuleContext) -> Verdict:
     # agent could perform satisfied it, and the remedy line advised the read
     # that had just been discarded (BUG_046).
     roots = docs_roots(ctx.manifest, ctx.cwd)
-    inside = [p for p in read if any(_is_within(p, root) for root in roots)]
+    inside = [p for p in read if _reads_a_doc(ctx, p, roots)]
     if inside:
         return Verdict.clean(f"{len(inside)} architecture doc(s) read")
     return Verdict.fail(
@@ -2301,7 +2303,7 @@ def _docs_read_under_lease(ctx: RuleContext, rows: list, docs_root: Path) -> Ver
     under, without = 0, 0
     for row in rows:
         path = _read_path(row)
-        if path is None or not any(_is_within(Path(path), root) for root in roots):
+        if path is None or not _reads_a_doc(ctx, Path(path), roots):
             continue
         lease = row.get("lease") if isinstance(row, Mapping) else None
         if lease and str(lease) in leases:
@@ -2414,7 +2416,10 @@ def _docs_updated(ctx: RuleContext) -> Verdict:
         return Verdict.na("nothing changed")
 
     root = _repo_root(ctx)
-    docs_changed = [p for p in changed if _is_within(root / p, docs_root)]
+    tree = _session_tree(ctx)
+    docs_changed = [
+        p for p in changed if _is_within(root / p, docs_root) and not _is_signpost(tree / p)
+    ]
     structural = _structural_change(ctx, changed)
     if not structural.source:
         return structural.clean_verdict()
@@ -2496,7 +2501,7 @@ def _docs_updated_in_store(ctx: RuleContext, docs_root: Path) -> Verdict:
     if not leg.answerable:
         return _unreadable_store_leg(leg, "the doc update cannot be found")
     counted_changes, aside = _store_docs_counted(
-        ctx, leg, lambda change: _is_within(change.path, docs_root)
+        ctx, leg, lambda change: _describes(change.path, docs_root)
     )
     counted = {change.rel for change in counted_changes}
     if counted:
@@ -2617,7 +2622,7 @@ def _repo_design_docs(ctx: RuleContext, paths: Iterable[Path]) -> list[dict[str,
     found: list[dict[str, Any]] = []
     for rel in paths:
         path = tree / rel
-        if _is_within(path, docs_root) or _holds_decision(ctx, path):
+        if _describes(path, docs_root) or _holds_decision(ctx, path):
             found.append({"path": Path(rel).as_posix(), "digest": _content_digest(path)})
     return found
 
@@ -2632,7 +2637,7 @@ def _store_design_docs(ctx: RuleContext) -> dict[str, Any]:
     counted, _ = _store_docs_counted(
         ctx,
         leg,
-        lambda change: _is_within(change.path, docs_root) or _holds_decision(ctx, change.path),
+        lambda change: _describes(change.path, docs_root) or _holds_decision(ctx, change.path),
     )
     docs = [{"path": change.rel, "digest": _content_digest(change.path)} for change in counted]
     return {"leg": STORE_LEG, "docs": docs}
@@ -2909,6 +2914,305 @@ def _docs_area_documented(ctx: RuleContext) -> Verdict:
                 for area in owed
             ),
             "invariant docs assess",
+        ),
+    )
+
+
+# -- how long a page is, and where a new one lies (ADR-047 D2) ------------------
+
+
+@dataclass(frozen=True)
+class _DocsLeg:
+    """The change on the leg the docs are on (ADR-014 D9), as the page rules
+    read it.
+
+    ``tree`` is the checkout the docs land from: the session's, or the store's
+    main checkout under ``records.docs: store``. ``homes`` says which page is
+    what there. ``changed`` holds each path the change touched, spelled from
+    ``tree``, with the commits it is compared with: the merge base, or where
+    each docs-lock span that changed it began. No commit means git could not
+    say. ``settled`` is the verdict where there is no change to judge: N/A
+    where nothing changed, a failure where nobody can say.
+    """
+
+    tree: Path
+    homes: pagecheck.DocsHomes
+    changed: Mapping[str, tuple[str, ...]] = field(default_factory=dict)
+    settled: Verdict | None = None
+
+    def pages(self, folder: Path) -> list[tuple[str, Path]]:
+        """Each changed page under ``folder`` the tree still holds, by its
+        spelling from the tree."""
+        from . import needs  # local: one reader of the docs project's tree
+
+        found = ((rel, self.tree / rel) for rel in sorted(self.changed))
+        return [
+            (rel, page) for rel, page in found
+            if pagecheck.is_page(page) and needs.in_tree(folder, page) and page.is_file()
+        ]
+
+
+def _docs_leg(ctx: RuleContext) -> _DocsLeg:
+    return _store_docs_leg(ctx) if _docs_in_store(ctx.manifest) else _repo_docs_leg(ctx)
+
+
+def _repo_docs_leg(ctx: RuleContext) -> _DocsLeg:
+    tree = _session_tree(ctx).resolve()
+    relative = _docs_relative(ctx.manifest, ctx.cwd)
+    docs = ctx.manifest.path_for("docs") if relative is None else tree / relative
+    homes = pagecheck.homes_of(ctx.manifest, docs, tree)
+    touched = _changed_set(ctx)
+    if not touched.paths:
+        return _DocsLeg(tree, homes, settled=(
+            Verdict.na("nothing changed") if touched.answerable
+            else _unestablished_changed_set(touched)
+        ))
+    point = git.merge_base(tree, touched.base, _work_tip(ctx)) if touched.base else None
+    began = () if point is None else (point,)
+    spelled = (project_relative(path.as_posix(), [tree]) for path in touched.paths)
+    return _DocsLeg(tree, homes, {rel: began for rel in spelled if rel is not None})
+
+
+def _store_docs_leg(ctx: RuleContext) -> _DocsLeg:
+    tree = Path(ctx.manifest.store.root).resolve()
+    homes = pagecheck.homes_of(ctx.manifest, ctx.manifest.path_for("docs"))
+    leg = _store_leg(ctx)
+    if not leg.changes:
+        return _DocsLeg(tree, homes, settled=(
+            Verdict.na("nothing changed on the store leg") if leg.answerable
+            else _unreadable_store_leg(leg, "which pages changed cannot be told")
+        ))
+    began: dict[str, dict[str, None]] = {}
+    for change in leg.changes:
+        began.setdefault(change.rel, {})[change.start] = None
+    return _DocsLeg(tree, homes, {rel: tuple(starts) for rel, starts in began.items()})
+
+
+def _waits_for_levels(ctx: RuleContext, leg: _DocsLeg) -> str | None:
+    """What both page rules still wait for in this project, or ``None`` once
+    they have started (ADR-047 ruling 9).
+
+    A project is stopped only after its own split: once each required level
+    holds a page in the tree the change lands from
+    (``core/pagecheck.levels_owed``). Asked before the change itself, so a
+    change nobody can establish stops nobody either until then.
+    """
+    owed = pagecheck.levels_owed(leg.homes, levels_reader.levels_of(ctx.manifest))
+    if not owed:
+        return None
+    where = f"{_rel(leg.homes.docs, leg.tree)}/ has no page"
+    if not all(level.required for level in owed):
+        return f"{where} on any level yet"
+    return f"{where} in {', '.join(level.folder for level in owed)} yet"
+
+
+def _lines_before(leg: _DocsLeg, rel: str) -> int | None | Verdict:
+    """How long a changed page was where the change began, ``None`` for a page
+    that was not there, or the failure where git cannot say.
+
+    A store page may have changed under several docs-lock spans. It is held to
+    the shortest it was when one of them began: taking the lock again forgets
+    no line this session added, and what another session cut in between stays
+    cut.
+    """
+    lengths = []
+    for point in leg.changed[rel]:
+        if git.exists_at(leg.tree, point, rel) is False:
+            return None
+        data = git.blob_at(leg.tree, point, rel)
+        if data is None:
+            return _base_unread(rel)
+        lengths.append(pages_reader.length(data.decode("utf-8", errors="replace")))
+    return min(lengths) if lengths else _base_unread(rel)
+
+
+def _base_unread(rel: str) -> Verdict:
+    return Verdict.fail(
+        f"whether {rel} was there before this change, and how long it was, cannot be told",
+        detail="Git could not read the commit the change is measured from. An "
+        "unanswered question is not a negative answer, and admitting the page on "
+        "it would be.",
+        fixes=("check the session's base branch is reachable",),
+    )
+
+
+@dataclass(frozen=True)
+class _LongPage:
+    """A page over the limit that nothing excuses, with its length where the
+    change began (``None``: it was not there)."""
+
+    rel: str
+    path: Path
+    lines: int
+    before: int | None
+
+    @property
+    def grew(self) -> bool:
+        return self.before is None or self.lines > self.before
+
+    def render(self) -> str:
+        was = "new" if self.before is None else f"{self.before} before"
+        return f"{self.rel} ({self.lines} lines, {was})"
+
+
+def _over_the_limit(
+    touched: Iterable[tuple[str, Path]], limit: int, alone: frozenset[str]
+) -> tuple[list[tuple[str, Path, int]], list[str]]:
+    """The touched pages over the limit, each with its length, and those that
+    may have any length, each with why (``core/pagecheck.any_length``)."""
+    over: list[tuple[str, Path, int]] = []
+    excused: list[str] = []
+    for rel, page in touched:
+        text = pagecheck.read_page(page)
+        lines = pages_reader.length(text)
+        if lines <= limit:
+            continue
+        why = pagecheck.any_length(text, page.suffix, alone)
+        if why is None:
+            over.append((rel, page, lines))
+        else:
+            excused.append(f"{rel} ({why})")
+    return over, excused
+
+
+@rule(
+    "docs.page_size",
+    summary="A page of the docs keeps to the length limit, or gets no longer than it was.",
+    events=(),
+)
+def _docs_page_size(ctx: RuleContext) -> Verdict:
+    """ADR-047 D2, rulings 3, 4 and 9: each page of the docs project the change
+    touches (the architecture pages where there is no docs project).
+
+    A page passes with at most ``docs.pages.max_lines`` lines, no longer than
+    it was at the base of the change, or of any length where it holds one
+    decision or item alone or invariant writes it (``core/pagecheck``). The
+    base's own copy says how long a page was, so no list of long pages is
+    kept. A page at a new address has no base there and is a new page. Until
+    the project has its level pages nobody is stopped: the reason counts the
+    long pages, and the assessment names them.
+    """
+    limit = pages_reader.limit_of(ctx.manifest)
+    if limit is None:
+        return Verdict.na("docs.pages.max_lines is null, so a page may have any length")
+    leg = _docs_leg(ctx)
+    touched = leg.pages(leg.homes.root)
+    over, excused = _over_the_limit(touched, limit, pagecheck.alone_directives(ctx.manifest))
+    waits = _waits_for_levels(ctx, leg)
+    if waits is not None:
+        return Verdict.na(
+            f"{len(over)} touched page(s) over the limit of {limit} lines. The stop starts "
+            f"once the project has its level pages: {waits}. 'invariant docs assess' names "
+            "every long page"
+        )
+    if leg.settled is not None:
+        return leg.settled
+    if not touched:
+        return Verdict.na(f"the change touches no page under {_rel(leg.homes.root, leg.tree)}/")
+    long: list[_LongPage] = []
+    for rel, page, lines in over:
+        before = _lines_before(leg, rel)
+        if isinstance(before, Verdict):
+            return before
+        long.append(_LongPage(rel, page, lines, before))
+    grown = [page for page in long if page.grew]
+    if grown:
+        return _too_long(grown, limit, leg.homes)
+    message = f"{len(touched)} page(s) read against the limit of {limit} lines"
+    if long:
+        message += (
+            f"; {len(long)} passed only because {'it' if len(long) == 1 else 'they'} did "
+            f"not grow: {_named([page.render() for page in long])}"
+        )
+    return Verdict.clean(
+        message, detail=f"of any length: {_named(excused)}" if excused else ""
+    )
+
+
+#: What cuts a page that is too long, by what the page is (ADR-047 D4, D6, D7):
+#: ``{page}`` is the page, ``{record}`` the decision record it belongs to.
+_CUT_BY: dict[str, tuple[str, ...]] = {
+    pagecheck.ARCHITECTURE: (
+        'invariant docs page new <level> "<title>"  # new text: on a page of its own',
+        "invariant docs move <plan.yaml>  # what stands on {page}: on several pages",
+    ),
+    pagecheck.RECORD: ("invariant docs decision split {record}",),
+    pagecheck.BACKLOG: ("invariant item migrate --to sphinx_needs --path <folder>",),
+    pagecheck.ITEMS: (
+        'invariant item set <id> --field <key>=<value> --reason "<why>"  # of {page}: writes cut it',
+    ),
+    pagecheck.OTHER: ("cut {page} by hand: put a part of it on a page of its own",),
+}
+
+
+def _too_long(
+    grown: Sequence[_LongPage], limit: int, homes: pagecheck.DocsHomes
+) -> Verdict:
+    """The failure for pages over the limit that grew, each with what cuts it.
+    No command cuts a Markdown page."""
+    fixes: dict[str, None] = {}
+    for page in grown:
+        kind = homes.kind(page.path) if page.path.suffix == ".rst" else pagecheck.OTHER
+        for fix in _CUT_BY[kind]:
+            fixes[fix.format(page=page.rel, record=homes.record(page.path))] = None
+    names = [page.render() for page in grown]
+    more = "; ".join(names[_NAMED_PATHS:])
+    return Verdict.fail(
+        f"{len(grown)} page(s) of the docs too long to land, the limit is {limit} lines: "
+        + _named(names),
+        detail=(f"Also {more}. " if more else "")
+        + "A page that was over the limit before may get shorter, never longer, "
+        "until it is cut (docs.pages.max_lines, ADR-047 rulings 3 and 4).",
+        fixes=fixes,
+    )
+
+
+@rule(
+    "docs.page_level",
+    summary="A new architecture page lies on one of the project's levels.",
+    events=(),
+)
+def _docs_page_level(ctx: RuleContext) -> Verdict:
+    """ADR-047 D2: each architecture page the change adds lies in a level's
+    folder, once the project has its level pages (ruling 9).
+
+    A page that was there before is left alone, and so are the architecture's
+    index, a signpost and a page invariant writes (``core/pagecheck``).
+    """
+    leg = _docs_leg(ctx)
+    waits = _waits_for_levels(ctx, leg)
+    if waits is not None:
+        return Verdict.na(f"{waits}, so the documentation template is not in use")
+    if leg.settled is not None:
+        return leg.settled
+    homes, levels = leg.homes, levels_reader.levels_of(ctx.manifest)
+    touched = [
+        (rel, page) for rel, page in leg.pages(homes.docs)
+        if homes.kind(page) == pagecheck.ARCHITECTURE
+    ]
+    if not touched:
+        return Verdict.na("the change touches no architecture page")
+    astray: list[str] = []
+    for rel, page in touched:
+        if not pagecheck.off_level(homes, levels, page):
+            continue
+        before = _lines_before(leg, rel)
+        if isinstance(before, Verdict):
+            return before
+        if before is None:
+            astray.append(rel)
+    if not astray:
+        return Verdict.clean(
+            f"{len(touched)} architecture page(s) touched, each new one on a level"
+        )
+    return Verdict.fail(
+        f"{len(astray)} new architecture page(s) on no level: {_named(astray)}",
+        detail=f"The levels are folders under {_rel(homes.docs, leg.tree)}/: "
+        + ", ".join(level.folder for level in levels)
+        + ". Each answers one question (docs.levels, ADR-047 D1).",
+        fixes=(
+            'invariant docs page new <level> "<title>"',
+            "or move the page into the folder of its level",
         ),
     )
 
@@ -3199,22 +3503,44 @@ _MARKDOWN = (".md", ".markdown")
 
 def _generated_files(ctx: RuleContext) -> set[str]:
     """The generated files invariant declares, project-relative: never refused
-    as a home, since only their command writes them (D8)."""
-    found: set[str] = set()
-    try:
-        configured = ctx.manifest.get("guidelines.ruleset")
-        source = policy_relpath(ctx, configured) if configured else None
-        # A checklist kept in the store is no file of the repository's.
-        checklist = None if guidelines_in_store(ctx.manifest) else _checklist_relpath(ctx, source)
-    except (InvariantError, OSError, ValueError):
-        checklist = None
-    if checklist:
-        found.add(checklist)
+    as a home, since only their command writes them (D8). The rules and the
+    patterns page, and each part of a page cut to the limit (ADR-047 D8), are
+    named where render wrote them."""
+    # A page kept in the store is no file of the repository's.
+    found = set() if guidelines_in_store(ctx.manifest) else _generated_pages(ctx)
     named = ctx.manifest.get("guidelines.instruction_files")
     for entry in ctx.host_instruction_files if named is None else named:
         rel = guidelines_relpath(ctx, entry)
         if rel:
             found.add(rel)
+    return found
+
+
+def _generated_pages(ctx: RuleContext) -> set[str]:
+    """The pages ``guidelines render`` writes in the tree in hand: the
+    checklist's path, there or not, and on disk every managed page at the
+    rules' and the patterns' address and every part of the three."""
+    tree = guidelines_tree(ctx)
+    pages: list[tuple[str, str]] = []
+    found: set[str] = set()
+    try:
+        configured = ctx.manifest.get("guidelines.ruleset")
+        checklist = _checklist_relpath(ctx, policy_relpath(ctx, configured) if configured else None)
+        if checklist:
+            found.add(checklist)
+            pages.append((checklist, _checklist_format(ctx.manifest)))
+        srcdir = _docs_project_relpath(ctx, tree)
+        if srcdir is not None:
+            for name in (guidelines_reader.RULES_PAGE, guidelines_reader.PATTERNS_PAGE):
+                pages.append((posixpath.join(srcdir, name), "sphinx"))
+        for rel, fmt in pages:
+            if (tree / rel).is_file():
+                text = (tree / rel).read_text(encoding="utf-8", errors="replace")
+                if guidelines_reader.split_managed(text, fmt)[0] is not None:
+                    found.add(rel)
+            found.update(part for part, _text in _part_files(tree, rel, fmt))
+    except (InvariantError, OSError, ValueError):
+        pass  # what could be named is; a refusal here is the render's to give
     return found
 
 
@@ -3444,14 +3770,41 @@ def _items_decisions_linked(ctx: RuleContext) -> Verdict:
                 texts += [body[n - 1] for n in sorted(lines.lines) if 0 < n <= len(body)]
         else:
             try:
-                texts.append((tree / rel).read_text(encoding="utf-8"))
+                texts += (tree / rel).read_text(encoding="utf-8").splitlines()
             except (OSError, UnicodeDecodeError):
                 continue
     ids = _cited("\n".join(texts), prefixes)
     if not ids:
         return Verdict.na("the changed items name no decision, requirement, ui or rule id")
     held, why = _held(ctx, tree, green_for_tree=False)
+    if held is None or not held.issuperset(ids):
+        # What a cut moved to another page is added there and was written
+        # before this change. Read only where an id is missing: it costs a git
+        # call for each page.
+        before = _item_lines_before(tree, touched, stores)
+        ids = _cited("\n".join(line for line in texts if line not in before), prefixes)
+        if not ids:
+            return Verdict.clean(
+                "the items this change touched name no design id they did not name before"
+            )
     return _unheld_verdict(ids, held, why, what="the items this change touched")
+
+
+def _item_lines_before(tree: Path, touched: _ChangedSet, stores: Sequence[str]) -> set[str]:
+    """Every line the items stores held where this change began, on the pages it
+    touched: in a store as it is configured now, or on a page the items have
+    left since, which is a signpost or gone (ADR-047 D7)."""
+    point = git.merge_base(tree, touched.base) if touched.base else None
+    if point is None:
+        return set()
+    found: set[str] = set()
+    for path in touched.paths:
+        page = tree / path
+        if path.suffix == ".rst" and (
+            _in_store(path.as_posix(), stores) or not page.is_file() or _is_signpost(page)
+        ):
+            found.update((git.file_at(tree, point, path.as_posix()) or "").splitlines())
+    return found
 
 
 @rule(
@@ -3771,9 +4124,9 @@ def _open_item_increments(ctx: RuleContext) -> dict[str, str]:
             continue
         value = (item.fields or {}).get("increment")
         values = value if isinstance(value, list) else str(value or "").split(",")
-        for ref in values:
-            if str(ref).strip():
-                named.setdefault(str(ref).strip(), item.id)
+        for value in values:
+            for ref in queue_reader.increments_of(str(value).strip()):
+                named.setdefault(ref, item.id)
     return named
 
 
@@ -3899,9 +4252,9 @@ def _docs_increments_carried(ctx: RuleContext) -> Verdict:
         return Verdict.na(str(exc))
     except (InvariantError, OSError) as exc:
         return Verdict.fail(f"the queue could not be read: {exc}")
-    on_queue = {e.increment: e.id for e in queue.entries
-                if e.increment and e.state in (queue_reader.QUEUED, queue_reader.STARTED,
-                                               queue_reader.DONE)}
+    on_queue = {ref: e.id for e in queue.entries
+                if e.state in (queue_reader.QUEUED, queue_reader.STARTED, queue_reader.DONE)
+                for ref in queue_reader.increments_of(e.increment)}
     on_backlog: dict[str, str] | None = None
     missing: list[str] = []
     counted = ruled_out = 0
@@ -4425,9 +4778,9 @@ class BlockPlan:
 
 @dataclass(frozen=True)
 class PagePlan:
-    """A generated page beside the checklist, decided and checked, not yet written."""
+    """One generated page, decided and checked, not yet written."""
 
-    #: ``new``, ``current``, ``stale`` or ``edited``, as for the checklist.
+    #: ``new``, ``current``, ``stale`` or ``edited``.
     status: str
     path: Path
     relpath: str
@@ -4435,27 +4788,56 @@ class PagePlan:
 
 
 @dataclass(frozen=True)
+class LeftPage:
+    """A part an earlier render wrote and this one does not: its section is
+    gone or shorter, or its page fits on one again (ADR-047 D8). Render
+    removes it, unless it was ``edited`` by hand: that edit is nowhere else,
+    so the page is kept and named."""
+
+    path: Path
+    relpath: str
+    edited: bool
+
+
+@dataclass(frozen=True)
+class PagesPlan:
+    """One kind of generated page (ADR-047 D8): the page at its own address
+    first, then, where that is an index, its parts."""
+
+    #: What a finding calls it: ``the checklist``, ``the rules page``.
+    what: str
+    pages: tuple[PagePlan, ...]
+    left: tuple[LeftPage, ...] = ()
+
+    @property
+    def main(self) -> PagePlan:
+        """The page at the kind's own address, whole or an index."""
+        return self.pages[0]
+
+
+@dataclass(frozen=True)
 class RenderPlan:
     """Everything one render would write, decided before the first write."""
 
-    #: The checklist's state: ``new``, ``current``, ``stale`` or ``edited``.
-    status: str
-    path: Path
-    relpath: str
     #: The ruleset digest the text is rendered from.
     ruleset: str
-    #: The checklist as it will be written.
-    text: str
+    checklist: PagesPlan
+    #: The rules as needs, ``<srcdir>/rules.rst`` (ADR-018 D12); ``None`` where
+    #: the docs are not a docs project in this tree.
+    rules: PagesPlan | None = None
+    #: The pattern catalogue, ``<srcdir>/patterns.rst`` (ADR-032 D5); ``None``
+    #: with no catalogue or no docs project in this tree.
+    patterns: PagesPlan | None = None
     blocks: tuple[BlockPlan, ...] = ()
     #: The ids of the ruleset's ``always`` rules, which the block carries in
     #: full: what the always-layer note counts (A5 ruling D12).
     always: tuple[str, ...] = ()
-    #: The rules as needs, ``<srcdir>/rules.rst`` (ADR-018 D12); ``None`` where
-    #: the docs are not a docs project in this tree.
-    rules: PagePlan | None = None
-    #: The pattern catalogue, ``<srcdir>/patterns.rst`` (ADR-032 D5); ``None``
-    #: with no catalogue or no docs project in this tree.
-    patterns: PagePlan | None = None
+
+    @property
+    def kinds(self) -> tuple[PagesPlan, ...]:
+        """Every kind of page there is to write, the checklist first."""
+        kinds = (self.checklist, self.rules, self.patterns)
+        return tuple(kind for kind in kinds if kind is not None)
 
 
 def plan_render(
@@ -4487,26 +4869,8 @@ def plan_render(
     tree = guidelines_tree(ctx)
     change = change_tree(ctx)
     rel = _checklist_target(ctx, source, fmt, tree)
-    path = tree / rel
-    if _policy_exempt(ctx, tree, path):
-        raise RenderRefused(
-            f"the checklist {rel} is exempt from session isolation, and a "
-            f"generated file never is (ADR-012 ruling 13)",
-            "set guidelines.checklist to a path outside session.exempt_paths "
-            "and the declared stores",
-        )
-
     scanner = PrivacyScanner.from_manifest(manifest)
-    text = guidelines_reader.render_checklist(ruleset, fmt, source=source)
-    findings = scanner.scan_text(text, path=Path(rel))
-    if findings:
-        named = ", ".join(f"{rel}:{f.line} {f.pattern} {f.redacted}" for f in findings)
-        raise RenderRefused(
-            f"the rendered checklist fails the privacy scan ({named}); "
-            f"nothing was written",
-            f"remove it from {source}, then render again",
-        )
-    status = _generated_status(path, rel, fmt, text, "guidelines.checklist")
+    checklist = _plan_checklist(ctx, ruleset, source, rel, fmt, tree, scanner)
     rules = _plan_rules_page(ctx, ruleset, source, tree, scanner)
     patterns = _plan_patterns_page(ctx, ruleset, tree, scanner)
 
@@ -4539,11 +4903,9 @@ def plan_render(
             f"remove it from {source}, then render again",
         )
     return RenderPlan(
-        status=status, path=path, relpath=rel, ruleset=ruleset.digest, text=text,
+        ruleset=ruleset.digest, checklist=checklist, rules=rules, patterns=patterns,
         blocks=tuple(blocks),
         always=tuple(r.id for r in ruleset.rules if "always" in r.phases),
-        rules=rules,
-        patterns=patterns,
     )
 
 
@@ -4586,13 +4948,43 @@ def _docs_project_relpath(ctx: RuleContext, tree: Path) -> str | None:
     return None if rel == "." else rel
 
 
+def _plan_checklist(
+    ctx: RuleContext,
+    ruleset: guidelines_reader.Ruleset,
+    source: str | None,
+    rel: str,
+    fmt: str,
+    tree: Path,
+    scanner: PrivacyScanner,
+) -> PagesPlan:
+    """The human checklist at ``rel`` in ``fmt`` (ADR-012 D3)."""
+    kind = _PageKind(
+        "checklist", rel, fmt, source,
+        outside="set guidelines.checklist to a path outside session.exempt_paths and the "
+        "declared stores",
+        address="guidelines.checklist",
+    )
+    pages = guidelines_reader.checklist_pages(
+        ruleset, fmt, source=source, limit=pages_reader.limit_of(ctx.manifest),
+        page=posixpath.basename(rel),
+    )
+    return _plan_pages(ctx, tree, kind, pages, scanner)
+
+
+#: The fix where a page of the docs project would escape review.
+_DOCS_PROJECT_OUTSIDE = (
+    "keep the docs project's source directory outside session.exempt_paths "
+    "and the declared stores"
+)
+
+
 def _plan_rules_page(
     ctx: RuleContext,
     ruleset: guidelines_reader.Ruleset,
     source: str | None,
     tree: Path,
     scanner: PrivacyScanner,
-) -> PagePlan | None:
+) -> PagesPlan | None:
     """``<srcdir>/rules.rst``, the rules as needs (ADR-018 D12), checked as the
     checklist is, or ``None`` where there is no docs project in ``tree``."""
     from . import needs  # local: one reader of the docs project's types
@@ -4600,29 +4992,16 @@ def _plan_rules_page(
     srcdir = _docs_project_relpath(ctx, tree)
     if srcdir is None:
         return None
-    rel = posixpath.join(srcdir, guidelines_reader.RULES_PAGE)
-    path = tree / rel
-    if _policy_exempt(ctx, tree, path):
-        raise RenderRefused(
-            f"the rules page {rel} is exempt from session isolation, and a "
-            f"generated file never is (ADR-012 ruling 13)",
-            "keep the docs project's source directory outside session.exempt_paths "
-            "and the declared stores",
-        )
-    kind = needs.type_of_role(needs.types_of(ctx.manifest), "rule")
-    text = guidelines_reader.render_rule_needs(
-        ruleset, source=source, directive=kind.directive, prefix=kind.prefix
+    of_rules = needs.type_of_role(needs.types_of(ctx.manifest), "rule")
+    kind = _PageKind(
+        "rules page", posixpath.join(srcdir, guidelines_reader.RULES_PAGE), "sphinx", source,
+        outside=_DOCS_PROJECT_OUTSIDE, address="the docs project's rules page",
     )
-    findings = scanner.scan_text(text, path=Path(rel))
-    if findings:
-        named = ", ".join(f"{rel}:{f.line} {f.pattern} {f.redacted}" for f in findings)
-        raise RenderRefused(
-            f"the rendered rules page fails the privacy scan ({named}); "
-            f"nothing was written",
-            f"remove it from {source}, then render again",
-        )
-    status = _generated_status(path, rel, "sphinx", text, "the docs project's rules page")
-    return PagePlan(status=status, path=path, relpath=rel, text=text)
+    pages = guidelines_reader.rule_pages(
+        ruleset, source=source, limit=pages_reader.limit_of(ctx.manifest),
+        directive=of_rules.directive, prefix=of_rules.prefix,
+    )
+    return _plan_pages(ctx, tree, kind, pages, scanner)
 
 
 def _plan_patterns_page(
@@ -4630,33 +5009,97 @@ def _plan_patterns_page(
     ruleset: guidelines_reader.Ruleset,
     tree: Path,
     scanner: PrivacyScanner,
-) -> PagePlan | None:
+) -> PagesPlan | None:
     """``<srcdir>/patterns.rst``, the catalogue (ADR-032 D5), checked as the
     rules page is, or ``None`` with no catalogue or no docs project in ``tree``."""
     catalogue = ruleset.catalogue
     srcdir = _docs_project_relpath(ctx, tree) if catalogue is not None else None
     if catalogue is None or srcdir is None:
         return None
-    rel = posixpath.join(srcdir, guidelines_reader.PATTERNS_PAGE)
-    path = tree / rel
-    if _policy_exempt(ctx, tree, path):
-        raise RenderRefused(
-            f"the patterns page {rel} is exempt from session isolation, and a "
-            f"generated file never is (ADR-012 ruling 13)",
-            "keep the docs project's source directory outside session.exempt_paths "
-            "and the declared stores",
+    kind = _PageKind(
+        "patterns page", posixpath.join(srcdir, guidelines_reader.PATTERNS_PAGE), "sphinx",
+        catalogue.path,
+        outside=_DOCS_PROJECT_OUTSIDE, address="the docs project's patterns page",
+    )
+    pages = guidelines_reader.pattern_pages(
+        catalogue, source=catalogue.path, limit=pages_reader.limit_of(ctx.manifest)
+    )
+    return _plan_pages(ctx, tree, kind, pages, scanner)
+
+
+@dataclass(frozen=True)
+class _PageKind:
+    """What a refusal says of one kind of generated page, and where it lies."""
+
+    #: ``checklist``, ``rules page`` or ``patterns page``.
+    name: str
+    #: The page at its own address, project-relative, and its format.
+    rel: str
+    fmt: str
+    #: The file it is rendered from.
+    source: str | None
+    #: The fix where isolation exempts one of its pages.
+    outside: str
+    #: What names its address, as :func:`_generated_status` says it.
+    address: str
+
+
+def _plan_pages(
+    ctx: RuleContext,
+    tree: Path,
+    kind: _PageKind,
+    pages: Sequence[guidelines_reader.GeneratedPage],
+    scanner: PrivacyScanner,
+) -> PagesPlan:
+    """``pages`` of one kind, each checked before any is written: clean under
+    the privacy scan, over no file render did not write, and outside what
+    isolation exempts. With them, what an earlier render left in their folder."""
+    folder = posixpath.dirname(kind.rel)
+    planned: list[PagePlan] = []
+    for page in pages:
+        rel = posixpath.join(folder, page.path)
+        path = tree / rel
+        findings = scanner.scan_text(page.text, path=Path(rel))
+        if findings:
+            named = ", ".join(f"{rel}:{f.line} {f.pattern} {f.redacted}" for f in findings)
+            raise RenderRefused(
+                f"the rendered {kind.name} fails the privacy scan ({named}); "
+                f"nothing was written",
+                f"remove it from {kind.source}, then render again",
+            )
+        status = _generated_status(path, rel, kind.fmt, page.text, kind.address)
+        # Asking costs git calls, so a part is asked about only where render
+        # would change it: an exempt file that stays as it is escapes no review.
+        if (rel == kind.rel or status != "current") and _policy_exempt(ctx, tree, path):
+            raise RenderRefused(
+                f"the {kind.name} {rel} is exempt from session isolation, and a "
+                f"generated file never is (ADR-012 ruling 13)",
+                kind.outside,
+            )
+        planned.append(PagePlan(status=status, path=path, relpath=rel, text=page.text))
+    now = {page.relpath for page in planned}
+    left = tuple(
+        LeftPage(
+            path=tree / rel, relpath=rel,
+            edited=guidelines_reader.managed_state(text, "", kind.fmt) == "edited",
         )
-    text = guidelines_reader.render_patterns(catalogue, source=catalogue.path)
-    findings = scanner.scan_text(text, path=Path(rel))
-    if findings:
-        named = ", ".join(f"{rel}:{f.line} {f.pattern} {f.redacted}" for f in findings)
-        raise RenderRefused(
-            f"the rendered patterns page fails the privacy scan ({named}); "
-            f"nothing was written",
-            f"remove it from {catalogue.path}, then render again",
-        )
-    status = _generated_status(path, rel, "sphinx", text, "the docs project's patterns page")
-    return PagePlan(status=status, path=path, relpath=rel, text=text)
+        for rel, text in _part_files(tree, kind.rel, kind.fmt) if rel not in now
+    )
+    return PagesPlan(what=f"the {kind.name}", pages=tuple(planned), left=left)
+
+
+def _part_files(tree: Path, rel: str, fmt: str) -> list[tuple[str, str]]:
+    """``(path, text)`` of each part render wrote for the generated page
+    ``rel`` that is on disk (ADR-047 D8): a managed file in the folder of its
+    name that says whose part it is. Any other file there is the project's."""
+    folder, suffix = posixpath.splitext(rel)
+    says = guidelines_reader.part_of(posixpath.basename(folder))
+    found = []
+    for path in sorted((tree / folder).glob(f"*{suffix}")):
+        text = path.read_text(encoding="utf-8", errors="replace") if path.is_file() else ""
+        if says in text and guidelines_reader.split_managed(text, fmt)[0] is not None:
+            found.append((posixpath.join(folder, path.name), text))
+    return found
 
 
 @rule(
@@ -4873,7 +5316,7 @@ def _generated_status(path: Path, rel: str, fmt: str, text: str, setting: str) -
             f"did not write it and will not overwrite it",
             f"move that file, or point {setting} at another path"
             if setting.startswith("guidelines.")
-            else f"move that file: it is {setting}",
+            else f"move that file: render writes {setting} there",
         )
     return state
 
@@ -4947,6 +5390,42 @@ def always_layer_summary(ctx: RuleContext) -> str | None:
     return f"{message}; try: {fix}"
 
 
+#: How many parts of one page the drift gate names for each thing it says.
+_PARTS_NAMED = 3
+
+
+def _page_findings(kind: PagesPlan) -> list[tuple[int, str]]:
+    """What the drift gate says of one kind of page, each with how many pages
+    it speaks of. A page edited by hand is always named, since somebody has to
+    look at it; of the parts that are missing, stale or left over the first
+    few are and the rest are counted, since one render puts them all right."""
+    main, *parts = kind.pages
+    found: list[tuple[int, str]] = []
+    if main.status == "new":
+        found.append((1, f"{main.relpath} is missing: {kind.what} was never rendered"))
+    elif main.status == "stale":
+        found.append((1, f"{main.relpath} is stale: rendered from an older ruleset"))
+    for pages, said in (
+        ([p for p in parts if p.status == "new"], f"missing from {kind.what}"),
+        ([p for p in parts if p.status == "stale"], "stale: rendered from an older ruleset"),
+        ([p for p in kind.left if not p.edited], "left over from an earlier render"),
+    ):
+        if pages:
+            more = len(pages) - _PARTS_NAMED
+            shown = ", ".join(page.relpath for page in pages[:_PARTS_NAMED])
+            rest = f" and {more} more" if more > 0 else ""
+            verb = "is" if len(pages) == 1 else "are"
+            found.append((len(pages), f"{shown}{rest} {verb} {said}"))
+    found += [
+        (1, f"{page.relpath} was edited by hand") for page in kind.pages if page.status == "edited"
+    ]
+    found += [
+        (1, f"{page.relpath} is left over and was edited by hand")
+        for page in kind.left if page.edited
+    ]
+    return found
+
+
 @rule(
     "guidelines.generated_current",
     summary="Every generated guidelines output matches what render would write now.",
@@ -4955,13 +5434,14 @@ def always_layer_summary(ctx: RuleContext) -> str | None:
 def _guidelines_generated_current(ctx: RuleContext) -> Verdict:
     """ADR-012 D3, "Drift is a rule". It reports and never renders.
 
-    The checklist and each ``guidelines/index`` block are compared with the
-    render plan, so "current" is what ``guidelines render --dry-run`` says. A
-    block nobody inserted is no finding: render never inserts one unasked.
-    A refusal fails the rule as well, because drift render refuses to fix
-    cannot be fixed by the command this rule points at. Always rules that no
-    instruction file's block carries are noted in the detail and never fail
-    it (the A5 ruling D12).
+    Every generated page, with each part of one cut to the limit (ADR-047 D8),
+    and each ``guidelines/index`` block are compared with the render plan, so
+    "current" is what ``guidelines render --dry-run`` says. A part an earlier
+    render left behind is a finding too. A block nobody inserted is none:
+    render never inserts one unasked. A refusal fails the rule as well,
+    because drift render refuses to fix cannot be fixed by the command this
+    rule points at. Always rules that no instruction file's block carries are
+    noted in the detail and never fail it (the A5 ruling D12).
     """
     try:
         plan = plan_render(ctx)
@@ -4975,29 +5455,17 @@ def _guidelines_generated_current(ctx: RuleContext) -> Verdict:
     if plan is None:
         return Verdict.na("no guidelines ruleset configured")
 
-    findings: list[str] = []
-    pages = [(plan.relpath, plan.status, "the checklist")]
-    if plan.rules is not None:
-        pages.append((plan.rules.relpath, plan.rules.status, "the rules page"))
-    if plan.patterns is not None:
-        pages.append((plan.patterns.relpath, plan.patterns.status, "the patterns page"))
-    for relpath, status, what in pages:
-        said = {
-            "new": f"{relpath} is missing: {what} was never rendered",
-            "stale": f"{relpath} is stale: rendered from an older ruleset",
-            "edited": f"{relpath} was edited by hand",
-        }
-        if status in said:
-            findings.append(said[status])
+    #: What is said, each with how many outputs it speaks of.
+    findings = [found for kind in plan.kinds for found in _page_findings(kind)]
     edited_block = False
     absent: list[str] = []
     for block in plan.blocks:
         result = block.result
         where = f"{result.relpath} ({result.name} block)"
         if result.status == "stale":
-            findings.append(f"{where} is stale: rendered from an older ruleset")
+            findings.append((1, f"{where} is stale: rendered from an older ruleset"))
         elif result.status == "edited":
-            findings.append(f"{where} was edited by hand")
+            findings.append((1, f"{where} was edited by hand"))
             edited_block = True
         elif result.status == "absent":
             absent.append(f"no {result.name} block in {result.relpath} (none inserted)")
@@ -5005,27 +5473,32 @@ def _guidelines_generated_current(ctx: RuleContext) -> Verdict:
     note = [f"{gap[0]}; try: {gap[1]}"] if gap else []
 
     if not findings:
-        current = len(pages) + len(plan.blocks) - len(absent)
+        current = sum(len(kind.pages) for kind in plan.kinds) + len(plan.blocks) - len(absent)
         return Verdict.clean(
             f"{current} generated output(s) current against ruleset {plan.ruleset}",
             detail="; ".join(absent + note) or None,
         )
-    hand_edited = any(status == "edited" for _rel, status, _what in pages) or edited_block
-    fixes = [
-        (
+    drifted = sum(count for count, _said in findings)
+    kept = [page.relpath for kind in plan.kinds for page in kind.left if page.edited]
+    fixes = []
+    if drifted > len(kept):  # the rest is what a render puts right
+        hand_edited = edited_block or any(
+            page.status == "edited" for kind in plan.kinds for page in kind.pages
+        )
+        fixes.append(
             "move the edit into the ruleset, then: invariant guidelines render"
             if hand_edited
             else "invariant guidelines render"
         )
-    ]
     if edited_block:
         fixes.append(
             "invariant guidelines render --overwrite-local  # takes the rendered "
             "block back over the hand edit"
         )
+    fixes += [f"move the edit into the ruleset, then delete {rel}" for rel in kept]
     return Verdict.fail(
-        f"{len(findings)} generated guidelines output(s) not current against ruleset "
-        f"{plan.ruleset}: " + "; ".join(findings),
+        f"{drifted} generated guidelines output(s) not current against ruleset "
+        f"{plan.ruleset}: " + "; ".join(said for _count, said in findings),
         detail=" ".join([
             (
                 "The ruleset is the source of every generated output (ADR-012 D3). "
@@ -9931,6 +10404,44 @@ def _docs_in_store(manifest: Manifest) -> bool:
     return getattr(manifest, "store", None) is not None and records.get("docs") == "store"
 
 
+def _is_signpost(page: Path) -> bool:
+    """Whether the page only says where its text is now (ADR-047 D6). It
+    describes nothing, so to read or change one is neither to read nor to
+    update the architecture."""
+    try:
+        return page.suffix == ".rst" and pages_reader.is_signpost(pagecheck.read_page(page))
+    except OSError:
+        return False
+
+
+def _describes(page: Path, docs_root: Path) -> bool:
+    """Whether ``page`` is one that says something of the architecture: under
+    ``docs_root``, and no signpost."""
+    return _is_within(page, docs_root) and not _is_signpost(page)
+
+
+def _reads_a_doc(ctx: RuleContext, page: Path, roots: Iterable[Path]) -> bool:
+    """Whether a recorded read of ``page`` was one of an architecture doc.
+
+    A row says which page was read, never what stood on it. So a page this
+    change made a signpost counts: its text was there to be read until then.
+    """
+    if not any(_is_within(page, root) for root in roots):
+        return False
+    return not _is_signpost(page) or _made_a_signpost(ctx, page)
+
+
+def _made_a_signpost(ctx: RuleContext, page: Path) -> bool:
+    """Whether the page at a signpost's address was none where the change began."""
+    leg = _docs_leg(ctx)
+    rel = project_relative(page.resolve().as_posix(), [leg.tree])
+    before = (git.blob_at(leg.tree, point, rel) for point in leg.changed.get(rel, ()))
+    return any(
+        data is not None and not pages_reader.is_signpost(data.decode("utf-8", errors="replace"))
+        for data in before
+    )
+
+
 def _read_path(row: Any) -> str | None:
     """The path a ``docs_read`` row names: the row itself, or its ``path``."""
     if isinstance(row, str):
@@ -9958,7 +10469,7 @@ def is_architecture_doc(manifest: Manifest, cwd: Path, target: Path | str) -> bo
     The recording side's copy of the reading side's question, asked through the
     same helper so the two cannot drift apart.
     """
-    return any(_is_within(Path(target), root) for root in docs_roots(manifest, cwd))
+    return any(_describes(Path(target), root) for root in docs_roots(manifest, cwd))
 
 
 def _is_outside_project(ctx: RuleContext, target: Path | None) -> bool:

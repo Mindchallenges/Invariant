@@ -1,0 +1,24 @@
+ADR-027: D81
+============
+
+.. dec:: A loop already on a queue is flagged on each entry, said once and carded
+   :id: DEC_ADR_027_D81
+   :status: accepted
+   :part_of: DEC_ADR_027
+   :affects: COMP_CMD_QUEUE, COMP_ORACLE_CHAINSTEP, COMP_ORACLE_CHAINVIEW, COMP_ORACLE_PANEL
+
+   :ref:`Ruling 25 <adr-027-ruling-25>`.
+
+   - ``queue list`` marks each entry in a standing loop ``[in a loop]`` and
+     ends with one line per loop: "error: a loop holds Q1, Q2, Q3: Q1 → Q2
+     carried by Q3 → Q1; drop Q1's wait on Q2: invariant queue wait-on Q1
+     --clear". Its JSON carries ``loops`` (each the entries, the loop's
+     words, the edge to drop and its command). The list still exits 0.
+   - ``oracle/chainview`` reads ``loops`` per project and marks each entry
+     in one (``loop``); ``oracle/panel`` adds "In a loop: <words>" to the
+     entry's line and one Needs-you chain card per loop, from the existing
+     chain card, saying where to act; past three in a project the rest are
+     one counted card, "<n> more loops hold queued work", opening the
+     project's Chain screen (ADR-043 guideline 4, as ruling 6 folds
+     proposals). The step says a loop that holds the chain once, in one
+     notice (:need:`DEC_ADR_038_D13`).

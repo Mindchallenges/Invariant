@@ -1,0 +1,8 @@
+# The look of the documents (ADR-047 D5). `invariant docs theme` writes this
+# folder and keeps a list of what it wrote; a file changed here is kept, and
+# named by `invariant docs theme --check`.
+
+[theme]
+inherit = "basic"
+stylesheets = ["basic.css", "invariant.css"]
+pygments_style = { default = "xcode", dark = "github-dark" }

@@ -20,12 +20,7 @@ was checked against the mission and when.
    :maxdepth: 1
    :caption: Architecture
 
-   architecture/overview
-   architecture/state_model
-   architecture/manifest
-   architecture/cli
-   architecture/oracle
-   architecture/oracle-panel
+   architecture/index
 
 .. toctree::
    :maxdepth: 1
@@ -45,7 +40,7 @@ was checked against the mission and when.
    :maxdepth: 1
    :caption: Backlog
 
-   backlog
+   backlog/index
 
 .. toctree::
    :maxdepth: 1

@@ -1,0 +1,477 @@
+ADR-027: D39 to D61
+===================
+
+.. dec:: The VAPID key and the subscriptions live in web/push.json, bound to a paired device
+   :id: DEC_ADR_027_D39
+   :status: accepted
+   :part_of: DEC_ADR_027
+   :affects: COMP_ORACLE_PUSH, COMP_ORACLE_DEVICES, COMP_CMD_ORACLE
+
+   - ``<oracle home>/web/push.json`` holds the VAPID key pair (made the first
+     time the page offers push) and the subscriptions: a record beside
+     ``devices.json``, owner-only from creation, written under
+     ``locks/push.lock``, a newer version or a malformed shape refused, never
+     in a manifest (ruling 17's credential rule).
+   - A subscription belongs to the device whose token posted it: one endpoint
+     to one device, at most four per device (a browser and its home-screen
+     app, with room). ``oracle web revoke`` drops the device's; a send also
+     skips any subscription whose device is no longer paired, and sends
+     nothing when ``devices.json`` cannot be read (it fails closed, as
+     ``verify`` does).
+   - The watcher notes each send's result on its subscription (``last_ok``,
+     or ``last_error`` and when), which the device's row shows; a 404 or 410
+     removes it.
+
+.. dec:: The payload is the banner's text, sealed per RFC 8291 and signed per RFC 8292
+   :id: DEC_ADR_027_D40
+   :status: accepted
+   :part_of: DEC_ADR_027
+   :affects: COMP_ORACLE_PUSH
+
+   - The payload is ``{title, subtitle, message, silent}``: the
+     ``Notification``'s three texts, cut to 120, 160 and 600 characters so
+     they fit one record, and whether the banner is silent. Nothing else.
+   - It is encrypted for the browser's ``p256dh`` and ``auth`` as one
+     ``aes128gcm`` record of 4096 bytes, with a fresh salt and sender key per
+     send. The POST carries ``TTL: 43200`` (12 hours), ``Urgency: high`` for a
+     banner that sounds and ``normal`` for a silent one, and ``Authorization:
+     vapid t=…, k=…``: an ES256 token valid 12 hours, ``aud`` the push
+     service's origin, ``sub`` the page's own https origin, the one the device
+     subscribed from. The ``sub`` contact is required by Apple's service; the
+     page's origin names nothing a phone's push service does not already see
+     the Mac send from, and needs no new setting.
+   - An endpoint is kept only when it is https, port 443, at
+     ``push.apple.com``, ``fcm.googleapis.com``, ``push.services.mozilla.com``
+     or ``notify.windows.com``, or a host below one, with a P-256 ``p256dh``
+     and a 16-byte ``auth``. A paired device cannot point the oracle's POSTs
+     at another host.
+
+.. dec:: The page offers push over HTTPS only, through a service worker behind the token
+   :id: DEC_ADR_027_D41
+   :status: accepted
+   :part_of: DEC_ADR_027
+   :affects: COMP_ORACLE_WEB, COMP_ORACLE_WEBPAGE, COMP_ORACLE_PUSH
+
+   - Push is offered when the Mac has ``cryptography`` and serves the page
+     over HTTPS: a service worker and the Push API need a secure context.
+     Otherwise ``/api/state``'s view says why, and ``/sw.js`` and subscribing
+     are refused (404, 409).
+   - ``GET /sw.js`` is the service worker, inline in ``webpage``, behind the
+     device token like every route (ADR-008 D4 unchanged), with its own
+     ``default-src 'none'; img-src 'self'``. The page's policy gains only
+     ``worker-src 'self'``. The worker fetches nothing: it shows the pushed
+     text and opens the panel on a tap.
+   - ``POST /api/push/subscribe`` and ``/api/push/unsubscribe`` take JSON from
+     the page's own ``Origin`` only, as an action does. Subscribing is the
+     device's own setting, not an oracle action: it runs nothing on the Mac,
+     so it has no confirm sheet; the browser's permission prompt is its
+     confirm, and it must follow the tap directly. Unsubscribing works over
+     plain HTTP too, so a device can always leave.
+
+.. dec:: The Notifications row: one list row and one pill, after Projects
+   :id: DEC_ADR_027_D42
+   :status: accepted
+   :part_of: DEC_ADR_027
+   :affects: COMP_ORACLE_PANEL, COMP_ORACLE_WEBPAGE
+
+   - The overview ends with a "Notifications" section: one list row, "Alerts
+     on this device" over its state, and a row pill, "Turn on" or "Turn off",
+     built from the Projects section's components (ruling 16, no mockup). The
+     words are ``panel.WORDS``; what only the browser knows (no push API, an
+     iPhone outside the home-screen app, a blocked permission, this browser's
+     own subscription) the page words from them.
+   - The row reads On only when the Mac holds this device's subscription and
+     this browser holds one, so a browser beside the subscribed home-screen
+     app is offered Turn on rather than told it is on.
+
+   *Amended by* :need:`DEC_ADR_043_D4` (ADR-043 ruling 9, the user's,
+   2026-12-09, built by its increment 2, :need:`DEC_ADR_043_I2`): the row is drawn on the
+   Settings screen, under Notifications, and no longer ends the overview;
+   the row and its pill are unchanged, and its line adds that a review
+   never alerts (:need:`DEC_ADR_043_D5`).
+
+.. dec:: notify-test reports each channel; the extra joins the dev group
+   :id: DEC_ADR_027_D43
+   :status: accepted
+   :part_of: DEC_ADR_027
+   :affects: COMP_CMD_ORACLE, COMP_ORACLE_NOTIFY
+
+   - ``oracle notify-test`` prints each channel's outcome (the Mac banner,
+     each device with push on, "no device has turned push on", or why push is
+     not available) and exits 1 when any channel failed, even when another
+     delivered: it is a check. JSON adds ``channels``.
+   - ``oracle web devices`` says which devices have notifications on; ``web
+     revoke`` reports the subscriptions it dropped.
+   - ``cryptography`` is also in the ``dev`` dependency group, as ``textual``
+     is, so the suite runs the real encryption rather than skipping it; the
+     push tests skip cleanly where it is missing. The POST is the
+     ``_oracle_push_post`` seam, which the suite replaces for every test.
+
+Decisions made building increment 5
+-----------------------------------
+
+.. dec:: The mirror is the engine's reconcile over the main checkout's backlog
+   :id: DEC_ADR_027_D44
+   :status: accepted
+   :part_of: DEC_ADR_027
+   :affects: COMP_DOMAINS_QUEUE, COMP_ORACLE_CHAINSTEP, COMP_CMD_QUEUE
+
+   - ``domains/queue.QueueDomain.mirror`` is one idempotent reconcile of the
+     queue with the backlog, under the queue's lock, writing nothing when
+     nothing changed. It is the only writer of mirrored entries.
+   - It runs from two places. The chain step has the hands run it
+     (``ChainHands.mirror``) for an idle project, before it decides, at most
+     once a minute per project (the ledger's ``mirrored_epoch``); what it
+     changed is an action line, with no notice. ``invariant queue mirror
+     [--project]`` runs it by hand, for a machine with no watcher.
+   - It reads the backlog of the main checkout (or the store), the one the
+     oracle reads. An item filed in a session's worktree reaches the queue
+     when it lands there, so a session's own ``queue add`` of an item it
+     filed (a triage's ``--propose`` fix) comes first, and the chain never
+     starts an item the main checkout does not hold yet.
+   - *Weighed against:* mirroring in ``item new`` and ``item transition``.
+     Items are filed in worktrees, so a hook there would queue items the
+     chain could not start yet; and a store project's hook would take the ref
+     a triage is about to queue as a proposal.
+
+.. dec:: What is mirrored is a state role, or the project's list
+   :id: DEC_ADR_027_D45
+   :status: accepted
+   :part_of: DEC_ADR_027
+   :affects: COMP_MACHINE_BUG, COMP_MACHINE_IDEA, COMP_CORE_MANIFEST, COMP_DOMAINS_QUEUE
+
+   - An item machine marks the states the mirror puts on the queue with the
+     ``mirror`` role, as it marks ready work with ``ready`` (D12): the shipped
+     bug machine ``filed`` and ``reproduced``, the idea machine
+     ``proposed``, ``accepted`` and ``in_progress``. ``fixed`` and
+     ``verified`` carry none, so a fixed bug awaiting its live check is not
+     mirrored (ruling 18).
+   - ``oracle.chain.mirror_states`` replaces the roles for a project: null,
+     or an item type mapped to its states; a type it leaves out is not
+     mirrored. The shape is refused at load; a state its machine does not
+     have, or a terminal one, is refused when the mirror runs, naming the
+     open states, since a project's own machine is read then.
+     ``oracle.chain.mirror: false`` turns the mirror off.
+
+.. dec:: A mirrored entry is added once per open spell and leaves when its item does
+   :id: DEC_ADR_027_D46
+   :status: accepted
+   :part_of: DEC_ADR_027
+   :affects: COMP_DOMAINS_QUEUE, COMP_CORE_QUEUE
+
+   - A mirrored entry is ``added_by: backlog``. The queue's ``mirrored`` list
+     names each item the mirror has added in its current open spell, so an
+     entry the user removed from the phone stays off; an item that leaves
+     the mirrored states leaves the list, so one reopened is mirrored again.
+   - An item is skipped while any entry names it in any state (D18 kept:
+     done work is not queued again; ruling 9 owns retries and D8 successors),
+     while a live entry serves it (ruling 18), and while a live session names
+     it by its name or an open deliverable. That is the engine's only link
+     from a session to an item, so ruling 18's "an in-progress item with a
+     live session" is read this way, for an item in any mirrored state.
+   - A **queued** mirrored entry leaves when its item has left the mirrored
+     states (closed, dropped, fixed), or when another live entry names or
+     serves its item. A started one is the chain's to follow. An entry
+     whose item cannot be found is left alone: the item may not have landed.
+
+.. dec:: A mirrored entry goes in by backlog rank; hand-queued entries keep their places
+   :id: DEC_ADR_027_D47
+   :status: accepted
+   :part_of: DEC_ADR_027
+   :affects: COMP_DOMAINS_QUEUE, COMP_CORE_QUEUE, COMP_ORACLE_CHAIN
+
+   - An item is inserted before the first **queued mirrored** entry whose
+     item ranks after it, else at the end. Hand-queued, started, done and
+     failed entries are never moved, so a first run puts every open item
+     behind whatever is queued, in rank order, and a newly filed one finds
+     its rank among the mirrored ones. An entry the user moved stays where
+     it was moved; the next item is placed by the entries around it.
+   - The rank is D12's, now ``core/queue.rank_key`` (``natural`` with it),
+     which ``oracle/chain.rank`` calls, so the engine and the oracle rank by
+     one function.
+   - **Amended by** (built in increment 3, :need:`DEC_ADR_031_I3`) :ref:`ADR-031 ruling 9 <adr-031-ruling-9>`: entries a
+     session placed by rank are ranked entries too (:need:`DEC_ADR_031_D10`).
+
+.. dec:: An entry may name the item it serves
+   :id: DEC_ADR_027_D48
+   :status: accepted
+   :part_of: DEC_ADR_027
+   :affects: COMP_CORE_QUEUE, COMP_DOMAINS_QUEUE, COMP_CMD_QUEUE, COMP_ORACLE_CHAIN
+
+   - An entry's optional ``serves`` names an open work item: ``invariant queue
+     add REF --serves ITEM``, or ``invariant queue link ID ITEM`` (``--clear``
+     unlinks). ``queue list`` shows it. ``Queue.serving`` is the live entry
+     naming or serving an item.
+   - The mirror skips an item a live entry serves, and the backlog fallback
+     and ``oracle chain start --item`` pass over it too.
+   - The backfill's links (Q10 to Q16 serving ``IDEA_060``) are commands the
+     user runs, not inferred from a label: nothing in ``ADR-029 inc 1`` names
+     its idea.
+
+.. dec:: Mirrored entries are backlog work; the shipped defaults are on
+   :id: DEC_ADR_027_D49
+   :status: accepted
+   :part_of: DEC_ADR_027
+   :affects: COMP_ORACLE_CHAIN, COMP_CORE_MANIFEST
+
+   - An entry ``added_by: backlog`` starts under ``oracle.chain.backlog``,
+     any other under ``oracle.chain.queue``. Under ``propose`` the first
+     queued mirrored entry rides the verdict's ``proposals`` (one, not the
+     whole backlog) and is said once; under ``off`` mirrored entries are
+     passed over. Either way hand-queued work behind them runs, so the
+     user's order is never held by work they did not queue.
+   - The shipped defaults (ruling 19): ``oracle.chain.backlog: auto``,
+     ``mirror: true``, ``reproduce_first: true``, every project; a project
+     sets any of them in its manifest to opt out.
+
+.. dec:: A filed bug's entry starts reproduce-first, from a template
+   :id: DEC_ADR_027_D50
+   :status: accepted
+   :part_of: DEC_ADR_027
+   :affects: COMP_ORACLE_CHAIN, COMP_ORACLE_CHAINSTEP, COMP_MACHINE_BUG, COMP_CORE_MANIFEST
+
+   - The ``reproduce`` role marks a state whose item is reproduced before it
+     is fixed: the shipped bug machine's ``filed``. A queued entry whose ref
+     is such an item starts reproduce-first when
+     ``oracle.chain.reproduce_first`` is on, whoever queued it, and through
+     ``oracle chain start`` too (``chain.reproducing``).
+   - Its first prompt is ``oracle.chain.reproduce_prompt``, filled with
+     ``{ref}``, ``{title}``, ``{entry}`` and ``{attempt}`` (1, or 2 after a
+     run that saw nothing), whatever the entry's brief, which is the fix's.
+     Null takes the shipped sentence, which names the bug-reproducer agent
+     and tells the session to land the verdict on the item and not to fix
+     or queue anything; the agent names stay in the template (D19).
+   - The ledger's ``current`` records ``reproduce`` and ``residue``, the
+     residue the bug owed when the start was made.
+
+.. dec:: The verdict is read from the item when the session lands, and the same entry carries on
+   :id: DEC_ADR_027_D51
+   :status: accepted
+   :part_of: DEC_ADR_027
+   :affects: COMP_ORACLE_CHAIN, COMP_ORACLE_CHAINSTEP, COMP_DOMAINS_QUEUE, COMP_CORE_QUEUE
+
+   - When a reproduce-first session ends done, ``chain.reproduce_outcome``
+     reads its bug from the registered root: in a ``ready`` state is ``red``
+     (RED-CONFIRMED moved it to ``reproduced``); in no ``reproduce`` state, or
+     gone, is ``closed`` (ALREADY-FIXED's ruled ``fixed``, or
+     ``not_reproducible``); still unreproduced and owing more residue than
+     at the start is ``owed`` (DEVICE-ONLY's live leg); otherwise ``blind``
+     (HARNESS-BLIND writes only a note). No verdict word is parsed: the
+     agent's own routing writes the item, and the item is the record.
+   - ``ChainHands.reproduced`` routes it in one locked edit
+     (``domains/queue.after_reproduce``): ``red`` puts the same entry back
+     at the head, queued, so the fix starts on this or the next tick under
+     the usual limits; ``closed`` marks it done; ``owed`` makes it a propose
+     entry where it stands; ``blind`` adds one to its ``blind`` and puts it
+     at the head, and a second makes it a propose entry. One entry carries
+     a bug from reproduction to fix; the ledger's starts keep each session.
+     **Amended by** :ref:`ruling 24 <adr-027-ruling-24>`: ``owed`` and a
+     second ``blind`` take the entry off the queue (:need:`DEC_ADR_027_D78`).
+   - A verdict that cannot be read, or hands without ``reproduced``, mark
+     the entry done as before. A reproduce session that fails is ruling 9's.
+     Nothing here pauses the chain.
+
+.. dec:: The phone says where an entry came from, what it serves and that a start reproduces
+   :id: DEC_ADR_027_D52
+   :status: accepted
+   :part_of: DEC_ADR_027
+   :affects: COMP_ORACLE_PANEL, COMP_ORACLE_CHAINVIEW
+
+   - A queue row's secondary line adds "Added from the backlog", "Serves
+     <item>" and "Reproduction saw nothing (N of 2 runs)"; the Now line of a
+     reproduce-first start reads "Reproducing in a window on the Mac". The
+     chain read carries ``serves``, ``blind`` and ``reproduce``. No new
+     screen, component or action: a mirrored entry moves and is removed like
+     any other (ruling 16's design system).
+   - **Amended by** :ref:`ruling 22 <adr-027-ruling-22>`: the secondary
+     line adds "Waits on <ids>", unmet only (:need:`DEC_ADR_027_D70`).
+
+Decisions made building IDEA_062 (ruling 21)
+--------------------------------------------
+
+.. dec:: A landed chained window is followed in the ledger's landed until it closes
+   :id: DEC_ADR_027_D53
+   :status: accepted
+   :part_of: DEC_ADR_027
+   :affects: COMP_ORACLE_CHAINSTEP, COMP_ORACLE_CHAIN
+
+   - The tick that marks a chained start ``done`` (D15) writes the project's
+     ``landed``: the start's id, entry, ref, session, window name and pid, the
+     teardown time (``landed_epoch``, the session record's last ``heartbeat``
+     through ``chain.session_landed``, else the tick's time), the limits of
+     :need:`DEC_ADR_027_D60`, and the record of every ask, answer, notice and
+     close: ``asks`` (``at``, ``code``), ``answers`` (``answer``, ``note``,
+     ``at``), ``notice`` (``why``, ``at``, ``note``, ``detail``), ``decided``
+     and ``closed``. One per project; a start the user makes beside it is
+     followed on its own.
+   - Each tick finds the window by its launched name or pid, as D15 binds a
+     start, on an orphan host row or a session row. Not seen alive for
+     ``GONE_SECONDS`` (60 s) it ends as ``gone``, with no notice. While it
+     lives, D5's live-window rule holds the project; ``decide`` is unchanged.
+   - An ended record moves to ``landings``, the last 20 per project, with its
+     ``outcome``: ``closed`` (on consent), ``closed_by_user`` or ``gone``.
+   - Hands without a closer follow no landed window: nothing could close it,
+     and the window holds the project as before.
+   - **Amended by** (built in increment 2, :need:`DEC_ADR_031_I2`) :ref:`ADR-031 ruling 1 <adr-031-ruling-1>`: ``landed``
+     carries the session's landing record, a window that ended itself ends
+     ``ended_itself``, and ``ending`` and ``ongoing`` join its states
+     (:need:`DEC_ADR_031_D6`, :need:`DEC_ADR_031_D8`).
+
+.. dec:: The user's window is told from the person's prompts the attention record counts
+   :id: DEC_ADR_027_D54
+   :status: accepted
+   :part_of: DEC_ADR_027
+   :affects: COMP_ORACLE_ATTENTION, COMP_ORACLE_CHAINSTEP
+
+   - The attention record gains ``prompts``, the turns the person started
+     (``UserPromptSubmit`` of a prompt; a background task's notice is not
+     one), and ``prompted``, when the last began. A record written before
+     them counts from nothing.
+   - Before the first ask, a prompt later than the teardown makes the window
+     the user's. From the first ask on, more prompts than the count at the
+     first ask plus the asks typed do: the oracle's own line is one prompt
+     per ask. A live session row holding the window is someone's turn too.
+   - A window whose attention record cannot be read, or whose last activity is
+     unknown, cannot be judged: it is never asked, and the notice goes to the
+     user (``unread``). So a late or wrong read leads to asking the user,
+     never to a close.
+   - The user's window (``users``) gets one notice saying it holds the
+     project, is never asked and never closed, and offers no Close.
+   - **Amended by** (built in increment 2, :need:`DEC_ADR_031_I2`) :ref:`ADR-031 ruling 2 <adr-031-ruling-2>`: the user's
+     window no longer holds the project; it moves to the ledger's ``kept``
+     (:need:`DEC_ADR_031_D7`, :need:`DEC_ADR_031_D9`).
+   - *Weighed against:* reading the transcript's last user entry, which needs
+     a new host read and cannot tell the oracle's typed line from the user's.
+
+.. dec:: Quiet is an idle turn and no activity for close_ask_after minutes
+   :id: DEC_ADR_027_D55
+   :status: accepted
+   :part_of: DEC_ADR_027
+   :affects: COMP_ORACLE_CHAINSTEP, COMP_ORACLE_SIGNALS
+
+   - The window's row reads ``turn_state`` ``idle`` (``signals.turn_state``:
+     not busy, not waiting on a prompt or a question, no background work) and
+     its ``last_activity``, which joins the transcript and the attention
+     record, is at least ``oracle.chain.close_ask_after`` minutes old.
+   - Someone typing into Claude's input box without sending it cannot be
+     seen; the quiet minutes stand for "nobody typing", the risk D28 already
+     took for the "continue".
+
+.. dec:: The ask is ruling 21's line, reserved under the lock and typed by the nudge's typer
+   :id: DEC_ADR_027_D56
+   :status: accepted
+   :part_of: DEC_ADR_027
+   :affects: COMP_ORACLE_CHAINSTEP, COMP_ORACLE_CHAIN, COMP_HOSTS_CLAUDE_CODE_LAUNCH
+
+   - ``chain.ask_line`` is the ruling's line with the project's registered
+     name. It is reserved under the chain lock (``asking``) and typed outside
+     it through ``ChainHands.nudge``: ``TerminalTyper`` by the window's tty,
+     refusing a tab where only a shell runs, then a lone Return.
+   - Typed is ``asked``. No tty, hands without a typer, or a typer answering
+     anything but ``typed`` is the notice (``not_typed``); so is an ask a
+     stopped watcher left ``sending`` for 120 s.
+   - An ask is an action line and a ledger record, not a notification.
+   - After a "not yet" the next ask waits ``close_ask_again`` minutes from
+     the answer, and for the window to be quiet again.
+
+.. dec:: Consent is an engine record the CLI writes, answered from the window asked
+   :id: DEC_ADR_027_D57
+   :status: accepted
+   :part_of: DEC_ADR_027
+   :affects: COMP_CMD_ORACLE, COMP_ORACLE_CHAINSTEP, COMP_DOMAINS_SESSION
+
+   - ``invariant oracle chain consent <project> --close | --not-yet --note
+     TEXT`` appends the answer to ``landed.answers`` under the chain lock
+     (``chainstep.consent``). The note is vetted by the handoff note's check
+     (``vet_line``): one line, bounded, privacy-scanned. ``--note`` goes only
+     with ``--not-yet``.
+   - Refused (exit 2), writing nothing: no landed window; no ask typed yet;
+     the user's window or one left open; ``CLAUDE_PID`` naming another Claude
+     than the window asked. A command with no ``CLAUDE_PID`` (the user in a
+     shell) is accepted. A second ``--close`` says it is recorded already.
+   - A "not yet" schedules the next ask; the one answering the last ask is
+     the notice, with its note.
+   - An answer after the notice is kept: ``--close`` still closes, since the
+     session's consent is what the ruling asks for; ``--not-yet`` asks
+     nothing more.
+
+.. dec:: The watcher closes a consenting window through close-host's path, then releases it
+   :id: DEC_ADR_027_D58
+   :status: accepted
+   :part_of: DEC_ADR_027
+   :affects: COMP_ORACLE_CHAINSTEP, COMP_ORACLE_CLOSEHOST, COMP_CMD_ORACLE
+
+   - ``consent`` only records. The consenting Claude is the command's own
+     parent, and ending it from inside that tool call would end the command
+     with it. The next tick whose window's turn is idle, or 60 s after the
+     consent at the latest, reserves the close (``closing``) and closes
+     outside the lock through ``ChainHands.close``: ``_chain_closer``,
+     ``closehost.close_host`` with close-host's seams, every fact checked
+     again, as D29's Retry and Close do.
+   - Closed: the landing ends ``closed``, its session joins ``released``
+     (D30) and a silent notice says so; the next tick starts the next work.
+     A close that raises, or one a stopped watcher left ``closing`` for 120
+     s, is the notice (``close_failed``).
+   - A turn the user typed after the consent still makes the window the
+     user's, and it is not closed.
+
+.. dec:: Close and Leave open are the user's verbs on a window whose notice was sent
+   :id: DEC_ADR_027_D59
+   :status: accepted
+   :part_of: DEC_ADR_027
+   :affects: COMP_CMD_ORACLE, COMP_ORACLE_CHAINSTEP
+
+   - The notice, one per landed window and with a sound, says why (no answer
+     within ``close_answer_within`` minutes; "not yet" ``close_asks`` times,
+     with the latest note; the ask could not be typed; the oracle cannot tell
+     whether the user typed; the close failed) and names ``invariant oracle
+     chain close-window <project>`` and ``leave-open <project>``.
+   - ``close-window`` and ``leave-open`` are refused (exit 2) unless the
+     landed window waits for the user (``notified``). Close finds the window
+     in a fresh scan (``_chain_landed_host``) and ends it through the hands'
+     closer; the landing ends ``closed_by_user`` and its session is
+     released; a window already gone is said. Leave open records
+     ``left_open``: never asked again, it holds its project until the user
+     closes it, and then ends ``gone``.
+   - *Weighed against:* widening D29's ``close``, which needs a recorded stall
+     and marks its entry failed; a landed entry is done.
+   - **Amended by** (built in increment 2, :need:`DEC_ADR_031_I2`) :ref:`ADR-031 ruling 7 <adr-031-ruling-7>`: Leave open
+     moves the window to the ledger's ``kept``, and it no longer holds the
+     project (:need:`DEC_ADR_031_D9`).
+
+.. dec:: The four numbers are oracle.chain.close_*, read when the window lands
+   :id: DEC_ADR_027_D60
+   :status: accepted
+   :part_of: DEC_ADR_027
+   :affects: COMP_CORE_MANIFEST, COMP_ORACLE_CHAIN
+
+   - ``oracle.chain.close_ask_after`` (5), ``close_ask_again`` (30) and
+     ``close_answer_within`` (10) are minutes, numbers above 0;
+     ``close_asks`` (3) is a whole number of at least 1. Anything else is
+     refused at load. The user's standing preference: every number is a
+     per-project setting.
+   - They are read once, when the window lands, into ``landed.limits`` (in
+     seconds): a change applies from the next landing.
+
+.. dec:: The phone shows a landed window on the Chain screen and, once noticed, as a card
+   :id: DEC_ADR_027_D61
+   :status: accepted
+   :part_of: DEC_ADR_027
+   :affects: COMP_ORACLE_CHAINVIEW, COMP_ORACLE_PANEL
+
+   - The chain read carries ``landed`` (its state, the notice's why, the
+     latest note, the asks typed) and offers ``close-window`` and
+     ``leave-open`` only while it is ``notified``; their keys are
+     ``chain:close-window`` and ``chain:leave-open``, and ``derive`` names the
+     window from the fresh scan.
+   - A "Window open" card under Needs you, ranked with a stall, says why and
+     carries Close… and Leave open… (ruling 15). The user's window and one
+     left open are no card: nothing is asked of the user.
+   - While the chain follows no start, the Chain screen's Now shows the
+     landed window, its line and, when noticed, the two buttons.
+   - Close is the destructive sheet naming the window, as D37's; Leave open
+     is the safe sheet (ruling 14). Every word is in
+     :doc:`oracle-panel.md </architecture/oracle-panel>`.
+   - **Amended by** (built in increment 4, :need:`DEC_ADR_031_I4`) :ref:`ADR-031 ruling 2 <adr-031-ruling-2>`: the card and
+     the sheet say the chain goes on beside a kept window, and Now shows a
+     window ending itself or still working (:need:`DEC_ADR_031_D13`).

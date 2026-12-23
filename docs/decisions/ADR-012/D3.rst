@@ -1,0 +1,550 @@
+ADR-012: D3
+===========
+
+.. dec:: One machine-readable ruleset per project; everything a human reads is generated from it
+   :id: DEC_ADR_012_D3
+   :status: accepted
+   :part_of: DEC_ADR_012
+   :affects: COMP_CORE_MACHINES, COMP_CORE_RULES, COMP_CORE_GUIDELINES, COMP_DOMAINS_GUIDELINES, COMP_HOSTS_CLAUDE_CODE
+
+   *Amended 2026-11-22 by* :need:`DEC_ADR_032_D2` *(ADR-032, ruling: user; not
+   yet built).* The ruleset schema becomes version 2: an optional layer map
+   from which one direction rule per layer is derived, the ``owner``, ``ruled``
+   and ``origin`` rule keys, and a ``catalogue`` file rendered beside the rules
+   page (:need:`DEC_ADR_032_D5`). Version 1 loads unchanged.
+
+   **Amended 2026-11-11 by** :need:`DEC_ADR_020_D10` **(ADR-020 ruling 9).**
+   The default place below holds for existing projects. A new project's
+   ruleset follows its docs project, ``<docs.needs.srcdir>/guidelines/
+   ruleset.yaml`` (``invariant-docs/guidelines/ruleset.yaml``), and ``init``
+   names it in ``guidelines.ruleset`` explicitly; every reader reads that key.
+   "Inside the ``docs/`` privacy scope" held only where ``privacy.scope``
+   names ``docs/`` literally, as invariant's does: the ``docs`` keyword reaches
+   ``paths.docs`` alone, in either place. The ruleset's text reaches every
+   rendered output, and render scans each whatever ``privacy.scope`` says
+   (below); a project that wants the file itself screened names its docs
+   project folder in ``privacy.scope``. The isolation reason holds in both
+   places. The text as given:
+
+   **One file.** A project declares its guidelines in one YAML ruleset (ruling
+   2), by default at ``docs/guidelines/ruleset.yaml`` with the generated checklist
+   beside it (ruling 1). YAML because the manifest and the state machines are
+   YAML, it needs no new dependency, and it is diffable. Under ``docs/`` the
+   ruleset is project content reviewed like a doc, inside the ``docs/`` privacy
+   scope and outside the default isolation exemptions (D10). Schema version 1:
+
+   .. code:: yaml
+
+      version: 1
+      sections:
+        - id: di
+          title: Clean architecture and dependency injection
+      rules:
+        - id: di.views-no-concrete-services     # stable, project-chosen, never reused
+          section: di
+          title: Views never touch concrete services or singletons
+          statement: >
+            A view never reaches a concrete service or a shared singleton. It takes
+            what it needs through the injected dependency container.
+          severity: blocker                     # blocker | warn
+          phases: [design, review]              # state roles that see it (D7)
+          applies_to: ["App/UI/**/*.swift"]     # globs, normalised by project_relative
+          check:
+            kind: pattern                       # engine | pattern | boundary | cochange | judgement
+            engine: regex
+            in: code                            # code | comments | strings | any
+            match: '\.shared\b'
+          exceptions:                           # reasoned, path-scoped, never silent
+            - path: App/Composition/LiveDependencies.swift
+              reason: the composition root is where concrete services are built
+          rationale: >
+            The view layer must be previewable and testable without live services.
+          links: [docs/architecture/overview.rst]
+          amended:
+            - on: 2026-07-07
+              note: widened to cover property wrappers
+              adr: docs/adr/adr-012.rst
+
+   ``rationale``, ``links`` and ``amended`` exist because B1 found the project's rules
+   carry amendment history and ADR references. The generated checklist keeps
+   them, so moving to a ruleset loses nothing a reader relied on.
+
+   **Generated, never hand-edited.** Two kinds of output are rendered from the
+   ruleset by ``invariant guidelines render``:
+
+   - **The human checklist**, one file in the project's ``docs.format`` (rst or
+     markdown), at a path the manifest names. It carries a header marker holding
+     the digest of what was rendered, in the shape library assets already use
+     (``# invariant-managed:`` with a digest), so a hand-edit is detectable. This
+     replaces the hand-written checklist and is what the docs-first read gate
+     sees.
+   - **Managed sections in the host's instruction file.** For Claude Code that is
+     ``CLAUDE.md``. Another host names its own file through its host adapter, so the
+     instruction file is a host question, not a library constant.
+
+   **Write scope (ruling 13).** The CLI's rule is that no command writes outside
+   the state root and the declared stores. Render and ``baseline --prune`` write
+   neither, so cli.md names a third write class: generated files the manifest
+   declares (``guidelines.checklist``, ``guidelines.instruction_files``,
+   ``guidelines.baseline``). Only these commands write that class, and it is never
+   exempt from isolation, so a render or a prune goes through a session's review
+   like any edit. Rendering to stdout for an agent to write would make fixing
+   drift a model's act; making them declared stores would exempt them from
+   isolation and let generated edits land unreviewed.
+
+   **How managed sections coexist with hand-written text.** A managed section is
+   a marker-delimited block:
+
+   .. code:: markdown
+
+      <!-- invariant:begin guidelines/index digest=3f2a9c1b7e44 -->
+      ...rendered text...
+      <!-- invariant:end guidelines/index -->
+
+   - Everything outside a begin/end pair is the project's, and no command reads
+     or rewrites it.
+   - Render rewrites only the text between a pair it finds. It never inserts a
+     block unasked: the first insertion is an explicit ``--insert <name>`` that
+     appends the block, and the operator moves it where they want it. After that
+     the block is found by its name wherever it sits.
+   - The digest on the begin marker is the digest of the rendered body. A body
+     that no longer matches it was edited by hand. The same three-way split as
+     ``classify_installed`` applies (cli.md, "A managed file the operator has
+     edited"): current, edited locally (skipped and named; ``--overwrite-local``
+     takes the rendered text back), or rendered from an older ruleset (rewritten).
+   - A malformed pair (a begin with no end, two blocks with one name, a nested
+     pair) is an error that names the line. Render writes nothing to that file.
+   - The managed block contains the rule index (id and title) plus the few rules
+     marked ``phases: [always]``, not the whole checklist (ruling 8). ADR-001's point was that a static rulebook in the
+     instruction file is the failure mode. Full rule text arrives scoped to the
+     phase instead (D7).
+
+   **Drift is a rule.** ``guidelines.generated_current`` compares each generated
+   file and managed block with what render would produce now. It is a ``doctor``
+   row and a landing gate. It warns by default, because by the time it can see a
+   hand-edit the edit has happened. Its fix is always "move the change into the
+   ruleset, then render".
+
+   **A ruleset that does not validate fails.** ``guidelines.ruleset_valid`` refuses
+   an unknown key, a duplicate rule id, an unknown kind, a pattern that does not
+   compile, a glob list given as a bare string (the AUD-08 and coverage-glob
+   precedent), a ``cochange`` whose ``then`` names nothing, a judgement rule with no
+   ``evidence`` declaration, and an ``engine`` entry naming no registered rule (with
+   the nearest real id, as ``enforcement.rules`` does). The check-kind amendment
+   adds the refusals of the three kinds' sub-schemas and of the registry files a
+   ruleset names. It is a ``doctor`` row. Every
+   gate that needs the ruleset fails rather than skips when it does not load, as
+   a pinned machine that cannot load already does.
+
+   **No ruleset, no change.** With no ruleset configured every ``guidelines.*``
+   rule answers N/A, nothing is injected and nothing is rendered. Every existing
+   project is unaffected until it opts in.
+
+   **The ruleset is pinned per pipeline.** Its content hash is recorded on the
+   pipeline at ``start``, like the methodology (AUD-02, AUD-03). A mid-pipeline
+   ruleset edit does not change the running pipeline's obligations, and every
+   verdict and finding records the hash it was judged against (A4).
+
+   **As built: A2 increment 1, the ruleset core.** A2 is built in six
+   increments, recorded on its session's plan: the ruleset core; validation of
+   the ``boundary``, ``cochange`` and ``judgement`` kinds; the generated checklist and
+   ``guidelines render``; the managed instruction-file sections; the
+   ``generated_current`` gate; and the pin. The first one landed as follows.
+
+   - *``core/guidelines``.* The model (``Ruleset``, ``Section``, ``Guideline``, ``Check``,
+     ``GuidelineException``, ``Amendment``), schema version 1, and the validation.
+     A ruleset is refused whole. Every problem is collected and named, and none
+     is dropped, for the reason the coverage baseline gives. It imports nothing
+     from ``core/rules``, which calls it, so the registered ids an ``engine`` check
+     must name are passed in as a parameter. The content hash is the first
+     twelve hex digits of the SHA-256 of the file's bytes (``digest_of``, the
+     BUG_090 length).
+   - *What validates in this increment.* ``engine`` (its ``rule`` must be
+     registered, and a near miss is named) and ``pattern`` with the ``regex``
+     engine. ``syntax`` and ``symbols`` are refused as deferred (ruling 3).
+     ``boundary``, ``cochange`` and ``judgement`` are refused with the reason that
+     their schemas are not validated yet. A rule nothing has checked is never
+     accepted. Their sub-schemas need rulings before increment 2 can build
+     them, because the example above does not show them.
+   - *Choices the example left open, taken in the strict direction.* Each one
+     can be relaxed later without breaking a ruleset that loads today.
+
+     - Required on every rule: ``id``, ``section``, ``title``, ``statement``,
+       ``severity``, ``phases``, ``applies_to`` and ``check``. The optional keys are
+       ``exceptions``, ``rationale``, ``links`` and ``amended``.
+     - A pattern must state ``engine`` and ``in``; neither has a default.
+     - An empty ``applies_to`` or ``phases`` is refused, because such a rule
+       applies nowhere.
+     - A rule id may not contain whitespace, because a baseline line and a
+       CLI argument are both split on whitespace (D6).
+     - An exception's ``fingerprint`` is twelve lowercase hex digits.
+
+   - *YAML 1.1 and ``amended[].on``.* PyYAML reads a bare ``on:`` key as the boolean
+     true. The loader reads that key back as ``on``, so the schema keeps D3's
+     spelling.
+   - *The manifest.* ``guidelines.ruleset`` is the only ``guidelines`` key this build
+     reads. It defaults to null. D13's other keys are refused at load, by name,
+     until the increment that reads each one lands. Rule content stays out of
+     the manifest (D2).
+   - *``guidelines.ruleset_valid``.* The rule is graded ``block`` in all three
+     profiles (D12's table). With no ruleset it is N/A. A configured path that
+     names nothing inside the project, a missing file, and an invalid ruleset
+     all fail; none of them skips. It reads the tree in hand, which is the
+     session's worktree when there is one, and it never falls back to another
+     checkout's copy. ``core/machines`` injects it at the landing state's entry
+     (``GUIDELINES_GATES``), and only when a ruleset is configured, on the
+     ``sweep.fresh`` precedent. That way a project that has not opted in sees no
+     change, not a ``[skip:BLOCK]`` on every landing. ``doctor`` prints the rule's
+     verdict as the ``guidelines ruleset`` row.
+   - *A1 increment 2, in part.* The ``malformed-ruleset`` scenario is the clean
+     change in a project whose ruleset gives an unknown severity.
+     ``guidelines.ruleset_valid`` blocks the advance to ``committed``, and every
+     other landing gate passes. Ruleset fixtures for the kinds that increment 2
+     validates are still owed.
+
+   **Rulings after increment 1 (DN-A to DN-D).** The user took each
+   recommendation.
+
+   - *DN-A.* The sub-schemas for ``boundary``, ``cochange`` and ``judgement`` are
+     drafted as an amendment to this record and ruled before increment 2 is
+     built. They were ruled on 2026-10-27 ("Amendment: check-kind sub-schemas",
+     below).
+   - *DN-B.* The checklist's first line is its marker:
+     ``<!-- invariant-managed: <digest> -->`` in markdown,
+     ``.. invariant-managed: <digest>`` in rst. This replaces the "``# invariant-managed:``" shape above, which is not a comment in either format.
+     A null ``guidelines.checklist`` is ``checklist.<md|rst>`` beside the ruleset,
+     following ``docs.format``.
+   - *DN-C.* There is one managed block, ``guidelines/index``, holding the index
+     and the ``always`` rules. It is capped by ``guidelines.injection.max_lines``
+     (default 40), and past the cap it ends with "N more: invariant guidelines
+     show".
+   - *DN-D.* An unloadable ruleset is recorded at pipeline start and fails at
+     landing through ``ruleset_valid``. Increment 6 records the hash only, and A4
+     compares it.
+   - ``guidelines render`` takes ``--dry-run``. There is no ``guidelines check``
+     verb, and D12's diagram no longer draws one.
+
+   **As built: A2 increment 2, the check-kind sub-schemas.** Built to the
+   amendment's rulings (DN-A1 to DN-A14).
+
+   - *Every v1 kind validates.* ``VALIDATED_KINDS`` is all five, and the
+     "does not validate its schema yet" refusal is gone. ``Check`` gains each
+     kind's fields, with three small value types: ``Trigger`` (``when``),
+     ``Requirement`` (``then``) and ``NaCondition``. A judgement's ``scope`` is held as
+     ``verdict_scope``, because ``scope`` already holds a pattern's ``in``. The keys
+     are checked per kind, and for a ``cochange`` per form, so an unknown key is
+     refused as it is anywhere else.
+   - *Paths are project-relative.* Boundary targets, ``then`` globs, a
+     template's derived path, a registry path and a registry entry's paths go
+     through ``project_relative``. An absolute path, or one that climbs out of the
+     project, is refused. The value kept is the normalised spelling. A
+     template's derived path is tested by putting ``x`` for every token. A
+     registry entry's path that holds ``*``, ``?`` or ``[`` is refused, because a
+     registry names files.
+   - *A template is read by Python's format parser.* A malformed template, a
+     token outside the five, and a token with a conversion or a format spec are
+     each refused. Doubled braces are literal braces.
+   - *The registry is read with the ruleset (DN-A9).* ``load`` and ``parse`` take
+     ``root``, the tree a registry path is resolved against. ``load_ruleset``
+     passes the tree in hand, so a registry broken in the session cannot pass
+     on another checkout's copy. Each registry is read once, however many rules
+     name it, and its problems are named once. A registry is refused whole:
+
+     - it is missing;
+     - it cannot be read;
+     - it is not YAML;
+     - its version is not 1;
+     - its envelope or an entry has a bad key or value;
+     - an open entry has a class the naming rule's ``outcomes`` does not map.
+       A resolved entry needs no outcome, because only an open entry produces a
+       finding. With no ``root``, a ruleset that names a registry is refused rather
+       than accepted unread. A loaded ruleset carries its registries
+       (``Ruleset.registries``), each with its digest, ready for A3.
+
+   - *Choices the amendment left open, taken in the strict direction.*
+
+     - An ``only`` list must be non-empty, like ``forbid``.
+     - ``no_executable_change`` must be ``true``. ``false`` is refused rather than
+       read as "no condition".
+     - A fix is folded to one line, as rendered text is elsewhere.
+
+   - *The checklist summarises every kind.* ``render_checklist`` names each
+     boundary's polarity and targets, a pair's trigger and what must change, a
+     registry rule's file, outcomes and fixes, and a judgement's evidence,
+     scope and condition ids. The rst output was checked with docutils and
+     gave no warnings.
+   - *A1 increment 2, the rest of the ruleset fixtures.* The ``valid-ruleset``
+     scenario is the clean change in a project whose ruleset uses all five
+     kinds: an engine rule, a pattern, a ``forbid`` boundary, a pair cochange,
+     a registry cochange with its registry file, and a judgement with a
+     mechanical and a claimed N/A condition. ``guidelines.ruleset_valid`` passes,
+     and every other landing gate answers as it does for ``clean``.
+   - *What is not here.* No kind is evaluated. A3 evaluates ``boundary`` and
+     ``cochange``, including the check that a configured adapter offers
+     ``imports`` (DN-A14). A4 evaluates verdicts and the mechanical N/A
+     conditions. The ruleset's digest covers the ruleset's bytes only. A
+     registry is read as it stands after the change (the registry form above),
+     so the pin (increment 6) does not cover it.
+   - *Tests.* The kinds, the registry and the rule's reading of it are tested
+     in ``tests/test_guidelines_kinds.py``, and the scenario in
+     ``tests/test_conformance_engine.py``.
+
+   **As built: A2 increment 3, the generated checklist.**
+
+   - *``guidelines.checklist``.* It is the second ``guidelines`` key the manifest
+     reads: null or a non-empty path, refused at load otherwise. Null means
+     ``checklist.md`` (markdown) or ``checklist.rst`` (sphinx) in the ruleset's
+     directory. ``instruction_files``, ``baseline``, ``injection`` and ``verdicts`` are
+     still refused by name.
+   - *``core/guidelines`` renders, and stays pure.* ``render_checklist(ruleset, fmt, source=)`` returns the whole file. The marker line holds ``digest_of``
+     of every byte after it. ``split_managed(text, fmt)`` reads the digest and
+     body back, and answers ``(None, text)`` for a file that does not open with
+     this format's marker. That is all a drift check needs (increment 5).
+
+     - The body has a title, a header naming the ruleset's path and digest,
+       then each section in declared order, and each rule under it: id and
+       title as a heading, the statement's paragraphs, then severity, phases,
+       ``applies_to``, a summary of the check, the exceptions with their
+       fingerprints, the rationale, the links and the amendments.
+     - A section with no rules says so.
+     - An unknown format raises naming the formats.
+     - The rst output parses with docutils and no warnings.
+
+   - *``domains/guidelines``, the seventh domain.* It is not an FSM. ``render``
+     reuses ``core/rules``' answers rather than copying them. ``load_ruleset``
+     means render refuses exactly what ``ruleset_valid`` fails.
+     ``guidelines_tree`` and ``guidelines_relpath`` were lifted out of
+     ``load_ruleset`` for it, so the checklist is written into the tree its
+     ruleset was read from. ``is_exempt_path`` means a generated file can never
+     sit on an exempt path. Refusals are ``RenderRefused``, exit 1, and each
+     names its fix. Nothing is written when render refuses:
+
+     - a ruleset that does not load;
+     - a checklist path outside the project, equal to the ruleset, or with a
+       suffix that disagrees with ``docs.format``;
+     - a ``docs.format`` with no renderer;
+     - an exempt target;
+     - an existing file with no marker (render did not write it, so it is the
+       project's);
+     - a privacy finding in the rendered text. The scan runs before the status
+       is decided, so ``--dry-run`` refuses it too. It always runs, whatever
+       ``privacy.scope`` says, because the file is about to be written into the
+       tree.
+
+   - *What is rewritten.* A file render wrote is rewritten in every state, and
+     the state is named. It is ``current``; ``stale``, rendered from an older
+     ruleset; or ``edited``, where the body no longer matches the marker. Hand
+     edits are replaced rather than skipped, unlike an edited library asset.
+     The checklist has no other source than the ruleset. D3's fix for drift is
+     "move the change into the ruleset, then render", and a render that skipped
+     the edited file could never apply that fix. The file is never exempt from
+     isolation, so the replaced text stays visible in the branch's diff.
+     Managed blocks in an instruction file are different. Text outside them is
+     the project's, so increment 4 keeps the three-way skip and
+     ``--overwrite-local`` there.
+   - *The write class (ruling 13).* cli.md's Conventions name it: generated
+     files the manifest declares, written only by the commands that generate
+     them, never exempt from isolation. manifest.md says the same beside the
+     key.
+   - *No ruleset.* ``guidelines render`` reports "nothing to render" and exits
+     0, with status ``no-ruleset``.
+   - *Tests.* Rendering and the marker are tested in ``tests/test_guidelines.py``.
+     The domain, every refusal and the command through ``main`` are tested in
+     ``tests/test_guidelines_domain.py``.
+
+   **As built: A2 increment 4, the managed instruction-file block.** Built to
+   D3, ruling 8 and DN-C.
+
+   - *The manifest.* ``guidelines.instruction_files`` is null or a non-empty list
+     of paths, and a bare string is refused. (Amended for BUG_161 by
+     :need:`DEC_ADR_012_B161`: an empty list is accepted and means none.) ``guidelines.injection`` is a mapping
+     whose one key is ``max_lines``, default 40, an integer of at least 2. D13's
+     ``on_edit`` is refused by name until A5 reads it, as are ``baseline`` and
+     ``verdicts``.
+   - *The default is the host's.* ``hosts/claude_code`` names ``INSTRUCTION_FILES``
+     (``CLAUDE.md``). A null ``instruction_files`` means that default. The CLI
+     passes it to the domain, because no domain imports a host. A ``host.kind``
+     with no adapter has no default, so only configured files carry a block.
+   - *The block.* It has a header line naming the ruleset's path and digest,
+     then one line per rule. The ``always`` rules come first, each with its
+     statement folded to one line, and then every other rule's id and title in
+     declared order. The cap counts every line between the markers. Past it,
+     the block keeps ``max_lines - 2`` rule lines and ends with "- N more:
+     ``invariant guidelines show``", where N is the rules left out. One rule is
+     one line, so N counts lines and rules alike. Two is the least cap that
+     holds the header and the count, so the manifest refuses less.
+   - *The markers are D3's.* ``<!-- invariant:begin <name> digest=<12 hex> -->``
+     and ``<!-- invariant:end <name> -->``. The digest is ``digest_of`` the body
+     between them. A marker is a whole line, give or take spaces, so a marker
+     quoted inside a sentence is prose. A line that opens like a marker and is
+     not one is malformed, along with D3's three cases (no end, a second block
+     of one name, a nested pair), an end with no begin and a crossed pair. Each
+     is refused naming the file and line.
+   - *The three-way rule.* ``block_state`` is ``classify_installed``'s split, with
+     the begin marker's digest as the witness. A body that no longer matches its
+     digest is ``edited``: skipped and named, and ``--overwrite-local`` takes the
+     rendered text back. A body that matches its digest but not today's
+     rendering is ``stale``, and is rewritten. One that matches both is
+     ``current``, and is rewritten too. A file with no block is ``absent``, and is
+     left alone. ``--insert guidelines/index`` appends the block after one blank
+     line, creating the file if it is missing, and reports ``new``. A block of
+     another name is left alone.
+   - *Choices the rulings left open, taken in the strict direction.*
+
+     - An instruction file must be a ``.md`` file, because the markers are
+       markdown comments.
+     - An instruction file may not be the ruleset or the checklist.
+     - An instruction file may not be exempt from isolation (ruling 13).
+     - Any refusal writes nothing to any file, the checklist included. Every
+       output is decided, checked and scanned before the first write.
+     - The privacy scan runs on the block with the same reach as the
+       checklist's, whatever ``privacy.enabled`` and ``privacy.scope`` say. It
+       refuses only when a block is about to be written. A finding is named by
+       file, block and line within the block, counting the begin marker as
+       line 1.
+
+   - *``guidelines show``, minimal.* The capped block points at it, so it landed
+     here. It prints the checklist text in markdown, without its marker, from
+     the ruleset in the tree in hand, and writes nothing. D7's ``--phase`` and
+     ``--files`` arrive with A5.
+   - *What is not here.* The drift gate (``generated_current``, increment 5) and
+     the pin (increment 6). invariant's own instruction file carries no block,
+     because this repository configures no ruleset.
+   - *Tests.* The block, the markers and the manifest keys are tested in
+     ``tests/test_guidelines.py``. The domain, each refusal, ``show``, and both
+     commands through ``main`` are tested in ``tests/test_guidelines_domain.py``.
+
+   **As built: A2 increment 5, the drift gate.** Built to D3 ("Drift is a
+   rule"), ruling 7 and ruling 13.
+
+   - *``guidelines.generated_current``.* The rule is graded ``warn`` in all three
+     profiles, strict included. With no ruleset it is N/A. ``core/machines``
+     injects it beside ``ruleset_valid`` in ``GUIDELINES_GATES``, so it rides the
+     landing entry only when a ruleset is configured. It only reports. Nothing
+     renders at the landing.
+
+   - *One plan, lifted into ``core/rules``.* "Current" has to mean what
+     ``guidelines render --dry-run`` reports, so the rule and the command must
+     ask one plan. The planning lived in ``domains/guidelines``, and ``core/`` may
+     not import a domain. So it moved down into ``core/rules`` as ``plan_render``,
+     with ``RenderRefused``, the same way ``guidelines_tree`` and
+     ``guidelines_relpath`` were lifted in increment 3. ``plan_render`` covers
+     where each output goes, every refusal, the privacy scans, and each
+     output's state. Nothing is written. The domain now writes what the plan
+     decided, and keeps ``show``. ``ruleset_or_refuse`` is the one conversion of a
+     ruleset that does not load into a refusal, used by both.
+
+   - *The findings.* A checklist that is ``new`` is reported as missing. A
+     checklist that is stale or edited is a finding, and so is a block that is
+     stale or edited. An absent block is not, because render never inserts one
+     unasked. The detail of a passing verdict names each absent block. Each
+     finding names its file, and a block finding names its block too. The fix
+     is ``invariant guidelines render``. When anything was edited by hand, the
+     fix says to move the edit into the ruleset first. An edited block also
+     gets ``invariant guidelines render --overwrite-local``.
+
+   - *Choices the rulings left open, taken in the strict direction.*
+
+     - A refusal of the plan fails the rule, naming the refusal and its fix.
+       Drift that render refuses to fix cannot be fixed by the command the rule
+       points at. This covers a ruleset that does not load, as D3 asks of every
+       gate that needs the ruleset. It also covers an exempt or misplaced
+       output, a file render did not write, a malformed pair, and a privacy
+       finding in text about to be written.
+     - An edited checklist's fix is a plain render, which replaces the edit
+       (increment 3). ``--overwrite-local`` is named only for an edited block,
+       because only a block is skipped without it.
+
+   - *The ``doctor`` row warns, by user ruling.* The row, ``guidelines generated``,
+     was first built to fail on drift. The user ruled that it must warn, as the
+     gate does, and never fail: drift alone must not make ``doctor`` report a
+     failure. So drift prints ``warn``, names each output and the fix, and leaves
+     the exit code alone. ``--json`` marks the row ``"ok": true, "warn": true``.
+     The ruling did not cover a plan refusal, so the choice consistent with it
+     was taken: the row warns on a refusal too. The rule still fails on one;
+     only the row's grading changed. A ruleset that does not load still fails
+     ``doctor``, through the ``guidelines ruleset`` row, which this ruling did not
+     touch.
+
+   - *The host's default reaches the rule on the rule context.* With
+     ``guidelines.instruction_files`` null, the files are the host adapter's
+     (increment 4). Nothing below the CLI imports a host. So
+     ``RuleContext.host_instruction_files`` carries them, and the CLI supplies
+     it to:
+
+     - every rule context it builds, which covers ``render``, ``check`` and
+       ``doctor``;
+     - ``PipelineDomain``, which hands it to the landing gates;
+     - the oracle's gate cache, through ``evaluate_row``'s
+       ``instruction_files_for``.
+
+     No manifest key was added. ``GuidelinesDomain`` lost its
+     ``instruction_files`` parameter, so one carrier remains.
+
+   - *Never exempt from isolation (ruling 13).* The existing guarantee held.
+     The plan refuses a checklist or an instruction file that
+     ``session.exempt_paths`` or a declared store would exempt. It checks every
+     configured target, on a dry run, and whether or not a block would be
+     written. This increment adds tests for a checklist in each declared store
+     (``items.path``, ``paths.reports``, ``paths.sweeps``) and for an instruction
+     file in one. The rule fails on an exempt output as well. No path was
+     missing the guarantee, so no code changed for it.
+
+   - *A1 increment 2, extended.* The ``valid-ruleset`` scenario now renders its
+     checklist in the change, and ``generated_current`` passes at the landing.
+     In ``malformed-ruleset`` it warns, because outputs cannot be judged against
+     a ruleset that does not load. The landing refusal is still
+     ``ruleset_valid`` alone.
+
+   - *Tests.* The rule, its agreement with ``render --dry-run``, the landing
+     injection, the pipeline and oracle hand-off, and the ``doctor`` row are
+     tested in ``tests/test_guidelines_current.py``. The store refusals are
+     tested in ``tests/test_guidelines_domain.py``.
+
+   **As built: A2 increment 6, the pin.** Built to D3 ("The ruleset is pinned
+   per pipeline") and DN-D, after the methodology pin (AUD-02, AUD-03).
+
+   - *The record.* ``Pipeline.ruleset`` is ``{"path", "digest", "error"}``, or null
+     when no ruleset was configured at ``start``. ``core.rules.ruleset_pin`` builds
+     it through ``load_ruleset``, so the pin reads the tree ``ruleset_valid`` reads
+     (the session's worktree when there is one) and refuses what it refuses. The
+     CLI hands ``start`` the session and the working directory for that.
+   - *What the digest covers.* The ruleset's own bytes: ``Ruleset.digest``, the
+     hash every verdict records (D5). A registry is not in it, as increment 2
+     said: it is read as it stands after the change. A registry that does not
+     validate still makes the ruleset unloadable at start, because the pin reads
+     what ``load_ruleset`` reads.
+   - *An unloadable ruleset (DN-D).* The pipeline starts. The record keeps the
+     path (as configured when it names nothing inside the project), a null
+     digest, and the failure with its detail as ``error``. ``pipeline start`` names
+     it and points at ``invariant check guidelines.ruleset_valid``. The landing
+     refuses it through ``ruleset_valid``, which reads the ruleset the change
+     lands. So a ruleset repaired inside the change lands, and the pin keeps the
+     record that the pipeline started without one. The other reading, failing
+     ``ruleset_valid`` on a pinned error whatever the tree holds, was not taken:
+     it would refuse the ruleset lane's own repair (D10) until a fresh pipeline
+     was started, and DN-D names ``ruleset_valid`` as the gate, which reads the
+     tree.
+     Confirmed by the user: a ruleset fixed inside the change lands.
+   - *A ruleset changed mid-pipeline.* No gate compares the pinned digest with
+     the current one in this increment. DN-D gives that comparison to A4, where
+     a verdict whose hash differs from the pin is stale (D5). The pin does not
+     move when the ruleset is edited.
+   - *What the methodology precedent decided.* The gate set is pinned with the
+     record. A pipeline that pinned a ruleset keeps the ``guidelines.*`` landing
+     gates even if ``guidelines.ruleset``, an isolation-exempt manifest line, is
+     cleared later. ``load_pipeline_machine`` takes ``guidelines=True`` from
+     ``machine_for`` for this. Their verdicts then report what they can see,
+     which with the key cleared is N/A, shown as ``[skip:BLOCK]`` and not as a
+     silent absence. A pipeline that pinned nothing, and a record older than
+     the field, follow the manifest as before, so configuring a ruleset
+     mid-pipeline still adds the gates. Adding enforcement mid-pipeline was
+     allowed before this increment and still is. Only removing it is blocked.
+     Confirmed by the user, both the pin of the gates and the skipped display.
+   - *Shown.* ``pipeline status`` prints ``ruleset <path> @ <digest>``, or the
+     reason it could not be loaded at start, and nothing when nothing was
+     pinned. ``--json`` is the record, ``ruleset`` included.
+   - *No migration.* The field defaults to null, and records keep unknown keys
+     (BUG_061), so an older record loads unchanged and an older build writes
+     the field back. The state model needed no version bump.
+   - *Tests.* ``tests/test_guidelines_pin.py``.

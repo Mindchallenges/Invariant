@@ -1,0 +1,483 @@
+Bugs from BUG_177
+=================
+
+.. bug:: docs.increments_carried demands a queue entry for rows the ruling put out of scope (ADR-010 Fast follow, ADR-014 Later)
+   :id: BUG_177
+   :status: fixed
+   :severity: medium
+   :priority: medium
+   :area: core/rules
+   :affects: COMP_CORE_RULES,COMP_CORE_DOCFORMAT
+
+   **Symptom:** The BUG_172 fix (ADR-031 D20 docs.increments_carried and its backfill) reads every row of an accepted decision record's Increments table as an increment owed to the queue. Rows that are not increments were counted too, and the backfill queued them on 2026-12-02: Q223 "ADR-010 fast follow" (increment DEC_ADR_010#Fast follow; the row reads "Automatic bisect of a new red to its commit (out of v1 by ruling)") and Q224 "ADR-014 later" (increment DEC_ADR_014#Later; the row reads "More than one repo leg per session (ruling 6)", "Not built here"). The user removed both from the queue the same day.
+
+   **Expected:** A row that a ruling puts out of scope ("out of v1 by ruling", "Not built here", a Later or Fast follow row) is not an increment that must be carried. docs.increments_carried does not demand it be queued, and removing Q223 and Q224 does not make the check fail for the next session that declares or changes ADR-010 or ADR-014.
+
+   **Repro:** Read the Increments tables of docs/decisions ADR-010 and ADR-014 through rst_increments. Each yields a row (ids Fast follow and Later) that is neither marked Built nor Dropped. With no queue entry or open backlog item naming DEC_ADR_010#Fast follow or DEC_ADR_014#Later, the rule lists both as carried by nothing. Checked 2026-12-02: the queue holds no entry naming either, and the rule's reading of both pages returns exactly these two unmarked rows. So the removal DOES leave docs.increments_carried (block) failing for any session whose declared decisions or changed pages include ADR-010 or ADR-014, until the rows are marked or the rule learns to skip them.
+
+   **Suspected cause:** rst_increments (core/docformat) treats every first-cell row as an increment, and _docs_increments_carried (core/rules) accepts only built, dropped-with-a-ruling, queued or backlog-named rows. There is no category for a row deferred or put out of scope by a ruling, and the Dropped marker demands a ruling reference that these rows spell in prose. Unverified beyond the reading above.
+
+   **Affected:** :need:`COMP_CORE_RULES` (docs.increments_carried, _docs_increments_carried), :need:`COMP_CORE_DOCFORMAT` (rst_increments, _BUILT, _DROPPED, _RULING_REF). Related: BUG_172 (the fix this regresses from), ADR-031 D20, ADR-010, ADR-014. The 13 simultaneous queue proposals the same backfill made are a separate matter, ruled "no proposals" and covered by Q247.
+
+   **Fix sketch / next step:** Run bug-reproducer first: a red test where an accepted record has a Later or Fast follow row, put out of scope by a ruling, with nothing queued, expecting docs.increments_carried to pass. Design is for feature-architect: either a recognised marker for a deferred row (for example Deferred citing a ruling, as Dropped does) or a rule that rows under a Later or Fast follow id are not increments; then mark or reword the ADR-010 and ADR-014 rows so neither fails the check. The backfill must not queue such rows again.
+
+   **Repro proof:** tests/test_bug_177_repro.py::test_BUG_177_rows_ruled_out_of_scope_are_not_demanded_on_the_queue, committed 88ce2a3 (2026-12-04), strict xfail. It asserts that docs.increments_carried passes for a declared, accepted record whose only unbuilt rows are ADR-010's Fast follow and ADR-014's Later rows (copied verbatim), with nothing on the queue or the backlog; today the gate blocks, naming DEC_ADR_001#Fast follow and DEC_ADR_001#Later. On the real pages, rst_increments returns exactly these two rows as neither built nor dropped by a ruling, and the queue names neither.
+
+   .. invariant-history:
+      - from: filed
+        to: reproduced
+        reason: 'red repro committed 88ce2a3: tests/test_bug_177_repro.py, strict xfail'
+        forced: false
+        evidence: 88ce2a323f8d9b38f9d8f3dd78eb64e914c1c56b
+      - from: reproduced
+        to: fixed
+        reason: docs.increments_carried skips rows a ruling put out of scope (DEC_ADR_031_B177)
+        forced: false
+
+.. bug:: Sweep: tests/test_adr_014_migrate_to_repo.py::test_a_failed_repo_merge_is_half_landed_and_resume_finishes_it fails
+   :id: BUG_178
+   :status: fixed
+   :sweep_key: test:tests/test_adr_014_migrate_to_repo.py::test_a_failed_repo_merge_is_half_landed_and_resume_finishes_it
+   :affects: COMP_CORE_STOREMIGRATE
+
+   The 2026-12-03 sweep ran `commands.coverage`: 14503 executed, 4 failing. `tests/test_adr_014_migrate_to_repo.py::test_a_failed_repo_merge_is_half_landed_and_resume_finishes_it` failed in the whole-suite run and again when re-run alone.
+
+   Filed by `invariant sweep run`; this key is not filed again while this item is open.
+
+   .. invariant-history:
+      - field: affects
+        was: null
+        now: COMP_CORE_STOREMIGRATE
+        reason: link the sweep bug to the element its failing test exercises (docs.needs_traceable)
+        date: '2026-12-03'
+      - from: filed
+        to: reproduced
+        reason: null
+        forced: false
+      - from: reproduced
+        to: fixed
+        reason: null
+        forced: false
+
+.. bug:: Sweep: tests/test_adr_014_migrate_to_repo.py::test_a_project_with_no_wiring_installed_gets_none fails
+   :id: BUG_179
+   :status: fixed
+   :sweep_key: test:tests/test_adr_014_migrate_to_repo.py::test_a_project_with_no_wiring_installed_gets_none
+   :affects: COMP_CORE_STOREMIGRATE
+
+   The 2026-12-03 sweep ran `commands.coverage`: 14503 executed, 4 failing. `tests/test_adr_014_migrate_to_repo.py::test_a_project_with_no_wiring_installed_gets_none` failed in the whole-suite run and again when re-run alone.
+
+   Filed by `invariant sweep run`; this key is not filed again while this item is open.
+
+   .. invariant-history:
+      - field: affects
+        was: null
+        now: COMP_CORE_STOREMIGRATE
+        reason: link the sweep bug to the element its failing test exercises (docs.needs_traceable)
+        date: '2026-12-03'
+      - from: filed
+        to: reproduced
+        reason: null
+        forced: false
+      - from: reproduced
+        to: fixed
+        reason: null
+        forced: false
+
+.. bug:: Sweep: tests/test_adr_014_migrate_to_repo.py::test_an_edited_local_agent_is_committed_as_edited_and_named fails
+   :id: BUG_180
+   :status: fixed
+   :sweep_key: test:tests/test_adr_014_migrate_to_repo.py::test_an_edited_local_agent_is_committed_as_edited_and_named
+   :affects: COMP_CORE_STOREMIGRATE
+
+   The 2026-12-03 sweep ran `commands.coverage`: 14503 executed, 4 failing. `tests/test_adr_014_migrate_to_repo.py::test_an_edited_local_agent_is_committed_as_edited_and_named` failed in the whole-suite run and again when re-run alone.
+
+   Filed by `invariant sweep run`; this key is not filed again while this item is open.
+
+   .. invariant-history:
+      - field: affects
+        was: null
+        now: COMP_CORE_STOREMIGRATE
+        reason: link the sweep bug to the element its failing test exercises (docs.needs_traceable)
+        date: '2026-12-03'
+      - from: filed
+        to: reproduced
+        reason: null
+        forced: false
+      - from: reproduced
+        to: fixed
+        reason: null
+        forced: false
+
+.. bug:: Sweep: tests/test_adr_014_migrate_to_repo.py::test_the_round_trip_resolves_the_same_values_labelled_store_then_repo fails
+   :id: BUG_181
+   :status: fixed
+   :sweep_key: test:tests/test_adr_014_migrate_to_repo.py::test_the_round_trip_resolves_the_same_values_labelled_store_then_repo
+   :affects: COMP_CORE_STOREMIGRATE
+
+   The 2026-12-03 sweep ran `commands.coverage`: 14503 executed, 4 failing. `tests/test_adr_014_migrate_to_repo.py::test_the_round_trip_resolves_the_same_values_labelled_store_then_repo` failed in the whole-suite run and again when re-run alone.
+
+   Filed by `invariant sweep run`; this key is not filed again while this item is open.
+
+   .. invariant-history:
+      - field: affects
+        was: null
+        now: COMP_CORE_STOREMIGRATE
+        reason: link the sweep bug to the element its failing test exercises (docs.needs_traceable)
+        date: '2026-12-03'
+      - from: filed
+        to: reproduced
+        reason: null
+        forced: false
+      - from: reproduced
+        to: fixed
+        reason: null
+        forced: false
+
+.. bug:: A session needing a user-only command hands the user a line to type instead of filing a signing request, and an override of guidelines.user_rules_ruled needs no signature
+   :id: BUG_182
+   :status: filed
+   :severity: medium
+   :priority: high
+   :area: signed-rulings
+   :affects: COMP_CORE_RULES,COMP_DATA_AGENTS,COMP_CLI_SIGNED_VERDICTS
+   :decided_by: DEC_ADR_037_D21
+
+   **Symptom:** A managed project's session was blocked at the merge by the engine gate guidelines.user_rules_ruled (its compliance-reviewer had committed the change). The session stopped and handed the user a line to type at the terminal: invariant override guidelines.user_rules_ruled --id <session> --by <signer> --reason "<why>". The reviewer bailed [NEEDS-USER] instead of filing a signing request. Separately, the same override, on an engine rule, needs no signature at all.
+
+   **Expected:** Where a signer is registered, a session that needs a command only the user may authorise files a signing request (ADR-037), the user signs on the oracle page or phone, and the session runs the command and goes on. A line to type at the Mac is not the route (user, 2026-12-05: "the main intention behind designing the signing procedure in Oracle was to be able to proceed with this kind of commands"). And a pass on a gate that guards the user's own rulings is not something a session grants itself.
+
+   **Repro:** (1) In a project with a registered signer, change an owner: user rule or layer map without a new ruling so guidelines.user_rules_ruled blocks the merge; the reviewer's only offered route is a bail with a line to type. (2) In a session, run invariant override guidelines.user_rules_ruled --reason x: it is granted at once with no --by, no confirmation and no signature. Shown by mistake on 2026-12-05; the grant was withdrawn unspent with --clear.
+
+   **Suspected cause:** Two gaps, both read in the code and docs, not run. (a) cmd_override (src/invariant/cli/main.py, about line 4819) reaches _confirmed, and so the signed route, only when get_rule(rule) is None and user_owned_guideline(...) holds. An engine rule such as guidelines.user_rules_ruled (src/invariant/core/rules.py, about line 7331) skips that branch: no by, no confirmation, no signature. (b) The compliance-reviewer template (src/invariant/data/agents/compliance-reviewer.md, "A blocking ruling, signed on the oracle page", about lines 381-420) names only except, loosen, retire, plugins essential and plugins approve as signable. ADR-037 D21 lists an override of an owner: user guideline among the rulings that stay "signed only where the run cannot land without them (rulings 8 to 10)", so the template omits a command D21 puts in the signed set. D21 does not mention an override of an engine gate guarding user rulings; that case is a design question.
+
+   **Affected:** :need:`COMP_CORE_RULES`, :need:`COMP_DATA_AGENTS` (compliance-reviewer template), :need:`COMP_CLI_SIGNED_VERDICTS`; ADR-037 (D21, DEC_ADR_037_D21), ADR-032 D7. Related: IDEA_085, IDEA_084 (Decline on the page).
+
+   **Fix sketch / next step:** Run bug-reproducer first: a red test that override of guidelines.user_rules_ruled granted by a session with no signature is refused, and a test that the reviewer template lists override among the signable blocking rulings. Design for feature-architect, which should rule: (1) whether the override of an engine gate that guards user rulings (guidelines.user_rules_ruled, and any sibling such as the baseline shrink gate) needs --by and the signed route like an owner: user guideline; (2) the reviewer template gains override of an owner: user guideline, and of such a gate, as signable blocking rulings; (3) the report and bail text no longer tell the user to type the line where a signer is registered.
+
+.. bug:: The session-id parser walk test fails on main: guidelines verdicts propose carries the shared --id but resolves no session
+   :id: BUG_183
+   :status: fixed
+   :severity: low
+   :priority: medium
+   :area: cli,tests
+   :affects: COMP_CMD_SESSION
+
+   **Symptom.** tests/test_idea_042_session_id_arg.py::TestTheParserWalk::test_the_shared_id_is_on_no_command_that_resolves_nothing fails on main, before IDEA_087 touched anything. The stray command it names is guidelines verdicts propose: the parser walk finds the shared --id option on a command that resolves no session.
+
+   **Expected.** The shared --id appears only on commands that resolve a session, as IDEA_042 requires; the walk passes.
+
+   **Repro.** Run that one test on the base commit. It fails the same way there. Seen in a scoped run by the IDEA_087 feature-architect.
+
+   **Suspected cause.** guidelines verdicts propose was added by ADR-037 increment 5 (DEC_ADR_037_I5) and registered with the shared session argument without resolving a session. Either the command should not carry --id, or it should resolve one; or the test needs an explicit, reasoned allowance. Not established.
+
+   **Why it matters.** Pre-existing red on main; it fails test.all_pass for every session that runs the file.
+
+   **Next step.** Decide which side is wrong against IDEA_042 intent, then fix that side. Reproduce first.
+
+   .. invariant-history:
+      - from: filed
+        to: reproduced
+        reason: ADR-040 inc 5 removes guidelines verdicts propose; the parser walk passes
+        forced: false
+        ruling: user, ADR-040 ruling 10 (DEC_ADR_040_D10), accepted
+        evidence: 3afba180c63f1a88bc6edee47cf74d5ece71d08e
+        intermediate: true
+      - from: reproduced
+        to: fixed
+        reason: ADR-040 inc 5 removes guidelines verdicts propose; the parser walk passes
+        forced: false
+        ruling: user, ADR-040 ruling 10 (DEC_ADR_040_D10), accepted
+        evidence: 3afba180c63f1a88bc6edee47cf74d5ece71d08e
+
+.. bug:: The ruleset pin test hard-codes a digest that changes with every ruleset render, and fails on main
+   :id: BUG_184
+   :status: filed
+   :severity: low
+   :priority: medium
+   :area: guidelines,tests
+   :affects: COMP_DOMAINS_GUIDELINES
+
+   **Symptom.** tests/test_adr_014_guidelines_store.py::TestTheProof::test_this_repositorys_ruleset_pin_is_unchanged asserts the ruleset digest d8f4e1c17577, while this repository ruleset is now af128d485c50 (CLAUDE.md, docs/guidelines/ruleset.yaml). It fails on main.
+
+   **Expected.** The test proves the repository pin matches its own ruleset by reading the pin, not by comparing against a literal that changes with each render.
+
+   **Repro.** Run that one test on main. It fails with the stored digest against the literal.
+
+   **Suspected cause.** A digest literal copied into the test when the ruleset was rendered; every later render invalidates it.
+
+   **Why it matters.** Pre-existing red on main; every ruleset change will break it again until it reads the pin.
+
+   **Next step.** Change the test to read the pin from the rendered ruleset (or the manifest pin) and compare it with the digest recomputed from the ruleset file. Reproduce first; the test itself is the proof.
+
+.. bug:: Hook says 'pinned rules cannot be read (no base recorded) ... verdict refused' when nothing is refused
+   :id: BUG_185
+   :status: filed
+   :affects: COMP_CORE_RULES
+
+   Seen in a managed project's session whose tree changed the ruleset after the pipeline pinned it. The guidelines hook prints 'the ruleset in the tree is not the one this pipeline pinned, and the pinned rules cannot be read (no base recorded ...): a verdict is refused until they agree', yet verdicts submit was accepted with no --force. Reading of the code (unverified by a test): core/rules.py _turn_guidelines declares changed = None and never assigns it, so _pin_refusals always gets an empty base. The message misleads agents into stopping.
+
+.. bug:: override --to on an engine pipeline gate files no signing request and records a grant the advance never spends
+   :id: BUG_186
+   :status: filed
+   :severity: medium
+   :priority: high
+   :area: signed-rulings
+   :affects: COMP_CORE_RULES,COMP_CLI_SIGNED_VERDICTS,COMP_DATA_AGENTS
+
+   **Symptom:** In a managed project (2026-12-07) the compliance-reviewer met a BLOCK from plugins.removal_proven, an engine gate on the reviewing -> committed advance, and asked for the user's signature with invariant override plugins.removal_proven --to <signer> --reason '...'. No signing request was filed and the oracle page showed nothing to sign; instead an unspent grant was recorded on the session (pending_overrides, calls 1), granted by the agent with no by and no signature. The grant then did nothing: pipeline advance committed still printed the BLOCK, because a grant on an engine rule is good for calls at a hook, and this gate fires at no hook. The only route past it was pipeline advance committed --force --reason, which the coordinator ran on the user's written ruling.
+
+   **Expected:** (1) --to on a rule the signing route does not cover is refused, saying why, not silently ignored. (2) override refuses, or warns, for a rule that fires at no hook event, naming the real route (_override_routes already knows it). (3) A user-only exception to a blocking engine gate has a signed route, so the user can sign it on the oracle page as they asked (user, 2026-12-07: 'If you need my approval, file a proper case and send an approval and I sign it').
+
+   **Repro:** In a session whose advance is blocked by an engine pipeline gate that fires at no hook (e.g. plugins.removal_proven), run invariant override <rule> --to <signer> --reason x: it is granted at once, no request file appears under the signing requests, and pipeline advance <state> still blocks.
+
+   **Suspected cause:** cmd_override (src/invariant/cli/main.py, about line 4946) takes the signed branch only when get_rule(rule) is None and the guideline is owner: user; otherwise it ignores --to and calls grant_override. Grants on engine rules are spent only at hooks. Same root as BUG_182, part (a).
+
+   **Affected:** :need:`COMP_CORE_RULES`, :need:`COMP_CLI_SIGNED_VERDICTS`, :need:`COMP_DATA_AGENTS` (the reviewer template's signing route). Related: BUG_182.
+
+   **Fix sketch / next step:** bug-reproducer: red tests that override --to on an engine rule is refused or files a request, and that a grant on a hookless gate is refused with the advance --force route named. Then design with BUG_182: a signed form of advance --force (or of a gate grant) for gates that guard a user-only exception.
+
+.. bug:: session next --keep-open launches a continuation whose resume is refused while the launching window stays live
+   :id: BUG_187
+   :status: filed
+   :severity: medium
+   :priority: high
+   :area: hand-over
+   :affects: COMP_CLI_SESSION_NEXT
+
+   **Symptom:** In a managed project (2026-12-07) a session window ran invariant session next --wait --keep-open to hand its own continuation to a fresh window. The new window's first step, invariant session resume <name>, was refused: 'bound to a LIVE host session ... Wait for that host to end, or pass force'. The launching window stayed open because of --keep-open, and session next waited for the new window to bind, so neither could move: the queue entry failed ('no invariant session was bound to the hand-over's window, twice') and a second one was queued. The user had to close the old window by hand before resume worked.
+
+   **Expected:** A continuation launched by session next for its own session binds without force: the hand-over that launched it is the deliberate transfer the live-binding guard exists to require, so resume of a session whose pending hand-over names this window (or whose launching host is the one waiting in session next) succeeds and the old host is released.
+
+   **Repro:** In a working session, run invariant session next --wait --keep-open. In the window it opens, run invariant session resume <session>: refused while the first window lives.
+
+   **Affected:** session hand-over (session next, session resume binding guard). Related: Q203-style failed entries in a managed project's queue.
+
+   **Fix sketch / next step:** bug-reproducer: a red test that resume from the window session next launched is refused while the launcher lives. Then either record the pending hand-over on the session so resume accepts its target, or have session next release the binding once it has launched, before waiting.
+
+   .. invariant-history:
+      - field: affects
+        was: null
+        now: COMP_CLI_SESSION_NEXT
+        reason: link to the session hand-over component so docs.needs_traceable passes
+        date: '2026-12-08'
+
+.. bug:: Boundary import rules call a file that cannot import 'unanswerable' and block on it
+   :id: BUG_188
+   :status: fixed
+   :affects: COMP_CORE_FINDINGS
+
+   Symptom. In a Flutter project (ecosystems: [flutter]) a change that edits a plug-in's ARB word files (``packages/plugins/<id>/lib/l10n/*.arb``) fails guidelines.mechanical_clean with blocker findings 'unanswerable (no configured adapter can answer this file's references)' on plugins.<id>.imports-declared and on a layer rule (layers.interface-adapters-depends-inward). The same happens for pubspec.yaml, l10n.yaml, test fixtures (.json) and audio assets (.ogg) under a plug-in's paths (a baseline --record dry-run lists 74 such findings), and the baseline refuses to record them ('a record of part of the tree is no record'). The only routes left are a signed exception or a map exclude per file type.
+
+   Expected. A file that positively cannot carry imports (a data, word, config or binary file) has no references to check, so a boundary rule should pass it, as the coverage gate learned for binary files (BUG_036): a fact about the file, not a relaxation. Only a file of a language that can import, and that no adapter reads, is unanswerable.
+
+   Mechanism. core/findings.py _boundary(): references(rel) returns None for any suffix the configured adapters do not parse, and None is turned into an 'unanswerable' blocker. Plug-in rules apply to plugin.paths (``packages/plugins/<id>/**``), which take in every file of the package, not only sources.
+
+   Workaround used in the consuming project (2026-12-08): each plug-in's map entry excludes its ``lib/l10n/*.arb``, and a signed exception sets the plug-ins' ARB files aside from the layer rule, as one had for the SDK's ARB files on 2026-12-04.
+
+   **Repro proof:** ``tests/test_bug_188_repro.py::test_BUG_188_a_new_packages_files_that_cannot_import_are_not_unanswerable``, under a strict xfail that expects only a failed assertion. In a pub workspace on the flutter adapter a branch adds one plug-in package whose Dart imports are all declared; the test asserts that ``guidelines.mechanical_clean`` reports none of its files as unanswerable and does not block. Today it blocks with five such findings: ``pubspec.yaml``, ``l10n.yaml``, an ARB file, a JSON asset and a PNG. A new package is not the condition: editing ``l10n.yaml`` in a package already on the base gives the same finding. Checked beside it, and to stay as it is: a ``.kt`` and a ``.py`` file in the package are unanswerable. Not asserted: the layer rule, ``.ogg`` files, and the baseline's refusal, which this entry names too.
+
+   .. invariant-history:
+      - field: affects
+        was: null
+        now: COMP_CORE_FINDINGS
+        reason: link to the findings evaluator component so docs.needs_traceable passes
+        date: '2026-12-08'
+      - from: filed
+        to: reproduced
+        reason: 'red: tests/test_bug_188_repro.py::test_BUG_188_a_new_packages_files_that_cannot_import_are_not_unanswerable, the gate reports a new package''s pubspec.yaml, l10n.yaml, ARB, JSON and PNG as unanswerable'
+        forced: false
+        evidence: be734a659ff68bd22fe25df4b9d083caa5cf3e84
+      - from: reproduced
+        to: fixed
+        reason: a file of a kind that cannot import has no references (DEC_ADR_012_B188); fixed in session 010a1082
+        forced: false
+        evidence: 4058ea214facb1b3df79e4f50ae760543afb7595
+
+.. bug:: A finished chained or launched Claude never exits: the ADR-038 hand-over does not end it, so Terminal windows pile up
+   :id: BUG_189
+   :status: fixed
+   :severity: critical
+   :priority: high
+   :area: cli/session_next
+   :affects: COMP_CLI_SESSION_NEXT,COMP_CLI_HOST_CLOSE,COMP_HOSTS_TERMINAL_TABS
+
+   **Symptom:** Launched and chained Claude sessions never exit after they finish. On 2026-12-09 eleven Terminal windows were open. None was an empty "Process completed" tab: each still held a live claude process, so the tab self-close (ADR-031 D16, hosts/terminal_tabs, IDEA_068) never acts, because it only acts once Claude has exited. One example is a chained session in another managed project. It finished and handed over, and its successor was launched and is running. Its own claude process is still alive, so the ADR-038 hand-over (the successor binds, then this window ends) did not end it. Five more windows, from 2026-11-30, run a resumed claude with remote control in a shell, with no live invariant session behind them. The user called this the highest-priority bug: "it is spamming the system".
+
+   **Expected:** Once a finished session's successor has bound, the finished session's Claude process ends, and its window with it. A launched Claude whose invariant session has landed, been abandoned or been torn down does not stay alive. Windows do not pile up.
+
+   **Repro:** Chain two sessions in a managed project so the first finishes and its successor is launched and binds (ADR-038). Inspect the process list and the Terminal windows: the first session's claude is still running and its window is open. Repeat across several chained sessions and the windows accumulate.
+
+   **Suspected cause:** unknown, needs investigation. The ADR-038 hand-over relies on the launching window ending after the successor binds, and the tab self-close relies on Claude having already exited. Nothing in between forces Claude to exit, so a Claude that stays alive keeps its window open indefinitely.
+
+   **User rulings 2026-12-09 (requirements, not design):**
+
+   1. Launched and chained Claude sessions run in the background, in a detached tmux session instead of a Terminal window. The user sees them through Claude Code Remote Control (already passed as --remote-control). An open-in-Terminal action, in the CLI and on the oracle page, attaches a Terminal window when the user wants to take over at the Mac. Plus a forced end: once the successor has bound, the finished session's Claude is terminated (SIGTERM, then a hard kill after a bound), and a sweep reaps launched Claude processes whose invariant session has landed, been abandoned or torn down.
+   2. tmux is the multiplexer. It is not installed on this Mac yet, so init and doctor must require or install it. How is still to be asked of the user, with options.
+   3. The existing ruling stands: a landed session the user typed into is never ended automatically. With background launch it stays reachable via remote control and attach.
+   4. The stale windows open today are the user's to close. Nothing touches them.
+
+   **Affected:** COMP_CLI_SESSION_NEXT (the hand-over), COMP_CLI_HOST_CLOSE (the landing closer), COMP_HOSTS_TERMINAL_TABS (the tab self-close that never acts on a live process). Host-neutral constraint: Claude Code, tmux and Terminal specifics stay in hosts/; the oracle never imports hosts/; only the CLI joins them. Related: BUG_098 and BUG_100 (earlier window-close defects), BUG_164, BUG_166, BUG_167, BUG_168 (landing never ends its window), IDEA_064 and ADR-031 (finished sessions end their own window), IDEA_068 (tab self-close when Claude exits), ADR-038 (the successor hand-over). This is not a duplicate of any of them: all fixed, and each assumes Claude exits.
+
+   **Fix sketch / next step:** Bugfix lane. bug-reproducer proves the red first: a finished session whose successor has bound still has a live Claude process. Then feature-architect amends ADR-031 and ADR-038 or writes a new ADR docs-first, then TDD.
+
+   **Repro proof:** ``tests/test_bug_189_repro.py::test_BUG_189_a_bound_successor_ends_the_finished_claude_nobody_typed_in`` under a strict xfail. It drives the real hook command into the window's attention record: the chained launch's prompt, the landing stamp read from that record (prompts 1, background ledger empty), then the hand-back of the agent that ran the teardown in the hook's form (BUG_167's enqueued form). It then runs the real ``HandOver`` with recorded hands for the choice, launch and bind, and the real ``host_close.end_landed_window`` as its end step, over fake process seams. It asserts that once the successor is bound and nobody typed in the window, the hand-over ends the finished Claude (outcome ``ended``, the finished pid signalled). Today the outcome is ``asked`` and nothing is signalled: the end step says "the person typed in the window after the landing; it is theirs". The same harness without the hand-back goes green (``ended``), so it can tell the two apart. Evidence from the managed projects' landing records since ADR-038: every ``asked`` outcome (7) is a landing whose teardown ran in an agent the background ledger did not hold at the landing. In each, the attention record's prompt count rose above the stamp after the landing (in the latest, 33 s after the teardown). Landings whose carrier the ledger held ended (40). Why the ledger did not hold those carriers is not established here. This proof covers the hand-over path only. It does not cover the five resumed windows with no invariant session behind them.
+
+   .. invariant-history:
+      - from: filed
+        to: reproduced
+        reason: 'red: tests/test_bug_189_repro.py, a bound successor and no person''s prompt after the landing, yet the hand-over answers asked and does not end the finished claude: the teardown agent''s hand-back reads as the person typing'
+        forced: false
+        evidence: 4787878eeafeaa83c0e916414128c45eaaa7d8d1
+      - from: reproduced
+        to: fixed
+        reason: null
+        forced: false
+        evidence: 18978a64fe6e0a9e15b3fa6182725b8d55e25d6d
+
+.. bug:: item transition --evidence writes a full 40-hex hash that a device_ids project's privacy.clean then blocks on
+   :id: BUG_190
+   :status: filed
+   :severity: high
+   :priority: high
+   :area: item,privacy
+   :affects: COMP_DOMAINS_WORKITEM,COMP_CMD_ITEMS,COMP_CORE_PRIVACY
+
+   **Symptom.** ``invariant item transition <ID> <status> --evidence <commit>`` writes the full 40-hex commit hash into the work item record. A project whose ``privacy.patterns`` enables the opt-in ``device_ids`` pattern (Heap does) then has ``privacy.clean`` block every later session that touches the backlog file, on a line that session did not write. Found 2026-12-09 in Heap session e0bddb3d, which repaired the one instance by hand to the short hash.
+
+   **Expected.** The engine writes the short hash the way commit subjects cite it, or ``privacy.clean`` recognises a hash in an evidence field as a commit and not a device id. A project that enables ``device_ids`` can record transition evidence without a hand edit, and a session is never blocked by a line it did not write.
+
+   **Repro.** In a project whose manifest enables ``device_ids``, transition a reproduced bug with ``--evidence <commit>``, then run a later session that touches the backlog file. The scan reports a ``[device_ids]`` finding on the evidence value (full 40-hex) and refuses.
+
+   **Suspected cause.** The ``device_ids`` pattern in ``src/invariant/core/privacy.py`` has a ``[0-9A-Fa-f]{40}`` arm that matches every full commit hash; that is by design and the reason the pattern is opt-in. ADR-022 DEC_ADR_022_D1 makes ``--evidence`` resolve to a full hash through ``core/git.resolve_commit`` and record it on each history row, and the work-item domain persists it as written. Same family as the fixed BUG_090 (the sweep wrote 40-hex shas; fixed 680d00a by writing 12-hex), but a different writer: BUG_090's fix did not cover the evidence field.
+
+   **Affected.** ``domains/workitem`` and the ``item transition`` command (COMP_DOMAINS_WORKITEM, COMP_CMD_ITEMS, ADR-022 D1), and ``core/privacy`` (COMP_CORE_PRIVACY) if the fix is on the scan side.
+
+   **Fix sketch / next step.** Prove first with a red test: in a fixture project with ``device_ids`` enabled, a ``--evidence`` transition leaves a record the scan accepts. Preferred direction, matching BUG_090: persist the evidence as a 12-hex short hash after validating it against the full resolution (the refusal of a name that is no commit stays), and have every reader that compares or resolves evidence match by prefix so older full-hash rows still read. Which side owns the fix (writer shortens, or scan exempts an evidence field) is a design choice for ``feature-architect``; audit every other persisted full hash while there (history rows, the dated ``Fixed`` note). Related: BUG_090 (sibling, fixed), ADR-022.
+
+.. bug:: A failed hand-over leaves a project's chain with nothing to drive it, and the oracle page offers no way to start an idle chain
+   :id: BUG_191
+   :status: fixed
+   :severity: high
+   :priority: high
+   :area: oracle/chain
+   :affects: COMP_CLI_SESSION_NEXT
+
+   **Symptom:** When a finished session's ADR-038 hand-over fails, the project's chain is left with nothing to drive it, and the oracle page offers no way to start it again. Evidence 2026-12-09, from another managed project: a finished session's hand-over launched the queue's next entry. That successor never bound (BUG_192), and the hand-over marked the entry failed after two tries, then ended, without trying any other runnable entry. Since ADR-038 the oracle no longer starts sessions itself (it keeps the queue, the health checks and crash resume), so with no live session left to run the next-session step, the chain sat idle. The chain status read "running; following nothing", with no current session, not paused, nothing held, while runnable entries stayed queued. The entry that waited on the failed one could not run. The user noticed no chain was running and found no option on the oracle page to run it. Only the CLI restarted it: oracle chain start with the project and an optional entry. A retry entry was queued at the head with queue add --retry-of and then started; it bound in 5 s.
+
+   **Expected:** A failed hand-over does not leave runnable queued entries with no driver: the chain either carries on to another runnable entry or surfaces plainly that it is idle and needs a start. The oracle page offers a way to start or run a project's idle chain, without the CLI.
+
+   **User rulings 2026-12-09:** recorded as ADR-042 ruling 7; the decisions that answer it are DEC_ADR_042_D10 and DEC_ADR_042_D11.
+
+   **Repro:** In a project with several runnable queue entries, let a finished session's hand-over launch the next entry and have that successor fail to bind twice (BUG_192 produces this). The hand-over marks the entry failed and ends. Run oracle chain status for the project: the chain shows running, following nothing, with entries still queued. Open the oracle page for the project: no control starts the chain.
+
+   **Suspected cause:** Two gaps. (1) The hand-over gives up after one failed entry instead of trying another runnable one, and nothing else takes over because ADR-038 moved starting out of the oracle. (2) The oracle page has no start action for a chain that follows nothing, although the CLI start exists. Exact ownership is unknown; needs investigation.
+
+   **Affected:** COMP_CLI_SESSION_NEXT (the hand-over), the oracle chain (ADR-027 chain start; ADR-038: session launches its successor, oracle only queue, health checks and crash resume), and the oracle page (IDEA_027, oracle mobile control panel). Related: BUG_189 and BUG_192 (same hand-over).
+
+   **Fix sketch / next step:** Bugfix lane, together with BUG_189 and BUG_192 in session ff390ad0. bug-reproducer proves the red first: a hand-over whose successor fails to bind leaves runnable entries with no driver, and the oracle page has no start for an idle chain. The design goes in the ADR docs-first, not in this entry.
+
+   **Repro proof:** ``tests/test_bug_191_repro.py``, two tests, each under a strict xfail, proven red against the committed code at e9a996d. (1) ``test_BUG_191_a_failed_hand_over_leaves_the_runnable_entry_with_a_driver`` queues three entries, lands a chained session on the first through the real ``session teardown`` and runs the real ``HandOver`` over the composition root's real hands (``_hand_over_hands``), the real chain step and ledger and the real queue. Only the window launch, the host's per-process records (so no successor binds), the process seams, the typer and the usage limits are fakes. Two oracle ticks (``ChainStep.step``) then see the finished window still open. It asserts the runnable third entry is launched, or that a line typed into a window or sent as a notice names it or the chain's start. Today the second entry is launched twice, marked failed, the hand-over ends ``unbound``, the ledger follows nothing, the finished window is kept with why ``unbound``, and no line names the third entry: nothing launches it and nothing tells anyone to. A control that lets the ticks see that kept window as a waiting window (why ``withheld``) passes, so the harness sees the surface. (2) ``test_BUG_191_the_oracle_page_offers_a_start_for_an_idle_chain`` reads the chain as the page does (``chainview.ChainReader``, the source of the page's chain buttons) for the state the failed hand-over left: nothing followed, not paused, the finished window kept, one runnable auto entry queued. It asserts some offered action derives (``chainview.derive``) to ``invariant oracle chain start`` for the project. Today only remove and pause are offered. A control with the entry in propose mode is offered a start and passes. Observed alongside: the Start row of the chain action table in ``docs/architecture/oracle.rst`` still says Start is offered only for propose-mode entries and backlog proposals, and ``tests/test_adr_027_inc3.py::TestTheRead::test_the_queue_offers_up_down_and_remove_by_position`` asserts that an idle chain's auto entry is not offered a start. Not asserted: whether the hand-over or the oracle drives the chain on, or what the start action is called.
+
+   .. invariant-history:
+      - from: filed
+        to: reproduced
+        reason: 'red: tests/test_bug_191_repro.py, a hand-over whose successor fails to bind twice leaves a runnable entry with nothing to start it or tell of it, and the oracle page''s chain view offers no start for an idle chain with a runnable auto entry'
+        forced: false
+        evidence: 7e7feb58bb9e740d20134763c0ccd106b286ae81
+      - from: reproduced
+        to: fixed
+        reason: null
+        forced: false
+        evidence: 18978a64fe6e0a9e15b3fa6182725b8d55e25d6d
+
+.. bug:: The hand-over ends a busy successor window whose session never bound: the bind hook reads the wrong "session X (" line, and a retry window never resumes
+   :id: BUG_192
+   :status: fixed
+   :severity: critical
+   :priority: high
+   :area: hosts/claude_code
+   :affects: COMP_CLI_SESSION_NEXT,COMP_CLI_HOST_CLOSE,COMP_HOSTS_CLAUDE_CODE
+
+   **Symptom:** A chained hand-over launched a successor window that never bound its invariant session, and the hand-over then ended that window while it was busy. Evidence 2026-12-09, from a chained session in another managed project: the successor window ran a diff of the queue file and then the session start command. The session registered, but the PostToolUse bind hook (hosts/claude_code, _bind_claimed_session_id, which runs _STARTED_ID.search over the whole tool output) matched the text "session handoff (" inside the diff, a queue ref reading "... retire session handoff (queue-and-end)", before the real "session <id> (" line. Adopting that bogus id raised and the error was swallowed, so the session stayed with no host. About ten minutes later the hand-over's bind wait (recorded 1220 s across two tries) ran out and it SIGTERMed the window while the window was waiting on a question to the user. The retry window found the unbound session with session status and carried on without session resume, so it never bound either; it too was ended while waiting on a question to the user. The queue entry was marked failed "no invariant session was bound to the hand-over's window, twice". The user saw a working session killed twice.
+
+   **Expected:** The session start line is read as the real session-start result, not any "session X (" text in the output, so the successor binds. And, independent of that, the hand-over never ends a busy window.
+
+   **User rulings 2026-12-09:** recorded as ADR-042 rulings 5 and 6; the decisions that answer them are DEC_ADR_042_D7, DEC_ADR_042_D8 and DEC_ADR_042_D9.
+
+   **Repro:** In a chained hand-over, have the successor window print output containing a line of the form "session <word> (" before the real session start line (for instance a diff of a queue file whose entry text mentions "session handoff (queue-and-end)"), then run the session start command in the same tool call. The session registers and stays hostless. Let the bind wait run out while the window waits on a question to the user: it is ended. The retry window, which finds the unbound session with session status and does not resume it, repeats the same.
+
+   **Suspected cause:** Two defects. (1) The bind hook picks the first "session X (" match anywhere in the output instead of the session start result line, and a failure while adopting the id is swallowed, leaving no trace. (2) The hand-over's timeout path ends the successor window without checking whether it is busy. A retry that finds an unbound existing session does not resume it (session resume) either.
+
+   **Affected:** hosts/claude_code (the bind hook, COMP_HOSTS_CLAUDE_CODE), COMP_CLI_SESSION_NEXT (the hand-over and its bind wait), COMP_CLI_HOST_CLOSE (ending the window). Related: BUG_189 (same hand-over, ADR-038, and the same session fixes both), ADR-038 (the successor hand-over), BUG_158 and BUG_163 (chained start bind, fixed), BUG_167 (hook-form hand-back reader, fixed).
+
+   **Fix sketch / next step:** Bugfix lane, together with BUG_189 in session ff390ad0. bug-reproducer proves the red first: output with a leading decoy "session X (" line leaves the session unbound, and a timed-out bind wait on a busy window ends it. The design goes in the ADR docs-first, not in this entry.
+
+   **Repro proof:** ``tests/test_bug_192_repro.py``, two tests, each under a strict xfail, proven red against the committed code at a4dc9d6. (1) ``test_BUG_192_the_session_start_binds_past_a_decoy_session_line`` sends the real hook command (``invariant hook post-tool-use``) the PostToolUse payload of one shell call, a diff of the queue file whose entry text holds "session handoff (" followed by the real "session <id> (<name>) registered" line. It asserts the registered session ends up bound to the payload's host session, which is the binding the hand-over's bind wait looks for (``by_host_session``). Today the host session is bound to no session. The same payload without the decoy binds, so the harness can tell the two apart. (2) ``test_BUG_192_the_hand_over_never_ends_a_busy_successor_window`` drives two successor windows through the real hooks: the chained prompt, a tool run, then a question to the user. Their attention records show prompts 1 and waiting on a question. Neither window runs session start. The test then runs the real ``HandOver`` over the composition root's real hands (``_hand_over_hands``). Only the choice, the ledger step, the launch and the process seams are fakes. It asserts that neither busy window is signalled. Today both are SIGTERMed when the bind wait (600 s) runs out, and the entry is marked failed "no invariant session was bound to the hand-over's window, twice". The activity signal already exists in the attention record (``prompts``, ``waiting``, ``turn``), and the composition root already holds a reader for it, but the unbound-window close (``CliHandOverHands.close`` to ``end_process``) never consults it. Not asserted: the corrective line the second ruling asks for, and whether a retry window resumes the unbound session. Both are left to the design.
+
+   .. invariant-history:
+      - from: filed
+        to: reproduced
+        reason: 'red: tests/test_bug_192_repro.py, a session start after a queue diff naming ''session handoff ('' leaves the window bound to no session, and the hand-over SIGTERMs two busy successor windows when the bind wait runs out'
+        forced: false
+        evidence: 54600d6f3e3e0d10f41b64aebf36242c77932753
+      - from: reproduced
+        to: fixed
+        reason: null
+        forced: false
+        evidence: 18978a64fe6e0a9e15b3fa6182725b8d55e25d6d
+
+.. bug:: Recorded guideline verdicts often carry no judge stamp, so the oracle page reads "Not stamped"
+   :id: BUG_193
+   :status: filed
+   :severity: medium
+   :priority: medium
+   :area: domains/pipeline
+   :affects: COMP_DOMAINS_PIPELINE,COMP_ORACLE_REVIEWS,COMP_HOSTS_CLAUDE_CODE
+
+   **Symptom:** Many verdicts recorded with ``invariant guidelines verdicts submit`` carry no ``agent`` and no ``model`` key in the pipeline's evidence, although a judge agent ran in that pipeline. The oracle page's review feed then reads "Not stamped" in place of "Judged by <agent> on <model>" (``oracle/reviews.verdict_view`` reads the two keys; ``oracle/panel`` words their absence).
+
+   **Evidence (2026-12-09, read-only from the state roots):** across the four registered projects, inside the 14-day review window, 527 of 1 576 verdict records have no agent stamp. In invariant's own state root (all pipelines) 688 verdicts are stamped and 157 are not, every one of the 157 with surface "cli". Per landing in invariant: session 0846954b 0 of 9 stamped; session a9da0135 0 of 9 stamped (its records' keys are citations, na_condition, note, rule, ruleset, state, status, surface, tests, token: no agent, no model); session 5824c4ef 9 of 17; session ff390ad0 6 of 25; while 3893bfed 16 of 16, 444f6c7b 9 of 9, b50a9a81 13 of 13 and ecffa8fe 9 of 9 are fully stamped. Each of those pipelines' evidence lists guideline-judge among agents_run.
+
+   **Expected:** every verdict an agent records carries the acting agent and its model, as ADR-040 says ``stamp_verdict_agent`` does ("stamps each verdict with the acting agent and its model, for audit only"), so the review of a landing can say who judged each rule.
+
+   **Repro:** unknown as a deterministic recipe. Within one project some landings are fully stamped, others not at all, and some mixed, so it is not a configuration switch. To reproduce, record a verdict from a judge subagent in a pipeline and read ``evidence.verdicts[-1]`` for ``agent`` and ``model``.
+
+   **Suspected cause:** not investigated. The stamp is the host's set-once write by the submission's token (``PipelineDomain.stamp_verdict_agent`` in src/invariant/domains/pipeline.py, called from the Claude Code host's hook). Where the acting agent comes from when the submit runs inside a subagent (the host's marker for the acting subagent, a re-judge pass, a submit made by the parent rather than the judge, or by the lander where no stamp is available) is the first thing to check. No further guess.
+
+   **Affected:** COMP_DOMAINS_PIPELINE (the set-once stamp), COMP_ORACLE_REVIEWS (shows "Not stamped"); the stamping call is made by the host hook (COMP_HOSTS_CLAUDE_CODE). Related: ADR-040 (DEC_ADR_040_D8, DEC_ADR_040_I3); ADR-043 DEC_ADR_043_D6 (the page does not flag an unstamped verdict, by the user's choice on 2026-12-09; this bug is why); IDEA_095. No gate reads the stamp (ADR-012 D1, ADR-040 D11), so the impact is audit information only.
+
+   **Fix sketch / next step:** run bug-reproducer first: record a verdict from a judge subagent through the real hook and assert agent and model land on the record; then compare a fully stamped landing against session a9da0135 to find what differs in how the submit was made. The design goes in the ADR docs-first, not in this entry.
+
+.. bug:: A dependency cycle through a carried-by link is never refused or reported, so a queue's head can be held for good
+   :id: BUG_194
+   :status: fixed
+   :severity: critical
+   :priority: high
+   :area: core/queue
+   :affects: COMP_CORE_QUEUE, COMP_CMD_QUEUE, COMP_DOMAINS_QUEUE
+
+   **Symptom:** A consuming project's queue held a dependency cycle that no command refused or reported. Entry A (Q208) waited on entry B (Q202). B was later closed done with its brief left "carried by" entry C (Q212), and C waits on A. Under ADR-027 D63/D64, a done entry with carriers counts as met only when its carriers are, so A waits on C and C waits on A. Every entry behind them (five more on the release path) was held for good. The cycle check (core/queue.py, the walk over ``waits_on`` between entries) follows only direct entry-to-entry waits, never the carried-by link, so neither ``queue wait-on``, ``queue add --waits-on`` nor ``session brief left --carried-by`` (or the teardown that closes the entry) refused it. Reproduce: Q1 waits on Q2; close Q2 done with the rest carried by Q3; Q3 waits on Q1. ``core.queue.waits`` then judges Q1 pending on "Q2 done, the rest carried by Q3 (queued)" and Q3 pending on Q1, and no command says so.
+
+   **Expected:** The cycle check follows carried-by links like waits_on, both when a wait is added and when a brief is left carried by an entry. A write that would close a cycle is refused, naming the loop (Q1 → Q2 carried by Q3 → Q1) and the edge to drop. ``queue list`` and the oracle show a cycle already in a queue as an error on each entry in it, so an existing one is found and not only new ones.
+
+   **Found:** 2026-12-10. The user ruled it urgent, top of invariant's queue, so it can never happen again.
+
+   **Repro proof:** ``tests/test_adr_027_waits.py::test_BUG_194_wait_closing_a_cycle_through_a_carried_by_link_is_refused``, under a strict xfail. Through ``QueueDomain`` (what ``queue wait-on`` calls) it queues Q1, Q2, Q3, makes Q1 wait on Q2, marks Q2 done with the reason ``carried_reason(["Q3"])``, checks that ``core.queue.waits`` already holds Q1 pending on "Q2 done, the rest carried by Q3 (queued)", then asserts ``wait_on("Q3", ["Q1"])`` is refused with a ``UsageError`` naming a cycle through Q1, Q2 and Q3, and that Q3's waits stay unset. Today the write is accepted (DID NOT RAISE UsageError): ``core/queue.cycle`` walks only ``waits_on``, never a done entry's carriers. Not asserted: the refusal's exact wording, the ``add --waits-on`` and ``session brief left --carried-by`` paths, or the ``queue list``/oracle report of an existing cycle; the expected behaviour names all of those too.
+
+   .. invariant-history:
+      - from: filed
+        to: reproduced
+        reason: 'red: tests/test_adr_027_waits.py::test_BUG_194_wait_closing_a_cycle_through_a_carried_by_link_is_refused, queue wait-on Q3 Q1 is accepted though Q1 waits on Q2, done with the rest carried by Q3'
+        forced: false
+        evidence: f05ec8a509c8a79db88a0ee1d6c51f5fc3524af8
+      - field: affects
+        was: null
+        now: COMP_CORE_QUEUE, COMP_CMD_QUEUE, COMP_DOMAINS_QUEUE
+        reason: link owning components for docs.needs_traceable
+        date: '2026-12-10'
+      - from: reproduced
+        to: fixed
+        reason: carried-by cycles refused and flagged; fixed with BUG_195 in session 5cd5258f
+        forced: false
+        evidence: 904c02c7f42f20b6ab5f035a4b1ee97e0af8c791

@@ -1,7 +1,9 @@
 """ADR-016 increment 1: the docs assessment, `docs assess` and the doctor row.
 
 D1: three checks (sections, areas, links), each a setting, gaps grouped by
-check, deterministic with a digest of the inputs. D2: source areas from the
+check, deterministic with a digest of the inputs. ADR-047 D3 adds two, on by
+default (size, levels): this project's pages lie on no level, which is one gap
+here; the rest of them is test_adr_047_assess's. D2: source areas from the
 adapter, from globs or from a declared list. D3: `invariant docs assess` and
 the `docs assessment` doctor row through the rule `docs.assessment`. D9: the
 `docs.assess` keys, refused by name when unknown, at every config level but
@@ -79,7 +81,7 @@ def gaps(assessment, check: str) -> list[str]:
 class TestKeys:
     def test_defaults_are_the_starters_shape(self, tmp_path):
         m = Manifest.from_raw({}, root=tmp_path, path=tmp_path / "m.yaml", env={})
-        assert m.get("docs.assess.checks") == ["sections", "areas", "links"]
+        assert m.get("docs.assess.checks") == ["sections", "areas", "links", "size", "levels"]
         assert m.get("docs.assess.sections") == [
             "Layers",
             "Component responsibilities",
@@ -184,7 +186,9 @@ class TestKeys:
 class TestAssessment:
     def test_gaps_by_check(self, toy):
         a = assess(Manifest.locate(toy))
-        assert a.checks == ("sections", "areas", "links")
+        assert a.checks == ("sections", "areas", "links", "size", "levels")
+        assert gaps(a, "size") == []
+        assert gaps(a, "levels") == ["docs/architecture"]
         assert gaps(a, "sections") == ["Compliance checklist"]
         assert gaps(a, "areas") == ["pkg/beta"]
         assert gaps(a, "links") == ["overview.md:9"]
@@ -231,7 +235,7 @@ class TestAssessment:
         )
         a = assess(Manifest.locate(toy))
         assert a.checks == ("sections",)
-        assert a.off == ("areas", "links")
+        assert a.off == ("areas", "links", "size", "levels")
         assert {g.check for g in a.gaps} == {"sections"}
         text = a.render()
         assert "areas: off" in text
@@ -298,10 +302,10 @@ class TestAssessment:
         a = assess(Manifest.locate(toy))
         text = a.render()
         assert text.splitlines()[0].startswith("docs assessment: docs/architecture")
-        assert "3 gap(s): sections 1, areas 1, links 1" in text
+        assert "4 gap(s): sections 1, areas 1, links 1, size 0, levels 1" in text
         assert f"digest {a.digest}" in text
         data = a.to_dict()
-        assert data["gaps"] == 3
+        assert data["gaps"] == 4
         assert data["checks"]["areas"] == [
             {"subject": "pkg/beta", "detail": "beta is named in no doc"}
         ]
@@ -439,7 +443,7 @@ class TestRuleAndCommand:
             RuleContext(manifest=Manifest.locate(toy), cwd=toy)
         )
         assert not verdict.ok
-        assert "3 gap(s)" in verdict.message
+        assert "4 gap(s)" in verdict.message
         assert "areas: pkg/beta" in verdict.detail
         assert verdict.fixes == ("invariant docs assess",)
 
@@ -463,7 +467,7 @@ class TestRuleAndCommand:
         assert "pkg/beta" in text and "Compliance checklist" in text
         assert run("docs", "assess", "--json") == 0
         data = json.loads(capsys.readouterr().out)
-        assert data["gaps"] == 3
+        assert data["gaps"] == 4
 
     def test_docs_assess_exits_two_on_a_configuration_it_cannot_load(self, toy, capsys):
         write_manifest(toy, {"docs": {"assess": {"checks": ["colour"]}}})

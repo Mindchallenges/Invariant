@@ -1,0 +1,389 @@
+Bugs from BUG_013
+=================
+
+.. bug:: The telemetry report states a false cause for a missing breakdown
+   :id: BUG_013
+   :status: fixed
+   :severity: medium
+   :priority: high
+   :area: domains/stats
+   :batch: adr-002-followups
+   :slug: telemetry-false-cause-for-missing-breakdown
+   :affects: COMP_DOMAINS_STATS
+
+   **Symptom:** For a session whose pipeline has simply not transitioned yet,
+   ``invariant stats show`` and the rendered report print:
+
+   ::
+
+      no breakdown available — recorded before per-state attribution
+
+   The session does not predate per-state attribution. It was recorded after it
+   and carries a perfectly good ``usage_at_start`` baseline; it has merely not left
+   its first state, so there is no consecutive-watermark pair to subtract yet. The
+   report asserts a specific historical cause, with full confidence, that is
+   false.
+
+   A second surface, same root: a session holding one completed pipeline plus one
+   freshly-started current pipeline sets ``states_partial`` and renders "some
+   pipelines in this session predate per-state attribution" — also false.
+
+   **Expected:** The report distinguishes "no attribution data was ever recorded
+   for this pipeline" (genuinely pre-instrumentation) from "this pipeline has not
+   transitioned yet, so there is nothing to attribute". Both may legitimately
+   render as no-breakdown, but they must not both claim the pre-instrumentation
+   cause. "Not yet" is honest; "recorded before per-state attribution" is a
+   fabricated history.
+
+   **Repro (observed 2026-08-11 on master, at commit 919f7b2):**
+
+   1. Start a pipeline in a session and do not transition it — leave it in its
+      first state, which is where every session sits for real time.
+   2. Run ``invariant stats show <session>``.
+   3. Observe the no-breakdown line naming pre-instrumentation as the cause,
+      against a session recorded entirely after the instrumentation landed.
+
+   For the second surface: complete one pipeline in a session, start a second,
+   and render before the second transitions. ``states_partial`` is set and the
+   "some pipelines … predate per-state attribution" sentence is printed.
+
+   **Cause — confirmed by source reading, not suspected.** Two independent passes
+   reached it separately and it checks out on inspection:
+
+   - ``src/invariant/core/stats.py:536-539`` — ``breakdown()`` returns ``None`` for an
+     EMPTY history (``if not history: return None``) on the line above the genuine
+     pre-instrumentation test (``if any(entry.get("elapsed") is None …)``). Empty
+     history is the state of every freshly-started pipeline. One ``None``, two
+     entirely different facts behind it.
+   - ``src/invariant/domains/stats.py:288-331`` — ``_breakdown`` treats ANY pipeline
+     that ``breakdown()`` declines to attribute as unattributed (``if spends is None: continue``), without asking why it declined, and folds the count into
+     both the ``None`` return and the ``attributed < len(raw)`` partial flag.
+   - ``src/invariant/domains/stats.py:611-614`` renders that case through
+     ``NO_BREAKDOWN`` at ``src/invariant/core/stats.py:66-69``, a module constant
+     that hardcodes the pre-instrumentation wording, and
+     ``src/invariant/domains/stats.py:630-632`` renders the partial-flag sentence
+     the same way.
+
+   **Nothing here needs to be inferred that cannot be.** The two cases are
+   already distinguishable in the data the function is holding: an empty history
+   versus a history whose entries lack ``elapsed``/``usage``. The code simply does not
+   make the distinction — the information is discarded at the ``None`` return and
+   cannot be recovered downstream.
+
+   **Blast radius — this is what lifts it above an edge case.** It fires on EVERY
+   currently-active session sitting in its first pipeline state, not only on
+   legacy ones. Every session spends real time in its first state, so this is the
+   ordinary path rather than a corner, and the false sentence is what an in-flight
+   session will normally show. The wording was written for a shrinking historical
+   population and is in practice served to the live one.
+
+   **Why it matters more than its size.** ADR-002 D3 spends several paragraphs
+   establishing that the report must never let a reader draw a wrong conclusion
+   from a missing number: a pre-instrumentation session's totals "must say so
+   explicitly rather than rendering a zero or a blank", because "a blank invites
+   the reader to conclude the work was free". D6 applies the same rule to cost
+   (every figure labelled a floor rather than implying a total) and D8 to pricing
+   (a session containing an unpriced model reports no total at all, because "a
+   total that silently omits a model's spend is worse than no total, because it
+   looks like a total"). The through-line of all three is that the report never
+   volunteers more certainty than it has.
+
+   This defect is the same harm one step worse. Instead of a blank that invites a
+   wrong conclusion, the report volunteers a wrong explanation. A confidently
+   stated false cause is harder to detect than an absence, because nothing prompts
+   the reader to question it — the reader has been given a reason and will stop
+   looking for one. It is D3's own failure mode, arrived at by the mechanism D3
+   installed to prevent it.
+
+   **Affected:** ``domains/stats`` — the report renderer and ``_breakdown``, the
+   domain documented in ``docs/architecture/overview.md`` ("``domains/``", the ``stats``
+   bullet) as owning the rendered report, and in
+   ``docs/architecture/state_model.md`` ("Domain: stats") as a store with invariants
+   rather than an FSM. The attribution arithmetic itself lives in ``core/stats``,
+   listed in the same overview module table as "the arithmetic". The user-facing
+   contract is written down in ``docs/architecture/cli.md`` under ``stats show``:
+   "A session recorded before per-state attribution existed says 'no breakdown
+   available' explicitly." The docs scope the sentence to the pre-instrumentation
+   case exactly as intended — the defect is in the code's reading of that
+   contract, not in the contract. No doc change is implied by this entry.
+
+   **Fix sketch / next step:** Small and local; both independent passes described
+   it that way, and it is a distinction the available data already supports rather
+   than a redesign.
+
+   1. Separate the two ``None`` returns in ``breakdown()`` at
+      ``src/invariant/core/stats.py:536-539`` — empty history ("nothing to
+      attribute yet") versus history present but lacking attribution fields
+      ("never instrumented"). A sentinel or a two-valued return; the callers are
+      few.
+   2. Propagate the distinction through ``_breakdown``
+      (``src/invariant/domains/stats.py:288-331``) so the not-yet case does not
+      count toward ``states_partial``. A session whose only unattributed pipeline is
+      an untransitioned current one is not partial in D3's sense — nothing was
+      lost.
+   3. Render a distinct, accurate sentence for the not-yet case, alongside
+      ``NO_BREAKDOWN`` rather than replacing it. Keep the existing wording for the
+      genuine pre-instrumentation case; it is correct where it applies and is
+      quoted verbatim in ``cli.md``.
+
+   Land it behind a regression test that renders a session with a started,
+   never-transitioned pipeline and asserts the output does NOT claim
+   pre-instrumentation — the existing tests evidently cover the empty-history path
+   only through its ``None``, not through the sentence it produces.
+
+   **Regressed in:** commit 919f7b2 (ADR-002 session telemetry), landed on master
+   2026-08-11. This is a defect in that commit's own new behaviour, not a
+   pre-existing one it exposed. Filed as a follow-up rather than a re-open of the
+   commit, on the concurring recommendation of an independent design-verification
+   pass and an independent compliance review; both landed on medium severity
+   independently.
+
+   **Sibling, same review, different mechanism:** the telemetry source-directory
+   prefix-collision entry filed from the same pass over 919f7b2, together with its
+   smaller ADR-002 follow-ups. Siblings by origin — one review of one commit — not
+   by cause.
+
+   **Deliberately NOT batched with BUG_011 / BUG_012 (``inert-instruments``).** That
+   batch is about gates whose input set is empty by construction, returning a
+   non-verdict that reads as a pass. This is a renderer asserting an unverified
+   cause over data it holds and does not consult. The diagnosis methods differ:
+   ``inert-instruments`` is traced by asking whether a rule's input can be non-empty
+   in the state it runs in, this one by asking whether a rendered claim is
+   entailed by the data behind it. Fixing one teaches nothing about the other, so
+   batching them would buy adjacency at the cost of a false shared root cause.
+   Filed unbatched. If a batch is warranted it is an ADR-002-followups one, minted
+   when the cluster entry justifies a second member.
+
+   **Batched 2026-08-11 — ``adr-002-followups`` minted, on explicit user signal.**
+   The condition above is met and then some: the remaining review findings landed
+   as THREE entries, not one — BUG_014 (a forced rebind crosses two host sessions'
+   usage counters), BUG_015 (telemetry counts a sibling project whose directory
+   name extends the origin's) and BUG_016 (five small follow-ups). This entry
+   joins them as the fourth member. The batch groups by origin — one commit
+   (919f7b2), one review, one telemetry subsystem, and a shared diagnosis method:
+   check each rendered telemetry claim against the data actually behind it. It
+   does NOT assert a shared root cause; the four causes are distinct, and the
+   paragraph above still stands on why this one is not ``inert-instruments``.
+
+   **Repro proof:** ``tests/test_stats_domain.py::TestTheNoBreakdownLineDoesNotFabricateAHistory``,
+   committed 43ee286 (2026-08-14) — two strict-xfail assertions on the rendered
+   sentence, plus a non-xfail precondition test recording that the fixture is
+   post-instrumentation (empty history, ``usage_at_start`` present).
+
+   - ``test_a_never_transitioned_pipeline_is_not_called_pre_instrumentation`` —
+     a session whose only pipeline was started with a watermark baseline and never
+     transitioned renders "no breakdown available — recorded before per-state
+     attribution".
+   - ``test_a_freshly_started_second_pipeline_is_not_called_pre_instrumentation`` —
+     one fully attributed completed pipeline plus one freshly started current one
+     renders "some pipelines in this session predate per-state attribution".
+
+   Both assert on ``StatsDomain.render_session``, the exact call ``invariant stats show <session>`` makes, and deliberately NOT on the internal ``states is None``
+   that produces the line: ``None`` is a legitimate answer for both cases, and this
+   entry's expected behaviour allows both to render as no-breakdown. The defect is
+   the cause attached to it.
+
+   Discrimination checked from outside with a throwaway probe that was not
+   committed: in the same harness a fully attributed pipeline renders without
+   either phrase, so the assertion is satisfiable rather than unconditional; and a
+   genuinely pre-instrumentation history (an entry with no ``elapsed``) still
+   renders the sentence, so the repro demands the two cases be told apart rather
+   than the wording be removed.
+
+   **Noticed while reproducing, not part of this entry.** A session with no
+   pipeline at all takes the same ``None`` return (``_breakdown`` returns early on an
+   empty ``raw``) and renders the same pre-instrumentation sentence — a third fact
+   behind one ``None``, pinned today by
+   ``test_a_session_with_no_pipeline_at_all_reports_no_breakdown``, which asserts
+   the flag and not the sentence. Whoever fixes this should decide what that case
+   should say; it is not covered by the committed repro.
+
+   .. invariant-history:
+      - from: filed
+        to: reproduced
+        reason: null
+        forced: false
+      - from: reproduced
+        to: fixed
+        reason: 'Fix landed: breakdown() distinguishes empty-history-not-yet from never-instrumented; NO_BREAKDOWN_YET/NO_BREAKDOWN_NO_PIPELINE render the honest cause. Repro''s strict-xfail markers deleted, assertions unchanged, both pass.'
+        forced: false
+
+.. bug:: A forced rebind crosses two host sessions' usage counters
+   :id: BUG_014
+   :status: fixed
+   :severity: medium
+   :priority: medium
+   :area: domains/session
+   :batch: adr-002-followups
+   :slug: forced-rebind-crosses-usage-counters
+   :affects: COMP_DOMAINS_SESSION
+
+   **Symptom:** After a forced rebind moves a session from host session A to host
+   session B, the per-state token figures in ``invariant stats show`` and in the
+   rendered report are produced by subtracting a watermark counted against A's
+   transcript from one counted against B's. Where B's cumulative total happens to
+   be the higher of the two, the subtraction returns a plausible positive number
+   and it is rendered as a measured per-state spend, indistinguishable in the
+   output from a correct one.
+
+   **Expected:** A rebind either keeps the attribution arithmetic commensurable —
+   by re-baselining ``usage_at_start`` and marking the pre-rebind watermarks as
+   belonging to a different counter — or it declares the affected states
+   unattributable, the way the existing backwards-watermark guard already does.
+   What must not happen is a number derived from two unrelated counters wearing
+   the same units as a measured one.
+
+   **Repro (source-confirmed 2026-08-11 on master, at commit 919f7b2; not yet
+   demonstrated by a failing test):**
+
+   1. Register a session bound to host session A and let it transition at least
+      once, so ``usage_at_start`` and one or more ``history`` ``usage`` watermarks are
+      recorded against A's transcript.
+   2. Rebind it to a host session B whose transcript already carries a HIGHER
+      cumulative token total than A's — ``invariant session adopt <session> B --force`` (``src/invariant/cli/main.py:684-686``).
+   3. Transition the session again, so a post-rebind watermark is recorded
+      against B.
+   4. Run ``invariant stats show <session>``. The state spanning the rebind reports
+      a positive token figure. It is B's cumulative count minus A's, which
+      measures nothing.
+
+   Reverse the totals — B lower than A — and the defect is caught rather than
+   rendered, which is the point below.
+
+   **Cause — confirmed by source reading, not suspected.**
+
+   - ``src/invariant/domains/session.py:356-390`` — ``adopt_host_session(..., force=True)`` reassigns ``session.host_session_id`` at :387 and touches neither
+     ``usage_at_start`` nor the existing ``history`` entries. The docstring at
+     :359-365 reasons carefully about what a rebind hands over (pipeline,
+     evidence, file set) and does not consider the telemetry baseline at all.
+   - ``src/invariant/core/stats.py:551`` — per-state spend is ``current - previous``
+     over consecutive watermarks. Across the rebind boundary those two readings
+     are cumulative counts against two different transcripts. The subtraction is
+     well-formed and meaningless.
+   - ``src/invariant/core/stats.py:551-556`` — the existing guard catches this
+     ONLY when the delta is negative, and its own comment states the principle it
+     is defending: clamping "would hand the reader a small plausible number
+     instead of a visible anomaly."
+
+   **The asymmetry is the sharp part.** The guard is a monotonicity check, and
+   crossing two counters violates monotonicity in one direction only. When B's
+   total is lower the anomaly is visible and correctly suppressed; when B's total
+   is higher the same crossing produces a well-behaved positive delta and is
+   rendered as a measurement. The failure that survives the guard is precisely
+   the one that looks correct, which is the harder of the two to ever notice.
+
+   **Why it matters beyond its size.** ADR-002 D8 keeps measured tokens and
+   modelled cost structurally apart on the stated grounds that a number arrived at
+   by modelling must never wear the same units as a measured one — "a total that
+   silently omits a model's spend is worse than no total, because it looks like a
+   total." This defect produces exactly the thing D8 exists to prevent: a wrong
+   number wearing the units of a right one, on the measured side of the split
+   where the ADR's whole argument is that the figures are exact by construction.
+   The feature contradicts its own governing principle in this edge case.
+
+   **Why it is nonetheless medium and not higher.** Rebinding is a deliberate,
+   rare, force-gated operator action. It cannot happen by accident: the unforced
+   path refuses it outright (``src/invariant/domains/session.py:366-377``) with an
+   error explaining the handover. Nothing is lost, nothing crashes, and the
+   blast radius is the states of one session either side of one operator action.
+
+   **A milder relative, same root, recorded here rather than separately.** A
+   session registered while UNBOUND gets ``usage_at_start = None`` permanently
+   (``src/invariant/domains/session.py:499``; ``_watermark`` short-circuits on a
+   falsy id at :125), and a later adoption cannot backfill it because the reading
+   is no longer observable — the count it needed was the one true at registration.
+   This renders honestly as no-spend rather than wrongly, so it is NOT a defect
+   and no code change is claimed for it.
+
+   It does, though, expose an unstated assumption in the doc. ADR-002 D3 says
+   ``usage_at_start`` is "read once, at ``start`` / registration", which silently
+   assumes the binding exists AT registration — while ``adopt_host_session`` exists
+   precisely to make binding optional at that moment. Both this case and the
+   rebind above are instances of one fact the ADR never writes down:
+
+      the baseline is commensurable with the deltas only while the binding is
+      stable.
+
+   The code cannot detect a violation of that condition and the document as
+   written implies it cannot arise.
+
+   **Affected:**
+
+   - ``domains/session`` — owner of the binding and of ``usage_at_start``, listed in
+     ``docs/architecture/overview.md`` under ``domains/`` and in
+     ``docs/architecture/state_model.md`` as the session machine. This is where the
+     rebind happens and where the fix belongs.
+   - ``core/stats`` — "the arithmetic" in the overview module table; the crossing
+     is consumed at ``:551`` and the guard that half-catches it lives at ``:551-556``.
+   - ``docs/adr/ADR-002-session-telemetry.md`` — D3 and the Consequences section.
+
+   **Repro proof:** ``tests/test_stats_domain.py::TestAForcedRebindDoesNotCrossTwoHostSessionsUsageCounters::test_the_state_spanning_the_rebind_is_not_rendered_as_a_measurement``,
+   committed 3cf9743 (2026-08-14) — asserts the rendered per-state row, not
+   ``usage_at_start``. A session started under host A, advanced once, force-rebound
+   via ``adopt_host_session(force=True)``, then advanced again under a host B whose
+   cumulative total is the higher, renders:
+
+   ::
+
+        per state:
+          designing            0s       200 tokens
+          red                  0s     49.1k tokens
+
+   The ``red`` row is B's cumulative total minus A's watermark (50_300 - 1_200),
+   formatted identically to the correctly-attributed row above it and carrying no
+   note. Wrapped in a strict ``xfail``, so the suite stays green while the defect is
+   live and fails the moment it stops occurring.
+
+   Three supporting tests in the same class stay green and are not xfailed:
+   the rebind precondition; a state wholly inside one binding still attributing
+   correctly at 200 tokens (so the red row fails for the crossing and not for the
+   harness); and the lower-direction control, where the existing
+   backwards-watermark guard declines to attribute and the same row renders
+   ``unknown tokens``. That control is also the falsifiability check — it proves
+   this harness reaches the surface and can render the outcome a fix must produce.
+
+   **Fix sketch / next step:**
+
+   1. [STRIKEOUT:First prove it.] Done — see the repro proof above. Delete the strict
+      ``xfail`` marker with the fix; the assertion must then pass unchanged. The
+      lower-direction control must stay green throughout: the existing guard is
+      correct and the fix may not weaken or reroute it.
+   2. Decide the semantics at ``domains/session.py:387``. Two defensible shapes:
+      re-baseline (set ``usage_at_start`` from the new binding and mark the states
+      before the rebind as belonging to a closed counter), or mark the boundary
+      (record the rebind in ``history`` so ``core/stats`` can decline the one
+      crossing delta the way it declines a negative one, reusing the existing
+      ``spend.note`` channel). The second is smaller and matches the guard's
+      established behaviour of naming an unattributable state rather than
+      inventing a value for it.
+   3. Whichever is chosen, the crossing must never render as a bare number.
+   4. **This entry implies a doc change, unlike its siblings.** Add a line to
+      ADR-002's Consequences recording that the baseline is commensurable with
+      the deltas only while the binding is stable, and amend D3's "read once at
+      start / registration" to say what happens when binding is deferred or
+      changed. The Consequences section already carries comparable standing
+      caveats (the pre/post-instrumentation asymmetry, the unrecorded subagent
+      spend), so this is the section's existing job, not a new one.
+
+   **Regressed in:** commit 919f7b2 (ADR-002 session telemetry), landed on master
+   2026-08-11. A defect in that commit's own new behaviour, not a pre-existing one
+   it exposed. Filed as a follow-up rather than a re-open of the commit, on the
+   concurring recommendation of an independent design-verification pass and an
+   independent compliance review that read the cited lines; neither considered it
+   a blocker.
+
+   **Siblings, same review, same commit:** BUG_013 (false "no breakdown" cause),
+   the source-directory prefix-collision entry, and the five-finding tail cluster.
+   All four are batched as ``adr-002-followups``. BUG_011 and BUG_012
+   (``inert-instruments``) came out of the same review session but a different
+   mechanism entirely — related by origin only, not kin.
+
+   .. invariant-history:
+      - from: filed
+        to: reproduced
+        reason: null
+        forced: false
+      - from: reproduced
+        to: fixed
+        reason: 'Fix landed: each watermark reading is recorded with the host session it was counted against (usage_host / usage_at_start_host); a rebind boundary is declined and named (SPEND_NOTE_REBOUND) rather than subtracted across two counters. Repro''s strict-xfail marker deleted, assertion unchanged, passes.'
+        forced: false

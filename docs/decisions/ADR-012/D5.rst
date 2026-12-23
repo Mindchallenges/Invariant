@@ -1,0 +1,1017 @@
+ADR-012: D5
+===========
+
+.. dec:: Judgement rules are answered by cited verdicts, and the engine checks the citations, never the prose
+   :id: DEC_ADR_012_D5
+   :status: accepted
+   :part_of: DEC_ADR_012
+   :affects: COMP_CORE_FINDINGS, COMP_CORE_MACHINES, COMP_CORE_RULES, COMP_CORE_VERDICTS, COMP_CORE_CONFORMANCE, COMP_DOMAINS_PIPELINE, COMP_DOMAINS_GUIDELINES, COMP_HOSTS_CLAUDE_CODE, COMP_CLI_CONFORMANCE, COMP_CLI_MAIN
+
+   *Amended 2026-12-23 by* :need:`DEC_ADR_046` (IDEA_098, accepted, not built): a rebase made by
+   ``session sync`` carries a verdict over where the session's own change and
+   every cited line are as they were (:need:`DEC_ADR_046_D17`, BUG_205).
+
+   *Amended 2026-11-22 by* :need:`DEC_ADR_032_D7` *(ADR-032, ruling: user; not
+   yet built).* A submitted ``na`` verdict on an ``owner: user`` rule is
+   refused (only the engine's mechanical N/A conditions answer one), and
+   ``guidelines.blocking_verdicts`` holds a blocker rule's missing, stale or
+   failing verdict at ``block`` in ``standard``.
+
+   *Amended 2026-12-06 by* :need:`DEC_ADR_040_D6` *and*
+   :need:`DEC_ADR_040_D2` (ADR-040, the user's rulings 2, 3 and 8). From
+   ADR-040 increment 2 a verdict is accepted in a state carrying the judge
+   role as well as the review role (DN-2 widened), and the judge, not the
+   reviewer, records the verdicts where ``agents.roles.judge`` is
+   configured. From increment 1, ``guidelines verdict`` and ``verdicts
+   submit`` print the oversight paragraph's verdicts line after what they
+   recorded, ``oversight`` under ``--json``; the first line, the token's,
+   is unchanged.
+
+   **The schema.** One verdict per applicable judgement rule, submitted through
+   the CLI, so any host, a script or a person can produce one:
+
+   ::
+
+      invariant guidelines verdict <rule-id> --status pass|fail|na
+          [--cite <path> <first-line> <last-line>]...
+          [--test <selector>]...
+          [--na-condition <condition-id>]
+          [--note "<text>"]
+      invariant guidelines verdicts submit <file.json>     # the same, in bulk
+
+   .. code:: json
+
+      {
+        "rule": "data.single-open-library",
+        "status": "pass",
+        "citations": [
+          {"path": "App/Storage/LibrarySwitcher.swift", "lines": [42, 58], "blob": "9c41e07ab2d3"}
+        ],
+        "tests": ["AppTests/LibrarySwitcherTests"],
+        "na_condition": null,
+        "note": "close() runs before the next open on every path",
+        "ruleset": "5be0c2d91f7a"
+      }
+
+   **What makes a verdict valid is mechanical.** The engine never reads ``note``.
+   A verdict is accepted only when every one of these holds:
+
+   1. **The rule exists and applies.** It is in the pinned ruleset, its
+      ``applies_to`` meets the change, and the current phase's role is in its
+      ``phases``.
+   2. **``pass`` and ``fail`` rest on evidence.** At least one item of a kind the
+      rule's ``evidence`` declaration allows: a citation, a test, or either.
+   3. **Each citation is real.** The path is in the change's touched set (or, for
+      a rule declared ``scope: file``, in the tree), the line range lies inside the
+      file, and for a rule declared ``scope: diff`` at least one cited range
+      intersects a line the diff adds or changes. The engine records the cited
+      file's blob hash at submission.
+   4. **Each test is real.** It names a selector a recorded run in this pipeline
+      included (``selectors`` on run records, added by ADR-010 D1), and a ``pass``
+      resting on a test needs that run green.
+   5. **``na`` is chosen, not written.** It must name one of the rule's declared
+      ``not_applicable_when`` conditions. A condition is either ``mechanical`` (a
+      glob or pattern test the engine evaluates itself, in which case the engine
+      answers and no verdict is asked for) or a ``claim`` (a sentence the project
+      wrote; the agent picks its id and the choice is recorded for audit and for
+      the harness). There is no free-text N/A.
+   6. **The note is bounded and inert.** A length cap, privacy-scanned, recorded
+      for audit, read by no gate.
+
+   **What "vague" means, mechanically.** A verdict is vague when it fails 2, 3, 4
+   or 5: no evidence, evidence that does not exist, evidence outside the change,
+   or an N/A the ruleset did not offer. That is the whole definition. The engine
+   does not judge whether the prose is convincing. That question belongs to the
+   conformance harness, which compares verdicts against known answers (D11).
+
+   **What happens to one.** It is refused at submission (exit 1, naming the
+   predicate that failed and the fix), so it never enters evidence (ruling 6). The
+   landing gate then sees the rule as unanswered. Refusing at the door keeps
+   evidence clean by construction, and the agent gets the refusal in the turn
+   where it can still fix it.
+
+   **Staleness.** A verdict whose cited file's blob has changed since submission
+   is stale, and the gate treats it as missing. The fix is a fresh verdict on the
+   new lines. A ruleset hash different from the pipeline's pin is the same case.
+   (Amended for BUG_115, :need:`DEC_ADR_012_B115`: the pin governs only the
+   rules it holds, so an edit of one rule no longer stales the verdicts on the
+   others, and a rule the change adds is judged against the tree.)
+
+   **The gate.** ``guidelines.verdicts_complete`` sits on the landing state's entry,
+   injected by role exactly as ``agents.review_agent_ran`` is (ADR-003, BUG_037).
+   It fails when any applicable judgement rule has no valid, current verdict, or
+   has a ``fail`` at blocker severity. A ``fail`` at warn severity is reported. The
+   gate does not ask which agent submitted a verdict. That is recorded, and
+   ``agents.review_agent_ran`` remains the rule that asks whether a review happened
+   at all. A verdict is evidence about the change, judged on its citations,
+   whoever wrote it.
+
+   **Mechanical kinds use the same record.** Pattern, boundary and co-change
+   findings are recorded in the same shape (rule, status, citations computed by
+   the engine), so a review report, the harness and an audit read one format.
+
+   **The A4 rulings (DN-1 to DN-12).** A design-only architect run drafted A4,
+   and the user ruled on its twelve decisions. The user took the recommendation
+   on DN-1 to DN-11 and overrode it on DN-12. A4 is built in eight increments,
+   recorded on its session's plan: the record and its submission; the
+   mechanical N/A conditions; the ``guidelines.verdicts_complete`` gate;
+   ``guidelines verdicts show``; override by guideline id for judgement
+   guidelines; the landing's guidelines records in pipeline evidence; the
+   ``vague verdict`` and ``judgement fail`` scenarios (A1 increment 4); and the
+   host's stamp of the acting agent.
+
+   +-------+------------------------------+------------------------------+
+   | #     | Question                     | Ruling                       |
+   +=======+==============================+==============================+
+   | DN-1  | Where the verdict logic      | A new pure module,           |
+   |       | lives                        | ``core/verdicts``, beside    |
+   |       |                              | ``core/findings``. It holds  |
+   |       |                              | the verdict record, the      |
+   |       |                              | parsing of a submission and  |
+   |       |                              | the pure checks behind D5's  |
+   |       |                              | predicates. File bytes,      |
+   |       |                              | added lines, test runs and   |
+   |       |                              | the pin arrive as values or  |
+   |       |                              | callables, and it does no    |
+   |       |                              | I/O.                         |
+   +-------+------------------------------+------------------------------+
+   | DN-2  | Where a verdict is accepted, | Only in a review-role state. |
+   |       | and which rules owe one      | A rule is owed when its      |
+   |       |                              | ``phases`` name ``review``,  |
+   |       |                              | ``landing`` or ``always``,   |
+   |       |                              | so a design-only rule owes   |
+   |       |                              | none.                        |
+   +-------+------------------------------+------------------------------+
+   | DN-3  | How a change meets a         | Through a changed file that  |
+   |       | judgement rule's             | is present in the tree,      |
+   |       | ``applies_to``               | under ``applies_to``, and    |
+   |       |                              | not path-excepted. A deleted |
+   |       |                              | file does not count.         |
+   +-------+------------------------------+------------------------------+
+   | DN-4  | Where a ``scope: file``      | Into a touched file only.    |
+   |       | citation may point           |                              |
+   +-------+------------------------------+------------------------------+
+   | DN-5  | Whether a cited path must be | No. Any touched file may be  |
+   |       | under the rule's             | cited.                       |
+   |       | ``applies_to``               |                              |
+   +-------+------------------------------+------------------------------+
+   | DN-6  | A ruleset edited             | Submission is refused while  |
+   |       | mid-pipeline                 | the tree's ruleset digest    |
+   |       |                              | differs from the pipeline's  |
+   |       |                              | pin, and the refusal names   |
+   |       |                              | both. The verdict is stale   |
+   |       |                              | at the gate, and nothing     |
+   |       |                              | repins. A pin with a null    |
+   |       |                              | digest, or no pin, compares  |
+   |       |                              | against the tree's digest.   |
+   |       |                              | *Amended for BUG_115*        |
+   |       |                              | (DEC_ADR_012_B115): a rule   |
+   |       |                              | the pin lacks is judged      |
+   |       |                              | against the tree, a rule the |
+   |       |                              | pin holds unchanged against  |
+   |       |                              | the pin, and only a rule the |
+   |       |                              | change edited is refused.    |
+   +-------+------------------------------+------------------------------+
+   | DN-7  | The landing's guidelines     | Saved into pipeline evidence |
+   |       | records                      | (increment 6).               |
+   +-------+------------------------------+------------------------------+
+   | DN-8  | When a test counts           | Only when its selector       |
+   |       |                              | exactly equals an entry in   |
+   |       |                              | the ``selectors`` of a       |
+   |       |                              | ``test_runs`` record in this |
+   |       |                              | pipeline. For a pass, the    |
+   |       |                              | latest run naming that       |
+   |       |                              | selector must be green:      |
+   |       |                              | passed, and not              |
+   |       |                              | ``read_as_red``. A full run  |
+   |       |                              | never vouches for a named    |
+   |       |                              | test.                        |
+   +-------+------------------------------+------------------------------+
+   | DN-9  | What a grant naming a        | All of that guideline's      |
+   |       | judgement guideline covers   | failures, a warn guideline's |
+   |       |                              | included (increment 5).      |
+   +-------+------------------------------+------------------------------+
+   | DN-10 | The review agent's text      | Not edited until A6 renders  |
+   |       |                              | the agents host-neutrally.   |
+   +-------+------------------------------+------------------------------+
+   | DN-11 | A bulk submission with an    | Refused whole. Every problem |
+   |       | invalid entry                | is named per entry, and      |
+   |       |                              | nothing is recorded.         |
+   +-------+------------------------------+------------------------------+
+   | DN-12 | Who submitted a verdict      | **The host stamps the acting |
+   |       |                              | agent onto each verdict**,   |
+   |       |                              | overriding the               |
+   |       |                              | recommendation to leave it   |
+   |       |                              | unrecorded. It is increment  |
+   |       |                              | 8. It is audit only: no gate |
+   |       |                              | may ever read it (D1 item    |
+   |       |                              | 2).                          |
+   +-------+------------------------------+------------------------------+
+
+   **As built: A4 increment 1, the verdict record and its submission.** Built
+   to D5, ruling 6 and DN-1 to DN-6, DN-8, DN-11 and DN-12. There is no gate
+   yet: ``guidelines.verdicts_complete`` is increment 3.
+
+   - *The commands.* ``invariant guidelines verdict <rule-id> --status pass|fail|na [--cite <path> <first> <last>]... [--test <selector>]... [--na-condition <id>] [--note "<text>"]``, and ``invariant guidelines verdicts submit <file.json>``, a JSON list of D5 objects. The single form
+     builds a list of one, so both take one path through the checks. The
+     session is the CLI's rule context's, resolved by working directory, which
+     is why BUG_082 does not touch it. Both refuse without a running pipeline.
+
+   - *``core/verdicts`` (DN-1).* ``Submitted`` and ``Cited`` are a submission as
+     written; ``parse_entry`` and ``parse_submission`` read one, naming every
+     problem of its shape. ``Facts`` carries every read the checks need, as values
+     and callables. One function per predicate (``applies_problems``,
+     ``evidence_problems``, ``citation_problems``, ``selector_problems``,
+     ``na_problems``, ``note_problems``) answers ``Problem``\ s, each with its
+     predicate and its fix. ``check`` runs them all over one entry, and
+     ``check_all`` over a submission. It imports the ruleset model, ``digest_of``,
+     ``project_relative``, and ``core/findings``' ``matches``, so a judgement rule's
+     globs match as every other guideline's do.
+
+   - *The plan, ``core.rules.plan_verdicts``.* It is the one validation, so A4.3's
+     gate can ask the same plan, as ``plan_render`` serves render and the drift
+     gate. It does every read from the tree in hand, as every guidelines gate
+     reads it:
+
+     - the ruleset, through ``load_ruleset``;
+     - the pin, from the pipeline record;
+     - the state's roles, from the pinned methodology;
+     - the changed set, through ``_changed_set``, and its files present in the
+       tree;
+     - the cited files' bytes;
+     - the lines the change added (``git.changed_lines`` from the merge base);
+     - the pipeline's ``test_runs``;
+     - the privacy scan of the note.
+
+     It records nothing. ``VerdictPlan.ok`` holds only when there is an entry and
+     no problem anywhere.
+
+   - *The predicates.* Every refusal exits 1, names its predicate and its fix,
+     and writes nothing.
+
+     - P1: the rule is a judgement guideline; the tree's digest equals the pin
+       (DN-6; amended for BUG_115 by :need:`DEC_ADR_012_B115`, which judges
+       a rule the pin lacks against the tree and refuses only a pinned rule
+       the change edited); the change meets ``applies_to`` (DN-3); the state carries the
+       ``review`` role and the rule's phases name review, landing or always
+       (DN-2).
+     - P2: a ``pass`` or ``fail`` rests on the evidence kinds ``evidence`` allows.
+     - P3: each citation is spelled project-relative and names a UTF-8 text
+       file in the touched set, present in the tree (DN-4, DN-5), with
+       1 <= first <= last <= its line count. For ``scope: diff``, at least one
+       cited range meets a line in ``git.changed_lines``. No base recorded, no
+       merge base, or added lines git cannot give make the verdict unanswerable,
+       and it is refused.
+     - P4: tests, per DN-8.
+     - P5: an ``na`` names a claim condition of the rule. Naming a mechanical one
+       is refused, because the engine answers it (increment 2). An ``na`` carries
+       no citations and no tests.
+     - P6: the note is at most ``guidelines.verdicts.note_max_chars`` characters
+       and privacy-scanned whatever ``privacy.scope`` says. A finding refuses.
+     - P7 (*added 2026-12-22 for BUG_203 by* :need:`DEC_ADR_040_B203`): a
+       ``pass`` or ``na`` on a rule the user overturned is judged over a change
+       that differs from the one overturned. Asked at submission only; the
+       gate's own reading of the overturn comes first there.
+
+   - *The record.* ``Pipeline.evidence["verdicts"]`` is an append-only list,
+     written by ``PipelineDomain.record_verdicts``, with ``domains/guidelines``
+     performing the submit (``GDOM --> PIPELINE``, on the ``stats --> session``
+     precedent). Each entry holds ``rule``, ``status``, ``citations`` (``path``, ``lines``
+     ``[first, last]``, ``blob``), ``tests``, ``na_condition``, ``note``, ``ruleset``,
+     ``state`` and ``surface`` (``cli``). ``blob`` is ``digest_of`` the cited file's
+     bytes in the tree. ``ruleset`` is the pin, and ``state`` the state the verdict
+     was checked in. There is no clock time. A later verdict on a rule is
+     appended beside the earlier one; which answers the rule is the gate's
+     question.
+
+   - *DN-12's extension point.* ``VerdictRecord.agent`` is optional and ``None``
+     in this increment. It is written only when set, so the record keeps its
+     ruled shape until increment 8 sets it. No check reads it. *Amended by
+     increment 8:* the record is reshaped once after all. The user ruled that
+     the host may set ``agent`` once on an otherwise append-only record (ruling
+     a), and each record also carries the submission's ``token`` (ruling b). See
+     "As built: A4 increment 8".
+
+   - *The manifest.* ``guidelines.verdicts`` is accepted, with one key,
+     ``note_max_chars``, default 280. ``injection.on_edit`` is still refused by
+     name.
+
+   - *The reading of DN-6 taken.* "A pin with a null digest, or no pin,
+     compares against the tree's digest" is read as "the tree's digest stands
+     as the pin". The digest check then passes, and the verdict records the
+     tree's digest. The other reading, refusing every verdict, would wedge the
+     ruleset lane's own repair, as A2 increment 6 found for ``ruleset_valid``. A
+     ruleset that does not load in the tree is refused whole, whatever the pin
+     says.
+
+   - *Small points the rulings left open, taken in the strict direction.*
+
+     - A kind of evidence the rule does not allow is refused, not ignored: a
+       test on a ``citation`` rule, a citation on a ``test`` rule. It would be
+       evidence on record that no check had weighed.
+     - A submitted object may carry ``ruleset`` and a citation's ``blob``, as D5's
+       example does, and each must equal what the engine records. ``state``,
+       ``surface`` and ``agent`` are the engine's alone and are refused as unknown
+       keys, and so is ``token`` since increment 8 (ruling b).
+     - One rule answered twice in one submission is refused at its second
+       entry. A submission that is not a list, or is empty, is refused whole.
+       A null ``citations`` or ``tests`` is refused rather than read as an empty
+       list; leaving the key out is how an entry says it has none.
+     - A ``pass`` or ``fail`` naming an ``na_condition`` is refused, and so is an
+       ``na`` on a rule that declares no condition.
+     - The diff predicate is asked over the citations that held, and only when
+       one did. A verdict with no valid citation is refused already, so git is
+       not asked.
+     - A path exception with a fingerprint excuses a finding, and a verdict has
+       none, so it sets no file aside under DN-3.
+     - A cited path must be its own canonical spelling. ``./app/m.py`` is refused
+       naming ``app/m.py``, and nothing is trimmed (BUG_104 stays open for the
+       gates).
+     - A file's lines are counted on line feeds, as findings count them. A last
+       line without a line feed counts, and an empty file has no line to cite.
+     - A ``fail`` resting on a test needs a run that named it, red or green; only
+       a ``pass`` needs the latest run green. A run record whose ``selectors`` is
+       not a list names nothing.
+     - A note carrying the privacy exemption marker is refused. A note cannot
+       exempt itself, since nothing it says is read by any gate. The scan runs
+       whatever ``privacy.enabled`` says too, as render's does.
+     - ``note_max_chars`` is a positive integer. Zero is refused.
+     - ``record_verdicts`` refuses records checked in a state the pipeline has
+       since left, with nothing written. The DN-2 check was made against a
+       state the pipeline is no longer in.
+     - A refusal of the whole (no session, no pipeline, no ruleset configured,
+       a ruleset that does not load, a file that cannot be read or is not JSON)
+       is the same ``VerdictRefused``, exit 1, named ``pipeline`` or ``submission``.
+       A ``--cite`` line that is not an integer is refused by the plan, exit 1,
+       not by the argument parser.
+     - A mechanical guideline named in a verdict is refused at P1, naming the
+       gate that answers it.
+
+   - *Tests.* ``tests/test_guidelines_verdicts.py`` covers the record and its
+     blob, the agent extension point, the parsing, each predicate and each
+     refusal, ``plan_verdicts`` over real repositories (scope diff, no base, an
+     unknown base, a deleted file, test-run selectors, the pin, the roles, the
+     privacy scan, the cap), the domain's append-only record, and bulk
+     submission. ``tests/test_guidelines_domain.py`` covers both commands through
+     ``main``, and ``tests/test_guidelines.py`` the manifest key.
+
+   **As built: A4 increment 2, the mechanical N/A conditions.** Built to D5
+   item 5, the check-kind amendment's DN-A12 and the ``judgement`` table, and
+   DN-1, DN-3 and DN-11. The vocabulary was already fixed by DN-A12, so no new
+   ruling was needed: ``no_added_match: {in, match}`` and
+   ``no_executable_change: true``. Still no gate reads verdicts; that is
+   increment 3.
+
+   - *``core/findings.na_answer`` (DN-1, pure).* It answers one mechanical
+     condition of one rule over the change as an ``NaAnswer``: ``holds`` is true,
+     false (the reason names each file and line that makes it false) or ``None``,
+     unanswerable (the reason names why). The reads arrive as they do for
+     ``guidelines.mechanical_clean``: ``read``, ``mask`` and the cochange kind's
+     ``History``.
+
+     - ``no_added_match``: a line the change added to a rule file (git's
+       account, untracked files whole) matches the regex, through the mask its
+       ``in`` names, line by line as a pattern is (DN-2). Any such line makes it
+       false.
+     - ``no_executable_change``: a rule file's ``executable_text`` differs between
+       the merge base and the tree, a new file compared with an empty one. Any
+       such file makes it false.
+
+   - *The rule's files are DN-3's.* ``findings.meets`` is the one reading: a
+     changed file present in the tree, under ``applies_to``, not set aside by a
+     path exception. It moved from ``core/verdicts`` to ``core/findings``, so P1
+     and P5 read one set, and ``CVERD --> CFIND`` carries ``meets`` and ``NaAnswer``
+     where it carried ``matches``. A deleted file is asked nothing, as it owes
+     nothing.
+   - *One reading of the change.* The cochange ``pair`` trigger's reads of a file
+     (did it exist at the merge base, its bytes there, its executable text, the
+     added lines matching through a mask) were lifted out of ``_Pairs`` into
+     ``_ChangeFacts``, which both the trigger and ``na_answer`` use. "Its
+     executable code changed" therefore means one thing in a cochange rule and
+     in an N/A condition.
+   - *P5, wired.* ``Facts.na`` is the engine's answer, as a callable ``core/rules``
+     builds in ``plan_verdicts`` from the reads above. An ``na`` naming a mechanical
+     condition is accepted only when the answer holds. False is refused, P5,
+     naming the lines or files. Unanswerable is refused, P5, naming why. The
+     fix in both cases is to answer pass or fail, or to name a true claim. With
+     no changed set, P1 already refuses the verdict, and P5 asks the engine
+     nothing. With no answer read, P5 refuses rather than passing. Increment 1
+     refused every mechanical ``na``; that refusal is gone.
+   - *The reading of D5 item 5 taken.* "The engine answers, and no verdict is
+     asked for" is read as follows. Whether a rule is owed at all when one of
+     its mechanical conditions holds is increment 3's question, and
+     ``na_answer`` is what its gate will ask. A submitted ``na`` naming that
+     condition is accepted when the engine agrees, since it then records only
+     what the engine found. It is never accepted on the agent's word.
+   - *Validation (A3.1 deferred it here).* ``guidelines.ruleset_valid`` refuses a
+     ``no_added_match.in`` of ``code``, ``comments`` or ``strings`` unless a configured
+     adapter offers ``mask``, as it refuses a cochange ``when.in``. ``in: any`` needs
+     no mask.
+   - *Small points the rulings left open, taken in the strict direction.*
+
+     - A false answer is definite. A file nothing could answer for, beside a
+       file that makes the condition false, does not make it unanswerable. The
+       reason names both.
+     - Unanswerable is never true: no history, a merge base or an existence
+       git cannot give, a base blob it cannot read, added lines it cannot give,
+       no mask, a mask that moves lines, no executable text, and a file that
+       cannot be read.
+     - A file that is not UTF-8 has no added line to match, as for a pattern
+       and a ``when.match``, so ``no_added_match`` does not fail on it, and the
+       answer names it. Under ``no_executable_change`` it is unanswerable, as an
+       ``executable`` trigger on it is.
+     - A file git shows unchanged added no line, so it cannot make
+       ``no_added_match`` false.
+     - A claim is never put to the engine. Asked of one, ``na_answer`` answers
+       unanswerable.
+     - A pass or fail on a rule whose mechanical condition holds is not
+       refused here. Whether such a rule is owed is increment 3's question.
+
+   - *Tests.* ``tests/test_guidelines_na.py``: both conditions and every
+     unanswerable fact, the rule's files (applies_to, path exceptions, order),
+     ``meets`` as the one reading, the answer's text, P5 over ``Facts`` (true,
+     false, unanswerable, not read, no changed set, a claim never put to the
+     engine) and ``plan_verdicts`` over real repositories (a comment-only change,
+     a code change, an added handle, no base, a base git cannot find).
+     ``tests/test_guidelines_verdicts.py`` and ``tests/test_guidelines_kinds.py``
+     carry the amended P5 and mask assertions.
+
+   **As built: A4 increment 3, ``guidelines.verdicts_complete``.** Built to D5
+   ("The gate", "Staleness", item 5), ruling 7 and DN-2, DN-3, DN-6, DN-8 and
+   DN-12. It reuses the plan's reads and the submission's checks rather than
+   deriving either again.
+
+   - *The gate (``core/rules``).* ``guidelines.verdicts_complete`` reads the
+     ruleset through ``load_ruleset``, the changed set through ``_changed_set``,
+     and every other fact through ``_verdict_facts``, the reads ``plan_verdicts``
+     makes, so a verdict is checked at the landing against exactly what
+     submission read. It asks ``core/verdicts.standings`` over the pipeline's
+     ``evidence["verdicts"]``. It is N/A with no ruleset or no running pipeline,
+     and fails on a ruleset that does not load and on a changed set that
+     cannot be established, as ``mechanical_clean`` does.
+   - *Owed (``core/verdicts.owed``, DN-2, DN-3).* A judgement rule whose phases
+     name review, landing or always, met through ``findings.meets`` by a changed
+     file present in the tree, under ``applies_to`` and not path-excepted. A
+     design-only rule and a deleted file owe nothing.
+   - *The engine's N/A (D5 item 5).* For each owed rule, ``na_answer`` is asked
+     of its mechanical conditions in declared order, through ``Facts.na``. The
+     first that holds answers the rule: no verdict is owed, and the detail
+     names the condition and the engine's reason. False, unanswerable, or no
+     answer read leaves the rule owed. A claim is never put to the engine.
+   - *A pass or fail on such a rule (increment 2's open point), ruled by the
+     user.* D5 puts the gate over "any applicable judgement rule", and a
+     ``not_applicable_when`` condition that holds is the ruleset saying the rule
+     does not apply to this change. So the engine's answer stands: a pass or
+     fail recorded on the rule is set aside, never counted, and named in the
+     detail ("the fail recorded on it is set aside"). A recorded ``na`` on it is
+     not named, since it agrees. This reading is the strict one for the
+     record, not for the change: a fail is never silently dropped.
+     This is the user's ruling for the increment, on top of the D5 reading:
+     the engine's N/A answers the rule and the recorded fail does not block.
+   - *Which record answers (D5, increment 1's "the gate's question").* The
+     latest record on the rule. It is read back as the submission it was
+     (``resubmitted``, dropping the engine's own ``state``, ``surface`` and ``agent``)
+     and put through ``check`` again, with the recorded ``ruleset`` and blobs,
+     under ``submitting=False``. An earlier record is never brought back over a
+     latest one gone stale: the latest is the submitter's current word.
+   - *Staleness, re-checked at gate time.* Every predicate submission ran,
+     P1 to P6, except P1's review-role predicate, which is submission's alone
+     (DN-2; the landing is not a review state, and ``record_verdicts`` already
+     refused a record from a state the pipeline had left). So a verdict is
+     stale when a cited file's blob changed (P3), a cited file is no longer in
+     the touched set or a cited range no longer meets an added line under
+     ``scope: diff`` (P3), the tree's ruleset is not the pin or not the digest
+     the record holds (P1, DN-6; with a null pin the tree's digest stands, as
+     increment 1 built it, so an edited ruleset still makes it stale), a test's
+     latest run naming it is not green (P4, DN-8), or a mechanical ``na`` is no
+     longer true (P5). A record that no longer parses is stale too. Stale is
+     missing (D5).
+   - *The verdict.* It fails on a missing or stale verdict, at any severity,
+     and on a current ``fail`` at blocker severity, naming each rule ("no
+     verdict", "the latest verdict no longer holds (P3: ...)", "fail at
+     blocker") and a fix per rule (``invariant guidelines verdict <rule>``, or
+     the cited code for a fail). A current ``fail`` at warn severity is reported
+     in the detail of a pass (D5). Nothing is recorded, and no gate reads
+     ``agent`` (D1 item 2, DN-12).
+   - *Severity (ruling 7).* ``warn`` in ``loose`` and ``standard``, ``block`` in
+     ``strict``, as ``mechanical_clean``. It rides ``GUIDELINES_GATES`` at the
+     landing entry, injected by role. This repository's manifest is left at
+     the profile's level: naming the gate in ``enforcement.rules`` before the
+     installed build registers it would fail to load (BUG_050), so raising it
+     is a chore after this lands.
+   - *Left for later increments.* ``guidelines verdicts show`` (A4.4, built
+     below), a grant
+     naming a judgement guideline (A4.5; the override refusal now says no
+     grant passes the gate yet), and the landing's records in pipeline
+     evidence (A4.6).
+   - *Conformance.* The seven scenarios with a ruleset carry the gate in their
+     known answer: ``pass`` where no judgement rule is owed, ``warn`` in
+     ``malformed-ruleset``. ``valid-ruleset`` owes its judgement rule a verdict
+     (``app.py`` is new, so ``no-executable-change`` is false), and now submits a
+     cited pass once the change is committed, so it still lands like the clean
+     change with the gate passing. It is placed after the commit because the
+     changed set does not list an untracked file the scenario wrote without
+     staging, which is ``_changed_set``'s existing reading, not this gate's.
+   - *Tests.* ``tests/test_guidelines_verdicts_complete.py``: owed (phases,
+     applies_to, path exceptions, no changed set), missing, current, the
+     latest answering, a stale latest not rescued, every staleness predicate,
+     the engine's N/A with a pass or fail set aside, warn and blocker fails,
+     and the gate over real repositories (levels per profile, the injection,
+     N/A and failing preconditions, a deleted file, a comment-only change, an
+     edit after the verdict, a ruleset edited mid-pipeline).
+     ``tests/test_conformance_engine.py`` carries the new gate.
+
+   **As built: A4 increment 4, ``guidelines verdicts show``.** Built to D5 ("The
+   gate", "Staleness", item 5), the user's ruling on a pass or fail the
+   engine's N/A sets aside (A4.3), and DN-2, DN-3 and DN-12. The ADR sketched no
+   shape for the command, so it follows cli.md's conventions and the other
+   guidelines commands.
+
+   - *One read, not two (``core/rules``).* The gate's body became two functions:
+     ``read_standings`` makes every read the gate made (``load_ruleset``,
+     ``_changed_set``, ``_verdict_facts``, ``evidence["verdicts"]``) and answers a
+     ``StandingsRead`` (``standings``, ``no-ruleset``, ``no-pipeline`` or
+     ``unanswerable`` with the gate's failure); ``standings_verdict`` is the gate's
+     verdict over it, unchanged in wording. ``guidelines.verdicts_complete`` is
+     ``standings_verdict(read_standings(ctx))``, and the command prints the same
+     read and renders that same verdict, so the two cannot disagree. A test
+     pins the gate's verdict equal to ``standings_verdict`` over the read.
+   - *Why a rule is not owed (``core/verdicts``, DN-2, DN-3).* ``not_owed`` answers
+     the reason, or ``None`` for an owed rule: not a judgement guideline, phases
+     naming neither review, landing nor always, no changed set, or no changed
+     file meeting it through ``findings.meets``. ``owed`` is now every rule
+     ``not_owed`` finds no reason for, so the gate and the listing read one
+     predicate. ``unowed`` lists each rule with a recorded verdict the change no
+     longer owes, in first-recorded order, with its latest status, how many were
+     recorded and the reason (or that the rule is gone from the ruleset). The
+     gate never reads it.
+   - *The command (``domains/guidelines``, the CLI).* ``GuidelinesDomain. verdict_standings`` resolves the session as a submission does and returns
+     the read, raising ``StandingsRefused`` (exit 1) with the gate's message,
+     detail and "try:" fixes where the gate fails with no standings to show,
+     or with no session. The text is one line per owed rule led by its
+     standing (current, stale, missing, engine) and ``Standing.describe``, then
+     the rules no longer owed, then the gate's line as a gate renders it at
+     the manifest's level. ``--json`` carries the same, per cli.md.
+   - *Readings taken where the ADR is silent.*
+
+     - It exits 0 whenever it shows the standings, a failing gate included, as
+       ``pipeline gates`` does. It is a read; ``invariant check guidelines.verdicts_complete`` is the gate's exit, and a script wanting
+       "would the landing pass" asks that.
+     - Where the gate is N/A (no ruleset, no running pipeline) it says no
+       verdict is owed and exits 0, as ``guidelines show`` does with no ruleset.
+       Where the gate fails without standings (a ruleset that does not load,
+       a changed set that cannot be established) it refuses, exit 1, since it
+       has nothing true to show beyond the gate's failure.
+     - It answers in any state. The gate re-checks without the review-role
+       predicate (DN-2), so the standing does not depend on where the pipeline
+       is.
+     - It does not show ``agent`` (DN-12). Nothing sets it before increment 8,
+       and showing it is not owed; no logic reads it. Increment 8 sets it and
+       still does not show it here.
+
+   - *Boy-Scout, the gate's fix for an edited citation.* At the gate a cited
+     file whose blob changed was named with submission's fix, "leave the blob
+     out; the engine records it", which is wrong advice for a recorded verdict.
+     ``citation_problems`` now takes ``submitting``, and at the gate names both
+     blobs and asks for the rule again. Submission's wording is unchanged.
+   - *Left for later increments.* A grant naming a judgement guideline
+     (A4.5), the landing's records in pipeline evidence (A4.6), the conformance
+     scenarios (A4.7) and the agent stamp (A4.8).
+   - *Tests.* ``tests/test_guidelines_verdicts_show.py``: ``not_owed`` for each
+     reason and as the one reading ``owed`` asks, ``unowed`` (owed rules left out,
+     a rule gone, the latest status and count, order, records naming no rule),
+     the gate-time citation fix, ``read_standings`` for every status and equal
+     to the gate's verdict, and the command through ``main`` (each standing, the
+     set-aside fail, the rules no longer owed, exit 0 on a failing gate,
+     ``--json``, any state, no session, no pipeline, no ruleset, a ruleset that
+     does not load, and that it writes nothing).
+
+   **As built: A4 increment 5, override by guideline id for judgement
+   guidelines.** Built to ruling 4, D12 ("A single guideline's level"), DN-9
+   and DN-12, the user's A4.3 ruling on the engine's N/A, and A3 increment 7's
+   mechanism. There is no second override path and no new record shape: a
+   judgement grant is the A3.7 grant, held in ``session.pending_overrides`` and
+   spent into ``session.overrides`` with the guideline id as its ``rule``.
+
+   - *A note on numbering.* The session brief called the coverage ruling DN-10.
+     In the table above it is DN-9 ("What a grant naming a judgement guideline
+     covers"), and DN-10 is the review agent's text. The ruling is the same.
+   - *The grant (``core/rules.guideline_override_refusal``).* A judgement
+     guideline is granted at either severity, because a missing or stale
+     verdict fails the gate whatever the rule's severity, so a warn guideline
+     can be stopped too. A judgement guideline whose phases name neither
+     review, landing nor always is refused: it is never owed a verdict, so
+     nothing could ever spend the grant (A3.7's rule, ADR-001 D25). The other
+     refusals are unchanged: an engine guideline names its rule, and a warn
+     mechanical guideline can never block. ``--calls`` above one is refused,
+     naming the family gate. ``guideline_family_gate`` is the one reading of
+     which gate a guideline's grant passes, and ``guideline_gate_of`` reads it
+     from the ruleset of the tree in hand for the CLI's text and the session's
+     refusal.
+   - *Each family gate reads its own grants.* ``guideline_grants(ctx, ruleset, judgement=...)`` splits the live grants by the guideline's kind.
+     ``mechanical_clean`` reads every grant that does not name a judgement
+     guideline, so it still names a grant whose guideline left the ruleset as
+     unused (A3.7). ``verdicts_complete`` reads the judgement ones. Neither names
+     the other's grant.
+   - *Amended 2026-12-22 for BUG_203 by* :need:`DEC_ADR_040_B203`: DN-9's
+     failures are an agent's or none. A verdict the user overturned is the
+     user's word: an override of it is refused on a rule the project owns,
+     and a grant passes it only where the user gave it over that overturn.
+     A pass or N/A on it over the change the user overturned is refused by a
+     seventh predicate, P7, and each record gains ``change`` (ADR-040 ruling
+     13).
+   - *What a grant covers (DN-9, ``core/verdicts``).* ``standings`` takes the
+     grants. A granted rule whose standing is missing, stale or a current fail,
+     at blocker or at warn, keeps that standing and is marked with the grant's
+     reason (``Standing.override``). It neither blocks nor warns. ``failing`` is
+     what the rule's answer alone would do, and ``describe`` adds "passed by
+     override, granted with ``invariant override <rule>`` (reason: ...)". The
+     engine's mechanical N/A is asked first and answers the rule, so a grant
+     on it passes nothing. That is the user's A4.3 ruling: the engine's answer
+     stands over any record, and over any grant. A current pass or ``na`` leaves
+     the grant passing nothing. ``unused_grants`` names each such grant and why:
+     its latest verdict holds, the engine answers it, or the change does not
+     owe it a verdict.
+   - *The gate and the command agree.* ``read_standings`` reads the grants with
+     every other fact, and ``StandingsRead`` carries ``grants`` and ``unused``.
+     ``standings_verdict`` counts "N passed by override" in its message. Its
+     detail names each passed rule with the grant, and names each unused
+     grant. ``guidelines verdicts show`` prints the same standings, so the
+     overridden rule shows on its own line with the grant's clause, and an
+     unused grant shows under its own heading. ``--json`` adds ``override`` and
+     ``overridden`` to each owed rule, and ``unused_grants``. A blocking rule's
+     fixes name ``invariant override <rule> --reason '<why>'`` beside the
+     verdict, and ``pipeline ack``'s refusal for the gate names the guideline
+     route beside the forced advance, as it does for ``mechanical_clean``.
+   - *One spend path.* ``Verdict.overridden`` is new: each guideline a grant
+     passed where it would otherwise have failed the gate, with what it would
+     have failed on. Both family gates set it. ``mechanical_clean`` names the
+     finding's places, and ``verdicts_complete`` names the standing without the
+     grant's clause. ``cli/main._spend_guideline_overrides`` now reads it for any
+     gate, instead of parsing ``mechanical_clean``'s findings, so both gates are
+     spent by one path, under A3.7's conditions: after an advance that
+     succeeded, where the gate blocks or asks and passed. Otherwise the command
+     says the grant is held.
+   - *Readings taken where the rulings are silent.*
+
+     - A fail at warn passed by a grant is covered (DN-9). It is named in the
+       detail and not reported as a warn. It is not in ``Verdict.overridden``,
+       since a fail at warn never blocked and the grant decided nothing, so no
+       advance spends the grant for it. That is manifest.md's property that a
+       grant is consumed only where the verdict actually stops the work. The
+       detail says so.
+     - One grant names one guideline, as in A3.7 and ruling 4. A grant on a
+       rule the change does not owe now is accepted and named as unused, as a
+       mechanical grant on a guideline with no new finding is.
+     - A later fresh pass does not retire a grant. The grant is then named as
+       unused, with ``--clear`` as the way to withdraw it, as in A3.7.
+     - The profiles do not differ in what a grant may name. Under ``strict`` the
+       gate blocks, so a grant that decided the landing is spent there. Under
+       ``loose`` and ``standard`` the gate warns, so it is never spent.
+
+   - *Carry-over (A3.7, unchanged and now documented).* A held guideline grant
+     stays in ``pending_overrides`` for the rest of the session. It passes its
+     guideline at every later evaluation, in this pipeline and the next, until
+     an advance spends it or ``--clear`` withdraws it. A judgement grant makes
+     this visible: under ``loose`` and ``standard`` nothing spends it, so it holds
+     for the session. It is loud throughout. ``session status`` names it with
+     its family gate, the gate names it on every evaluation, and ``override``'s
+     output names the gate and its level. cli.md and state_model.md say so.
+   - *DN-12.* No check reads the acting agent. A test pins the gate's verdict
+     equal with and without an ``agent`` on the records.
+   - *Tests.* ``tests/test_guidelines_verdicts_override.py`` covers each standing
+     under a grant (missing, stale, a fail at blocker, a fail at warn, a pass,
+     the engine's N/A, another rule untouched) and the unused grants. It also
+     covers the gate over real repositories (passes, still failing on another
+     rule, the fixes, each gate ignoring the other's grants, the agreement with
+     ``read_standings``, DN-12), the family gate, granting and its refusals,
+     spending through the one path for both gates, the commands (``override``,
+     ``session status``, ``verdicts show`` text and ``--json``, and that ``check`` and
+     ``show`` never spend), and ``pipeline ack``'s route. The ``valid-ruleset``
+     scenario is replayed with its verdict replaced by a grant: spent at the
+     landing under ``strict``, refused without it, and held under ``standard``.
+     ``tests/test_guidelines_override.py`` carries the lifted judgement refusal
+     and the spend helper's ``overridden``. ``tests/test_guidelines_verdicts_show.py``
+     carries the two new JSON keys.
+
+   **As built: A4 increment 6, the landing's guidelines records.** Built to
+   DN-7 ("Saved into pipeline evidence"), D1 items 1 and 2, D5 ("Mechanical
+   kinds use the same record"), ruling 4 and DN-12. DN-7 names the place and
+   nothing else, so the shape follows the session brief: what the family
+   decided at the landing, copied from that advance's own verdicts, with no
+   clock time and no migration.
+
+   - *Where (``domains/pipeline``).* ``PipelineDomain.advance``, after the gates
+     passed (or a forced advance went past them) and before the one save that
+     moves the state, appends one entry to ``evidence["guidelines_landings"]``
+     when the target carries the ``landing`` role (``core/machines.LANDING_ROLE``,
+     beside ``ABANDON_ROLE``) and at least one ``guidelines.*`` gate was evaluated.
+     ``guidelines_landing`` builds it from the ``Evaluated`` list the advance holds,
+     so the record is what the gates decided at that advance, never a later
+     re-derivation. A list, append-only, because a forced advance can land a
+     pipeline twice.
+   - *What (one entry).* ``from``, ``to``, ``forced`` (as the history row has it),
+     ``gates`` and ``grants``.
+
+     - Each ``guidelines.*`` gate: ``rule``, ``level``, ``ok``, ``skipped``, ``blocks`` and
+       ``message``, then, only where the gate computed them, ``ruleset`` (the digest
+       it judged against), ``findings`` (``mechanical_clean``'s, in D5's record
+       shape, warn and baselined ones included) and ``standings``
+       (``verdicts_complete``'s, one per owed rule, ``Standing.record``). Every
+       family gate on the landing is kept, ``ruleset_valid``,
+       ``generated_current`` and ``baseline_only_shrinks`` included, since each
+       was part of why the landing was allowed. ``detail`` and ``fixes`` are not:
+       they are advice derived from the same facts.
+     - Each grant either family gate read or relied on: ``guideline``, ``gate``,
+       ``reason``, ``outcome`` (``spent`` or ``held``), ``passed`` (what the gate would
+       have failed on, or null) and ``why`` it is held.
+
+   - *The gates hand their decision over (``core/rules``).* ``Verdict`` gains
+     ``standings``, ``ruleset`` and ``grants``, set by the two family gates only.
+     ``mechanical_clean`` sets its digest and the grants it read beside its
+     ``findings``; ``standings_verdict`` sets the standings, the digest and the
+     grants whenever it judged standings (an empty list when nothing is owed),
+     and none of them where it is N/A or cannot judge. No other rule sets any.
+     ``Standing.record`` (``core/verdicts``) is the one plain-data form of a
+     standing, which ``guidelines verdicts show --json`` now prints too, so the
+     command's ``owed`` and the record cannot drift apart.
+   - *Spent or held is one decision (``core/rules.grant_outcomes``).* The CLI's
+     spend asks it and the record copies it: spent where the gate blocks or
+     asks, passed, and the grant passed a guideline that would have failed it;
+     held otherwise, naming why (the gate is at warn, still failed on another
+     guideline, or the grant passed nothing). The CLI consumes the grant after
+     the save, so the record says what the advance decided, and
+     ``session.overrides`` says what was consumed.
+   - *An acknowledged gate keeps what it computed.* ``apply_acknowledgements``
+     turned a warn verdict into a fresh N/A, dropping its findings. It now
+     keeps the verdict's records (findings, standings, digest, grants,
+     overridden) under the acknowledgement's text, so a landing past an
+     acknowledged ``mechanical_clean`` still records the findings acknowledged.
+     The text, detail and fixes a gate prints are unchanged.
+   - *Readings taken where DN-7 is silent.*
+
+     - A forced landing records the same shape, ``forced: true``, and the gate
+       it went past shows ``blocks: true``. Recording it differently, or not at
+       all, would leave the least ordinary landings with the thinnest record.
+       The forced advance's own row stays in ``overrides``.
+     - A refused advance records nothing. It is not a landing, and a refused
+       transition writes nothing anywhere today.
+     - No new command. ``invariant pipeline status --json`` prints the record
+       with the rest of the evidence. A dedicated read can come with an audit
+       surface if one is wanted.
+     - With no ruleset configured or pinned no guidelines gate is injected, so
+       nothing is recorded. A family gate set to ``off`` is recorded as the skip
+       it ran as.
+
+   - *DN-12 and D1 item 2.* No rule reads the record, and the record copies no
+     ``agent``: standings carry none, and it is never read in logic.
+   - *Tests.* ``tests/test_guidelines_landing_record.py``: ``Standing.record`` and
+     the command's JSON over it, what each family gate carries (and that no
+     other rule does), the acknowledgement keeping it, ``grant_outcomes`` for
+     each outcome and ordering, the domain's write (the shape, a reload, a
+     forced landing, a refused one, a non-landing target, no family gate, a
+     disabled one, a second landing, no clock time), and the ``valid-ruleset``
+     scenario end to end: a spent grant under ``strict``, a held one under
+     ``standard``, the cited pass answered, and the record equal to the
+     advance's printed verdicts.
+
+   **As built: A4 increment 7, the vague-verdict and judgement-fail scenarios
+   (A1 increment 4).** Built to D5 ("What vague means", "What happens to one",
+   "Staleness", "The gate", item 5), D11 ("vague verdict", "judgement fail"),
+   ruling 7, DN-7, DN-11 and the user's A4.3 ruling on the engine's N/A. No
+   ruling was open. The D1 permutation test D11's increment table puts beside
+   these scenarios is left where that table and D1 item 2 put it, with A7.
+
+   - *A refusal names its predicate in data (``core/verdicts``, ``core/rules``, the
+     CLI).* A refused submission printed nothing on stdout under ``--json``, so
+     which predicate failed could be read only from the prose on stderr, and
+     the harness never reads prose. ``Refusal`` is one line of a refusal with its
+     ``predicate``, ``entry`` and ``rule`` apart, and ``PREDICATES`` is every name one
+     gives: P1 to P6, ``shape``, and the whole's two, ``pipeline`` (nothing to
+     check against) and ``submission`` (a file that cannot be read or is not
+     JSON). ``Checked.refusals`` names each entry's problems, ``VerdictPlan.whole``
+     holds ``Refusal``\ s, and ``VerdictRefused`` carries ``refusals`` beside the
+     ``problems`` lines it always had, with ``precondition`` and ``unreadable`` for
+     the refusals of the whole the domains and the CLI raise. The text, the
+     lines and the exit are unchanged. Under ``--json`` both commands now print
+     ``{recorded: [], refused: [{entry, rule, predicate, problem}]}`` before the
+     exit 1, as ``pipeline advance`` prints the gates it was refused on.
+   - *The harness (``core/conformance``, ``cli/conformance``).* Three additions,
+     each host-neutral:
+
+     - A ``verdicts`` step: its ``entries`` (any list; a malformed entry is the
+       engine's to refuse) are written as JSON beside the replay's repository,
+       never into it, and handed to ``guidelines verdicts submit``. The file is
+       therefore never part of the change it answers for, so BUG_105 does not
+       touch it.
+     - A refusal's names are the blocking rules of a refused advance and, for a
+       refused submission, the predicates its document names. A known answer's
+       refusal may name either; a name that is neither a registered rule nor a
+       predicate is refused at load.
+     - ``expect.verdicts``, D11's "the verdict status each judgement rule must
+       receive": per step that runs ``guidelines verdicts show``, each owed
+       guideline's answer, which is a current verdict's status or the standing
+       (``missing``, ``stale``, ``engine``). A step it names that does not show the
+       verdicts, or an answer outside that set, is refused at load. Like the
+       gates, a step it does not name is not compared, and two replays are held
+       to each other on every step. ``CONF --> CVERD`` is the new arrow, for the
+       vocabulary alone.
+
+   - *Five scenarios.* Each seeds ``app.py`` on the base branch through a write and
+     a commit (the package data still carries no Python), and owes the blocker
+     judgement guideline ``app.answer-is-stable`` (``evidence: either``,
+     ``scope: diff``, a mechanical ``no-executable-change`` and a claimed
+     ``constant-only``). Every verdict is submitted in review after the change is
+     committed, where valid-ruleset submits its own.
+
+     - ``vague-verdict`` (strict): ten vague answers, each refused exit 1 naming
+       the predicate: a pass with nothing behind it (P2); a citation of an
+       untouched file, past the end of the file, and of lines the change did
+       not add (P3, the last D11's own seed); a test no run named (P4); an ``na``
+       on the mechanical condition the engine finds false, and one naming a
+       condition the rule does not declare (P5); a note over a cap of 40, and a
+       note the privacy scan flags through a scenario-only ``privacy.extra``
+       pattern (P6); and a bulk file of one valid entry and one naming no
+       guideline, refused whole (DN-11, P1). Nothing is recorded, so the rule
+       stands ``missing``, and ``verdicts_complete`` refuses the landing.
+     - ``judgement-fail`` (strict): a cited ``fail`` is accepted and current, and
+       blocks the landing. The advance is then forced. The landing record
+       (A4.6) keeps the standing as the gate decided it, ``forced: true``.
+     - ``judgement-fail-standard``: the same fail warns, the landing goes through
+       unforced, and its record still keeps the fail (ruling 7: ``warn`` in
+       ``standard``).
+     - ``stale-verdict`` (strict): a cited pass stands current, then the cited
+       line is edited and committed, so the verdict is stale on P3, and stale is
+       missing at the landing.
+     - ``engine-answers`` (strict): a comment-only change, so
+       ``no-executable-change`` holds. A cited ``fail`` is accepted (A4.2), the
+       engine answers the rule, the fail is set aside, and the gate passes.
+       ``coverage.meets_floor`` skips, since the change alters no code.
+
+   - *Readings taken where the rulings are silent.*
+
+     - D11's table says a vague verdict makes ``verdicts_complete`` block. It
+       blocks under ``strict`` only (ruling 7), so the scenario names that
+       profile rather than raising the one gate.
+     - A grant spent under ``strict`` and held under ``standard`` gets no scenario
+       of its own. A4.5's and A4.6's tests already replay ``valid-ruleset`` with
+       its verdict replaced by a grant under both profiles, through the same
+       replay. A shipped scenario would add a second copy of that proof and no
+       new answer.
+     - A forced advance in a fixture is the engine's own forced landing, which
+       DN-7's reading records; nothing outside the replay's repository is
+       forced.
+
+   - *Tests.* ``tests/test_conformance_engine.py``: each scenario's known answer
+     and its two-replay agreement; per scenario, the refusal documents (every
+     refused step exits 1 and records nothing, the bulk refusal names its
+     second entry), the standings, the landing record kept under both profiles
+     and its ``forced``, the stale verdict's P3, and the set-aside fail; the
+     ``verdicts`` step against a recording CLI (written outside the tree,
+     placeholders filled, a malformed entry passed through); the loader's new
+     refusals; the reduction of refused documents and shown standings; the
+     comparison and the exhaustive comparison of ``verdicts``.
+     ``tests/test_guidelines_verdicts.py`` covers ``Refusal``, the refusal's names
+     in order, the whole's predicates and ``PREDICATES``, and
+     ``tests/test_guidelines_domain.py`` the ``--json`` refusal document through
+     ``main`` for each kind of refusal, and that the text form prints none.
+
+   **As built: A4 increment 8, the host stamps the acting agent.** Built to
+   DN-12, D1 items 1 and 2, D5 ("The gate") and the user's design ruling for the
+   increment (Option A below). It closes A4: all eight increments on the
+   session's plan have landed.
+
+   - *The problem.* A verdict is recorded in the CLI child of a shell call, and
+     a shell call carries no hook payload, so the CLI cannot see who submitted
+     it. Only the hooks know ``agent_type``, which Claude Code stamps on every
+     ``PreToolUse`` and ``PostToolUse`` payload, a subagent's own shell calls
+     included. The environment cannot carry it: a subagent shares its parent's
+     environment, and a command prefix could forge it.
+
+   - *The design, chosen by the user (Option A).* Three others were rejected: a
+     pending actor left by ``PreToolUse`` (B), rewriting the command's
+     environment (C), and reading transcripts (D).
+
+     - Each accepted submission puts one random token on every record it
+       writes and prints it.
+     - The ``PostToolUse`` hook reads the token back out of the command's output
+       for a verdict command whose payload names the agent. It places the
+       session as an actor row is placed and asks the pipeline domain to stamp
+       the agent.
+     - The stamp is set once, only where the token matches and no agent is
+       recorded yet.
+     - It is host-neutral: core and the domain take an opaque agent string, and
+       a host without ``agent_type`` stamps nothing.
+
+   - *The user's rulings for this increment.*
+
+     +---+--------------------------------+--------------------------------+
+     | # | Question                       | Ruling                         |
+     +===+================================+================================+
+     | a | May a host set a field on the  | Yes: a set-once host stamp of  |
+     |   | append-only verdict record?    | ``agent`` is allowed on an     |
+     |   |                                | otherwise append-only record.  |
+     |   |                                | It never overwrites. This      |
+     |   |                                | amends increment 1's "no       |
+     |   |                                | record is reshaped" and        |
+     |   |                                | state_model.md's matching      |
+     |   |                                | sentence.                      |
+     +---+--------------------------------+--------------------------------+
+     | b | Who owns the token?            | The engine. The per-submission |
+     |   |                                | token is an engine-owned key,  |
+     |   |                                | and a submitter supplying the  |
+     |   |                                | token or the agent is still    |
+     |   |                                | refused under the unknown-key  |
+     |   |                                | rule.                          |
+     +---+--------------------------------+--------------------------------+
+     | c | What links a shell call to the | The command's output, as the   |
+     |   | records it wrote?              | session binding already uses   |
+     |   |                                | it                             |
+     |   |                                | (``_bind_claimed_session``).   |
+     +---+--------------------------------+--------------------------------+
+
+   - *The token (``domains/guidelines``, ``core/verdicts``).*
+     ``GuidelinesDomain.submit_verdicts`` asks ``new_submission_token``, which is
+     ``secrets.token_hex(16)`` (32 lowercase hex digits), once per accepted
+     submission. It sets the token on every ``VerdictRecord`` the plan accepted,
+     so one bulk submission has one token. ``VerdictsRecorded.token`` returns it.
+     ``core/verdicts`` stays pure. ``VerdictRecord.token`` is a field written only
+     when set, and ``token`` joins ``state``, ``surface`` and ``agent`` as a key the
+     engine writes and ``resubmitted`` drops. The gate's re-check therefore never
+     sees it, and a submitted ``token`` is an unknown key (ruling b). A refused
+     submission has no token and prints none.
+
+   - *The output (the CLI).* The text line is now ``recorded N verdicts (ruleset <digest>, state <state>, token <hex>)``, and ``--json`` adds a
+     top-level ``token``, which each record in ``recorded`` also carries. This
+     spelling is a contract with the host's reader, and a test feeds the real
+     command's output, text and JSON, to the reader.
+
+   - *The stamp (``domains/pipeline.stamp_verdict_agent(session, token, agent)``).* Every record in the current pipeline's ``evidence["verdicts"]``
+     carrying exactly that token, with no ``agent`` or a null one, gets the agent.
+     Nothing else on any record changes. A record that already has an agent
+     keeps it (ruling a). It returns the count and saves only when it stamped.
+     An empty or non-string token or agent, no pipeline, no verdicts, or no
+     matching record stamps nothing, writes nothing and raises nothing: the
+     verdict was accepted already.
+
+   - *The hook (``hosts/claude_code``).* ``_post_tool_use`` calls
+     ``_stamp_verdict_agent`` for a ``Bash`` call, after ``_record_acting_agent``. It
+     acts only when:
+
+     - the payload's ``agent_type`` is a non-empty string;
+     - the command matches ``_VERDICT_SUBMISSION``, which is ``invariant guidelines verdict`` or ``invariant guidelines verdicts submit`` reached
+       through any ``cd ... &&``, and never ``verdicts show``;
+     - the output holds a token (``_submission_tokens``, every distinct token in
+       order, so two submissions chained in one call are both stamped).
+
+     The session is ``_actor_session`` over ``resolution_for_payload``, the place
+     check an actor row clears. A guessed route stamps nothing. On the host
+     route, an isolated session is stamped only when the call lands in its
+     worktree. An unplaced cross-project call returns before this, as for every
+     other record. An ``InvariantError`` is swallowed. ``_response_text`` is now
+     the one reading of a shell call's output, shared with
+     ``_bind_claimed_session``. Nothing is added to ``NORMALISED_PAYLOAD_KEYS``:
+     ``agent_type`` is already there, and ``tool_response`` is read only inside
+     ``hosts/``, as the session claim reads it.
+
+   - *DN-12 and D1 item 2.* No gate, check, standing, staleness test or landing
+     decision reads ``agent`` or ``token``. A test pins three things equal across
+     records with neither, an agent, a token, and both: the gate's verdict,
+     ``read_standings``, and ``guidelines_landing`` built from that verdict. It
+     does so for a current pass, a current fail and a missing verdict. The
+     landing record copies neither, and ``guidelines verdicts show`` shows
+     neither. ``invariant pipeline status --json`` prints them with the rest of
+     the evidence, which is where an audit reads them. No model identity or
+     capability tier is recorded (A7).
+
+   - *Readings taken where the rulings are silent.*
+
+     - *A main-loop submission stays unstamped.* A main-loop turn names no
+       agent. A later call cannot stamp it either, because it would need the
+       token, which only that command printed.
+     - *The output link is trusted as far as ruling (c) trusts it.* A call
+       that prints another submission's token from a verdict command could
+       stamp that submission, if that submission is still unstamped. The token
+       is unguessable and printed only to the submitting call, so this needs
+       the token in hand. The stamp is audit only, so it can mislead a reader
+       but can change no gate.
+     - *Only the current pipeline is stamped.* The ``PostToolUse`` event brackets
+       the command that recorded into it.
+
+   - *Tests.* ``tests/test_guidelines_verdict_agent.py`` covers:
+
+     - the record (the token written only when set, both keys dropped when read
+       back, both refused from a submitter);
+     - the token through ``main`` (one per submission, distinct across two, in
+       the text and ``--json``, absent on a refusal, and parsed back by the host
+       from the real output);
+     - ``stamp_verdict_agent`` (matching records only, set once, a null agent,
+       nothing else changed, an unknown token, empty inputs, no pipeline, no
+       verdicts, a non-object record);
+     - the token reader;
+     - the hook through ``_post_tool_use`` and ``_stamp_verdict_agent`` with
+       fixture payloads only: text, JSON and both response spellings, two
+       tokens, no or a malformed agent, other commands, no token, a guessed
+       session, a domain refusal, the actor row beside it, an unplaced call,
+       and the worktree place check;
+     - the DN-12 pin.

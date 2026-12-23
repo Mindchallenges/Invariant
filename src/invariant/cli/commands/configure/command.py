@@ -174,7 +174,7 @@ def _docs_step(
         # An assessment that cannot run is not a failed run.
         prompter.say(f"the docs were not assessed: {exc}")
         return
-    if not assessment.gaps:
+    if not assessment.to_write():
         return
     chosen = onboarding.offer_onboarding(prompter, assessment)
     if chosen == "not_now":

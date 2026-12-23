@@ -1,0 +1,464 @@
+ADR-045: D1 to D6
+=================
+
+.. dec:: Rulings 6, 10 and 12: the app is a static export, shipped in the package and served by the Python web agent; no Node runs on the Mac
+   :id: DEC_ADR_045_D1
+   :status: accepted
+   :part_of: DEC_ADR_045
+   :amends: DEC_ADR_008_D5, DEC_ADR_009_D10, DEC_ADR_009_D11
+   :affects: COMP_ORACLE_WEB, COMP_ORACLE_WEBPAGE, COMP_ORACLE_WEBSERVICE, COMP_AGENT_ORACLE_WEB
+
+   - **The choice.** ``next build`` with ``output: "export"`` writes plain
+     files. They are kept in the package, ``src/invariant/data/oracle_app/``,
+     and ``oracle/web`` serves them beside ``/api/v1``. The source is
+     ``oracle-app/`` at the repository's root.
+   - **What it leaves as it is.** One origin and one process, so:
+
+     .. list-table::
+        :header-rows: 1
+        :widths: 26 74
+
+        * - Today
+          - With the app
+        * - Pairing and its cookie (:need:`DEC_ADR_008_D3`)
+          - unchanged: the same cookie on the same name. A paired phone stays
+            paired.
+        * - Without a token, nothing (:need:`DEC_ADR_008_D4`)
+          - unchanged, and it covers the app's files too: an unpaired request
+            gets the "not paired" page. That page and the pairing form stay in
+            Python, since they must work before any file may be served.
+        * - Certificate, HTTPS only, ``Host`` and ``Origin`` rules
+            (:need:`DEC_ADR_008_D19` to :need:`DEC_ADR_008_D23`)
+          - unchanged
+        * - Passkeys, bound to the certificate's name
+          - unchanged: same name, so every registered passkey still signs
+        * - Web push and its worker, ``/sw.js`` over ``/``
+          - unchanged; its tap opens the app after the swap
+            (:need:`DEC_ADR_045_D17`)
+        * - The home-screen icon
+          - unchanged until the swap; after it the same icon opens the app
+        * - Start after a reboot
+          - unchanged: the one LaunchAgent (:need:`DEC_ADR_008_D15`)
+        * - The plain-HTTP fallback and its warning
+          - unchanged; the warning is a field of ``/api/v1/meta``
+
+   - **Installing without Node.** The built files are committed, so ``uv tool
+     install`` from the repository, a wheel and an editable install all serve
+     the app with no Node. Node is needed only to change the app.
+   - **Built files stay true to their source.** The build writes
+     ``build.json`` with the digest of everything it was made from (the app's
+     sources, its lock file, its configuration). A Python test recomputes that
+     digest and needs no Node; a change to the source without a rebuild fails
+     it. The build id is fixed, so the same source gives the same bytes. Two
+     sessions that both rebuilt conflict on generated files, and the answer is
+     to rebuild, never to merge them by hand. The files are declared generated
+     and are no source for coverage.
+   - **The security policy.** One per page, written by the build and served by
+     ``oracle/web``: nothing by default; scripts from the page's own origin
+     and the export's inline scripts by their SHA-256 hashes; styles, fonts,
+     images, data and frames from the page's own origin; no ``unsafe-inline``,
+     no ``eval``, no other origin. The app sets styles through its style
+     sheets and the browser's own objects, never through markup. Cytoscape.js
+     adds one style element of its own unless it finds one by that id, so the
+     app keeps an empty element there and has the one rule in its own style
+     sheet. One frame has a policy of its own (:need:`DEC_ADR_045_D11`).
+   - **Speed.** The listener answers HTTP/1.0 today, one TLS connection per
+     file. It moves to HTTP/1.1 with connections kept open, within the caps of
+     :need:`DEC_ADR_008_D14`. Files named by their content are ``private`` and
+     kept by the browser for good; pages and data stay ``no-store``.
+   - **Pages.** An export knows no project or document name, so what a screen
+     shows is in its query (``/app/documents?project=…&page=…``), read in the
+     browser. The browser's Back button works because each screen is an
+     address.
+   - **Look.** The approved colours, light and dark, are one file of tokens
+     the app's style sheets and the Sphinx style (:need:`DEC_ADR_045_D13`)
+     are both made from. ``prefers-color-scheme`` picks between them; nothing
+     is stored and there is no switch (ruling 10). The board's typeface,
+     Overpass, is under the Open Font License and is shipped with the app, not
+     fetched. This ends "no web font" and "dark first"
+     (:need:`DEC_ADR_009_D11`) and keeps "no other origin".
+   - **Refreshing** is :need:`DEC_ADR_008_D6`'s: the app polls, says how old
+     its data is, and never stops trying.
+
+   **Not chosen.** *A Node server beside the Python one*: two processes and
+   two ports, or a proxy in between; a second agent to start after a reboot;
+   the token check, the certificate and the ``Origin`` rules written twice,
+   against "the rules exist once"; and Node 20 or later on every Mac that
+   only wants to look. It would buy rendering on the server, which a page with
+   one reader does not need. *Building on the user's Mac at
+   install*: the same Node demand, and an install that can fail in a place
+   nobody looks. *Publishing the built files elsewhere and fetching them*: a
+   network call and a second version to keep in step.
+
+.. dec:: Ruling 6: one versioned contract, declared in Python, typed in TypeScript from the same declaration; the engine words what it knows
+   :id: DEC_ADR_045_D2
+   :status: accepted
+   :part_of: DEC_ADR_045
+   :amends: DEC_ADR_009_D3
+   :affects: COMP_ORACLE_WEB, COMP_ORACLE_PANEL, COMP_ORACLE_WEBACTIONS
+
+   - **``/api/v1``.** New routes live under it. The routes of today's page keep
+     their addresses and shapes until that page goes, so neither page can
+     break the other.
+   - **Declared once.** ``oracle/contract`` (new) declares each route's
+     request and answer as Python types and writes them as a JSON Schema kept
+     in the repository. Each feature has its own module and schema file in it, so two
+     features never edit the same one. The app's types are generated from those
+     schemas, never written by hand. A Python test holds every answer to the schema; a
+     TypeScript test holds the app's readers to recorded answers of the same
+     schema. A schema that changed without its generated types fails a test.
+   - **What the version is for.** App and engine ship together, so they can
+     disagree in one place only: a tab or a home-screen app left open over an
+     update. Every answer carries ``api`` (the major), ``build`` (the app's
+     digest) and ``boot``. A different ``build`` makes the app load itself
+     again, once, when nothing is being typed or signed. A field added is no
+     new major. A field removed or changed is, and then the old major goes in
+     the same change: nobody outside this repository is promised the
+     interface, and no shim is kept.
+   - **The routes:**
+
+     .. list-table::
+        :header-rows: 1
+        :widths: 44 56
+
+        * - Route
+          - Answers
+        * - ``GET /api/v1/meta``
+          - the version, the build, what is offered here (signing, push), the
+            plain-HTTP warning, which plug-ins this server has
+        * - ``GET /api/v1/lines``
+          - what waits, a line per project around now, the counts
+        * - ``GET /api/v1/lines/<project>?before=&after=``
+          - more stops, back or forward
+        * - ``GET /api/v1/stop?key=``
+          - one stop: what it is, why, and what may be done
+        * - ``GET /api/v1/confirm?key=``, ``POST /api/v1/act``, ``GET
+            /api/v1/job?id=``
+          - today's confirm, nonce, act and job
+            (:need:`DEC_ADR_008_D8` to :need:`DEC_ADR_008_D10`), unchanged
+        * - ``GET /api/v1/settings?project=``
+          - every setting with its value, where it comes from, its choices and
+            its lock
+        * - ``POST /api/v1/settings/plan``, ``POST /api/v1/settings/apply``
+          - what a change would write, then the change
+            (:need:`DEC_ADR_045_D6`)
+        * - ``GET /api/v1/signing``, ``POST /api/v1/signing/…``
+          - the requests, and sign, decline, register, approve
+        * - ``GET /api/v1/documents``, ``…/page``, ``…/search``,
+            ``…/view``
+          - the books, one page, a search, one diagram's data
+        * - ``POST /api/v1/notes``
+          - a note (:need:`DEC_ADR_045_D12`)
+        * - ``GET /api/v1/questions``, ``…/<id>``, ``…/<id>/files/<file>``;
+            ``POST …/<id>/answer``, ``…/ask-back``, ``…/later``, ``…/files``,
+            ``…/speech``
+          - the agents' questions (:need:`DEC_ADR_045_D20`,
+            :need:`DEC_ADR_045_D22`, :need:`DEC_ADR_045_D23`)
+
+     The talk routes of :need:`DEC_ADR_029_D5` and the reviews' move under
+     ``/api/v1`` with the increments that draw them.
+   - **Who may send.** Every route is behind the token. Every ``POST`` keeps
+     the action rules: the page's own origin, a nonce where something runs, a
+     body cap, one at a time, an audit line first.
+   - **Words.** What is said about a project (a stop's title and state, why it
+     cannot start, a setting's name and sentence, a refusal) is worded by the
+     engine and sent as text, so the phone, the terminal and a notice cannot
+     differ. The app holds only the words of its own controls ("Now", "Save",
+     "All documents"), one file per plug-in. ``oracle.plain-words`` holds
+     both. This narrows :need:`DEC_ADR_009_D3`, by which the page held no word
+     at all.
+   - **Routes are contributed.** ``oracle/web`` takes route groups the CLI
+     injects (:need:`DEC_ADR_045_D14`); adding the documents adds no branch
+     to it.
+
+   **Not chosen.** *No version*: an open tab would fail in ways nobody can
+   read. *GraphQL or a generated client*: one reader, a dozen routes. *Types
+   written twice*: they drift, and nothing would say so.
+
+.. dec:: Rulings 1 and 2: a project is a line, a stop says what is true, and "running" means a window is there
+   :id: DEC_ADR_045_D3
+   :status: accepted
+   :part_of: DEC_ADR_045
+   :amends: DEC_ADR_009_D2, DEC_ADR_043_D1, DEC_ADR_043_D5, DEC_ADR_043_D10
+   :affects: COMP_ORACLE_CHAINVIEW, COMP_ORACLE_CHAIN, COMP_ORACLE_CHAINSTEP, COMP_ORACLE_SCAN, COMP_ORACLE_PANEL
+
+   - **The first screen,** top to bottom: the header with Queues, Documents
+     and Settings; what waits for the user, each a card with its action
+     (guidelines 1 and 2), or "Nothing waits for you."; one line per project;
+     the counts (the landings with how many are worth a look, the leftovers, the
+     week's allowance), each opening its own screen once that is drawn
+     (:need:`DEC_ADR_045_D17`). What folds is in oracle-panel.rst, "Boards 1 and 2". The strip of tiles
+     and the groups Problems, Working and Idle go: a problem is a card if the
+     user must act on it and a red stop on its line otherwise.
+   - **One owner.** ``oracle/lines`` (new) joins the queue, the ledger, the
+     scan's rows and the walk of ``oracle/chain`` into lines. It decides what
+     each stop is; it reads no file itself and writes nothing. ``chainview``
+     keeps what may be done and each action's command.
+   - **What a stop is** is decided in this order, the first that holds:
+
+     .. list-table::
+        :header-rows: 1
+        :widths: 17 48 35
+
+        * - Stop
+          - True when
+          - What may be done
+        * - Asks you
+          - its session has an open question (:need:`DEC_ADR_045_D18`), waits on
+            a permission or an answer, or reported that it needs the user
+          - open the question. A permission or an input asks through the session's
+            own screen, on today's page until increment 14
+        * - Reopening by itself
+          - its window is gone and the chain's next try is due
+            (:need:`DEC_ADR_038_D22`: ``reopening``)
+          - nothing is asked; pause the chain to keep it closed
+        * - Stuck, it waits for you
+          - its window is gone and no try comes on its own (``stuck``), with the
+            chain's reason: three tries spent, no conversation, no way to open a
+            window, other work started after it, a window beside it, or it cannot
+            be told
+          - three tries spent: resume the chain, which tries three times more.
+            Every other reason: no button, one sentence saying what to do on the
+            Mac
+        * - Running
+          - the ledger follows this start **and** the scan sees a live window
+            of its session, or the window is still opening
+          - open the conversation, read its design, pause after this task
+        * - Quiet
+          - a live session nothing follows, idle for longer than
+            ``oracle.chain.stall_after``
+          - open the conversation, close the window
+        * - Can never start
+          - one of its waits can never be met (``core/queue.NEVER``), or a
+            loop of waits holds it
+          - try the failed task again, start it without the wait, take it off
+        * - Held up
+          - it is next, and the project's open windows or sessions keep the
+            chain from starting it (:need:`DEC_ADR_038_D21`: the ledger's ``idle``
+            names the window); it starts by itself ten minutes after they close
+          - show the windows, close them
+        * - Waits
+          - a wait is not met yet
+          - stop waiting, move, take off
+        * - Offer
+          - an entry of the ``propose`` mode, or a proposal
+          - add to the queue, start now, dismiss
+        * - Ready
+          - queued with nothing in its way
+          - start it next, move, change model or effort, take off, read its
+            design
+        * - Failed, Finished
+          - the entry's own state
+          - see why, try again; read its design, see what changed
+
+     The line's own sentence is the worst of its stops ("Working", "Waits for
+     your answer", "Held up by 2 open windows", "Working, 7 tasks can never
+     start"). It never says "Working" with no window. Where nothing runs it says what
+     the chain waits for, in the chain's own cases (:need:`DEC_ADR_038_D21`): "Starting soon",
+     "Held up by 2 open windows", "Waiting for its hours" or another limit, "Not
+     running", "Paused".
+   - **More than one running stop.** A line's now is a list from the first version
+     of the contract, with one stop in it while one task runs. Each start the
+     ledger follows is judged on its own, so one can run, one ask the user and one
+     have lost its window. The running stops stand next to each other, between
+     what is finished and what is to come; the line opens at the first of them, and
+     its sentence counts them ("Working on 3 tasks"). "Held up" is judged by the
+     project's own mode, since open windows hold nothing up where several may run.
+     How the ledger follows several starts is the parallel mode's record to say
+     (:need:`DEC_ADR_046`). No board shows this: the user looks at
+     it on their phone when it is built.
+   - **A lost window is brought back by the chain,** not by this record
+     (:need:`DEC_ADR_038_D17` to :need:`DEC_ADR_038_D22`): up to three tries, 60 s,
+     5 minutes and 15 minutes after each loss. ``oracle/lines`` reads
+     ``chainstep.standing`` and the ledger's ``current.lost``, asks nothing itself,
+     and takes the reason's words from the table the page has today.
+   - **Like stops fold.** Stops next to each other of the same kind that share
+     the same cause are one ("7 tasks, can never start"); the ends of the
+     drawn part are counts ("82 earlier", "120 more").
+   - **Titles.** A stop goes by its work item's title, or the entry's own
+     words where it has no item, never by an id (guideline 5). The ids are
+     under Technical details. An entry's model and who signed it are on its
+     sheet (IDEA_089).
+   - **Times.** From now on each start's end is also appended to
+     ``<oracle home>/oracle/history/<project>.jsonl``: the entry, when it
+     started, when it ended, how. The ledger's cap of 100 stays. A stop from
+     before has no time and says nothing in its place. Finished stops stand in
+     the order they ended where that is known, else in the queue's order. The
+     file is machine-local (:need:`DEC_ADR_007_D9`), and no time is written
+     into a project. No screen shows tokens or cost: those records are not
+     complete enough to rely on.
+   - **How far.** The first answer holds the stops around now, some eight back
+     and eight forward. Scrolling asks for more. A line's name opens the
+     project top to bottom, which is the same data drawn down the page and,
+     where a plan is on record, says how far the running task is ("5 of 7
+     parts done").
+
+.. dec:: Ruling 14: the two guidelines' exact new words, and the command that puts a rule's words to the user's signature
+   :id: DEC_ADR_045_D4
+   :status: accepted
+   :part_of: DEC_ADR_045
+   :amends: DEC_ADR_043_D2, DEC_ADR_043_D3
+   :affects: COMP_CORE_GUIDELINES, COMP_DOMAINS_GUIDELINES, COMP_CMD_GUIDELINES
+
+   - **``oracle.information-is-counted``**, proposed statement:
+
+       It gets one row and its own screen, never a card per item, a strip tile
+       or an alert. One exception: a project's line may show that project's
+       tasks one by one, finished and coming ones included, as stops on the
+       line and never as cards, tiles or alerts.
+
+   - **``oracle.only-exceptions-are-named``**, proposed statement:
+
+       A list of like items names the ones that differ and counts the rest;
+       more than three like cards fold into one row. One exception: a
+       project's line may name that project's tasks one by one, as stops on
+       the line, with a count in place of the stops it does not draw.
+
+   - **Why a command.** Nothing changes a rule's words today
+     (:need:`DEC_ADR_044_D5` says so too), ``guidelines except`` works per
+     path and would free the whole page, and no agent edits the ruleset by
+     hand. So the ``guidelines`` group gains ``invariant guidelines amend
+     <rule> --file <new words> (--by <who> | --to <signer>) --reason <why>``:
+     the statement, ``applies_to`` or both. It confirms and signs as
+     ``guidelines add`` does, writes ``ruled`` and the log's record, and adds
+     an ``amended`` entry naming the decision. Verdicts already recorded on
+     the rule are judged again, because its statement changed
+     (:need:`DEC_ADR_037_D16`).
+   - **The same request widens where the rules look.** The seven ``oracle.*``
+     rules name today's page modules. Their ``applies_to`` gains the app's
+     sources and the engine modules that word it, and the five ``solid.*``
+     rules, ``patterns.named-or-declined``, ``docs.design-before-code`` and
+     ``plugins.features-are-plugins`` gain ``**/*.ts`` and ``**/*.tsx``.
+     Widening needs no ruling (:need:`DEC_ADR_032_D7`), and it is shown with
+     the rest so that the user sees it.
+   - **First.** This is increment 1. No screen is built before it is signed.
+
+.. dec:: Rulings 3 and 5: every setting is described once, with its choices from safest to freest and its lock
+   :id: DEC_ADR_045_D5
+   :status: accepted
+   :part_of: DEC_ADR_045
+   :affects: COMP_CORE_MANIFEST, COMP_CORE_RULINGS, COMP_CORE_HOME, COMP_CORE_QUESTIONNAIRE, COMP_DATA_QUESTIONNAIRE
+
+   - **One description.** ``core/settings`` (new, Entities) loads
+     ``data/settings/catalogue.yaml``: for each key its name and one sentence
+     in plain words, its group, the shape of its value, the words of its
+     choices, its **order** and its **lock**. The page, ``config show``,
+     ``config set``, the hook and the landing all ask it.
+   - **The order** says which way is looser. There are few kinds:
+
+     .. list-table::
+        :header-rows: 1
+        :widths: 22 78
+
+        * - Order
+          - Looser is
+        * - ``list``
+          - further along the listed choices, safest first (block, ask, warn,
+            off)
+        * - ``higher``, ``lower``
+          - a larger number, or a smaller one. "No limit" is the loosest or
+            the safest, as the entry says
+        * - ``adding``, ``removing``
+          - an item more, or an item fewer, in a list
+        * - ``ladder``
+          - a higher rung: the model ladder (:need:`DEC_ADR_037_D22`) or the
+            host's effort levels. It spends more
+        * - ``span``
+          - hours not inside the ones before
+
+     Two values that cannot be compared (one item added and one removed) are
+     looser, so nothing slips through.
+   - **The lock** is one of three: **free**, **looser** (the passkey is asked
+     only that way) or **always**.
+   - **Whether a check got looser** is answered by ``core/rulings`` today,
+     for levels, the profile and shadowed lanes. ``core/settings`` asks it for
+     those and holds no second list. What differs is the yardstick:
+     ``core/rulings`` compares with the ``standard`` profile, at every load; a
+     lock compares with the value before the change.
+   - **No key without an entry.** A test walks every key the manifest and the
+     user file accept and fails for one the catalogue does not hold. A new key
+     cannot ship without a name, an order and a lock. The questionnaire keeps
+     its questions; a test holds its choices to the catalogue's.
+   - **A setting is never hidden.** A key the page cannot offer a control for
+     (a mapping, a long list) shows its value and a text field checked as the
+     command checks it.
+
+.. dec:: Ruling 3: invariant config set is the one way a setting changes: planned, checked, signed when locked, written and committed
+   :id: DEC_ADR_045_D6
+   :status: accepted
+   :part_of: DEC_ADR_045
+   :affects: COMP_CMD_SETUP, COMP_CORE_MANIFEST, COMP_CORE_STORES, COMP_CORE_HOME, COMP_CORE_QUESTIONNAIRE, COMP_DOMAINS_SIGNING, COMP_DOMAINS_RECORDCOMMIT
+
+   .. mermaid::
+
+      sequenceDiagram
+          actor U as You
+          participant A as The app
+          participant W as Web agent
+          participant C as invariant config set
+          participant P as The project
+          U->>A: pick a value
+          A->>W: plan
+          W-->>A: what changes, where, and whether it is looser
+          alt free, or tighter
+              U->>A: Save
+              A->>W: apply (nonce)
+              W->>C: run
+          else locked and looser
+              U->>A: Sign and save
+              A->>W: apply (nonce)
+              W->>C: run, the request filed
+              W-->>A: the request and its challenge
+              U->>A: Use my passkey
+              A->>W: the signature
+              W-->>C: verified, the wait ends
+          end
+          C->>P: write, log the signature, commit
+          C-->>A: changed, from the next task on
+
+   - **The command.** ``invariant config set <key> <value> [--project <p>]…
+     [--level …] [--to <signer>]``, and ``--unset`` to let the value below
+     show again. ``domains/settings`` (new, Use Cases) plans and writes;
+     ``invariant configure`` keeps asking its questions and writes through the
+     same use case where a lock applies.
+   - **One project or all.** "This project" writes the project's own level,
+     as :need:`DEC_ADR_017_D4` picks it: the repository's file, or the
+     project's block in its store. "All projects" writes **each** project's
+     own level, one commit each, under one signature. Not the user's
+     defaults file: a project that sets the key itself would not follow it,
+     and its other users would never see it. A project that cannot be written
+     (a dirty file, a version that does not know the key) is named and the
+     others go ahead. A setting that belongs to the Mac (the weekly allowance,
+     the cap over all projects, the signing block, alerts) is written once, in
+     ``~/.invariant/config.yaml``, and the page says "On this Mac".
+   - **Provenance.** Each value says where it comes from in words: "Set in
+     this project", "Your default on this Mac", "From its store", "Comes with
+     invariant", and, where it is signed, by whom and on which day.
+   - **Validation** is the load's own: the whole configuration with the new
+     value is resolved and validated before anything is written
+     (:need:`DEC_ADR_017_D6`), and the refusal's sentence is the answer. A
+     check that cannot be lowered (a floored one) shows why in place of its
+     choices.
+   - **The write** keeps comments: it edits the lines of the key in place, as
+     ``core/rulings``' writer does for a level, and writes nothing it cannot
+     read back as meant.
+   - **It commits.** A change from the page has nobody beside it to commit it,
+     and a file left changed in the main checkout blocks the next landing. So,
+     under a lock, the file and the log go into one commit of their own on
+     the branch the main checkout is on ("Settings: <key>"), as a backlog
+     write does (:need:`DEC_ADR_036_D4`), through the committer
+     ``domains/recordcommit`` owns. If the file already has unsaved changes,
+     or git is busy, nothing is written, the signature is not used up, and the
+     page says so. In a session's worktree the command writes the worktree and
+     commits nothing: the change lands with the session.
+   - **A key whose change moves files** (``records.*``, ``paths.*``) is changed
+     by the command that moves them. The page runs that command as a confirmed
+     action where one exists and ``config set`` refuses the bare value,
+     naming it.
+   - **From the page** the request is filed by the command as for any ruling
+     (:need:`DEC_ADR_037_D1`), marked as started by the user: no notification
+     and no card, because the user is looking at it. The passkey is called on
+     the tap of "Use my passkey", when the challenge is already there
+     (:need:`DEC_ADR_037_B175`).
+   - **When it holds:** from the next task on. A running session goes on with
+     what it read at its start, and the page says so.

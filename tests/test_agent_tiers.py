@@ -245,6 +245,24 @@ def names_a_model(text):
     return MODEL_NAMES.findall(text)
 
 
+#: The shipped folders the lint reads.
+LINTED = ("agents", "scaffold", "profiles")
+
+
+def shipped_files(*folders: str) -> list[Path]:
+    return sorted(
+        path for folder in folders or LINTED
+        for path in (DATA / folder).rglob("*") if path.is_file()
+    )
+
+
+def is_binary(path: Path) -> bool:
+    """Whether a file is no text (the documents' theme ships a font), told by
+    its content as git tells it: a NUL near the start. A text in another
+    encoding has none, so it is read, and fails, rather than left out."""
+    return b"\0" in path.read_bytes()[:8000]
+
+
 class TestNoShippedFileNamesAModel:
     @pytest.mark.parametrize(
         "line",
@@ -268,20 +286,20 @@ class TestNoShippedFileNamesAModel:
 
     @pytest.mark.parametrize(
         "path",
-        sorted(
-            path
-            for folder in ("agents", "scaffold", "profiles")
-            for path in (DATA / folder).rglob("*")
-            if path.is_file()
-        ),
+        [path for path in shipped_files() if not is_binary(path)],
         ids=lambda path: f"{path.parent.name}/{path.name}",
     )
     def test_no_shipped_agent_scaffold_or_profile_names_one(self, path: Path):
         assert names_a_model(path.read_text(encoding="utf-8")) == []
 
     def test_every_folder_the_lint_covers_ships_something(self):
-        for folder in ("agents", "scaffold", "profiles"):
-            assert any(p.is_file() for p in (DATA / folder).rglob("*")), folder
+        for folder in LINTED:
+            assert any(not is_binary(path) for path in shipped_files(folder)), folder
+
+    def test_only_what_no_reader_could_read_is_left_out(self):
+        for path in filter(is_binary, shipped_files()):
+            with pytest.raises(UnicodeDecodeError):
+                path.read_text(encoding="utf-8")
 
 
 def managed(text):

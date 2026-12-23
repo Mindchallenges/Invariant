@@ -1,0 +1,493 @@
+ADR-037: D1 to D13
+==================
+
+.. dec:: Ruling 1: with no terminal and a signer registered, a ruling command files a signing request, pushes it, waits for the signature and continues
+   :id: DEC_ADR_037_D1
+   :status: accepted
+   :part_of: DEC_ADR_037
+   :affects: COMP_CMD_GUIDELINES, COMP_CMD_RULES, COMP_DOMAINS_SIGNING, COMP_ORACLE_PUSH
+
+   Ruling :ref:`1 <adr-037-ruling-1>`, the user's.
+
+   - **At a terminal**, and not under ``--json``, nothing changes: the
+     command prints what it would write and asks ``[y/N]``.
+   - **With no terminal, or under ``--json``, and no signer registered**,
+     the refusal is the one printed today, word for word, and nothing is
+     written.
+   - **With a signer registered**, the command builds the planned
+     confirmation (:need:`DEC_ADR_037_D5`), asks the signing home for an
+     open request carrying its digest, and files one when there is none.
+     A new request is pushed to the phone (the oracle's notifier, the Mac
+     banner and web push). The command then waits, printing on stderr what
+     it waits for, and reads the signing home every
+     ``POLL_SECONDS`` (2 s) until the signature is there or the wait ends.
+   - **The wait** is ``signing.wait_minutes`` in the user config, 10 by
+     default.
+   - **On a signature**, the command verifies it (:need:`DEC_ADR_037_D5`),
+     spends its nonce, appends the record to the log and writes, in the
+     same call. A signature that does not verify is refused, exit 1,
+     naming why, and nothing is written.
+   - **On timeout**, exit 1 naming the request and what to do: sign it on
+     the oracle page, then run the same command again. The request stays
+     open for ``REQUEST_HOURS`` (24 h); a run of the same command over the
+     same files finds it by its digest and uses a signature given since.
+
+.. dec:: Ruling 2: the page files a pending registration; the user adds the signer once at a terminal with guidelines signer add
+   :id: DEC_ADR_037_D2
+   :status: accepted
+   :part_of: DEC_ADR_037
+   :affects: COMP_CMD_GUIDELINES, COMP_CORE_HOME, COMP_DOMAINS_SIGNING, COMP_ORACLE_SIGNING
+
+   Ruling :ref:`2 <adr-037-ruling-2>`, the user's; the command's place is a
+   *design reading* (:need:`DEC_ADR_037_D10`).
+
+   - The page's "Register this device's passkey" asks the Mac for creation
+     options, calls ``navigator.credentials.create`` and posts the
+     attestation back. The Mac checks it (:need:`DEC_ADR_037_D9`) and files
+     a pending registration in the signing home. The page shows its id and
+     the line to run.
+   - ``invariant guidelines signer add <pending-id>`` is terminal-only: with
+     no terminal, or under ``--json``, it refuses and writes nothing. It
+     shows the signer's name, the key's id and the host name it is bound to,
+     asks ``[y/N]``, and writes the signer under ``signing.signers`` in the
+     user config: ``name``, ``key_id`` (the credential id), ``public_key``
+     (the stored form, :need:`DEC_ADR_037_D5`), ``rp_id`` and ``added`` (the
+     date). The pending registration is then removed.
+   - ``invariant guidelines signer list`` prints the signers and the pending
+     registrations, anywhere, ``--json`` included.
+   - Refused, exit 2: a pending id there is none of, a key already
+     registered, and a user config holding comments (the block to add by
+     hand is printed instead, as ``write_user_defaults`` does).
+
+.. dec:: Ruling 3: cryptography is a core dependency, and every cryptographic step is its own
+   :id: DEC_ADR_037_D3
+   :status: accepted
+   :part_of: DEC_ADR_037
+   :affects: COMP_CORE_SIGNING
+
+   Ruling :ref:`3 <adr-037-ruling-3>`, the user's. ``pyproject.toml``
+   moves ``cryptography>=44`` from the ``oracle`` extra into
+   ``dependencies``; the extra keeps ``textual``. SHA-256 is the standard
+   library's ``hashlib``; ECDSA P-256 verification is ``cryptography``'s.
+   The CBOR the authenticator writes is read by a small decoder in
+   ``core/signing``, which parses and verifies nothing cryptographic itself.
+
+.. dec:: Ruling 4: the signed record is appended to signed-rulings.jsonl beside the ruleset, and the ruled entry names it as signed
+   :id: DEC_ADR_037_D4
+   :status: accepted
+   :part_of: DEC_ADR_037
+   :affects: COMP_CORE_SIGNINGSTORE, COMP_CORE_GUIDELINES, COMP_DOMAINS_GUIDELINES, COMP_DOMAINS_SESSION, COMP_CMD_GUIDELINES
+
+   *Amended 2026-12-23 by* :need:`DEC_ADR_045` (IDEA_097, accepted, not
+   built): the log also keeps the signature of a setting loosened from the
+   oracle (:need:`DEC_ADR_045_D7`).
+
+   Ruling :ref:`4 <adr-037-ruling-4>`, the user's; the log's place is a
+   *design reading*.
+
+   - **The log** is ``signed-rulings.jsonl`` beside the configured ruleset
+     (beside the one ``adopt`` writes, for an adoption), in the guidelines
+     tree: the repository's under ``records.guidelines: repo``, the store's
+     main checkout under ``store`` (ADR-014 D9, ADR-020 D10). One JSON object
+     per line, appended, never rewritten, admitted by the docs lock as the
+     ruleset's writes are. It is committed with the change that wrote the
+     ruling.
+   - **The ruled entry** a ruling command writes is ``ruled: {by, date,
+     reason, signed}`` when it was signed: ``guidelines except``,
+     ``loosen``, ``retire``, ``plugins essential`` and ``approve``. An
+     ``override`` grant records ``signed`` beside ``by``. ``adopt`` writes
+     no ruled entry, so its record is in the log alone.
+   - **Accepted as a terminal ruling.** The ruleset loader takes ``signed``
+     as an optional fourth key of ``ruled``, a non-empty string;
+     ``guidelines.user_rules_ruled`` compares rulings with it as one more
+     field, so a ruling that gained or changed ``signed`` is new as any
+     other change of ``ruled`` is; ``config.rulings_by_user`` still refuses
+     an agent's edit that adds or changes a ``ruled`` entry, ``signed``
+     included.
+
+.. dec:: The signed record: a digest over the planned confirmation, a challenge over the digest, a one-use nonce, its time and the signer
+   :id: DEC_ADR_037_D5
+   :status: accepted
+   :part_of: DEC_ADR_037
+   :affects: COMP_CORE_SIGNING, COMP_CORE_SIGNINGSTORE
+
+   The user-approved design, with its encoding as a *design reading*.
+
+   - **The planned confirmation** is the command (``guidelines except``),
+     the project's identity (``core/identity``'s key, else the project
+     folder's name), each file the command writes, spelled relative to the
+     working directory, with the SHA-256 of its text before (``null`` where
+     it does not exist) and after the write as planned, the lines shown, the
+     question and the payload the command prints. ``after`` is the file as
+     the plan writes it before ``signed`` is added; the written file is that
+     plan with ``signed: <record id>`` in its ruled entry, and nothing else.
+   - **The digest** is the SHA-256, in hex, of the canonical JSON of that
+     plan: keys sorted, no whitespace, UTF-8. A changed plan (another file
+     text, another reason, another path) is another digest, so a signature
+     given for one plan never writes another.
+   - **The challenge** the passkey signs is ``sha256(digest | nonce | who |
+     when)``, the four joined by ``|`` as UTF-8, with ``nonce`` 32 random
+     bytes in base64url issued with the request, ``who`` the registered
+     signer's name and ``when`` the request's issue time in whole seconds
+     since the epoch (no clock time is written into a record).
+   - **One use.** A nonce is spent once: the signing home's ledger refuses
+     one already spent, so a record cannot be replayed into a second write.
+     A request expires ``REQUEST_HOURS`` after issue; the page refuses to
+     sign an expired one, and a signature stored after the expiry does not
+     verify.
+   - **Verification** checks the assertion as WebAuthn defines it: the
+     client data's type is ``webauthn.get``, its challenge is the request's,
+     its origin is ``https`` on the signer's ``rp_id`` host; the
+     authenticator data's RP id hash is SHA-256 of ``rp_id``; the user
+     present and user verified flags are set; and the ECDSA P-256 SHA-256
+     signature over the authenticator data and the SHA-256 of the client
+     data verifies with the public key registered for the key id used, which
+     must be one of the signer's.
+   - **The record** is ``{id, digest, who, when, nonce, key_id,
+     authenticator_data, client_data_json, signature, plan}``, the binary
+     fields in base64url, ``id`` ``sr-`` and the request's twelve hex digits.
+     It carries the plan whole, so the record verifies on its own with the
+     signer's public key.
+   - **The stored public key** is the uncompressed P-256 point (``0x04``,
+     x, y) in base64url, read from the COSE key of the attestation, which
+     must be EC2, ES256 (``-7``), on P-256.
+
+.. dec:: Owners: core/signing verifies, core/signingstore keeps, domains/signing runs the flow, oracle/signing serves the page, the CLI composes
+   :id: DEC_ADR_037_D6
+   :status: proposed
+   :part_of: DEC_ADR_037
+   :affects: COMP_CORE_SIGNING, COMP_CORE_SIGNINGSTORE, COMP_DOMAINS_SIGNING, COMP_ORACLE_SIGNING, COMP_CORE_HOME, COMP_CMD_GUIDELINES
+
+   *Design reading.* No component owns signing today; four new modules do,
+   one per layer the work touches, and every other behaviour stays with its
+   owner.
+
+   - **``core/signing``** (Entities, new, pure): ``Confirmation`` (the
+     planned confirmation, its canonical JSON and digest), ``challenge``,
+     ``Signer`` and ``SignedRecord``, the CBOR reader, ``read_registration``
+     (an attestation checked into a credential) and ``verify_assertion``;
+     ``SigningRefused``.
+   - **``core/signingstore``** (Entities, new): the file stores.
+     ``SigningHome``, a ``JsonStore`` over ``<invariant home>/signing/``,
+     owner-only: requests, their signatures, pending registrations, the
+     page's registration challenges and the spent-nonce ledger, under one
+     lock. ``RulingLog``, the append-only ``signed-rulings.jsonl`` writer
+     with an injected admission.
+   - **``core/home``** (Entities) keeps the user config: it reads and checks
+     the new ``signing`` block and writes a signer into it
+     (``add_signer``), with the comment rule ``write_user_defaults`` keeps.
+   - **``domains/signing``** (Use Cases, new): ``RulingSigning`` runs ruling
+     1's flow over ports it owns (``SigningDesk``, ``SignedLog``) with the
+     clock, the sleep and the notice injected; ``SignerEnrolment`` turns a
+     pending registration into a signer through an injected writer.
+   - **``oracle/signing``** (Frameworks & Drivers, new): ``SigningPage``,
+     what the page reads and posts: the view of open requests and pending
+     registrations, the creation options, the attestation and the
+     assertion, each checked with ``core/signing`` before it is stored in
+     the signing home.
+   - **``oracle/web``** routes four paths to it; ``oracle/webpage`` draws the
+     section; ``oracle/panel`` holds its words.
+   - **The CLI** composes: ``_confirmed`` asks the terminal or the domain,
+     ``_signing`` builds the domain, the notice is ``_oracle_notifier``'s,
+     ``guidelines signer add|list`` are its commands, and each ruling
+     command passes ``signed`` to its planner.
+
+   **Arrows**, each inward or within a layer: ``domains/signing`` →
+   ``core/signing``; ``core/signingstore`` → ``core/signing``,
+   ``core/store``, ``core/home``; ``oracle/signing`` → ``core/signing``,
+   ``core/signingstore``, ``core/home``; ``oracle/web`` →
+   ``oracle/signing``; ``cli`` → ``domains/signing``, ``core/signingstore``,
+   ``core/signing``, ``oracle/signing``, ``oracle/notify``. No module under
+   ``core`` or ``domains`` imports the oracle, and the oracle imports no host.
+
+   **SOLID.**
+
+   - *Single responsibility:* verifying, keeping, running the flow and
+     serving the page are four modules with four owners; ``_confirmed``
+     only chooses between the terminal and a signature.
+   - *Open/closed:* each ruling command is unchanged but for passing
+     ``signed`` to its planner; the second route arrives behind the one
+     helper they share, and a new ruling command gets it by calling that
+     helper.
+   - *Liskov substitution:* ``SigningHome`` is the one desk; the suite's
+     fakes honour the same ports, and the domain never asks which it holds.
+   - *Interface segregation:* ``SigningDesk`` is the four operations the flow
+     needs (find, file, signature, spend); the page's registration and
+     signing calls are ``SigningHome``'s own, used only by
+     ``oracle/signing``.
+   - *Dependency inversion:* the domain owns its ports; the file store, the
+     notice, the clock and the sleep are injected by the CLI.
+
+   **Patterns.** ``SigningDesk`` and ``SignedLog`` are ports of the
+   Repository pattern (``patterns.rst#enterprise.repository``), implemented
+   by ``SigningHome`` and ``RulingLog`` and injected by the composition root
+   (``patterns.rst#enterprise.dependency-injection``). ``Confirmation``
+   and ``SignedRecord`` are value objects
+   (``patterns.rst#domain.value-object``). ``SigningPage`` is a Facade over
+   the store and the verifier for the web routes
+   (``patterns.rst#gof.facade``).
+
+.. dec:: Who signs: the signer the command names with --by, else the only signer
+   :id: DEC_ADR_037_D7
+   :status: proposed
+   :part_of: DEC_ADR_037
+   :affects: COMP_DOMAINS_SIGNING
+
+   *Design reading.* ``who`` is in the challenge, so it is fixed when the
+   request is filed. *Amended 2026-12-06 by* :need:`DEC_ADR_040_D4`
+   (ADR-040 ruling 9, the user's): on the signing route ``--by`` is
+   refused and ``--to`` names the signer asked, else the only one;
+   ``--by`` stays the person's own name at a terminal. ``adopt`` takes
+   ``--to`` too, and so does ``loosen``, whose severity is ``--level``
+   (ADR-040 ruling 12). The ruling's ``by`` is the signer's.
+
+   - A command carrying ``--by`` (``except``, ``loosen``, ``retire``,
+     ``plugins essential``, ``approve``, ``override``) is signed by the
+     registered signer of that name; ``--by`` naming no registered signer
+     is refused, naming the signers, so a ruling never says one name and
+     carries another's signature.
+   - ``adopt`` names nobody; it is signed by the only registered signer,
+     and refused, naming them, when there are several.
+   - Every key registered under the signer's name may sign; the request
+     lists them to the page as the allowed credentials.
+
+.. dec:: Where the signing state lives: <invariant home>/signing/, owner-only, machine-wide
+   :id: DEC_ADR_037_D8
+   :status: proposed
+   :part_of: DEC_ADR_037
+   :affects: COMP_CORE_SIGNINGSTORE
+
+   *Design reading.* The oracle answers for the whole machine, and a ruling
+   may be asked from any project's worktree, so the requests live beside
+   the oracle's own records, under the home ``core/home`` resolves.
+
+   - ``signing/requests/<id>.json``: the request, its plan, nonce, who,
+     when, expiry and the allowed key ids; ``signing/signatures/<id>.json``:
+     the assertion the page stored; ``signing/registrations/<id>.json``: a
+     pending registration; ``signing/challenges/<id>.json``: a creation
+     challenge the page issued, good for ``CHALLENGE_SECONDS`` (5 minutes);
+     ``signing/spent.json``: the spent nonces; ``signing/locks/``.
+   - Files are created ``0600`` in a ``0700`` directory, as the oracle's
+     private records are. A spent request is kept, marked with its record
+     id, so a rerun after the write finds nothing open.
+
+.. dec:: The page: a Signatures section with Register and Sign, WebAuthn with user verification required, the attestation statement not checked
+   :id: DEC_ADR_037_D9
+   :status: proposed
+   :part_of: DEC_ADR_037
+   :affects: COMP_ORACLE_SIGNING, COMP_ORACLE_WEB, COMP_ORACLE_WEBPAGE, COMP_ORACLE_PANEL
+
+   *Design reading*, drawn from the panel's tokens and components with no
+   mockup round, as the Notifications row was (ADR-027 ruling 16).
+
+   - **Where.** The overview gains a "Signatures" section above
+     Notifications: one card per open request, showing the project, the
+     command, every shown line, the question and the signer, with a primary
+     "Sign…" button; then a list row "This device's passkey" with a
+     "Register…" pill, and each pending registration's id and the line to
+     run at a terminal. Only over HTTPS (a passkey needs a secure context
+     and an RP id); over plain HTTP the section says why and offers nothing.
+   - **Routes.** ``GET /api/signing/register`` (creation options and a
+     challenge id), ``POST /api/signing/register`` (the attestation),
+     ``POST /api/signing/sign`` (the assertion for a request), each behind
+     the device token, the POSTs from the page's own origin only. The open
+     requests and registrations travel in ``/api/state``'s view.
+   - **Creation.** ``rp: {id: <the certificate's host name>, name:
+     "invariant"}``, a random 16-byte user id, the signer's name typed on
+     the page, ``pubKeyCredParams: [ES256]``, ``residentKey: required``,
+     ``userVerification: required``, ``attestation: none``. The attestation
+     statement is not verified: the trust in a key comes from the user
+     adding it at a terminal, not from its maker; the client data, the RP id
+     hash, the flags (user present, user verified, attested data) and the
+     COSE key are.
+   - **Signing.** ``navigator.credentials.get`` with the request's
+     challenge, ``rpId``, its allowed credentials and ``userVerification:
+     required``. The Mac verifies the assertion before storing it, so the
+     page says at once whether it was accepted; the command verifies it
+     again before it writes.
+   - *Amended by* :need:`DEC_ADR_043_D4` (ADR-043 ruling 5, the user's,
+     2026-12-09, built by its increment 2, :need:`DEC_ADR_043_I2`): an open request is a card
+     of the Needs you group with a screen of its own, and the passkey's
+     rows move to a Settings screen; the signature, its checks and its
+     routes are unchanged. Over plain HTTP the request's card still
+     shows, with why it cannot be signed there and Decline….
+
+.. dec:: Plug-in: the code is host; guidelines signer sits in the guidelines group, so no map entry is added
+   :id: DEC_ADR_037_D10
+   :status: proposed
+   :part_of: DEC_ADR_037
+   :affects: COMP_CMD_GUIDELINES
+
+   ADR-033's rule (:need:`DEC_ADR_033_D8`), read as
+   :need:`DEC_ADR_036_D8` reads it.
+
+   - Every signed ruling is a ruling on the guidelines, so the signer
+     commands are ``guidelines signer add`` and ``list``: the ``guidelines``
+     group's code is still in ``cli/main.py``, host and the composition
+     root, and no new top-level command (no new plug-in, no presence
+     registry entry) is added.
+   - ``core/signing``, ``core/signingstore``, ``domains/signing`` and
+     ``oracle/signing`` are shared modules and so host. Each increment owes
+     the ``empty`` removal run.
+
+.. dec:: Later increments: re-verification at the landing, more keys and revocation, the agents wait
+   :id: DEC_ADR_037_D11
+   :status: proposed
+   :part_of: DEC_ADR_037
+   :affects: COMP_CORE_RULES, COMP_DATA_AGENTS, COMP_CMD_GUIDELINES
+
+   Planned with the user's design, not built in increment 1.
+
+   - **Increment 2.** ``guidelines.user_rules_ruled`` re-verifies each
+     ruled entry that names ``signed``: the record is in the log, its
+     signature verifies with the signer's key, and its plan's digest is the
+     change's own. The ``config.rulings_by_user`` hook guards the
+     ``signing`` block of the user config and the log, so an agent's edit
+     of either is refused.
+   - **Increment 3.** A new device's key is approved by a signature from an
+     existing key, on the page; ``guidelines signer revoke``; ``doctor``
+     rows for the signers and the open requests. Designed with rulings
+     5 to 7 by :need:`DEC_ADR_037_D12` to :need:`DEC_ADR_037_D15`.
+   - **Increment 4.** The agent templates wait for the signature (the
+     command's own wait) instead of handing back, and a guide page tells the
+     user how to register and sign. Designed with rulings 8 and 9 by
+     :need:`DEC_ADR_037_I4`.
+
+.. dec:: Ruling 5: a further device's key is approved on the page by a signature from a key already registered under the same name
+   :id: DEC_ADR_037_D12
+   :status: accepted
+   :part_of: DEC_ADR_037
+   :amends: DEC_ADR_037_D2, DEC_ADR_037_D9, DEC_ADR_009_D1
+   :affects: COMP_CORE_SIGNING, COMP_CORE_SIGNINGSTORE, COMP_DOMAINS_SIGNING, COMP_ORACLE_SIGNING, COMP_CORE_HOME, COMP_CMD_GUIDELINES
+
+   Rulings :ref:`5 <adr-037-ruling-5>` and :ref:`6 <adr-037-ruling-6>`,
+   the user's; the encoding and the owners are *design readings*.
+
+   - **What is signed.** A pending registration is filed with what an
+     approval needs: a ``nonce`` (32 random bytes, base64url) and its
+     ``created`` time, as a request carries them (D5). The *approval plan*
+     is ``{approve: <pending id>, name, key_id, public_key, rp_id}`` of the
+     registration; its digest is the SHA-256 of its canonical JSON, exactly
+     as D5 digests a planned confirmation, and the challenge is D5's
+     ``sha256(digest | nonce | who | when)`` with ``who`` the registration's
+     name and ``when`` its ``created``. An approval of another registration,
+     key or name is another challenge.
+   - **One use, D5's expiry.** The nonce is spent in the signing home's
+     ledger (``spent.json``) before the signer is written, so a second
+     approval of the same registration is refused. A registration is
+     approvable for ``REQUEST_HOURS`` (24 h) after it is filed; later only
+     ``guidelines signer add`` takes it, which has no expiry (ruling 2 is
+     unchanged). A registration filed before increment 3 carries no nonce
+     and is not approvable; the terminal line still adds it.
+   - **Who may approve** (ruling 6). Only a key registered under the
+     registration's own name, bound to the RP id this page serves. A
+     registration whose name no signer holds offers no Approve…: the first
+     key of a name is added at a terminal.
+   - **What the Mac checks, in order:** the registration exists, carries a
+     nonce and has not expired; its key is neither revoked
+     (:need:`DEC_ADR_037_D13`) nor registered already; the assertion's key
+     is one of the name's; the assertion verifies over the approval's
+     challenge with that key (``core/signing.verify_assertion``, D5's
+     checks); the nonce is spent; then the signer ``{name, key_id,
+     public_key, rp_id, added: today}`` is written with
+     ``core/home.add_signer`` and the registration dropped. ``add_signer``
+     itself refuses a revoked key or one registered already, before it
+     writes.
+   - **A user config holding comments** is not written: the answer is a
+     refusal naming the terminal line, ``invariant guidelines signer add
+     <id>``, and the registration stays for it. Its nonce is spent, so the
+     page offers no second Approve… for it.
+   - **Owners.** ``core/signing`` gains ``Registration``, the pending
+     registration as a value (its approval plan, digest, challenge, expiry
+     and the signer it becomes); ``core/signingstore`` files the nonce and
+     keeps the ledger (``spend_nonce``, ``nonce_spent``);
+     ``domains/signing`` gains ``SignerApproval``, the flow above over the
+     ports it owns, the signer writer injected; ``oracle/signing``'s
+     ``SigningPage.approve`` reads the POST and asks it; the CLI composes
+     the page with the writer (``core/home.add_signer``) and the audit.
+   - **The oracle writes the user config** (*design reading*, amending
+     :need:`DEC_ADR_009_D1`). ADR-009 already ended ADR-007's read-only
+     premise for a confirmed action, so ADR-007 gains no note. An approval
+     is a second kind of confirmed action: its confirm is a verified
+     signature from a registered key instead of the sheet's nonce, it runs
+     in the page's process rather than as an ``invariant`` command, and it
+     writes one thing, a signer appended to ``signing.signers``. It is
+     written to the audit log as ADR-009 D1 asks
+     (``{event: "signer-approved", device, device_name, name, key_id}``),
+     and an audit line that cannot be written does not undo the approval.
+     ``config.rulings_by_user`` screens an agent's edits; the oracle's write
+     is no agent's edit.
+
+   **Arrows**, each inward or within a layer: ``oracle/signing`` →
+   ``domains/signing`` (``SignerApproval``), the one new arrow;
+   ``domains/signing`` → ``core/signing`` gains ``Registration``; the CLI's
+   arrows to ``core/home`` (``revoke_signer``, ``revoked_of``) and
+   ``core/signingstore`` (the doctor rows' reads) carry more. No module
+   under ``core`` or ``domains`` imports the oracle, and the oracle imports
+   no host.
+
+   **SOLID.** *Single responsibility:* ``SignerApproval`` approves a key by
+   a signature, ``SignerEnrolment`` adds one at a terminal, ``revocable``
+   judges a revocation, ``SigningPage.approve`` only reads the POST.
+   *Open/closed:* the approval is a new operation behind the existing
+   Facade and route set; ``verify_assertion`` and ``challenge`` are
+   unchanged and reused. *Liskov substitution:* ``SigningHome`` and the
+   suite's fakes honour the same ports, and the domain never asks which it
+   holds. *Interface segregation:* the ledger is its own one-operation port
+   (``NonceLedger``), so the terminal enrolment never sees it.
+   *Dependency inversion:* the domain owns its ports; the store, the signer
+   writer, the clock and the audit are injected by the CLI.
+
+   **Patterns.** ``Registration`` is a value object
+   (``patterns.rst#domain.value-object``); ``NonceLedger`` is a port of the
+   Repository pattern (``patterns.rst#enterprise.repository``) implemented
+   by ``SigningHome``; ``SignerApproval`` names no pattern of its own: it
+   is one use case with one caller (the page), as ``SignerEnrolment`` is,
+   and a Service Layer would only wrap it; its writer is injected
+   (``patterns.rst#enterprise.dependency-injection``).
+
+.. dec:: Ruling 7: guidelines signer revoke removes a key at a terminal and remembers it, and a revoked key verifies nothing
+   :id: DEC_ADR_037_D13
+   :status: accepted
+   :part_of: DEC_ADR_037
+   :amends: DEC_ADR_037_D2
+   :affects: COMP_CORE_HOME, COMP_DOMAINS_SIGNING, COMP_CMD_GUIDELINES, COMP_ORACLE_SIGNING, COMP_CORE_RULES
+
+   Ruling :ref:`7 <adr-037-ruling-7>`, the user's; the readings below are
+   *design readings*.
+
+   - **The argument is a key id**, never a name (*design reading*): a name
+     holds one key per device, and revoking is per device, so a name would
+     either be ambiguous or revoke every device at once. An unknown key id
+     is refused naming each registered key with its signer; ``signer list``
+     prints them.
+   - **The command.** ``invariant guidelines signer revoke <key-id>``. With
+     no terminal, or under ``--json``, it refuses and writes nothing, exit
+     1, exactly as ``signer add`` does (D2). At a terminal it shows the
+     signer's name, the key id, the host it is bound to and the date it was
+     added, says when it is the name's last key or the last key of all
+     (rulings with no terminal then fall back to the refusal), and asks
+     ``Revoke this key? [y/N]``; a decline writes nothing, exit 1. Refused,
+     exit 2: a key id no signer holds, a key already revoked (naming the
+     date), and a user config holding comments (the change to make by hand
+     is printed instead).
+   - **The record.** ``signing.revoked`` in the user config, a list of
+     ``{key_id, revoked}`` (the date), appended; the signer entry is
+     removed. ``core/home`` refuses at load a revoked entry of another
+     shape, a key revoked twice, and a key both a signer and revoked, so the
+     signers ``signers_of`` answers never hold a revoked key.
+   - **A revoked key verifies nothing.** Every verifier reads its keys from
+     ``signing.signers`` (the page's ``sign`` and ``approve``, the command's
+     wait, the landing's ``verify_record``), so a revoked key is no key to
+     any of them; the page also drops it from a request's allowed keys.
+     ``signer add``, the page's approval and ``add_signer`` refuse a revoked
+     key id, naming the date.
+   - **Landed rulings are not re-verified** (:need:`DEC_ADR_037_I2`), so a
+     revocation never fails a change that does not touch a ruling the key
+     signed. A ruling signed with the key and not yet landed fails its
+     landing, which is what revoking a key means.
+   - **The hook.** ``config.rulings_by_user`` still refuses an agent's edit
+     of the ``signing`` block in any way, ``revoked`` included
+     (``core/rulings.changed_signing`` compares the whole block); its
+     message names the three ways a signer changes: ``signer add``, ``signer
+     revoke`` and the page's Approve….

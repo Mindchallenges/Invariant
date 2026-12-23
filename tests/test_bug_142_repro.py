@@ -66,8 +66,9 @@ def test_BUG_142_a_work_item_change_selects_items_carry_no_design(
     manifest = Manifest.locate(unrelated)
     assert manifest.get("records.backlog") == "store"
     assert manifest.get("records.guidelines") == "store"
-    backlog = manifest.store.root / SRC / "backlog.rst"
-    assert backlog.is_file()
+    # A folder of pages since ADR-047 D7: the first bug starts its own page.
+    backlog = manifest.store.root / SRC / "backlog"
+    assert (backlog / "index.rst").is_file()
     commit_all(manifest.store.root, unrelated)
     commit_all(unrelated, unrelated)
     code, text = run(capsys, "session", "start", "repro", "--id", SID)
@@ -76,8 +77,7 @@ def test_BUG_142_a_work_item_change_selects_items_carry_no_design(
     # The change: a code edit in the repository, and a work item filed in
     # the store's backlog.
     (unrelated / "alpha" / "mod.py").write_text("x = 2\n", encoding="utf-8")
-    with backlog.open("a", encoding="utf-8") as handle:
-        handle.write(ITEM)
+    (backlog / "BUG_001.rst").write_text(ITEM, encoding="utf-8")
 
     code, out = run_json(
         capsys, "guidelines", "show", "--phase", "review", "--touched", "--id", SID

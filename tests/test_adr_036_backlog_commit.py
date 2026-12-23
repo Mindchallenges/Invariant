@@ -33,7 +33,9 @@ from invariant.oracle.scan import ScanCache
 
 ORIGIN = "https://host.example/team/widgets.git"
 MESSAGE = re.compile(r"^Backlog: (new|transition|set|residue) [A-Z]+_\d+( [a-z_]+)?$")
-BACKLOG = "invariant-docs/backlog.rst"
+#: The items store init writes: a folder of pages (ADR-047 D7), and one of them.
+BACKLOG = "invariant-docs/backlog"
+PAGE = f"{BACKLOG}/index.rst"
 AGENTS = Path(__file__).resolve().parents[1] / "src" / "invariant" / "data" / "agents"
 
 
@@ -91,9 +93,7 @@ def repo(tmp_path, monkeypatch):
     monkeypatch.chdir(root)
     assert main(["init", "--home", "repo", "--name", "widgets"]) == 0
     _set_items(root, commit_on_write=True)
-    backlog = root / BACKLOG
-    if not backlog.exists():
-        backlog.write_text("Backlog\n=======\n", encoding="utf-8")
+    assert (root / PAGE).is_file()
     git(root, "add", "-A")
     git(root, "commit", "-qm", "manifest")
     return root
@@ -211,12 +211,12 @@ class TestTheSwitchAtLoad:
 
 class TestCommitChanged:
     def test_commits_only_the_changed_paths_it_is_handed(self, repo):
-        (repo / BACKLOG).write_text("a\n", encoding="utf-8")
+        (repo / PAGE).write_text("a\n", encoding="utf-8")
         (repo / "other.txt").write_text("staged\n", encoding="utf-8")
         git(repo, "add", "other.txt")
         assert core_git.commit_changed(repo, [BACKLOG], "Backlog: new IDEA_1") is None
         assert subjects(repo)[0] == "Backlog: new IDEA_1"
-        assert git(repo, "show", "--name-only", "--format=", "HEAD") == BACKLOG
+        assert git(repo, "show", "--name-only", "--format=", "HEAD") == PAGE
         assert porcelain(repo) == "A  other.txt"
 
     def test_nothing_changed_is_no_commit(self, repo):
@@ -235,7 +235,7 @@ class TestCommitChanged:
         hook = repo / ".git" / "hooks" / "pre-commit"
         hook.write_text("#!/bin/sh\necho refused by the hook >&2\nexit 1\n", encoding="utf-8")
         hook.chmod(0o755)
-        (repo / BACKLOG).write_text("a\n", encoding="utf-8")
+        (repo / PAGE).write_text("a\n", encoding="utf-8")
         said = core_git.commit_changed(repo, [BACKLOG], "Backlog: new IDEA_1")
         assert said and "refused by the hook" in said
 
@@ -253,7 +253,7 @@ class TestCheckoutCommitter:
         assert subjects(repo) == before
 
     def test_a_path_inside_the_project_is_committed(self, repo):
-        (repo / BACKLOG).write_text("a\n", encoding="utf-8")
+        (repo / PAGE).write_text("a\n", encoding="utf-8")
         assert cli_main.CheckoutCommitter(repo).commit([repo / BACKLOG], "Backlog: new IDEA_1") is None
         assert subjects(repo)[0] == "Backlog: new IDEA_1"
 
@@ -307,9 +307,9 @@ class TestTheDomainsWrites:
         the oracle) injects nothing, so the sweep's filings stay for its own
         commit even with the switch on (D5)."""
         items = WorkItemDomain(Manifest.locate(repo))
-        items.new("bug", "A finding")
+        item = items.new("bug", "A finding")
         assert items.notes == []
-        assert porcelain(repo) == f"M {BACKLOG}"
+        assert porcelain(repo) == f"?? {BACKLOG}/{item.id}.rst"
 
 
 # -- the CLI, end to end --------------------------------------------------

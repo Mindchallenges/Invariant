@@ -1,0 +1,352 @@
+Bugs from BUG_001
+=================
+
+.. bug:: The pre-tool-use hook fails OPEN on an internal error
+   :id: BUG_001
+   :status: filed
+   :severity: high
+   :slug: hook-fails-open-disarms-every-gate
+   :residue: DECISION 2026-10-20 (user-approved): Consumers get a non-editable / version-pinned install\; the editable install stays only in this repository's own checkout. A mid-edit sentinel was not chosen. The remainder is a deployment/doc change, not an engine change.
+   :affects: COMP_HOSTS_CLAUDE_CODE, COMP_CLI_MAIN
+
+   An unhandled exception inside the engine is reported as advisory context
+   and the tool call proceeds. Observed three times in one session, each a
+   different exception, while the library's working tree was mid-edit.
+
+   The severity comes from the deployment, not the policy: consumers run an
+   EDITABLE install, so any half-written edit in the library's tree disarms
+   privacy.clean, session.no_edit_in_main_checkout, test.\* and the push barrier
+   for every concurrent session in the consuming repository.
+
+   Fail-closed was considered and rejected: a broken library would then deny every
+   tool call INCLUDING the ones that would repair it, which is a self-locking
+   failure with no recovery that does not involve hand-editing hook scripts.
+
+   The half that WAS a defect is fixed (2a3af78): ``doctor`` now invokes every hook
+   with an inert payload and reads a machine-readable degraded marker, because a
+   crashed engine answers with exit zero and valid JSON by design.
+
+   What remains is the deployment shape. Options, none free:
+
+   - ship a non-editable install for consumers, editable only in this checkout
+   - version-pin the consumer's copy so a mid-edit tree is never live
+   - a "library is mid-edit" sentinel the hook can see
+
+   REPRODUCTION: available from the reporting session on request.
+
+   **Partly fixed, and the remainder is not a code change.** ``doctor`` now invokes every hook and reads a degraded marker, so an outage is visible instead of silent; the adapter self-check reports tooling reachable only via a fallback. What remains is the deployment: consumers run an editable install of a tree under active development. No gate can fix that, and fail-closed would make a broken library deny the calls that would repair it. Left open deliberately, as an environment decision for the consuming project.
+
+.. bug:: Blocking gates that are structurally inapplicable to a docs-only change
+   :id: BUG_002
+   :status: fixed
+   :severity: high
+   :slug: docs-only-diff-blocks-on-inapplicable-gates
+   :affects: COMP_CORE_RULES, COMP_MACHINE_DOCS
+
+   A change consisting of two .rst files and zero source blocked on three
+   gates that could not be satisfied even in principle:
+
+   test.new_test_fails - there is no implementation, so no test could fail first
+   coverage.meets_floor - no code to measure
+   docs.diagrams_current - the change adds no component, seam or dependency, so a
+   diagram would assert a structural change that did not
+   happen
+
+   ``pipeline ack`` refuses all three because they block, which is correct by design
+   (otherwise block and warn are the same level spelled differently). So the only
+   route was ``advance --force``, which records a reason but teaches --force as
+   routine — corrosive for a tool whose whole value is that gates mean something.
+
+   Two candidate fixes, and the choice matters:
+
+   - a ``docs`` methodology alongside ``tdd``, chosen per pipeline. Explicit, and the
+     machinery already exists (methodology.pipeline).
+   - key gate applicability to the diff's file types. Automatic, but it means a
+     rule deciding for itself whether it applies, which is the inference this
+     library generally refuses to make.
+
+   Leaning toward the first: a caller declaring "this is documentation work" is a
+   statement, and a rule guessing it is an inference.
+
+   **Fixed: a ``docs`` methodology is shipped, and docs.diagrams_current abstains for a pipeline that has DECLARED itself documentation. Applicability is declared, never inferred from file extensions.**
+
+   .. invariant-history:
+      - from: fixed
+        to: fixed
+        reason: 'backfill: status was set by hand before transitions were recorded; fixed in ab49796'
+        forced: true
+
+.. bug:: INVARIANT_SESSION_ID does not reach the pre-tool-use hook
+   :id: BUG_003
+   :status: fixed
+   :severity: medium
+   :slug: session-id-env-does-not-reach-the-hook
+   :affects: COMP_HOSTS_CLAUDE_CODE, COMP_DOMAINS_SESSION
+
+   Every ambiguity message tells the caller to prefix a command with
+   ``INVARIANT_SESSION_ID=<id>``. That works for a direct CLI call, because the CLI
+   reads it from its own environment. It does NOT work for a hook-mediated tool
+   call: the prefix applies to the invoked process, while the hook is a separate
+   process the host spawns, so the variable never reaches the code doing the
+   gating.
+
+   Concretely: a registered-but-not-isolated session running
+   ``INVARIANT_SESSION_ID=<id> git push`` was still refused as having no session.
+
+   This is narrower than it was — attribution now resolves by host session id and
+   by the edit's target path — but a session whose work is not code (a device soak
+   owning no worktree) still has no way to name itself to a hook.
+
+   Either the advice should stop being printed for hook-mediated operations, or
+   the hook needs another channel for it. Printing advice the tool cannot honour
+   is the dead-end shape fixed for --id in df464a8.
+
+   **Fixed the honest half: the ambiguity message no longer implies an exported variable reaches a hook. It cannot — a hook runs as its own process. The message now names ``--id`` first, says where the variable does work, and says a hook identifies a session by the host session bound to it or by the path an edit targets. The 1:1 host binding, which lands automatically at ``session start``, is the mechanism a worktree-less session now uses.**
+
+   .. invariant-history:
+      - from: fixed
+        to: fixed
+        reason: 'backfill: status was set by hand before transitions were recorded; fixed in 959dbe0'
+        forced: true
+
+.. bug:: next_id only mints numeric ids, so a slug convention is unreachable
+   :id: BUG_004
+   :status: fixed
+   :severity: medium
+   :slug: item-ids-cannot-follow-a-project-convention
+   :affects: COMP_CORE_ITEMS
+
+   ``next_id()`` matches ^BUG\_(\\d+)$ and mints BUG_001. A project whose backlog
+   uses descriptive cross-linked slugs — BUG_PHOTOS_IMPORT_SINGLE_FLIGHT_STALLS_QUEUE
+   — gets an id that is inconsistent with every neighbour and, where entries are
+   referenced as :need: targets in architecture docs, unlinkable.
+
+   The reporting project's curator had to hand-author the entry instead, which
+   means the backend was bypassed for the operation it exists to perform.
+
+   Wants an id strategy that is configurable per project: numeric, slug-from-title,
+   or a supplied id.
+
+   **Fixed: items.id_strategy accepts 'slug', deriving a descriptive id from the title with collision suffixing. 'numeric' remains the default.**
+
+   .. invariant-history:
+      - from: fixed
+        to: fixed
+        reason: 'backfill: status was set by hand before transitions were recorded; fixed in 19ea5a4'
+        forced: true
+
+.. bug:: The shipped bug machine's states do not match a project's own vocabulary
+   :id: BUG_005
+   :status: fixed
+   :severity: medium
+   :slug: bug-lifecycle-vocabulary-is-not-configurable
+   :affects: COMP_MACHINE_BUG
+
+   The shipped ``bug`` machine starts at ``filed``. The reporting project's legend
+   defines open / investigating / fixed / wontfix / cannot-reproduce, and every
+   existing query and report keys off those. An entry filed at ``filed`` is invisible
+   to all of them.
+
+   Machines are already pluggable via methodology.extra_machines, so the mechanism
+   exists; what is missing is that item machines are not routed through it the same
+   way, and that nothing warns when a project's backend vocabulary and the item
+   machine disagree.
+
+   **Fixed the half that was missing. The mechanism already existed — ``load_item_machine`` routes through ``methodology.extra_machines``, so a project can ship its own ``bug.yaml`` — but nothing said so and nothing noticed a mismatch. ``doctor`` now reports item statuses that are not states of their configured machine, and names extra_machines as the fix.**
+
+   .. invariant-history:
+      - from: fixed
+        to: fixed
+        reason: 'backfill: status was set by hand before transitions were recorded; fixed in 959dbe0'
+        forced: true
+
+.. bug:: SphinxNeedsBackend.save() appends to the end of the file
+   :id: BUG_006
+   :status: fixed
+   :severity: medium
+   :slug: sphinx-needs-backend-appends-outside-document-structure
+   :affects: COMP_ITEMS_SPHINX_NEEDS
+
+   The backend has no notion of a structured document, so a saved item lands
+   after everything rather than inside the batch or tier section it belongs to,
+   and any summary-count table in the document goes stale.
+
+   In the reporting project both had to be corrected by hand, which means the
+   backend produced a file that a human then had to repair — worse than not
+   writing it, because the intermediate state was committed-shaped.
+
+   **Fixed: a new entry is inserted after the LAST directive of its own type, which keeps it inside whichever section that type already lives in. With no entry of that type to anchor to it appends, and does not pretend to parse the document's structure.**
+
+   .. invariant-history:
+      - from: fixed
+        to: fixed
+        reason: 'backfill: status was set by hand before transitions were recorded; fixed in 19ea5a4'
+        forced: true
+
+.. bug:: The option parser silently mis-parses multi-line fields
+   :id: BUG_007
+   :status: fixed
+   :severity: high
+   :slug: sphinx-needs-option-parser-drops-multi-line-fields
+   :affects: COMP_ITEMS_SPHINX_NEEDS
+
+   Continuation lines of a multi-line option, and the option that follows,
+   leak into ``body`` instead of the field.
+
+   This affects EXISTING entries, not only newly written ones: two were confirmed
+   in the reporting project's backlog. It is silent, so anything reading those
+   fields programmatically is wrong today and reports nothing amiss.
+
+   Ranked above the other backend items because it is a READ defect on data the
+   tool did not write — the blast radius is every consumer of the field, not just
+   the next save.
+
+   **Fixed: the option block now ends at the first blank line, as reStructuredText does, and a wrapped value continues the option above it rather than falling into the body.**
+
+   .. invariant-history:
+      - from: fixed
+        to: fixed
+        reason: 'backfill: status was set by hand before transitions were recorded; fixed in ab49796'
+        forced: true
+
+.. bug:: Consider exempting work-item paths from session isolation by default
+   :id: BUG_008
+   :status: fixed
+   :severity: low
+   :slug: work-item-paths-are-not-exempt-from-worktree-isolation
+   :affects: COMP_CORE_RULES, COMP_DOMAINS_SESSION
+
+   A backlog file is not exempt, so ``session.no_edit_in_main_checkout`` blocks a
+   curator editing it in the shared checkout. That is the rule working as written.
+
+   The question is whether it should be written that way. Backlog entries are data
+   every session touches, like configuration and memory, and routing them through a
+   branch produces conflicts with no review value — which is the stated rationale
+   for the existing exemptions. The work-item backend is this library's own
+   feature, so the default is this library's call.
+
+   Argument against: a backlog edit can accompany a code change and belongs with
+   it. Argument for: in practice it does not, and the reporting project's own
+   convention had treated it as data until the manifest said otherwise.
+
+   Deliberately filed as a question rather than a defect.
+
+   **Decided in favour: the work-item store is exempt from worktree isolation by default, for the reason already stated for config and memory — it is data every session touches, and routing it through a branch produces conflicts with no review value. Not added to the default exempt_paths list, because its path is configurable and the library knows where it put it. ``items.exempt: false`` restores the old behaviour for a project that wants backlog edits reviewed with the code.**
+
+   .. invariant-history:
+      - from: fixed
+        to: fixed
+        reason: 'backfill: status was set by hand before transitions were recorded; fixed in 959dbe0'
+        forced: true
+
+.. bug:: Teardown removes a worktree the host session is still standing in
+   :id: BUG_009
+   :status: fixed
+   :severity: high
+   :slug: teardown-removes-a-worktree-a-host-still-occupies
+   :affects: COMP_DOMAINS_SESSION
+
+   **Symptom:** ``invariant session teardown`` removes the session's worktree and
+   branch without checking whether a live agent-host session still has that
+   directory as its working root. When one does, that host session is wedged:
+   every subsequent shell call from it is refused by the HOST's own worktree
+   isolation, and the refusal orders the caller back into a directory that no
+   longer exists. The repair commands are themselves shell calls, so they sit
+   behind the same refusal. The deadlock is total and self-sealing — there is no
+   in-band recovery.
+
+   **Expected:** Teardown notices that a live host session is bound into the
+   worktree it is about to remove, and refuses or warns naming the exact step that
+   clears the binding first. Removing a directory another system holds a live
+   reference to should not be a silent success.
+
+   **Repro:** Observed 2026-08-11. A session reached ``torn_down``; its worktree was
+   removed and its branch deleted. A live host session remained bound to the
+   removed path. ``git worktree list`` showed three live trees where four were
+   expected, and the removed path returned ENOENT. That host session could run
+   nothing at all until the host-level binding was dropped by a non-shell route.
+
+   **Suspected cause:** ``SessionDomain.teardown`` in ``src/invariant/domains/session.py``
+   has exactly two preconditions — a clean tree for ``git worktree remove``, and a
+   safe ``git branch -d``. Neither asks whether anything outside git is standing in
+   the directory. The host binding this library already models is not consulted
+   here at all.
+
+   **Attribution — the refusal text is the HOST's, not invariant's.** Recorded
+   because the obvious first reading is that ``session.no_edit_in_main_checkout`` or
+   ``session.isolated_before_edit`` misfired, and neither did. Verified two ways:
+   grepping the installed package for the refusal wording returns zero matches
+   (the install is editable and resolves to ``src/invariant/``, so installed bytes
+   are source bytes), and the pre-tool-use shim is a pure
+   ``exec invariant hook pre-tool-use`` with no logic of its own. Invariant's own
+   isolation refusals are worded differently and never name a worktree and order
+   the caller into it. So this is NOT a defect in the isolation rule. It is a
+   missing precondition on teardown.
+
+   **Affected:** ``domains/session`` — teardown. See ``docs/architecture/overview.md``,
+   "Component responsibilities" → ``domains/``, which gives this domain identity,
+   isolation, the push barrier and teardown; and
+   ``docs/architecture/state_model.md``, "Domain: session" for the machine and
+   "Host binding" for the 1:1 host-to-session binding that exists but is not read
+   by teardown. CLI surface: ``docs/architecture/cli.md``, "Session".
+
+   **Severity note — high, but not data loss.** The failure mode is a completely
+   wedged session with no in-band recovery. It does not endanger work: teardown
+   already refuses on a dirty worktree and deletes the branch with ``-d``, so
+   unmerged commits are still protected by the existing checks.
+
+   **Fix sketch / next step:** Teardown should detect a live host binding into the
+   worktree it is about to remove and refuse or warn with the exact command that
+   clears the binding. Whether that binding is discoverable at all is the open
+   design question, and it is constrained by the dependency rule in
+   ``docs/architecture/overview.md``: ``hosts/`` reach the engine only through the
+   CLI, and ``core/`` knows nothing about hosts, so teardown cannot interrogate a
+   host adapter directly. Candidate shapes to weigh, none free: read the session
+   record's own host binding and treat one not yet marked spent by ``SessionEnd`` as
+   live; or make the check advisory with an explicit override for the case where
+   the operator knows the host has already moved. Start the session by proving the
+   wedge in a test — a teardown against a session whose binding is still live —
+   rather than at the fix.
+
+   **Related:** BUG_010 is the other half of the same seam: invariant models the
+   host binding as a scalar with no notion of which directory or project the host
+   is standing in. Here that costs a precondition; there it costs the evidence.
+
+   **Repro proof:** ``tests/test_domains.py::TestTeardownAndALiveHostBinding::test_teardown_does_not_consult_a_live_host_binding``,
+   committed 8814f3b (2026-08-11) — asserts that teardown removes the worktree and
+   deletes the branch of a session whose host binding is live (``host_session_id``
+   set, ``host_ended`` False) without ever consulting that binding. Strict xfail, so
+   the suite stays green while the defect is live and fails the moment a fix lands.
+   Confirmed red for the right reason: the failure is the assertion, not the
+   fixture, and it reports ``destroyed=True, consulted=[]``.
+
+   **What the proof does and does not cover.** It pins the missing precondition,
+   not the wedge. The wedge itself is environment state — a live host session whose
+   every subsequent shell call is refused — and is not expressible in this test
+   target; it stays an environment-level observation, already recorded above under
+   "Repro". Three notes for the fixing session, each measured rather than assumed:
+
+   - The assertion is deliberately design-neutral: ``not (destroyed and not consulted)``. Verified satisfiable by patching both candidate shapes in from
+     outside the module — a refusal leaves the directory standing and passes, a
+     warning removes it but consults first and also passes. It therefore does not
+     foreclose the open refuse-vs-warn decision, which is still the user's to make.
+   - Reads are counted only while the directory still exists, and that ordering
+     discriminator is load-bearing. Teardown *does* read ``host_session_id`` after
+     the removal — twice for the transition's telemetry watermark in ``_advance``,
+     once when the record is serialised — so a plain "was it read at all" spy
+     reports a consultation that never happened.
+   - The red does not depend on the binding being live, because nothing is
+     consulted at all; that absence is the defect. So the fix needs a companion
+     negative case this repro deliberately does not supply: a session whose binding
+     is spent (``host_ended`` True) must still tear down cleanly, or the fix becomes
+     a blanket refusal.
+
+   .. invariant-history:
+      - from: filed
+        to: reproduced
+        reason: null
+        forced: false
+      - from: reproduced
+        to: fixed
+        reason: 'Teardown now reads the host binding before removal and refuses (not warns) when the binding is live AND the caller is standing inside the worktree being removed; --force overrides deliberately. Verified against 8/8 historical torn_down sessions in this repo''s state root: a liveness-only trigger would have refused 6 of them (the resting state of every healthy ending), so the occupancy half is load-bearing, not incidental. Residue recorded for the still-open cross-host case (BUG_010''s wide half).'
+        forced: false

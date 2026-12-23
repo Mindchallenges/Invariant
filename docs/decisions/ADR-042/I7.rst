@@ -1,0 +1,89 @@
+ADR-042: I7
+===========
+
+.. dec:: ADR-042 increment 7 as built: tmux in doctor and init
+   :id: DEC_ADR_042_I7
+   :status: accepted
+   :part_of: DEC_ADR_042
+   :affects: COMP_CLI_ONBOARDING, COMP_CMD_SETUP, COMP_CLI_MAIN, COMP_HOSTS_TMUX, COMP_HOSTS_HOMEBREW
+
+   :need:`DEC_ADR_042_D6` as written, in session a9da0135, with
+   :ref:`ruling 2 <adr-042-ruling-2>`'s words: ``doctor``'s ``tmux`` row and
+   ``init``'s "Install tmux with Homebrew now?". The launch's refusal with no
+   tmux is increment 4's and is unchanged. *The design pass's readings*,
+   each the increment's:
+
+   - **What a launch host needs is data.** ``LaunchHost`` (``cli/main``)
+     gains ``program``: what makes the program the launch host needs on this
+     machine, or none. ``tmux``'s entry makes a ``hosts/tmux.TmuxProgram``;
+     ``terminal``'s has none, so where ``host.launch`` is ``terminal``
+     ``doctor`` shows no ``tmux`` row and ``init`` asks nothing: Terminal is
+     part of macOS and nothing is installed for it. A further launch host
+     that needs a program is an entry, not a branch in ``doctor`` or
+     ``init``. ``_launch_program`` (a seam over ``_real_launch_program``)
+     answers it for a ``host.launch`` value, through ``_launch_host_named``,
+     the lookup ``_launch_host`` now shares, so an unknown name is refused in
+     the launch's own words.
+   - **The two roles, owned by their caller.** ``cli/onboarding`` holds the
+     two shapes it and ``doctor`` ask through (``ProgramProbe``: ``name``,
+     ``fix`` and ``probe()``, a ``(path, version)`` pair or none;
+     ``ProgramInstall``, the
+     probe plus ``installable()``, ``install()``, ``question`` and
+     ``manual``), so ``doctor``'s row depends on the probe alone and nothing
+     in ``cli/`` but the composition root names ``hosts/``. ``TmuxProgram``
+     implements both (``patterns.rst#gof.adapter``: it adapts the ``Tmux``
+     runner and the Homebrew facade to the CLI's roles). Its probe is ``tmux``
+     on ``PATH`` through increment 4's ``Tmux`` runner, no second finder, and
+     its version from ``tmux -V`` (``Tmux.version``); a version that cannot be
+     read still finds the program. ``Found``, the pair's name in
+     ``cli/onboarding``, is a value (``patterns.rst#domain.value-object``), a
+     ``NamedTuple``, so ``hosts/tmux`` answers it as a plain tuple and imports
+     nothing of the CLI.
+   - **Homebrew in its own module.** ``hosts/homebrew.Homebrew``
+     (``patterns.rst#gof.facade``) finds ``brew`` on ``PATH`` and runs
+     ``brew install <formula>`` with the terminal's own output, uncaptured
+     and with no timeout, since an install may take minutes and the person
+     watches it. Homebrew is not tmux: the module changes when Homebrew's
+     commands do. The composition root hands it to ``TmuxProgram``, so
+     ``hosts/tmux`` imports nothing of it.
+   - **The doctor row warns, never fails.** Inside a project, where
+     ``host.launch`` resolves to ``tmux``, the row ``tmux`` reads ``tmux 3.4
+     (/opt/homebrew/bin/tmux); host.launch is tmux``, or, missing, ``MISSING:
+     not on PATH, and host.launch is tmux, so a window invariant opens is
+     refused; install it: brew install tmux`` and warns. A missing tmux
+     stops only the windows invariant opens, which the launch refuses with
+     the same fix; the engine, the gates and every hand-run session work, and
+     on a new machine every project takes the default, so a failing row
+     would turn ``doctor`` red everywhere until then, the row that gets
+     ignored (the ``oracle agent programs`` row warns for its programs the
+     same way). An unknown ``host.launch`` fails a ``host.launch`` row naming
+     the launch's refusal, since every launch would refuse it.
+   - **The init question follows the ``host:install`` convention.** It is
+     asked through its own seam, ``_program_install_prompter``, only where a
+     run may ask (``prompts.interactive``) and never under ``--yes``, which
+     takes the default; the default is no, as nothing is installed without
+     the user saying so (ADR-020 ruling 8). It is asked after
+     ``host:install`` and before any write, as every answer is (ADR-017 D5),
+     and only where the program is missing and Homebrew is found; ``brew``
+     runs after every other write, as the hook install does. With no
+     Homebrew it is not asked, and the manual step is printed instead: install
+     tmux with the system's package manager, or Homebrew and then ``brew
+     install tmux``. A run that may not ask (``--dry-run``, ``--json``, no
+     terminal, ``--yes``) installs nothing and names ``brew install tmux``
+     (or the manual step) after its report. No flag answers yes: a script
+     runs ``brew install tmux`` itself. ``--json`` carries
+     ``launch_program``: ``{"program", "launch", "found", "asked",
+     "installed", "next"}``, ``null`` where the launch host needs no program.
+     A ``host.launch`` this build does not know offers nothing: ``doctor``'s
+     ``host.launch`` row fails on it and every launch refuses it, so ``init``
+     does not say it a third time.
+   - **A failed install is said, never a failed init.** ``brew`` exiting
+     non-zero, or finishing with tmux still not on ``PATH``, is a line naming
+     what happened and the command to run by hand; ``init`` still exits 0, as
+     a docs environment it could not create does.
+   - **No test runs tmux or brew.** The suite replaces ``_launch_program``
+     everywhere with a program already found, so no ``doctor`` or ``init``
+     test probes the machine, and a test about the row or the question
+     injects its own; ``TmuxProgram`` and ``Homebrew`` are tested over
+     injected ``run`` and ``which``. ``brew`` joins the programs the suite's
+     guard refuses by any route.

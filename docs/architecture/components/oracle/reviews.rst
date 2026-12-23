@@ -1,0 +1,42 @@
+``oracle/reviews``
+==================
+
+.. comp:: ``oracle/reviews``
+   :id: COMP_ORACLE_REVIEWS
+   :part_of: SUB_ORACLE
+
+   **Owns:** the Recent reviews feed's read (ADR-040 D8,
+   :need:`DEC_ADR_040_I3`): ``Reviews``, the read-only port the page reads
+   landings through (``read``, ``verdicts``); ``ReviewReader``, its
+   implementation over each registered project's state root through an
+   ``InertStore``: the sessions whose history reached ``merged`` inside the
+   project's ``oracle.reviews.days``, each with every pipeline's verdicts and
+   its landed commit; and ``verdict_view``, one verdict as the landing's
+   screen shows it. ``Reviews`` is a port of the Repository
+   pattern (``patterns.rst#enterprise.repository``), implemented by
+   ``ReviewReader`` and injected by the CLI, the composition root
+
+   Since ADR-040 increment 4 (:need:`DEC_ADR_040_I4`): ``verdict_view``
+   carries ``by``, ``user`` for the user's overturn (a record carrying
+   ``overturned``), else ``None``
+
+   Since ADR-043 increment 3 (:need:`DEC_ADR_043_I3`): each landing's
+   standing verdicts (the last on each rule; an earlier one marked
+   ``superseded``) and their counts; why it is worth a look (``why``: an
+   overturn whose follow-up, found in the project's queue, has not landed;
+   a standing fail; the user's ruling, read from the session's and its
+   pipelines' records); and whether its commit was kept (``no_commit``
+   against ``COMMIT_KEPT_SINCE``). By the user's ruling of 2026-12-11
+   (:need:`DEC_ADR_043_D8`'s last point, brought forward): each rule's
+   title, read from the project's ruleset with its state root
+   (``ProjectSettings.titles``, through ``core/guidelines.load``), carried
+   by ``verdicts`` as each verdict's ``title``, the id where the ruleset no
+   longer holds the rule; and a landing's ``name`` (``None`` for a session
+   with none) beside its last pipeline's ``task``
+
+   Since ADR-043 increment 4 (:need:`DEC_ADR_043_I4`): ``verdict_view``
+   carries the condition a not applicable verdict met as ``na``, apart from
+   the lines it cites, so the panel can word it
+
+   **Never does:** Write anything; import ``hosts/``; word what the panel
+   says; decide what a verdict means

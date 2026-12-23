@@ -27,7 +27,7 @@ enforcement:
 | profile | blocks | for |
 |---|---|---|
 | `loose` | edits in the main checkout; personal data in a document | adopting: watch what it *would* have said, then tighten from evidence |
-| `standard` | the above, plus: isolate before editing; read the docs before designing; update them on a structural change; a bug reproduced before fixed; the push barrier; a green suite to land | the default |
+| `standard` | the above, plus: isolate before editing; read the docs before designing; update them on a structural change; keep their pages short and on a level; a bug reproduced before fixed; the push barrier; a green suite to land | the default |
 | `strict` | everything the engine can prove — coverage floor, pipeline complete, memory index current, teardown done. Two heuristics stay advisory | a team already burned by each of these |
 
 ### Per rule
@@ -215,6 +215,9 @@ docs:
   format: markdown             # markdown | sphinx
   diagrams: mermaid            # mermaid | plantuml | none
   require_diagram_update: true
+  levels: null                 # null: the template's eight | a list of your own
+  pages:
+    max_lines: 500             # the most lines one page may have | null: no limit
 ```
 
 Point `paths.docs` at wherever your architecture documents live. The gate
@@ -222,6 +225,29 @@ needs a *read* of something under it before a design state can be left, and
 an *update* to something under it when the change is structural;
 `docs.diagrams_current` additionally wants a diagram touched when the
 structure changed, and `diagrams: none` turns that off honestly.
+
+`docs.levels` names the folders your architecture pages are sorted into. Null
+means the template's eight, and a list replaces them whole:
+
+```yaml
+docs:
+  levels:
+    - {id: system, folder: system}
+    - {id: component, folder: parts, title: Parts}
+    - {id: safety, folder: safety, question: "What must never happen?", required: true}
+```
+
+Each entry has an `id` and a `folder`, one plain name. It may give a `title`, the
+`question` its pages answer, the need `type` of its subject, its kind of
+`drawing`, and whether the level is `required`. What it leaves out comes from the
+template's level of the same id. An id or a folder given twice, a key that is
+none of these, or an empty list is refused at load, by name.
+
+`docs.pages.max_lines` is a whole number of at least 1, or null. At a landing
+`docs.page_size` holds the pages to it, and `docs.page_level` holds new ones to
+the levels, both from the moment every required level has a page.
+[The documentation](documentation.md) says which page may be longer, and what cuts
+one that is too long.
 
 ## Work items
 
