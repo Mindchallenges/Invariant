@@ -87,8 +87,8 @@ for one is ``domains/queue``'s.
 
 ADR-046 increment 3 (D2) adds what an entry's work changes: ``parts``, or
 ``looked``, why nobody can say it, set together by :meth:`Queue.declare`. What
-a part is and whether two overlap is ``core/parts``'.
-
+a part is and whether two overlap is ``core/parts``'. Increment 8 (D23) adds ``joined``, the
+entries whose work an entry's session does too, which ``core/joining`` writes.
 
 ADR-045 increment 7 (I7) adds what the actions of a task on its line need:
 :meth:`Queue.expect_unchanged`, the guard that names the whole queue an edit
@@ -189,7 +189,7 @@ class Wait:
 #: build keeps them as unknown keys (BUG_061), so it writes them back intact.
 _OPTIONAL = ("brief", "session", "reason", "mode", "triage_of", "retry_of", "serves",
              "blind", "rank", "placed", "increment", "waits_on", "resumes", "model", "signed",
-             "parts", "looked")
+             "parts", "looked", "joined")
 #: An increment reference (ADR-031 D20): a decision record's need id, ``#``,
 #: then the increment's id as its row names it (``DEC_ADR_035#2``).
 INCREMENT_RE = re.compile(r"^[A-Za-z][A-Za-z0-9_]*#[^#\s][^#]*$")
@@ -255,6 +255,9 @@ class Entry(PreservesUnknownKeys):
     parts: list[str] | None = None
     #: Why nobody can say its parts. An entry has one of the two, or neither.
     looked: str | None = None
+    #: The entries whose work this one's session does too, each ``{"entry", "ref"[,
+    #: "brief"]}`` (ADR-046 D23); ``core/joining`` writes it.
+    joined: list[dict[str, Any]] | None = None
     _extra: dict[str, Any] = field(default_factory=dict)
 
     def to_dict(self) -> dict:
@@ -549,13 +552,15 @@ def entry_named(queue: Queue, name: str | None, state: str) -> Entry | None:
     return by_id or next((e for e in standing if e.ref in parts), None)
 
 
-def taken_up(queue: Queue, session_id: str, name: str) -> Entry | None:
+def taken_up(queue: Queue, session_id: str, name: str,
+             states: Container[str] = (STARTED,)) -> Entry | None:
     """The started entry a session runs: the one that names it, else, while the chain has
     not seen its window yet, the one its own name ends with. A session's name has small
-    letters and its id at the end."""
+    letters and its id at the end. With :data:`OPEN_STATES` a queued entry counts too,
+    which a session somebody started by hand has taken up (ADR-046 I8)."""
     named = name.removesuffix(f"-{session_id}")
     return serving_session(queue, session_id) or next(
-        (e for e in queue.entries if e.state == STARTED
+        (e for e in queue.entries if e.state in states
          and (named == e.id.casefold() or named.endswith(f"-{e.id.casefold()}"))), None)
 
 
@@ -1202,6 +1207,14 @@ def _entry(row: Any, where: str) -> Entry:
         raise StateError(
             f"{where}: entry {row['id']} has looked {looked!r}; it is the reason nobody can "
             f"say its parts"
+        )
+    joined = row.get("joined")
+    if joined is not None and (not isinstance(joined, list) or not all(
+            isinstance(j, dict) and isinstance(j.get("entry"), str)
+            and isinstance(j.get("ref"), str) for j in joined)):
+        raise StateError(
+            f"{where}: entry {row['id']} has joined {joined!r}; it is a list of entries, each "
+            f"with its id and its ref"
         )
     held = {k: v for k, v in row.items() if k != UNKNOWN_KEYS and (k != "parts" or v)}
     return Entry.from_dict(held)

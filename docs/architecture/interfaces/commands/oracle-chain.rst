@@ -3,21 +3,37 @@ invariant oracle chain
 
 ::
 
-   invariant oracle chain parallel PROJECT [--entries Q<n>,...] [--limit N]
-                          [--add Q<n>] [--off] [--to <signer>] [--dry-run] [--json]
-   invariant queue add ... --parts <part> | queue parts Q<n> (<part>... | --clear)
-                       (either also takes --unknown --why <line>)
-   invariant session parts <part>... | --unknown --why <line>
-   invariant session patch ask|offer|apply|decline|withdraw|list|show
-   invariant session turn [--wait <minutes>] [--give-back | --show]
-       Accepted (ADR-046 D2, D10, D14, D16, D22), not built. Run several of
-       a project's queued entries side by side for one batch: asked at a
-       terminal or signed on the oracle to switch on, add or raise, free to
-       lower or switch off. An entry says beforehand which files it changes;
-       a task that needs another's file sends it a patch; sessions land one
-       at a time. That heavy runs wait for each other, in a batch or not, is
-       built (`pipeline run`, on the page of the pipeline commands). A task that has not said which files it changes keeps its place,
-       says them first with `session parts`, and is kept or put back.
+   invariant oracle chain parallel PROJECT [--entries Q<n>,Q<a>-Q<b>...]
+                          [--limit N] [--to <signer>] [--dry-run] [--json]
+   invariant oracle chain parallel PROJECT --add Q<n>... [--to <signer>]
+   invariant oracle chain parallel PROJECT --limit N [--to <signer>]
+   invariant oracle chain parallel PROJECT --off
+       Built (ADR-046 increment 8, DEC_ADR_046_D10). Run PROJECT's queued
+       entries side by side for one batch, at most N at a time (4): every
+       one queued now, or those of --entries, and what they wait for. When
+       the last one has landed the project runs one task at a time again.
+       It prints the plan: which start first, which say their files first,
+       which run by themselves at their place, what each of the others
+       waits for, what joined and what was left out, how many tasks from
+       the backlog may fill a free place, the sessions running by hand,
+       what this machine measures now, and the entries that could be one
+       session (`queue join`). --dry-run prints that and changes nothing.
+       With a batch on, --add takes in further entries and --limit changes
+       the limit. Switching on, --add and a higher limit need your yes:
+       asked [y/N] at a terminal, no passkey and no name; anywhere else
+       signed on the oracle page as a ruling is, --to naming the signer. A
+       lower limit, --off and --dry-run take effect at once. Nothing running
+       is ever ended: after --off nothing new starts, and the batch is over
+       when the last one has landed. Refused (exit 2), writing nothing: no
+       entry could be in it, a batch is on already, none is on (--add,
+       --off), an entry that is not queued, --add or --off with another
+       option, a limit under 2 or over this machine's cores, and a queue
+       that changed since the plan was confirmed. A chain ledger that cannot
+       be read exits 3. Not confirmed, not signed yet or declined: exit 1. JSON:
+       {"project", "plan": {"entries": [{"entry", "ref", "how", "why"}],
+       "joined", "left_out", "limit", "backlog", "by_hand", "machine",
+       "offers"}, "written", "signed"}; for a batch that is on {"project",
+       "batch", "written", "signed"}.
 
    invariant oracle chain status [PROJECT] [--json]
    invariant oracle chain pause PROJECT [--reason "<line>"] [--json]
@@ -83,7 +99,10 @@ invariant oracle chain
        window (a landed window whose hand-over was withheld), which the
        refusal names with `invariant session next` to run there (ADR-038
        ruling 1, increment 2). A launch that fails exits 1, and is marked
-       failed as any failure is.
+       failed as any failure is. While a batch is on --entry names one of
+       its entries, started where a place and its files are free, else
+       refused with what holds it; without --entry it is refused, since the
+       batch starts by itself (ADR-046 D7).
        JSON: {"project", "started": {"entry", "ref", "name", "pid"},
        "actions"}.
        Since increment 2b `status` also prints the plan's weekly usage
@@ -104,6 +123,27 @@ invariant oracle chain
        waits for it, each on a line of its own ("heavy runs: the tests of
        <task>, 2 minutes so far", "  waits: the build of <task>, 40 seconds
        so far"); JSON adds "heavy_runs": {"running", "waiting"}.
+       While a batch is on (ADR-046 D21) a project's line opens "side by
+       side, 3 of 4 places taken, 6 to go", and below it stand one line for
+       each task that runs (`running`, `asks you`, `stuck`, `opening`,
+       `looking`), what holds every start now (`waiting`), and each entry
+       that does not run yet with why (`next`):
+         running   Numbers without doubles, 24 minutes
+         asks you  The ledger follows several starts, 2 hours
+         looking   The Sphinx theme: which files it changes
+         next      Heavy runs: waits for Numbers without doubles, which is
+                   changing core/rules.py
+       Switched off, the line reads "side by side, 1 of 4 places taken, 2
+       entries stay on the queue", and each of these stands on a line that
+       begins with `later` and says so. While the
+       chain is paused or a limit holds it, the entry that is next says that
+       it waits for that.
+       JSON adds "batch" to the project: {"limit", "since", "by",
+       "winding", "running", "to_go", "hold", "tasks": [{"kind", "entry",
+       "ref", "seconds", "says"}], "passed": [{"entry", "ref", "kind",
+       "why"}]}, and "batches", the last finished ones. A "hold" is {"kind",
+       "why", "says"}: it says whether nothing new starts, or only the
+       oracle starts nothing.
 
    invariant oracle chain greenlight [--json]
        Built (ADR-027 increment 2b, ruling 10, D25). Lets the chain go ahead

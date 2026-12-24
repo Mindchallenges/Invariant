@@ -70,6 +70,7 @@ What the use cases call, each arrow with what it carries:
        CNUMBERS["core: numbers"]
        CPARTS["core: parts"]
        CCOMMON["core: commonfiles"]
+       CJOIN["core: joining"]
        CHEAVYTURN["core: heavyturn"]
        CPAGECHECK["core: pagecheck"]
        CPAGEMOVES["core: pagemoves"]
@@ -117,6 +118,7 @@ What the use cases call, each arrow with what it carries:
        QUEUED -- "declared, vet_reason: what an entry changes, or why nobody can say (ADR-046 D2)" --> PARTSD
        QUEUED -- "common_files, unless the CLI injects another (ADR-046 D3)" --> CCOMMON
        QUEUED -- "Common: the common files, as its caller gives them (ADR-046 D3)" --> CPARTS
+       QUEUED -- "offers, join (ADR-046 D23)" --> CJOIN
        PARTSD -- "check, overlap, Common (ADR-046 D1)" --> CPARTS
        PARTSD -- "vet_line: each part, as a brief" --> SESSION
        PIPELINE -- "Turn, Run, NoTurn: the turn a test, a coverage run and a build wait for (ADR-046 D18)" --> CHEAVYTURN

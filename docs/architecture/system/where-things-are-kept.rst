@@ -333,6 +333,10 @@ other, so where one command holds more than one lock they are taken in this orde
    * - the chain step, a start by hand, a hand-over, a yield, ``queue done`` of a started entry
      - 1, then 2; 1, then 3
      - an entry marked or queued again; a start noted, the starts it follows, a line marked as typed
+   * - a batch: its switch-on, its look at the queue each tick, a start in it, what a finished session is
+       handed, its end
+     - 1, then 2; 1, then 3
+     - an entry marked; the record of the shared files begun, parts kept in it, a start noted, the record ended
    * - ``session parts``
      - 2, then 3
      - the entry's parts and the holding, in one write

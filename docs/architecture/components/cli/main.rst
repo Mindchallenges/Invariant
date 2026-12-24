@@ -63,7 +63,9 @@
    the merge, run inside the turn. Since increment 7 (:need:`DEC_ADR_046_I7`):
    ``Context.sharing``, ``Context.patches`` and ``Context.looks``; the joins of ``session patch`` and
    ``session parts``; the entry a session took up, noted at ``session start``; and the step's hand to the
-   shared files, which answers only while a batch is on.
+   shared files, which answers only while a batch is on. Since increment 8 (:need:`DEC_ADR_046_I8`): the
+   step's hands ``room`` (``hosts/machine``) and ``share``; the joins of ``oracle chain parallel`` and ``queue join``, whose yes
+   is ``_confirmed``'s with a log kept in hand; and what stands beside a passed-over entry in ``queue list``.
 
    ``oracle web`` puts the app together (:need:`DEC_ADR_045_I4`,
    :need:`DEC_ADR_045_I5`): ``_ORACLE_FEATURES``, one table from a feature's id to
@@ -81,5 +83,8 @@
    For the settings it hands ``_setting_facts`` and ``_mac_settings_watched`` to every
    ``RuleContext`` and to ``SessionDomain``, and ``unallowed`` to the chain's step, the
    limits of a hand-over and ``oracle next`` (:need:`DEC_ADR_045_I17`).
+
+   What tasks side by side share (``_sharing_of``) is told by the question desk whether a session
+   waits on a question it filed (:need:`DEC_ADR_046_I8`).
 
    **Never does:** hold policy of its own; a command asks a domain or a rule.

@@ -123,7 +123,7 @@ class TestThePage:
         assert screen["lead"].startswith("It waits for you")
         assert screen["going_on"][0] == panel._LOST["spent"]
         assert now_card(screen)["line"] == "It has no window on the Mac"
-        assert screen["control"]["row"].endswith("chain:renew")
+        assert [c["row"].endswith("chain:renew") for c in screen["controls"]] == [True]
         assert any("why spent" in text and "3 tries" in text and "next none" in text
                    for text in screen["technical"]["lines"])
 
@@ -131,7 +131,7 @@ class TestThePage:
         line, screen = self._screen(home, {"current": _lost(DUE)})
         assert line == "Chain: reopening Q1"
         assert screen["lead"].startswith("Nothing is asked of you")
-        assert screen["control"]["row"].endswith("chain:pause")
+        assert [c["row"].endswith("chain:pause") for c in screen["controls"]] == [True]
 
     def test_paused_says_both_and_offers_resume(self, home):
         line, screen = self._screen(home, {
@@ -139,7 +139,7 @@ class TestThePage:
             "paused": {"reason": "x", "by": "user", "since": "t"}})
         assert line == "Chain: paused"
         assert screen["going_on"][1] == panel._LOST["paused"]
-        assert screen["control"]["row"].endswith("chain:resume")
+        assert [c["row"].endswith("chain:resume") for c in screen["controls"]] == [True]
 
     def test_an_idle_chain_that_stopped_trying(self, home):
         line, screen = self._screen(home, {"idle": {**IDLE, "failed": 2, "due_epoch": None}},
@@ -204,7 +204,7 @@ class TestThePage:
         _, screen = self._screen(
             home, {"current": _lost({**LOST, "why": why, "next_epoch": due})})
         action = "renew" if why == chain.LOST_SPENT else "pause"
-        assert screen["control"]["row"].endswith(f"chain:{action}")
+        assert [c["row"].endswith(f"chain:{action}") for c in screen["controls"]] == [True]
         assert ("Resume" in panel._LOST[why]) is (why == chain.LOST_SPENT)
 
     def test_resume_renews_the_tries_through_the_command(self, home):

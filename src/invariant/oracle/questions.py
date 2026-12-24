@@ -62,9 +62,9 @@ from ..domains.questions import NobodyAnswered
 from . import speech
 from .contract import questions as contract
 from .contract.shared import Action, Card, Detail, Opens
-from .reads import Task
+from .reads import Project, Task
 from .routes import Answer, Call, Data, Endpoint, Refused, RouteGroup, Sent
-from .slots import Contribution
+from .slots import Contribution, meanwhile
 from .speech import Busy, Hearing, Hearings, Listener, SoundRefused
 
 if TYPE_CHECKING:
@@ -175,15 +175,12 @@ def put_off_says(until: float | None, now: float, zone: tzinfo | None = None) ->
 # -- the words -----------------------------------------------------------------------------
 
 
-def _alone(reads: Reads, project: str) -> bool:
-    """Whether the asking task is the only one under way in its project."""
-    found = reads.project(project)
-    return found is None or len(found.starts) < 2
-
-
-def stands_still(name: str, alone: bool) -> str:
-    return (f"Nothing else starts in {name} until you answer." if alone
-            else "Only this task stands still until you answer. The other tasks go on.")
+def stands_still(project: Project | None, name: str) -> str:
+    """What stands still until the user answers; one whose project is not read is taken to
+    hold it up."""
+    nothing = f"Nothing else starts in {name} until you answer."
+    said = nothing if project is None else meanwhile(project, nothing)
+    return said if said == nothing else f"Only this task stands still until you answer. {said}"
 
 
 def _lacks(question: Filed) -> tuple[str, ...]:
@@ -322,7 +319,7 @@ class QuestionPage:
         return contract.Question(
             id=one.id, project=one.project, name=name, tint=tint, asked=one.filed,
             question=one.question,
-            asks=stands_still(name, _alone(reads, one.project)) if one.state in WAITING
+            asks=stands_still(reads.project(one.project), name) if one.state in WAITING
             else "No calls for you here any more.",
             about=one.about, why_now=one.why_now, choices=_choices(one), open=_open(one),
             many=one.many,
@@ -478,7 +475,7 @@ class QuestionPage:
         name, tint = self._called(one, reads)
         later = one.state == PUT_OFF
         still = (put_off_says(one.until, reads.at, self.zone) if later
-                 else stands_still(name, _alone(reads, one.project)))
+                 else stands_still(reads.project(one.project), name))
         return Card(f"{one.project}|question:{one.id}", "later" if later else "question",
                     one.project, name, tint, f"{name} asks: {one.question}", still, one.filed,
                     _opens(one, "Answer"), None, one.session, ())

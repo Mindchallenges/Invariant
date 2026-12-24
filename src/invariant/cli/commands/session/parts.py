@@ -57,8 +57,10 @@ def _keep(answer: Any) -> tuple[int, list[str]]:
 
 
 def _put_back(answer: Any) -> tuple[int, list[str]]:
+    when = ("when its files are free" if answer.parts is not None else
+            "by itself, when no other task works")
     return 1, [
-        "put back: this task starts again at its place on the queue, when its files are free",
+        f"put back: this task starts again at its place on the queue, {when}",
         *(f"  {t.words()}" for t in answer.taken),
         "  This session is ended. Stop here: make no worktree and change nothing"]
 

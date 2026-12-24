@@ -99,11 +99,11 @@ def test_with_no_batch_the_hook_looks_whether_a_file_is_there_and_no_more(tmp_pa
 def test_the_parts_kept_for_entries_passed_over_are_noted_as_one_list(two):
     batch, _a, _b = two
     first, second = batch.queued("one", "one.py"), batch.queued("two", "two.py")
-    batch.ctx.sharing.keep([first, second])
-    batch.ctx.sharing.keep([second])
+    batch.ctx.sharing.keep({first: 3, second: 4})
+    batch.ctx.sharing.keep({second: 4})
     kept = batch.ctx.sharing.look().kept
     assert {k: t.parts for k, t in kept.items()} == {second: ("two.py",)}
-    assert kept[second].place == [*batch.entries()].index(second) + 1
+    assert kept[second].place == 4
 
 
 def test_a_continuation_that_nobody_followed_notes_no_new_task(two, tmp_path):
@@ -226,7 +226,8 @@ def test_a_start_that_never_came_up_holds_nothing(tmp_path, monkeypatch):
     batch.ctx.sharing.start(entry)  # noted, and the process died before the ledger was written
     assert batch.ctx.sharing.look().holder("numbers.py")
     chain.tick()
-    assert batch.ctx.sharing.look().holder("numbers.py") is None
+    # Nor is the record left: no batch on the ledger has it, and no task in it runs.
+    assert batch.ctx.sharing.look() is None
 
 
 def test_the_step_binds_a_session_whose_name_does_not_say_its_entry(tmp_path, monkeypatch):

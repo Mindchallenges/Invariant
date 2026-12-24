@@ -29,6 +29,10 @@ What the oracle's modules call, each arrow with what it carries:
            OCLOSE["closehost (IDEA_027 inc 6)"]
            OCHAIN["chain: decide, what runs next (ADR-027 D3, D12)"]
            OCHAINSTEP["chainstep: the ledger, follow, the usage hold, release (ADR-027); since ADR-038 inc 2 no start, no pause, no nudge: the waiting window's line, the health check, the crash resume; since BUG_201 the lost job retrieved or said stuck, unfollowed entries settled, an idle chain's next work started (ADR-038 ruling 16)"]
+           OBATCH["batch: which entry of a batch starts next, and why not the others (ADR-046 D5, D22)"]
+           OBATCHSTEP["batchstep: a batch on the ledger: a tick, the fill, a hand-over in it, its end (ADR-046 D4, D7)"]
+           OBATCHVIEW["batchview: a batch as who asks sees it (ADR-046 D21)"]
+           OBATCHSWITCH["batchswitch: a batch planned, switched on and off, added to, its limit (ADR-046 D10)"]
            OSTART["startsession: start-session's facts and refusals (ADR-009 D16); open_windows, job_window (ADR-038 D18)"]
            OSTARTPOLICY["startpolicy: what follows from who made a chained start, one table entry a starter (ADR-038 D21)"]
            OUSAGE["usage: the plan_usage fact, its file, the hold (ADR-027 ruling 10)"]
@@ -49,6 +53,8 @@ What the oracle's modules call, each arrow with what it carries:
            OQSTEP["questionstep, typed: what a tick owes the questions (ADR-045 I8)"]
            OTREADS["talkreads: one read of a conversation, for both pages (ADR-045 I15)"]
        end
+       CROOM["core: room"]
+       CSHARE["core: sharing"]
        CDOCLOCK["core: doclock"]
        CGUIDE["core: guidelines"]
        CHOME["core: home"]
@@ -142,6 +148,20 @@ What the oracle's modules call, each arrow with what it carries:
        OCHAINSTEP -- "decide, follow's answers, stuck, the health, waiting and crash lines (ADR-038 inc 2)" --> OCHAIN
        OCHAINSTEP -- "HomeStore: oracle/chain.json under locks/chain.lock" --> OINDEX
        OCHAINSTEP -- "carried_reason; mark, requeue, after_reproduce on a queue in memory (ADR-038 D15)" --> CQUEUE
+       OCHAINSTEP -- "beside: a project with a batch, its reservation and launch handed in (ADR-046 D7)" --> OBATCHSTEP
+       OBATCHSTEP -- "choose, members" --> OBATCH
+       OBATCHSTEP -- "withheld; the verdict a hand-over reads" --> OCHAIN
+       OBATCHSTEP -- "Sharing, as the hand gives it: who runs, who waits (ADR-046 D13)" --> CSHARE
+       OBATCHSTEP -- "room_for: whether the machine has room (ADR-046 D19)" --> CROOM
+       OBATCHVIEW -- "halted, late: what a running task does" --> CSHARE
+       OBATCHVIEW -- "lost_line" --> OCHAIN
+       OBATCHSWITCH -- "choose, members: the plan" --> OBATCH
+       OBATCHSWITCH -- "the batch on the ledger, its end" --> OBATCHSTEP
+       OBATCHVIEW -- "the kinds of a reason" --> OBATCH
+       OBATCHVIEW -- "why nothing starts: the kinds of a hold" --> OBATCHSTEP
+       OBATCH -- "waiting, loops, held_by: read only" --> CQUEUE
+       OBATCH -- "taken: whether a part is free" --> CSHARE
+       OBATCH -- "Candidate, reproducing, the settings" --> OCHAIN
        OCHAINSTEP -- "chain notices" --> ONOTIFY
        OPUSH -- "a notifier behind the seam" --> ONOTIFY
        OPUSH -- "a send skips an unpaired device" --> ODEV
@@ -163,6 +183,8 @@ What the oracle's modules call, each arrow with what it carries:
        OWEB -- "/api/rules, /api/rules/remove (ADR-029 inc 6)" --> OPHONE
        OTDRIFT -- "implements SessionTalk; an Unreadable's reason and version (ADR-029 inc 7)" --> OTALK
        OCHAINVIEW -- "read_ledger: oracle/chain.json, without its lock" --> OCHAINSTEP
+       OCHAINVIEW -- "the kinds of a reason: whether a session by hand holds a batch (ADR-046 I8)" --> OBATCH
+       OCHAINVIEW -- "that a batch gave up starting" --> OBATCHSTEP
        OCHAINVIEW -- "read_queue, queue_path: read only" --> CQUEUE
        OCHAINVIEW -- "hold, spent: the weekly-usage hold" --> OUSAGE
        OCHAINVIEW -- "STUCK, STUCK_REPORTED: the stuck sessions in the read (ADR-038 inc 2)" --> OSIG

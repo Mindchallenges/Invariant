@@ -42,6 +42,11 @@ PATCHES = "sharing"
 MAX_PATCH_BYTES = 400 * 1024
 #: A look that has not answered after this long is not waited for any longer (D22).
 LATE_SECONDS = 15 * 60
+#: A place in the walk of a batch (I8): its own entries stand at their place on the queue,
+#: then comes what one of them needs that cannot run yet, then the tasks that came from the
+#: backlog by themselves. Something is kept only from what stands behind it.
+NEEDED_PLACE = 1_000_000
+BACKLOG_PLACE = 2_000_000
 #: How long a patch that is being put in is neither sent again nor withdrawn.
 CLAIM_SECONDS = 60
 
@@ -61,8 +66,10 @@ OWN, COMMON_FILE, FOR_IT, HELD = "own", "common", "asked", "held"
 
 ALREADY_LANDING = "already landing"
 
+#: What is said of a task that asks the user.
+ASKS_YOU = "waits for you"
 #: The reports with which a session waits: it cannot go on by itself. Each in words.
-WAITING_REPORTS = {"needs-user": "waits for you", "stuck": "is stuck", "blocked": "is stuck"}
+WAITING_REPORTS = {"needs-user": ASKS_YOU, "stuck": "is stuck", "blocked": "is stuck"}
 
 
 @dataclass(frozen=True)
@@ -127,6 +134,11 @@ class Task(PreservesUnknownKeys):
     def by_itself(self) -> bool:
         """Whether it runs without having said its files."""
         return self.runs and self.parts is None
+
+    @property
+    def fills(self) -> bool:
+        """Whether it came from the backlog by itself, to fill a free place (D22)."""
+        return self.place is not None and self.place >= BACKLOG_PLACE
 
 
 @dataclass
@@ -193,6 +205,8 @@ class Taken:
     kept: bool = False
     #: In place of the usual words, where it is about a task that runs by itself.
     said: str = ""
+    #: What that task waits for itself, as :class:`Sign` words it; empty while it works.
+    waits: str = ""
 
     def words(self) -> str:
         if self.said:
@@ -203,6 +217,16 @@ class Taken:
 
     def to_dict(self) -> dict[str, Any]:
         return {"part": self.part, "by": self.by, "kept": self.kept}
+
+
+@dataclass(frozen=True)
+class TakenUp:
+    """A live session somebody started by hand for an entry that is still queued (a value)."""
+
+    session: str
+    name: str
+    #: Its window is gone, or it never had one: nobody is known to work in it.
+    gone: bool = False
 
 
 @dataclass(frozen=True)
@@ -391,7 +415,8 @@ class Sharing:
         self.tasks[key] = task = replace(task, key=key)
         return task
 
-    def _waits(self, key: str) -> str:
+    def halted(self, key: str) -> str:
+        """Why nobody waits for task ``key``, empty while it works."""
         return self.signs.get(key, Sign()).waits
 
     # -- who holds a file ----------------------------------------------------------------
@@ -454,21 +479,22 @@ class Sharing:
     def taken(self, key: str, parts: Sequence[str] | None,
               place: float | None) -> tuple[Taken, ...]:
         """What of ``parts`` is not free for task ``key``; ``None``, a task that cannot say
-        them, needs that no other task of the queue works."""
+        them, needs that no other task of the queue works and that none above it waits."""
         found: list[Taken] = []
         others = [t for t in self.tasks.values() if t.key != key]
         for task in others:
             if parts is None or task.by_itself:
-                if task.entry is not None and task.runs and not self._waits(task.key):
+                if task.entry is not None and task.runs and not self.halted(task.key):
                     found.append(Taken(
                         _EVERYTHING, task.name,
                         said=f"{task.name} runs by itself" if task.by_itself else
                         f"{task.name} still works, and this one runs by itself"))
             elif task.runs:
-                found += [Taken(p, task.name)
+                found += [Taken(p, task.name, waits=self.halted(task.key))
                           for p in overlap(parts, task.parts or (), self.common)]
         if parts is not None:
-            found += [Taken(path, self.tasks[whose].name) for path, whose in self.files.items()
+            found += [Taken(path, self.tasks[whose].name, waits=self.halted(whose))
+                      for path, whose in self.files.items()
                       if whose != key and whose in self.tasks
                       and any(covers_file(part, path) for part in parts)]
         for other in self.kept.values():
@@ -477,7 +503,11 @@ class Sharing:
             if other.parts is None:
                 found.append(Taken(_EVERYTHING, other.name, kept=True,
                                    said=f"{other.name}, which stands above, runs by itself first"))
-            elif parts is not None:
+            elif parts is None:
+                found.append(Taken(_EVERYTHING, other.name, kept=True,
+                                   said=f"{other.name}, which stands above, goes first, and this one "
+                                        f"runs by itself"))
+            else:
                 found += [Taken(p, other.name, kept=True)
                           for p in overlap(parts, other.parts, self.common)]
         return tuple(dict.fromkeys(found))
@@ -516,7 +546,7 @@ class Sharing:
         words = []
         for task in self.before(key):
             behind = [t.name for t in self.before(task.key)]
-            then = (f", which {self._waits(task.key)}" if self._waits(task.key)
+            then = (f", which {self.halted(task.key)}" if self.halted(task.key)
                     else f", which lands after {' and '.join(behind)}" if behind else "")
             words.append(f"{task.name}{then}")
         return words
@@ -702,11 +732,13 @@ class Sharing:
             raise UsageError(f"{task.name} has said its files. One you find while building is "
                              f"yours when you change it first, and another task's is asked for "
                              f"with invariant session patch ask")
-        above = [t.name for t in self.tasks.values()
-                 if t.looking and t.key != key and _above(t.place, task.place)
-                 and not self._late(t, now)]
+        above = [t.name for t in self.looks_above(key, task.place, now)]
         if above:
             return Answer(NOT_YET, said, waits_for=tuple(above))
+        if task.fills and said is None:
+            # It cannot fill a gap beside others, and keeps nobody waiting (D22).
+            self.tasks[key] = replace(task, looking=False, put_back=True, parts=said)
+            return Answer(PUT_BACK, said)
         taken = self.taken(key, said, task.place)
         if not taken:
             self.tasks[key] = replace(task, looking=False, parts=said)
@@ -715,8 +747,15 @@ class Sharing:
         self.tasks[key] = replace(task, looking=False, put_back=True, parts=said)
         return Answer(PUT_BACK, said, taken)
 
-    def _late(self, task: Task, now: float) -> bool:
-        return now - task.since >= LATE_SECONDS or bool(self._waits(task.key))
+    def looks_above(self, key: str, place: float | None, now: float) -> list[Task]:
+        """The looks above ``place`` that still have to answer before ``key`` may go on: not
+        one that is late, stuck, asks or has lost its window."""
+        return [t for t in self.tasks.values() if t.looking and t.key != key
+                and _above(t.place, place) and not self.late(t, now)]
+
+    def late(self, task: Task, now: float) -> bool:
+        """Whether nobody waits any longer for the look ``task``."""
+        return now - task.since >= LATE_SECONDS or bool(self.halted(task.key))
 
 
 def _above(place: float | None, other: float | None) -> bool:

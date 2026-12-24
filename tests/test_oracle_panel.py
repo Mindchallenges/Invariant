@@ -126,6 +126,9 @@ class TestGroups:
             session("t", signals=[sig("error", "tests")], pipeline=pipeline(failed=52)),
             session("g", signals=[sig("gate_blocked", severity="medium")]),
             session("k", signals=[sig("stuck", severity="medium")]),
+            session("s", signals=[sig("stuck", "reported", severity="medium")]),
+            session("l", signals=[sig("stalled", "limit", severity="medium")]),
+            session("u", signals=[sig("docs_granted", severity="medium")]),
             session("h", signals=[sig("host_gone", alert=False, severity="info")]),
             session("x", signals=[sig("stranded", alert=False, severity="info")]),
             session("r", hosts=[host(attention={"turn": "running"})], turn_state="busy"),
@@ -139,11 +142,11 @@ class TestGroups:
         shown = panel.view(doc(*rows))
         assert [g["id"] for g in shown["groups"]] == ["needs", "problems", "working", "idle"]
         ids = {g["id"]: [c["row"].split("|")[1] for c in g["cards"]] for g in shown["groups"]}
-        assert sorted(ids["needs"]) == ["f", "w"]
-        assert sorted(ids["problems"]) == ["g", "h", "k", "t", "x"]
+        assert sorted(ids["needs"]) == ["f", "s", "u", "w"]
+        assert sorted(ids["problems"]) == ["g", "h", "k", "l", "t", "x"]
         assert ids["working"] == ["r"]
         assert sorted(ids["idle"]) == ["d", "n", "p", "y"]
-        assert shown["summary"] == {"needs": 2, "problems": 5, "working": 1, "leftovers": 2}
+        assert shown["summary"] == {"needs": 4, "problems": 6, "working": 1, "leftovers": 2}
 
     def test_a_problem_outranks_a_running_turn(self):
         row = session("t", signals=[sig("error", "tests")], pipeline=pipeline(failed=77),

@@ -86,7 +86,8 @@ Top to bottom:
      what to what, "Nothing starts by itself until you put it back, or sign it at the Mac. The tasks on every line wait."
      and "Look at it", which opens Settings at that setting.
    - *Tasks did not start,* one a project: "**Billing:** 2 tasks did not start, so nothing more starts by itself
-     until you start one. The tasks on the line wait." and "Start the next task", which asks first.
+     until you start one. The tasks on the line wait." and "Start the next task", which asks first. Where tasks run
+     side by side: "2 tasks did not start, so nothing more starts by itself until you resume." and "Resume".
 
 2. **One line per project.** Its head: the name in its colour (a button to the project's own screen), the
    line's sentence, then in ``dim`` how much there is ("37 to do, 36 finished"), and at the
@@ -277,7 +278,8 @@ Where the build does not follow a board to the letter:
     under a pause, a circle or starts that failed: in the place of when it starts stands what holds it.
   - *Paused:* "No calls for you here. Nothing starts until you resume it."
 
-- **Several tasks at once:** "Only this task stands still until you answer. The other tasks go on."
+- **Several tasks at once:** "Only this task stands still until you answer. The other tasks go on." Where tasks
+  run side by side and one is under way alone: "Tasks that need none of its files do not wait for it."
 - **How old the page is** stands in the header of every screen (:need:`DEC_ADR_008_D6`); the boards leave it out.
 - **The counts are links** where a screen for them exists: the landings and the leftovers open today's page until the app has
   theirs. The week's budget opens nothing until its screen is built (:doc:`budget`).

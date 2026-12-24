@@ -874,6 +874,47 @@ def test_one_that_asked_and_is_at_work_again_is_waited_for(batch):
     assert answer.kind == "not yet" and answer.waits_for == ("upper",)
 
 
+def test_one_whose_question_is_open_asks_the_user_though_its_window_works(batch):
+    """It waits for the answer in a command that runs (``invariant ask wait``)."""
+    upper, lower = looking(batch, "upper"), looking(batch, "lower")
+    batch.must(batch.root, "session", "adopt", "host-u", "--id", upper[1])
+    looks, open_now = batch.ctx.looks, {upper[1]}
+    looks.sharing.window = lambda host: Window(working=True)
+    looks.sharing.asks = lambda session: session in open_now
+    assert looks.sharing.look().halted(upper[0]) == "waits for you"
+    assert looks.say(batch.session_record(lower[1]), [SHARED], None, minutes=0).answer.kind == "keep"
+    open_now.clear()
+    assert looks.sharing.look().halted(upper[0]) == ""
+    open_now.add(upper[1])
+    looks.sharing.window = lambda host: Window(gone=True)
+    assert looks.sharing.look().halted(upper[0]) == "has lost its window"
+
+
+def test_the_open_question_is_read_from_the_questions_and_none_where_they_cannot_be(
+        batch, monkeypatch):
+    from test_questiondraft import question
+
+    from invariant.cli import question_desk
+    from invariant.core.errors import StateError
+    from invariant.core.questionstore import question_store
+
+    entry, session = looking(batch, "asks")
+
+    def halted():
+        return batch.ctx.sharing.look().halted(entry)
+
+    assert halted() == ""
+    question_store().create(question(
+        project=str(batch.ctx.manifest.state_root), session=session, state="open"), {})
+    assert halted() == "waits for you"
+
+    def torn():
+        raise StateError("torn")
+
+    monkeypatch.setattr(question_desk, "waiting_counts", torn)
+    assert halted() == ""
+
+
 def test_the_wait_for_a_look_above_ends_when_it_has_answered(batch):
     upper, lower = looking(batch, "upper"), looking(batch, "lower")
     looks = batch.ctx.looks
@@ -1012,3 +1053,34 @@ def test_a_session_that_was_merged_and_then_abandoned_has_landed():
     assert record.sign_of({"state": "abandoned", "history": []}) == Sign(ended=True)
     assert record.sign_of(None) == Sign(ended=True)
     assert record.sign_of({"state": "working", "reports": [{"outcome": "stuck"}]}) == Sign(waits="is stuck")
+
+
+def test_which_queued_entry_a_session_by_hand_took_up_is_read_off_its_stored_name(batch):
+    entry, other = batch.queued("Fix_It", "a.py"), batch.queued("other", "b.py")
+    batch.must(batch.root, "session", "start", f"Fix_It-{entry}", "--id", "1a2b3c4d")
+    sharing = batch.ctx.sharing
+    name = batch.session_record("1a2b3c4d").name
+    assert name == f"fix-it-{entry.lower()}-1a2b3c4d", "a stored name has small letters and the id at its end"
+    [(found, by)] = sharing.taken_up().items()
+    assert (found, by.session, by.name) == (entry, "1a2b3c4d", name)
+    assert by.gone, "no window is known to be there"
+    batch.must(batch.root, "session", "adopt", "host-1", "--id", "1a2b3c4d")
+    for window, gone in ((Window(), False), (Window(working=True), False), (Window(gone=True), True)):
+        sharing.window = lambda host, window=window: window
+        assert sharing.taken_up()[entry].gone is gone
+    # one the queue started is no session by hand, and one that ended holds nothing
+    batch.started(other)
+    assert set(sharing.taken_up()) == {entry}
+    batch.must(batch.root, "session", "transition", "abandoned", "--reason", "x", "--id", "1a2b3c4d")
+    assert sharing.taken_up() == {}
+
+
+def test_the_session_a_conversation_had_is_found_when_it_is_over_too(batch):
+    from invariant.oracle.chain import session_of_host
+
+    batch.must(batch.root, "session", "start", "look", "--id", "aa")
+    batch.must(batch.root, "session", "adopt", "host-1", "--id", "aa")
+    assert session_of_host(batch.root, "host-1") == "aa"
+    batch.must(batch.root, "session", "transition", "abandoned", "--reason", "x", "--id", "aa")
+    assert session_of_host(batch.root, "host-1") == "aa"
+    assert session_of_host(batch.root, "host-2") is None

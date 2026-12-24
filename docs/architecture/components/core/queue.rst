@@ -111,7 +111,10 @@
    is belongs to ``core/parts``.
    ``entry_named`` (:need:`DEC_ADR_046_I7`): the entry a session's name names, by its id at the
    end or by its ref, among those in one state; ``session start``'s warning and the batch ask it.
-   ``taken_up``: the started entry a session runs, by the chain's mark or, before that, by its name.
+   ``taken_up``: the started entry a session runs, by the chain's mark or, before that, by its name; asked for the open ones, also a
+   queued entry a session by hand took up.
+   ``joined`` (:need:`DEC_ADR_046_I8`): the entries whose work an entry's session does too, each with its reference and
+   brief; ``core/joining`` writes it.
 
    ``unwait`` drops one wait of an entry or all; ``retry_place`` says where a
    retry goes, before the first entry that waits on the failed one;

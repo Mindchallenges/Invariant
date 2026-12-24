@@ -120,6 +120,7 @@ Where it lives, and what is seen
               KILLS["core/kills"]
               MANIFEST["core/manifest"]
               CROOM["core/room: a reading of the Mac, busy or not"]
+              JOIN["core/joining: which entries could be one session"]
               QUEUE["core/queue"]
               RULES["core/rules: the new checks"]
               VERD["core/verdicts: what a moved ground does to a verdict"]
@@ -144,7 +145,10 @@ Where it lives, and what is seen
           end
           subgraph drv["Frameworks and Drivers"]
               BATCH["oracle/batch: which entry starts, and why not the others"]
-              STEP["oracle/chainstep: the ledger, the fill"]
+              BSTEP["oracle/batchstep: a batch on the ledger: a tick, the fill, a hand-over, the end"]
+              BSWITCH["oracle/batchswitch: the plan of a batch; on, off, more, the limit"]
+              BVIEW["oracle/batchview: a batch as who asks sees it"]
+              STEP["oracle/chainstep: the ledger, a start, a launch"]
               CLI["cli: the composition root, session next, the commands"]
           end
           COMMON --> PARTS
@@ -202,11 +206,25 @@ Where it lives, and what is seen
           DSWEEP --> DPIPE
           DHEAVY --> HTURN
           MACH --> CROOM
-          BATCH --> PARTS
           BATCH --> QUEUE
-          BATCH --> CROOM
-          STEP --> BATCH
+          BATCH --> SHARE
+          BSTEP --> BATCH
+          BSTEP --> SHARE
+          BSTEP --> CROOM
+          BSTEP --> QUEUE
+          BSWITCH --> BATCH
+          BSWITCH --> BSTEP
+          BSWITCH --> SHARE
+          BVIEW --> SHARE
+          STEP --> BSTEP
+          STEP --> CROOM
+          JOIN --> PARTS
+          JOIN --> QUEUE
+          DQUEUE --> JOIN
           CLI --> STEP
+          CLI --> BSWITCH
+          CLI --> BVIEW
+          CLI --> JOIN
           CLI --> DSHARE
           CLI --> DTELL
           CLI --> SHARE
@@ -224,10 +242,9 @@ Where it lives, and what is seen
           CLI --> MACH
           CLI --> HTURN
 
-   *Put right 2026-12-24* for increments 2, 3, 5, 6 and 7, which are built as drawn:
-   :need:`DEC_ADR_046_I3`, :need:`DEC_ADR_046_I5`, :need:`DEC_ADR_046_I6` and
-   :need:`DEC_ADR_046_I7` say what differs from the first drawing. What touches ``oracle/batch``
-   is planned (increment 8), and so is whoever asks ``hosts/machine``. What a module takes of
+   *Put right 2026-12-24,* and built as drawn:
+   :need:`DEC_ADR_046_I3`, :need:`DEC_ADR_046_I5`, :need:`DEC_ADR_046_I6`,
+   :need:`DEC_ADR_046_I7` and :need:`DEC_ADR_046_I8` say what differs from the first drawing. What a module takes of
    ``core/errors``, ``core/guidelines``, ``core/machines`` and ``core/privacy`` is not drawn.
 
    Every arrow points inward or stays in its layer. The oracle imports no host and

@@ -50,6 +50,11 @@
    through ``ChainStep.settled_inputs``, so the real run and ``--dry-run``
    both choose over the queue as this session's own entry, settled, leaves
    it.
+   Since ADR-046 increment 8 (:need:`DEC_ADR_046_D7`, :need:`DEC_ADR_046_I8`): in a batch the choice is
+   ``ChainStep.beside``'s. A verdict that says to leave is settled under the ledger's lock
+   (``HandOverHands.leaves``): while others run the window ends with nothing started, under the same guard as ever; for the last
+   one the batch is over, and the choice is made again as on any day. After a failure in a batch no
+   further entry is tried.
 
    **Never does:** decide what runs next (``oracle/chain.successor`` does);
    write the queue but through ``domains/queue``; end a window before its

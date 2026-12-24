@@ -1,0 +1,22 @@
+Bugs from BUG_212
+=================
+
+.. bug:: The gates ask git twice per changed file for the same answer, so a large landing waits a quarter of an hour
+   :id: BUG_212
+   :status: filed
+   :severity: medium
+   :priority: high
+   :area: gates
+   :affects: COMP_CORE_RULES,COMP_CORE_GIT
+
+   **Symptom:** The landing of IDEA_101, a change of 668 files, spent about 15 minutes in ``invariant pipeline advance committed``, and each single check over the change took three to ten.
+
+   **Cause (measured):** A profile of ``invariant check guidelines.blocking_verdicts`` over that change: 72 of 75 seconds went into 1,583 git processes. ``_tree_relative`` in ``core/rules.py`` calls ``git.main_checkout`` and ``git.toplevel`` for every changed file. Both give the same answer each time, and every gate that reads the changed set asks again.
+
+   **Expected:** Both are asked once per evaluation, and a check over several hundred files takes seconds.
+
+   **Reproduce:** Profile any guideline gate over a change of several hundred files.
+
+   **Why now:** Every project that takes the documentation template (DEC_ADR_047_D9) lands several hundred pages at once.
+
+   **Found:** 2026-12-23, while landing IDEA_101.

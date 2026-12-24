@@ -167,6 +167,13 @@ class TestTryItAgain:
         again = domain.retry("Q4")
         assert (tuple(again.parts or ()), again.looked) == kept
 
+    def test_the_entries_joined_into_it_go_with_it(self, domain):
+        """They are done on the queue, so nothing else would bring their work back (ADR-046 D23)."""
+        joined = [{"entry": "Q9", "ref": "The other half"}]
+        with domain._editing("test") as queue:
+            queue.find("Q1").joined = joined
+        assert domain.retry("Q1").joined == joined
+
     def test_a_retry_that_failed_is_a_retry_of_the_first(self, domain):
         first = domain.retry("Q1")
         domain.fail(first.id, "again")

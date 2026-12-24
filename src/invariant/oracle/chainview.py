@@ -27,7 +27,8 @@ This module is the one place that says what it shows and what may be done:
   ``landed`` lists the landed windows.
 * **A job with no window** (ADR-038 D19, D22): a start's ``lost``, why and when
   the next try is due, the statuses ``reopening`` and ``stuck``, and, once its
-  tries are spent, ``renew`` in Pause's place, which runs ``oracle chain
+  tries are spent, ``renew``, beside Pause while another task goes on and else in
+  its place (BUG_210), which runs ``oracle chain
   resume``; for any other reason resuming would open nothing, so Pause stays.
 * **An idle chain** (ADR-038 ruling 16, D21): ``idle``, what it waits for, and
   the statuses ``starting_soon``, ``window_held`` (the open window that holds
@@ -101,7 +102,8 @@ from ..core.queue import (
     waiting,
 )
 from ..core.queue import PROPOSE as ENTRY_PROPOSE
-from . import chain, deeds
+from . import batch, chain, deeds
+from .batchstep import FAILURES
 from .scan import ROW_SESSION, STAGE_EARLY
 from .signals import STUCK, STUCK_REPORTED
 from .startsession import open_windows
@@ -150,6 +152,15 @@ STUCK_CHAIN = "stuck"
 #: An idle chain with work to start (ADR-038 D21): it starts by itself soon, an
 #: open window or a limit holds it, or its starts did not come up and it stopped.
 STARTING_SOON = "starting_soon"
+#: A batch runs nothing just now, and its next work starts as soon as it can (ADR-046 I8).
+STARTING_NEXT = "starting_next"
+#: It runs nothing and has no next entry: a session started by hand has what is left, or
+#: another thing that ends by itself holds it.
+HAND_HELD, NOT_YET = "hand_held", "not_yet"
+#: It is over, and its end is tried again.
+BATCH_ENDING = "batch_ending"
+#: It runs nothing, and too many of its entries in a row did not start.
+STOPPED = "stopped"
 WINDOW_HELD = "window_held"
 #: Hours or a cap the user set hold it; ``idle.limit`` says which.
 LIMIT_HELD = "limit_held"
@@ -158,6 +169,8 @@ LIMIT_DAILY = chain.DAILY_CAP
 LIMIT_MACHINE = chain.MACHINE_CAP
 #: No limit: a looser setting of the user's own that nobody allowed (ADR-045 I17).
 LIMIT_UNALLOWED = chain.UNALLOWED
+#: The limits with words of their own, an idle chain's and a batch's.
+_LIMITS = frozenset({LIMIT_HOURS, LIMIT_DAILY, LIMIT_MACHINE, LIMIT_UNALLOWED})
 NOT_RUNNING = "not_running"
 UNREAD = "unread"
 
@@ -402,7 +415,7 @@ class ChainReader:
             "queued": [], "paused": None, "current": [], "proposals": [], "offered": [],
             "landed": [], "kept": 0, "chained_today": None,
             "sessions_today": self.sessions_of(root, now), "stuck": _stuck(rows),
-            "waiting_window": None, "loops": [], "hold": None, "idle": None,
+            "waiting_window": None, "loops": [], "hold": None, "idle": None, "beside": None,
             "digest": None, "windows": None, "closable": [],
         }
         if ledger is None:
@@ -425,7 +438,10 @@ class ChainReader:
                    for n, e in enumerate(queue.entries, start=1)]
         settings = self._settings_of(root) if waits else None
         _loops_on(queue, entries, found, standings, settings)
-        hold = chain.walk(queue, settings, waits, standings).hold if settings else None
+        beside = _beside(state)
+        # In a batch a loop holds its own entries, and the others go on (ADR-046 D5).
+        hold = (chain.walk(queue, settings, waits, standings).hold
+                if settings and beside is None else None)
         queued = [e for e in entries if e["state"] == QUEUED]
         proposals = self._proposals(root, queue, entries, state.get("proposed") or {})
         out.update(
@@ -434,8 +450,8 @@ class ChainReader:
                               self._is_work_free(root, row))
                      for start in starts for row in [sessions.get(start.get("session"))]],
             proposals=proposals,
-            offered=_offers(key, queued, paused, starts, proposals),
-            status=_status(state, queued, usage, hold),
+            offered=_offers(key, queued, paused, starts, proposals, beside),
+            status=_status(state, queued, usage, hold, beside), beside=beside,
             landed=[_landed(window) for window in state.get("landed") or []],
             kept=sum(1 for k in state.get("kept") or [] if isinstance(k, dict)),
             chained_today=_started_today(state, now),
@@ -580,6 +596,44 @@ def _current(start: Mapping[str, Any], row: Mapping[str, Any] | None = None,
             "at_epoch": start.get("at_epoch"), "work_free": work_free}
 
 
+def _beside(state: Mapping[str, Any]) -> dict[str, Any] | None:
+    """What the page and the app need of a batch (ADR-046 D7, I8): the entry that is next,
+    what holds it, under an idle chain's names for a limit, whether too many of its
+    entries in a row did not start (``failed`` of them), so that it waits for a resume,
+    whether it is ending, so that nothing new starts in it, and whether all that keeps its
+    entries off is a session started by hand."""
+    found = state.get("batch")
+    if not found:
+        return None
+    hold = found.get("hold") or {}
+    stopped = hold.get("kind") == FAILURES
+    return {"next": found.get("next"), "limit": None if stopped else hold.get("kind"),
+            "withheld": hold.get("why"), "stopped": stopped,
+            "failed": int((state.get("tried") or {}).get("failed") or 0) if stopped else 0,
+            "winding": bool(found.get("winding")),
+            "by_hand": _only_by_hand(found.get("passed") or {})}
+
+
+def _only_by_hand(passed: Mapping[str, Any]) -> bool:
+    """Whether a session started by hand has an entry of the batch or a file of one, and none
+    of them waits for a second try. With nothing running nobody else can have a file."""
+    kinds = {said["kind"] for said in passed.values()}
+    return bool(kinds & {batch.BY_HAND, batch.TAKEN}) and batch.REFUSED not in kinds
+
+
+def _beside_status(beside: Mapping[str, Any]) -> str:
+    """What a batch that runs nothing does: a start is said to come only where one can."""
+    if beside["winding"]:
+        return BATCH_ENDING
+    if beside["stopped"]:
+        return STOPPED
+    if beside["limit"] in _LIMITS:
+        return LIMIT_HELD
+    if beside["next"] or beside["limit"]:
+        return STARTING_NEXT
+    return HAND_HELD if beside["by_hand"] else NOT_YET
+
+
 def _is_starting(start: Mapping[str, Any], now: float) -> bool:
     """Whether a start's window is opening, or has been open too short a time for
     its session to be there."""
@@ -656,7 +710,7 @@ _IDLE_STATUS = (("failed", NOT_RUNNING), ("window", WINDOW_HELD), ("withheld", L
 
 
 def _status(state: Mapping[str, Any], queued: list[dict[str, Any]], usage: Mapping[str, Any],
-            hold: Mapping[str, Any] | None = None) -> str:
+            hold: Mapping[str, Any] | None = None, beside: Mapping[str, Any] | None = None) -> str:
     """The chain in one word: the ledger's own (``chainstep.standing``), and for
     a chain that follows nothing what it waits for. A loop's hold (ADR-038
     D13) goes ahead of the weekly usage's: only the user's queue edit ends it."""
@@ -671,13 +725,30 @@ def _status(state: Mapping[str, Any], queued: list[dict[str, Any]], usage: Mappi
         return LOOP_HELD
     if usage["hold"] and any(e["mode"] != ENTRY_PROPOSE for e in queued):
         return HELD
+    if beside is not None:
+        return _beside_status(beside)
     idle = state.get("idle") or {}
     return next((status for name, status in _IDLE_STATUS if idle.get(name)),
                 WAITING if queued else IDLE)
 
 
+def _controls(paused, current, beside: Mapping[str, Any] | None) -> list[str]:
+    """Pause and Resume, each where it does something: Resume of a pause, of a job's spent
+    tries or of a batch that stopped starting, and Pause beside it while anything goes on that it
+    would hold (BUG_210)."""
+    if paused:
+        return [RESUME]
+    renewable = [_renewable(start) for start in current or ()]
+    if beside is not None and beside["stopped"]:
+        return [RENEW if any(renewable) else RESUME, PAUSE]
+    if not any(renewable):
+        return [PAUSE]
+    return [RENEW] if all(renewable) and beside is None else [RENEW, PAUSE]
+
+
 def _offers(key: str, queued: list[dict[str, Any]], paused, current,
-            proposals: list[dict[str, Any]]) -> list[dict[str, Any]]:
+            proposals: list[dict[str, Any]],
+            beside: Mapping[str, Any] | None = None) -> list[dict[str, Any]]:
     offered = []
     last = len(queued) - 1
     for n, entry in enumerate(queued):
@@ -687,10 +758,9 @@ def _offers(key: str, queued: list[dict[str, Any]], paused, current,
             offered.append(_offer(key, MOVE_DOWN, entry["id"]))
         if not entry.get("waited_on"):
             offered.append(_offer(key, REMOVE, entry["id"]))
-    renewable = any(_renewable(start) for start in current or ())
-    offered.append(_offer(key, RESUME if paused else RENEW if renewable else PAUSE))
+    offered += [_offer(key, action) for action in _controls(paused, current, beside)]
     offered += _proposal_offers(key, queued, proposals)
-    if not current:
+    if not current and beside is None:
         startable = {p["entry"] for p in proposals if p["entry"]}
         startable |= {e["id"] for e in queued if e["mode"] == ENTRY_PROPOSE}
         head = None if paused else first_runnable(queued)
@@ -969,7 +1039,10 @@ _WHY_NOT: dict[str, Callable[[Mapping[str, Any], str, str | None], str]] = {
     RESUME: lambda state, action, arg: "the chain is not paused",
     RENEW: lambda state, action, arg: "only a job whose tries to reopen its window are "
                                        "spent is tried again",
-    PAUSE: lambda state, action, arg: "the chain is already paused",
+    PAUSE: lambda state, action, arg: (
+        "the chain is already paused" if state["paused"] else
+        "the one task it follows has no window and nothing reopens it, so there is nothing to "
+        "pause; resume the chain to have it tried again"),
 }
 
 

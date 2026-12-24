@@ -13,7 +13,9 @@ What a feature puts on the first screen
    is made of all of them: ``PLACES`` is a table from a card's kind to where it stands and
    whether alike ones fold past three; ``arranged`` leaves out a card that neither acts nor
    says where to, keeps one card a session, orders them with the longest wait first, and
-   folds.
+   folds. ``meanwhile`` is what the other tasks of a project do while one asks or is lost, in one
+   place for every feature that says it: nothing starts, they go on, or, beside one that runs alone in
+   a batch, those that need none of its files do not wait for it (:need:`DEC_ADR_046_I8`).
 
    **Never does:** tell a card apart by anything but its kind.
 

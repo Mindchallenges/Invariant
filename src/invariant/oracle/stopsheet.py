@@ -114,9 +114,10 @@ def _fold_means(cases: Sequence[Case], kind: Kind) -> tuple[str, ...]:
     cause = cause_of(cases[0])
     if kind.id == "waits":
         said = named(cause.title) if cause.title else "work that is not finished yet"
+        order = "" if cases[0].project.beside else ", one after another,"
         return (f"They wait for {said}.", comes(
             cases[0].project, cases[0].usage,
-            "They start by themselves, one after another, once it has landed."))
+            f"They start by themselves{order} once it has landed."))
     if cause.how == "loop":
         first = ("They wait for each other in a circle." if all(c.task.loop for c in cases)  # type: ignore[union-attr]
                  else "They wait for each other in a circle, or for one that does.")

@@ -8,8 +8,9 @@ A task that says its files first
    In a batch, a task that has not said which files it changes looks first, at its place on the queue. It
    says them once, and is kept, put back or runs by itself.
 
-``invariant session parts`` and what holds a looking session back are built. What starts a look in its
-turn is not (:doc:`side-by-side`).
+The walk of the batch starts the look in its turn (:doc:`side-by-side`), a finished session or a start by hand as
+well. Its first prompt (``chain.LOOK_PROMPT``) tells the session to say its files before anything else; the ordinary
+first prompt follows, for when it is kept.
 
 .. mermaid::
 
@@ -42,6 +43,8 @@ turn is not (:doc:`side-by-side`).
   isolate`` makes a worktree, and an edit without one is refused as ever.
 - **Put back** is a yield (:need:`DEC_ADR_027_D73`): the session did nothing, so its entry is queued
   again where it stands, with its parts. The next time it starts without a look.
+- **A task from the backlog that fills a free place** is put back when it cannot say its files, whatever the others do. Nothing
+  is kept for it: it runs at its place on the queue once the project is at one at a time.
 - **Said once.** A second time is refused, but for a task that runs by itself. That one takes what is
   free and is told to ask for the rest (:doc:`/architecture/functions/a-file-two-tasks-need`).
 - **Outside a batch** the command writes the parts on the session's entry and holds nothing.

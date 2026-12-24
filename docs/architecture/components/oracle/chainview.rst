@@ -53,6 +53,12 @@
    tries are spent, and for no other reason. Since ADR-046 increment 4
    (:need:`DEC_ADR_046_I4`): ``current`` and ``landed`` are lists, each start
    with its own ``standing`` and its session's ``row``, by which the panel files it.
+   Since increment 8 (:need:`DEC_ADR_046_I8`): Pause stays offered beside ``renew`` while another task goes
+   on (:need:`BUG_210`). In a batch no Start is offered, a loop holds only its own entries, and a
+   chain that runs nothing just now is ``starting_next``; with no next entry it is ``hand_held``, since a session by hand
+   has what is left, or ``not_yet``, and ``batch_ending`` while its end is tried again; one whose starts did not come up offers ``resume``, and one
+   a loosened setting holds is ``limit_held``, as one is that hours or a cap hold. ``beside`` says of a batch which entry is next, what holds it, how many did not
+   start and whether it is ending.
 
    For the app's lines and sheets (:need:`DEC_ADR_045_I5`,
    :need:`DEC_ADR_045_I7`): each entry's unmet waits, its model and who signed it,

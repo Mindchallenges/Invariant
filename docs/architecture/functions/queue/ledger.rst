@@ -18,6 +18,7 @@ The watcher's chain step (ADR-027 increment 2, :need:`DEC_ADR_027_D14`) keeps
                   "seen_alive_epoch": 1800000000.0,
                   "triage_of": null, "retry_of": null,
                   "reproduce": false, "residue": null, "by": "oracle|user|session",
+                  "parts": ["core/rules.py"], "looks": true, "came_up": true,
                   "window": "open|beside|gone|unknown",
                   "open_since_epoch": 1800000000.0,
                   "reopens": [{"at_epoch": 1800000000.0, "host": "<host id>",
@@ -31,9 +32,21 @@ The watcher's chain step (ADR-027 increment 2, :need:`DEC_ADR_027_D14`) keeps
       "idle": {"since_epoch": 1800000000.0, "due_epoch": 1800000600.0,
                "project": "<name>", "work": "Q7 IDEA_9",
                "window": {"name": "<window or session name>", "session": "<id>|null"},
-               "withheld": null, "limit": "hours|daily_cap|machine_cap|weekly_usage|null",
+               "withheld": null, "limit": "hours|daily_cap|machine_cap|weekly_usage|unallowed|null",
                "session": "<session name>", "failed": 0, "said": false},
       "tried": {"entries": {"Q7": 1}, "failed": 0},
+      "batch": {"entries": ["Q3", "Q5"], "limit": 4, "since": "<iso>",
+                "by": {"how": "mac|signed", "who": "<signer>|null", "record": "<signed record>|null"},
+                "winding": "finished|off|null", "next": "Q5|null", "filled": ["Q9"],
+                "landed": ["Q1"], "failed": [], "most": 3,
+                "passed": {"Q5": {"ref": "IDEA_9", "kind": "taken", "why": "<words>"}},
+                "waited": {"core/rules.py": ["Q5"]},
+                "refused": {"Q6": "<what refused its start>"},
+                "hold": {"kind": "room|scan|shared|failures|weekly_usage|unallowed|hours|daily_cap|machine_cap",
+                         "why": "<words>"},
+                "seen": "<what ran at the last read>", "read_epoch": 1800000000.0,
+                "said": ["waiting", "unmeasured", "failures"]},
+      "batches": [{"...": "a finished batch", "ended": "<iso>", "left": ["Q7"]}],
       "settled_epoch": 1800000000.0, "adrift": ["Q4"], "looked_epoch": 1800000000.0,
       "proposed": {"entry:Q5": {"since": "<iso>"}},
       "held": {"daily_cap|2026-11-18": {"since": "<iso>"}},
@@ -66,6 +79,7 @@ The watcher's chain step (ADR-027 increment 2, :need:`DEC_ADR_027_D14`) keeps
                                   "asked_epoch": null, "code": "sending|typed|<code>|null",
                                   "checks": [{"at": "<iso>", "answer": "working|stuck|blocked|needs-user|none|not_typed",
                                               "note": null}]}}}},
+    "batch_start_epoch": 1800000000.0,
     "usage": {"held": {"kind": "over|unknown", "since": "<iso>"},
               "greenlight": {"at": "<iso>", "at_epoch": 1800000000.0}},
     "notices": [{"title", "subtitle", "message", "sound"}]}
@@ -86,12 +100,26 @@ The watcher's chain step (ADR-027 increment 2, :need:`DEC_ADR_027_D14`) keeps
 | (:need:`DEC_ADR_046_D8`)         | step follows, ``landed`` the     |
 |                                  | windows of those that landed;    |
 |                                  | each is followed to its end by   |
-|                                  | itself. Nothing starts while one |
-|                                  | is followed. A ``launching``     |
+|                                  | itself. With no batch nothing    |
+|                                  | starts while one is followed. A  |
+|                                  | ``launching``                    |
 |                                  | one is a reservation made under  |
 |                                  | the lock before the launch, so   |
 |                                  | two watchers never start one     |
 |                                  | piece of work twice.             |
++----------------------------------+----------------------------------+
+| **A batch**                      | ``batch`` is there while a       |
+| (:need:`DEC_ADR_046_D4`)         | project's tasks run side by      |
+|                                  | side: its own entries, the       |
+|                                  | limit, how it was switched on,   |
+|                                  | and why each entry passed over   |
+|                                  | does not run. ``winding`` is set |
+|                                  | once nothing new starts in it.   |
+|                                  | ``batches`` keeps the last ten.  |
+|                                  | ``batch_start_epoch``, one for   |
+|                                  | the machine, is the last start   |
+|                                  | the step made for a batch, or    |
+|                                  | gave up.                         |
 +----------------------------------+----------------------------------+
 | **Version 1 is read as lists**   | Of one start and one landed      |
 | (:need:`DEC_ADR_046_I4`)         | window, or none, and written as  |

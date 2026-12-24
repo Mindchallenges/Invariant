@@ -38,8 +38,9 @@ class NotSigned(SigningRefused):
         self.request = request
 
 
-class _Kept:
-    """The signed route's log, held in hand: an entry carries its own record."""
+class KeptInHand:
+    """The signed route's log, held in hand: an entry, or a batch (ADR-046 D10), carries its
+    own record."""
 
     def __init__(self) -> None:
         self.records: list = []
@@ -108,7 +109,7 @@ class CliEntryModels:
         flow = RulingSigning(signing_home(), signers, cli._signing_announce,
                              clock=cli._signing_clock, sleep=cli._signing_sleep,
                              wait_seconds=minutes * 60, waiting=waiting, flag="--by")
-        outcome = flow.confirm(confirmation, by=by, log=_Kept())
+        outcome = flow.confirm(confirmation, by=by, log=KeptInHand())
         if isinstance(outcome, Waiting):
             raise NotSigned(outcome.request.id, outcome.note)
         if isinstance(outcome, Declined):

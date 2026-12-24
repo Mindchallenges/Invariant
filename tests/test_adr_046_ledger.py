@@ -685,13 +685,23 @@ class TestThePage:
         assert screen["chips"] == [{"text": line, "tone": tone}]
         assert screen["lead"] == lead
 
-    def test_one_task_reads_as_it_did_whatever_its_row_says(self, home):
-        for rows, missing in (([_asking(1)], ()), ([_row_of(1, ("stalled", "limit"))], ()),
-                              ([], (1,))):
-            line, screen = _shown(home, [_start(1)], rows=rows, missing=missing)
-            assert line == "Chain: running Q1"
-            assert screen["chips"] == [{"text": "Running Q1", "tone": "working"}]
-            assert screen["lead"] == panel._CHAIN["lead_running"]
+    @pytest.mark.parametrize(("rows", "missing", "lead"), [
+        ([_asking(1)], (), ("It waits for you. Until you see to it, this work may not go on and no "
+                            "other starts.")),
+        ([_row_of(1, ("stalled", "limit"), turn="idle")], (),
+         "It may need a look: Claude may have stopped. Until it goes on, no other work starts."),
+        ([_row_of(1, ("error", "tests"))], (),
+         "It may need a look, though Claude works on it. If you do nothing, it goes on."),
+        ([_row_of(1)], (), "Nothing is asked of you. Leave it and the chain goes on by itself."),
+        # its session has just landed, or its window opens: the status says it
+        ([], (1,), "Nothing is asked of you. Leave it and the chain goes on by itself."),
+    ], ids=["asks", "stopped", "works-on-failed-tests", "runs", "no-row"])
+    def test_one_task_is_named_and_the_first_line_says_what_it_asks(self, home, rows, missing,
+                                                                    lead):
+        line, screen = _shown(home, [_start(1)], rows=rows, missing=missing)
+        assert line == "Chain: running Q1"
+        assert screen["chips"] == [{"text": "Running Q1", "tone": "working"}]
+        assert screen["lead"] == lead
 
     def test_a_task_that_reported_itself_stuck_is_counted_once(self, home):
         rows = [_row_of(2, ("stuck", "reported")), _row_of(9, ("stuck", "reported"))]
@@ -826,7 +836,7 @@ class TestThePage:
         queue = _entries(("a", {}))
         _, screen = _shown(home, [_start(1), _start(2)], queue=queue)
         assert not [o for card in screen["now_cards"]["cards"] for o in card["actions"]]
-        assert screen["control"]["row"].endswith("chain:pause")
+        assert [c["row"].endswith("chain:pause") for c in screen["controls"]] == [True]
 
     @needs_js
     def test_the_script_draws_every_card_and_the_fold(self, home):

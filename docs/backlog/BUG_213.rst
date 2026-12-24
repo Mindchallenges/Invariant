@@ -255,3 +255,112 @@ Bugs from BUG_213
    **Fix sketch / next step:** Red test first at the merge command: make a step after the merge raise the error that skew raises, and assert that the command reports the landing and exits 0. Then decide between handing the post-merge steps to a new process and leaving them to one, with the changed installed tree as the signal.
 
    **Related:** :need:`BUG_089 <BUG_089>` (the oracle restarts itself on code skew; the same editable-install skew in a long-running process).
+
+.. bug:: A signer key whose id begins with a dash cannot be revoked on the command line
+   :id: BUG_226
+   :status: filed
+   :severity: medium
+   :priority: high
+   :area: cli guidelines signer, domains/signing
+   :affects: COMP_DOMAINS_SIGNING, COMP_CORE_HOME
+
+   **Symptom:** ``invariant guidelines signer revoke <key>`` takes a key id that begins with ``-`` for an option and does not revoke it. Key ids are random base64url, so about 1 in 64 begins so. Revoking a lost device's key then fails just when it is needed.
+
+   **Expected:** Every key id that ``guidelines signer list`` shows can be revoked by giving it to the command.
+
+   **Repro:** Register, or in a test draw, a signer whose key id begins with ``-``, then revoke it by that id. ``tests/test_adr_037_approve_revoke.py``, ``test_at_a_terminal_it_asks_then_revokes_and_remembers``, draws a random id and so fails about once in 64 runs. The builder of the session confirmed it with such an id.
+
+   **Suspected cause:** the key is a plain positional argument, so the parser reads a leading dash as an option.
+
+   **Affected:** :need:`COMP_DOMAINS_SIGNING` and the ``guidelines signer revoke`` command.
+
+   **Fix sketch / next step:** Reproduce with a fixed id that begins with ``-``. Whether the usual ``--`` separator already passes it was not checked.
+
+   **Found:** 2026-12-24, in session 1b193e93 while building ADR-046 increment 8 (commit 34ee8e6).
+
+.. bug:: A session that waits for the user's answer keeps the landing turn
+   :id: BUG_227
+   :status: filed
+   :severity: medium
+   :priority: medium
+   :area: domains/landing, core/landingturn
+   :affects: COMP_DOMAINS_LANDING, COMP_CORE_LANDINGTURN
+
+   **Symptom:** A session that waits with ``invariant ask wait`` counts as working at the landing turn. It keeps the turn, and the others in line wait for as long as the user takes to answer.
+
+   **Expected:** A session that asks the user gives the turn back (:need:`DEC_ADR_046_D16`).
+
+   **Repro:** In a batch, take the turn to land, then file a question and run ``invariant ask wait``. Another session asking for the turn does not get it. Read in the code, not seen.
+
+   **Suspected cause:** the landing turn learns that a session asks only from the session's last report. A filed question that is being waited on makes no such report, and the running wait command makes the window count as working.
+
+   **Affected:** :need:`COMP_DOMAINS_LANDING`, :need:`COMP_CORE_LANDINGTURN`.
+
+   **Fix sketch / next step:** Reproduce with a test where the holder has an open filed question and a working window; the next in line should get the turn.
+
+   **Found:** 2026-12-24, in session 1b193e93 while building ADR-046 increment 8 (commit 34ee8e6).
+
+.. bug:: A lifted limit is still named as holding the batch for up to a minute
+   :id: BUG_228
+   :status: filed
+   :severity: low
+   :priority: low
+   :area: oracle batch status and page
+   :affects: COMP_ORACLE_BATCHSTEP, COMP_ORACLE_BATCHVIEW
+
+   **Symptom:** While a limit holds a batch (closed hours, a loosened setting that was put back), status and page go on naming that limit for up to a minute after it is lifted.
+
+   **Expected:** A lifted limit is no longer named.
+
+   **Repro:** Hold a batch by closed hours or a loosened setting, lift the limit, and read the status at once. Read by the judge.
+
+   **Suspected cause:** the hold is kept on the batch and is read again only with the next look at the queue.
+
+   **Affected:** :need:`COMP_ORACLE_BATCHSTEP`, :need:`COMP_ORACLE_BATCHVIEW`.
+
+   **Found:** 2026-12-24, in session 1b193e93 while building ADR-046 increment 8 (commit 34ee8e6).
+
+.. bug:: plugins.removal_proven does not count a plug-in whose folder is untracked
+   :id: BUG_229
+   :status: filed
+   :severity: low
+   :priority: medium
+   :area: core/rules (plugins.removal_proven)
+   :affects: COMP_CORE_RULES
+   :batch: inert-instruments
+
+   **Symptom:** A new plug-in whose folder git does not know yet is not counted by ``plugins.removal_proven``. Its removal runs are asked for only after the commit.
+
+   **Expected:** A new plug-in in the working tree owes its removal runs before the commit, and nothing is passed over in silence.
+
+   **Repro:** Add a plug-in in a new, untracked folder and run ``invariant check plugins.removal_proven``.
+
+   **Suspected cause:** the rule reads a changed set that lists no untracked file.
+
+   **Affected:** :need:`COMP_CORE_RULES`.
+
+   **Batch:** inert-instruments, a rule whose input is silently incomplete.
+
+   **Related:** BUG_105 holds the same blindness for ``guidelines.mechanical_clean``, which weighs more than this entry. It was met again in this session: 24 new files were passed over, with nothing said, until ``git add -N``. BUG_152 is the case of ``coverage.meets_floor``.
+
+   **Found:** 2026-12-24, in session 1b193e93 while building ADR-046 increment 8 (commit 34ee8e6).
+
+.. bug:: The notice that a batch gave up starting says what runs goes on where nothing runs
+   :id: BUG_230
+   :status: filed
+   :severity: low
+   :priority: low
+   :area: oracle batch notices
+   :affects: COMP_ORACLE_BATCHSTEP
+
+   **Symptom:** The notice that a batch gave up starting tasks always ends with "What runs goes on", also where no task runs.
+
+   **Expected:** The sentence is said only where something runs.
+
+   **Repro:** In a batch with nothing running, let as many starts fail in a row as the limit allows, and read the notice.
+
+   **Suspected cause:** the text is fixed (``oracle/batchstep.py``, ``_failures``).
+
+   **Affected:** :need:`COMP_ORACLE_BATCHSTEP`.
+
+   **Found:** 2026-12-24, in session 1b193e93 while building ADR-046 increment 8 (commit 34ee8e6).

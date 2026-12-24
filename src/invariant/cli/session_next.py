@@ -23,6 +23,10 @@ ADR-038 D15 (BUG_196): the choice is made over the queue as the finished
 session's own entry, settled, leaves it (``ChainStep.settled_inputs``), so an
 entry waiting only on that one is runnable; the claim then settles it for real.
 
+ADR-046 increment 8 (D7): while the project's tasks run side by side the choice is
+``oracle/batchstep``'s. With nothing to start here while others run, the session settles its own
+entry and ends its window; the last one of the batch finds it over and hands over as ever.
+
 :class:`HandOver` is the Command (``patterns.rst#gof.command``): one object
 per hand-over, run in place (``session next --wait``) or in a detached process
 of its own (:func:`main`, started by the teardown or ``session next``), whose
@@ -63,6 +67,10 @@ UNREAD = "unread"
 FAILED = "failed"
 #: The window-end answer that means the person typed after the landing.
 USERS = "users"
+
+#: The verdict of a finished session that has nothing to start while others of its batch run
+#: (``oracle/chain.LEAVES``, ADR-046 D7).
+LEAVES = "leaves"
 
 #: What the hand-over does for the session, by its state (D1, D5).
 CONTINUE = "continue"
@@ -180,6 +188,11 @@ class HandOverHands(Protocol):
         start holds the project."""
         ...
 
+    def leaves(self, order: HandOverOrder) -> bool:
+        """In a batch: settle this session's own start and say whether others of it run
+        (ADR-046 D7). For the last one the batch is over, and the choice is asked again."""
+        ...
+
     def launch(self, candidate: Any) -> dict[str, Any]:
         """Open the successor's window: ``{"name", "pid"}``; raises
         :class:`InvariantError` when none opened."""
@@ -280,6 +293,10 @@ class HandOver:
         failed: Result | None = None
         for _entry in range(1 + self.failover):
             verdict = self.hands.choose(self.order)
+            if getattr(verdict, "verdict", None) == LEAVES:
+                if self.hands.leaves(self.order):
+                    return self._leave(verdict)
+                verdict = self.hands.choose(self.order)
             if getattr(verdict, "verdict", None) != "start" or verdict.candidate is None:
                 why = (verdict.reasons or ["nothing is runnable"])[-1]
                 return (self._idle(failed, f"nothing else is runnable: {why}") if failed
@@ -288,6 +305,8 @@ class HandOver:
             try:
                 claim = self.hands.claim(self.order, candidate)
             except InvariantError as exc:
+                if getattr(verdict, "beside", False) and self.hands.leaves(self.order):
+                    return self._leave(replace(verdict, reasons=[str(exc)]))
                 return (self._idle(failed, f"nothing else was started: {exc}") if failed
                         else self._kept(f"nothing was started: {exc}", verdict, candidate))
             candidate = replace(candidate, entry=claim.get("entry") or candidate.entry)
@@ -297,6 +316,8 @@ class HandOver:
                 result.lines[:0] = failed.lines if failed else []
                 return result
             failed = self._failed(verdict, candidate, claim, opened, reason, detail)
+            if getattr(verdict, "beside", False):
+                return self._left_to_the_oracle(failed)
             if reason == ATTENTION_REASON or getattr(candidate, "resumes", None):
                 # A busy window left running, or this session's own
                 # continuation: nothing else starts in its place (ADR-042 D10).
@@ -318,6 +339,34 @@ class HandOver:
         line = (f"the chain follows nothing now ({why}): start it from the oracle page's "
                 f"Chain screen, or run invariant oracle chain start {self.order.root}. "
                 f"This window stays open")
+        self.hands.tell(self.order, f"{SAYS} {line}")
+        self._record(UNBOUND)
+        failed.lines.append(line)
+        return failed
+
+    def _leave(self, verdict) -> Result:
+        """Others of the batch run and there is nothing to start here (ADR-046 D7): this window
+        ends, but for one the person typed in."""
+        why = (verdict.reasons or ["nothing is left for it"])[-1]
+        lines = [f"nothing was started here: {why}. Other tasks of the batch are not finished yet"]
+        result = Result(None, lines, verdict)
+        if not self.order.end or self.order.pid is None:
+            lines.append("this window stays open")
+            return result
+        outcome, said = self.hands.end_window(self.order)
+        lines += said
+        if outcome == USERS:
+            outcome = ASKED
+            self.hands.tell(self.order, f"{SAYS} {lines[0]}. You typed in this window after its "
+                                        f"landing, so it stays open; it holds nothing")
+            lines.append("the person typed in this window after its landing: it stays open")
+        self._record(outcome)
+        result.outcome = outcome
+        return result
+
+    def _left_to_the_oracle(self, failed: Result) -> Result:
+        """In a batch a finished session tries one entry, and the oracle fills the place."""
+        line = ("what comes next in this batch is the oracle's to start. This window stays open")
         self.hands.tell(self.order, f"{SAYS} {line}")
         self._record(UNBOUND)
         failed.lines.append(line)
@@ -464,7 +513,8 @@ class HandOverParts:
     under its typist lock; ``notify`` posts one notice; ``record`` writes the
     landing outcome; ``activity`` a host session's attention record as a
     document, ``None`` when there is none (ADR-042 D9); ``failover`` the
-    further runnable entries the hand-over tries after one fails (D10).
+    further runnable entries the hand-over tries after one fails (D10);
+    ``beside`` what it starts, or that it leaves, while tasks run side by side.
     """
 
     key: str
@@ -490,6 +540,9 @@ class HandOverParts:
     activity: Callable[[str], dict | None] = lambda host_id: None
     #: The further runnable entries tried after one fails (ADR-042 D10).
     failover: int = 0
+    #: The project's batch (``oracle/batchstep.BatchStep``, ADR-046 D7); ``None`` in
+    #: parts built without it, which hand over one at a time.
+    beside: Any = None
     clock: Callable[[], float] = time.time
     said: list[str] = field(default_factory=list)
 
@@ -511,6 +564,11 @@ class CliHandOverHands:
         self.settings = inputs.settings
         limits = parts.limits()
         continuation = None
+        if kind == QUEUE and parts.beside is not None:
+            beside = parts.beside.next_for(parts.key, parts.name, parts.root, session.id,
+                                                parts.clock(), limits.get("usage"))
+            if beside is not None:
+                return beside
         if kind == CONTINUE:
             continuation = chain.Candidate(
                 "queue", session.name, brief=parts.continue_prompt.format(session=session.name),
@@ -539,6 +597,11 @@ class CliHandOverHands:
         return parts.step.session_start(parts.key, parts.name, parts.root, candidate,
                                         self._settings(), order.session_id, parts.clock())
 
+    def leaves(self, order: HandOverOrder) -> bool:
+        parts = self.parts
+        return parts.beside is not None and parts.beside.leaves(
+            parts.key, parts.name, parts.root, order.session_id, parts.clock())
+
     def launch(self, candidate) -> dict[str, Any]:
         from ..oracle import chain
 
@@ -559,6 +622,10 @@ class CliHandOverHands:
         if not host:
             return None
         session = self.parts.sessions().by_host_session(host)
+        if session is None and candidate.looks:
+            # A look may be answered, put back and over before it is looked for (ADR-046 I8).
+            session = next((s for s in self.parts.sessions().list()
+                            if s.host_session_id == host), None)
         if session is None:
             return None
         if candidate.resumes:
@@ -622,9 +689,15 @@ class CliHandOverHands:
         entry = claim.get("entry")
         if candidate.resumes:
             queue.mark(entry, "done", reason=f"resumed in {opened.get('name')}")
-        else:
+        elif not (candidate.looks and self._is_over(session)):
             queue.mark(entry, "started", session=session)
         self.parts.step.session_bound(self.parts.key, claim, session)
+
+    def _is_over(self, session: str) -> bool:
+        """Whether ``session`` has ended already: the chain step then settles its entry."""
+        sessions = self.parts.sessions()
+        found = sessions.get(session)
+        return found is not None and found.state in sessions.machine.terminal
 
     def fail(self, order, claim, candidate, reason, detail) -> None:
         self.parts.step.session_failed(self.parts.key, claim, reason, self.parts.clock(),

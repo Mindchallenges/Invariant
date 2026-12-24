@@ -77,7 +77,9 @@
    actions, saying when it can start where there is no action; the sheets of
    ``accept``, ``add_item`` and ``dismiss``. Since ADR-046 increment 4
    (:need:`DEC_ADR_046_D21`): a Now card per running task (``now_cards``), and
-   the project's line counting them
+   the project's line counting them. Since increment 8 (:need:`DEC_ADR_046_I8`, :need:`BUG_209`,
+   :need:`BUG_210`): the Chain screen's first line says what one running task asks too, and that a loop
+   waits for the user; ``controls``, up to two buttons, in place of one.
 
    The words of a session that waits on a filed question, which sends its reader
    to the new app; of ``guidelines amend``'s request; and of the commands the

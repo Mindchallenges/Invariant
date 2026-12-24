@@ -107,8 +107,12 @@
    lists; every start is followed, bound, reopened, settled, let go, failed,
    yielded and landed on its own, the function told which one. ``standing`` is
    the project's word, ``start_standing`` a start's, ``tally`` both with a count;
-   ``to_yield`` finds the start a yield is about. Nothing starts while one is
-   followed. Since ADR-046 increment 7 (:need:`DEC_ADR_046_D13`, :need:`DEC_ADR_046_I7`): where the hand
+   ``to_yield`` finds the start a yield is about. With no batch nothing starts while one is
+   followed. Since increment 8 (:need:`DEC_ADR_046_I8`) a project with a batch on the ledger is handed to
+   ``oracle/batchstep`` in four places: a tick, a finished session's choice and its claim, a start by hand, and
+   the words of a start that did not come up. ``ChainHands`` has two more optional roles, ``room``, the reading of the
+   machine, and ``share``, which begins the record of what a batch's tasks share. ``pause`` corrects what the ledger says of a window it
+   would have reopened (:need:`BUG_209`). Since ADR-046 increment 7 (:need:`DEC_ADR_046_D13`, :need:`DEC_ADR_046_I7`): where the hand
    ``ChainHands.sharing`` answers for a project, which it does only while a batch is on, a start notes its
    entry's parts before the entry is marked and does not happen when one is taken; each tick says which
    starts are followed, by entry and session; and a session with something to answer whose window is

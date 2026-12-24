@@ -188,6 +188,12 @@ the start it continues and adds a ``starts`` row. ``session_launched``,
 the step follows that start without a timer of its own: the hand-over owns
 the bind, and a start no launcher owns is let go.
 
+**In a batch** (:need:`DEC_ADR_046_D7`, :doc:`side-by-side`). The choice is ``oracle/batchstep``'s, made once more in the
+claim, under the lock. With nothing to start while other tasks of the batch run, or when the step was quicker, the session
+settles its own entry and ends this window; a window the person typed in stays open. The last session of the batch ends the
+batch in the write that settles it, and hands over as above. Where the successor did not come up, no further entry is
+tried: this window stays open and says so, and the oracle fills the place.
+
 **The seams** are ``CliHandOverHands``'s, built by ``_hand_over_hands``: the
 launch is ``_start_prepare`` and ``_start_launch`` (``_handoff_launcher``,
 ``_handoff_successor``), the per-process records ``_hand_over_probe``, the

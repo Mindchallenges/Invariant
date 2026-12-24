@@ -12,9 +12,10 @@ ADR-046 — A project's queue can run tasks side by side for a batch, only when 
    - **Status:** Accepted (2026-12-23, :ref:`ruling 18 <adr-046-ruling-18>`).
      Rulings 1 to 20 are the user's. The decisions fill in what the rulings leave
      open: each is a *design reading* the user may overrule, except where it
-     repeats a ruling. No question is open. Nothing is built by the session that
-     writes this record. Its 8 increments were each to be a session of their own;
-     the ones still open are built in three (:ref:`ruling 20 <adr-046-ruling-20>`).
+     repeats a ruling. No question is open. Nothing was built by the session that
+     wrote this record. Its 8 increments were each to be a session of their own;
+     the ones open on 2026-12-23 were built in three (:ref:`ruling 20
+     <adr-046-ruling-20>`), the last of them on 2026-12-24.
    - **Date:** 2026-12-23
    - **Backlog:** :need:`IDEA_098` (high, T1), built before the increments of
      :need:`DEC_ADR_045`. Carries :need:`BUG_108`, :need:`BUG_205` and the second
@@ -251,6 +252,7 @@ Decisions
    ADR-046/increments
    ADR-046/I6
    ADR-046/I7
+   ADR-046/I8
 
 .. _adr-046-increments:
 
@@ -382,10 +384,13 @@ and most add a line to ``cli/main.py``.
        ``oracle chain parallel`` with both confirmations, the end, the reasons (D4 to D7, D9,
        D10, D21), and the looks: of the batch's own at their place, of backlog tasks in
        free places (D22); the offer to join entries that share most of their parts (D23).
+       Carries :need:`BUG_209` and :need:`BUG_210`. *Built* (:need:`DEC_ADR_046_I8`).
      - ``oracle/batch.py``, ``oracle/chainstep.py``, ``oracle/chain.py``,
-       ``oracle/chainview.py``, ``oracle/panel.py``, ``oracle/startpolicy.py``,
-       ``oracle/startsession.py``, ``cli/session_next.py``, ``cli/commands/oracle/``,
-       ``core/queue.py``, ``domains/queue.py`` (D23), ``domains/signing.py`` (D10)
+       ``oracle/chainview.py``, ``oracle/panel.py``, ``cli/session_next.py``,
+       ``cli/commands/oracle/``, ``core/queue.py``, ``domains/queue.py`` (D23), and, not foreseen,
+       ``oracle/batchstep.py``, ``oracle/batchswitch.py``, ``oracle/batchview.py``, ``core/joining.py``, ``core/sharing.py``,
+       ``domains/sharing.py``, ``cli/commands/queue/`` and ``oracle/webpage.py``;
+       ``oracle/startpolicy.py``, ``oracle/startsession.py`` and ``domains/signing.py`` needed no change
      - ``tests/test_adr_046_batch.py``: each row of D5's table; the limit is never passed, with
        the step and hand-overs racing; nothing starts with a busy Mac; no batch, no change; a
        restart in the middle goes on; a backlog task starts only beside one of the batch's

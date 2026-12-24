@@ -10,7 +10,7 @@
    session of a batch may start on it (``room_for``, answering ``Room``: yes or no, and why).
 
    **Never does:** measure (``hosts/machine`` does); know which system it is on; start or hold
-   anything. Nothing asks it yet: the batch does, with ADR-046's increment 8.
+   anything. The batch asks it before each start (``oracle/batchstep``).
 
 .. list-table::
    :header-rows: 1

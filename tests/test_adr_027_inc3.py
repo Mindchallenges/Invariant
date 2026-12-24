@@ -625,7 +625,7 @@ class TestTheNeedsYouCards:
         view = _view(home, ledger={KEY: {"paused": {"reason": "x", "by": "user",
                                                     "since": "t"}}}, acting=False)
         assert _needs(view)[0]["button"] is None
-        assert view["chain"]["projects"][KEY]["control"] is None
+        assert view["chain"]["projects"][KEY]["controls"] == []
 
     def test_no_card_holds_an_engine_name(self, home):
         stall = {"since_epoch": NOW - 3 * 3600, "cause": "limit", "nudge": "typed",
@@ -652,8 +652,8 @@ class TestTheChainScreen:
             ("3 entries are queued. The session that finishes next in Heap hands over to "
              "the first."),
             "0 chained started today; the others cannot be counted."]
-        assert screen["control"] == {"text": "Pause chain…", "row": "K|chain:pause",
-                                     "primary": False}
+        assert screen["controls"] == [{"text": "Pause chain…", "row": "K|chain:pause",
+                                     "primary": False}]
         # Nothing runs: the idle chain is started from here (ADR-042 D11, BUG_191).
         assert now_card(screen) == {
             "title": "Nothing is running",
@@ -684,8 +684,8 @@ class TestTheChainScreen:
         screen = _view(home)["chain"]["projects"][KEY]
         assert screen["chips"] == [{"text": "Paused", "tone": "needs"}]
         assert screen["going_on"][0].startswith("The chain is paused. It was paused by hand.")
-        assert screen["control"] == {"text": "Resume chain…", "row": "K|chain:resume",
-                                     "primary": True}
+        assert screen["controls"] == [{"text": "Resume chain…", "row": "K|chain:resume",
+                                     "primary": True}]
         assert any("lunch" in line for line in screen["technical"]["lines"])
 
     def test_now_shows_the_running_start_and_no_stall_action(self, home):
@@ -726,7 +726,7 @@ class TestTheChainScreen:
         view = panel.view(document, acting=True, starting=True, chains=reader.read(document))
         screen = view["chain"]["projects"][KEY]
         assert screen["chips"] == [{"text": "Cannot be read", "tone": "problem"}]
-        assert screen["control"] is None
+        assert screen["controls"] == []
         assert "Queue error: bad queue" in screen["technical"]["lines"]
         assert view["projects"][0]["chain"] == "Chain: cannot be read"
 

@@ -34,6 +34,7 @@ from .reads import (
     Task,
     Usage,
 )
+from .slots import meanwhile
 
 QUEUED, STARTED, DONE, FAILED = "queued", "started", "done", "failed"
 
@@ -77,8 +78,8 @@ class Case:
 
     @property
     def alone(self) -> bool:
-        """Whether nothing else runs in the project beside it."""
-        return len(self.project.starts) <= 1
+        """Whether nothing else runs or starts in the project beside it."""
+        return self.project.alone
 
     @property
     def subject(self) -> Subject:
@@ -160,8 +161,8 @@ def _asks_means(case: Case) -> tuple[str, ...]:
     if session.note and plain(session.note):
         said.append(quoted(session.note))
     if case.followed:
-        said.append(f"Nothing else starts in {case.project.name} until it goes on." if case.alone
-                    else "The other tasks go on.")
+        said.append(meanwhile(
+            case.project, f"Nothing else starts in {case.project.name} until it goes on."))
     return tuple(said)
 
 
@@ -362,7 +363,7 @@ def _waits_means(case: Case) -> tuple[str, ...]:
 def _ready_says(case: Case) -> str:
     halt = halt_of(case.project, case.usage)
     if not case.first:
-        return "ready to depart"
+        return "waits for its turn" if case.project.beside else "ready to depart"
     return f"next to depart, {halt.next}" if halt is not None else "next to depart"
 
 
@@ -372,14 +373,22 @@ def _ready_means(case: Case) -> tuple[str, ...]:
         return "It waits for its turn.", halt.means(case.project)
     # A task under way may ask or be lost, and then nothing else starts: its own
     # sheet says so, and this one no more than is true all along.
-    alone = not case.project.starts and not case.project.windows
+    alone = not (case.project.starts or case.project.windows or case.project.beside)
     return ("Nothing holds it." if alone else "It waits for its turn.",
             "It starts when its turn comes.")
+
+
+def _joined(task: Task) -> bool:
+    """Whether it never ran by itself: another entry's session does its work too
+    (ADR-046 D23)."""
+    return task.carried and task.session is None
 
 
 def _ended_says(case: Case) -> str:
     task: Task = case.task  # type: ignore[assignment]
     ended = task.ended
+    if _joined(task):
+        return "part of another task"
     if ended is None:
         return "failed" if task.state == FAILED else "finished"
     on = day(ended.ended, case.now)
@@ -397,6 +406,8 @@ def _failed_means(case: Case) -> tuple[str, ...]:
 
 def _finished_means(case: Case) -> tuple[str, ...]:
     task: Task = case.task  # type: ignore[assignment]
+    if _joined(task):
+        return ("Another task does its work too.",)
     if task.carried:
         return ("It landed, and a later task has the rest of it.",)
     return ("It landed.",) if task.session else ("It is finished.",)

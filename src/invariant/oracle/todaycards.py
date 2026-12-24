@@ -115,6 +115,8 @@ _SIGNS: Mapping[str, str] = {
     "override": "a one-time pass for a task",
     "queue add": "the model a new task runs on",
     "queue model": "the model a task runs on",
+    "queue join": "several tasks done as one",
+    "oracle chain parallel": "letting tasks be under way at the same time",
     "session next": "the model the next task runs on",
     "config set": "a changed setting",
 }
@@ -235,8 +237,7 @@ def _still(project: Project, row: Mapping[str, Any]) -> str | None:
     it has under way."""
     if row.get("kind") != ROW_SESSION:
         return None
-    return (f"Nothing else starts in {project.name} until then." if len(project.starts) <= 1
-            else "The other tasks go on.")
+    return slots.meanwhile(project, f"Nothing else starts in {project.name} until then.")
 
 
 def _signature(reads: Reads, request: Mapping[str, Any]) -> Card:

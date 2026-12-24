@@ -102,6 +102,9 @@ START = "start"
 WAIT = "wait"
 PAUSED = "paused"
 IDLE = "idle"
+#: A finished session has nothing to start and others of its batch run, so it
+#: ends its window (ADR-046 D7).
+LEAVES = "leaves"
 #: An entry above what would start is held by a loop of waits (ADR-038
 #: ruling 14, D11): nothing below it starts, and nothing is paused.
 HELD = "held"
@@ -163,6 +166,28 @@ HEALTH_LINE = (
 )
 #: What a waiting window is told once per runnable entry (ADR-038 D8).
 WAITING_LINE = "The queue has {work}. Run invariant session next."
+#: What stands before the first prompt of a task that says its files first (ADR-046 D22):
+#: the ordinary prompt follows it, for when the task is kept.
+LOOK_PROMPT = (
+    "Several tasks of this project run at the same time, so this one says first which files "
+    "it will change. Do this, in this order. 1. Start the session: the invariant session "
+    "start line of the task below, or invariant session start {ref}-{entry} where it has "
+    "none, as a command of its own. 2. Make no worktree, no plan and no change yet. 3. Read "
+    "the item, the documents and the code the task concerns. Ask the user nothing. 4. Run "
+    "once: invariant session parts <file or folder>... with all that this task will change, "
+    "its tests among it; or invariant session parts --unknown --why '<one line>' where "
+    "nobody can tell before the work begins. 5. Do what it answers. Keep, or by itself: go "
+    "on with the task below, whose session you have started already. Put back: stop, this "
+    "session is over. Not yet: run the same command again. The task:"
+)
+#: The end of a first prompt whose session does the work of further entries too
+#: (ADR-046 D23), and each of them in it.
+JOINED_PROMPT = (
+    "This session does {n} more of the queue's tasks, one after the other, in the same "
+    "worktree, as if each were the only one: {tasks}. Each keeps its own acceptance, and the "
+    "work is done when every one's is met."
+)
+JOINED_TASK = "{entry} {ref}"
 #: The first line of a window reopened on a crashed session's conversation
 #: (ADR-038 D10), naming the invariant session to resume when it is unbound.
 CRASH_LINE = (
@@ -215,7 +240,7 @@ IDLE_DUE = "{work} is next, and starts by itself at {at}"
 IDLE_WINDOW = ("{work} is next, and waits while {window} is open here; it starts by itself ten "
                "minutes after that window closes")
 IDLE_WITHHELD = "{work} is next, and waits: {why}"
-IDLE_SPENT = ("{work} is next, but {failed} entries in a row did not start, so nothing more is "
+IDLE_SPENT = ("{work} is next, but {not_started}, so nothing more is "
               "started by itself. Start it on the oracle page's Chain screen or with invariant "
               "oracle chain start {project}, or have it try again: invariant oracle chain "
               "resume {project}")
@@ -326,6 +351,13 @@ class Candidate:
     blind: int = 0
     #: A session's continuation (ADR-038 D5): the session it resumes.
     resumes: str | None = None
+    #: It says which files it changes before anything else (ADR-046 D22).
+    looks: bool = False
+    #: The entries whose work this one's session does too, each as the queue
+    #: keeps it (ADR-046 D23).
+    joined: tuple[Mapping[str, Any], ...] = ()
+    #: Where it stands in the walk of a batch (ADR-046 I8); ``None`` outside one.
+    place: int | None = None
     #: Why it starts anywhere but the queue's first queued entry, one line
     #: the first prompt ends with (ADR-038 D14); ``None`` in rank.
     note: str | None = None
@@ -360,6 +392,9 @@ class Verdict:
     #: The waiting entry a dependency is started for, out of rank (ADR-038
     #: D12): ``{"entry", "ref"}``; else ``None``.
     out_of_rank: dict[str, Any] | None = None
+    #: The project's tasks run side by side, and this is about one place of
+    #: several (ADR-046 D7).
+    beside: bool = False
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -564,27 +599,38 @@ def successor(
     if mode != AUTO:
         by_hand = f"only {AUTO} work is handed over; this is {mode}, started by hand"
         return verdict(IDLE, candidate=candidate, reasons=reasons + [by_hand])
+    held = withheld(settings, now, started_today=started_today, machine_live=machine_live,
+                    machine_cap=machine_cap, usage_hold=usage_hold)
+    if held is not None:
+        return verdict(WAIT, mode=mode, candidate=candidate, reasons=reasons + [held[1]],
+                       limit=held[0])
+    return verdict(START, mode=mode, candidate=candidate, reasons=reasons)
+
+
+def withheld(settings: ChainSettings, now: datetime, *, started_today: int = 0,
+             machine_live: int = 0, machine_cap: int | None = None,
+             usage_hold: str | None = None) -> tuple[str, str] | None:
+    """What holds every start but the user's own, beside a pause: ``(limit, why)``, or
+    ``None``. The plan's weekly usage, a cap that is set, and closed ``hours``, in this
+    order (ADR-038 D4): a hand-over, an idle chain and a batch ask it alike."""
     if usage_hold:
-        return verdict(WAIT, mode=mode, candidate=candidate, reasons=reasons + [usage_hold],
-                       limit=WEEKLY_USAGE)
+        return WEEKLY_USAGE, usage_hold
     capped = _caps(settings, started_today, machine_live, machine_cap)
     if capped is not None:
-        return verdict(WAIT, mode=mode, candidate=candidate, reasons=reasons + [capped[1]],
-                       limit=capped[0])
+        return capped
     if not in_hours(settings.hours, now):
         start, end = settings.hours or (0, 24)
-        closed = (f"outside oracle.chain.hours ({start}-{end}), so nothing is handed over "
-                  f"until it opens")
-        return verdict(WAIT, mode=mode, candidate=candidate, limit=HOURS,
-                       reasons=reasons + [closed])
-    return verdict(START, mode=mode, candidate=candidate, reasons=reasons)
+        return HOURS, (f"outside oracle.chain.hours ({start}-{end}), so nothing is handed over "
+                       f"until it opens")
+    return None
 
 
 def entry_candidate(entry) -> Candidate:
     """A queue entry as the work a verdict, or a start by hand, is about."""
     return Candidate("queue", entry.ref, entry=entry.id, brief=entry.brief,
                      triage_of=entry.triage_of, retry_of=entry.retry_of,
-                     blind=entry.blind or 0, resumes=entry.resumes)
+                     blind=entry.blind or 0, resumes=entry.resumes,
+                     joined=tuple(entry.joined or ()))
 
 
 def reproducing(candidate: Candidate, unreproduced: Mapping[str, int],
@@ -619,6 +665,12 @@ def _waits_said(queue: Queue, waits: Mapping[str, list[Wait]]
             stranded.append({"entry": entry.id, "ref": entry.ref,
                              "reason": "waits on " + "; ".join(never)})
     return held, stranded
+
+
+def stranded(queue: Queue, items: Mapping[str, tuple[str, str]] | None
+             ) -> list[dict[str, Any]]:
+    """The queued entries whose wait can never finish, as a verdict names them (D78)."""
+    return _waits_said(queue, waiting(queue, items))[1]
 
 
 def _mirror_offer(queue: Queue, settings: ChainSettings,
@@ -1100,6 +1152,19 @@ def session_end(root: str | Path, session_id: str) -> str:
     return END_DONE if _accounted(session.brief) else END_PARTIAL
 
 
+def session_of_host(root: str | Path, host_id: str) -> str | None:
+    """The session the host conversation ``host_id`` had last in the project at ``root``,
+    live or over (ADR-046 I8), read-only; ``None`` for none."""
+    from ..core.manifest import Manifest
+    from ..core.store import InertStore
+    from ..domains.session import SessionDomain
+
+    manifest = Manifest.locate(Path(root))
+    sessions = SessionDomain(manifest, store=InertStore(Path(manifest.state_root)))
+    had = [s for s in sessions.list() if s.host_session_id == host_id]
+    return max(had, key=lambda s: s.created or 0.0).id if had else None
+
+
 def work_free(root: str | Path, session_id: str) -> bool:
     """Whether session ``session_id`` was set aside, or stands, before any work.
 
@@ -1210,6 +1275,11 @@ def waiting_line(candidate: Candidate) -> str:
     return WAITING_LINE.format(work=work)
 
 
+def not_started(n: int) -> str:
+    """How many entries, one after the other, did not come up."""
+    return "1 entry did not start" if n == 1 else f"{n} entries in a row did not start"
+
+
 def idle_line(idle: Mapping[str, Any]) -> str:
     """What an idle chain waits for (ADR-038 D21), from the ledger's ``idle``
     record: that its starts did not come up, the window or the limit that
@@ -1219,7 +1289,7 @@ def idle_line(idle: Mapping[str, Any]) -> str:
     return said.format(
         work=idle.get("work"), project=idle.get("project"), why=idle.get("withheld"),
         window=f"the window {window}" if window else "a Claude window with no name",
-        failed=idle.get("failed"), at=_local_time(idle.get("due_epoch"))
+        not_started=not_started(idle.get("failed") or 0), at=_local_time(idle.get("due_epoch"))
     ) + unattended_words(idle.get("session") if not idle.get("window") else None)
 
 
@@ -1262,7 +1332,9 @@ def render_prompt(settings: ChainSettings, candidate: Candidate) -> str:
     minted at the start). A reproduce-first start takes
     ``oracle.chain.reproduce_prompt`` instead, whatever its brief (which is
     the fix's), with ``{attempt}`` too (ruling 20). A candidate started out of
-    rank ends it with its ``note`` (ADR-038 D14).
+    rank ends it with its ``note`` (ADR-038 D14). One that ``looks`` has
+    :data:`LOOK_PROMPT` before it, and one whose session does further entries'
+    work names them after it (:data:`JOINED_PROMPT`, ADR-046 D22, D23).
     """
     if candidate.reproduce:
         prompt = string.Formatter().vformat(settings.reproduce_prompt, (), {
@@ -1279,7 +1351,18 @@ def render_prompt(settings: ChainSettings, candidate: Candidate) -> str:
             "title": candidate.title or candidate.ref,
             "entry": candidate.entry or "new",
         })
+    if candidate.looks:
+        look = LOOK_PROMPT.format(ref=candidate.ref, entry=candidate.entry or "new")
+        prompt = f"{look} {prompt}"
+    if candidate.joined:
+        prompt += " " + JOINED_PROMPT.format(
+            n=len(candidate.joined), tasks="; ".join(map(_joined_task, candidate.joined)))
     return f"{prompt} {candidate.note}" if candidate.note else prompt
+
+
+def _joined_task(joined: Mapping[str, Any]) -> str:
+    said = JOINED_TASK.format(entry=joined.get("entry"), ref=joined.get("ref"))
+    return f"{said}: {str(joined['brief']).rstrip('.')}" if joined.get("brief") else said
 
 
 def label_for(candidate: Candidate) -> str:

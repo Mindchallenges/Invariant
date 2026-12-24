@@ -9,6 +9,7 @@ where in a project two processes would wait for each other until both give up.
 from __future__ import annotations
 
 import contextlib
+import dataclasses
 import threading
 from pathlib import Path
 
@@ -21,6 +22,7 @@ from test_adr_027_chain import (  # noqa: F401 - autouse
 from test_adr_038_inc2 import _host, _row
 from test_adr_046_told import Chain, quiet, turn
 
+from invariant.cli import main as cli
 from invariant.core.store import JsonStore
 from invariant.oracle.chain import Candidate, ChainSettings
 
@@ -157,5 +159,64 @@ def test_a_yield_by_the_user(batch, nested, tmp_path):
     chain.step.yield_start(chain.key, "example", str(batch.root), None, None)
     batch.must(batch.root, "session", "transition", "abandoned", "--reason", "x", "--id", "sn")
     chain.tick()
-    assert batch.ctx.sharing.look().tasks == {}
+    assert batch.ctx.sharing.look() is None  # no task in it runs, and no batch is on the ledger
+    assert nested.wrong() == []
+
+
+def _batch_step(batch, nested, tmp_path):
+    """The step over a batch that ``oracle chain parallel`` switches on, with the real queue read."""
+    from invariant.core.room import NORMAL, Reading
+    from invariant.oracle import batchswitch
+    from invariant.oracle import chain as decides
+
+    chain = Chain(batch, tmp_path)
+    chain.step.reader = decides.read_inputs
+    chain.step.settings = decides.read_settings
+    index = cli._project_index()
+    chain.step.hands = dataclasses.replace(
+        chain.step.hands, room=lambda: Reading(0.1, NORMAL), look=lambda key: {"rows": []},
+        start=lambda key, label, prompt, entry: {"name": f"w-{entry}", "pid": 70 + int(entry[1:])},
+        share=lambda key: cli._project_sharing(index, key).switch_on())
+    return chain, batchswitch.Switches(chain.step.beside, chain.step.begin_files, chain.key,
+                                       "example", str(batch.root), 16)
+
+
+@pytest.mark.parametrize("last", ["hands over", "leaves", "is switched off"])
+def test_a_batch_from_its_switch_on_to_its_end(tmp_path, monkeypatch, nested, last):
+    batch = Batch(tmp_path, monkeypatch, on=False)
+    chain, switches = _batch_step(batch, nested, tmp_path)
+    first, second = batch.queued("numbers", "numbers.py"), batch.queued("look")
+    third = batch.queued("same", "numbers.py")
+    by = {"how": "mac"}
+    plan = switches.plan(None, 2, cli._project_sharing(cli._project_index(), chain.key), chain.now)
+    switches.switch_on(plan, None, by, chain.now)
+    chain.tick()  # the fill: a start in a free place
+    assert [s["entry"] for s in chain.followed()] == [first]
+    chain.begins(second)  # by hand: it looks
+    batch.must(batch.root, "session", "start", f"numbers-{first}", "--id", "sn")
+    batch.must(batch.root, "session", "start", f"look-{second}", "--id", "sl")
+    rows = [_row(sid, hosts=[_host(name=start["name"], pid=start["pid"])])
+            for sid, start in zip(("sn", "sl"), chain.followed(), strict=True)]
+    chain.tick(*rows)
+    fourth = batch.queued("late", "late.py")
+    switches.add(switches.added([fourth]), by, chain.now)
+    switches.set_limit(3, by)
+    for sid in ("sl", "sn") if last != "is switched off" else ("sl",):
+        batch.must(batch.root, "session", "transition", "abandoned", "--reason", "x", "--id", sid)
+    beside, where = chain.step.beside, (chain.key, "example", str(batch.root))
+    if last == "is switched off":
+        assert switches.switch_off(chain.now)["winding"] == "off"
+        chain.step.drop_done(chain.key, first, "by hand")
+        chain.tick()
+    elif last == "hands over":
+        verdict = beside.next_for(*where, "sn", chain.now, None)
+        chain.step.session_start(*where, verdict.candidate, ChainSettings(), "sn", chain.now)
+    else:
+        assert beside.leaves(*where, "sl", chain.now) is True
+        chain.step.drop_done(chain.key, first, "by hand")
+        for entry in (second, third, fourth, first):
+            batch.must(batch.root, "queue", "done", entry, "--reason", "enough")
+        beside.leaves(*where, "sn", chain.now)
+        assert batch.ctx.sharing.look() is None, "the last one ended the batch"
+    assert {(LEDGER, QUEUE), (LEDGER, SHARING)} <= nested.pairs
     assert nested.wrong() == []

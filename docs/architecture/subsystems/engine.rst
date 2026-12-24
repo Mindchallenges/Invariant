@@ -63,6 +63,7 @@ What the engine's modules call, each arrow with what it carries:
            CMOVEPROOF["moveproof (ADR-047 D6): nothing was lost"]
            CNUMBERS["numbers (ADR-046 D11): the last number given of each kind"]
            CPARTS["parts (ADR-046 D1): a part, and whether two lists meet"]
+           CJOIN["joining (ADR-046 D23): which entries could be one session"]
            CCOMMON["commonfiles (ADR-046 D3): what two tasks may both change"]
            CHEAVYTURN["heavyturn (ADR-046 D18): one heavy run on this machine, Turn, HeavyTurn, NoTurn"]
            CHEAVYCMD["heavycommands (ADR-046 D18): whether a call starts the project's own"]
@@ -105,6 +106,8 @@ What the engine's modules call, each arrow with what it carries:
        RULES -- "changed_since: what a session really changed (ADR-046 D13)" --> GIT
        CNUMBERS -- "toplevel, worktrees: the copies of a record" --> GIT
        CNUMBERS -- "store_state: a store's own folder (ADR-046 D11)" --> CDOCLOCK
+       CJOIN -- "overlap: how much two entries share" --> CPARTS
+       CJOIN -- "mark, carried_reason, loop_through: the edit of a queue in memory" --> CQUEUE
        CCOMMON -- "Common: the common files and the ones that never are (ADR-046 D3)" --> CPARTS
        CCOMMON -- "policy_files, oracle.chain.common_files, project_relative" --> MANIFEST
        CCOMMON -- "generated_files: the pages render writes, the instruction files" --> RULES

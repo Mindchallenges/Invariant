@@ -16,7 +16,9 @@ shows and none guesses (:need:`DEC_ADR_045_I5`, :need:`DEC_ADR_045_I14`).
    (``loosened``). ``Reader`` fills them from the scan's assessed rows, the chain as
    ``chainview`` reads it, the history and the backlog's titles, once for every device and
    route, and keeps a read for two seconds, or until ``drop``: something was done from the
-   app, so what was read may be so no more. Nobody waits there for a read under way. What a
+   app, so what was read may be so no more. ``Project.alone`` says whether nothing else starts beside what
+   runs, which is never so in a batch until it is ending, and what holds a batch stands in ``idle`` as an idle chain's hold does
+   (:need:`DEC_ADR_046_I8`). Nobody waits there for a read under way. What a
    read does not say is ``None`` here, never a guess, and a project that cannot be read says where the reading failed.
    It hands out the one limit a feature asks for by name (``UNALLOWED``), so none asks the chain.
 

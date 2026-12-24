@@ -19,6 +19,8 @@ One page per module of ``cli/``, or per family of modules that change together.
    session_next
    docs
    queue-parts
+   queue-join
+   oracle-parallel
    session-turn
    session-sync
    session-patch

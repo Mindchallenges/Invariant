@@ -191,7 +191,10 @@ Technical details disclosure.
 |                                  | is asked of you, and nothing happens here until you   |
 |                                  | write to Claude." The Chain screen's, by status:      |
 |                                  | "Nothing is asked of you. Leave it and the chain goes |
-|                                  | on by itself." (running, starting); "Nothing is asked |
+|                                  | on by itself." (running, starting, while no task asks |
+|                                  | and no loop holds the queue: else as                  |
+|                                  | :doc:`/architecture/functions/queue/lost-window` says |
+|                                  | it); "Nothing is asked                                |
 |                                  | of you. If you do nothing, the queued work waits for  |
 |                                  | a session here to finish." with " You can start it    |
 |                                  | yourself below." where Start… is drawn (waiting);     |

@@ -8,8 +8,8 @@ A file two tasks need
    While tasks run side by side, the first to change a file does the work on it for all of them. Another
    that needs it changes its own copy and sends its change over. Both land together, once.
 
-Only while a batch is on. With none, nothing on this page happens and nothing is written. The
-command that switches one on is not built yet (:doc:`/architecture/functions/queue/side-by-side`).
+Only while a batch is on (:doc:`/architecture/functions/queue/side-by-side`). With none, nothing on this
+page happens and nothing is written.
 
 From start to end
 -----------------

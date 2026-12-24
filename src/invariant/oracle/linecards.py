@@ -129,13 +129,16 @@ def _loosened_card(reads: Reads, held: Sequence[Machine]) -> Card:
 
 def _not_started_card(reads: Reads, project: Machine) -> Card:
     """Starts that did not come up. The user starts the next task from here where
-    the chain offers it; else its sheet says what holds it."""
-    start = next((key for task in project.tasks if not task.offered
+    the chain offers it, or has a batch go on; else its sheet says what holds it."""
+    start = next((Action("start", "Start the next task", key, None, None)
+                  for task in project.tasks if not task.offered
                   and (key := project.offer("start", task.id)) is not None), None)
+    resume = project.offer("resume")
     task = next_up(project)
     return _card(project, "not_started", "next", _means(reads, project),
                  "The tasks on the line wait.",
-                 Action("start", "Start the next task", start, None, None) if start is not None
+                 start if start is not None
+                 else Action("resume", "Resume", resume, None, None) if resume is not None
                  else _choose(f"{project.key}|stop:{task.id}"))
 
 

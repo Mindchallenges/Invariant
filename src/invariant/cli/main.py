@@ -319,9 +319,11 @@ def _sharing_of(manifest, store, sessions, lock_timeout: float = LOCK_TIMEOUT_SE
     """The one place a ``SharingDomain`` is built: a command's, the hook's, and the hand of
     the chain step (ADR-046 D13)."""
     from ..domains.sharing import SharingDomain
+    from .question_desk import asks_now
 
     return SharingDomain(manifest, store, sessions, common=project_common_files,
-                         window=_landing_window(store), lock_timeout=lock_timeout)
+                         window=_landing_window(store), lock_timeout=lock_timeout,
+                         asks=lambda session: asks_now(str(store.root), session))
 
 
 class Context:
@@ -6706,7 +6708,7 @@ def _hand_over_hands(order):
         facts=facts, type=type_line, notify=notify,
         record=lambda outcome: record_landing_outcome(store, order.session_id, outcome),
         continue_prompt=DEFAULT_CONTINUE_PROMPT, activity=attention,
-        failover=settings.failover,
+        failover=settings.failover, beside=step.beside,
     )
     return CliHandOverHands(parts), settings.bind_wait
 
@@ -8174,7 +8176,22 @@ def _queue_adder(args) -> str:
     return resolution.session.id if resolution.proven and resolution.session else "user"
 
 
-def _queue_lines(queue, in_loop: Collection[str] = ()) -> list[str]:
+def _beside_words(manifest) -> dict[str, str]:
+    """Why each queued entry of the project's batch does not run yet, by its id (ADR-046 D5);
+    none with no batch on, or where the ledger cannot be read, which its own commands say."""
+    from ..oracle import batchview, chainstep
+
+    try:
+        projects = chainstep.read_ledger(_project_index().home)["projects"]
+    except InvariantError:
+        return {}
+    state = projects.get(str(manifest.state_root)) or {}
+    return ({entry: said["why"] for entry, said in batchview.reasons(state).items()}
+            if state.get("batch") else {})
+
+
+def _queue_lines(queue, in_loop: Collection[str] = (),
+                 beside: Mapping[str, str] | None = None) -> list[str]:
     """One row per entry, its brief below it; an entry ``in_loop`` names is
     marked ``[in a loop]`` (ADR-027 D81)."""
     from .commands import queue as queue_plugin
@@ -8189,7 +8206,7 @@ def _queue_lines(queue, in_loop: Collection[str] = ()) -> list[str]:
         extra += f" (serves {entry.serves})" if entry.serves else ""
         extra += f" (increment {entry.increment})" if entry.increment else ""
         extra += f" (waits on {', '.join(entry.waits_on)})" if entry.waits_on else ""
-        extra += queue_plugin.changes_words(entry)
+        extra += queue_plugin.changes_words(entry) + queue_plugin.joined_words(entry)
         extra += f" (retry of {entry.retry_of})" if entry.retry_of else ""
         extra += f" (triage of {entry.triage_of})" if entry.triage_of else ""
         extra += f" (resumes {entry.resumes})" if entry.resumes else ""
@@ -8202,6 +8219,8 @@ def _queue_lines(queue, in_loop: Collection[str] = ()) -> list[str]:
         )
         if entry.brief:
             lines.append(f"       brief: {entry.brief}")
+        if beside and entry.id in beside:
+            lines.append(f"       {beside[entry.id]}")
     return lines
 
 
@@ -8351,6 +8370,17 @@ def cmd_queue_increment(args) -> int:
     return emit(args, {"entry": entry.to_dict()}, text)
 
 
+def cmd_queue_join(args) -> int:
+    """Name entries that could be one session, or join them once the user says yes
+    (ADR-046 D23): the ``queue`` plug-in's handler."""
+    from .commands import queue as queue_plugin
+
+    domain = _registered_queue(args.project) if args.project else _queue_domain(Context())
+    return queue_plugin.join_command(
+        args, queue=domain, after=lambda: _page_notes(domain), emit=emit,
+        confirm=_the_users_yes(args, domain.manifest.root, "queue join"))
+
+
 def cmd_queue_parts(args) -> int:
     """Say what a queued entry's work changes (ADR-046 D2): the ``queue`` plug-in's
     handler, its entry imported only here, handed the queue and ``emit``."""
@@ -8416,10 +8446,13 @@ def cmd_queue_list(args) -> int:
     domain = _registered_queue(args.project) if args.project else _queue_domain(Context())
     queue = domain.list()
     found = [loop_document(queue, loop) for loop in loops(queue)]
-    lines = _queue_lines(queue, in_loop={e for loop in found for e in loop["entries"]})
+    beside = _beside_words(domain.manifest)
+    lines = _queue_lines(queue, in_loop={e for loop in found for e in loop["entries"]},
+                         beside=beside)
     lines += [f"error: a loop holds {', '.join(loop['entries'])}: {loop['loop']}; drop "
               f"{loop['drop']}: {loop['command']}" for loop in found]
-    return emit(args, {**_queue_document(domain, queue), "loops": found}, "\n".join(lines))
+    return emit(args, {**_queue_document(domain, queue), "loops": found,
+                       **({"beside": beside} if beside else {})}, "\n".join(lines))
 
 
 
@@ -9614,14 +9647,17 @@ def _signing_sleep(seconds: float) -> None:
 
 def _confirmed(
     args, shown: list[str], payload: dict, question: str, *, ctx: Context, command: str,
-    files: Sequence = (), by: str | None = None, log_rel: str | None = None,
+    files: Sequence = (), by: str | None = None, log_rel: str | None = None, log=None,
+    refused: str | None = None,
 ) -> _Confirmed | None:
     """The user's confirmation of a ruling (ADR-032 D7, ADR-037 ruling 1).
 
     At a terminal, and not under --json: print ``shown`` and ask ``question``.
     Otherwise, with no signer registered, the refusal stands; with one, the
     planned confirmation is signed on the oracle page (:func:`_signed`).
-    ``None`` (the refusal or the decline printed) when there is no yes."""
+    ``None`` (the refusal or the decline printed) when there is no yes. ``log`` keeps
+    the signed record in place of the project's own, and ``refused`` is said where nobody
+    can be asked: both for a yes that rules on no guideline (ADR-046 D10)."""
     if not getattr(args, "json", False) and _stdin_is_terminal():
         print("\n".join(shown))
         try:
@@ -9637,13 +9673,14 @@ def _confirmed(
     config = load_user_config()
     if not signers_of(config):
         emit(args, {**payload, "written": False, "refused": "no terminal"},
-             "\n".join([*shown, _NOT_AT_A_TERMINAL]))
+             "\n".join([*shown, refused or _NOT_AT_A_TERMINAL]))
         return None
     return _signed(args, shown, payload, question, config, ctx=ctx, command=command,
-                   files=files, by=by, log_rel=log_rel)
+                   files=files, by=by, log_rel=log_rel, log=log)
 
 
-def _signed(args, shown, payload, question, config, *, ctx, command, files, by, log_rel):
+def _signed(args, shown, payload, question, config, *, ctx, command, files, by, log_rel,
+            log=None):
     """The signed route (ADR-037 D1): the request filed or found, announced,
     waited for, verified and logged by ``domains/signing``; declined on the
     oracle page, nothing is written (D31)."""
@@ -9668,7 +9705,7 @@ def _signed(args, shown, payload, question, config, *, ctx, command, files, by, 
                          clock=_signing_clock, sleep=_signing_sleep,
                          wait_seconds=minutes * 60, waiting=waiting)
     try:
-        outcome = flow.confirm(confirmation, by=by, log=_ruling_log(ctx, log_rel))
+        outcome = flow.confirm(confirmation, by=by, log=log or _ruling_log(ctx, log_rel))
     except SigningRefused as exc:
         emit(args, {**payload, "written": False, "refused": str(exc), "signed": None},
              "\n".join([*shown, f"refused: {exc}. Nothing was written."]))
@@ -9687,6 +9724,32 @@ def _signed(args, shown, payload, question, config, *, ctx, command, files, by, 
         return None
     print(f"signed by {outcome.record.who}: record {outcome.record.id}", file=sys.stderr)
     return _Confirmed(outcome.record.id, outcome.record.who)
+
+
+_ONLY_YOU_SAY_SO = (
+    "refused: only you say yes to this (ADR-046 D10, D23), at a terminal of your own or with a "
+    "passkey on the oracle page, and no signer is registered here. Nothing was written."
+)
+
+
+def _the_users_yes(args, root: str, command: str):
+    """What asks the user for a yes that writes no file of a project: ``[y/N]`` at a terminal,
+    else signed on the oracle page as a ruling is, its record handed back instead of logged
+    (ADR-046 D10, D23). It answers who said yes and how, or ``None`` with the refusal printed."""
+    from .signed_entries import KeptInHand
+
+    def confirm(shown: list[str], payload: dict, question: str) -> dict | None:
+        kept = KeptInHand()
+        confirmed = _confirmed(args, shown, payload, question, ctx=Context(cwd=Path(root)),
+                               command=command, by=args.to, log=kept, refused=_ONLY_YOU_SAY_SO)
+        if confirmed is None:
+            return None
+        if confirmed.signed is None:
+            return {"how": "mac", "who": None, "record": None}
+        return {"how": "signed", "who": confirmed.who, "record": confirmed.signed,
+                "signed": kept.records[-1].to_dict()}
+
+    return confirm
 
 
 def declined_document(declined) -> dict:
@@ -11324,6 +11387,13 @@ def cmd_oracle_next(args) -> int:
 
     index = _project_index()
     entry = _chain_entry(index, args.project)
+    beside = _batch_of(index, entry.key)
+    if beside is not None:
+        from .commands import oracle as oracle_plugin
+
+        return emit(args, {"project": entry.to_dict(), "verdict": "side_by_side", "batch": beside},
+                    "\n".join([f"{entry.name}: {oracle_plugin.batch_head(beside)}",
+                               *oracle_plugin.batch_lines(beside)]))
     inputs = chain.read_inputs(entry.root)
     queue, ready = inputs.queue, inputs.ready
     now = time.time()
@@ -11396,6 +11466,21 @@ def cmd_oracle_next(args) -> int:
     return emit(args, document, "\n".join(lines))
 
 
+def _project_sharing(index, key: str):
+    """What the running tasks of the registered project ``key`` share, whether a batch is on or
+    not: what begins with one, and what its plan is made over (ADR-046 D10)."""
+    manifest = Manifest.locate(Path(index.match(key).root))
+    store = JsonStore(manifest.state_root)
+    return _sharing_of(manifest, store, SessionDomain(manifest, store))
+
+
+def _machine_reading():
+    """How busy this machine is (ADR-046 D19). A seam: a test says it."""
+    from ..hosts.machine import Machine
+
+    return Machine().read()
+
+
 def _chain_sharing(index, key: str):
     """The hand the chain step writes a project's shared files through, or ``None`` with no
     batch on there (ADR-046 D13): the oracle writes no record of a project. ``key`` is the
@@ -11404,12 +11489,7 @@ def _chain_sharing(index, key: str):
 
     if not (Path(key) / RECORD).is_file():
         return None
-    pointed = index.get(key)
-    manifest = Manifest.locate(Path(pointed.root)) if pointed is not None else None
-    if manifest is None:
-        return None
-    store = JsonStore(manifest.state_root)
-    return _sharing_of(manifest, store, SessionDomain(manifest, store))
+    return _project_sharing(index, key) if index.get(key) is not None else None
 
 
 def _real_chain_hands(index):
@@ -11456,7 +11536,9 @@ def _real_chain_hands(index):
     return ChainHands(start=start, begin=begin, mark=mark, fail=fail, nudge=_chain_typer(),
                       close=_chain_closer(index), requeue=requeue, mirror=mirror,
                       reproduced=reproduced, strand=strand, resume=_chain_resumer(index),
-                      look=_chain_looker(index), sharing=lambda key: _chain_sharing(index, key))
+                      look=_chain_looker(index), sharing=lambda key: _chain_sharing(index, key),
+                      share=lambda key: _project_sharing(index, key).switch_on(),
+                      room=lambda: _machine_reading())
 
 
 def _real_chain_typer():
@@ -11810,8 +11892,18 @@ def cmd_oracle_chain_status(args) -> int:
         row.update(status=said, why=why)
         following, each = chainstep.following(current)
         shown = "PAUSED" if said == chain.PAUSED else chainstep.tally(state)
+        beside = _batch_of(index, entry.key)
+        if beside is not None:
+            from .commands import oracle as oracle_plugin
+
+            row.update(batch=beside)
+            shown = shown if said == chain.PAUSED else oracle_plugin.batch_head(beside)
+            following = oracle_plugin.batch_head(beside) if said == chain.PAUSED else None
+            each, why = oracle_plugin.batch_lines(beside), why if said == chain.PAUSED else None
+            waits = [w for w in waits if w["entry"] not in {p["entry"] for p in beside["passed"]}]
+        row["batches"] = state.get("batches") or []
         lines.append(f"{entry.name}: " + (shown if why is None else f"{shown}: {why}")
-                     + f"; {following}; "
+                     + (f"; {following}; " if following else "; ")
                      + f"{'?' if sessions_today is None else sessions_today} started today "
                      + f"({chained} chained), daily cap {'none' if cap is None else cap}")
         lines += each
@@ -11909,6 +12001,47 @@ def _sessions_started_at(root: str, now: float) -> int:
     """The phone's count of a project's sessions started today, by its root
     (ADR-031 D12, :need:`DEC_ADR_031_I4`): ``oracle chain status``'s own count."""
     return _sessions_started_on(Manifest.locate(Path(root)), now)
+
+
+def _batch_of(index, key: str) -> dict | None:
+    """The batch of the project ``key``, as who asks sees it (ADR-046 D21); ``None`` with none."""
+    from ..oracle import batchview, chainstep
+
+    state = chainstep.read_ledger(index.home)["projects"].get(key) or {}
+    if not state.get("batch"):
+        return None
+    try:
+        files = _chain_sharing(index, key)
+        shared = files.look() if files is not None else None
+    except InvariantError:
+        shared = None
+    return batchview.view(state, shared, time.time(), _heavy_runs().of_session)
+
+
+def cmd_oracle_chain_parallel(args) -> int:
+    """Run a project's queued entries side by side for one batch (ADR-046 D10): the ``oracle``
+    plug-in's handler, handed the ledger's switches, the user's yes and the machine's reading."""
+    from ..core.room import room_for
+    from ..oracle.batchswitch import Switches
+    from .commands import oracle as oracle_plugin
+
+    index = _project_index()
+    entry = _chain_entry(index, args.project)
+    step = _oracle_chain_step(index, _oracle_notifier())
+
+    def machine() -> dict:
+        reading = _machine_reading()
+        room = room_for(reading, len(step.current(entry.key)))
+        return {"per_core": reading.per_core, "memory": reading.memory, "why": room.why}
+
+    return oracle_plugin.parallel_command(args, oracle_plugin.Hands(
+        switches=Switches(step.beside, step.begin_files, entry.key, entry.name, entry.root,
+                          os.cpu_count()),
+        files=_project_sharing(index, entry.key), machine=machine,
+        offers=lambda: [o.to_dict() for o in _queue_of(
+            Manifest.locate(Path(entry.root))).offers()],
+        confirm=_the_users_yes(args, entry.root, "oracle chain parallel"), emit=emit,
+        refuse=UsageError, now=time.time, project=entry.to_dict()))
 
 
 def _usage_facts(reading, most, held: str | None) -> dict:
@@ -12022,7 +12155,12 @@ def cmd_oracle_chain_start(args) -> int:
     entry = _chain_entry(index, args.project)
     step = _oracle_chain_step(index, _oracle_notifier())
     following = step.current(entry.key)
-    if following:
+    beside = _batch_of(index, entry.key)
+    if beside is not None and not args.entry:
+        raise UsageError(
+            f"a batch is on in {entry.name} and starts its entries by itself; name one to start "
+            f"it now: --entry Q<n>. Nothing was started")
+    if following and beside is None:
         raise UsageError(chainstep.second_start(entry.name, following))
     from ..core.queue import waiting
 
@@ -14719,6 +14857,14 @@ def build_parser(without: Collection[str] = ()) -> argparse.ArgumentParser:
                    help="with --unknown: the reason, one line")
     q.add_argument("--clear", action="store_true", help="forget what it said")
     q.set_defaults(func=cmd_queue_parts)
+    q = queue.add_parser(
+        "join", help="entries that share most of what they change, as one session (ADR-046)")
+    q.add_argument("entries", nargs="*", default=[], metavar="ID",
+                   help="the entries to join, Q<n>; without one, those that could be are named")
+    q.add_argument("--to", default=None, metavar="SIGNER",
+                   help="who signs it on the oracle page, where nobody can be asked at a terminal")
+    q.add_argument("--project", default=None, help="a registered project, by its key, root or name")
+    q.set_defaults(func=cmd_queue_join)
     q = queue.add_parser("increment",
                          help="say which decision record's increment an entry carries")
     q.add_argument("entry", help="the entry's id, Q<n>")
@@ -15401,6 +15547,21 @@ def build_parser(without: Collection[str] = ()) -> argparse.ArgumentParser:
     q.add_argument("project", nargs="?", default=None,
                    help="one registered project, by its key, root or name")
     q.set_defaults(func=cmd_oracle_chain_status)
+    q = chain_cmd.add_parser(
+        "parallel", help="run a project's queued entries side by side for one batch (ADR-046)")
+    q.add_argument("project", help="a registered project, by its key, root or name")
+    q.add_argument("--entries", action="append", metavar="Q<n>,...", default=None,
+                   help="the entries of the batch, ranges too (default: every one queued now)")
+    q.add_argument("--limit", type=int, default=None, metavar="N",
+                   help="how many run at once (default 4); with a batch on, its new limit")
+    q.add_argument("--add", action="append", metavar="Q<n>", default=None,
+                   help="take further entries into the batch that is on")
+    q.add_argument("--off", action="store_true",
+                   help="start nothing new; what runs goes on until it has landed")
+    q.add_argument("--to", default=None, metavar="SIGNER",
+                   help="who signs it on the oracle page, where nobody can be asked at a terminal")
+    q.add_argument("--dry-run", action="store_true", help="show the plan; change nothing")
+    q.set_defaults(func=cmd_oracle_chain_parallel)
     q = chain_cmd.add_parser("pause", help="start nothing more in a project until resume")
     q.add_argument("project", help="a registered project, by its key, root or name")
     q.add_argument("--reason", default=None, help="one line saying why")

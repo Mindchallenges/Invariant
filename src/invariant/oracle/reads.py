@@ -169,7 +169,9 @@ class Idle:
     """What a chain that follows nothing waits for: the entry that is ``next``, an
     open window and whose session's it is, a limit by its name and what the chain
     says of it (``withheld``), how many starts in a row did not come up, and
-    whether it starts by itself soon."""
+    whether it starts by itself soon. Of a project whose tasks run side by side it is
+    there while they run too: the entry the walk names, what holds the next start, and
+    whether it ``stopped`` starting until a resume (ADR-046 I8)."""
 
     next: str | None
     window: bool
@@ -178,6 +180,7 @@ class Idle:
     withheld: str | None
     failed: int
     due: bool
+    stopped: bool = False
 
 
 @dataclass(frozen=True)
@@ -195,7 +198,8 @@ class Project:
     the chain, ``None`` where that is not known. ``unread`` says where reading
     it failed and ``error`` how, which is technical. ``loops`` are the entries
     that wait for each other, circle by circle, and ``holding`` the circle that
-    keeps the whole project from starting anything, if one does."""
+    keeps the whole project from starting anything, if one does. ``beside``: its
+    tasks run side by side for now, and more may start; not so in a batch that is ending."""
 
     key: str
     name: str
@@ -211,6 +215,12 @@ class Project:
     idle: Idle | None = None
     windows: int | None = None
     offers: tuple[Offer, ...] = ()
+    beside: bool = False
+
+    @property
+    def alone(self) -> bool:
+        """Whether nothing else starts here while what runs goes on: one task at a time."""
+        return len(self.starts) <= 1 and not self.beside
 
     def task(self, entry: str | None) -> Task | None:
         return next((t for t in self.tasks if entry is not None and t.id == entry), None)
@@ -378,9 +388,10 @@ class Reader:
             loops=tuple(tuple(loop["entries"]) for loop in state["loops"]),
             holding=tuple((state["hold"] or {}).get("entries") or ()),
             paused=state["paused"] is not None,
-            idle=_idle(state["idle"]),
+            idle=_idle(state["idle"]) or _batch(state.get("beside")),
             windows=state["windows"],
-            offers=_offers(state["offered"]))
+            offers=_offers(state["offered"]),
+            beside=not (state.get("beside") or {"winding": True})["winding"])
 
     def _titles_of(self, root: str, now: float) -> Mapping[str, str]:
         kept = self._kept_titles.get(root)
@@ -493,6 +504,13 @@ def _idle(idle: Mapping[str, Any] | None) -> Idle | None:
     return Idle(work if is_entry_id(work) else None, bool(idle.get("window")),
                 window.get("session"), idle.get("limit"), idle.get("withheld") or None,
                 int(idle.get("failed") or 0), idle.get("due_epoch") is not None)
+
+
+def _batch(beside: Mapping[str, Any] | None) -> Idle | None:
+    """What holds the next start of a batch, where an idle chain's hold is read."""
+    return None if beside is None else Idle(
+        beside["next"], False, None, beside["limit"], beside["withheld"], beside["failed"], False,
+        stopped=beside["stopped"])
 
 
 def _number(value: Any) -> float | None:

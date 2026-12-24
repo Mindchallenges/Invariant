@@ -55,7 +55,7 @@ def _state(read, chain=False, leftovers=False):
         view["projects"] = [{"id": "K", "name": "Heap", "line": "", "chain": "Idle"}]
         view["chain"] = {"projects": {"K": {
             "kicker": "Chain", "title": "Heap", "chips": [], "going_on": ["Idle."],
-            "control": None, "now_cards": {"cards": [], "shown": 0, "more": None},
+            "controls": [], "now_cards": {"cards": [], "shown": 0, "more": None},
             "proposed": [], "queue": [], "empty": "",
             "recent": [], "technical": {"lines": []}}}}
     return {"document": {}, "view": view,

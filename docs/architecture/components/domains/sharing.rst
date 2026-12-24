@@ -21,8 +21,10 @@
 - **With no batch** every method answers from the absence of the file and writes nothing.
 - **The step's hand.** The command line gives the chain step a function from a project to this domain, or
   to nothing where no batch is on; ``oracle/chainstep`` declares what it asks of it
-  (``SharedFiles``, and ``TypedLine`` for a line to type). ``switch_on``, ``keep`` and ``close`` are for the increment that starts a batch.
+  (``SharedFiles``, and ``TypedLine`` for a line to type), and ``oracle/batchstep`` what a batch asks (``HeldFiles``): ``look``,
+  ``taken_up`` (the queued entries a live session by hand works on, and whether its window is gone), ``keep`` with the place each entry has in the walk, and ``close``. ``begun`` is the record as a batch would begin it, for
+  the plan; ``switch_on`` writes it.
 - **Handed in** (``patterns.rst#enterprise.dependency-injection``): the session domain, the project's
-  common files, what a host can say of a window, the clock, and how long to wait for the lock. A session
-  that asked the user counts as waiting until its window is at work again. A hook
+  common files, what a host can say of a window, whether a session waits on a question it filed, the clock, and how long to wait for the lock. A session
+  that reported it asks the user counts as waiting until its window is at work again, one with an open question until that is closed. A hook
   waits as briefly as for a session's record.

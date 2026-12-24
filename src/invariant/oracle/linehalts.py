@@ -42,6 +42,8 @@ class Halt:
     #: Whether nothing starts by itself for as long as it is there. One that ends
     #: by the clock, or when something else ends, takes no promise back.
     keeps: bool = True
+    #: Whether it is there while a task is under way too, and holds only what comes next.
+    beside: bool = False
 
 
 def windows_said(project: Project) -> str:
@@ -62,13 +64,13 @@ def _word(said: str) -> Callable[[Project], str]:
 HALTS: tuple[Halt, ...] = (
     Halt(lambda p, u: p.paused, _word("Paused"), "once you resume",
          _word("Nothing starts here until you resume it."),
-         _word("No calls for you here. Nothing starts until you resume it.")),
+         _word("No calls for you here. Nothing starts until you resume it."), beside=True),
     Halt(lambda p, u: bool(p.holding), _word("Held by tasks that wait in a circle"),
          "behind tasks that wait in a circle",
          _word("Tasks here wait for each other in a circle, and nothing below them starts "
                "until one stops waiting."),
          _word("Tasks here wait for each other in a circle. Nothing below them starts until one "
-               "stops waiting."), "bad"),
+               "stops waiting."), "bad", beside=True),
     Halt(lambda p, u: u.hold == "unknown", _word("Your call: the week’s budget cannot be read"),
          "your call",
          _word("This week’s budget cannot be read, so nothing starts by itself until it can, "
@@ -83,12 +85,20 @@ HALTS: tuple[Halt, ...] = (
          _word("Your call: one of your settings on this Mac was loosened, and nobody allowed it. "
                "Put it back, or sign it at the Mac. Until you do, nothing here starts by itself."), "warn",
          calls="loosened", everywhere=True),
-    Halt(lambda p, u: p.idle is not None and p.idle.failed > 0, _word("Nothing under way, your call"),
+    Halt(lambda p, u: p.idle is not None and p.idle.failed > 0 and not p.idle.stopped, _word("Nothing under way, your call"),
          "your call",
          lambda p: (f"{many(p.idle.failed, 'task')} did not start, so "  # type: ignore[union-attr]
                     "nothing more starts by itself until you start one."),
          _word("Your call: start the next task. Until you do, nothing here is under way."), "warn",
          calls="not_started"),
+    Halt(lambda p, u: p.idle is not None and p.idle.stopped, _word("Nothing under way, your call"),
+         "once you resume",
+         lambda p: (f"{many(p.idle.failed, 'task')} did not start, so "  # type: ignore[union-attr]
+                    + ("no free place is filled" if p.starts else "nothing more starts by itself")
+                    + " until you resume."),
+         lambda p: (f"Your call: {many(p.idle.failed, 'task')} did not start. "  # type: ignore[union-attr]
+                    "Until you resume, " + ("no free place is filled." if p.starts
+                                            else "nothing more starts here by itself.")), "warn", calls="not_started", beside=True),
     Halt(lambda p, u: u.hold == "over", _word("Waiting for the week’s budget"),
          "once the week’s budget has room",
          _word("The budget you set for the week is used up. Work starts by itself again once "
@@ -124,10 +134,10 @@ HALTS: tuple[Halt, ...] = (
 
 
 def halt_of(project: Project, usage: Usage) -> Halt | None:
-    """What keeps the next task from starting: of a project where something runs,
-    only its pause or a circle does; else it is that task's turn that is awaited."""
-    halts = HALTS[:2] if project.starts else HALTS
-    return next((halt for halt in halts if halt.holds(project, usage)), None)
+    """What keeps the next task from starting: of a project where something runs, only
+    what is there beside it does; else it is that task's turn that is awaited."""
+    return next((halt for halt in HALTS if (halt.beside or not project.starts)
+                 and halt.holds(project, usage)), None)
 
 
 def halt_after(project: Project, usage: Usage) -> Halt | None:
@@ -175,12 +185,15 @@ def next_up(project: Project) -> Task:
 
 def first_ready(project: Project) -> Task | None:
     """The task that starts next when nothing keeps it: the one the chain named,
-    else the first that nothing holds. None while the next one is held up."""
+    else the first that nothing holds. None while the next one is held up. In a batch
+    only the walk knows it: one that nothing seems to hold may wait for a file."""
     idle = project.idle
     if idle is not None and idle.window and not project.starts:
         return None
     named = project.task(idle.next) if idle is not None else None
     if named is not None and named.state == "queued" and not named.waits:
         return named
+    if project.beside:
+        return None
     return next((t for t in project.tasks if t.state == "queued" and not t.waits
                  and not t.offered and not t.loop), None)

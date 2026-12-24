@@ -11,7 +11,7 @@ stop's sheet and the cards of what waits on a line (:need:`DEC_ADR_045_D3`,
 .. comp:: ``oracle/stopkinds``
    :id: COMP_ORACLE_STOPKINDS
    :part_of: SUB_ORACLE
-   :uses: COMP_ORACLE_READS, COMP_ORACLE_LINEHALTS, COMP_ORACLE_LINEWORDS
+   :uses: COMP_ORACLE_READS, COMP_ORACLE_SLOTS, COMP_ORACLE_LINEHALTS, COMP_ORACLE_LINEWORDS
 
    **Owns:** what each task and each open session is, right now. ``KINDS`` is one table,
    asked in its order, and the first that holds decides: ``asks``, ``reopening``, ``stuck``,
@@ -30,7 +30,7 @@ stop's sheet and the cards of what waits on a line (:need:`DEC_ADR_045_D3`,
    **Owns:** what a project waits for where nothing runs in it. ``HALTS`` has one entry for
    each thing that keeps the next task from starting: the user's pause, a circle of waits,
    the week's budget, a setting of the user's own that was loosened with nobody's word, starts
-   that did not come up, an open window, a limit, or the ten quiet minutes. An entry says it
+   that did not come up, a batch that stopped starting, an open window, a limit, or the ten quiet minutes. An entry says it
    four times, for the line, the next task's stop, its sheet and the project's screen; and one
    that only the user ends names the kind of its card in ``calls``. ``said_of`` is the entry a
    project's line speaks of, ``call_of`` the same where it is the user's call. The budget and a
@@ -39,6 +39,9 @@ stop's sheet and the cards of what waits on a line (:need:`DEC_ADR_045_D3`,
    from starting by itself (``keeps``: a pause, a circle, failed starts, the budget, a loosened
    setting) in the place of a sentence that promises a start: whoever says when a task starts
    asks there.
+
+   A pause, a circle and a batch that stopped are there while a task is under way too (``beside``).
+   In a batch the next task is the one its walk names, or none (:need:`DEC_ADR_046_I8`).
 
    **Never does:** decide whether anything starts (``oracle/chain`` does).
 
@@ -73,7 +76,7 @@ stop's sheet and the cards of what waits on a line (:need:`DEC_ADR_045_D3`,
    budget that cannot be read, a setting of the Mac's own that was loosened (one card for the
    Mac, whether or not a task is under way, in the words the chain holds its starts with,
    leading to Settings at that setting),
-   tasks that did not start (one a project, with "Start the next task"), circles, tasks that
+   tasks that did not start (one a project, with "Start the next task", or "Resume" in a batch), circles, tasks that
    are cut off, suggestions; and the week's figure. Tasks behind one cause are one card.
 
    **Never does:** order or fold cards; show what a session asks.

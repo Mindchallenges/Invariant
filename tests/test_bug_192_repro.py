@@ -117,6 +117,9 @@ def _busy(host_id: str) -> None:
 class _Step:
     """The chain ledger step and its launch: recorded, opening no window."""
 
+    #: No batch is on (ADR-046 D7).
+    beside = None
+
     def __init__(self) -> None:
         self.pids = list(WINDOWS)
         self.calls: list[tuple] = []

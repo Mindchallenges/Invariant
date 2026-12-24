@@ -153,7 +153,9 @@ invariant oracle: windows
        and "proposals" (the queued entries of propose mode) to the document;
        increment 7 adds "waiting" (each queued entry passed over, with its
        unmet dependencies) and "stranded" (each whose wait can never finish,
-       with the reason), DEC_ADR_027_D63, D65.
+       with the reason), DEC_ADR_027_D63, D65. While a batch is on
+       (`oracle chain parallel`) it prints that instead, as `oracle chain
+       status` does; JSON: {"project", "verdict": "side_by_side", "batch"}.
 
    invariant oracle notify-test [--json]
        Post one notification through the seam the watcher uses, to check that

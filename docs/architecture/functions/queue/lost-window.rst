@@ -130,50 +130,116 @@ second alert: the step's notice is the one (guideline 3). Every word is
 |                                  | its line now "No session runs in <project>.  |
 |                                  | You can start the queued work now."          |
 +----------------------------------+----------------------------------------------+
-| Several running tasks            | The Now card once per task, as one task's    |
-| (:need:`DEC_ADR_046_D21`)        | looks today. Each task is filed as this page |
-|                                  | files its session's row (``GROUPS``). It     |
-|                                  | waits for the user: filed under Needs you,   |
-|                                  | or its window is gone and nothing reopens    |
-|                                  | it. It is reopening, or starting for its     |
-|                                  | first ten minutes, or running: filed under   |
-|                                  | Working. Any other, a silence, no row or a   |
-|                                  | signal added later, may need a look: doubt   |
-|                                  | is never called progress. The cards come in  |
-|                                  | that order, waits, look, the rest; past      |
-|                                  | three that are alike the rest are "Show <n>  |
-|                                  | more", in place (guideline 4). The line and  |
-|                                  | the chip count them: "Chain: 3 tasks         |
-|                                  | running", "Chain: 1 task waits for you, 1    |
-|                                  | may need a look, 2 running". The first line  |
-|                                  | says the same: "1 task waits for you. It may |
-|                                  | not go on until you see to it. The others go |
-|                                  | on.", the last only where every other one is |
-|                                  | running or reopening. Nobody waits: "No task |
-|                                  | asks you anything. 1 task may need a look:   |
-|                                  | it may have stopped." Going on: "The chain   |
-|                                  | follows 3 tasks, each until its session      |
-|                                  | ends.", then each reason a window is gone,   |
-|                                  | once, after the titles it holds for.         |
-|                                  | One task reads as above                      |
+| What the tasks ask, one or more  | The Now card once per task. Each task is     |
+| :need:`DEC_ADR_046_D21`,         | filed as this page files its session's row   |
+| :need:`BUG_209`, :need:`BUG_210` | (``GROUPS``). It waits for the user: filed   |
+|                                  | under Needs you, or its window is gone and   |
+|                                  | nothing reopens it. It is reopening, or      |
+|                                  | starting for its first ten minutes, or       |
+|                                  | running: filed under Working. Any other may  |
+|                                  | need a look: a silence, no row, a signal     |
+|                                  | added later, and a problem, also one Claude  |
+|                                  | works on. Doubt is never called progress. A  |
+|                                  | card whose session has not started yet says  |
+|                                  | "Its window is open on the Mac, and its      |
+|                                  | session has not started yet".                |
+|                                  | The cards come in that order, waits, look,   |
+|                                  | the rest; past three that are alike the rest |
+|                                  | are "Show <n> more", in place (guideline 4). |
+|                                  | Of several the line and the chip count them: |
+|                                  | "Chain: 3 tasks running", "Chain: 1 task     |
+|                                  | waits for you, 1 may need a look, 2          |
+|                                  | running".                                    |
+|                                  | The first line says the same: "1 task waits  |
+|                                  | for you. It may not go on until you see to   |
+|                                  | it. The others go on.", the last only where  |
+|                                  | every other one is running or reopening.     |
+|                                  | Nobody waits: "No task asks you anything. 1  |
+|                                  | task may need a look: it may have stopped."; |
+|                                  | where Claude works on every one of them, "1  |
+|                                  | task may need a look, though Claude works on |
+|                                  | it."; where on some, "2 tasks may need a     |
+|                                  | look: 1 may have stopped."                   |
+|                                  | One task alone: "It waits for you. Until you |
+|                                  | see to it, this work may not go on and no    |
+|                                  | other starts." where its session asks, and   |
+|                                  | "It may need a look: Claude may have         |
+|                                  | stopped. Until it goes on, no other work     |
+|                                  | starts." where it stopped. In a batch one    |
+|                                  | task alone is counted as several are, since  |
+|                                  | others start beside it. The chip and the     |
+|                                  | Projects line name the entry as above; the   |
+|                                  | session's own card says what it asks.        |
+|                                  | Going on: "The chain follows 3 tasks, each   |
+|                                  | until its session ends.", then each reason a |
+|                                  | window is gone, once, after the titles it    |
+|                                  | holds for.                                   |
 +----------------------------------+----------------------------------------------+
-| Chain screen, the control        | Resume chain… in Pause chain…'s place once   |
-|                                  | the job's three tries are spent, and only    |
-|                                  | then (``renew``). Its sheet: "Reopen the     |
-|                                  | window of <entry>?", "The chain tries three  |
-|                                  | times more to reopen it, on its own          |
-|                                  | conversation. Nothing that failed is         |
-|                                  | retried." For two jobs: "Reopen the windows  |
-|                                  | of <entry>, <entry>?" and "to reopen each of |
-|                                  | them". It runs invariant oracle chain        |
-|                                  | resume <project>.                            |
-|                                  | For every other reason Pause chain… stays:   |
-|                                  | resuming would open nothing, so the page     |
-|                                  | does not offer it                            |
+| A loop while tasks run           | The first line says it after what the tasks  |
+| :need:`BUG_209`                  | ask: "One wait in the loop is yours to drop: |
+|                                  | until you do, nothing more starts here on    |
+|                                  | its own.", with " What runs goes on." where  |
+|                                  | no task asks anything. In a batch a loop     |
+|                                  | holds its own entries only, and the line     |
+|                                  | leaves it to the loop's card.                |
++----------------------------------+----------------------------------------------+
+| A batch that runs nothing just   | The chip "Starting soon" (idle tone); the    |
+| now                              | first line "Nothing is asked of you. The     |
+| :need:`DEC_ADR_046_I8`           | next work starts by itself as soon as it     |
+|                                  | can." Going on: "Nothing is running in       |
+|                                  | <project> just now. The next work in its     |
+|                                  | queue starts by itself as soon as it can.    |
+|                                  | Pause the chain to keep it from starting."   |
+|                                  | No Start… is drawn.                          |
+|                                  | No entry can start, since a session started  |
+|                                  | by hand has it or its files: "Waiting" (idle |
+|                                  | tone), "Nothing is asked of you. The queued  |
+|                                  | work waits for a session that was started by |
+|                                  | hand, and starts by itself once that has     |
+|                                  | landed or was ended."                        |
+|                                  | For another reason, as one whose start was   |
+|                                  | just refused: "Waiting", "Nothing is asked   |
+|                                  | of you. No queued work can start just now;   |
+|                                  | it starts once what holds it is over."       |
+|                                  | Its end is tried again: "Ending", "Nothing   |
+|                                  | is asked of you. The tasks that ran side by  |
+|                                  | side are finished, and one runs at a time    |
+|                                  | again in a moment."                          |
+|                                  | Held by the hours or a cap the user set, or  |
+|                                  | by a loosened setting: "Waiting for a limit" |
+|                                  | and the words of an idle chain so held.      |
+|                                  | Too many of its entries did not come up:     |
+|                                  | "Not running" (needs tone), the first line,  |
+|                                  | "2 entries in a row did not start. Until you |
+|                                  | resume the chain, no other starts by         |
+|                                  | itself.", for one "1 entry did not start.",  |
+|                                  | and Resume chain… beside Pause chain….       |
+|                                  | While others run: "Until you resume the      |
+|                                  | chain, a free place stays empty; a task that |
+|                                  | finishes may still go on to the next."       |
++----------------------------------+----------------------------------------------+
+| Chain screen, the controls       | Resume chain… once the three tries of a job  |
+| :need:`BUG_210`                  | are spent, and only then (``renew``), first  |
+|                                  | and primary. Pause chain… stands beside it   |
+|                                  | while any other task goes on, and alone      |
+|                                  | while no tries are spent. With nothing else  |
+|                                  | running Resume chain… stands alone.          |
+|                                  | Its sheet: "Reopen the window of <entry>?",  |
+|                                  | "The chain tries three times more to reopen  |
+|                                  | it, on its own conversation. Nothing that    |
+|                                  | failed is retried." For two jobs: "Reopen    |
+|                                  | the windows of <entry>, <entry>?" and "to    |
+|                                  | reopen each of them". It runs invariant      |
+|                                  | oracle chain resume <project>.               |
+|                                  | For every other reason only Pause chain…     |
+|                                  | stands: resuming would open nothing, so the  |
+|                                  | page does not offer it                       |
 +----------------------------------+----------------------------------------------+
 | Paused with its window gone      | The paused words as today, then "Its Claude  |
 |                                  | window closed before the work was done. It   |
-|                                  | is reopened once you resume the chain."      |
+|                                  | is reopened once you resume the chain.",     |
+|                                  | from the moment of the pause                 |
+|                                  | (:need:`BUG_209`)                            |
 +----------------------------------+----------------------------------------------+
 | Technical details                | One line: since when the window is gone, the |
 |                                  | ledger's own word for why, the tries made    |

@@ -39,9 +39,13 @@
 - **No batch, no answer.** Without the file, or without ``batch`` in it, there is no record to judge.
 - **Settled when it is read.** Tasks whose session is over are taken out on the way in, with what D14 says
   of their patches and files. A reader sees that without writing it.
+- **A place in the walk** (:need:`DEC_ADR_046_I8`) orders tasks and what is kept: first the batch's own by their
+  place on the queue, then what one of them needs that cannot run yet (``NEEDED_PLACE``), then the backlog's
+  (``BACKLOG_PLACE``). Something is kept only from what stands behind it. A backlog task that cannot say its files is
+  put back and keeps nothing.
 - **The moves of a patch** are a table (``MOVES``), the drawing's and none beside it.
-- **Values** (``patterns.rst#domain.value-object``): ``Sign``, ``Task``, ``Taken`` (a part and who has
-  it), ``Reached`` (what an edit comes to), ``Asked`` (what an ask came to) and ``Answer`` (what a look
+- **Values** (``patterns.rst#domain.value-object``): ``Sign``, ``Task``, ``Taken`` (a part, who has
+  it, and what that one waits for), ``Reached`` (what an edit comes to), ``Asked`` (what an ask came to) and ``Answer`` (what a look
   comes to).
 - **No catalogue pattern fits two things** (:need:`DEC_ADR_046_D20`). ``Patch`` changes as it moves: it is a
   record with a table of moves. The record itself is a record under a lock.

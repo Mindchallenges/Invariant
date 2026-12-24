@@ -117,7 +117,10 @@ Read and change the queue
        "drop", "command"}] (ADR-027 ruling 25, DEC_ADR_027_D81); still exit 0; an
        entry naming a model (model MODEL), with ", signed by NAME" when it
        carries a signature (ADR-037 increment 7); an entry that said what it
-       changes (parts src/app/, thing:simulator), or (parts not known: WHY).
+       changes (parts src/app/, thing:simulator), or (parts not known: WHY),
+       and with which entries it was joined (with Q7 Parts). While a batch is
+       on, a queued entry of it has a line below it saying why it does not
+       run yet, as `oracle chain status` does; JSON adds "beside".
        JSON has them as "parts", a list, and "looked", the reason.
    invariant queue unwait Q<n>... [--on REF] [--if-unchanged DIGEST] [--json]
        Let queued entries start without what they wait on (ADR-045 I7): each
@@ -127,7 +130,8 @@ Read and change the queue
        "next", "entries"}.
    invariant queue retry Q<n> [--by NAME] [--if-unchanged DIGEST] [--json]
        Queue failed entry Q<n>'s work once more (ADR-045 I7), with its ref,
-       first prompt, model, item, increment and continued session. It stands
+       first prompt, model, item, increment, continued session and the entries
+       joined into it. It stands
        where the first entry that waits on the failed one stands, else first,
        and what waited on the failed one waits on it. Refused (exit 2) while
        another entry has the work, or its item is closed. A model that needs
@@ -229,9 +233,24 @@ Read and change the queue
        A refusal writes nothing. Not refused, but said: a part that is not
        there yet, one that goes through a link (the place it leads to is
        added), and one that lies in a common file
-       (oracle.chain.common_files), which keeps nobody waiting. Nothing acts
-       on the parts yet: a project runs one task at a time. JSON: {"entry",
-       "told"}.
+       (oracle.chain.common_files), which keeps nobody waiting. The parts
+       are read while a batch is on (`oracle chain parallel`). JSON:
+       {"entry", "told"}.
+   invariant queue join [ID ID...] [--to <signer>] [--project <name|key|root>] [--json]
+       Built (ADR-046 increment 8, DEC_ADR_046_D23). Without an ID it names
+       the queued entries that share most of what they change, each group
+       with the line that would join it, and writes nothing. With two or
+       more it joins them into one session, once you say yes: asked [y/N]
+       at a terminal, signed on the oracle page anywhere else (--to names
+       the signer), as a ruling is. The upper entry stays at its place,
+       with the parts and the waits of all; its first prompt names each of
+       the others, which are done, "the rest is carried by" it, so what
+       waits for one of them waits for the one session. Each keeps its own
+       acceptance. Refused (exit 2), writing nothing: fewer than two
+       entries, one that is not queued, a proposal, a continuation, one
+       with a model of its own, a bug not proven yet, and waits that would
+       close a loop. Not confirmed: exit 1. JSON: {"offers": [{"entries",
+       "refs", "shared"}]}, or {"entry", "joined", "written", "signed"}.
    invariant queue wait-on ID (REF... | --clear) [--json]
        Built (ADR-027 increment 7, DEC_ADR_027_D67). Replace what queued
        entry ID waits on with REF... (each as --waits-on takes them), or
@@ -366,7 +385,8 @@ the repository's ``paths.queue``.
    ``accept`` turns a proposed entry into an ordinary one where it stands:
    the oracle page's Add to queue…. Since ADR-046 increment 3
    (:need:`DEC_ADR_046_I3`) an entry says what its work changes, ``add --parts`` and
-   ``parts``.
+   ``parts``. Since increment 8 (:need:`DEC_ADR_046_I8`) ``join`` makes several entries one
+   session, and ``list`` says why an entry of a batch does not run yet.
    Since ADR-045 increment 7
    (:need:`DEC_ADR_045_I7`) ``unwait`` drops one wait or all, ``retry`` queues a
    failed entry's work again, ``remove`` takes several at once, and all three

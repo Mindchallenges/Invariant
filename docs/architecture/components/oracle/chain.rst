@@ -69,5 +69,11 @@
    the work items' standing when an open entry waits, a started one
    included: settled, it may be queued again with its waits.
 
+   Since ADR-046 increment 8 (:need:`DEC_ADR_046_I8`): ``withheld``, what holds every start of the oracle and
+   every hand-over but the user's pause (the week's usage, the caps, the hours), which ``successor`` and
+   a batch ask alike; ``LOOK_PROMPT``, put before the ordinary first prompt of a candidate that ``looks``
+   first; the entries ``joined`` into a candidate, named after its prompt; and the verdict ``leaves``, a
+   finished session with nothing to start while others of a batch run. ``session_of_host``: the session a host's conversation had, live or over, read from the records.
+
    **Never does:** start anything, write the queue or the backlog, or import
    ``hosts/``; ``oracle/chainstep`` acts on its verdict.

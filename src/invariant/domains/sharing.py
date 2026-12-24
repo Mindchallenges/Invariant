@@ -12,7 +12,7 @@ from __future__ import annotations
 
 import shutil
 import time
-from collections.abc import Callable, Iterator, Mapping, Sequence
+from collections.abc import Callable, Iterator, Mapping
 from contextlib import contextmanager
 from dataclasses import replace
 from pathlib import Path
@@ -24,6 +24,7 @@ from ..core.errors import UsageError
 from ..core.parts import Common
 from ..core.queue import (
     OPEN_STATES,
+    QUEUED,
     STARTED,
     Queue,
     entry_named,
@@ -31,7 +32,16 @@ from ..core.queue import (
     read_queue,
     taken_up,
 )
-from ..core.sharing import PATCHES, RECORD, Reached, Sharing, Sign, Task
+from ..core.sharing import (
+    ASKS_YOU,
+    PATCHES,
+    RECORD,
+    Reached,
+    Sharing,
+    Sign,
+    TakenUp,
+    Task,
+)
 from ..core.store import LOCK_TIMEOUT_SECONDS
 from . import telling
 from .landing import Window
@@ -56,6 +66,7 @@ class SharingDomain:
         *,
         common: Callable[[Any], Common] = lambda manifest: Common(),
         window: Callable[[str], Window | None] = lambda host: None,
+        asks: Callable[[str], bool] = lambda session: False,
         clock: Callable[[], float] = time.time,
         lock_timeout: float = LOCK_TIMEOUT_SECONDS,
     ) -> None:
@@ -66,6 +77,8 @@ class SharingDomain:
         self.common = common
         #: What the host knows of a host session's window, by its id.
         self.window = window
+        #: Whether a session, by its id, waits on a question it filed (ADR-045 I8).
+        self.asks = asks
         self.clock = clock
         self.lock_timeout = lock_timeout
 
@@ -106,11 +119,30 @@ class SharingDomain:
         if session is None or found.landed or found.ended:
             return found
         host = session.host_session_id
-        window = (self.window(host) if host else None) or Window()
-        if window.gone or (host and session.host_ended):
+        window = self._window_of(session)
+        if host and window.gone:
             return replace(found, waits="has lost its window")
+        if self.asks(session.id):
+            # It waits for the answer in a command that runs, so its window is no sign.
+            return replace(found, waits=ASKS_YOU)
         # A report stands until the next one: a window that is at work again has its answer.
         return replace(found, waits="") if window.working else found
+
+    def _window_of(self, session) -> Window:
+        """What is known of a session's window; gone where it never had one."""
+        host = session.host_session_id
+        found = (self.window(host) if host else None) or Window(gone=not host)
+        return replace(found, gone=True) if session.host_ended else found
+
+    def taken_up(self) -> dict[str, TakenUp]:
+        """The queued entries a live session somebody started by hand works on, by entry. The
+        oracle starts none of them a second time (ADR-046 D7, I8)."""
+        queue, found = self._queue(), {}
+        for session in self.sessions.live():
+            entry = taken_up(queue, session.id, session.name, OPEN_STATES)
+            if entry is not None and entry.state == QUEUED:
+                found[entry.id] = TakenUp(session.id, session.name, self._window_of(session).gone)
+        return found
 
     def joined(self, shared: Sharing, session) -> Task:
         """The task ``session`` runs; one started by hand is noted here."""
@@ -121,11 +153,10 @@ class SharingDomain:
 
     # -- the batch: what the chain step writes ----------------------------------------------
 
-    def switch_on(self) -> None:
-        """Begin the record: the running tasks with their parts, and every live session with
-        what it has changed so far (D9, D10)."""
-        if self.on:
-            raise UsageError("this project runs its tasks side by side already")
+    def begun(self) -> Sharing:
+        """The record as a batch switched on now would begin it: the running tasks with their
+        parts, and every live session with what it has changed so far (D9, D10). Writes
+        nothing."""
         root = Path(self.manifest.root)
         top = git.toplevel(root)
         folder = root.resolve().relative_to(top.resolve()).as_posix() if top else "."
@@ -148,16 +179,24 @@ class SharingDomain:
         for key, names in changed.items():
             for name in filter(None, map(shared.inside, sorted(names))):
                 shared.reach(key, name)
+        return shared.settle(self._sign)
+
+    def switch_on(self) -> None:
+        """Begin the record of a batch."""
+        if self.on:
+            raise UsageError("this project runs its tasks side by side already")
+        shared = self.begun()
         with self.store.lock(RECORD, timeout=self.lock_timeout):
             if self.on:
                 raise UsageError("this project runs its tasks side by side already")
             self.store.write(RECORD, shared.to_dict())
 
-    def start(self, entry_id: str) -> list[str] | None:
+    def start(self, entry_id: str, place: float | None = None) -> list[str] | None:
         """Note the start of a queue entry, in the write that finds its parts free, or refuse
         it saying what is taken. Its parts; ``None`` for one that has not said them.
 
         One that has said nothing looks first (D22); one that cannot say runs by itself.
+        ``place`` is where the walk has it; its place on the queue without one.
         """
         if not self.on:
             return None
@@ -168,17 +207,17 @@ class SharingDomain:
             shared.common = common
             shared.only_kept(e.id for e in queue.entries if e.state in OPEN_STATES)
             shared.start(entry.id, name=entry.ref, parts=entry.parts,
-                         place=queue.entries.index(entry) + 1,
+                         place=queue.entries.index(entry) + 1 if place is None else place,
                          looking=not entry.parts and not entry.looked, now=self.clock())
         return list(entry.parts) if entry.parts else None
 
-    def keep(self, entries: Sequence[str]) -> None:
-        """Keep the parts of ``entries``, which were passed over, free of what stands below
-        them; what was kept for any other entry goes (D5)."""
-        queue = self._queue()
-        kept = {e.id: Task(name=e.ref, entry=e.id, place=n, since=self.clock(),
+    def keep(self, places: Mapping[str, float]) -> None:
+        """Keep the parts of the entries in ``places``, which do not start now, from what
+        stands behind the place each has in the walk; what was kept for any other entry goes
+        (D5, I8)."""
+        kept = {e.id: Task(name=e.ref, entry=e.id, place=places[e.id],
                            parts=tuple(e.parts) if e.parts else None)
-                for n, e in enumerate(queue.entries, 1) if e.id in set(entries)}
+                for e in self._queue().entries if e.id in places}
         with self.changing() as shared:
             shared.keep(kept)
 

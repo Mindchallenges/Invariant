@@ -84,7 +84,7 @@ ADR-045: D7 to D12
    :part_of: DEC_ADR_045
    :affects: COMP_CORE_MANIFEST, COMP_CORE_HOME, COMP_CORE_RULINGS, COMP_MANIFEST_FILE
 
-   *Amended 2026-12-23 by* :need:`DEC_ADR_046` (IDEA_098, accepted, not built): a new key,
+   *Amended 2026-12-23 by* :need:`DEC_ADR_046` (IDEA_098): a new key,
    ``oracle.chain.common_files``, is locked when it gets looser, which is adding a
    file (:need:`DEC_ADR_046_D21`).
 

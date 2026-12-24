@@ -39,6 +39,10 @@ One page per module of ``oracle/``, or per family of modules that change togethe
    startsession
    chain
    chainstep
+   batch
+   batchstep
+   batchswitch
+   batchview
    startpolicy
    reaper
    chainview

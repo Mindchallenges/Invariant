@@ -125,6 +125,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, Protocol, TypeVar
 
+from ..core import joining
 from ..core import needs as needs_reader
 from ..core import queue as record
 from ..core.commonfiles import common_files
@@ -173,6 +174,8 @@ USER_RULING = "done by the user's ruling: "
 #: The state role an item machine marks the states the mirror puts on the
 #: queue with (ADR-027 ruling 18), when ``oracle.chain.mirror_states`` is null.
 MIRROR_ROLE = "mirror"
+#: The state role of a bug that is proven before it is fixed (ruling 20).
+REPRODUCE_ROLE = "reproduce"
 #: A source directory's folders that are never pages of it.
 _NOT_PAGES = frozenset({"_build", "__pycache__"})
 #: The longest model text an entry takes (ADR-037 D23).
@@ -440,6 +443,7 @@ class QueueDomain:
                               model=model, signed=signed, parts=changes, looked=looked)
             entry.rank = rank
             entry.placed = RANK if by_rank else None
+            entry.joined = failed.joined if failed else None
             loop = record.loop_through(queue, entry.id)
             if loop is not None:
                 raise UsageError(f"{entry.id} {entry.ref} "
@@ -472,7 +476,7 @@ class QueueDomain:
         """Queue failed entry ``entry_id``'s work once more (ADR-045 I7).
 
         The new entry has the failed one's ref, first prompt, model, item,
-        increment and continued session, and names the work's first try
+        increment, continued session and the entries joined into it, and names the work's first try
         as what it retries, so what waited on the failed one waits on it
         (ADR-027 D64). It stands where the first of those stands
         (``core/queue.retry_place``). It is an ordinary entry even where the
@@ -510,11 +514,13 @@ class QueueDomain:
             if again.to_dict() != failed.to_dict():
                 raise UsageError(f"{entry_id} changed while its model was signed; nothing was "
                                  f"queued")
-            return queue.add(failed.ref, added_by=added_by, brief=failed.brief,
+            entry = queue.add(failed.ref, added_by=added_by, brief=failed.brief,
                              at=record.retry_place(queue, failed),
                              serves=failed.serves, increment=failed.increment, retry_of=work,
                              resumes=failed.resumes, model=model, signed=signed,
                              parts=failed.parts, looked=failed.looked)
+            entry.joined = failed.joined
+            return entry
 
     def _retriable(self, queue: Queue, entry_id: str) -> Entry:
         """The failed entry ``entry_id`` whose work no other entry has in hand."""
@@ -657,6 +663,31 @@ class QueueDomain:
                 raise UsageError(f"{entry_id} is {entry.state}; only a queued entry says what "
                                  f"it changes this way. Nothing was written")
             return queue.declare(entry_id, changes, looked)
+
+    # -- joining entries (ADR-046 D23) ----------------------------------------------
+
+    def offers(self) -> list[joining.Offer]:
+        """The queued entries that share most of what they change, and so could be one
+        session. Nothing is joined by it."""
+        return joining.offers(self.list(), self.common(self.manifest), self._unproven())
+
+    def join(self, entry_ids: Sequence[str], *, check: bool = False) -> Entry:
+        """Make ``entry_ids`` one entry, whose session does the work of all: the user said
+        yes to it, which the caller asked for. With ``check`` it only says what it would come
+        to, or refuses, and writes nothing."""
+        unproven = self._unproven()
+        if check:
+            return joining.join(self.list(), entry_ids, unproven)
+        with self._editing("join", *entry_ids) as queue:
+            return joining.join(queue, entry_ids, unproven)
+
+    def _unproven(self) -> set[str]:
+        """The bugs that are proven before they are fixed, each in a session of its own."""
+        if self.manifest.get("oracle.chain.reproduce_first") is False:
+            return set()
+        items = self.items
+        states = {t: items.machine(t).states_with_role(REPRODUCE_ROLE) for t in ITEM_TYPES}
+        return {i.id for i in items.list(open_only=True) if i.status in states.get(i.type, ())}
 
     def say_started(self, entry_id: str, parts: Sequence[str] | None, unknown: str | None,
                     decide: Callable[[list[str] | None, Callable[[], None]], _Said]) -> _Said:

@@ -177,6 +177,15 @@ def waiting_counts(store: QuestionStore | None = None) -> dict[tuple[str, str], 
                         if one.state in WAITING))
 
 
+def asks_now(project: str, session: str) -> bool:
+    """Whether ``session`` waits on a question it filed. No, where they cannot be read:
+    its own report still says that it asks."""
+    try:
+        return bool(waiting_counts().get((project, session)))
+    except (InvariantError, OSError):
+        return False
+
+
 def standing_lines(project: str, session: str, store: QuestionStore | None = None) -> list[str]:
     """A line for each question ``session`` still has to do with, for its agent;
     none where they cannot be read, since nothing an agent is told first may

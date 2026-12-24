@@ -55,6 +55,7 @@ One page per module of ``core/``, or per family of modules that change together.
    numbers
    parts
    commonfiles
+   joining
    heavyturn
    heavycommands
    room

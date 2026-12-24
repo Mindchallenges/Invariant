@@ -243,7 +243,7 @@ Ideas from IDEA_092
 
 .. idea:: A project's queue can run tasks in parallel for a batch, when safe
    :id: IDEA_098
-   :status: accepted
+   :status: done
    :priority: high
    :effort: L
    :tier: T1
@@ -285,6 +285,15 @@ Ideas from IDEA_092
         now: DEC_ADR_046
         reason: the user's rulings of 2026-12-23 are recorded there
         date: '2026-12-23'
+      - from: accepted
+        to: in_progress
+        reason: Increments 1 to 8 of DEC_ADR_046 are built
+        forced: false
+      - from: in_progress
+        to: done
+        reason: 'All eight increments of DEC_ADR_046 have landed; each line of the acceptance is held by a test, the whole by tests/test_adr_046_rehearsal.py. Not proven by it: a batch with real Claude windows, which the user''s first one shows'
+        forced: false
+        evidence: 34ee8e6d8270488a90421e0c72d6aeabe64a5f3e
 
 .. idea:: Agents' questions can reach the user as a ringing phone call
    :id: IDEA_099
@@ -457,3 +466,23 @@ Ideas from IDEA_092
    **Note:** The five rules belong to the user (``owner: user``), so their new wording needs a ruling.
 
    **Found:** 2026-12-23, while landing IDEA_101.
+
+.. idea:: Take joined queue entries apart again by a command
+   :id: IDEA_103
+   :status: proposed
+   :priority: low
+   :effort: S
+   :tier: 5
+   :area: queue
+   :affects: COMP_CLI_QUEUE_JOIN, COMP_CORE_JOINING
+
+   **Problem:** Entries joined with ``invariant queue join`` cannot be taken apart again by a command. A user who changes their mind queues them anew by hand.
+
+   **Want:** A command that undoes a join and gives the entries back to the queue.
+
+   **Acceptance:**
+
+   * After the command, each joined entry is on the queue on its own again.
+   * No entry is lost or queued twice.
+
+   **Found:** 2026-12-24, in session 1b193e93 while building ADR-046 increment 8 (commit 34ee8e6).

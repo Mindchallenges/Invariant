@@ -94,14 +94,14 @@ def _asked(project: Machine, usage: Usage, judged: Sequence[tuple[Case, Kind]],
     if project.unread is not None:
         return "Nothing can be done here until it can be read again."
     kinds = [kind.id for case, kind in judged if not (kind.id == "stuck" and case.paused_loss)]
-    alone = len(project.starts) <= 1
+    alone = project.alone
     held = [card for fold in waits for card in (fold, *fold.holds)]
     carded, said = {card.session for card in held}, {card.kind for card in held}
     asks = [case for case, kind in judged if kind.id == "asks"]
     if any(case.session.id not in carded for case in asks):  # type: ignore[union-attr]
         what = "one thing" if len(asks) == 1 else f"{len(asks)} things"
-        return f"{project.name} asks you {what}. " + (
-            "Nothing else starts here until you answer." if alone else "The other tasks go on.")
+        return f"{project.name} asks you {what}. " + slots.meanwhile(
+            project, "Nothing else starts here until you answer.")
     call = call_of(project, usage)
     if call is not None and call.calls not in said:
         return call.asked(project)

@@ -38,7 +38,6 @@ plugins.item.entry  src/invariant/cli/commands/item  6a21c951fe77  1
 plugins.item.kit-tests  src/invariant/cli/commands/item  ebf0cb258669  1
 plugins.memory.entry  src/invariant/cli/commands/memory  5b1cf30615d1  1
 plugins.memory.kit-tests  src/invariant/cli/commands/memory  39ee523e5593  1
-plugins.oracle.entry  src/invariant/cli/commands/oracle  cd15ea8019b4  1
 plugins.oracle.kit-tests  src/invariant/cli/commands/oracle  39cbaab8d79e  1
 plugins.override.entry  src/invariant/cli/commands/override  c12104d86c4e  1
 plugins.override.kit-tests  src/invariant/cli/commands/override  87666bc580bb  1

@@ -123,11 +123,14 @@
    its own. Which files are common it asks of the function the CLI injects. ADR-046 increment 7
    (:need:`DEC_ADR_046_D22`, :need:`DEC_ADR_046_I7`): ``say_started``, the parts of an entry that has
    started, said by its own session. Under the queue's lock it hands the entry and a function that
-   writes it to ``domains/looks``, which decides under the next lock whether to call it.
+   writes it to ``domains/looks``, which decides under the next lock whether to call it. ADR-046 increment 8
+   (:need:`DEC_ADR_046_D23`, :need:`DEC_ADR_046_I8`): ``offers``, the entries that could be one session, and ``join``, which makes
+   them one under the lock; ``core/joining`` judges both.
    :need:`DEC_ADR_045_I7`: ``unwait`` drops one wait of entries or all of them,
    all or none; ``retry`` queues a failed entry's work again, as ``add`` with
    ``retry_of`` would, where the first entry that waits on it stands, a model
-   that needs the user's signature signed again outside the lock;
+   that needs the user's signature signed again outside the lock, and the entries
+   joined into it with it (:need:`DEC_ADR_046_I8`);
    ``remove_all`` takes several off in one edit; and each of these, with
    ``done``, takes ``unchanged``, the queue's digest as it was when the edit was
    asked about.

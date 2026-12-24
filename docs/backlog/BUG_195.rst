@@ -401,7 +401,7 @@ Bugs from BUG_195
 
 .. bug:: Chain screen's first line says nothing is asked although something is
    :id: BUG_209
-   :status: filed
+   :status: fixed
    :severity: medium
    :priority: medium
    :area: oracle/panel
@@ -425,9 +425,21 @@ Bugs from BUG_195
 
    **Found:** 2026-12-23, by guideline-judge in session 40889492; read from the code and an in-memory script, not seen on a phone.
 
+   .. invariant-history:
+      - from: filed
+        to: reproduced
+        reason: 'strict-xfail repro red, tests/test_bug_209_repro.py: the first line says nothing is asked while the one task asks or has stopped, or a loop waits for the user; a paused chain still says it reopens the window by itself'
+        forced: false
+        evidence: b8002c3709c8ce6b18cb82a065fc8fd7504e525f
+      - from: reproduced
+        to: fixed
+        reason: Fixed with ADR-046 increment 8 (DEC_ADR_046_I8). The proof, tests/test_bug_209_repro.py, landed in e2cf96b (written before a rebase as b8002c3) and passes unchanged; every state of a batch is held by tests/test_adr_046_states.py
+        forced: false
+        evidence: 34ee8e6d8270488a90421e0c72d6aeabe64a5f3e
+
 .. bug:: Several running tasks: the pause button goes and words disagree
    :id: BUG_210
-   :status: filed
+   :status: fixed
    :severity: medium
    :priority: medium
    :area: oracle/panel
@@ -455,6 +467,18 @@ Bugs from BUG_195
 
    **Related:** :need:`IDEA_098 <IDEA_098>`, :need:`DEC_ADR_046`.
 
+   .. invariant-history:
+      - from: filed
+        to: reproduced
+        reason: 'strict-xfail repro red for points 1, 2 and 3, tests/test_bug_210_repro.py: no pause button beside a task whose tries are spent; a working task may have stopped; starting in the first line, running on its card'
+        forced: false
+        evidence: 3cc5a72c352d4d0af4d916b86212584c8b4d6a7a
+      - from: reproduced
+        to: fixed
+        reason: Fixed with ADR-046 increment 8 (DEC_ADR_046_I8). The proof, tests/test_bug_210_repro.py, landed in 796e3e5 (written before a rebase as 3cc5a72) and passes unchanged; points 4 and 5, the document and the test gap, are put right too
+        forced: false
+        evidence: 34ee8e6d8270488a90421e0c72d6aeabe64a5f3e
+
 .. bug:: guidelines baseline --prune drops the findings about a plug-in's missing folder as if its file was deleted
    :id: BUG_211
    :status: filed
@@ -474,23 +498,3 @@ Bugs from BUG_195
    **Way around:** ``invariant guidelines baseline --record --rule <rule>`` for the one rule whose findings changed.
 
    **Found:** 2026-12-23, while landing IDEA_101, whose baseline had one stale entry. The file was restored before anything was committed.
-
-.. bug:: The gates ask git twice per changed file for the same answer, so a large landing waits a quarter of an hour
-   :id: BUG_212
-   :status: filed
-   :severity: medium
-   :priority: high
-   :area: gates
-   :affects: COMP_CORE_RULES,COMP_CORE_GIT
-
-   **Symptom:** The landing of IDEA_101, a change of 668 files, spent about 15 minutes in ``invariant pipeline advance committed``, and each single check over the change took three to ten.
-
-   **Cause (measured):** A profile of ``invariant check guidelines.blocking_verdicts`` over that change: 72 of 75 seconds went into 1,583 git processes. ``_tree_relative`` in ``core/rules.py`` calls ``git.main_checkout`` and ``git.toplevel`` for every changed file. Both give the same answer each time, and every gate that reads the changed set asks again.
-
-   **Expected:** Both are asked once per evaluation, and a check over several hundred files takes seconds.
-
-   **Reproduce:** Profile any guideline gate over a change of several hundred files.
-
-   **Why now:** Every project that takes the documentation template (DEC_ADR_047_D9) lands several hundred pages at once.
-
-   **Found:** 2026-12-23, while landing IDEA_101.

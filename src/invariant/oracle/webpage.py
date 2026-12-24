@@ -1391,10 +1391,9 @@ const ORACLE = (function () {
       chips(h, c.chips), c.lead ? h("p", {cls: "note lead", text: c.lead}) : null])];
     const going = [h("span", {cls: "label", text: WORDS.going_on}),
                    h("p", {cls: "body", text: c.going_on.join(" ")})];
-    if (c.control) {
-      going.push(h("div", {cls: "buttons"}, [confirmButton(
-        h, on, "btn chain-control " + (c.control.primary ? "primary" : "secondary"),
-        c.control)]));
+    if (c.controls.length) {
+      going.push(h("div", {cls: "buttons"}, c.controls.map((control) => confirmButton(
+        h, on, "btn chain-control " + (control.primary ? "primary" : "secondary"), control))));
     }
     nodes.push(h("div", {cls: "card"}, going));
     // A card per running task, those that ask or are stuck first; past what it

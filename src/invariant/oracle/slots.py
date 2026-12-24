@@ -25,7 +25,7 @@ from typing import TYPE_CHECKING, Protocol
 from .contract.shared import Action, Card, Count
 
 if TYPE_CHECKING:
-    from .reads import Reads, Subject
+    from .reads import Project, Reads, Subject
     from .routes import RouteGroup
 
 #: How many alike ones are drawn before the rest folds.
@@ -55,6 +55,17 @@ class Contribution:
     #: What it adds to a stop, given the task or the session it is of.
     actions: Callable[[Subject, Reads], Iterable[Action]] | None = None
     background: Background | None = None
+
+
+def meanwhile(project: Project, nothing: str) -> str:
+    """What the other tasks of a project do while one of them asks or is lost, alike in every
+    feature that says it (ADR-046 I8). ``nothing`` is the caller's sentence where all others are
+    held up. One that runs alone in a batch has none that go on beside it, and what holds the
+    batch may hold the next: then only that they do not wait for it."""
+    if project.alone:
+        return nothing
+    return ("The other tasks go on." if len(project.starts) > 1
+            else "Tasks that need none of its files do not wait for it.")
 
 
 @dataclass(frozen=True)

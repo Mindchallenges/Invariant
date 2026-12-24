@@ -1,0 +1,211 @@
+ADR-046: increment 8 as built
+=============================
+
+.. dec:: ADR-046 increment 8 as built: who chooses, what a place in the walk is, how a finished session leaves, how a batch begins and ends, and what joining entries does
+   :id: DEC_ADR_046_I8
+   :status: accepted
+   :part_of: DEC_ADR_046
+   :affects: COMP_ORACLE_READS, COMP_ORACLE_SLOTS, COMP_ORACLE_LINEHALTS, COMP_ORACLE_STOPKINDS, COMP_ORACLE_LINECARDS, COMP_ORACLE_BATCH, COMP_ORACLE_BATCHSTEP, COMP_ORACLE_BATCHSWITCH, COMP_ORACLE_BATCHVIEW, COMP_CLI_ORACLE_PARALLEL, COMP_CORE_JOINING, COMP_CLI_QUEUE_JOIN, COMP_ORACLE_CHAIN, COMP_ORACLE_CHAINSTEP, COMP_ORACLE_CHAINVIEW, COMP_ORACLE_PANEL, COMP_ORACLE_WEBPAGE, COMP_CLI_SESSION_NEXT, COMP_CLI_MAIN, COMP_CORE_SHARING, COMP_DOMAINS_SHARING, COMP_CORE_QUEUE, COMP_DOMAINS_QUEUE, COMP_CORE_ROOM, COMP_CMD_ORACLE, COMP_CMD_QUEUE
+
+   :need:`DEC_ADR_046_D4` to :need:`DEC_ADR_046_D7`, :need:`DEC_ADR_046_D9`,
+   :need:`DEC_ADR_046_D10`, :need:`DEC_ADR_046_D21` to :need:`DEC_ADR_046_D23` (2026-12-24), with
+   :need:`BUG_209 <BUG_209>` and :need:`BUG_210 <BUG_210>`. How it works is written in
+   :doc:`/architecture/functions/queue/side-by-side`. *The design pass's readings*, each the
+   increment's:
+
+   *The walk*
+
+   - **One judge of what is free.** The walk asks ``core/sharing`` whether an entry's parts are free,
+     as a start and a look's answer do. A second judge in the oracle would some day answer otherwise.
+     It asks over a copy of the record, so that thinking about the queue changes nothing.
+   - **A place in the walk is one number.** The batch's own stand at their place on the queue. What one
+     of them needs that cannot run yet (it waits for another, a loop holds it, or who has its file asks
+     the user) stands behind all of these and before the tasks from the backlog. So it holds back a
+     backlog task and none of its own. The backlog tasks stand last, in the queue's order. *Weighed and not taken:*
+     three marks on a task, which every comparison would have to know.
+   - **Kept is every entry that is ready and does not start now,** also one that only lacks a place, or
+     waits for the look above it. D5 names the one that finds a part taken. With that one alone, a look
+     that answers while no place is free could take the file of a ready entry above it.
+   - **Whoever is passed over because of a part kept for a ready entry keeps its own parts too.** Otherwise a third entry
+     could take the second one's other file. This holds for the backlog's too: it comes when the ready one has landed.
+   - **Nothing is kept for an entry where one of those who have its files is stuck or asks,** though
+     another one of them works: it could not run when that one ends. The batch's own stand behind the others then, so that no
+     backlog task takes the file. For a backlog task that cannot run before something outside the walk is finished nothing is kept at all: one that waits,
+     one whose file a stuck task has, and one that needs a file kept for an entry that itself waits so. It would keep the ones below it
+     from running for as long.
+   - **A look is started in the queue's order,** and nothing below one that is still to be started starts
+     either, but another look.
+   - **A look that cannot say its files is put back while a ready entry above it still waits,** also when nobody
+     works just then. Every file includes the one the upper entry said.
+   - **A task that runs by itself stops looks too,** while it works. A session beside it would begin to
+     read files that are about to change.
+   - **What the user can do about a reason** (drop a wait, close an entry, end a session) stands in the status and
+     beside the entry on the queue. The first prompt of an entry that went ahead has the reason alone: no agent is
+     handed such a command.
+   - **What an entry says it waits for** names the task, and that this one asks the user or is stuck where
+     it does. The reasons are a table; nothing in it speaks of what an entry did not say.
+
+   *The backlog's tasks*
+
+   - **One that cannot say its files is put back even when all others ask the user.** It cannot fill a
+     gap (D22), and nothing is kept for it: the tasks below it on the backlog go on.
+   - **It never fills while one of the batch's own is ready** but for a place, a look or the minute.
+   - **The mirror of the backlog runs in a batch,** when the queue is read. Without it a free place could
+     be filled with a task whose item was closed an hour ago.
+
+   *The batch*
+
+   - **What already runs is the batch's own.** Switching on takes it in as it is (D10), and "one of the
+     batch's own works" is asked of it as of any other.
+   - **``oracle.chain.queue`` set to propose or off** does not hold a batch: the user said which entries
+     run. ``oracle.chain.backlog`` holds the backlog's as ever.
+   - **A named proposal is left out** as well, and said. Naming it is not the word it asks for.
+   - **An entry joined into another** (below) brings that one into the batch.
+   - **An end that cannot close the shared files** (their lock is held too long) is no error of the tick or of the session that
+     finishes. The batch stays on the ledger as one that is over, starts nothing, and is ended at the next look; the log
+     says it.
+   - **Switched off, an entry is not promised a start.** ``status`` and ``queue list`` say that it stays on the queue and that the
+     project does one task at a time afterwards; whether it starts by itself then is ``oracle.chain.queue``'s to say. So with a pause and with a limit: the entry that is next says what it waits for.
+   - **One that did not start** is said as one: "1 entry did not start".
+   - **Giving up holds the oracle, not a hand-over** (:need:`DEC_ADR_046_D7`), and is on the ledger as long as it is so, also while every place is
+     taken or nothing can start. So while tasks run the page says that a free place stays empty, not that nothing starts.
+   - **A start ends the row of those that did not come up once,** when its session is there, whoever started it. Asked at every
+     tick, any task that works would end it again and again, and one entry after the other would fail. A resume and a start by
+     hand end it too, and take the hold off the ledger in the same write.
+   - **With no next entry no start is promised.** Where a session by hand has what is left, the page says that the work waits for it.
+   - **The end** is asked under the ledger's lock, by the step or by the last session that finishes. The
+     shared files are closed first, the ledger is written second. A process that dies in between leaves a
+     batch without a record of shared files; the next tick begins that record again, and ends the batch if it is over.
+   - **"Nothing could start any more"** is told by the reasons: nothing runs, and each entry left is held
+     by a loop, waits for something or for the user, was left by a session by hand, or is marked started though no window runs it. A pause, a busy
+     machine, the week's allowance or a file of a session started by hand end no batch.
+   - **Which file made entries wait** is counted by entry, once for each file, over the whole batch.
+   - **The most that ran at once** is noted with the batch, beside its limit.
+
+   *Starting*
+
+   - **The oracle looks at the Mac before it looks at the project.** A measurement costs nothing, a scan does.
+   - **The minute** counts from the last start the step made on this machine or gave up, so the second try
+     of an entry comes a minute after the first one failed.
+   - **An entry a session by hand has taken up is not started a second time.** Which one that is, ``core/queue.taken_up``
+     reads off the session's stored name, the one reader there is. It is a reason of the walk, so the step, a
+     finished session, a start by hand and the plan all have it. The reason names the session, the entry's parts stay kept, and the others go
+     on, also below an entry that cannot say its files: a session by hand may stay open for days.
+   - **While such a session has its window the batch does not end over it.** Once its window is gone, or where it never had one, it is
+     no reason to keep the batch: nothing is kept for the entry, the batch can end, and the notice names the entry. Even
+     then the entry is not started beside it, since its work is in that session. When the session has landed or was ended the
+     entry is an ordinary one again.
+   - **A session that began and ended before anybody looked is settled too.** A look can be answered and put back between two
+     ticks, or while the watcher is down. The step saw no live session, waited out the time for the bind and failed the
+     entry, though nothing was wrong. In a batch it now asks the project's records which session the window's
+     conversation had, in whatever state, and settles the start by that. A hand-over does the same for a look it
+     started. The rehearsal found it on a machine under load.
+   - **A refused reservation does not hold those below.** The walk's copy and the record can differ for a moment: a common file
+     was taken off the list, the queue could not be written. The entry is passed over with what refused it until the
+     next look at the queue.
+   - **Twice set aside without an answer is enough.** A look whose session ends before it said the files would else be
+     started again for ever, and hold everything below it each time. The user's own yield does not count.
+   - **A project that cannot be looked at** is said in the status, like a busy machine.
+   - **A finished session chooses under the lock again.** If the step was quicker, it starts nothing and
+     leaves. So neither the limit nor the order hangs on who is first.
+   - **How it leaves** is the way it ends when its successor runs, with the same guard: a window the user
+     typed in stays. It settles its own entry in the write in which it asks whether others run; so of two
+     that finish together the second finds itself the last.
+   - **After a hand-over that failed in a batch** no further entry is tried by it. The window stays open
+     with what happened, as :need:`DEC_ADR_038_D3` has it, and the oracle fills the place.
+   - **``oracle next`` in a batch** says what the walk says.
+   - **The health check** leaves a session alone that waits on a question it filed with ``invariant ask``
+     (:need:`DEC_ADR_045_I8`). A question that stands only in the window's own dialog is not seen by it: that is
+     :need:`BUG_198 <BUG_198>`.
+   - **A task whose question is filed asks the user** from that moment, whatever its window does: the agent waits for the
+     answer in a command that runs, which would else read as work. Nobody waits for it, as for one that reported it.
+     When the question is answered or taken back the task is waited for again. Where the questions cannot be read, the
+     session's report alone decides.
+   - **A setting of the user's own that nobody allowed** (:need:`DEC_ADR_045_I17`) holds a batch too, before the week's
+     allowance and by its own name, and either hold has its one notice in a batch as without.
+
+   *Switching on*
+
+   - **What is signed** is the project, the entries by name, those left out and the limit. What the Mac
+     measures and who runs by hand are shown before it and not signed: they change by the minute, and the same command
+     would be another request each time.
+   - **The plan is made again under the ledger's lock.** If the entries are no longer those that were
+     confirmed, nothing is switched on and the command says so.
+   - **``--limit`` without a batch** is part of switching one on; with one it changes the limit.
+   - **The reasons are there from the start:** switching on and adding walk the queue in the same write.
+   - **What a switch asks** of who keeps the batch is a role of its own (``Keeper``): the ledger's part of the project, a change
+     of it under the lock, the queue, the walk and the end. What only a switch-on does, to begin the shared files, is handed to it.
+   - **``--off`` twice,** or with nothing running, is no error.
+   - **The signed record** stays on the ledger with the batch and with the finished ones. No file of the
+     project is written.
+
+   *Joining entries (D23)*
+
+   - **Two entries share most of their parts** when more than half of the parts of the one that names fewer
+     are also changed by the other. The common files do not count. Offered are the entries that share so with the uppermost of them.
+   - **Where it is said:** in the plan of a batch, and by ``invariant queue join`` without an entry. With
+     no batch ``queue list`` reads as it did.
+   - **``queue join Q5 Q7``** asks as a switch-on does, at the terminal or by signature. The upper entry
+     stays, with the parts and the waits of all and each one's reference and brief. The
+     others are done, "the rest is carried by Q5", the word a wait already follows (:need:`DEC_ADR_027_D64`),
+     so what waits for them waits for the one session.
+   - **Its first prompt** ends with each joined entry and says that it is done when every one's acceptance is met.
+   - **Not joined:** a proposal, an entry that is not queued, one with a model of its own, a bug that is not
+     proven yet (its proof is a session of its own), and entries whose waits would close a loop.
+   - **Limit.** Taking them apart again is by hand: queue them anew.
+
+   - **A retry of such an entry** has the joined ones as well, whichever way it is queued: ``queue add --retry-of`` or
+     ``queue retry``. The others are done on the queue, so nothing else would bring their work back.
+
+   *On the lines of the new app* (:need:`DEC_ADR_045_I5`; the switch and the reasons are its increment 26)
+
+   - **With a batch on, nobody is told that nothing else starts,** also while one task alone runs: ``reads.Project.alone``
+     is the one place that says so, and the sheets, the cards and the screens ask it. With one task alone they say that tasks
+     that need none of its files do not wait for it. A batch that is ending is one at a time already.
+   - **Next to depart** is the entry the walk names. The other ones that are ready wait for their turn, and nothing more is said of them.
+   - **What holds the batch** is read where an idle chain's hold is, so a limit has the same words on a line. One that
+     stopped starting is a halt of its own: it is there while tasks run too, it is the user's call, and its card resumes.
+   - **A joined entry** is "part of another task", not finished: its work is still to come.
+
+   *The two bugs*
+
+   - **One running task is asked about like several.** Where its session asks or has stopped, the first line
+     says so. One whose session this read did not find reads as its status says: it has just landed, or
+     its window is opening.
+   - **A loop that holds the queue is said in the first line,** after what the tasks ask. In a batch it holds
+     its own entries only, and the line does not name it; its card does.
+   - **``pause`` corrects what the ledger says of a lost window** in the same write, as ``resume`` does. So
+     every reader is right at once, not only the page.
+   - **Two buttons.** Resume chain… and Pause chain… stand side by side while the tries of one task are spent and another
+     one goes on. With nothing else running Resume chain… stands alone, as before.
+   - **A task Claude works on may need a look and has not stopped.** It stays filed where the page files
+     it; the line no longer says that it may have stopped.
+
+   *Beside it*
+
+   - **Where the record was wrong.** Four modules were needed where the table had one: what changes when a
+     rule of the choice does (``oracle/batch``), when a tick or a hand-over does (``oracle/batchstep``), when the
+     command does (``oracle/batchswitch``), and when what a reader is shown does (``oracle/batchview``). ``core/sharing``, ``domains/sharing``, ``core/joining``,
+     ``cli/commands/queue/`` and ``oracle/webpage.py`` were not named, nor was ``cli/main.py``, a common file.
+     ``domains/signing``, ``oracle/startsession`` and ``oracle/startpolicy`` needed no change: the signing
+     request there is covers it, and the step's second try is a matter of its minute.
+   - **Principles.** *Single responsibility:* ``oracle/batch`` chooses and says why, ``oracle/batchstep`` keeps
+     the batch on the ledger, ``oracle/batchswitch`` plans and switches, ``oracle/batchview`` shows, ``core/joining`` says what could be joined, the plug-in
+     words what the user reads. *Open/closed:* the reasons an entry is passed over are a table of checks in
+     one order; so are what holds the whole batch, and the rows of the status. *Liskov substitution:* no interface is
+     implemented twice; a hand that is absent is asked for as absent. *Interface segregation:* what a batch
+     asks of the shared files (``HeldFiles``) stands apart from what the step asks of them; ``ChainHands``
+     gains two optional roles, ``room`` and ``share``. *Dependency inversion:* the reading of the machine,
+     the shared files, the reservation and the launch are handed in. **Patterns:** ``Held``, ``Passed``, ``Board``,
+     ``Choice``, ``Members``, ``Plan`` and ``Offer`` are *Value Objects* (``patterns.rst#domain.value-object``); the
+     checks are *Specifications* (``patterns.rst#domain.specification``) asked in order; ``HeldFiles``, ``Around``, ``FilesBefore``, ``Keeper``, the plug-in ``queue``'s ``Joins`` and the plug-in ``oracle``'s ``Hands`` are the
+     shapes of what is handed in (``patterns.rst#enterprise.dependency-injection``). For the batch on the ledger none fits: it is
+     a record under a lock. **Plug-ins:** ``cli/commands/oracle`` is the plug-in ``oracle``'s and
+     ``cli/commands/queue`` the plug-in ``queue``'s; the rest is host code.
+   - **An older build** keeps ``batch`` on the ledger and ``joined`` on an entry and acts on neither. It
+     starts nothing while a start is followed.
+   - **Limits.** A session by hand whose name does not end with the entry's id is not known to work on it; the guard
+     still keeps the two apart file by file. The parts kept for an entry are as old as the last read of the queue, a minute at most: a
+     look that answers within that minute does not see an entry queued or said since. A signature waited for longer than the queue
+     stands still has to be given again. What a rehearsal cannot show is a real Claude at work: the
+     first batch is looked at afterwards.

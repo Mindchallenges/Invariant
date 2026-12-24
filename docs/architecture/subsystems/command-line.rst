@@ -21,7 +21,8 @@ What the command line calls, each arrow with what it carries:
            CPROMPTS["prompts (ADR-016 D4)"]
            CCONFIG["configure: asks a questionnaire run (ADR-017 D2, D3)"]
            CPIPEPLUG["commands/pipeline: pipeline build's, lint's and run's handlers, the pipeline plug-in (ADR-041 D1, D5, D11; ADR-046 D18)"]
-           CQUEUEPLUG["commands/queue: queue parts' handler and words, the queue plug-in (ADR-046 inc 3)"]
+           CQUEUEPLUG["commands/queue: the handlers and words of queue parts and queue join, the queue plug-in (ADR-046 D2, D23)"]
+           CORACLEPLUG["commands/oracle: oracle chain parallel, and chain status side by side, the oracle plug-in (ADR-046 D10, D21)"]
            CSESSPLUG["commands/session: the handlers of session turn, sync, patch and parts, the session plug-in (ADR-046 D14, D16, D17, D22)"]
            CMIGRATE["migrate: store migrate's sequence (ADR-014 D12, inc 7a, 7b)"]
            CSIGNEDE["signed_entries: CliEntryModels, an entry's model signed (ADR-037 D23, D28)"]
@@ -88,6 +89,8 @@ What the command line calls, each arrow with what it carries:
        OATTN["oracle: attention"]
        OCHAIN["oracle: chain"]
        OCHAINSTEP["oracle: chainstep"]
+       OBATCHSWITCH["oracle: batchswitch"]
+       OBATCHVIEW["oracle: batchview"]
        OCLOSE["oracle: closehost"]
        ODASH["oracle: dashboard"]
        ODEV["oracle: devices"]
@@ -137,6 +140,9 @@ What the command line calls, each arrow with what it carries:
        CLI -- "pipeline run: program_lines, every program sweep.no_full_run is asked about (ADR-046 D18)" --> CSHELL
        CLI -- "common_files with the host's own files, injected into QUEUED (ADR-046 D3)" --> CCOMMON
        CLI --> CSESSPLUG
+       CLI -- "the switches, the confirmation, the machine's reading injected into the plug-in (ADR-046 D10)" --> CORACLEPLUG
+       CLI -- "view: oracle chain status, oracle next (ADR-046 D21)" --> OBATCHVIEW
+       CLI -- "plan, switch_on, add, set_limit, switch_off (ADR-046 D10)" --> OBATCHSWITCH
        CLI -- "session turn, sync, merge, resume, status (ADR-046 D16, D17); the window's sign injected from the attention record" --> LANDINGD
        CLI -- "session start, status, turn; the hook's context (ADR-046 D13); the window's sign injected" --> SHARINGD
        CLI -- "RECORD: whether a batch is on, one look at a file (ADR-046 D13)" --> CSHARE

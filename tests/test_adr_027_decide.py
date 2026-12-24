@@ -277,6 +277,8 @@ class TestTheVerdictDocument:
             "source": "queue", "ref": "a", "entry": "Q1", "brief": "brief of a", "title": None,
             "triage_of": None, "retry_of": None, "reproduce": False, "residue": None,
             "blind": 0, "resumes": None, "note": None,
+            # a start in a batch, and one that does joined entries too (ADR-046)
+            "looks": False, "place": None, "joined": (),
         }
         assert (doc["limit"], doc["proposals"]) == (None, [])
         assert doc["reasons"]
