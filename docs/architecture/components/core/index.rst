@@ -22,6 +22,8 @@ One page per module of ``core/``, or per family of modules that change together.
    git
    verdicts
    rules
+   routes
+   blocked
    plan
    store
    fsm

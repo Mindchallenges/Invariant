@@ -5,7 +5,8 @@ It is declared once, here, and written as one JSON Schema a feature into
 that folder is all the two languages share. ``core`` says what may be declared
 and writes it; ``check`` holds a value to it; every other module is one
 feature's types and routes, and exposes them as its ``FEATURE``; ``shared``
-holds what several features say, has no route, and so no file of its own.
+holds what several features say and has no route: its file holds those of its
+types that the host's own parts draw.
 
 Each route stands in its file's ``x-routes`` with its ``request`` and its
 ``answer``: a ``$ref`` to a declared type, ``null`` for no body, or
@@ -18,16 +19,28 @@ invariant.oracle.contract`` writes the files (``__main__``).
 
 from __future__ import annotations
 
-from . import actions, documents, lines, meta, questions, sessions, settings
+from . import (
+    actions,
+    documents,
+    lines,
+    meta,
+    questions,
+    sessions,
+    settings,
+    shared,
+    signing,
+)
 from .core import API, BASE, Feature
 
 FEATURES: tuple[Feature, ...] = (
     meta.FEATURE,
+    shared.FEATURE,
     actions.FEATURE,
     lines.FEATURE,
     questions.FEATURE,
     documents.FEATURE,
     settings.FEATURE,
+    signing.FEATURE,
     sessions.FEATURE,
 )
 

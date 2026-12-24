@@ -8,6 +8,7 @@ Bugs from BUG_212
    :priority: high
    :area: gates
    :affects: COMP_CORE_RULES,COMP_CORE_GIT
+   :residue: Measured 2026-12-25 over a change of 322 files (session a64423d0): pipeline gates before the landing took 12 min 13 s\; guidelines.verdicts_complete alone 246 s with 5952 git processes, 2969 of them rev-parse --verify and 1829 ls-tree, for the same files rule by rule. With core/git keeping what a commit named by its whole id holds (lands with that session): 69 s and 742. Left: docs.ahead_of_code asks rev-parse --show-toplevel once per file (280 times, 18 s), and what remains of the 69 s is the reading itself, done once per rule.
 
    **Symptom:** The landing of IDEA_101, a change of 668 files, spent about 15 minutes in ``invariant pipeline advance committed``, and each single check over the change took three to ten.
 

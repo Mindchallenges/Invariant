@@ -37,6 +37,7 @@ from ...core.needs import NeedType
 from ..contract import documents as contract
 from ..exchange import log_failure
 from ..routes import Answer, Call, Data, Endpoint, Refused, RouteGroup, Sent
+from ..slots import Contribution
 from . import index, said, sources
 from .builds import Builds, LiveTask, Project, Standing, Tasks
 from .compare import Change, compare
@@ -48,6 +49,10 @@ from .search import FoundRow, NotPossible, find
 from .why import DRAFT_SENTENCES
 
 __all__ = ["SENTENCES", "Gone", "Library", "Registered"]
+
+#: The feature's id, in the app and here, and its screens there: the Library and a page.
+FEATURE = "oracle-documents"
+SCREENS = ("documents", "page")
 
 #: How many pages the first screen names as new.
 MOST_FRESH = 20
@@ -126,6 +131,10 @@ class Library:
         self._tasks = tasks
         self._readings = _Kept(KEPT_READINGS)
         self._answers = _Kept(KEPT_READINGS * 4)
+
+    def contribution(self) -> Contribution:
+        """The feature as the host is handed it: the builds go on while the page is served."""
+        return Contribution(FEATURE, routes=self.group(), background=self._builds, screens=SCREENS)
 
     def group(self) -> RouteGroup:
         return RouteGroup(contract.FEATURE.id, tuple(

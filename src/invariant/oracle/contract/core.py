@@ -96,12 +96,14 @@ class Feature:
     """What one module of the contract declares: its routes, under its name.
 
     ``owner`` is the plug-in the feature belongs to, ``None`` for the host's
-    own, which decides where the app's generated types go.
+    own, which decides where the app's generated types go. ``speaks`` are types
+    its file holds although none of its routes names them.
     """
 
     id: str
     owner: str | None
     routes: tuple[Route, ...]
+    speaks: tuple[type, ...] = ()
 
 
 # -- types as a schema ---------------------------------------------------------
@@ -189,6 +191,8 @@ def document(feature: Feature) -> dict[str, Any]:
     routes = [{"method": route.method, "path": BASE + route.path,
                "request": end(route.request), "answer": end(route.answer)}
               for route in feature.routes]
+    for kind in feature.speaks:
+        _schema(kind, defs, seen)
     return {"$schema": DIALECT, "$defs": defs, "x-owner": feature.owner, "x-routes": routes}
 
 

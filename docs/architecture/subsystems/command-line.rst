@@ -31,6 +31,7 @@ What the command line calls, each arrow with what it carries:
            CQVERBS["commands/queue: unwait, retry, remove (ADR-045 I7)"]
            CDESK["question_desk: a question's steps put together (ADR-045 I8)"]
            CSETWIRE["setting_wiring, setting_facts, setting_allowing (ADR-045 I17)"]
+           CSIGNWIRE["signoff_wiring, signer_removal (ADR-045 I13)"]
            CSPEECH["speech_install: oracle speech (ADR-045 I11)"]
        end
        CAGENTS["core: agents"]
@@ -76,7 +77,7 @@ What the command line calls, each arrow with what it carries:
        QUESTD["domains: questions"]
        SETDS["domains: settings, settingplaces, settingread, settingsigned, macsettings"]
        OAPP["oracle: the app's features, appfiles, reads, documents/builds"]
-       OSET["oracle: settings, signedruns"]
+       OSET["oracle: settings, signoffs, signedruns"]
        OQSTEP["oracle: questionstep, typed"]
        OHIST["oracle: history"]
        GDOM["domains: guidelines"]
@@ -120,6 +121,8 @@ What the command line calls, each arrow with what it carries:
        PLAN["core: plan"]
        QUEUED["domains: queue"]
        RULES["core: rules"]
+       CBLOCKED["core: blocked"]
+       CROUTES["core: routes"]
        SESSION["domains: session"]
        SIGNDOM["domains: signing"]
        SPHINX["adapters: sphinx"]
@@ -152,6 +155,8 @@ What the command line calls, each arrow with what it carries:
        CLI -. "injects the sharing domain of a project with a batch on into ChainHands (ADR-046 D13)" .-> OCHAINSTEP
        CLI -- "pipeline run: as_it_is, injected into the plug-in's handler (ADR-046 D18)" --> HEAVYRUND
        CLI --> RULES
+       CLI -- "choices: check, for a rule named on its line (ADR-044 I1)" --> CBLOCKED
+       CLI -- "lines: the block a refused step prints (ADR-044 I1)" --> CROUTES
        CLI --> MANIFEST
        CLI --> PLAN
        CLI -. injects .-> CCTEL
@@ -305,6 +310,10 @@ What the command line calls, each arrow with what it carries:
        CSETWIRE --> SETDS
        CSETWIRE --> CSET
        CSETWIRE -- "SettingsPage over the command's own pieces" --> OSET
+       CLI --> CSIGNWIRE
+       CSIGNWIRE -- "the feature over the page's own desk" --> OSET
+       CSIGNWIRE --> SIGNDOM
+       CSIGNWIRE --> CHOME
        CSETWIRE -- "the model ladder, forbidden models, effort levels" --> CC
        CSPEECH -- "whisper-cpp on Apple's chips, handed in" --> CCBREW
        CLI -- "rules loosen, rules carry-over, rules list, doctor's rulings row" --> CRULINGS

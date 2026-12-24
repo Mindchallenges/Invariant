@@ -194,10 +194,13 @@ class TestTheGateReadsTheGrant:
         assert not result.verdict.ok
         assert "override held" not in result.verdict.detail
 
-    def test_the_fix_names_the_override_by_guideline_id(self, make_manifest, tree):
+    def test_the_fix_says_how_and_what_stopped_says_which_rule(self, make_manifest, tree):
+        """DEC_ADR_044_D6: the override is one of the ways, asked of ``stopped``."""
         write(tree, "app/m.py", "print(x)\n")
         result = clean_with(context(make_manifest, tree, ["app/m.py"]))
-        assert any(f"invariant override {PRINT} --reason" in fix for fix in result.verdict.fixes)
+        assert not any("invariant override" in fix for fix in result.verdict.fixes)
+        (stopped,) = result.verdict.stopped
+        assert (stopped.rule, stopped.files) == (PRINT, ("app/m.py",))
 
     def test_evaluating_it_never_spends_the_grant(self, make_manifest, tree):
         write(tree, "app/m.py", "print(x)\n")

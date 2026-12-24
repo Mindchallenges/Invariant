@@ -40,12 +40,13 @@ from invariant.oracle.web import Request
 
 IDENTITY = "example.org/acme/widgets"
 
-#: Every command that files a signing request (cli/main, domains/queue).
-RULING_COMMANDS = ("guidelines except", "guidelines loosen", "guidelines retire",
-                   "guidelines add", "guidelines amend", "guidelines adopt",
-                   "guidelines plugins essential",
-                   "guidelines plugins approve", "override", "queue add", "queue model",
-                   "session next")
+#: The commands that file a signing request and are no way past a block, whose
+#: words the page holds itself. A way's come with the read (ADR-044 D8).
+RULING_COMMANDS = ("guidelines add", "guidelines amend", "guidelines adopt", "queue add",
+                   "queue model", "session next")
+#: What ``oracle/signing`` answers for a request that asks for a one-time pass.
+ONCE = {"id": "once", "title": "Give it a one-time pass", "name": None,
+        "does": "Lets this change pass this one rule, once. The rule stays as it is."}
 
 
 def _read(*requests, available=True, **over):
@@ -59,7 +60,8 @@ def _request(**over):
             "shown": ["override some.rule: a guideline only the user rules on",
                       "  reason: the check reads the old layout"],
             "question": "Grant this override?", "who": "owner", "reason": None,
-            "when": NOW - 300, "expires": NOW - 300 + REQUEST_HOURS * 3600, "signed": False}
+            "when": NOW - 300, "expires": NOW - 300 + REQUEST_HOURS * 3600, "signed": False,
+            "way": ONCE}
     if over.pop("plain", False):
         return {**base, **over}
     return {**base, "rp_id": RP_ID, "keys": ["CQ"], "challenge": "AQID", **over}
@@ -95,7 +97,7 @@ class TestTheCard:
     def test_the_card_says_what_waits_in_plain_words(self):
         (card,) = _needs(panel.view(_doc(), signing=_read(_request())))
         assert card["project"] == "widgets" and card["age"] == "5 min"
-        assert card["title"] == "Sign an exception for one session"
+        assert card["title"] == "Give it a one-time pass"
         assert card["chips"] == [{"text": panel.WORDS["signing_waiting"],
                                   "tone": panel.TONE_NEEDS}]
         assert card["note"] == panel.WORDS["signing_holds"]
@@ -104,7 +106,7 @@ class TestTheCard:
         assert "override" not in json.dumps(card)
 
     def test_an_unknown_command_is_signed_as_a_ruling_never_by_its_name(self):
-        (card,) = _needs(panel.view(_doc(), signing=_read(_request(command="frobnicate now"))))
+        (card,) = _needs(panel.view(_doc(), signing=_read(_request(command="frobnicate now", way=None))))
         assert card["title"] == panel.WORDS["signing_ruling"] == "Sign a ruling"
         assert "frobnicate" not in json.dumps(card)
 
@@ -156,11 +158,11 @@ class TestTheScreen:
     def test_it_says_what_is_asked_who_asks_and_what_follows(self):
         _, screen = self._screen(reason="the check reads the old layout")
         assert screen["kicker"] == "Signature · widgets"
-        assert screen["title"] == "Sign an exception for one session?"
+        assert screen["title"] == "Give it a one-time pass?"
         assert screen["chip"] == {"text": panel.WORDS["signing_waiting"] + " · 5 min",
                                   "tone": panel.TONE_NEEDS}
         assert screen["lead"] == panel.WORDS["signature_waits"].format(left="23 h")
-        assert screen["does"] == panel._RULINGS["override"][1]
+        assert screen["does"] == ONCE["does"]
         assert screen["asks"] == panel.WORDS["signature_asks"].format(project="widgets",
                                                                       who="owner")
         assert screen["why"] == "the check reads the old layout"
@@ -383,7 +385,7 @@ class TestTheCardOnThePage:
        note: texts(card(), "note"), buttons: texts(card(), "btn"),
        sections: texts(screen(), "section-label"), doc: document.title});""")
         assert result["first"] is True
-        assert result["title"] == ["Sign an exception for one session"]
+        assert result["title"] == ["Give it a one-time pass"]
         assert result["project"] == ["widgets"]
         assert result["chips"] == ["Waiting for your signature"]
         assert result["note"] == [panel.WORDS["signing_holds"]]
@@ -423,11 +425,11 @@ class TestTheCardOnThePage:
        outcomes: texts(screen(), "outcome-line"),
        technical: texts(screen(), "disclosure").join(" ")});""")
         assert result["kicker"] == ["Signature · widgets"]
-        assert result["title"] == ["Sign an exception for one session?"]
+        assert result["title"] == ["Give it a one-time pass?"]
         assert result["chips"] == ["Waiting for your signature · 5 min"]
         assert result["notes"][0] == panel.WORDS["signature_waits"].format(left="23 h")
         assert result["labels"][:3] == ["What it does", "Who asks, and why", "What you sign"]
-        assert result["body"][0] == panel._RULINGS["override"][1]
+        assert result["body"][0] == ONCE["does"]
         assert "stale check" in result["notes"]
         assert result["shown"] == _request()["shown"]
         assert result["buttons"] == ["Sign with your passkey", "Decline…"]

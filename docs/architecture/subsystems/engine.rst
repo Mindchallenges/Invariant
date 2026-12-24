@@ -84,6 +84,8 @@ What the engine's modules call, each arrow with what it carries:
            CPICT["pictures (ADR-045 I10)"]
            CSPOKEN["spoken (ADR-045 I11)"]
            CVIEWS["needviews (ADR-045 I23)"]
+           CROUTES["routes (ADR-044 D1): the ways past a block, Returns, Case, Choices"]
+           CBLOCKED["blocked (ADR-044 D12): what stopped, as cases"]
        end
        AGENTS["data: agents/*.md"]
        CONFDATA["data: conformance/*/"]
@@ -93,6 +95,16 @@ What the engine's modules call, each arrow with what it carries:
        PROF["data: profiles/*.yaml"]
        QCAT["data: questionnaire/catalogue.yaml"]
        adapters["None: adapters"]
+       CBLOCKED -- "Case, choices" --> CROUTES
+       CBLOCKED -- "Evaluated, Verdict.stopped; guideline_override_refusal, KnownList, load_ruleset" --> RULES
+       CBLOCKED -- "returns_of; exception_refusal, lowering_refusal, removal_refusal" --> CGUIDE
+       CBLOCKED -- "load_user_config, signers_of: who can sign" --> CHOME
+       RULES -- "Stopped, Against, Place, Refusal: what stopped, and why a pass is refused (ADR-044 I1)" --> CROUTES
+       CGUIDE -- "Returns, Refusal (ADR-044 D3, D4)" --> CROUTES
+       CVERD -- "Stopped, Against; the spelling of a way's command (ADR-044 I1)" --> CROUTES
+       CFIND -- "the spelling of a way's command" --> CROUTES
+       MANIFEST -- "the spelling of a way's command" --> CROUTES
+       CRULINGS -- "the spelling of a way's command" --> CROUTES
        CQUEUE -- "lock, write: the state root's lock, an atomic replace" --> STORE
        CQUEUE -- "main_checkout, toplevel: one queue per project" --> GIT
        CSTORES -- "commit_changed: commit_paths, a WRITE in a store's main checkout (ADR-035 D6, inc 2; ADR-036 D2)" --> GIT

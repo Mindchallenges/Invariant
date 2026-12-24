@@ -66,9 +66,14 @@ ADR-045: I13 to I16
           - ``Removing``: ``signer``
           - ``Change``
 
+     *Amended 2026-12-24 by* :need:`DEC_ADR_045_I13B`: three more, to look at a removal, sign it
+     and go back from it.
+
    - **The types.** ``Way``, ``Ways``, ``Follows``, ``Change``, ``Planned`` and their parts are in
      ``contract/shared``; the settings' own move there with their names, so its schema stays as
-     it is.
+     it is. The host's own parts draw them, so ``shared`` is written as a file too,
+     ``shared.schema.json``, with no owner and no route: a ``Feature`` may name what it ``speaks``
+     beside its routes. The app's types for the host are made from it, as every other's are.
 
      .. list-table::
         :header-rows: 1
@@ -88,9 +93,10 @@ ADR-045: I13 to I16
         * - ``Follows``
           - ``permanent``, ``says``, ``adds`` (a rule's own sentence, or null)
         * - ``Way``
-          - ``id``, ``title``, ``when``, ``recommended``, ``at_mac``, ``does``, ``follows`` (null for
-            the fix), ``reach``, ``skips``, ``recorded``, ``undo``, ``good``, ``cost``, ``note`` (or
-            null), ``line`` (to copy, only where ``at_mac``), ``then`` (what the button leads to)
+          - ``id``, ``title``, ``when`` (what its closed row says: for the fix, who does it),
+            ``recommended`` (the fix alone), ``at_mac``, ``does``, ``follows`` (null for the fix),
+            ``reach``, ``skips``, ``recorded``, ``undo``, ``good``, ``cost``, ``note`` (or null),
+            ``line`` (to copy, only where ``at_mac``), ``then`` (what the button leads to)
         * - ``Ways``
           - ``open`` (of ``Way``), ``withheld`` (each ``title``, ``why``)
         * - ``Signers``
@@ -105,7 +111,12 @@ ADR-045: I13 to I16
      lines opened and no table.
    - **The ways** are drawn by the host's ``ui/parts/Ways`` and ``Follows``, since the task's screen
      draws the same (:need:`DEC_ADR_045_I14`). The feature gives the button's words and what a tap
-     does.
+     does, and, once a way was asked for or where nothing can be asked here, what stands in the
+     button's place. ``Follows`` never folds: what is permanent has a frame in ``warn``, and
+     its first sentence is bold. In a way that is opened it stands right under what the way does,
+     before everything else, so nobody reaches the button without it. What is typed to the agent
+     belongs to its way and stays when the ways are read again. Each way is a ``Row``, the
+     host's row that opens in place.
    - **Asking for another way** is the decline with ``way``, the id of one that request offers and
      that is not at the Mac only; else 400. It needs no passkey, over plain HTTP too.
    - **The card** is ``signature``, the first of all: "Billing asks for your sign-off: a one-time
@@ -121,11 +132,16 @@ ADR-045: I13 to I16
      list it changes, and not among the devices'.
    - **The passkey step is the host's,** as the passkey is: ``use-cases/change.ts`` (plan, apply,
      asked, signed, done) and ``ui/parts/PasskeyStep``, taken out of the settings' folder. The
-     settings, a task, a new conversation, the house rules and the devices all use it. The port
-     ``Passkey`` gains ``create``.
+     settings, a task, a new conversation, the house rules and the devices all use it. A feature
+     hands in ``ChangeSteps``, one function a step, each over its own route; what is picked and
+     what outlives a reload stay the feature's. The port ``Passkey`` gains ``create``. The browser
+     is asked in the call itself, and where it says that nobody has just tapped, no key is made.
+     The line to copy (``ui/parts/Line``) moves to the host with it.
    - **A screen that is not there.** A plug-in can be left out, so ``slots.Contribution`` gains
      ``screens``, the names of its own, and ``slots`` leaves out an action or a count that opens one
-     nobody has.
+     nobody has. A card is not left out with it, or the page would say that nothing waits: it
+     loses its button and says "Look at it on the Mac." Today's page and a stop's sheet are no
+     feature's screens and are always there.
    - **The words of a way** follow ruling 37, which is later than the texts of
      :need:`DEC_ADR_044_D2`. They are the same in the terminal, in an agent's report and here:
 
@@ -152,8 +168,12 @@ ADR-045: I13 to I16
 
      The one-line summaries and the sentences of :need:`DEC_ADR_044_D3` are read through the same
      table. A command in a line to copy keeps its spelling.
-   - **Patterns.** ``SignDesk`` is an Adapter's port (``patterns.rst#gof.adapter``). The table from a
-     command to its words names none: declared rows.
+   - **Patterns.** ``SignDesk`` is an Adapter's port (``patterns.rst#gof.adapter``). A change is a
+     Command (``patterns.rst#gof.command``), as a setting's was. ``ChangeSteps`` names none: it is
+     the feature's routes, handed over as functions. Nor does the table from a command to its
+     words: declared rows.
+   - **Built first,** on 2026-12-24 and by itself, since two screens stand on it: the types, the
+     screens' names, the passkey step, ``create``, ``Ways``, ``Follows`` and ``Row``. No new screen.
 
 .. dec:: ADR-045 increment 14: a task's screen from the reads, its steps and their results, and what stops it with the ways to answer
    :id: DEC_ADR_045_I14

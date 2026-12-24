@@ -338,6 +338,17 @@ def test_a_feature_of_the_app_is_proven_in_both_its_halves(monkeypatch):
     assert asked == ["engine"]
 
 
+def test_the_sign_offs_are_proven_absent_and_locked():
+    """They ask the user for what holds an agent, so a build that leaves them out
+    is one whose agents ask on today's page alone (DEC_ADR_045_I13B)."""
+    keys = {run.key for run in guidelines.removal_matrix(the_map())}
+    assert {"absent:oracle-signing", "locked:oracle-signing"} <= keys
+    assert the_map().dependants_of(["oracle-signing"]) == ()
+    assert modules_of(the_map(), {"oracle-signing"}) == [
+        "invariant.oracle.signerkeys", "invariant.oracle.signoffs",
+        "invariant.oracle.signoffwords"]
+
+
 def test_a_removed_module_cannot_be_imported():
     """The exclusion holds: a build that leaves a plug-in out and then asks
     for one of its modules fails, rather than finding it anyway."""

@@ -193,6 +193,8 @@ Decisions
 - :need:`D10 <DEC_ADR_044_D10>`: Rulings 5 and 9: a forced advance is signed on the page, over exactly the checks it was shown to pass, and so is lowering a check
 - :need:`D11 <DEC_ADR_044_D11>`: No configuration key is added
 - :need:`D12 <DEC_ADR_044_D12>`: Owners: core/routes declares and derives, core/blocked reads the case, the surfaces draw
+- :need:`I1 <DEC_ADR_044_I1>`: Increment 1 as built: the ways past a block, and the three guideline gates that show them
+- :need:`I4 <DEC_ADR_044_I4>`: Increment 4 as built, but for its screen: a request carries the ways of its case, and a decline can name one
 
 .. toctree::
    :maxdepth: 1
@@ -200,6 +202,8 @@ Decisions
    ADR-044/D1
    ADR-044/D3
    ADR-044/D8
+   ADR-044/I1
+   ADR-044/I4
 
 .. invariant: allow-privacy
 
@@ -217,6 +221,9 @@ its own, docs first, scoped tests only (:need:`DEC_ADR_010_D10`), queued as
 *Note of 2026-12-23:* increments 1, 2, 4 and 5 are built in ADR-045's stage E
 (:doc:`who builds what </decisions/ADR-045/plans-e-f>`), and of 6 the signed lowering
 of a check, through ``config set``. 3 and the rest of 6 keep their own entries.
+
+*Note of 2026-12-24:* increment 1 is built as :need:`DEC_ADR_044_I1` says, and increment 4 but for its
+screen as :need:`DEC_ADR_044_I4` says; the screen is :need:`DEC_ADR_045_I13`'s.
 
 .. list-table::
    :header-rows: 1

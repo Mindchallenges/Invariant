@@ -108,6 +108,9 @@
    (``signing.wait_minutes``) returns a verified signature, then report
    ``working`` and carry the ruleset and ``signed-rulings.jsonl`` as files
    of the change. A refusal is handed back ``[NEEDS-USER]``, never rerun.
+   A decline that names another way is followed: the cause is fixed, or the
+   line the command prints is run as it stands and waited for
+   (:need:`DEC_ADR_044_I4`).
    Optional proposals stay lines in the report, and with no signer, or
    several, every ruling is proposed as before. Neither answers a ruling's
    question, nor edits the ruleset, the signers or the log by hand.

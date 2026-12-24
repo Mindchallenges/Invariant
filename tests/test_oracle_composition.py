@@ -8,12 +8,14 @@ nothing (``RecordingWeb``) and no thread builds documents (``oracle_builds``).
 
 from __future__ import annotations
 
+import ast
 import contextlib
 import json
 import os
 import re
 import subprocess
 from dataclasses import replace
+from itertools import pairwise
 from pathlib import Path
 
 import pytest
@@ -126,6 +128,20 @@ def test_the_first_screens_answer_over_a_real_project(page, billing):
     assert page.read("/conversation?of=" + f"{key}|s-1".replace("|", "%7C"))["title"]
 
 
+def test_each_feature_names_the_screens_its_half_in_the_app_has(
+        billing, oracle_web, monkeypatch):
+    """So an action that opens one is drawn where the feature is, and only there."""
+    made, make = [], cli_main._oracle_features
+    monkeypatch.setattr(cli_main, "_oracle_features",
+                        lambda parts: made.append(make(parts)) or made[-1])
+    Page(oracle_web)
+    app = Path(__file__).parents[1] / "oracle-app/src/plugins"
+    drawn = {f"oracle-{index.parent.name}": re.findall(r'\bpath: "([^"]*)"', index.read_text("utf-8"))
+             for index in app.glob("*/index.ts")}
+    assert all(drawn.values())
+    assert {f.id: list(f.screens) for f in made[-1] if f.screens} == drawn
+
+
 def test_the_features_stand_in_the_order_of_a_tasks_one_card():
     assert list(cli_main._ORACLE_FEATURES)[:3] == ["oracle-questions", "oracle-queues", "today"]
 
@@ -171,7 +187,11 @@ def test_a_library_that_cannot_be_made_is_said_and_costs_nothing_else(
 
 
 def test_without_its_line_doctor_says_nothing_of_the_library(monkeypatch):
-    monkeypatch.delitem(cli_main._ORACLE_FEATURES, "oracle-documents")
+    # A list of its own: ``delitem`` puts the line back at the end, and the order is that of
+    # the cards, for every later test of this process too (BUG_231).
+    monkeypatch.setattr(cli_main, "_ORACLE_FEATURES", {
+        name: line for name, line in cli_main._ORACLE_FEATURES.items()
+        if name != "oracle-documents"})
     assert [label for label, _ok, _said in cli_main._oracle_app_checks()] == ["oracle speech"]
 
 
@@ -494,13 +514,39 @@ def test_it_opens_there_drops_the_address_and_goes_back_to_the_overview():
 
 
 def test_whoever_starts_the_web_agent_stands_behind_the_seams():
-    """No test runs git, Sphinx or a speech program of this Mac on its own thread.
-    The removal test's run is the one without them: it proves the real builder, in
-    an interpreter of its own and a home with no project, so it finds nothing to
-    build."""
-    here, proven_real = Path(__file__).parent, "test_plugin_removal.py"
-    starts = re.compile(r'main\(\[\s*"oracle", "(web|speech)"|cmd_oracle_web\(')
-    bare = [f.name for f in sorted(here.glob("test_*.py"))
-            if f.name != proven_real and starts.search(text := f.read_text(encoding="utf-8"))
-            and "from web_seams import builds_seam, speech_seam" not in text]
+    """No test runs git, Sphinx or a speech program of this Mac on its own thread."""
+    bare = [f.name for f in sorted(Path(__file__).parent.glob("test_*.py"))
+            if _starts_it_bare(_run_here(f.name, f.read_text(encoding="utf-8")))]
     assert bare == []
+
+
+def _starts_it_bare(text: str) -> bool:
+    return (re.search(r'main\(\[\s*"oracle", "(web|speech)"|cmd_oracle_web\(', text) is not None
+            and "from web_seams import builds_seam, speech_seam" not in text)
+
+
+def _run_here(name: str, text: str) -> str:
+    """``text`` as this interpreter runs it. The removal test's ``BUILD`` is the one
+    text left out: it proves the real builder, in an interpreter of its own and a
+    home with no project, so it finds nothing to build."""
+    if name != "test_plugin_removal.py":
+        return text
+    tree = ast.parse(text)
+    (build,) = [node.value for node in tree.body if isinstance(node, ast.Assign)
+                and [ast.unparse(target) for target in node.targets] == ["BUILD"]]
+    handed = [after for node in ast.walk(tree) if isinstance(node, ast.List)
+              for before, after in pairwise(node.elts) if ast.unparse(before) == "'-c'"]
+    used = [node for node in ast.walk(tree) if isinstance(node, ast.Name) and node.id == "BUILD"
+            and isinstance(node.ctx, ast.Load)]
+    assert used and all(node in handed for node in used), "BUILD runs in its own interpreter alone"
+    return text.replace(ast.get_source_segment(text, build), "")
+
+
+def test_the_removal_test_is_excepted_for_its_own_interpreters_text_alone():
+    name = "test_plugin_removal.py"
+    text = (Path(__file__).parent / name).read_text(encoding="utf-8")
+    assert _starts_it_bare(text) and not _starts_it_bare(_run_here(name, text))
+    later = text + "\n\ndef test_later():\n    cli_main.cmd_oracle_web(None)\n"
+    assert _starts_it_bare(_run_here(name, later))
+    with pytest.raises(AssertionError, match="its own interpreter alone"):
+        _run_here(name, text + "\n\nexec(BUILD)\n")

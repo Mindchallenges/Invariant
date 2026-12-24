@@ -82,6 +82,11 @@ class Place(Protocol):
     path: Path
     prefix: tuple[str, ...]
     log: Path
+    #: The level that was named, ``None`` for the place's own.
+    level: str | None
+    #: Whether it was named by the folder a command stands in, which may be a
+    #: task's own, and not by the project's name.
+    here: bool
 
     def read(self) -> str: ...
 
@@ -150,6 +155,7 @@ class ProjectPlace:
     #: Raises where a store's documents are held by somebody else.
     admit: Callable[[list[Path]], None] | None = None
     level: str | None = None
+    here: bool = False
 
     def __post_init__(self) -> None:
         self.target = rulings.own_level(self.manifest)
@@ -280,6 +286,7 @@ class MacPlace:
         self.prefix = ("defaults",) if self.defaults else ()
         self.key, self.name, self.identity = str(self.path), ON_THIS_MAC, "this Mac"
         self.where = "on this Mac"
+        self.level, self.here = ("user" if self.defaults else None), False
         self.log = invariant_home(self.env) / LOG_NAME
 
     def read(self) -> str:

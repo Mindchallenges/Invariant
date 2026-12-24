@@ -4,7 +4,7 @@ The interface under ``/api/v1``
 .. iface:: The app's interface
    :id: IF_APP_API
    :uses: COMP_ORACLE_CONTRACT, COMP_ORACLE_APPAPI, COMP_ORACLE_ROUTES
-   :decided_by: DEC_ADR_045_D2, DEC_ADR_045_I4, DEC_ADR_045_I5, DEC_ADR_045_I7, DEC_ADR_045_I9, DEC_ADR_045_I15, DEC_ADR_045_I18, DEC_ADR_045_I21
+   :decided_by: DEC_ADR_045_D2, DEC_ADR_045_I4, DEC_ADR_045_I5, DEC_ADR_045_I7, DEC_ADR_045_I9, DEC_ADR_045_I13, DEC_ADR_045_I15, DEC_ADR_045_I18, DEC_ADR_045_I21
 
    Where the app asks the Mac: HTTP on the web agent's own port, JSON in one envelope, every
    type declared once in ``oracle/contract`` and written as a JSON Schema into
@@ -187,6 +187,56 @@ documents.
      - ``Change``
    * - ``POST /settings/decline``
      - ``Declining``: the turn
+     - ``Change``: "Go back"
+
+``oracle-signing``: a sign-off, and who can sign
+------------------------------------------------
+
+Below ``/signing``. A request's id is 12 hex digits. What the passkey gave is ``Signature``: what it is for and the
+assertion's four fields.
+
+.. list-table::
+   :header-rows: 1
+   :widths: 42 34 24
+
+   * - Route
+     - Sent
+     - Answers
+   * - ``GET /signing/request?id=``
+     - (none)
+     - ``Signoff``
+   * - ``POST /signing/sign``
+     - ``Signature``, for the request
+     - ``Signoff``
+   * - ``POST /signing/decline``
+     - ``Declining``: the note, and the way asked for instead, each or null. No passkey, over plain HTTP too
+     - ``Signoff``
+   * - ``GET /signing/signers``
+     - (none)
+     - ``Signers``
+   * - ``POST /signing/signers/begin``
+     - (nothing)
+     - ``Making``: what a browser makes a passkey from, and until when
+   * - ``POST /signing/signers/add``
+     - ``Made``: the name, and what the browser gave
+     - ``Signers``, the new one waiting
+   * - ``POST /signing/signers/approve``
+     - ``Signature``, for the waiting passkey
+     - ``Signers``
+   * - ``POST /signing/signers/refuse``
+     - ``Refusing``: "It is not mine". No passkey
+     - ``Signers``
+   * - ``POST /signing/signers/remove``
+     - ``Removing``: which one
+     - ``Change``, with a turn
+   * - ``GET /signing/signers/removal?turn=``
+     - (none)
+     - ``Change``, with what to sign once it asks
+   * - ``POST /signing/signers/removal/sign``
+     - ``Signature``, for the removal
+     - ``Change``
+   * - ``POST /signing/signers/removal/stop``
+     - ``Stopping``: the turn
      - ``Change``: "Go back"
 
 ``oracle-sessions``: a conversation

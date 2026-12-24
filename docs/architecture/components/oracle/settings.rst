@@ -4,7 +4,7 @@ The Settings screen's half in the engine
 .. comp:: ``oracle/settings``
    :id: COMP_ORACLE_SETTINGS
    :part_of: SUB_ORACLE
-   :uses: COMP_CORE_SETTINGS, COMP_CORE_SETTINGS_VALUES, COMP_CORE_SETTINGS_WORDS, COMP_CORE_ACCEPTED, COMP_CORE_PLAINWORDS, COMP_DOMAINS_SETTINGS, COMP_DOMAINS_SETTINGREAD, COMP_DOMAINS_SETTINGPLACES, COMP_ORACLE_SIGNEDRUNS, COMP_ORACLE_CONTRACT, COMP_ORACLE_ROUTES
+   :uses: COMP_CORE_SETTINGS, COMP_CORE_SETTINGS_VALUES, COMP_CORE_SETTINGS_WORDS, COMP_CORE_ACCEPTED, COMP_CORE_PLAINWORDS, COMP_DOMAINS_SETTINGS, COMP_DOMAINS_SETTINGREAD, COMP_DOMAINS_SETTINGPLACES, COMP_ORACLE_SIGNEDRUNS, COMP_ORACLE_CONTRACT, COMP_ORACLE_ROUTES, COMP_ORACLE_SLOTS
 
    **Owns:** the engine's half of the plug-in ``oracle-settings`` (:need:`DEC_ADR_045_I18`):
    seven routes, the rows of a project and of this Mac, one setting whole, and a change as
@@ -12,7 +12,8 @@ The Settings screen's half in the engine
    again when one of its files changed; one that cannot be read says so on its own button. A
    ``turn`` is a seal over the device, the plan's digest and how many changes the device has
    begun, so a second tap begins nothing. ``DOORS`` are the six rows that stand on no
-   setting. "Alerts on this device" leads to today's page at its Settings; each other has a
+   setting. "Alerts on this device" leads to today's page at its Settings, and "Passkeys that can
+   sign" to the feature ``oracle-signing``'s screen; but for the alerts each has a
    sheet of its own, under a key that begins with ``door.``: what it is, that it is done at
    the Mac, and the lines to run there.
 
@@ -32,7 +33,8 @@ The Settings screen's half in the engine
    environment and files its request with it, so the page finds its own request and nobody is
    notified of what they are looking at. One run at a time for a device. Nobody signs within
    three minutes, or "Go back" is tapped: the request is declined and the command ends. Each
-   run is written in the audit when it begins and when it is over. ``Requests``, the signing
+   run is written in the audit when it begins and when it is over. The settings and who can
+   sign have their runs apart, and each line says which it was of. ``Requests``, the signing
    requests of this Mac, is a Repository's port (``patterns.rst#enterprise.repository``) that
    ``core/signingstore`` fills; ``Process``, the program while it runs, is an Adapter's
    (``patterns.rst#gof.adapter``), filled by ``Subprocess``.

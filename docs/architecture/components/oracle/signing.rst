@@ -28,6 +28,11 @@
    while the web agent knows that run (``looked_at``): its user is looking at it
    already (:need:`DEC_ADR_045_I18`)
 
+   A decline may name another way, refused with 400 where the request does not offer it. ``way``
+   answers what a ruling asks for in words, from its signed plan alone, with the line that does the
+   same at a terminal; of the ways beside the request it takes what follows and nothing else
+   (:need:`DEC_ADR_044_I4`)
+
    **Never does:** write a ruling (the command does); write a signer other
    than by an approval that verified; revoke a key (``guidelines signer
    revoke`` does, at a terminal); offer signing over plain HTTP; import

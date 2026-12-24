@@ -37,6 +37,7 @@ from ..core.inplace import NotInPlace, Put, TakeOut, edited
 from ..core.settings import Comparison, Direction, Found
 from ..core.settings_orders import canonical
 from ..core.settings_signed import COMMAND
+from ..core.settings_values import as_typed
 from ..core.signing import PARTS_KEY, Confirmation, Part, SignedRecord
 from ..core.signingstore import RulingLog
 from ..core.textfile import read_exact, write_exact
@@ -93,6 +94,10 @@ class Step:
     busy: str | None = None
     #: The rulings the load asks for with it (``core/rulings``).
     rulings: tuple[str, ...] = ()
+    #: The level that was named, and whether the folder the command stands in is
+    #: meant (:class:`Place`): with them the same change can be typed again.
+    level: str | None = None
+    here: bool = False
 
     @property
     def left_out(self) -> str | None:
@@ -228,7 +233,7 @@ class Settings:
             place=place.key, name=place.name, where=place.where, identity=place.identity,
             file=place.path.name, before=before, after=None, was=was, becomes=None,
             was_says=settings.in_words(wanted.key, was, held.facts), becomes_says=None,
-            comparison=None, locked=False, warning=None)
+            comparison=None, locked=False, warning=None, level=place.level, here=place.here)
         refused = self._not_here(wanted, found, held)
         if refused is not None:
             return replace(step, refused=refused)
@@ -402,6 +407,9 @@ def confirmation(plan: Plan, parts: Sequence[Part]) -> Confirmation:
         payload={
             "key": plan.wanted.key, "name": plan.found.name, "values": values,
             "was": plan.was_says, "becomes": plan.becomes_says, "warning": plan.warning,
+            "typed": as_typed(plan.found, plan.wanted.value, unset=plan.wanted.unset),
+            "level": next((step.level for step in plan.steps), None),
+            "here": any(step.here for step in plan.steps),
             "projects": count, PARTS_KEY: [part.fingerprint() for part in parts],
         })
 

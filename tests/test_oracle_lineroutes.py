@@ -23,7 +23,8 @@ def _card(reads):
 
 def _ask(machine, path, **query):
     features = [slots.Contribution("oracle-questions", cards=_card,
-                                   actions=lambda subject, reads: [OPENS])]
+                                   actions=lambda subject, reads: [OPENS],
+                                   screens=("question",))]
     features.append(lineroutes.contribution(machine.read, lambda: features))
     router = Router([features[-1].routes])
     endpoint, parts = router.find("GET", path)

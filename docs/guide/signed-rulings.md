@@ -77,7 +77,9 @@ names the terminal line instead.
 
 ## 4. Revoke a key
 
-A lost or retired device's key is revoked at a terminal:
+A lost or retired device's key is removed in the oracle's app, under "Who can sign": another of
+your passkeys signs it, never the one that goes, and the last one stays. Or it is revoked at a
+terminal:
 
 ```bash
 invariant guidelines signer list              # find its key id
@@ -120,13 +122,20 @@ with your note and the device it came from.
 The card says "Declined. The command stops and the agent reads your note."
 and goes. The waiting command stops at once, exits 1 and writes nothing; its
 output says `declined on the oracle page: <your note>` (under `--json`,
-`refused: "declined"` with `declined: {note}`). Every ruling's card has
+`refused: "declined"` with `declined: {note, route}`). Every ruling's card has
 Decline…: a guideline ruling, a queue entry on a costly model and a
 session's continuation.
 
 A declined request stays declined for its 24 hours: running the same command
 again answers "declined" at once, with no new card and no push. A changed
 command (another path, reason or rule) is a new request.
+
+A decline can also name the way you want instead, one of those that the
+request itself carries: fix the cause, a pass for one file, and so on. The
+command then ends with that way and the line to run, for example `The user asks
+for “Give this file a standing pass” instead. Run: invariant guidelines except
+...` (`route` under `--json`). Nothing is let through by asking: a way you have
+to sign comes back to you as a new request.
 
 Until increment 8 of the signed-rulings design (ADR-037 ruling 25) there
 was no Decline button; interrupting the session in its window still works,
@@ -162,7 +171,8 @@ is handed back to you with the command's output; it is not retried.
 When you decline, the agent reads your note and acts on it: it fixes the
 code so the ruling is no longer needed, or changes what it asks (another
 path, reason or rule), which files a new request, and never runs the same
-command again. With no note, or a note it cannot act on, it reports that it
+command again. Where you asked for another way, it takes that one and no
+other. With no note, or a note it cannot act on, it reports that it
 needs you, quoting your note, and hands the ruling back.
 
 With no signer registered nothing changes: the agent proposes the line and

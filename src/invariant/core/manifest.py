@@ -35,7 +35,7 @@ from typing import Any
 
 import yaml
 
-from . import git
+from . import git, routes
 from .agents import TIERS
 from .errors import ManifestError, UnknownRuleError, UsageError
 from .home import UserConfig, load_user_config
@@ -1394,7 +1394,7 @@ class Manifest:
                         f"invariant: INVARIANT_DISABLE names {rule_id!r}, which "
                         f"cannot be set below block here (ADR-018 ruling 1, "
                         f"ruling 19). It was ignored; to pass one change, use "
-                        f"'invariant override', 'pipeline advance --force "
+                        f"'{routes.ONCE}', 'pipeline advance --force "
                         f"--reason' or 'invariant standdown'.",
                         file=sys.stderr,
                     )
@@ -1456,8 +1456,8 @@ class Manifest:
             raise ManifestError(
                 f"enforcement.rules.{rule_id} is {level.value} (from {source}), but "
                 f"{why}. Remove the entry. To pass one change, use the recorded "
-                f"routes: 'invariant override {rule_id} --reason <why>', "
-                f"'invariant pipeline advance <state> --force --reason <why>' or "
+                f"routes: \"{routes.override_line(rule_id)}\", "
+                f"\"{routes.forced_line()}\" or "
                 f"'invariant standdown'."
             )
 

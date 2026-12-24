@@ -6,7 +6,7 @@ Bugs from BUG_001
    :status: filed
    :severity: high
    :slug: hook-fails-open-disarms-every-gate
-   :residue: DECISION 2026-10-20 (user-approved): Consumers get a non-editable / version-pinned install\; the editable install stays only in this repository's own checkout. A mid-edit sentinel was not chosen. The remainder is a deployment/doc change, not an engine change.
+   :residue: DECISION 2026-10-20 (user-approved): Consumers get a non-editable / version-pinned install\; the editable install stays only in this repository's own checkout. A mid-edit sentinel was not chosen. The remainder is a deployment/doc change, not an engine change.; LIVE LEG (since 2026-12-25), on a machine with this repository's checkout and at least one other project with the hooks installed. (1) In the other project run 'command -v invariant' and read direct_url.json in the invariant dist-info of that program's environment: an editable entry means the decision is not in effect. (2) Close every agent window on the machine but one, opened in the other project. (3) In this repository's main checkout, with a clean tree, append to src/invariant/core/rules.py, uncommitted, a second module-level evaluate(*a, **k) that returns a call to an undefined name. (4) In the open window have the agent run a pkill -f with a pattern that matches no process. Live: the command runs and the hook says enforcement is OFF for this call. Gone: it is denied by session.no_machine_wide_kill. (5) Restore the file with git restore before opening any other window. Owed until step 1 shows a non-editable install and step 4 is denied.
    :affects: COMP_HOSTS_CLAUDE_CODE, COMP_CLI_MAIN
 
    An unhandled exception inside the engine is reported as advisory context
@@ -35,6 +35,18 @@ Bugs from BUG_001
    REPRODUCTION: available from the reporting session on request.
 
    **Partly fixed, and the remainder is not a code change.** ``doctor`` now invokes every hook and reads a degraded marker, so an outage is visible instead of silent; the adapter self-check reports tooling reachable only via a fallback. What remains is the deployment: consumers run an editable install of a tree under active development. No gate can fix that, and fail-closed would make a broken library deny the calls that would repair it. Left open deliberately, as an environment decision for the consuming project.
+
+   **Repro debt (since 2026-12-25):** not expressible in-target. The symptom is real, but what remains of it is how a machine installs the library, which no test in this suite can see or turn green. A test that built its own editable install would stay red after the decided remedy, and one that denied on an internal error would contradict the decision above. Live-environment leg: the ``LIVE LEG`` line of the residue.
+
+   What was measured on 2026-12-25, main at 9620689:
+
+   - The decision is not in effect on the machine measured. Every ``invariant`` on PATH leads to one editable install of this repository's main checkout, and every other registered project with hooks installed resolves its shims to it.
+   - In a throwaway copy, one consumer project, one command the engine must deny (``session.no_machine_wide_kill``), one mid-edit library tree. With an undefined name in ``core/rules.py``, the editable install answered exit 0, no decision and the degraded marker; a non-editable install of the same commit still denied. With the tree clean, both denied.
+   - With a syntax error in ``core/rules.py`` the editable install's hook ended in a traceback, exit 1, with no decision and no degraded marker, and ``doctor`` itself ended in the same traceback. The non-editable install still denied.
+   - A pinned copy at ``.claude/invariant/bin/invariant`` in the consumer does not help while an editable one is on PATH: the shims try PATH first.
+   - The README and the installation guide lead with a non-editable install from the repository, not pinned to a version. The guide's "Install the CLI" section still offers the editable clone as a third way, and the contributor steps in both make the clone the machine's one installed tool, so it reaches every project.
+
+   Not settled, and the user's to settle before the leg is run: how the 2026-10-20 decision applies where one shared install also serves this repository's own hooks.
 
 .. bug:: Blocking gates that are structurally inapplicable to a docs-only change
    :id: BUG_002

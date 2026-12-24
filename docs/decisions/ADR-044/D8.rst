@@ -13,6 +13,9 @@ ADR-044: D8 to D12
    screen is drawn once, in the new app (:need:`DEC_ADR_045_D16`,
    :ref:`ruling 28 <adr-045-ruling-28>`).
 
+   *Built 2026-12-24, all but the screen, as* :need:`DEC_ADR_044_I4` *says:* the page sends ``way``,
+   and the command answers with ``route``.
+
    The layout is the approved mockup's (:ref:`ruling 7
    <adr-044-ruling-7>`), copied into :doc:`oracle-panel.rst
    </architecture/oracle-panel>`, "Every way to settle it"; where the two

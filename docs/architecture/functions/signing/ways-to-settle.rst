@@ -4,11 +4,15 @@ Every way to settle it
 **Approved 2026-12-22, not built** (ADR-044 :ref:`ruling 7
 <adr-044-ruling-7>`). ADR-044's increment 4 builds the signature screen's
 part and its increment 5 the stuck session's; until then the sections above
-describe what the page serves. This section copies what the build needs from
+describe what the page serves. *Since 2026-12-24* the request carries its ways and
+a decline can name one ("What a request carries", below). This section copies what the build needs from
 the approved mockup, and wins where the two disagree. It changes screen 11
 and screen 2 and one sentence of a card. No screen and no token is new. Two
 kinds of block are new and approved with it: the block that says what
 follows, and the row of a way that opens in place.
+
+*Since 2026-12-23* the screens are drawn in the new app alone, and the words are read through
+the table of :need:`DEC_ADR_045_I13` (ADR-045 :ref:`ruling 37 <adr-045-ruling-37>`).
 
 .. invariant: allow-privacy
 
@@ -39,6 +43,50 @@ takes a way back and the check's own fix lines are the terminal's and are
 not drawn.
 ``panel.WORDS`` gains only the labels and buttons below. One piece of
 ``oracle/webpage`` draws the list for both screens.
+
+What a request carries (built)
+------------------------------
+
+:need:`DEC_ADR_044_I4`. The ways stand beside the plan in the request's file, so the digest, the
+challenge and the signed record are the same with and without them.
+
+.. mermaid::
+
+   sequenceDiagram
+       participant A as an agent's command
+       participant H as the signing home
+       participant U as the user, on a screen
+       A->>A: judge the house rules, take the case the command names
+       A->>H: file request 1: the plan, and beside it the ways and the one asked for
+       A->>A: print the ways, wait
+       U->>H: decline request 1, naming another way
+       H-->>A: the note, and the way: its id, its title, its line
+       A->>A: exit 1, nothing written, "The user asks for ... instead. Run: ..."
+       alt fix the cause
+           A->>A: change the work
+       else a way the user signs
+           A->>H: run the line: its reason names request 1, so it is request 2
+       else a way the agent may take
+           A->>A: run the line
+       end
+
+.. list-table::
+   :header-rows: 1
+   :widths: 30 70
+
+   * - Where
+     - What
+   * - ``choices`` of a request
+     - ``way`` (the id of the way asked for, or null), ``case``, ``follows``, ``offers``,
+       ``withheld``; null where the command is about nothing that stops the work, or the request is an
+       older one's
+   * - ``way`` of a decline sent
+     - the id of one of the ``offers`` that is neither ``at_mac`` nor the one asked for, else 400 with
+       the reason
+   * - ``route`` of a decline kept, and of the command's answer
+     - ``id``, ``title``, ``command`` (a line for each command to run, in order; null for the fix)
+
+A found request keeps the ways it was filed with. They say how things stood when the user was asked.
 
 What follows
 ------------

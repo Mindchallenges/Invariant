@@ -65,7 +65,8 @@ invariant queue
        signers and no --by; under --json {"written": false, "refused",
        "request", "signed": null}. Declined on the oracle page (ADR-037
        rulings 28 and 31, DEC_ADR_037_D31): exit 1, nothing written,
-       refused "declined" with declined: {note}, its text "declined on the
+       refused "declined" with declined: {note, route}
+       (route null here: a model has no other way), its text "declined on the
        oracle page: <note>. Nothing was written."; the same command
        answers so again at once until the request expires (24 h). Adding
        the entry with no --model, on the default model, is the queuing

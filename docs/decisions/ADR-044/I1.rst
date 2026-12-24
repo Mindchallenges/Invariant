@@ -1,0 +1,124 @@
+ADR-044: I1
+===========
+
+.. dec:: ADR-044 increment 1 as built: the ways past a block, and the three guideline gates that show them
+   :id: DEC_ADR_044_I1
+   :status: accepted
+   :part_of: DEC_ADR_044
+   :amends: DEC_ADR_044_D1, DEC_ADR_044_D2, DEC_ADR_044_D3, DEC_ADR_044_D4, DEC_ADR_044_D6, DEC_ADR_044_D12
+   :affects: COMP_CORE_ROUTES, COMP_CORE_BLOCKED, COMP_CORE_RULES, COMP_CORE_GUIDELINES, COMP_CORE_VERDICTS, COMP_CORE_FINDINGS, COMP_CORE_MANIFEST, COMP_CORE_RULINGS, COMP_DOMAINS_GUIDELINES, COMP_DOMAINS_PIPELINE, COMP_CMD_PIPELINE, COMP_CMD_RULES, COMP_CLI_MAIN
+
+   Every item below is a *design reading*; none changes a ruling. The texts are
+   :need:`DEC_ADR_044_D2`'s and :need:`DEC_ADR_044_D3`'s, read through the table of
+   :need:`DEC_ADR_045_I13`.
+
+   .. mermaid::
+
+      flowchart LR
+          G["a gate that fails"] -- "Verdict.stopped: which rule, what stands against it, where" --> B["core/blocked"]
+          B -- "asks each command's own refusal" --> P["override, except, loosen, retire, the known list"]
+          B -- Case --> R["core/routes: ROUTES"]
+          R -- "Choices: offers, withheld, what follows" --> S["the refused advance, check, pipeline ack"]
+
+   *What a way's answer holds.*
+
+   - ``Choices.to_dict`` is ``{case, follows, offers, withheld}``. ``follows`` is one value
+     everywhere, ``{permanent, says, adds}``, where D6 had three keys side by side. An offer
+     has ``id``, ``title``, ``when``, ``recommended``, ``does``, ``follows``, ``reach``,
+     ``skips``, ``recorded``, ``who``, ``asks``, ``at_mac``, ``undo``, ``good``, ``cost``,
+     ``note``, ``command``, ``undo_command`` and ``how``. ``command`` is one text, a line for
+     each command to type. A way not offered has ``title`` and ``why``.
+   - A text that says something permanent begins "Permanent.", for a standing pass and a
+     lowering too, so a surface never has to work it out.
+   - The follow-up of a way D3 gives no sentence for: the known list "stays until each is
+     fixed; the list can only shrink", an approval until the plug-in asks for more, a plug-in
+     in every build until that is taken out again.
+
+   *What stands against a rule.*
+
+   - **A gate says it, nobody reads it out of a message.** ``Verdict.stopped`` holds one
+     ``Stopped`` for each rule the gate failed on: what stands against it (``Against``), the
+     places, the files a standing pass would have to name to clear it, the inspector's note
+     and the gate's fix lines for that rule. Three gates set it:
+     ``guidelines.mechanical_clean``, ``guidelines.verdicts_complete`` and
+     ``guidelines.blocking_verdicts``.
+   - **Two kinds are told apart that D1 had as one:** no finding at all, and one that no
+     longer counts because the work changed after it. The sentences differ and so does what
+     the agent does.
+   - **Where a gate cannot judge at all** (the ruleset, the known list or the main branch
+     cannot be read) it stops on no rule. The case is the gate's own, with ``fix`` and
+     ``force``, and "Every other way" stands once under "not offered", with the reason.
+   - **One case a rule, however many gates it stops.** A rule without a finding stops both
+     gates of the verdicts in a strict project. A way is open only if it clears it at both.
+
+   *When a way is open.* D4's table, with what the code asks beyond it, since a way is
+   offered only where it clears the case:
+
+   - ``once`` is closed as soon as anything unread stands against the rule, also beside
+     findings: the pass would let the findings through and the gate would still stop.
+     "What nobody could read or run is never let through.": a rule answered by a test that
+     has not run is in the same place. It is closed with no task to keep the pass with.
+   - ``line`` needs a fingerprint for every place. ``file`` names every file that has to be
+     set aside: for a rule answered by one test, all changed files under it, since the test
+     is asked for as long as one is left; for a failed inspection the files its finding
+     cites, with D2's note where others are left; for a missing one all of them.
+   - ``warn`` is closed where the rule would stop the work as a warning too: a strict project
+     asks for a finding at any severity, and one the user sent back holds at any severity.
+     The gate says so (``Stopped.holds_at_warn``).
+   - ``warn`` is closed as well for a registry rule one of whose own outcomes stops the work: the
+     ruleset refuses such a rule at a warning, so ``guidelines loosen`` wrote nothing. It says so now
+     itself (``lowering_refusal``) and names switching it off, which is taken. D4 had it open for
+     every declared rule.
+   - A ruleset of version 1 holds no ruling, so a standing pass, a lowering and a removal are closed
+     there, and say so. Removing the only rule of a ruleset is written now; it was left to be done
+     by hand.
+   - ``baseline`` is asked of the code that writes the list and of the one that lets it grow
+     (``KnownList``), so a file git does not track yet closes it, and so does a list or a main
+     branch that cannot be read. The main branch is read once for all the rules of a refusal.
+   - **A second line where the first alone would leave a dead entry.** A pass or a removed rule
+     leaves entries of the known list that hold nothing. Such a way's command ends with the
+     line that prunes them.
+   - A path is written so that it means itself: ``[id]`` in a file's name is a pattern to the
+     command that takes it, so it is escaped.
+   - **Who signs** is read from the user's own configuration. With one signer the command names
+     them; with several it leaves the name open; with none it is the line for a terminal, and
+     the way says "Only you, at the Mac."
+
+   *Who refuses.*
+
+   - ``Refusal`` (``core/routes``) is the value of D4's "one refusal, two readers": ``plain``,
+     ``text`` and ``fix``. ``guideline_override_refusal`` answers it.
+   - Why a standing pass, a lowering or a removal is refused moved from
+     ``domains/guidelines`` into ``core/guidelines`` (``exception_refusal``,
+     ``lowering_refusal``, ``removal_refusal``), next to the rules they read. The commands ask
+     them and print the same text as before.
+
+   *What is printed.*
+
+   - The block replaces the ``try:`` lines of the gates it is about, whose text is in the way
+     "Fix the cause". A gate it is not about prints as before.
+   - ``check`` prints it for a rule named on its line. ``pipeline gates``, a bare ``check`` and
+     a refused merge print the one line that leads there.
+   - The step a line pushes through is the one refused; for ``check`` it is the first step from
+     here that the gate holds, and none where there is none.
+   - Everything that stops the same step is named in the last way, by title where it has one, else
+     counted, and so is what of it nobody would be asked about again.
+
+   *The commands' spelling* has one place, ``core/routes``: the refusals, notes and rule texts
+   that name one compose it from there. The engine's own gates still write theirs in their fix
+   lines, each named in the test; increment 2 empties that list. The test reads nothing under
+   ``oracle/``: ``oracle/panel`` words the ways of today's page until increment 4, and three doors
+   of ``oracle/settings`` spell a command to copy until ADR-045's increment 19 gives the house
+   rules their screen.
+
+   *Left open on purpose.* ``mark``, ``check`` and ``essential`` stand in ``ROUTES`` with their
+   words. No case opens them before increment 2 gives the engine's gates theirs. ``Follows.adds``
+   is null until increment 3.
+
+   **Patterns.** A way's ``offer`` is a Specification (``patterns.rst#domain.specification``).
+   ``Case``, ``Stopped``, ``Place``, ``Refusal``, ``Offer``, ``Withheld``, ``Follows``, ``Step``
+   and ``Choices`` are value objects (``patterns.rst#domain.value-object``). ``Route``,
+   ``Returns`` and ``Against`` name none: a row of data and two enumerations; nor does
+   ``KnownList``, one reading kept while it is asked.
+
+   **Plug-ins.** None added; every module is host code.

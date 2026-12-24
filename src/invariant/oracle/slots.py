@@ -11,6 +11,9 @@ What a feature does in the background while the page is served is handed in
 with it (:class:`Background`), so whoever serves the page begins and ends it
 knowing nobody by name.
 
+**A feature can be left out**, and its screens with it, so each names its own
+and what would open one that nobody has is not drawn (I13).
+
 A contribution and a slot name no pattern: each is a declared list the
 composition root hands over, as a route group is (ADR-045 D14). Nor does a
 background: it is two calls made in order.
@@ -22,7 +25,7 @@ from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING, Protocol
 
-from .contract.shared import Action, Card, Count
+from .contract.shared import Action, Card, Count, Opens
 
 if TYPE_CHECKING:
     from .reads import Project, Reads, Subject
@@ -32,6 +35,8 @@ if TYPE_CHECKING:
 SHOWN = 3
 #: Whose fold it is, where it is no project's.
 MACHINE = "oracle"
+#: Where to act on a card whose screen is not in this app.
+ELSEWHERE = "Look at it on the Mac."
 
 
 class Background(Protocol):
@@ -41,7 +46,9 @@ class Background(Protocol):
         """Begin, and come back at once."""
 
     def close(self) -> None:
-        """End it, and come back when it has ended."""
+        """Ask it to end, and come back when it has, or after a wait of some seconds
+        that each sets for itself. The work may then still be ending, so whoever
+        calls this does not count on it being over."""
 
 
 @dataclass(frozen=True)
@@ -55,6 +62,8 @@ class Contribution:
     #: What it adds to a stop, given the task or the session it is of.
     actions: Callable[[Subject, Reads], Iterable[Action]] | None = None
     background: Background | None = None
+    #: Its own screens in the app, by the names ``Opens.to`` has for them.
+    screens: tuple[str, ...] = ()
 
 
 def meanwhile(project: Project, nothing: str) -> str:
@@ -166,19 +175,40 @@ def _fold(kind: str, project: str | None, cards: list[Card]) -> list[Card]:
     return [*shown, fold]
 
 
-def waiting(features: Iterable[Contribution], reads: Reads) -> tuple[Card, ...]:
-    """What waits for the user, from every feature in the order they are handed in."""
-    return arranged(card for feature in features if feature.cards is not None
-                    for card in feature.cards(reads))
+# -- the features together ------------------------------------------------------------------
 
 
-def counts(features: Iterable[Contribution], reads: Reads) -> tuple[Count, ...]:
+def waiting(features: Sequence[Contribution], reads: Reads,
+            project: str | None = None) -> tuple[Card, ...]:
+    """What waits for the user, from every feature in the order they are handed
+    in; of one project alone where ``project`` names it."""
+    return arranged(_actable(card, features) for feature in features if feature.cards is not None
+                    for card in feature.cards(reads)
+                    if project is None or card.project == project)
+
+
+def counts(features: Sequence[Contribution], reads: Reads) -> tuple[Count, ...]:
     return tuple(count for feature in features if feature.counts is not None
-                 for count in feature.counts(reads))
+                 for count in feature.counts(reads) if _leads(count.opens, features))
 
 
-def actions(features: Iterable[Contribution], subject: Subject,
+def actions(features: Sequence[Contribution], subject: Subject,
             reads: Reads) -> tuple[Action, ...]:
     """What the features add to the stop of one task or session."""
     return tuple(action for feature in features if feature.actions is not None
-                 for action in feature.actions(subject, reads))
+                 for action in feature.actions(subject, reads) if _leads(action.opens, features))
+
+
+def _leads(opens: Opens | None, features: Sequence[Contribution]) -> bool:
+    """Whether what a tap opens is there. Only a screen can be missing: a stop and
+    today's page are no feature's."""
+    return (opens is None or opens.kind != "screen"
+            or any(opens.to in feature.screens for feature in features))
+
+
+def _actable(card: Card, features: Sequence[Contribution]) -> Card:
+    """The card without a button that leads nowhere. It is never left out for that:
+    the page would say that nothing waits while something does."""
+    if card.action is None or _leads(card.action.opens, features):
+        return card
+    return replace(card, action=None, where=card.where or ELSEWHERE)

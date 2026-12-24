@@ -18,7 +18,7 @@ export interface Signing<T> {
 }
 
 export interface SigningParts<T> {
-  readonly passkey: Passkey;
+  readonly passkey: Pick<Passkey, "can" | "assert">;
   readonly busy: Busy;
   /** Which route takes the signature is the caller's to know. */
   readonly send: (signed: Signed) => Promise<Answer<T>>;

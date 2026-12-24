@@ -467,7 +467,8 @@ class TestBlockingVerdicts:
         judged = gate(context(repo, pipe=self.pipeline(recorded), profile="standard"), self.RULE)
         assert judged.blocks
         assert SRP in judged.verdict.message
-        assert any("invariant guidelines except" in fix for fix in judged.verdict.fixes)
+        (stopped,) = judged.verdict.stopped
+        assert (stopped.rule, stopped.files) == (SRP, ("app/m.py",))
 
     def test_after_the_users_exception_the_same_finding_passes(self, repo, capsys, terminal, monkeypatch):
         recorded = self.failed(repo)

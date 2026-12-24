@@ -233,7 +233,8 @@ class TestTheGateReadsTheGrant:
         assert not verdict.ok
         assert "data.tested: no verdict" in verdict.message
         assert "1 passed by override" in verdict.message
-        assert any("invariant override data.tested" in f for f in verdict.fixes)
+        assert "data.tested" in {one.rule for one in verdict.stopped}
+        assert SINGLE not in {one.rule for one in verdict.stopped}
 
     def test_a_warn_fail_passed_by_the_grant_is_named_as_deciding_nothing(self, repo):
         runs = [green(SELECTOR)]
@@ -255,11 +256,12 @@ class TestTheGateReadsTheGrant:
         assert "unused here" in verdict.detail
         assert verdict.overridden == ()
 
-    def test_the_fixes_name_the_override_beside_the_verdict(self, repo):
+    def test_the_fixes_name_the_verdict_and_no_way_past_it(self, repo):
+        """DEC_ADR_044_D6: the override is one of the ways, asked of ``stopped``."""
         verdict = gate(granted(repo)).verdict
-        assert any(
-            f"invariant override {SINGLE} --reason '<why>'" in f for f in verdict.fixes
-        )
+        assert any(f"invariant guidelines verdict {SINGLE}" in f for f in verdict.fixes)
+        assert not any("invariant override" in f for f in verdict.fixes)
+        assert SINGLE in {one.rule for one in verdict.stopped}
 
     def test_a_mechanical_guidelines_grant_is_not_read_here(self, repo):
         verdict = gate(granted(repo, grant("style.no-print"))).verdict
@@ -549,19 +551,3 @@ class TestEndToEnd:
         after = steps["after"].document["session"]
         assert [o["rule"] for o in after["pending_overrides"]] == [ANSWER]
         assert after["overrides"] == []
-
-
-# -- the acknowledgement refusal names the route ------------------------------------------------
-
-
-class TestTheAckRefusalNamesTheRoute:
-    def test_the_verdict_gate_names_the_guideline_grant_and_the_forced_advance(self, repo):
-        from invariant.core.machines import load_pipeline_machine
-        from invariant.core.manifest import Manifest
-        from invariant.domains.pipeline import _override_routes
-
-        machine = load_pipeline_machine(Manifest.locate(repo))
-        text = _override_routes(RULE, (), machine)
-        assert "invariant override <guideline-id> --reason" in text
-        assert "missing, stale or failing verdict" in text
-        assert "pipeline advance <state> --force" in text

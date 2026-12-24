@@ -9,4 +9,5 @@ What happens behind its screens.
    a-line-is-made
    a-question-finds-its-answer
    a-setting-is-changed
+   a-sign-off-is-answered
    a-page-of-the-library

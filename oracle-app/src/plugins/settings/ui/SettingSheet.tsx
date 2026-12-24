@@ -1,14 +1,17 @@
 "use client";
 
-import { type ReactNode, useId, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useId, useState, useSyncExternalStore } from "react";
 import {
   Box,
   Button,
-  Heard,
+  Line,
+  PasskeyStep,
   Sheet,
+  Step,
   Technical,
   Warning,
   createKept,
+  isDone,
   useBusy,
   useHost,
   usePasskey,
@@ -16,15 +19,14 @@ import {
   useSender,
   wordsOfProblem,
 } from "../../../sdk";
-import type { Planned, Setting } from "../entities/contract";
+import type { Setting } from "../entities/contract";
 import { standingOf } from "../entities/draft";
 import { pressOf } from "../entities/press";
 import { type Changing, type ChangingState, createChanging } from "../use-cases/changing";
 import { Controls } from "./Controls";
 import { Door, isDoor } from "./Door";
-import { Line } from "./Line";
 import styles from "./SettingSheet.module.css";
-import { WORDS, wordsOfNotSigned, wordsOfWhy } from "./words";
+import { WORDS, wordsOfWhy } from "./words";
 
 /** What is picked and not saved outlives a reload of this tab, of one setting at a time. */
 const KEPT = createKept("oracle.setting");
@@ -71,24 +73,8 @@ export function SettingSheet({ project, settingKey, onClose, onChanged }: Settin
 type StepName = "pick" | "sign" | "done";
 
 function stepOf({ run, change }: ChangingState): StepName {
-  if (change?.state === "done") return "done";
+  if (isDone(change)) return "done";
   return run?.locked === true ? "sign" : "pick";
-}
-
-/** What takes the place of the step before it takes the keyboard too, so that
- * nobody is left on a button that is gone. */
-function Step({ name, children }: { name: StepName; children: ReactNode }) {
-  const step = useRef<HTMLDivElement>(null);
-  const shown = useRef(name);
-  useLayoutEffect(() => {
-    if (shown.current !== name) step.current?.focus();
-    shown.current = name;
-  }, [name]);
-  return (
-    <div ref={step} tabIndex={-1} className={styles.step}>
-      {children}
-    </div>
-  );
 }
 
 interface NowProps {
@@ -99,12 +85,16 @@ interface NowProps {
 }
 
 function Now(props: NowProps) {
-  const { state } = props;
+  const { state, changing } = props;
   switch (stepOf(state)) {
     case "done":
       return <After {...props} />;
     case "sign":
-      return state.run === null ? null : <PasskeyStep {...props} run={state.run} />;
+      return (
+        <PasskeyStep state={state} onSign={() => void changing.sign()} onBack={changing.goBack}>
+          <p>{WORDS.kept}</p>
+        </PasskeyStep>
+      );
     case "pick":
       return <Pick {...props} />;
   }
@@ -221,41 +211,7 @@ function Origin({ setting: { source, allowed, technical } }: { setting: Setting 
   );
 }
 
-// -- board 8, and after it ---------------------------------------------------------------
-
-function PasskeyStep({ state, changing, run }: NowProps & { run: Planned }) {
-  const careful = useId();
-  const { change, signing, notSigned, unsure } = state;
-  // Asked inside the tap, so the button waits until the Mac has said what for.
-  const isReady = change?.state === "asks" && (signing === "ready" || signing === "not-signed");
-  return (
-    <>
-      <div className={styles.wanted}>
-        <p className={styles.dim}>{run.where}</p>
-        <p className={styles.dim}>
-          <Heard>{WORDS.before} </Heard>
-          <s>{run.was}</s>
-        </p>
-        <p className={styles.new}>
-          <Heard>{WORDS.after} </Heard>
-          {run.becomes}
-        </p>
-      </div>
-      <p>{WORDS.kept}</p>
-      <div role="status" className={styles.plan}>
-        {unsure && <p className={styles.bad}>{WORDS.unsure}</p>}
-        {notSigned !== null && <p className={styles.bad}>{wordsOfNotSigned(notSigned)}</p>}
-      </div>
-      {run.warning !== null && <Warning id={careful} says={run.warning} />}
-      <div className={styles.buttons}>
-        <Button main disabled={!isReady} aria-describedby={careful} onClick={() => void changing.sign()}>
-          {isReady ? WORDS.usePasskey : WORDS.wait}
-        </Button>
-        <Button onClick={changing.goBack}>{WORDS.goBack}</Button>
-      </div>
-    </>
-  );
-}
+// -- after it --------------------------------------------------------------------------
 
 function After({ state: { change }, onClose }: NowProps) {
   if (change === null) return null;

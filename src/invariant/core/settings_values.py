@@ -166,6 +166,16 @@ def typed(found: Found, value: Any) -> str:
     return digits(value) if isinstance(value, float) else str(value)
 
 
+def as_typed(found: Found, value: Any, *, unset: bool = False) -> list[str]:
+    """What stands behind the key on the command's line for this change: ``--unset``,
+    the words that mean nothing set, or the value as :func:`typed` has it."""
+    if unset:
+        return ["--unset"]
+    if value is None and found.entry.unset is not None:
+        return [found.entry.unset.says]
+    return [typed(found, value)]
+
+
 def _on_one_line(value: Any) -> str:
     return yaml.safe_dump(value, default_flow_style=True, sort_keys=False, allow_unicode=True,
                           width=10**9).strip()

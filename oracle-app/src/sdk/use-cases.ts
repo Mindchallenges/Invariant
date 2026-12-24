@@ -2,6 +2,15 @@
 export * from "./entities";
 export type { ActionState, Actions } from "../use-cases/action";
 export type { Busy } from "../use-cases/busy";
+export {
+  type Begins,
+  type ChangeCommand,
+  type ChangeState,
+  type ChangeSteps,
+  type WhyNotDone,
+  createChange,
+  isDone,
+} from "../use-cases/change";
 export { type Poll, createPoll } from "../use-cases/poll";
 export type {
   Address,

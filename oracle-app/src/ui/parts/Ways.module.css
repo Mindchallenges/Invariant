@@ -1,0 +1,42 @@
+.ways {
+  display: grid;
+  gap: var(--gap);
+  grid-template-columns: minmax(0, 1fr);
+  justify-self: stretch;
+}
+
+.title {
+  font-size: var(--type-line-name);
+  font-weight: var(--weight-800);
+}
+
+.list {
+  list-style: none;
+}
+
+.parts {
+  display: grid;
+  gap: var(--gap);
+  margin: 0;
+}
+
+.name {
+  font-weight: var(--weight-700);
+}
+
+.says {
+  margin: 0;
+}
+
+.status {
+  color: var(--color-bad);
+}
+
+.status:empty {
+  display: none;
+}
+
+.then {
+  color: var(--color-dim);
+  font-size: var(--type-second-line-most);
+}

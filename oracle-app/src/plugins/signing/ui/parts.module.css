@@ -1,0 +1,106 @@
+/* What the two screens of this feature and their sheets share. */
+.back {
+  align-items: center;
+  color: inherit;
+  display: inline-flex;
+  font-size: var(--type-second-line-most);
+  font-weight: var(--weight-700);
+  justify-self: start;
+  min-height: var(--target-min);
+  text-underline-offset: calc(var(--gap-tight) * 0.73);
+}
+
+.title {
+  font-size: var(--type-title);
+  font-weight: var(--weight-800);
+  line-height: 1.15;
+  overflow-wrap: anywhere;
+  text-wrap: balance;
+}
+
+.part {
+  display: grid;
+  gap: var(--gap);
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.heading {
+  font-size: var(--type-reading);
+  font-weight: var(--weight-700);
+}
+
+.dim {
+  color: var(--color-dim);
+  font-size: var(--type-row-least);
+  line-height: 1.5;
+}
+
+.bad {
+  color: var(--color-bad);
+}
+
+.said {
+  display: grid;
+  gap: var(--gap-tight);
+  overflow-wrap: anywhere;
+}
+
+.said:empty {
+  display: none;
+}
+
+.buttons {
+  display: grid;
+  gap: var(--gap);
+}
+
+/* A line to copy that stands in it has the page's ground, which shows on this one in both palettes. */
+.block {
+  --sheet-inset: var(--color-bg);
+
+  background: var(--color-panel);
+  border-radius: var(--radius-card);
+  display: grid;
+  font-size: var(--type-row-most);
+  gap: var(--gap);
+  grid-template-columns: minmax(0, 1fr);
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+  padding: var(--gap-wide);
+}
+
+.quoted {
+  border-left: medium solid var(--color-edge);
+  margin: 0;
+  overflow-wrap: anywhere;
+  padding-left: var(--gap);
+  white-space: pre-line;
+}
+
+/* The names are as wide as they need to be, and never more than their share. */
+.facts {
+  border-collapse: collapse;
+  font-size: var(--type-row-least);
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+  width: 100%;
+}
+
+.facts th {
+  color: var(--color-dim);
+  font-weight: var(--weight-400);
+  padding: var(--gap-tight) var(--gap) var(--gap-tight) 0;
+  text-align: start;
+  vertical-align: baseline;
+  width: 30%;
+}
+
+.facts td {
+  font-weight: var(--weight-700);
+  padding: var(--gap-tight) 0;
+  vertical-align: baseline;
+}
+
+.facts tr + tr {
+  border-top: thin solid var(--color-rule);
+}

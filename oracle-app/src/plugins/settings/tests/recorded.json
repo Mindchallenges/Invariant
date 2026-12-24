@@ -2342,7 +2342,11 @@
        "lock": "always",
        "mac": false,
        "first": true,
-       "opens": null
+       "opens": {
+        "kind": "screen",
+        "to": "signers",
+        "query": {}
+       }
       },
       {
        "key": "signing.revoked",
@@ -4777,7 +4781,11 @@
        "lock": "always",
        "mac": false,
        "first": true,
-       "opens": null
+       "opens": {
+        "kind": "screen",
+        "to": "signers",
+        "query": {}
+       }
       },
       {
        "key": "signing.revoked",
@@ -5822,7 +5830,7 @@
    "signing": {
     "can": true,
     "why_not": null,
-    "line": "invariant config set methodology.pipeline \"none\" --project Billing --by <your name> --reason <why>"
+    "line": "invariant config set methodology.pipeline none --project Billing --by <your name> --reason <why>"
    }
   },
   "command": {
@@ -5843,7 +5851,7 @@
    "signing": {
     "can": true,
     "why_not": null,
-    "line": "invariant config set commands.test \"make check\" --project Billing --by <your name> --reason <why>"
+    "line": "invariant config set commands.test 'make check' --project Billing --by <your name> --reason <why>"
    }
   },
   "hours": {
@@ -5881,7 +5889,7 @@
    "signing": {
     "can": true,
     "why_not": null,
-    "line": "invariant config set vars \"{region: south}\" --project Billing --by <your name> --reason <why>"
+    "line": "invariant config set vars '{region: south}' --project Billing --by <your name> --reason <why>"
    }
   },
   "week-80": {
@@ -5931,7 +5939,7 @@
    "signing": {
     "can": true,
     "why_not": null,
-    "line": "invariant config set host.forbidden_models \"\" --project Billing --by <your name> --reason <why>"
+    "line": "invariant config set host.forbidden_models '' --project Billing --by <your name> --reason <why>"
    }
   },
   "route-none-both": {
@@ -5956,7 +5964,7 @@
    "signing": {
     "can": true,
     "why_not": null,
-    "line": "invariant config set methodology.pipeline \"none\" --all-projects --by <your name> --reason <why>"
+    "line": "invariant config set methodology.pipeline none --all-projects --by <your name> --reason <why>"
    }
   },
   "route-plain": {
@@ -5977,7 +5985,7 @@
    "signing": {
     "can": false,
     "why_not": "This page has no secure connection, so it cannot ask for your passkey.",
-    "line": "invariant config set methodology.pipeline \"none\" --project Billing --by <your name> --reason <why>"
+    "line": "invariant config set methodology.pipeline none --project Billing --by <your name> --reason <why>"
    }
   },
   "cap-4-busy": {

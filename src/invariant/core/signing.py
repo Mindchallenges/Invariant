@@ -29,6 +29,9 @@ network.
 * **A decline** (ADR-037 D29, D31). :class:`Decline` is a ruling's request
   the user declined on the page, with their note; :class:`SigningDeclined`
   is the refusal a waiting command answers with for it.
+* **The other ways** (ADR-044 D7, D8). A request may carry ``choices``, the
+  ways its case can be settled, beside its plan and so in no digest,
+  challenge or record; a decline may name the one the user wants instead.
 
 Every refusal is a :class:`SigningRefused` naming why.
 """
@@ -46,6 +49,7 @@ from dataclasses import dataclass, field, replace
 from typing import Any
 from urllib.parse import urlsplit
 
+from . import routes
 from .errors import InvariantError
 
 #: How often a waiting command reads the signing home (ADR-037 D1).
@@ -79,13 +83,16 @@ class SigningRefused(InvariantError):
 class SigningDeclined(SigningRefused):
     """The user declined the request on the oracle page (ADR-037 rulings 27
     and 28, D31): nothing is written, and ``note`` is what they said, if
-    anything. A caller tells it from every other refusal by its type."""
+    anything, ``route`` the way they want instead, if they named one. A caller
+    tells it from every other refusal by its type."""
 
-    def __init__(self, request: str, note: str | None = None) -> None:
+    def __init__(self, request: str, note: str | None = None,
+                 route: Mapping[str, Any] | None = None) -> None:
         said = f": {note}" if note else ""
         super().__init__(f"declined on the oracle page{said}")
         self.request = request
         self.note = note or None
+        self.route = route
 
 
 # -- encodings ------------------------------------------------------------------------
@@ -340,6 +347,12 @@ class SignedRecord:
                          self.signature)
 
 
+def _mapping_or_none(raw: Any) -> dict[str, Any] | None:
+    """What stands beside a plan or a decline, ``None`` where there is none:
+    what is signed does not rest on it, so nothing is refused for its sake."""
+    return dict(raw) if isinstance(raw, Mapping) else None
+
+
 @dataclass(frozen=True)
 class SigningRequest:
     """A confirmation waiting for its signature (ADR-037 D1, D8)."""
@@ -359,6 +372,17 @@ class SigningRequest:
     parts: tuple[Part, ...] = ()
     #: The run of the oracle page that filed it, whose user is looking at it.
     run: str | None = None
+    #: The ways its case can be settled, as ``core/routes`` answers them, with
+    #: ``way``, the id of the one asked for. Not part of the plan (ADR-044 D7).
+    choices: Mapping[str, Any] | None = None
+
+    def instead(self, way: str) -> dict[str, Any]:
+        """The way the user asks for in place of this request's (ADR-044 D8);
+        :class:`SigningRefused` where it cannot be asked for."""
+        asked = routes.instead(self.choices, way, request=self.id, who=self.who)
+        if isinstance(asked, str):
+            raise SigningRefused(asked)
+        return asked
 
     def challenge(self) -> bytes:
         """What the passkey signs: D5's challenge over the plan's digest."""
@@ -380,6 +404,7 @@ class SigningRequest:
             "rp_id": self.rp_id, "plan": dict(self.plan), "spent": self.spent,
             **({"parts": [part.to_dict() for part in self.parts]} if self.parts else {}),
             **({"run": self.run} if self.run is not None else {}),
+            **({"choices": dict(self.choices)} if self.choices is not None else {}),
         }
 
     @classmethod
@@ -393,7 +418,7 @@ class SigningRequest:
                 keys=tuple(str(k) for k in raw["keys"]), rp_id=str(raw["rp_id"]),
                 plan=dict(raw["plan"]), spent=raw.get("spent"),
                 parts=tuple(Part.from_dict(part) for part in raw.get("parts") or ()),
-                run=raw.get("run"),
+                run=raw.get("run"), choices=_mapping_or_none(raw.get("choices")),
             )
         except (KeyError, TypeError, ValueError) as exc:
             raise SigningRefused(f"a signing request cannot be read: {exc}") from exc
@@ -401,20 +426,24 @@ class SigningRequest:
 
 @dataclass(frozen=True)
 class Decline:
-    """A ruling's request declined on the page (ADR-037 D29): when, and the
-    user's note, ``None`` when they wrote none. A value object."""
+    """A ruling's request declined on the page (ADR-037 D29): when, the user's
+    note, ``None`` when they wrote none, and the way they want instead, ``None``
+    when they named none (ADR-044 D8). A value object."""
 
     at: int
     note: str | None = None
+    #: ``id``, ``title`` and ``command``, as :meth:`SigningRequest.instead` answers.
+    route: Mapping[str, Any] | None = None
 
     def to_dict(self) -> dict[str, Any]:
-        return {"at": int(self.at), "note": self.note}
+        body = {"at": int(self.at), "note": self.note}
+        return body if self.route is None else {**body, "route": dict(self.route)}
 
     @classmethod
     def from_dict(cls, raw: Mapping[str, Any]) -> Decline:
         note = raw.get("note")
         return cls(at=int(raw.get("at", 0)), note=note if isinstance(note, str) and note
-                   else None)
+                   else None, route=_mapping_or_none(raw.get("route")))
 
 
 _REGISTRATION_TEXTS = ("id", "name", "key_id", "public_key", "rp_id")

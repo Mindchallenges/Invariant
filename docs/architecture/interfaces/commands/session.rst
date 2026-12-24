@@ -119,6 +119,10 @@ invariant session: start to merge
        are evaluated inside the domain, so this route is exactly as gated as
        `session review` / `session merge` (AUD-05 — it used to carry no gates at
        all). --force records an override naming the gates it went past.
+       A state the session machine does not declare is refused with or without
+       --force, naming the declared states or the legal ones, and nothing is
+       written. A record that already holds an undeclared state is taken to a
+       declared one with --force --reason (DEC_ADR_001_B138).
        `isolated -> working` normally needs no command: the first edit tool call
        completing inside the session's own worktree walks it from the
        PostToolUse hook (BUG_062). Naming it here is for a session that edits

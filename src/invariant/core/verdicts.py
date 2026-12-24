@@ -74,9 +74,11 @@ from dataclasses import dataclass, field, replace
 from difflib import get_close_matches
 from typing import Any
 
+from . import routes
 from .findings import NaAnswer
 from .guidelines import Guideline, NaCondition, Ruleset, digest_of, meets
 from .manifest import project_relative
+from .routes import Against, Stopped
 
 #: What a verdict can say (D5).
 STATUSES = ("pass", "fail", "na")
@@ -835,7 +837,7 @@ def na_problems(sub: Submitted, rule: Guideline, facts: Facts) -> list[Problem]:
             f"excepts it, and only the engine's mechanical N/A conditions answer it "
             f"N/A, on their own (ADR-032 D7)",
             f"answer pass or fail; to set a file aside, propose to the user: "
-            f"invariant guidelines except {rule.id} <path> --by <who> --reason <why>",
+            f"{routes.EXCEPT} {rule.id} <path> {routes.RULED_BY}",
         )]
     problems: list[Problem] = []
     if sub.citations or sub.tests:
@@ -1042,6 +1044,15 @@ _RECORD_ONLY_KEYS = frozenset(
      POINT_KEY, AFTER_SYNC_KEY, CARRIED_KEY})
 
 
+#: What each standing that can stop a gate is to ``core/routes``.
+_AGAINST = {
+    MISSING: Against.UNJUDGED,
+    STALE: Against.STALE,
+    CURRENT: Against.FAILED,
+    OVERTURNED: Against.OVERTURNED,
+}
+
+
 @dataclass(frozen=True)
 class Standing:
     """One owed judgement rule at the gate, and the answer it has."""
@@ -1072,6 +1083,11 @@ class Standing:
     #: Why a grant not given over this standing passes it nothing: the user's
     #: overturn (DEC_ADR_040_B203). Empty where any live grant passes it.
     refuses_grant: str = ""
+    #: What a blocked decision is shown from (ADR-044 I1): the changed files
+    #: the rule falls on, those its verdict cites, and that verdict's note.
+    files: tuple[str, ...] = ()
+    cited: tuple[str, ...] = ()
+    note: str = ""
 
     @property
     def failing(self) -> bool:
@@ -1105,7 +1121,7 @@ class Standing:
         told = self._answer()
         if self.override is not None:
             told += (
-                f"; passed by override, granted with `invariant override {self.rule}` "
+                f"; passed by override, granted with `{routes.ONCE} {self.rule}` "
                 f"(reason: {self.override})"
             )
         return told
@@ -1126,6 +1142,18 @@ class Standing:
         if self.status == "fail":
             return f"{self.rule}: fail at {self.severity}"
         return f"{self.rule}: {self.status}"
+
+    def stopped(self, *, fix: str, holds_at_warn: bool) -> Stopped:
+        """This rule as what stopped a gate (ADR-044 I1). A standing pass
+        names the files a failed verdict cites, and else every file the rule
+        falls on, since a verdict is owed for as long as one is left."""
+        cited = tuple(rel for rel in self.cited if rel in self.files)
+        files = cited if self.standing == CURRENT and cited else self.files
+        return Stopped(
+            against=(_AGAINST[self.standing],), rule=self.rule,
+            files=files, left=len(self.files) - len(files), note=self.note, fixes=(fix,),
+            holds_at_warn=holds_at_warn,
+        )
 
     def unpassed(self) -> str:
         """What the rule's answer alone says, without the grant's clause: the
@@ -1241,7 +1269,9 @@ def standing_of(
     names the rule: its grant was given over that overturn
     (DEC_ADR_040_B203).
     """
-    found = _standing_of(rule, records, facts)
+    found = replace(
+        _standing_of(rule, records, facts),
+        files=tuple(rel for rel in facts.touched or () if meets(rule, rel)))
     reason = (grants or {}).get(rule.id)
     if reason is None or not (found.failing or found.warns):
         return found
@@ -1264,7 +1294,7 @@ def _standing_of(rule: Guideline, records: Sequence[Any], facts: Facts) -> Stand
         # engine N/A sets it aside (ADR-040 D9, it only tightens).
         return Standing(rule=rule.id, severity=rule.severity, standing=OVERTURNED,
                         status="fail", reason=overturn.note, holds_any_severity=True,
-                        fix=overturn.fix(rule.id),
+                        fix=overturn.fix(rule.id), note=overturn.note,
                         refuses_grant=_NOT_OVER_THE_OVERTURN)
     mine = [r for r in records if isinstance(r, Mapping) and r.get("rule") == rule.id]
     latest = mine[-1] if mine else None
@@ -1288,7 +1318,10 @@ def _standing_of(rule: Guideline, records: Sequence[Any], facts: Facts) -> Stand
         return Standing(
             rule=rule.id, severity=rule.severity, standing=STALE, problems=problems,
         )
-    return Standing(rule=rule.id, severity=rule.severity, standing=CURRENT, status=sub.status)
+    return Standing(
+        rule=rule.id, severity=rule.severity, standing=CURRENT, status=sub.status,
+        cited=tuple(dict.fromkeys(cited.path for cited in sub.citations)), note=sub.note or "",
+    )
 
 
 def _ground_problems(sub: Submitted, record: Mapping[str, Any], facts: Facts) -> list[Problem]:
@@ -1339,7 +1372,7 @@ class Unused:
         return (
             f"override held for {self.rule} (reason: {self.reason}), unused here: "
             f"{self.why}, so nothing spends it; withdraw it with "
-            f"invariant override {self.rule} --clear"
+            f"{routes.withdraw_line(self.rule)}"
         )
 
 

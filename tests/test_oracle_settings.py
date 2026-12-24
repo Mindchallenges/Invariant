@@ -27,6 +27,7 @@ from invariant.oracle import settings as screen
 from invariant.oracle import webpage
 from invariant.oracle.contract import settings as contract
 from invariant.oracle.contract.core import schema_of
+from invariant.oracle.contract.shared import Opens
 from invariant.oracle.settings import DOORS, everywhere_words, turn_of
 from invariant.oracle.signedruns import SIGN_SECONDS, SignedRuns
 from invariant.oracle.signing import SigningPage
@@ -249,8 +250,8 @@ class TestNoTapLeadsNowhere:
         shown = rows(page.list())
         assert len(shown) > 100
         for key, row in shown.items():
-            if row.opens is not None:
-                assert row.opens.kind == "today" and "today’s page" in row.value
+            if row.opens is not None and row.opens.kind == "today":
+                assert "today’s page" in row.value
                 assert f'ui.screen === "{row.opens.to}"' in webpage._SCRIPT
                 continue
             sheet = page.one(key)
@@ -268,6 +269,11 @@ class TestNoTapLeadsNowhere:
             assert program == "invariant"
             # Its own reader takes the line, once what is in brackets is filled in.
             assert cli.build_parser().parse_args(words)
+
+    def test_who_can_sign_has_its_screen_and_keeps_its_sheet(self, page):
+        """The sheet is for an app that was built without the feature."""
+        assert rows(page.list())["door.signers"].opens == Opens("screen", "signers", {})
+        assert page.one("door.signers").fixed.endswith("there or at the Mac.")
 
     def test_it_says_in_which_folder(self, page):
         assert "in the folder of Billing" in page.one("door.pass").fixed
@@ -320,7 +326,7 @@ class TestAFreeChange:
         path.write_text(path.read_text() + "defaults:\n  oracle:\n    chain:\n      daily_cap: 3\n")
         planned = page.plan(CAP, None)
         assert (planned.was, planned.becomes, planned.locked) == ("3", "No limit", True)
-        assert '"No limit"' in planned.signing.line
+        assert "'No limit'" in planned.signing.line
         path.write_text(path.read_text().split("defaults:")[0])
         page.finish(page.plan(CAP, "3").turn)
         assert "--unset" in page.plan(CAP, None).signing.line
@@ -340,7 +346,7 @@ class TestASignedChange:
         assert planned.says == "This makes it looser, so it needs your passkey."
         assert planned.warning == "Work leaves this Mac before you have seen it."
         assert planned.signing.can and planned.signing.line == (
-            'invariant config set session.push "on" --project Billing --by <your name> '
+            'invariant config set session.push on --project Billing --by <your name> '
             '--reason <why>')
         page.apply(planned.turn)
         asks = page.change(planned.turn)

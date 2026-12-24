@@ -1,0 +1,21 @@
+.permanent,
+.passing {
+  display: grid;
+  gap: var(--gap-tight);
+  justify-self: stretch;
+  overflow-wrap: anywhere;
+}
+
+.permanent {
+  border: medium solid var(--color-warn);
+  border-radius: var(--radius-card);
+  padding: var(--gap) var(--gap-wide);
+}
+
+.lead {
+  font-weight: var(--weight-800);
+}
+
+.permanent .lead {
+  color: var(--color-warn);
+}

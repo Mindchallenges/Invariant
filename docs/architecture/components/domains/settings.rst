@@ -20,7 +20,9 @@ to a commit is :doc:`/architecture/functions/oracle-app/a-setting-is-changed`.
    the others are written. The log of signed changes is written and committed before the
    file that rests on it; a refused commit puts both back as they were. ``parts_of`` and
    ``confirmation`` make what the passkey signs: the setting, both values, the warning and a
-   fingerprint for each project, and no project's name.
+   fingerprint for each project, and no project's name; and how the same change is typed: the
+   value as the command takes it, the level that was named, and whether the folder it was run
+   in is meant (:need:`DEC_ADR_045_I13B`).
 
    A planned change is a Command (``patterns.rst#gof.command``), ``Approval`` a Strategy
    (``patterns.rst#gof.strategy``).
@@ -39,7 +41,8 @@ to a commit is :doc:`/architecture/functions/oracle-app/a-setting-is-changed`.
    own keys or for the defaults it gives every project). What differs between the two is the
    place's own, so nobody asks which one they hold:
 
-   - ``where`` is how a sentence says it: "in Billing", "on this Mac";
+   - ``where`` is how a sentence says it: "in Billing", "on this Mac"; ``level`` is the one that
+     was named, and ``here`` says that the folder of the command named it;
    - ``read`` and ``write`` take and give the exact text; the user's file stays theirs alone;
    - ``held`` is what a text makes of the settings (``Held``), ``busy`` why it cannot be
      written now (an unsaved change, a merge or a rebase under way, no answer from git);

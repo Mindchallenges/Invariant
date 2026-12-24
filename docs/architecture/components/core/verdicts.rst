@@ -70,6 +70,10 @@
    check lets a landed pipeline take a verdict while its session has not merged
    (``Facts.reopened``)
 
+   A ``Standing`` also says what a blocked decision is shown from (:need:`DEC_ADR_044_I1`): the
+   changed files the rule falls on (``files``), those its latest verdict cites (``cited``) and that
+   verdict's ``note``. ``stopped()`` is the standing as ``core/routes``' ``Stopped``
+
    **Never does:** Read a file, call ``git``, read the clock or scan for
    privacy itself: the bytes, the added lines, the test runs, the pin, the scan
    and the engine's answer to a mechanical N/A condition arrive as ``Facts``.

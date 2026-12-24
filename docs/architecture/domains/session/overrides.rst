@@ -17,6 +17,10 @@ The session record carries two, and the difference between them is tense.
 |                       | an **interval**      | below                                  |
 +-----------------------+----------------------+----------------------------------------+
 
+A structural edge is one the machine does not declare between two states it does,
+or the step out of a state it does not declare (:need:`DEC_ADR_001_B138`). The row's
+``structural`` says so and its ``from`` names the state left.
+
 ``overrides`` is the audit trail and has always existed. ``pending_overrides`` is
 the half that was missing, and it exists because of where the gates that stop
 an agent actually live. Every gate the CLI evaluates could already be passed

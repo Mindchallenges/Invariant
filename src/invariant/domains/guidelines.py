@@ -111,6 +111,7 @@ from ..core import guidelines
 from ..core import needs as needs_reader
 from ..core.errors import InvariantError
 from ..core.manifest import project_relative
+from ..core.routes import Refusal, one_file
 from ..core.rules import (
     BaselineChange,
     BlockRendered,
@@ -120,6 +121,7 @@ from ..core.rules import (
     StandingsRefused,
     VerdictRefused,
     all_rules,
+    change_tree,
     guidelines_relpath,
     guidelines_tree,
     plan_baseline,
@@ -294,6 +296,18 @@ class RulingEdit:
     #: Whether it is the user's to rule on; adding places a rule looks at is
     #: not (DEC_ADR_032_D7), so such an edit is written at once.
     asks: bool = True
+    #: What the ruling is on, as data the signature covers (ADR-044 I4): the rule
+    #: with its title, the layer map, the plug-in, the path, the level.
+    about: Mapping[str, Any] = field(default_factory=dict)
+
+
+def _adding(additions: str) -> dict[str, Any]:
+    """What a plan of new rules is about: each with its title, and the new sections'.
+    ``additions`` is their file, read once already."""
+    entry = yaml.safe_load(additions)
+    return {"rules": [{"rule": rule["id"], "title": str(rule.get("title") or "")}
+                      for rule in entry["rules"]],
+            "sections": [str(one.get("title") or "") for one in entry.get("sections") or []]}
 
 
 #: The baseline file ``adopt`` names where the project configures none.
@@ -388,16 +402,11 @@ def _need_words(by: str, reason: str) -> None:
         )
 
 
-def _refuse_plugin_derived(rule: guidelines.Guideline, verb: str) -> None:
-    """A rule derived from the plugins map is the block's: the block carries
-    no exception of its rules yet, and their severity is its own
-    (DEC_ADR_033_I2)."""
-    if rule.plugin_rule is not None:
-        raise EditRefused(
-            f"{rule.id} is derived from the plugins map, so it is not {verb} on its own",
-            f"change the plugins block in the ruleset, or record today's findings: "
-            f"invariant guidelines baseline --record --rule {rule.id}",
-        )
+def _refused(refusal: Refusal | None) -> None:
+    """Refuse the edit where ``core/guidelines`` says why the rule takes none,
+    in the text the command prints (ADR-044 I1)."""
+    if refusal is not None:
+        raise EditRefused(refusal.text, refusal.fix)
 
 
 def _parts_of(kind: PagesPlan) -> list[PartRendered]:
@@ -710,13 +719,7 @@ class GuidelinesDomain:
                 f"no guideline {rule_id!r} in the ruleset",
                 "'invariant guidelines show' lists the guidelines",
             )
-        if rule.check.kind == "engine":
-            raise EditRefused(
-                f"{rule_id} is enforced by the rule {rule.check.rule}, which no "
-                f"exception reaches",
-                f"invariant override {rule.check.rule} --reason '<why>'",
-            )
-        _refuse_plugin_derived(rule, "excepted")
+        _refused(guidelines.exception_refusal(ruleset, rule))
         spelled = project_relative(path)
         if spelled in (None, "."):
             raise EditRefused(
@@ -740,6 +743,9 @@ class GuidelinesDomain:
             "ruled": self._ruled(by, reason, today, signed),
         }
         where = f"the layer {rule.layer}'s exceptions" if rule.layer else f"{rule_id}'s exceptions"
+        about = {"rule": rule_id, "title": rule.title, "path": spelled,
+                 "covers": self._covers(spelled),
+                 **({"fingerprint": fingerprint} if fingerprint else {})}
         try:
             edit = guidelines.add_exception(
                 text, exception,
@@ -749,6 +755,7 @@ class GuidelinesDomain:
             return RulingEdit(
                 what=f"except {rule_id} {spelled}, under {where}", relpath=rel, path=target,
                 before=text, after=None, entry=exc.entry, why="; ".join(exc.problems),
+                about=about,
             )
         except guidelines.RulesetError as exc:
             raise EditRefused("; ".join(exc.problems), f"edit {rel} by hand") from exc
@@ -756,6 +763,7 @@ class GuidelinesDomain:
         return RulingEdit(
             what=f"except {rule_id} {spelled}, under {where}", relpath=rel, path=target,
             before=text, after=edit.text, entry=edit.entry,
+            about=about,
         )
 
     def plan_loosen(
@@ -772,47 +780,26 @@ class GuidelinesDomain:
                               "--level warn, or --level off to pause it")
         ruleset, text, rel, path = self._ruled_source()
         _need_words(by, reason)
-        if target == guidelines.LAYERS_KEY:
-            if ruleset.layers is None:
-                raise EditRefused("the ruleset has no layer map", "nothing to loosen")
-            severity, rule = ruleset.layers.severity, None
-        else:
-            found = ruleset.any_rule(target)
-            if found is None:
-                raise EditRefused(
-                    f"no guideline {target!r} in the ruleset",
-                    "'invariant guidelines show' lists the guidelines",
-                )
-            _refuse_plugin_derived(found, "loosened")
-            if found.layer is not None:
-                raise EditRefused(
-                    f"{target} is derived from the layer map, whose severity every "
-                    f"derived rule takes",
-                    "lower the map: invariant guidelines loosen layers --level warn "
-                    "--by <who> --reason <why>",
-                )
-            severity, rule = found.severity, target
-        rank = guidelines.SEVERITY_RANK
-        if rank.get(severity, 0) <= rank[level]:
-            raise EditRefused(
-                f"{target} is already at {severity}, not above {level}; raising a severity "
-                f"needs nothing",
-                "nothing to record",
-            )
+        _refused(guidelines.lowering_refusal(ruleset, target, level))
+        severity = guidelines.severity_of(ruleset, target)
+        rule = None if target == guidelines.LAYERS_KEY else target
         ruled = self._ruled(by, reason, today, signed)
+        about = {**({"map": target} if rule is None else self._named(ruleset, target)),
+                 "was": severity, "level": level}
         what = f"loosen {target} from {severity} to {level}"
         try:
             edit = guidelines.lower_severity(text, ruled, rule=rule, to=level)
         except guidelines.EditUnwritable as exc:
             return RulingEdit(
                 what=what, relpath=rel, path=path, before=text, after=None,
-                entry=exc.entry, why="; ".join(exc.problems),
+                entry=exc.entry, why="; ".join(exc.problems), about=about,
             )
         except guidelines.RulesetError as exc:
             raise EditRefused("; ".join(exc.problems), f"edit {rel} by hand") from exc
         self._validate(edit.text, rel)
         return RulingEdit(
-            what=what, relpath=rel, path=path, before=text, after=edit.text, entry=edit.entry
+            what=what, relpath=rel, path=path, before=text, after=edit.text, entry=edit.entry,
+            about=about,
         )
 
     def plan_retire(
@@ -830,13 +817,8 @@ class GuidelinesDomain:
                 f"no guideline {rule_id!r} in the ruleset",
                 "'invariant guidelines show' lists the guidelines",
             )
-        _refuse_plugin_derived(rule, "retired")
-        if rule.layer is not None:
-            raise EditRefused(
-                f"{rule_id} is derived from the layer map, so it is not retired on its own",
-                "pause the map: invariant guidelines loosen layers --level off --by <who> "
-                "--reason <why>",
-            )
+        _refused(guidelines.removal_refusal(ruleset, rule))
+        about = self._named(ruleset, rule_id)
         ruled = self._ruled(by, reason, today, signed)
         what = f"retire {rule_id}, into retired"
         try:
@@ -844,13 +826,14 @@ class GuidelinesDomain:
         except guidelines.EditUnwritable as exc:
             return RulingEdit(
                 what=what, relpath=rel, path=path, before=text, after=None,
-                entry=exc.entry, why="; ".join(exc.problems),
+                entry=exc.entry, why="; ".join(exc.problems), about=about,
             )
         except guidelines.RulesetError as exc:
             raise EditRefused("; ".join(exc.problems), f"edit {rel} by hand") from exc
         self._validate(edit.text, rel)
         return RulingEdit(
-            what=what, relpath=rel, path=path, before=text, after=edit.text, entry=edit.entry
+            what=what, relpath=rel, path=path, before=text, after=edit.text, entry=edit.entry,
+            about=about,
         )
 
     def plan_add(
@@ -872,6 +855,7 @@ class GuidelinesDomain:
             return RulingEdit(
                 what="add rules", relpath=rel, path=path, before=text, after=None,
                 entry=exc.entry, why="; ".join(exc.problems),
+                about=_adding(additions),
             )
         except guidelines.RulesetError as exc:
             raise EditRefused(
@@ -886,7 +870,8 @@ class GuidelinesDomain:
             noun = "section" if len(sections) == 1 else "sections"
             what += f" and the {noun} {', '.join(sections)}"
         return RulingEdit(
-            what=what, relpath=rel, path=path, before=text, after=edit.text, entry=edit.entry
+            what=what, relpath=rel, path=path, before=text, after=edit.text, entry=edit.entry,
+            about=_adding(additions),
         )
 
     def plan_amend(
@@ -929,6 +914,8 @@ class GuidelinesDomain:
             what=f"amend: {', '.join(parts)}", relpath=rel, path=path, before=text,
             after=after, entry=entry, why=why, asks=bool(reworded),
             shows="what changes; places are added, and none is taken out",
+            about={"new_words": [self._named(ruleset, one) for one in reworded],
+                   "more_places": [self._named(ruleset, one) for one in widened]},
         )
 
     # -- the user's rulings on the plugins map (ADR-033 D21, D23, increment 5) ----------
@@ -957,7 +944,7 @@ class GuidelinesDomain:
             )
         value = {"reason": reason, "ruled": self._ruled(by, reason, today, signed)}
         return self._plugin_edit(
-            text, rel, path, plugin_id, "essential", value,
+            text, rel, path, plugin, "essential", value,
             f"mark plug-in {plugin_id} essential",
         )
 
@@ -991,7 +978,7 @@ class GuidelinesDomain:
         }
         named = ", ".join(plugin.capabilities) or "no capability"
         return self._plugin_edit(
-            text, rel, path, plugin_id, "approved", value,
+            text, rel, path, plugin, "approved", value,
             f"approve {plugin_id}'s capabilities: {named}",
         )
 
@@ -1021,22 +1008,39 @@ class GuidelinesDomain:
         return ruled
 
     def _plugin_edit(
-        self, text: str, rel: str, path: Path, plugin_id: str, key: str,
+        self, text: str, rel: str, path: Path, plugin: guidelines.Plugin, key: str,
         value: Mapping[str, Any], what: str,
     ) -> RulingEdit:
+        about = {"plugin": plugin.id, "title": plugin.title,
+                 **({"uses": list(plugin.capabilities)} if key == "approved" else {})}
         try:
-            edit = guidelines.set_plugin_ruling(text, plugin_id, key, value)
+            edit = guidelines.set_plugin_ruling(text, plugin.id, key, value)
         except guidelines.EditUnwritable as exc:
             return RulingEdit(
                 what=what, relpath=rel, path=path, before=text, after=None,
-                entry=exc.entry, why="; ".join(exc.problems),
+                entry=exc.entry, why="; ".join(exc.problems), about=about,
             )
         except guidelines.RulesetError as exc:
             raise EditRefused("; ".join(exc.problems), f"edit {rel} by hand") from exc
         self._validate(edit.text, rel)
         return RulingEdit(
-            what=what, relpath=rel, path=path, before=text, after=edit.text, entry=edit.entry
+            what=what, relpath=rel, path=path, before=text, after=edit.text, entry=edit.entry,
+            about=about,
         )
+
+    def _covers(self, path: str) -> str:
+        """What a path names, as far as it can be seen: one ``file`` that is there, a
+        ``pattern``, or the path with whatever is ``beneath`` it (DEC_ADR_045_I13B)."""
+        named = one_file(path)
+        if named is None:
+            return "pattern"
+        return "file" if (change_tree(self.ctx) / named).is_file() else "beneath"
+
+    @staticmethod
+    def _named(ruleset: guidelines.Ruleset, rule_id: str) -> dict[str, str]:
+        """A rule as a plan says it is about it: a person knows its title."""
+        rule = ruleset.any_rule(rule_id)
+        return {"rule": rule_id, "title": rule.title if rule is not None else ""}
 
     def write_edit(self, edit: RulingEdit) -> None:
         """Write a planned ruling, only while the ruleset is still the one the

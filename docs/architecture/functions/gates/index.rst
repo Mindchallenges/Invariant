@@ -7,3 +7,4 @@ Gates that need more than one component to explain.
    :maxdepth: 1
 
    coverage-floor
+   ways-past-a-block

@@ -60,3 +60,4 @@ One page per module of ``oracle/``, or per family of modules that change togethe
    questions
    settings
    scan-hosts
+   sign-offs-and-who-can-sign

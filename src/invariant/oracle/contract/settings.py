@@ -30,7 +30,7 @@ from dataclasses import dataclass
 from typing import Literal
 
 from .core import Feature, Route
-from .shared import Detail, Opens
+from .shared import Change, Detail, Opens, Planned
 
 Lock = Literal["free", "looser", "always", "none"]
 
@@ -182,101 +182,10 @@ class Planning:
 
 
 @dataclass(frozen=True)
-class PlannedStep:
-    """One project's part, by its name. ``refused`` says why it is left out,
-    or null."""
-
-    name: str
-    refused: str | None
-
-
-@dataclass(frozen=True)
-class SigningOffer:
-    """Whether the change can be signed on this page now, and why not, or null.
-    ``line`` is the command that makes the same change at the Mac."""
-
-    can: bool
-    why_not: str | None
-    line: str
-
-
-@dataclass(frozen=True)
-class Planned:
-    """What a change would do. Nothing is written yet.
-
-    ``refused`` says why nothing can be saved: the value does not fit, it
-    stands like that already, or no project can be written now. Then ``turn``
-    is null. Else ``turn`` begins the change. ``where`` is "In Billing", "In
-    both projects", "In all five projects" or "On this Mac". ``was`` and
-    ``becomes`` are in words, ``was`` "Not the same everywhere" where the
-    projects differ, ``becomes`` null where the value cannot be read.
-
-    ``says`` is why it asks for the passkey, null where ``locked`` is false,
-    and so is ``signing``. ``warning`` is what can go wrong, or null.
-    """
-
-    turn: str | None
-    refused: str | None
-    where: str
-    was: str
-    becomes: str | None
-    locked: bool
-    says: str | None
-    warning: str | None
-    steps: tuple[PlannedStep, ...]
-    signing: SigningOffer | None
-
-
-@dataclass(frozen=True)
 class Applying:
     """The yes to a plan."""
 
     turn: str
-
-
-@dataclass(frozen=True)
-class SettingAsk:
-    """What the passkey is asked, all but ``rp_id`` as base64url text.
-
-    ``request`` is the request that is signed and ``keys`` the keys that may
-    sign it. It stays the same for as long as its change asks, so one that was
-    read a while ago is still good.
-    """
-
-    request: str
-    challenge: str
-    keys: tuple[str, ...]
-    rp_id: str
-
-
-@dataclass(frozen=True)
-class ChangedStep:
-    """What became of one project's part. ``why`` is the reason where it was
-    not changed, else null."""
-
-    name: str
-    ok: bool
-    why: str | None
-
-
-@dataclass(frozen=True)
-class Change:
-    """A change that was begun, and how it stands.
-
-    ``working`` until its request is filed or it is over, ``asks`` with ``ask``
-    while the passkey is waited for, ``done`` once at least one project was
-    changed, ``not_done`` where none was: it was declined, too late, or could
-    not be written, and ``says`` why. ``says`` is one sentence in every state,
-    "Changed to 85 %." when done. ``holds`` is "In Billing, from the next task
-    on." when done, else null. ``steps`` are there once it is over.
-    """
-
-    turn: str
-    state: Literal["working", "asks", "done", "not_done"]
-    ask: SettingAsk | None
-    says: str
-    holds: str | None
-    steps: tuple[ChangedStep, ...]
 
 
 @dataclass(frozen=True)

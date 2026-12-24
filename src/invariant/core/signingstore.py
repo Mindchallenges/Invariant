@@ -93,15 +93,18 @@ class SigningHome(JsonStore):
     def file(
         self, confirmation: Confirmation, *, who: str, keys: Iterable[str], rp_id: str,
         now: int, parts: Iterable[Part] = (), run: str | None = None,
+        choices: Mapping[str, Any] | None = None,
     ) -> SigningRequest:
         """A new request for ``confirmation``, with a fresh nonce. ``parts`` are
         the projects it is about and ``run`` the page's run that asked for it
-        (ADR-045 I17, I18): both stay on this Mac."""
+        (ADR-045 I17, I18), ``choices`` the ways its case can be settled
+        (ADR-044 D7): all three stay on this Mac."""
         request = SigningRequest(
             id=secrets.token_hex(6), digest=confirmation.digest(),
             nonce=b64url(secrets.token_bytes(32)), who=who, when=int(now),
             expires=int(now) + REQUEST_HOURS * 3600, keys=tuple(keys), rp_id=rp_id,
             plan=confirmation.to_dict(), parts=tuple(parts), run=run,
+            choices=choices,
         )
         with self.lock(_LOCK):
             self.write(f"requests/{request.id}.json", request.to_dict())
@@ -184,8 +187,10 @@ class SigningHome(JsonStore):
 
     # -- a ruling's request declined (ADR-037 D29) --------------------------------------
 
-    def decline(self, request_id: str, note: str | None, *, at: int) -> SigningRequest:
-        """Keep the user's no on an open ruling's request, with their note.
+    def decline(self, request_id: str, note: str | None, *, at: int,
+                way: str | None = None) -> SigningRequest:
+        """Keep the user's no on an open ruling's request, with their note and
+        the ``way`` they want instead, which the request answers for (ADR-044 D8).
 
         Under the signing lock, so a signature and a decline never both
         stand: refused for no such request, and one signed, spent, expired or
@@ -205,7 +210,8 @@ class SigningHome(JsonStore):
             rel = f"declines/{request_id}.json"
             if self.exists(rel):
                 raise SigningRefused(f"request {request_id} was declined already")
-            self.write(rel, Decline(at=int(at), note=note or None).to_dict())
+            route = request.instead(way) if way is not None else None
+            self.write(rel, Decline(at=int(at), note=note or None, route=route).to_dict())
         return request
 
     def declined(self, request_id: str) -> Decline | None:

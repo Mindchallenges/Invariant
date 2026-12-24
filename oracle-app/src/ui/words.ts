@@ -3,6 +3,7 @@ import type { Problem } from "../entities/answer";
 import type { DrawingFault } from "../entities/drawing";
 import type { Freshness } from "../entities/poll";
 import type { ActionState } from "../use-cases/action";
+import type { ChangeState } from "../use-cases/change";
 
 /**
  * The words of the host's own controls. What is said about a project comes from
@@ -34,6 +35,37 @@ export const WORDS = {
     notKnown: "It is not known how it ended",
     askAgain: "Look again",
     done: "Done",
+  },
+  line: {
+    copy: "Copy",
+    copied: "Copied.",
+    marked: "The line is marked. Copy it from there.",
+  },
+  passkey: {
+    before: "Before:",
+    after: "After:",
+    use: "Use my passkey",
+    wait: "One moment",
+    goBack: "Go back",
+    none: "This browser cannot ask for a passkey.",
+    unsure: "The Mac did not answer. Looking whether the change arrived there.",
+  },
+  ways: {
+    recommended: "Recommended",
+    atTheMac: "Only at the Mac",
+    parts: {
+      reach: "How far it reaches",
+      skips: "What is not checked",
+      recorded: "Where it is recorded",
+      undo: "How it is undone",
+      good: "For",
+      cost: "Against",
+    },
+    more: "Say more to the agent, if you like",
+    run: "Run this line at the Mac:",
+    copy: "Copy the line",
+    withheld: "Not possible here",
+    withheldUnder: "What you might look for and will not find, and why.",
   },
   drawing: {
     larger: "Make the drawing larger",
@@ -85,6 +117,30 @@ export function wordsOfStop({ why }: Extract<ActionState, { step: "stopped" }>):
       return "The Mac did not answer, so it may or may not have been done. Look at how things stand now.";
     case "unreached":
       return "The Mac did not answer. Nothing was done.";
+    default:
+      return wordsOfProblem(why);
+  }
+}
+
+type NotSigned = NonNullable<ChangeState["notSigned"]>;
+
+/**
+ * Why a passkey signed nothing, and what may be done now, as it is said of a change.
+ *
+ * @param own a feature's own sentences, by the reason, where it signs something else
+ */
+export function wordsOfNotSigned(why: NotSigned, own: Partial<Record<NotSigned["kind"], string>> = {}): string {
+  const said = own[why.kind];
+  if (said !== undefined) return said;
+  switch (why.kind) {
+    case "unavailable":
+      return WORDS.passkey.none;
+    case "not-given":
+      return "No passkey was given, so nothing is changed. Try again, or go back.";
+    case "failed":
+      return "The passkey could not be used, so nothing is changed. Try again, or go back.";
+    case "unreached":
+      return WORDS.passkey.unsure;
     default:
       return wordsOfProblem(why);
   }

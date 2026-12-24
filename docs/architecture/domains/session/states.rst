@@ -201,6 +201,45 @@ landing. ``guidelines.verdicts_complete`` stays the pipeline's: at the merge onl
 ``standard`` profile is asked again. How a landing goes:
 :doc:`/architecture/functions/one-landing-at-a-time`.
 
+What force passes, and what it does not
+---------------------------------------
+
+``--force`` passes a gate that blocks, or an edge the machine does not declare, and
+records which. It never passes the machine's list of states
+(:need:`DEC_ADR_001_B138`). A transition goes through the domain's ``_advance``, which
+answers in this order:
+
+.. mermaid::
+
+   graph TD
+       STEP["a transition into a target state"] --> EDGE{"does an edge lead there<br/>from the record's state?"}
+       EDGE -- yes --> GATES
+       EDGE -- "no, unforced" --> REFUSED["refused, nothing written"]
+       EDGE -- "no, forced" --> KNOWN{"does the machine<br/>declare the target?"}
+       KNOWN -- no --> REFUSED
+       KNOWN -- "yes: a structural override" --> GATES{"do its gates pass?"}
+       GATES -- "a block, unforced" --> REFUSED
+       GATES -- "yes, or forced" --> WRITTEN["written, with the override if one was needed"]
+
+A transition into the state the record is already in is not asked for an edge, only
+whether the machine declares that state. An abandon held because the session's docs
+landed (above) is refused after the gates, unless forced.
+
+Two commands write ``abandoned`` past ``_advance``, asking no edge and no gate:
+``session reap``, for a session whose worktree and branch are both gone, and ``state
+repair``, for one whose worktree is gone. They take a session in any state, an
+undeclared one included, that is not already ``torn_down`` or ``abandoned`` and not
+held because its docs landed. They write a history row and no override.
+
+An undeclared *source* is a missing edge like any other. A record can hold a state
+the machine does not have: an earlier build wrote one, somebody edited the file, or
+the project's machine renamed a state. ``session transition <state> --force --reason``
+takes it to a declared state and records the state it left. Until then ``session
+review``, ``session merge``, ``session teardown`` and ``session push`` refuse it,
+forced or not; ``session status`` still reads it.
+Asking for the undeclared state again is refused too, although the record is already
+in it.
+
 The one edge a hook walks: the first edit
 -----------------------------------------
 

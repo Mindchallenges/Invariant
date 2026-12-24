@@ -52,6 +52,7 @@ export function aMacWith({ clock, busy, kept }: Pick<ReturnType<typeof aHost>, "
   const passkey = {
     can: (): boolean => true,
     assert: async (): ReturnType<Passkey["assert"]> => GIVEN,
+    create: async (): ReturnType<Passkey["create"]> => "unavailable",
   };
   return { mac, clock, busy, sent, looks, reader, sender, passkey, kept };
 }

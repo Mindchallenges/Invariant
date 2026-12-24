@@ -100,7 +100,10 @@ Fields:
   completes the machine.
 - **``next``** — the whitelist of legal successors. A transition to anything not
   listed is rejected by the engine regardless of enforcement level; this is
-  structural validity, not policy.
+  structural validity, not policy. ``--force`` can walk an edge that is not
+  listed, and the record says it was forced. It can never enter a state the
+  machine does not declare: that is refused with nothing written
+  (:need:`DEC_ADR_001_B138`).
 - **``entry_gates``** / **``exit_gates``** — rule ids that must return clean before
   the state is entered or left. Whether a failing gate *blocks* or merely
   *warns* is policy, resolved from the manifest at evaluation time. Prefer

@@ -14,9 +14,11 @@ The app and the engine share one thing, the declared interface under ``/api/v1``
    ``Literal``) and what a ``Route`` is, and writes both as a JSON Schema; ``check`` holds a
    value to a schema and refuses one with a keyword it does not know. Each other module is
    one feature's types and routes, its ``FEATURE``: ``meta`` and ``actions`` are the host's,
-   ``lines``, ``questions``, ``documents``, ``settings`` and ``sessions`` a plug-in's each.
-   ``shared`` holds what several say (``Opens``, ``Detail``, ``Action``, ``Card``, ``Count``)
-   and has no file of its own. ``FEATURES`` is the one list.
+   ``lines``, ``questions``, ``documents``, ``settings``, ``signing`` and
+   ``sessions`` a plug-in's each.
+   ``shared`` holds what several say (``Opens``, ``Detail``, ``Action``, ``Card``, ``Count``, a
+   change, the ways through) and has no route; its file holds the types that the host's own
+   parts draw (``Feature.speaks``). ``FEATURES`` is the one list.
 
    ``python -m invariant.oracle.contract`` writes ``oracle-app/contract/<feature>.schema.json``,
    from which the app's types are generated; with ``--check`` it says what is stale.

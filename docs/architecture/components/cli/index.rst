@@ -29,3 +29,4 @@ One page per module of ``cli/``, or per family of modules that change together.
    queue
    config
    speech-install
+   signing-wired

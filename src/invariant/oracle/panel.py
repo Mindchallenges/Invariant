@@ -75,8 +75,9 @@ browser:
 
 * **A signing request comes first** (ADR-043 increment 2). Given ``signing``,
   ``oracle/signing``'s read as ``oracle/web`` hands it, each open request is
-  a card ahead of every other under Needs you, titled from the table of
-  ruling commands (:data:`_RULINGS`), never by the command's own name; the
+  a card ahead of every other under Needs you, titled with the way it asks
+  for, or from the table of the other commands (:data:`_RULINGS`), never by
+  the command's own name; the
   read comes back as ``signing``, each request with its screen's words, and
   the passkey's rows pass through for the Settings screen, beside the
   Notifications and Phone rules rows and "Kept for" (:func:`kept_row`).
@@ -287,6 +288,7 @@ WORDS: dict[str, str] = {
     "signing_signed_chip": "Signed",
     "signing_holds": "The agent that asked is waiting. Nothing is written until you answer.",
     "signing_ruling": "Sign a ruling",
+    "signing_way": "{way}: “{rule}”",
     "signing_ruling_does": "Writes what the lines below show, as the command that asked says.",
     "signing_left_soon": "a minute",
     "signature_kicker": "Signature · {project}",
@@ -2226,21 +2228,11 @@ SIGNING_RANK = -2
 #: The prefix of a request card's row, which no session's row key takes.
 SIGNING_ROW = "signing:"
 
-#: Each command that files a signing request, to its card's title and its
-#: screen's "What it does" (DEC_ADR_043_D4). A command not here is "Sign a
-#: ruling" (``WORDS``), never its own name as a title (guideline 5).
+#: Each command that files a signing request and is no way past a block, to its
+#: card's title and its screen's "What it does" (DEC_ADR_043_D4). A way's words
+#: come with the read (ADR-044 D8). A command not here is "Sign a ruling"
+#: (``WORDS``), never its own name as a title (guideline 5).
 _RULINGS: dict[str, tuple[str, str]] = {
-    "guidelines except": (
-        "Sign an exception to a rule",
-        ("Lets one rule stop applying where the lines below say. It still holds "
-         "everywhere else.")),
-    "guidelines loosen": (
-        "Sign a looser rule",
-        "Makes one rule hold less strictly, for every change from now on."),
-    "guidelines retire": (
-        "Sign a rule's retirement",
-        ("Takes one rule out of the project's guidelines. No change is judged against "
-         "it again.")),
     "guidelines add": (
         "Sign new rules",
         ("Adds the rules below to the project's guidelines. Every change from now on "
@@ -2253,17 +2245,6 @@ _RULINGS: dict[str, tuple[str, str]] = {
         "Sign the default guidelines",
         ("Writes invariant's default rules into this project. Every change from now on "
          "is judged against them.")),
-    "guidelines plugins essential": (
-        "Sign a plug-in as essential",
-        "Marks one plug-in as part of every build, so no build may leave it out."),
-    "guidelines plugins approve": (
-        "Sign a plug-in's capabilities",
-        ("Approves what one plug-in from outside the project says it needs, so it may "
-         "be built in.")),
-    "override": (
-        "Sign an exception for one session",
-        ("Lets one session go on past a rule only you rule on. Every other session is "
-         "still held to it.")),
     "oracle chain parallel": (
         "Sign tasks side by side",
         ("Lets tasks of this project run at the same time, up to a limit, where they do not change "
@@ -2296,6 +2277,19 @@ def _left_text(seconds: float) -> str:
     return age_text(seconds) if seconds >= 60 else WORDS["signing_left_soon"]
 
 
+def _asked(request: Mapping[str, Any]) -> tuple[str, str]:
+    """A request's title and what it does: a ruling's own words, with the title of
+    what its plan is about, else by its command."""
+    way = request.get("way")
+    if way is None:
+        return _RULINGS.get(str(request.get("command") or ""),
+                            (WORDS["signing_ruling"], WORDS["signing_ruling_does"]))
+    title = way["title"]
+    if way["name"]:
+        title = WORDS["signing_way"].format(way=title, rule=way["name"])
+    return title, way["does"]
+
+
 def _signing_request(request: Mapping[str, Any], available: bool,
                      now: float) -> tuple[float, dict[str, Any] | None, dict[str, Any]]:
     """One open request: when it was filed, its card, and the request kept
@@ -2303,7 +2297,7 @@ def _signing_request(request: Mapping[str, Any], available: bool,
     signed asks nothing more, so it has no card (guideline 1); its screen
     stays for as long as the read lists it."""
     command = str(request.get("command") or "")
-    title, does = _RULINGS.get(command, (WORDS["signing_ruling"], WORDS["signing_ruling_does"]))
+    title, does = _asked(request)
     identity = str(request.get("project") or "")
     name = _project_name(identity)
     when = request.get("when")
@@ -2336,7 +2330,9 @@ def _signing_request(request: Mapping[str, Any], available: bool,
                       _TECHNICAL["signing_project"].format(project=identity)],
     }
     began = float(when) if when is not None else math.inf
-    return began, card, {**request, "screen": screen}
+    # This page draws no list of ways: the app does (ADR-045 I13).
+    kept = {key: value for key, value in request.items() if key != "choices"}
+    return began, card, {**kept, "screen": screen}
 
 
 def signing_view(read: Mapping[str, Any] | None, now: float

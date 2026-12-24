@@ -643,8 +643,12 @@ class TestTheSheet:
         assert sheet(STATES["ready"][0], "Q1").facts == ()
 
 
+#: The feature a loosened setting is opened with; its screen is all the lines ask of it.
+SETTINGS = slots.Contribution("oracle-settings", screens=("settings",))
+
+
 def front(machine: Machine, *features) -> Lines:
-    found = linescreens.front(machine.read(), (linescreens.contribution(), *features))
+    found = linescreens.front(machine.read(), (linescreens.contribution(), SETTINGS, *features))
     check(to_json(found), schema_of(Lines))
     return found
 
@@ -854,6 +858,13 @@ class TestWhatOnlyTheUserEnds:
         assert (card.says, card.still) == (LOOSER, "The tasks on every line wait.")
         assert card.action == Action("settings", "Look at it", None, Opens(
             "screen", "settings", {"project": "/A", "key": "chain.weekly_usage_max"}), None)
+
+    def test_without_the_settings_feature_the_card_stays_and_says_where(self):
+        """The feature can be left out of the app, and the lines stand still all the same."""
+        found = linescreens.front(self.loose("A").read(), (linescreens.contribution(),))
+        (card,) = found.waits
+        assert (card.kind, card.action, card.where) == ("loosened", None, "Look at it on the Mac.")
+        assert found.nothing is None
 
     @pytest.mark.parametrize("loosened", [(), ("session.push",), ("no.such.setting",)])
     def test_only_a_setting_of_the_macs_own_is_opened_itself(self, loosened):

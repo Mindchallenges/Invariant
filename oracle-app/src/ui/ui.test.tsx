@@ -4,7 +4,7 @@ import { aHost } from "../../tests/a-host";
 import { createHandClock } from "../../tests/hand-clock";
 import { UNREAD, type PollState } from "../entities/poll";
 import { Header } from "./Header";
-import { HostProvider, useBusy, useHost, usePolled } from "./host";
+import { HostProvider, useBusy, useHost, usePolled, useRunning } from "./host";
 import { FullScreen } from "./parts/FullScreen";
 import { Button, LinkButton } from "./parts/Button";
 import { Sheet } from "./parts/Sheet";
@@ -192,5 +192,33 @@ describe("what the host lends", () => {
     vi.spyOn(console, "error").mockImplementation(() => undefined);
     expect(() => render(<Lost />)).toThrow("no host around this screen");
     vi.restoreAllMocks();
+  });
+});
+
+describe("what runs for as long as a screen is there", () => {
+  const showing = (runs: Parameters<typeof useRunning>[0]) => {
+    const host = aHost({});
+    const Running = () => {
+      useRunning(runs);
+      return null;
+    };
+    const { unmount } = render(
+      <HostProvider value={host}>
+        <Running />
+      </HostProvider>,
+    );
+    return { host, unmount };
+  };
+  it("looks again when somebody is back, where it has something to look at", () => {
+    const runs = { start: vi.fn(), stop: vi.fn(), wake: vi.fn() };
+    const { host, unmount } = showing(runs);
+    host.returned();
+    expect([runs.start, runs.wake, runs.stop].map((one) => one.mock.calls.length)).toEqual([1, 1, 0]);
+    unmount();
+    expect(runs.stop).toHaveBeenCalledOnce();
+  });
+  it("need not have anything to look at", () => {
+    const { host } = showing({ start: () => undefined, stop: () => undefined });
+    expect(() => host.returned()).not.toThrow();
   });
 });

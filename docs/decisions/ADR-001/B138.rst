@@ -1,0 +1,51 @@
+ADR-001: B138
+=============
+
+.. dec:: BUG_138: force passes a gate or a missing edge, never the machine's vocabulary, and it is the way back from an undeclared state
+   :id: DEC_ADR_001_B138
+   :status: accepted
+   :part_of: DEC_ADR_001
+   :amends: DEC_ADR_001_D25
+   :affects: COMP_DOMAINS_SESSION, COMP_MACHINE_SESSION, COMP_CORE_FSM, COMP_CMD_SESSION
+
+   BUG_138. ``session transition <state> --force`` read "this edge is not
+   declared" as the one thing force may pass, and never asked whether the
+   target is a state at all. A mistyped name was written into the record, exit
+   0. The record then named a state with no edges, and force could not leave it
+   either: the refusal of an unknown *source* was not one force passed.
+   :need:`DEC_ADR_001_D25` gives every gate a route past it. A machine's list of
+   states is not a gate. It is what makes "past it" mean anything, since a state
+   the machine does not have carries no gate and no way on.
+
+   - **The target is declared, or the step is refused.** With ``--force`` or
+     without it, whatever state the record is in, and with nothing written: no
+     state, no history row, no override. The refusal of a forced step lists the
+     states there are; an unforced one from a declared state lists the legal
+     ones, as before.
+   - **Force leaves an undeclared state.** A record can still hold one: written
+     by a build before this fix, edited by hand, or left behind when a project's
+     machine renamed a state. No edge leads out of it, so the step is the
+     missing-edge case force already passes, into any declared state, recorded
+     as a structural override that names the undeclared state as its ``from``.
+     Without ``--force`` the step is refused, as before. D25 asks what the
+     operator types to go on, and this is the answer. Before, a session whose
+     worktree was gone could be ended (``session reap`` once its branch was gone
+     too, ``state repair``), but one with its worktree still there could go on
+     only by editing the record's JSON.
+   - **What the forced step owes.** The target's entry gates are asked and the
+     ones that block are named in the override, as on any forced step. The
+     undeclared state has no exit gates to ask.
+   - **The pipeline already refused such a target**, forced too, because it reads
+     the target's gates from the machine and that read fails on an unknown state.
+     Its code is unchanged, and a test now holds it there.
+
+   *Not chosen.* Letting force write the unknown state and having ``state
+   repair`` put it right: repair cannot know which state was meant. Leaving an
+   undeclared state without ``--force``: nothing declares that edge, and an
+   unrecorded jump would hide that the record was broken.
+
+   *Patterns.* No new abstraction: ``core/fsm`` already answers which states a
+   machine has, and the session domain asks it.
+
+   *Tests.* ``tests/test_bug_138_repro.py``, unchanged with its marker removed,
+   and ``tests/test_bug_138_forced_transitions.py``.

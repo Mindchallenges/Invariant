@@ -129,11 +129,13 @@ Decisions
 - :need:`D8 <DEC_ADR_010_D8>`: The pre-merge full-run allowlist ships in v1
 - :need:`D9 <DEC_ADR_010_D9>`: Sweep records are a committed, declared store
 - :need:`D10 <DEC_ADR_010_D10>`: A change runs scoped tests only; the whole suite runs on an evening sweep
+- :need:`D11 <DEC_ADR_010_D11>`: This project's sweep runs on weeknights, from a LaunchAgent the project keeps itself
 
 .. toctree::
    :maxdepth: 1
 
    ADR-010/D1
+   ADR-010/D11
 
 Increments
 ----------

@@ -86,5 +86,8 @@
    app's sheets run, taken from ``oracle/deeds`` (:need:`DEC_ADR_045_I1`,
    :need:`DEC_ADR_045_I7`, :need:`DEC_ADR_045_I8`)
 
+   A signing request for a way past a block is titled with the words ``oracle/signing`` hands over; its
+   own table has the commands that are no way (:need:`DEC_ADR_044_I4`)
+
    **Never does:** read a project, open a ruleset, run a step, read a transcript, or render
    HTML (``oracle/webpage`` does).

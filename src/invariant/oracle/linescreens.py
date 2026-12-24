@@ -25,6 +25,8 @@ from .stopkinds import Case, Kind, judged_stops
 
 #: The feature's id, in the app and here.
 FEATURE = "oracle-queues"
+#: Its screens there: the front, and one project's.
+SCREENS = ("", "project")
 
 #: How many stops each way one project's screen draws, and how many projects that
 #: rest are drawn before they fold.
@@ -34,7 +36,7 @@ RESTING = 3
 
 def contribution() -> slots.Contribution:
     """What the feature puts on the first screen. ``lineroutes`` adds its routes."""
-    return slots.Contribution(FEATURE, cards=cards, counts=counts)
+    return slots.Contribution(FEATURE, cards=cards, counts=counts, screens=SCREENS)
 
 
 # -- the screens -------------------------------------------------------------------------------
@@ -68,8 +70,7 @@ def project(reads: Reads, key: str,
     if found is None:
         return None
     judged = judged_stops(found, reads.usage, reads.at)
-    waits = slots.arranged(card for feature in features if feature.cards is not None
-                           for card in feature.cards(reads) if card.project == key)
+    waits = slots.waiting(features, reads, key)
     actions = [Action(action, words, offered, None, None)
                for action, words in (("pause", "Pause"), ("resume", "Resume"),
                                      ("renew", "Try to reopen the conversation"))

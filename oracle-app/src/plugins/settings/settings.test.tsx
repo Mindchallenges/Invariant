@@ -55,9 +55,13 @@ describe("the list", () => {
   it("keeps the rest of a group behind one row, opened in place", async () => {
     await show();
     const line = screen.getByRole("region", { name: "Line" });
+    // Counted in the recording: a setting the Mac gains is one more there.
+    const { rows = [] } = LISTS.billing.groups.find(({ title }) => title === "Line") ?? {};
+    const behind = rows.filter((row) => !row.first).length;
+    expect(behind).toBeGreaterThan(0);
     expect(within(line).getAllByRole("listitem")).toHaveLength(9);
-    await act(async () => fireEvent.click(within(line).getByRole("button", { name: "14 more" })));
-    expect(within(line).getAllByRole("listitem")).toHaveLength(23);
+    await act(async () => fireEvent.click(within(line).getByRole("button", { name: `${behind} more` })));
+    expect(within(line).getAllByRole("listitem")).toHaveLength(9 + behind);
     await act(async () => fireEvent.click(within(line).getByRole("button", { name: "Show fewer" })));
     expect(within(line).getAllByRole("listitem")).toHaveLength(9);
   });
@@ -67,6 +71,22 @@ describe("the list", () => {
     expect(links.map((link) => [link.textContent, link.getAttribute("href")])).toEqual([
       ["Alerts on this deviceOn today’s page, under Settings", "/?open=settings"],
     ]);
+  });
+  it("leads to another feature's screen where the app has it, and opens the row's sheet where not", async () => {
+    const { groups } = LISTS.billing;
+    const opens = { kind: "screen" as const, to: "signers", query: {} };
+    const leading = { ...LISTS.billing, groups: groups.map((group) => ({ ...group, rows: group.rows.map((row) => (row.key === "door.signers" ? { ...row, opens } : row)) })) };
+    const { at, unmount } = await show();
+    at.mac.list = answered(leading);
+    await act(() => at.clock.pass(5000));
+    expect(screen.getByRole("button", { name: /^Passkeys that can sign/ })).toBeTruthy();
+    unmount();
+    const base = aHost();
+    const other = aMacWith(base, SETTINGS.cap);
+    other.mac.list = answered(leading);
+    const installed = { screens: ["settings", "signers"], documentBlocks: [] };
+    await showScreen(settings, "settings", { host: { ...base, installed, reader: other.reader } });
+    expect(screen.getByRole("link", { name: /^Passkeys that can sign/ }).getAttribute("href")).toBe("/signers");
   });
   it("says of what is done at the Mac what it is, and has its lines to copy", async () => {
     await show(SETTINGS.pass);

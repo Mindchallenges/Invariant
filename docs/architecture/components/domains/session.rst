@@ -10,7 +10,11 @@
    sessions coexist on one machine, which the locked registry mediates, and
    one session is many processes, so each write of its record holds the
    record's lock across load and save (``_changing``, BUG_108,
-   :need:`DEC_ADR_046_B108`); no other module writes one. A session can
+   :need:`DEC_ADR_046_B108`); no other module writes one. A transition
+   goes through ``_advance``, which enters only a state the machine declares,
+   forced or not, and lets force leave one it does not
+   (:need:`DEC_ADR_001_B138`); ``reap_stranded`` and ``repair`` abandon a
+   session whose worktree is gone without it (``_abandon_lost``). A session can
    be started parked (``start(parked=True)``, ADR-016 ruling 9): no host bound,
    a fresh identifier, recorded as put down so ``resume`` picks it up. It keeps
    the decisions a session declares (``decisions_add``, ``decisions_resolve``,

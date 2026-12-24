@@ -3,7 +3,7 @@ A setting is changed
 
 .. func:: A setting is changed
    :id: FUNC_APP_SETTING
-   :uses: COMP_CORE_SETTINGS, COMP_DOMAINS_SETTINGS, COMP_ORACLE_SETTINGS, COMP_ORACLE_SIGNEDRUNS, COMP_CLI_CONFIG, COMP_APP_SETTINGS
+   :uses: COMP_CORE_SETTINGS, COMP_DOMAINS_SETTINGS, COMP_ORACLE_SETTINGS, COMP_ORACLE_SIGNEDRUNS, COMP_CLI_CONFIG, COMP_APP_SETTINGS, COMP_APP_USE_CASES
    :decided_by: DEC_ADR_045_D5, DEC_ADR_045_D6, DEC_ADR_045_D7, DEC_ADR_045_D8, DEC_ADR_045_I16, DEC_ADR_045_I17, DEC_ADR_045_I18
 
    One value is changed, in one project, in several or on this Mac; making it safer is free,
@@ -41,7 +41,8 @@ From a tap to a commit
    there is one writer, whoever asks. A second tap on the same turn begins nothing.
 4. **A looser value** makes that command file a signing request. The page finds it by the
    run's number and asks for the passkey on the same screen; there is no card and no notice
-   for it, since its user is looking at it. The signature covers the setting, both values,
+   for it, since its user is looking at it. The step itself is the host's of the app, and every
+   feature with a change to sign has the same one. The signature covers the setting, both values,
    the warning and a fingerprint of each project's file, and names no project.
 5. **Once the word is there,** each project's lock is taken, the plan is made once more, and
    only then is the signature used up. The record is written and committed before the file

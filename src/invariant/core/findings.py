@@ -107,6 +107,7 @@ from collections.abc import Callable, Collection, Container, Iterable, Mapping
 from dataclasses import dataclass, replace
 from typing import Any, Protocol
 
+from . import routes
 from .guidelines import (
     DECLARED_IMPORTS_RULE,
     DERIVED_KINDS,
@@ -488,6 +489,26 @@ def _strategy(rule: Guideline) -> str:
     return rule.check.kind
 
 
+def clearing_files(
+    rule: Guideline, changed: Iterable[str], found: Iterable[Finding]
+) -> tuple[str, ...]:
+    """The files a path exception has to name so that none of ``found``, the
+    rule's findings that stop the work, is left; none where no such exception
+    clears them (ADR-044 I1).
+
+    A test-answered rule asks its test for as long as one changed file is
+    under it, so every one of those counts. What a tree kind could not read is
+    asked before any exception is.
+    """
+    found = tuple(found)
+    strategy = _strategy(rule)
+    if strategy in _TEST_EVALUATORS:
+        return tuple(rel for rel in changed if meets(rule, rel))
+    if strategy in _TREE_EVALUATORS and any(f.status == "unanswerable" for f in found):
+        return ()
+    return tuple(dict.fromkeys(f.path for f in found))
+
+
 class _Texts:
     """Each file read once, and what could not be read or is not text."""
 
@@ -818,7 +839,7 @@ def _approved(rule: Guideline, texts: _Texts, listing: _Listing) -> list[Finding
     return [_anchored(
         rule, root, None, fingerprint(rule.id, "unapproved", root, *sorted(missing)),
         f"capabilities {', '.join(missing)} are not approved by the user ({why}); "
-        f"the user approves them with invariant guidelines plugins approve",
+        f"the user approves them with {routes.APPROVE}",
     )]
 
 

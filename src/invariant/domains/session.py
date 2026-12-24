@@ -1776,7 +1776,7 @@ class SessionDomain:
             )
             refusal = guideline_override_refusal(here, rule_id)
             if refusal is not None:
-                raise UsageError(refusal)
+                raise UsageError(refusal.text)
             if calls != 1:
                 raise UsageError(
                     f"a grant naming the guideline {rule_id!r} is good for one "
@@ -3074,11 +3074,11 @@ class SessionDomain:
         push`) can ask BEFORE running it; the transition afterwards evaluates
         the same list, so the two cannot drift apart.
         """
-        # A state the machine does not know has no readable gate list. That is
-        # the forced-recovery case — a hand-repaired or legacy record — and
-        # the structural check has already refused it or been deliberately
-        # forced past; failing HERE would wedge the one route out (AUD-01's
-        # class of harm). The known side's gates still run.
+        # A state the machine does not know has no readable gate list. On the
+        # way in that is the record's own state, a hand-repaired or legacy one
+        # that `_advance` lets force leave (DEC_ADR_001_B138); failing HERE
+        # would wedge the one route out (AUD-01's class of harm). The known
+        # side's gates still run. A target it does not know, `_advance` refuses.
         # An abandon destination takes only its OWN entry gates, matching
         # `PipelineDomain.gates_for`. The exit gates of the state being left
         # exist to protect the merge, and this is the edge that never reaches
@@ -3143,6 +3143,10 @@ class SessionDomain:
         do not. ``only_from`` walks the edge from that state alone, and answers
         ``None`` from any other.
 
+        ``force`` passes a gate or a missing edge, recorded, and is the way out
+        of a state the machine does not declare; it never enters one
+        (DEC_ADR_001_B138).
+
         ``judged`` is the edge's verdicts, already asked through
         :meth:`pending_gates` by a caller whose irreversible step came between
         the asking and this advance (`teardown`); they stand in for a second
@@ -3160,10 +3164,14 @@ class SessionDomain:
             if seen.state != target:
                 try:
                     self.machine.require_edge(seen.state, target)
-                except TransitionError:
+                except (TransitionError, UsageError):
+                    # A missing edge, or a record in a state the machine does not
+                    # declare: force is the recorded way out of both.
                     if not force:
                         raise
                     structural_override = True
+            # Forced or not: past a gate or an edge, never past the machine's states.
+            self.machine.state(target)
 
             # The machine's own gates, on EVERY route. They used to be read by
             # exactly two hardcoded call sites (`session review`, `session

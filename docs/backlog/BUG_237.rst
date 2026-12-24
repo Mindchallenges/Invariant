@@ -1,0 +1,74 @@
+Bugs from BUG_237
+=================
+
+.. bug:: Nothing says that alerts reach no device any more
+   :id: BUG_237
+   :status: filed
+   :severity: high
+   :priority: high
+   :area: oracle/push,oracle/notify
+   :affects: COMP_ORACLE_PUSH,COMP_ORACLE_NOTIFY
+
+   **Symptom:** When no device is registered for alerts any more, nothing says so. Seen on 2026-12-25: two paired devices, no subscription in the store, and each new question was still noted as told to the user.
+
+   **Expected:** The user learns, where they look, that alerts reach nobody and how to turn them on again. What counts on an alert having arrived does not count one that no device received.
+
+   **Repro:** Pair a device, turn alerts on, let the push service answer 404 or 410 to a send (the subscription is then removed from the store), and file a question: it is noted as told, and no page and no check names the loss.
+
+   **Suspected cause:** ``PushStore.record`` in ``src/invariant/oracle/push.py`` drops a gone subscription without a line in the audit log. When and why the subscription was lost on 2026-12-25 is not known: the store was last written at 01:36 and no record says why.
+
+   **Affected:** :need:`COMP_ORACLE_PUSH`, :need:`COMP_ORACLE_NOTIFY`
+
+.. bug:: Adopting the default guidelines records known findings that the signed request does not name
+   :id: BUG_238
+   :status: filed
+   :severity: medium
+   :priority: medium
+   :area: cli,domains/guidelines
+   :affects: COMP_CMD_GUIDELINES,COMP_DOMAINS_GUIDELINES
+
+   **Symptom:** ``guidelines adopt`` also records what the project violates today as known findings, and neither the lines that are signed nor the sign-off's screen says so. The screen says "Every change is held to them."
+
+   **Expected:** What is signed names every effect, the recorded findings and how many there are among them.
+
+   **Repro:** Read in the code (``cmd_guidelines_adopt``), not run: ask for ``guidelines adopt --to <signer>`` in a project with findings and read the request.
+
+   **Affected:** :need:`COMP_CMD_GUIDELINES`, :need:`COMP_DOMAINS_GUIDELINES`
+
+.. bug:: A signed model for joined tasks and the removal of a twin passkey name less than they reach
+   :id: BUG_239
+   :status: filed
+   :severity: medium
+   :priority: medium
+   :area: cli,core/signing
+   :affects: COMP_CMD_QUEUE,COMP_CORE_SIGNING
+
+   **Symptom:** Two requests to sign name less than they reach. (1) ``queue model`` on an entry that several tasks were joined into names the first task alone; neither the plan nor its lines mention the others. (2) Two passkeys of one name, added on the same day, read alike in the table of a request that removes one; only the exact lines tell them apart.
+
+   **Expected:** The request names every task whose model it changes, and tells the passkey that goes from the one that stays.
+
+   **Repro:** Read in the code, not run: join two entries, ask for a signed model on the joined one, and read the request; register two keys for one name on one day and ask for the removal of one.
+
+   **Affected:** :need:`COMP_CMD_QUEUE`, :need:`COMP_CORE_SIGNING`
+
+.. bug:: A pipeline record in a state its machine does not declare cannot be moved on, even with --force
+   :id: BUG_240
+   :status: filed
+   :severity: medium
+   :priority: low
+   :area: domains/pipeline
+   :affects: COMP_DOMAINS_PIPELINE
+
+   **Symptom:** ``invariant pipeline advance <declared state> --force --reason "..."`` refuses when the pipeline's recorded state is one its machine does not declare (a hand-edited or older record, or a project machine that renamed a state). Without ``--force`` it refuses too, and ``pipeline start`` refuses to start over a pipeline that is not in a terminal state, so the pipeline is stuck.
+
+   **Expected:** A forced, recorded step leads from such a state to a declared one, as the decision landing with :need:`BUG_138 <BUG_138>` gives a session record. That decision was not on main when this was filed, so it is not linked here.
+
+   **Repro:** (1) In a throwaway project, start a session and a pipeline. (2) Change the pipeline record's state to one the machine does not declare. (3) Run ``invariant pipeline advance <declared state> --force --reason "probe"``. Found by reading the code on 2026-12-25. Not reproduced.
+
+   **Suspected cause:** In ``src/invariant/domains/pipeline.py``, ``PipelineDomain.advance`` catches only ``TransitionError`` around ``machine.require_edge(seen.state, target)``, and an unknown source state raises ``UsageError``. ``gates_for`` may refuse next, since it reads the source state's exit gates from the machine.
+
+   **Not the bug:** a forced advance to an undeclared *target* is already refused and writes nothing.
+
+   **Affected:** :need:`COMP_DOMAINS_PIPELINE`.
+
+   **Fix sketch / next step:** Run bug-reproducer first: a test that records an undeclared state, forces an advance to a declared one and expects it written with the override recorded. The session side of the same situation is :need:`BUG_138 <BUG_138>`.

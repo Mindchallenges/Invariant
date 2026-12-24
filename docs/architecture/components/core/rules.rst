@@ -239,10 +239,20 @@
    compared by, and ``mac_settings``, what is looser in the user's own file than
    they allowed.
 
+   What stops a guideline gate, as data (:need:`DEC_ADR_044_I1`): ``Verdict.stopped``, one
+   ``Stopped`` for each rule, which ``guidelines.mechanical_clean``,
+   ``guidelines.verdicts_complete`` and ``guidelines.blocking_verdicts`` set where they fail, their
+   fix lines saying only how the cause is fixed; ``guideline_override_refusal`` answering a
+   ``Refusal``, a plain sentence beside the command's text; and ``KnownList``, the entries
+   of the known list and why it may not take what a rule finds, the main branch's copy read once
+   for all the rules asked about, asked of ``plan_baseline`` and of the admission
+   ``guidelines.baseline_only_shrinks`` reads.
+
    **Never does:** Decide policy — levels come from the manifest; write a
    generated file (``domains/guidelines`` does); evaluate a guideline itself
    (``core/findings`` does); decide whether a loosened setting was allowed
-   (``core/settings_landing`` and ``core/settings_edit`` do); take a docs-lock unit (``domains/session`` grants
+   (``core/settings_landing`` and ``core/settings_edit`` do); say how a block is passed
+   (``core/routes`` does); take a docs-lock unit (``domains/session`` grants
    one before the rule reads)
 
 The two ``domains → core/rules`` arrows are how a state machine's gates get

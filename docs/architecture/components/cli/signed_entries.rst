@@ -20,7 +20,8 @@
    request; ``refusal``, the document a queue command prints for it. Since
    increment 8 (:need:`DEC_ADR_037_D31`): ``sign`` raises
    ``core/signing.SigningDeclined`` for a request declined on the page, and
-   ``refusal`` prints it as ``refused: "declined"`` with the note
+   ``refusal`` prints it as ``refused: "declined"`` with the note, by the document and the
+   sentence every command shares (``cli/main``)
 
    **Never does:** decide that an entry needs a signature
    (``core/modelline`` and ``domains/queue`` do); write the queue; ask at a

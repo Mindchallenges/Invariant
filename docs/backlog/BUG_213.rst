@@ -77,6 +77,7 @@ Bugs from BUG_213
    :priority: low
    :area: domains/session
    :affects: COMP_DOMAINS_SESSION
+   :residue: Related ordering gap, seen by reading the code on 2026-12-25 and not reproduced. ``SessionDomain.pending_gates`` skips the entry gates of a target state the machine does not declare. ``session merge``, and ``session push`` without ``--force``, then ask ``machine.can`` before running git and refuse there, so they are not affected. ``session push --force`` skips that check: in a project whose session machine has no ``pushed`` state, git would push before the record step met the undeclared state.
 
    **Symptom:** ``session teardown`` asks whether its edge exists only after it has removed the worktree and the branch. ``session isolate`` leaves its new worktree behind when a gate refuses the step.
 
@@ -364,3 +365,125 @@ Bugs from BUG_213
    **Affected:** :need:`COMP_ORACLE_BATCHSTEP`.
 
    **Found:** 2026-12-24, in session 1b193e93 while building ADR-046 increment 8 (commit 34ee8e6).
+
+.. bug:: Sweep: 49 tests went red in one run
+   :id: BUG_231
+   :status: filed
+   :sweep_key: suite:red
+   :sweep_range: 80b2ac863b05..b4ab839da060
+   :residue: Findings to carry into the diagnosis (added 2026-12-24, from the sweep of b4ab839da060). (1) 48 of the 49 reds are in tests/test_plugin_removal.py\; the 49th is a real defect with its own item, BUG_233. (2) The same sweep's removal matrix ran the removal tests one at a time, later the same evening in the same launchd environment: 68 passed, 0 red, 2 unfilled. (3) test_locked_config, test_absent_session and test_locked_pipeline also passed in a session worktree at ae65c0c: the first two alone under the shell's and a launchd-like environment, and all three with --cov and with -n 3. (4) The failing removal tests are consecutive in the matrix's order, nearly everything from test_locked_config onwards, while the earlier plug-ins passed\; that suggests something changed part way through the run, which is a guess. (5) The cause is unknown: the sweep record keeps test names only, not failure messages, so the message is lost.; Cause found and proven (2026-12-24): tests/test_oracle_composition.py::test_without_its_line_doctor_says_nothing_of_the_library took a line out of cli_main._ORACLE_FEATURES with monkeypatch.delitem, whose undo puts it back at the end\; the order then differs from a fresh interpreter's, so every removal test later in the same xdist worker fails (one worker's block of 48). Red with that test and tests/test_plugin_removal.py::test_locked_config in one process (-p no:xdist). The fix, a dict of its own in that test, lands with session eeb83b31\; no product code is at fault. The 49th red is BUG_233.
+   :affects: COMP_CORE_GUIDELINES
+
+   The 2026-12-24 sweep ran `commands.coverage`: 28298 executed, 49 failing. 49 tests failed that were not red at the last sweep, more than the 20 the sweep re-runs one by one, so this one item stands for all of them: the run looks systemic (a broken build, a fixture, an environment leak) rather than many independent defects.
+
+   Commit range since the last sweep: `80b2ac863b05..b4ab839da060`. Filed by `invariant sweep run`; this key is not filed again while this item is open.
+
+   .. invariant-history:
+      - field: affects
+        was: null
+        now: COMP_CORE_GUIDELINES
+        reason: link the sweep bug to the element that owns the plug-in removal proof, whose test 48 of its 49 reds are in (docs.needs_traceable); the cause is not known
+        date: '2026-12-24'
+
+.. bug:: Sweep reads HEAD before waiting, so its record may name untested code
+   :id: BUG_232
+   :status: filed
+   :severity: medium
+   :priority: medium
+   :area: domains/sweep
+   :affects: COMP_DOMAINS_SWEEP
+
+   **Symptom:** Found by reading the code, not observed. A sweep reads ``HEAD`` once, before its first run waits for the machine-wide heavy turn (:need:`DEC_ADR_046_D18`). That wait has no limit, and each later run (further ecosystems, the removal matrix, the targets) waits again. If another session lands on main during a wait or between runs, the recorded head, the sweep range and the filed bugs name a commit other than the code that was tested, and nothing notices.
+
+   **Expected:** The record names the commit that was tested, or the sweep says that main moved (:need:`DEC_ADR_010_D4`, :need:`DEC_ADR_010_D9`).
+
+   **Repro:** Not reproduced. By the code: start a sweep while another heavy run holds the turn, land a commit on main during the wait, let the sweep finish, and compare the record's head with the code that ran. In the 2026-12-24 sweep no commit landed, so it did not occur there. It matters more once a LaunchAgent starts the sweep at night, when queued sessions also land.
+
+   **Suspected cause:** ``src/invariant/domains/sweep.py``: ``run()`` checks the preconditions, ``_sweep()`` reads ``HEAD`` on its first line, and ``_run_suite`` waits afterwards in ``_in_turn``. No later step compares ``HEAD`` again.
+
+   **Affected:** :need:`COMP_DOMAINS_SWEEP`
+
+   **Next step:** Run bug-reproducer: a red test in which ``HEAD`` moves between the sweep's start and its run.
+
+.. bug:: queue join and oracle chain parallel lack the shared --id
+   :id: BUG_233
+   :status: filed
+   :severity: low
+   :priority: medium
+   :area: cli,tests
+   :affects: COMP_CMD_QUEUE,COMP_CMD_ORACLE
+
+   **Symptom:** ``tests/test_idea_042_session_id_arg.py::TestTheParserWalk::test_every_session_resolving_command_takes_the_shared_id`` fails on main at b4ab839 with "these commands resolve a session and lack the shared --id: queue join, oracle chain parallel".
+
+   **Expected:** Every command that resolves a session takes the shared ``--id``, as :need:`IDEA_042` requires, and the walk passes.
+
+   **Repro:** Run that one test on main. Reproduced twice, run alone, once in a shell environment and once in a launchd-like one. It was green at sweep 2 (80b2ac863b05).
+
+   **Suspected cause:** Unknown. The commit that introduced it was not looked up. Not established: whether the two commands should take ``--id`` or the walk should allow for them.
+
+   **Affected:** :need:`COMP_CMD_QUEUE`, :need:`COMP_CMD_ORACLE`
+
+   **Next step:** It is one of the 49 reds that :need:`BUG_231` stands for, and the only one of them outside ``tests/test_plugin_removal.py``. Run bug-reproducer, then decide which side is wrong against the intent of IDEA_042. Related in kind: :need:`BUG_183` (fixed), the opposite failure of the same parser walk.
+
+.. bug:: A sweep files bugs with no affects, which can block every landing
+   :id: BUG_234
+   :status: filed
+   :severity: high
+   :priority: high
+   :area: domains/sweep
+   :affects: COMP_DOMAINS_SWEEP
+
+   **Symptom:** A bug that ``invariant sweep run`` files carries no ``affects``. In a project whose ``docs.needs.require_links`` asks for bug to element, one red sweep then makes ``docs.needs_traceable`` block every later landing until somebody links the item by hand.
+
+   **Expected:** What a sweep files passes the project's own traceability check, or does not hold up other sessions.
+
+   **Repro:** Observed with sweep 3 (commit ae65c0c): it filed :need:`BUG_231` with no ``affects``, and ``docs.needs_traceable`` then reported "BUG_231: links to no element need (require_links: bug -> element)". By the record it happened before: sweep 2 filed :need:`BUG_178`, :need:`BUG_179`, :need:`BUG_180` and :need:`BUG_181`, and each one's history shows ``affects`` set afterwards with ``item set``, for this gate.
+
+   **Suspected cause:** ``SweepDomain._file`` in ``src/invariant/domains/sweep.py`` files each bug with the fields ``sweep_key`` and ``sweep_range`` only.
+
+   **Affected:** :need:`COMP_DOMAINS_SWEEP`
+
+   **Next step:** Run bug-reproducer: a red test in which a sweep files a bug in a project that requires bug to element links, followed by the traceability check.
+
+.. bug:: Signing a changed list or mapping setting can show the same words before and after
+   :id: BUG_235
+   :status: filed
+   :severity: high
+   :priority: high
+   :area: domains/settings,core/settings_words
+   :affects: COMP_DOMAINS_SETTINGS,COMP_CORE_SETTINGS_WORDS,COMP_ORACLE_SETTINGS
+
+   **Symptom:** When a locked setting whose value is a mapping, or a list too long to be named one by one, is changed from the Oracle, what is shown before the passkey can read the same before and after: "8 entries -> 8 entries". The exact lines that are signed say no more than that. So the user signs without seeing what changes. It is more than cosmetic: the setting of the commands this Mac runs is such a mapping.
+
+   **Expected:** Whoever signs a change sees which entries are added, removed or changed, with their old and new values, at least in the exact lines. "Nothing is signed that was not shown" (:need:`DEC_ADR_044_D7`) holds for a setting too.
+
+   **Repro:** Plan a change of one entry of a mapping setting with several entries, with ``config set <key> <value> --to <signer>``, and read the lines of the request it files. Read in the code, not run, on 2026-12-25.
+
+   **Suspected cause:** ``settings.confirmation`` in ``src/invariant/domains/settings.py`` puts ``Plan.line`` among the lines that are signed, and that line is made of ``was_says`` and ``becomes_says``, which ``in_words`` of ``src/invariant/core/settings_words.py`` counts as "<n> entries". The whole new value stands in the payload, which no screen shows.
+
+   **Affected:** :need:`COMP_DOMAINS_SETTINGS`, :need:`COMP_CORE_SETTINGS_WORDS`, :need:`COMP_ORACLE_SETTINGS`
+
+   **Found:** While the sign-offs' screens were judged (session eeb83b31, IDEA_097). The fault is older than they are.
+
+.. bug:: A question of an agent cannot be answered by tapping, in the conversation or on today's page
+   :id: BUG_236
+   :status: filed
+   :severity: high
+   :priority: high
+   :area: oracle/panel,core/rules,hosts/claude_code
+   :affects: COMP_ORACLE_PANEL,COMP_CORE_RULES,COMP_HOSTS_CLAUDE_CODE,COMP_CLI_QUESTION_DESK
+   :residue: The question the user owes an answer to (asked on 2026-12-25 as 11a09c32f5ee, taken back so that finished work could land): How should an agent's question reach you from now on? 1 (recommended): the dialog in the conversation and Oracle, both at once\; the first answer counts and closes the other\; the agent stands still while the dialog is open. 2: only Oracle, with a button that opens it\; the agent goes on meanwhile. 3: only the dialog, as before 2026-12-24. An answer given meanwhile is noted here.
+
+   **Symptom:** The user cannot answer an agent's question by tapping, neither in its conversation nor on the page they open. Reported by the user on 2026-12-25: "Claude Code cannot ask me interactive questions, and it says that it's blocked by tool, and I don't see a proper question in Oracle, so I have to just write the answers each time."
+
+   **What is so today:** (1) ``questions.filed`` refuses the host's own question dialog as soon as a device is paired and the app is built, whether or not the user can really be reached. (2) Today's page, which the address and the home-screen icon open, has a card for such a question that only says "Answer it in the new app, or in its Claude window." with no button that opens it. (3) No setting brings the dialog back: ``oracle.questions.where: window_first`` moves only the showing. (4) In the conversation the question is text, answered by typing.
+
+   **Expected:** Whoever is asked can always tap an answer in at least one place they are looking at, and every place that names a question opens it.
+
+   **Repro:** With a paired device, let an agent ask with its host's dialog: it is refused. File the question instead and open the page at its plain address: the card has no way to the question.
+
+   **Seen:** of the ten questions filed between 2026-12-24 22:39 and 2026-12-25 02:05 whose records were read, none was answered in the app or opened on a phone; those that were answered were answered in the conversation.
+
+   **Affected:** :need:`COMP_ORACLE_PANEL`, :need:`COMP_CORE_RULES`, :need:`COMP_HOSTS_CLAUDE_CODE`, :need:`COMP_CLI_QUESTION_DESK`
+
+   **Since:** the first landing of :need:`IDEA_097`, 2026-12-24 (:need:`DEC_ADR_045_D18`).

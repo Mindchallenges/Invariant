@@ -38,6 +38,7 @@ from . import (
     doclock,
     git,
     pagecheck,
+    routes,
     settings_edit,
     settings_landing,
     settings_lines,
@@ -89,6 +90,7 @@ from .manifest import (
 from .modelline import forbidden_entry
 from .privacy import EXEMPTION_MARKER, AttributionTrailer, PrivacyScanner
 from .questionstore import question_store
+from .routes import Against, Place, Refusal, Stopped
 from .store import JsonStore
 
 EDIT_TOOLS = {"Edit", "Write", "MultiEdit", "NotebookEdit"}
@@ -235,6 +237,10 @@ class Verdict:
     #: on a forbidden model (DEC_ADR_030_D5). A gate the project turned off is
     #: still off, because then nothing is evaluated at all.
     floor: Level | None = None
+    #: The rules this failure rests on, each with what stands against it and
+    #: where (ADR-044 I1): what ``core/blocked`` shows the ways past a block
+    #: from. Set by the guideline family gates alone.
+    stopped: tuple[Stopped, ...] = ()
 
     @classmethod
     def clean(cls, message: str = "", detail: str = "") -> Verdict:
@@ -2138,8 +2144,8 @@ def _docs_source(ctx: RuleContext) -> str | None:
 
 
 def _in_the_tree(ctx: RuleContext, places: Iterable[Any]) -> list[str]:
-    tree = change_tree(ctx)
-    found = (_tree_relative(ctx, tree, str(place)) for place in places if place)
+    in_tree = _tree_speller(ctx, change_tree(ctx))
+    found = (in_tree(str(place)) for place in places if place)
     return [place for place in found if place is not None]
 
 
@@ -6348,26 +6354,26 @@ def _guidelines_mechanical_clean(ctx: RuleContext) -> Verdict:
     """
     ruleset, failure = load_ruleset(ctx)
     if failure is not None:
-        return Verdict.fail(
+        return _judged_nothing(Verdict.fail(
             f"no guideline can be evaluated: {failure.message}",
             detail=failure.detail,
             fixes=failure.fixes,
-        )
+        ), Against.RULES_UNREAD)
     if ruleset is None:
         return Verdict.na("no guidelines ruleset configured")
     baseline, broken = load_baseline(ctx, ruleset)
     if broken is not None:
-        return Verdict.fail(
+        return _judged_nothing(Verdict.fail(
             f"no guideline can be evaluated: {broken.message}",
             detail=broken.detail,
             fixes=broken.fixes,
-        )
+        ), Against.LIST_UNREAD)
     changed = _changed_set(ctx)
     if not changed.answerable:
         # Stricter than `docs.updated`, which reads a partial set when the
         # working tree is dirty: a finding in a committed file nobody can
         # list would pass unseen.
-        return _unestablished_changed_set(changed)
+        return _judged_nothing(_unestablished_changed_set(changed), Against.CHANGE_UNREAD)
 
     tree = change_tree(ctx)
     adapters = _ecosystem_adapters(ctx)
@@ -6411,6 +6417,7 @@ def _guidelines_mechanical_clean(ctx: RuleContext) -> Verdict:
             + "; ".join(f.describe() for f in blocking),
             detail=detail,
             fixes=_mechanical_fixes(blocking),
+            stopped=_mechanical_stopped(ruleset, files, blocking),
             findings=records,
             overridden=overridden,
             ruleset=ruleset.digest,
@@ -6426,6 +6433,38 @@ def _guidelines_mechanical_clean(ctx: RuleContext) -> Verdict:
         overridden=overridden,
         ruleset=ruleset.digest,
         grants=tuple(grants.items()),
+    )
+
+
+def _judged_nothing(failure: Verdict, why: Against) -> Verdict:
+    """``failure`` of a guideline gate that could judge no rule at all, saying
+    what it could not read (ADR-044 I1)."""
+    return replace(failure, stopped=(Stopped((why,), fixes=failure.fixes),))
+
+
+#: What each status a blocking finding can have is to ``core/routes``.
+_FINDING_AGAINST = {"new": Against.NEW, "unanswerable": Against.UNREADABLE}
+
+
+def _mechanical_stopped(
+    ruleset: guidelines_reader.Ruleset, files: Sequence[str],
+    blocking: Iterable[findings_reader.Finding],
+) -> tuple[Stopped, ...]:
+    """The blocking findings by rule, in the order found (ADR-044 I1)."""
+    by_rule: dict[str, list[findings_reader.Finding]] = {}
+    for finding in blocking:
+        by_rule.setdefault(finding.rule, []).append(finding)
+    return tuple(
+        Stopped(
+            against=tuple(dict.fromkeys(_FINDING_AGAINST[f.status] for f in found)),
+            rule=rule.id,
+            places=tuple(dict.fromkeys(Place(f.path, f.line, f.fingerprint) for f in found)),
+            files=findings_reader.clearing_files(rule, files, found),
+            fixes=_mechanical_fixes(found),
+        )
+        for rule, found in (
+            (ruleset.by_id(rule_id), found) for rule_id, found in by_rule.items())
+        if rule is not None
     )
 
 
@@ -6446,6 +6485,9 @@ def _passed_findings(
 #: guideline, and the verdict of a judgement guideline (A4 increment 5).
 MECHANICAL_GATE = "guidelines.mechanical_clean"
 VERDICTS_GATE = "guidelines.verdicts_complete"
+#: The gates whose failure says what stopped (``Verdict.stopped``), so the ways
+#: past it can be shown. ADR-044 increment 2 makes it every gate.
+TELLING_GATES = frozenset({MECHANICAL_GATE, VERDICTS_GATE, "guidelines.blocking_verdicts"})
 
 
 def guideline_family_gate(guideline: guidelines_reader.Guideline) -> str | None:
@@ -6623,8 +6665,15 @@ def grant_outcomes(evaluated: Evaluated) -> tuple[GrantOutcome, ...]:
     return tuple(out)
 
 
-def guideline_override_refusal(ctx: RuleContext, guideline_id: str) -> str | None:
+def guideline_override_refusal(
+    ctx: RuleContext, guideline_id: str, ruleset: guidelines_reader.Ruleset | None = None
+) -> Refusal | None:
     """Why ``invariant override <guideline_id>`` may not be granted, or ``None``.
+
+    The one place that says so, for two readers (ADR-044 D4): the command
+    prints the refusal's ``text``, and every list of the ways past a block
+    shows its ``plain`` sentence. ``ruleset`` is the tree's when the caller has
+    read it already.
 
     ADR-012 ruling 4 and D12. The id must name a guideline in the ruleset of
     the tree in hand, read as the guideline gates read it, and the guideline
@@ -6640,62 +6689,147 @@ def guideline_override_refusal(ctx: RuleContext, guideline_id: str) -> str | Non
     not pass the user's word itself (DEC_ADR_040_B203). On one the user owns
     the grant is the user's own, so it is not refused here.
     """
-    ruleset, failure = load_ruleset(ctx)
+    ruleset, failure = (ruleset, None) if ruleset is not None else load_ruleset(ctx)
     if failure is not None:
         detail = f" ({failure.detail})" if failure.detail else ""
-        return (
+        return Refusal(
+            "The house rules cannot be read.",
             f"no rule {guideline_id!r}, and no guideline can be named: "
-            f"{failure.message}{detail}"
+            f"{failure.message}{detail}",
         )
     if ruleset is None:
-        return (
+        return Refusal(
+            "This project has no house rules.",
             f"no rule {guideline_id!r}, and no guidelines ruleset is configured, so "
-            f"it names no guideline either; 'invariant rules list' shows the rules"
+            f"it names no guideline either; 'invariant rules list' shows the rules",
         )
     guideline = ruleset.by_id(guideline_id)
     if guideline is None:
         ids = [r.id for r in ruleset.rules]
         near = get_close_matches(guideline_id, ids, n=1, cutoff=0.6)
         hint = f"; did you mean {near[0]!r}?" if near else ""
-        return (
+        return Refusal(
+            "The house rules have no such rule.",
             f"no rule or guideline {guideline_id!r}{hint} 'invariant rules list' "
-            f"shows the rules, and 'invariant guidelines show' the guidelines"
+            f"shows the rules, and 'invariant guidelines show' the guidelines",
         )
     gate = guideline_family_gate(guideline)
     if gate is None:
-        return (
+        return Refusal(
+            "A checkpoint answers this rule, so a pass has to name that one.",
             f"guideline {guideline_id!r} is enforced by the rule "
             f"{guideline.check.rule}, so override that: "
-            f"invariant override {guideline.check.rule} --reason '<why>'"
+            f"{routes.override_line(str(guideline.check.rule))}",
         )
     if gate == VERDICTS_GATE:
         # A4.5, DN-9: a judgement guideline's missing or stale verdict fails
         # the gate at any severity, so a warn one can be stopped too. One
         # whose phases owe no verdict is never asked about at all.
         if not set(guideline.phases) & verdicts_reader.OWED_PHASES:
-            return (
+            return Refusal(
+                "This rule is never inspected when work lands, so there is nothing to pass.",
                 f"guideline {guideline_id!r} is never owed a verdict: its phases "
                 f"({', '.join(guideline.phases)}) name neither review, landing "
                 f"nor always, so {VERDICTS_GATE} never asks about it and a grant "
-                f"for it could never be spent"
+                f"for it could never be spent",
             )
         overturn = user_overturn(ctx, guideline_id)
         if overturn is not None and guideline.owner != "user":
-            return (
+            return Refusal(
+                "You sent this finding back, so the work is done again first.",
                 f"the user overturned the verdict on {guideline_id!r}, and an "
                 f"overturn reopens the work, so no override of it is granted until the "
                 f"change differs from what was overturned and the rule passes again: "
-                f"{overturn.fix(guideline_id)}"
+                f"{overturn.fix(guideline_id)}",
             )
         return None
     if guideline.severity != "blocker":
         # A registry class's outcome never exceeds its rule's severity, so a
         # warn guideline's findings never block, whatever its kind.
-        return (
+        return Refusal(
+            "This rule only warns, so there is nothing to pass.",
             f"guideline {guideline_id!r} is a warn guideline whose findings never "
-            f"block, so there is nothing for a grant to pass"
+            f"block, so there is nothing for a grant to pass",
         )
     return None
+
+
+#: Why the known list does not take what an older rule finds.
+_OLDER_THAN_THE_CHANGE = Refusal(
+    "The list of known findings can only shrink, and this rule is older than the change.",
+    "the baseline only shrinks, and the rule is not new or redefined in this change (DN-6)",
+)
+
+
+@dataclass
+class KnownList:
+    """The list of known findings, for a decision about what a rule finds now
+    (ADR-044 I1): its entries as the change leaves them, and why it may not
+    take more. What the main branch holds is read once, when first asked,
+    however many rules are asked about."""
+
+    ctx: RuleContext
+    ruleset: guidelines_reader.Ruleset
+
+    @functools.cached_property
+    def entries(self) -> tuple[guidelines_reader.BaselineEntry, ...]:
+        """What it holds; nothing where there is no list to read."""
+        entries, _broken = load_baseline(self.ctx, self.ruleset)
+        return entries or ()
+
+    @functools.cached_property
+    def _before(self) -> Mapping[str, guidelines_reader.Guideline] | Verdict | None:
+        """The main branch's rules, ``None`` where it keeps no list and so
+        admits every entry (DN-6), or what kept either from being read."""
+        changed = _changed_set(self.ctx)
+        if not changed.answerable:
+            return _unestablished_changed_set(changed)
+        tree = change_tree(self.ctx)
+        base = _base_point(tree, changed.base)
+        if isinstance(base, Verdict):
+            return base
+        bases = _base_trees(self.ctx, tree, base[0])
+        if isinstance(bases, Verdict):
+            return bases
+        copy = _base_baseline(self.ctx, bases)
+        if isinstance(copy, Verdict):
+            return copy
+        return None if copy.path is None else _base_rules(self.ctx, bases.policy, copy.ruleset)
+
+    def refusal(
+        self, rule: guidelines_reader.Guideline, places: Iterable[Place]
+    ) -> Refusal | None:
+        """Why recording what ``rule`` finds today would not clear ``places``,
+        or ``None``. Asked of what decides it: which rules a baseline holds,
+        the admission ``guidelines.baseline_only_shrinks`` reads (DN-6), and
+        the record ``guidelines baseline`` would write, itself. What cannot be
+        read refuses it."""
+        if not guidelines_reader.baselined(rule):
+            return Refusal("The list of known findings cannot hold what this rule finds.",
+                           f"no baseline holds a finding of {rule.id}")
+        if not self.ctx.manifest.get("guidelines.baseline"):
+            return Refusal("This project keeps no list of known findings.",
+                           "guidelines.baseline is not set")
+        before = self._before
+        if isinstance(before, Verdict):
+            return Refusal(
+                "The change cannot be compared with the main branch, so nothing can be added "
+                "to the list of known findings.", before.message)
+        if before is not None and _admitted(before.get(rule.id), rule) is None:
+            return _OLDER_THAN_THE_CHANGE
+        try:
+            plan = plan_baseline(self.ctx, mode="record", rules=(rule.id,))
+        except BaselineRefused as exc:
+            return Refusal("What this rule finds today cannot all be read, so it cannot be "
+                           "written down.", exc.reason, exc.fix)
+        held = {(e.path, e.fingerprint) for e in (plan.entries if plan is not None else ())
+                if e.rule == rule.id}
+        if any((place.path, place.fingerprint) not in held for place in places):
+            return Refusal(
+                "It stands in a new file that the list of known findings cannot hold yet.",
+                "a record reads the files git tracks, and the finding is in none of them",
+                "stage the file first: git add <path>")
+        return None
 
 
 def _fitness_reads(ctx: RuleContext, tree: Path) -> findings_reader.Fitness:
@@ -6788,18 +6922,30 @@ def _changed_in_tree(
     """
     files: set[str] = set()
     gone: set[str] = set()
+    in_tree = _tree_speller(ctx, tree)
     for path in changed.paths:
-        rel = _tree_relative(ctx, tree, path)
+        rel = in_tree(path)
         if rel is None:
             continue
         (files if (tree / rel).is_file() else gone).add(rel)
     return sorted(files), sorted(gone)
 
 
-def _tree_relative(ctx: RuleContext, tree: Path, path: Path | str) -> str | None:
+def _tree_speller(ctx: RuleContext, tree: Path) -> Callable[[Path | str], str | None]:
+    """How a path is spelled in ``tree``, for as many paths as there are: the
+    checkouts it is spelled against are asked of git once, here."""
     bases = [tree, ctx.manifest.root, git.toplevel(ctx.cwd), git.main_checkout(ctx.cwd)]
-    rel = project_relative(Path(path).as_posix(), bases)
-    return None if rel in (None, ".") else rel
+
+    def spelled(path: Path | str) -> str | None:
+        rel = project_relative(Path(path).as_posix(), bases)
+        return None if rel in (None, ".") else rel
+
+    return spelled
+
+
+def _tree_relative(ctx: RuleContext, tree: Path, path: Path | str) -> str | None:
+    """One path's spelling (:func:`_tree_speller`)."""
+    return _tree_speller(ctx, tree)(path)
 
 
 def _change_history(
@@ -6833,8 +6979,9 @@ def _change_history(
         if answer is None:
             return None
         spelled: dict[str, Any] = {}
+        in_tree = _tree_speller(ctx, tree)
         for path, added in answer.items():
-            rel = _tree_relative(ctx, tree, path)
+            rel = in_tree(path)
             if rel is not None:
                 spelled[rel] = added
         return spelled
@@ -6873,7 +7020,7 @@ def _mechanical_detail(
             parts.append(
                 f"{len(mine)} passed by override: "
                 + "; ".join(f.describe() for f in mine)
-                + f", granted with `invariant override {guideline}` (reason: {reason}); "
+                + f", granted with `{routes.ONCE} {guideline}` (reason: {reason}); "
                 "the pipeline advance this lets through spends the grant"
             )
         else:
@@ -6881,7 +7028,7 @@ def _mechanical_detail(
                 f"override held for {guideline} (reason: {reason}), unused here: "
                 f"{guideline} has no new blocker finding in this change, so "
                 f"nothing spends it; withdraw it with "
-                f"invariant override {guideline} --clear"
+                f"{routes.withdraw_line(guideline)}"
             )
     baselined = list(baselined)
     if baselined:
@@ -6918,19 +7065,11 @@ def _mechanical_detail(
 
 
 def _mechanical_fixes(blocking: list[findings_reader.Finding]) -> tuple[str, ...]:
+    """How the cause of ``blocking`` is fixed. A way past a finding is no fix
+    line: ``core/routes`` offers those (ADR-044 D6)."""
     fixes = []
-    if any(f.status == "new" and f.kind != "cochange" for f in blocking):
-        fixes.append(
-            "change the code so the guideline holds, or give the finding a reasoned "
-            "exception in the ruleset (its path, and its fingerprint from "
-            "`invariant check guidelines.mechanical_clean --json`)"
-        )
-    passable = sorted({f.rule for f in blocking if f.status == "new"})
-    for guideline in passable:
-        fixes.append(
-            f"or pass {guideline}'s new findings for one advance, recorded: "
-            f"invariant override {guideline} --reason '<why>'"
-        )
+    if any(f.status == "new" and not f.fix for f in blocking):
+        fixes.append("change the code so the guideline holds")
     if any(f.status == "unanswerable" and not f.fix for f in blocking):
         fixes.append(
             "make the file answerable: declare the ecosystem whose adapter reads it, "
@@ -7359,7 +7498,7 @@ def plan_baseline(
     if rules and mode != "record":
         raise BaselineRefused(
             "--rule names the rules a --record replaces; --prune takes none",
-            "drop --rule, or record: invariant guidelines baseline --record --rule <id>",
+            f"drop --rule, or record: {routes.record_line('<id>')}",
         )
     ruleset = ruleset_or_refuse(ctx)
     if ruleset is None:
@@ -7591,10 +7730,11 @@ def _record_baseline(
             "run it inside the project's repository",
         )
     top = git.toplevel(tree) or tree
+    in_tree = _tree_speller(ctx, tree)
     files = sorted({
         spelled
         for name in tracked
-        if (spelled := _tree_relative(ctx, tree, top / name)) is not None
+        if (spelled := in_tree(top / name)) is not None
         and (tree / spelled).is_file()
     })
     adapters = _ecosystem_adapters(ctx)
@@ -7689,11 +7829,11 @@ def _spelled_renames(
 ) -> dict[str, str]:
     """``git.renamed_files``' answer in the spelling every declared path is
     compared in, as ``_changed_in_tree`` spells the changed paths."""
+    in_tree = _tree_speller(ctx, tree)
     return {
         old: new
         for raw_old, raw_new in answer.items()
-        if (old := _tree_relative(ctx, tree, raw_old)) is not None
-        and (new := _tree_relative(ctx, tree, raw_new)) is not None
+        if (old := in_tree(raw_old)) is not None and (new := in_tree(raw_new)) is not None
     }
 
 
@@ -8540,8 +8680,9 @@ def _added_lines(ctx: RuleContext, tree: Path, base: str) -> dict[str, Any] | No
     if answer is None:
         return None
     spelled: dict[str, Any] = {}
+    in_tree = _tree_speller(ctx, tree)
     for path, lines in answer.items():
-        rel = _tree_relative(ctx, tree, path)
+        rel = in_tree(path)
         if rel is not None:
             spelled[rel] = lines
     return spelled
@@ -8662,11 +8803,11 @@ def read_standings(ctx: RuleContext) -> StandingsRead:
     """
     ruleset, failure = load_ruleset(ctx)
     if failure is not None:
-        return StandingsRead(status="unanswerable", failure=Verdict.fail(
+        return StandingsRead(status="unanswerable", failure=_judged_nothing(Verdict.fail(
             f"no verdict can be judged: {failure.message}",
             detail=failure.detail,
             fixes=failure.fixes,
-        ))
+        ), Against.RULES_UNREAD))
     if ruleset is None:
         return StandingsRead(status="no-ruleset")
     pipeline = ctx.pipeline
@@ -8675,7 +8816,8 @@ def read_standings(ctx: RuleContext) -> StandingsRead:
     changed = _changed_set(ctx)
     if not changed.answerable:
         return StandingsRead(
-            status="unanswerable", failure=_unestablished_changed_set(changed),
+            status="unanswerable",
+            failure=_judged_nothing(_unestablished_changed_set(changed), Against.CHANGE_UNREAD),
             ruleset=ruleset.digest, state=str(pipeline.get("state") or ""),
         )
     facts = _verdict_facts(ctx, ruleset, pipeline, changed)
@@ -8743,7 +8885,12 @@ def standings_verdict(read: StandingsRead) -> Verdict:
             + ": "
             + "; ".join(s.describe() for s in blocking),
             detail=detail,
-            fixes=_verdict_fixes(blocking),
+            fixes=tuple(_verdict_fix(s) for s in blocking),
+            # A rule at warn is owed a verdict as well, so only a fail is
+            # what lowering it would clear.
+            stopped=tuple(
+                s.stopped(fix=_verdict_fix(s), holds_at_warn=replace(s, severity="warn").blocks)
+                for s in blocking),
             overridden=overridden,
             **kept,
         )
@@ -8870,27 +9017,15 @@ def blocking_verdict(read: StandingsRead, passed: Mapping[str, str] | None = Non
         *(f"{s.rule}: passed when the pipeline landed ({passed[s.rule]})"
           for s in found if s.blocks and s.rule in passed)])
     if blocking:
-        fixes: list[str] = [
-            s.fix or (
-                f"fix what the fail on {s.rule} cites, then: invariant guidelines verdict "
-                f"{s.rule} --status pass"
-                if s.standing == verdicts_reader.CURRENT
-                else f"invariant guidelines verdict {s.rule} --status pass  # with the "
-                f"evidence the rule declares"
-            )
-            for s in blocking
-        ]
-        fixes += [
-            f"or propose to the user, who runs it at a terminal: invariant guidelines "
-            f"except {s.rule} <path> --by <who> --reason <why>"
-            for s in blocking
-        ]
         return Verdict(
             ok=False,
             message=f"{len(blocking)} judgement guideline(s) hold the landing, lacking a "
             f"verdict that holds or failing: " + "; ".join(s.describe() for s in blocking),
             detail=detail,
-            fixes=tuple(fixes),
+            fixes=tuple(_verdict_fix(s) for s in blocking),
+            # Asked of blockers alone, so a rule that warns is let through here.
+            stopped=tuple(s.stopped(fix=_verdict_fix(s), holds_at_warn=s.holds_any_severity)
+                          for s in blocking),
             **kept,
         )
     return Verdict(
@@ -9560,34 +9695,21 @@ def _passed_detail(s: verdicts_reader.Standing) -> str:
     return told + "; a fail at warn never blocks, so nothing spends the grant"
 
 
-def _verdict_fixes(blocking: Iterable[verdicts_reader.Standing]) -> tuple[str, ...]:
-    """One fix per blocking rule: a fresh verdict, or the code a fail cites;
-    then, per rule a grant may pass, the recorded grant that passes it for
-    one advance."""
-    fixes: list[str] = []
-    rules: list[str] = []
-    for s in blocking:
-        if not s.refuses_grant:
-            rules.append(s.rule)
-        if s.fix:
-            fixes.append(s.fix)
-        elif s.standing == verdicts_reader.CURRENT:
-            fixes.append(
-                f"fix what the fail on {s.rule} cites, then answer it again: "
-                f"invariant guidelines verdict {s.rule} --status pass"
-            )
-        else:
-            fixes.append(
-                f"invariant guidelines verdict {s.rule} --status pass  # or fail, "
-                f"or na; with the evidence the rule declares: --cite <path> <first> "
-                f"<last>, --test <selector>, or --na-condition <id>"
-            )
-    for rule_id in rules:
-        fixes.append(
-            f"or pass {rule_id}'s verdict for one advance, recorded: "
-            f"invariant override {rule_id} --reason '<why>'"
+def _verdict_fix(s: verdicts_reader.Standing) -> str:
+    """How a blocking rule is answered: the standing's own line, a fresh
+    verdict, or the code its fail cites."""
+    if s.fix:
+        return s.fix
+    if s.standing == verdicts_reader.CURRENT:
+        return (
+            f"fix what the fail on {s.rule} cites, then answer it again: "
+            f"invariant guidelines verdict {s.rule} --status pass"
         )
-    return tuple(fixes)
+    return (
+        f"invariant guidelines verdict {s.rule} --status pass  # or fail, "
+        f"or na; with the evidence the rule declares: --cite <path> <first> "
+        f"<last>, --test <selector>, or --na-condition <id>"
+    )
 
 
 # -- test rules --------------------------------------------------------
@@ -12619,10 +12741,11 @@ def _tree_files(ctx: RuleContext, tree: Path) -> list[str] | None:
     untracked = git.files_under(top, ["."], kind="untracked")
     if tracked is None or untracked is None:
         return None
+    in_tree = _tree_speller(ctx, tree)
     return sorted({
         spelled
         for name in (*tracked, *untracked)
-        if (spelled := _tree_relative(ctx, tree, top / name)) is not None
+        if (spelled := in_tree(top / name)) is not None
         and (tree / spelled).is_file()
     })
 

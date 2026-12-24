@@ -1,0 +1,147 @@
+ADR-045: I13, the engine's half
+===============================
+
+.. dec:: ADR-045 increment 13 as built, the engine's half: a request in plain words, which device holds a passkey, and one removed on the word of another
+   :id: DEC_ADR_045_I13B
+   :status: accepted
+   :part_of: DEC_ADR_045
+   :amends: DEC_ADR_045_I13, DEC_ADR_045_I19, DEC_ADR_045_I4B, DEC_ADR_045_I5
+   :affects: COMP_ORACLE_SIGNOFFS, COMP_ORACLE_SIGNOFFWORDS, COMP_ORACLE_SIGNERKEYS, COMP_ORACLE_DEVICES, COMP_ORACLE_SIGNEDRUNS, COMP_ORACLE_TODAYCARDS, COMP_CLI_SIGNOFF_WIRING, COMP_CLI_SIGNER_REMOVAL, COMP_CLI_MAIN, COMP_CORE_ROUTES, COMP_DOMAINS_GUIDELINES, COMP_DOMAINS_SETTINGS, COMP_DOMAINS_SETTINGPLACES
+
+   Every point is a *design reading*; none changes a ruling.
+
+   .. mermaid::
+
+      flowchart LR
+          APP["the app"] --> SO["signoffs: the entry"]
+          SO --> SW["signoffwords: what is asked, in words"]
+          SO --> SK["signerkeys: who can sign"]
+          SO -- SignDesk --> SP["SigningPage"]
+          SK -- KeyDesk --> SP
+          SK -- KeyBook --> DEV["the paired devices"]
+          SK --> RUN["a signed run"] --> REM["the removal"]
+
+   - **Three modules, one entry.** ``signoffs`` has the routes, the state and the cards;
+     ``signoffwords`` the words, pure; ``signerkeys`` who can sign. They change for three reasons.
+   - **Three routes more** than :need:`DEC_ADR_045_I13` lists. A removal is a change that waits for a
+     passkey, so it is looked at, signed and gone back from as a setting's is:
+     ``GET /signing/signers/removal?turn=``, ``POST …/removal/sign`` with a ``Signature`` and
+     ``POST …/removal/stop`` with a ``Stopping``. Each answers ``Change``. "Remove" begins it, and tapped
+     again while it waits it answers with the one that is there.
+
+   *The words of a request.*
+
+   - **What is asked comes from the signed plan alone.** The ways beside it say what a choice means in general:
+     what follows, and what else could be chosen. They never name what is asked, since the case they are of need not
+     be what the command names: ``guidelines except`` takes any path, and the layer map is every layer rule and not
+     the one that stopped the work. Where the two disagree the plan wins.
+   - **So a plan says what it is about,** as data: ``about`` in the payload of a ruling, with the rule's id and
+     title, the path or the pattern, the level, the plug-in with its title and what it uses, or the layer map. A plan
+     signed the same day before has none; nothing of it is guessed, and its exact lines stand open.
+   - **Its words** are the engine's for what the command does (``core/routes.Deed``): the way's own, or those of what
+     is no way: a rule switched off, a pattern given a pass, every rule about the layers made to warn or switched
+     off. The title is board 19's, "Give “Open/closed” a one-time pass?", from a table by the same id, since the
+     engine's title is made for a list. Any other command has its own entry.
+   - **What has a name goes by it, else the lines stand open.** A house rule and a plug-in go by their titles, a task
+     by its title on the line or the first sentence of its brief. Without one there is no table, as for a command
+     nobody knows. "Task" stands beside a one-time pass because its plan names the session.
+   - **Every word about a target covers at least what the plan covers.** What is not known to be narrow is worded
+     wide, and only what is known to be one file is called one. A path means itself and everything beneath it, so the
+     command looks at the tree it is run in and ``about`` says ``covers``:
+
+     .. list-table::
+        :header-rows: 1
+        :widths: 14 40 46
+
+        * - ``covers``
+          - Where
+          - Said
+        * - ``file``
+          - a file is there under exactly that name
+          - "one file", and which in the table
+        * - ``beneath``
+          - a folder, or nothing yet
+          - "everything under app"
+        * - ``pattern``
+          - it names whatever fits. A name that only looks like a pattern is told apart
+          - "every file that lib/** names"
+
+     **A mark is an exact text, not a line.** It holds wherever that text stands in what the path covers, and it may
+     stand twice in one file: "one exact text in one file", "one exact text in everything under app". The engine's own
+     matcher is the judge of it in the tests, over a small tree and every form a path can have.
+   - **A finding the user sent back** and that a pass goes over is a row of its own, with what they wrote.
+   - **A project goes by its folder's or repository's last name,** without what a worktree's folder adds.
+   - **The reason** is the plan's own, else the one the ruling will be written with.
+   - **The engine's sentences get the app's marks,** ``deedwords.typeset``, handed in by the CLI: ’ for an
+     apostrophe. A title in quotation marks stays as it was written, and so do the exact lines, a line
+     to copy, the agent's own reason and Technical details.
+   - **After another way was asked for** the first sentence is what the agent does then: it fixes the cause, does
+     it itself, or sends a new request. No request is promised that nobody will file.
+   - **"Ended"** is a request nobody answered in its 24 hours. "Signed" says that it is written: the
+     waiting command does so within two seconds, and one that has ended does so when the agent runs it again.
+   - **What comes after a way's button** follows who takes it: the agent fixes it, takes the pass itself, or
+     asks for this one to be signed. One that is only at the Mac says to decline the request afterwards.
+
+   *Where this page cannot sign.*
+
+   - The reasons, the first that holds: no secure connection; the page's name is not the one the request was
+     filed for; none of the asked signer's passkeys is registered any more.
+   - **The line does the same as the plan, or it does nothing,** wherever it is typed. It is made from the plan: its rule,
+     its path, its level, with ``--by`` where the agent wrote ``--to``. What the plan does not hold, a file of new rules,
+     stands in angle brackets.
+
+     - *In whose tree.* A plan names the task it was asked in, and the line has it as ``--id``. In another project's
+       folder that is refused. Asked in no task, the line begins with ``cd <the project's folder> &&``. The same holds
+       for a way that is only at the Mac.
+     - *A setting.* The plan has the value as it is typed (``typed``, ``--unset`` among them), the ``level``, and ``here``
+       where the folder it was run in is meant, which may be a task's own; else the line names each project as it is
+       registered. The user's default for every project is said to be that, and so is a store's.
+     - *The default house rules* carry the layers and the rules they were asked with.
+     - *No line does the same* for a command nobody knows, and for a new limit of parallel tracks alone: typed once the
+       last of them has ended it would begin new ones. Then ``invariant oracle status`` stands there, and why.
+   - **A strong model has no such line:** a terminal asks for the passkey too. There it says so, and the line
+     is ``invariant oracle status``, which says what the connection lacks.
+
+   *Who can sign.*
+
+   - ``oracle/devices`` keeps ``keys`` with a device: each passkey's id, and when that device signed with it
+     last, or nothing where it only made it. The file's version stays, since what it does not know it keeps.
+     **Only what is signed through this feature is noted.** A setting signed on its own sheet, and today's page,
+     say nothing to it; a device that signs a sign-off once is known from then on.
+   - **"A new device wants to sign as Ada."** is a card on every device, not only where it can be approved: the
+     cards are made once for all of them. It is left out where no passkey of that name could give the yes.
+   - **Whom a removal asks:** a passkey of the same name on this page that stays, else any other signer's.
+     Its request holds only passkeys that stay. The last one is refused with a sentence; the line for
+     the Mac stands under Technical details, one for each passkey.
+   - **"It is not mine"** drops it at once and is written in the audit as ``signer-refused``.
+   - **The removal is the command an agent has,** ``guidelines signer revoke --to <signer>``, begun by the run and told
+     its number. Its record goes into this Mac's own log of signed rulings. Without ``--to`` it asks at a terminal,
+     as before. Each of the page's runs is a plan of its own, or one "Go back" would answer for a day.
+   - **Two sets of runs.** The settings have theirs and this feature its own, so either can be left out. A
+     request of either has no card. One device could begin a change in each at the same time; each asks for its
+     own passkey, and each command reads the file anew.
+   - A run's two audit lines say what it was: ``setting-begun`` and ``-over``, or ``signer-removal-begun``
+     and ``-over``.
+
+   *The settings.* Their row "Passkeys that can sign" opens ``signers`` in the app. Its sheet stays, for an app that was
+   built without this feature.
+
+   *Real answers.* ``tests/signoffs_recorded`` writes answers of these routes for the app's own tests, over ways and
+   signatures that are real, as the settings' are.
+
+   *The first screen.* ``todaycards`` gives the sign-offs up. The card opens ``signoff`` in the app and says for
+   what: "Billing asks for your sign-off: a one-time pass for “Open/closed”." Requests that cannot be read
+   are still a card of their own. **An app built without this feature has no card for an open sign-off,** and its first
+   screen then says "No calls for you." Today's page still draws it and the notice still comes. No such app is
+   shipped: the one in the package has every feature.
+
+   **The map** gains ``oracle-signing``: the app's folder and these three modules. It requires nobody. Every file it
+   imports is on the surface already (:ref:`ruling 40 <adr-045-ruling-40>`), so the list stays as the user
+   took it.
+
+   **Patterns.** ``SignDesk``, ``KeyDesk``, the part of it that is about passkeys, and ``KeyBook`` are Adapters'
+   ports (``patterns.rst#gof.adapter``). ``Requests`` and ``Kept``, what the signing home keeps, are a
+   Repository's (``patterns.rst#enterprise.repository``). In the app the host asks no more of what runs than it has:
+   ``Runs.wake`` may be left out, and a change's plan need only say its turn and whether it is signed. A removal is a
+   Command (``patterns.rst#gof.command``), as every signed run is. The two tables of words name none: declared
+   rows.

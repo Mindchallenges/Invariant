@@ -64,6 +64,55 @@ describe("the browser's passkey", () => {
   });
 });
 
+describe("a new passkey", () => {
+  const making = { challenge: "-_8", rp_id: "mac.example", user_id: "AQI", name: "Ada" };
+  const made = { rawId: buffer(1), response: { attestationObject: buffer(255), clientDataJSON: buffer(0xfb, 0xff) } };
+  const makes = (create: () => Promise<unknown>, tapped?: boolean) => {
+    const asked = vi.fn(create);
+    aBrowser(async () => null);
+    Object.defineProperty(navigator, "credentials", { value: { create: asked }, configurable: true });
+    if (tapped !== undefined) {
+      Object.defineProperty(navigator, "userActivation", { value: { isActive: tapped }, configurable: true });
+    }
+    return asked;
+  };
+  afterEach(() => void Reflect.deleteProperty(navigator, "userActivation"));
+
+  it("is made in the tap itself, before anything is waited for", async () => {
+    const create = makes(async () => made, true);
+    const given = browserPasskey.create(making);
+    expect(create).toHaveBeenCalledWith({
+      publicKey: {
+        challenge: new Uint8Array([0xfb, 0xff]),
+        rp: { id: "mac.example", name: "invariant" },
+        user: { id: new Uint8Array([1, 2]), name: "Ada", displayName: "Ada" },
+        pubKeyCredParams: [{ type: "public-key", alg: -7 }],
+        authenticatorSelection: { residentKey: "required", userVerification: "required" },
+        attestation: "none",
+        timeout: 120_000,
+      },
+    });
+    expect(await given).toEqual({ attestation_object: "_w", client_data_json: "-_8" });
+  });
+  it("is not made where nobody has just tapped", async () => {
+    const create = makes(async () => made, false);
+    expect(await browserPasskey.create(making)).toBe("failed");
+    expect(create).not.toHaveBeenCalled();
+  });
+  it("is asked for all the same where a browser does not say", async () => {
+    makes(async () => made);
+    expect(await browserPasskey.create(making)).toEqual({ attestation_object: "_w", client_data_json: "-_8" });
+  });
+  it("says whether it was not wanted or went wrong", async () => {
+    makes(async () => null);
+    expect(await browserPasskey.create(making)).toBe("not-given");
+    makes(async () => Promise.reject(new DOMException("no", "NotAllowedError")));
+    expect(await browserPasskey.create(making)).toBe("not-given");
+    makes(async () => Promise.reject(new Error("no")));
+    expect(await browserPasskey.create(making)).toBe("failed");
+  });
+});
+
 it("tells the address's query when the router moved, and only then", () => {
   const address = createAddress();
   const changed = vi.fn();

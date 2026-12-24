@@ -1,17 +1,22 @@
+"use client";
+
 import { useRef, useState } from "react";
-import { Button, Heard } from "../../../sdk";
-import { copy } from "../adapters/clipboard";
+import { copy } from "../../adapters/clipboard";
+import { WORDS } from "../words";
+import { Button } from "./Button";
+import { Heard } from "./Heard";
 import styles from "./Line.module.css";
-import { WORDS } from "./words";
 
 interface LineProps {
   /** What it does, where it is one of several. */
   readonly name?: string;
   readonly line: string;
+  /** What its button says, where "Copy" is too little. */
+  readonly button?: string;
 }
 
 /** A line to run at the Mac, and a button that copies it. */
-export function Line({ name, line }: LineProps) {
+export function Line({ name, line, button = WORDS.line.copy }: LineProps) {
   const code = useRef<HTMLElement>(null);
   const [came, setCame] = useState<"copied" | "marked" | null>(null);
   const take = async () => {
@@ -27,10 +32,10 @@ export function Line({ name, line }: LineProps) {
       </code>
       <div className={styles.foot}>
         <Button onClick={() => void take()}>
-          {WORDS.copy}
+          {button}
           {name !== undefined && <Heard>: {name}</Heard>}
         </Button>
-        <p role="status">{came !== null && WORDS[came]}</p>
+        <p role="status">{came !== null && WORDS.line[came]}</p>
       </div>
     </div>
   );

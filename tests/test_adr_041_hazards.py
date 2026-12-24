@@ -49,6 +49,7 @@ from invariant.core.guidelines import (
 )
 from invariant.core.lints import lint_answer, lint_record
 from invariant.core.manifest import MANIFEST_RELPATH, Manifest
+from invariant.core.routes import Returns
 from invariant.core.rules import _offered_engines, all_rules
 from invariant.domains import docs as docs_domain
 from invariant.domains.pipeline import PipelineDomain
@@ -763,6 +764,7 @@ def toy(monkeypatch):
     engine = core_guidelines.Engine(
         name="toy", kind="pattern", required=("word",), read=read,
         summary=lambda check, code: f"pattern (toy): {code(check.match or '')}",
+        returns=Returns.FILE,
         needs="toy", unoffered="engine 'toy' needs an adapter that reads toys",
         unbaselined="toy pattern rule, which no baseline holds",
         advised_at_edit=False,

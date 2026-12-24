@@ -107,6 +107,8 @@ class TestTheSchema:
              "answer": {"bytes": True}},
             {"method": "POST", "path": "/api/v1/samples/<name>/later", "request": None,
              "answer": None}]
+        spoken = document(Feature("spoken", None, (), speaks=(Leaf,)))
+        assert (set(spoken["$defs"]), spoken["x-routes"]) == ({"Leaf"}, [])
         text = written(feature)
         assert text.endswith("}\n")
         assert text == json.dumps(json.loads(text), indent=2, sort_keys=True) + "\n"
@@ -202,10 +204,11 @@ class TestTheFiles:
         assert __main__.stale(__main__.DEFAULT) == [], (
             "run: python -m invariant.oracle.contract, then generate the app's types")
 
-    def test_every_feature_has_a_name_of_its_own_and_a_route(self):
+    def test_every_feature_has_a_name_of_its_own_and_something_to_say(self):
         ids = [feature.id for feature in FEATURES]
         assert len(set(ids)) == len(ids)
-        assert all(feature.routes for feature in FEATURES)
+        assert all(feature.routes or feature.speaks for feature in FEATURES)
+        assert [feature.id for feature in FEATURES if not feature.routes] == ["shared"]
         assert (API, BASE) == (1, "/api/v1")
 
     def test_it_writes_then_finds_them_current(self, tmp_path, capsys):

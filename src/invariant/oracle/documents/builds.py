@@ -409,7 +409,8 @@ class Builds:
             self._wake.wait(every)
 
     def close(self) -> None:
-        """End the build that runs, if one does, and the thread."""
+        """End the build that runs, if one does, and the thread, and wait ten
+        seconds at most until it is over."""
         self._closing = True
         self._programs.stop()
         self._wake.set()

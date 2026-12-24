@@ -1,0 +1,39 @@
+.head {
+  display: grid;
+  gap: var(--gap);
+  grid-template-columns: minmax(0, 1fr);
+}
+
+/* The Mac itself asks; a project has its own colour. */
+.who {
+  color: var(--color-ink);
+}
+
+.more {
+  display: grid;
+  gap: var(--gap);
+  margin: 0;
+}
+
+.name {
+  font-weight: var(--weight-700);
+}
+
+.value {
+  margin: 0;
+}
+
+.exact {
+  background: var(--color-panel);
+  border-radius: var(--radius-card);
+  display: grid;
+  gap: var(--gap-tight);
+  padding: var(--gap);
+}
+
+.line {
+  font-size: var(--type-second-line-most);
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}

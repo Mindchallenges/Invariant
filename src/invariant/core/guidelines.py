@@ -104,8 +104,10 @@ import yaml
 
 from . import needs as needs_reader
 from . import pages as page_reader
+from . import routes
 from .errors import InvariantError
 from .manifest import glob_matches, project_relative
+from .routes import Refusal, Returns
 
 #: The schema versions this build reads, and the newest of them (ADR-032 D2;
 #: version 3 is ADR-033 D1's, the plugins block).
@@ -494,8 +496,10 @@ class Engine:
     builds the check through ``read``; where ``needs`` names an adapter
     question no configured adapter offers, ``unoffered`` is the refusal.
     ``summary`` is the check's line on the checklist, ``unbaselined`` why no
-    baseline holds the engine's findings (``None`` where one can), and
-    ``advised_at_edit`` whether one edit alone can be judged by it. A new
+    baseline holds the engine's findings (``None`` where one can),
+    ``advised_at_edit`` whether one edit alone can be judged by it, and
+    ``returns`` whether a finding let through comes back (ADR-044 D3), which
+    has no default, so an engine that does not say it cannot be made. A new
     engine is one entry in :data:`ENGINES` and one evaluator in
     ``core/findings``; no site names it.
     """
@@ -504,6 +508,7 @@ class Engine:
     kind: str
     read: Callable[[_Reader, str, Mapping, tuple[str, ...]], Check]
     summary: Callable[[Check, Callable[[str], str]], str]
+    returns: Returns
     required: tuple[str, ...] = ()
     optional: frozenset[str] = frozenset()
     needs: str | None = None
@@ -654,6 +659,11 @@ class Guideline:
         if self.fix is not None:
             return self.fix
         return "design" if self.id.split(".", 1)[0] in DESIGN_FAMILIES else "local"
+
+    @property
+    def judged(self) -> bool:
+        """Answered by a verdict, never by the engine."""
+        return self.check.kind == "judgement"
 
 
 @dataclass(frozen=True)
@@ -1512,8 +1522,8 @@ def _ruling_rules(
                 f"Every capability the external plug-in {plugin.title} declares is "
                 f"one the user approved; widening its capabilities voids the "
                 f"approval until the user approves again.\n\n"
-                f"Fix: ask the user to run invariant guidelines plugins approve "
-                f"{plugin.id} --by <who> --reason <why> at a terminal, or declare "
+                f"Fix: ask the user to run {routes.APPROVE} "
+                f"{plugin.id} {routes.RULED_BY} at a terminal, or declare "
                 f"only the capabilities already approved."
             ),
             applies_to=own, exclude=(),
@@ -2523,6 +2533,10 @@ def retire_rule(text: str, rule_id: str, ruled: Mapping) -> RulesetEdit:
     ]
     start, end, _indent = _rule_span(lines, data, rule_id)
     del lines[start:_last_content(lines, start, end)]
+    if not expected["rules"]:
+        # The last one: a key with nothing under it would read as no list.
+        head = next(n for n, line in enumerate(lines) if line.startswith("rules:"))
+        lines[head] = lines[head].replace("rules:", "rules: []", 1)
     blocks = _top_blocks(lines)
     if "retired" in blocks:
         first, last = _block(lines, blocks, "retired", "the ruleset")
@@ -3187,7 +3201,7 @@ def unruled_changes(before: Ruleset | None, after: Ruleset) -> tuple[str, ...]:
             if not _retired_anew(old.id, before, after):
                 found.append(
                     f"{old.id}: removed with no new retired entry ruling it "
-                    f"(invariant guidelines retire)"
+                    f"({routes.RETIRE})"
                 )
             continue
         changes = _rule_loosened(old, new)
@@ -3708,7 +3722,7 @@ class _Reader:
                 # guideline, and must never be able to mean both.
                 self.problem(
                     f"{where} is the id of a registered rule; a guideline id is never "
-                    f"one, so `invariant override <id>` names one thing. Rename the "
+                    f"one, so `{routes.ONCE} <id>` names one thing. Rename the "
                     f"guideline, or point at the rule with check kind engine"
                 )
                 continue
@@ -6114,11 +6128,11 @@ ENGINES: dict[str, Engine] = {
     for engine in (
         Engine(
             name=REGEX, kind="pattern", required=("in", "match"),
-            read=_Reader.regex_pattern, summary=_regex_summary,
+            read=_Reader.regex_pattern, summary=_regex_summary, returns=Returns.FILE,
         ),
         Engine(
             name=MARKERS, kind="pattern", required=("markers",),
-            read=_Reader.markers, summary=_markers_summary,
+            read=_Reader.markers, summary=_markers_summary, returns=Returns.MAIN,
             needs=MARKERS,
             unoffered=(
                 f"engine {MARKERS!r} needs an adapter that reads a file's markers, and "
@@ -6133,6 +6147,7 @@ ENGINES: dict[str, Engine] = {
         ),
         Engine(
             name=IMPORTS, kind="boundary", read=_Reader.imports, summary=_imports_summary,
+            returns=Returns.FILE,
             needs=IMPORTS,
             unoffered=(
                 f"engine {IMPORTS!r} needs an adapter that reads the import graph, and no "
@@ -6143,6 +6158,7 @@ ENGINES: dict[str, Engine] = {
         ),
         Engine(
             name=FITNESS, kind="boundary", read=_Reader.fitness, summary=_fitness_summary,
+            returns=Returns.CHANGE,
             unbaselined=(
                 "fitness boundary rule, which invariant does not baseline: its finding "
                 "has no fingerprint, and the test keeps its own ratchet (ADR-032 D3)"
@@ -6152,6 +6168,160 @@ ENGINES: dict[str, Engine] = {
 }
 #: The check kinds read, summarised, baselined and evaluated by their engine.
 ENGINE_KINDS = ("pattern", "boundary")
+
+
+def _the_project(check: Check) -> Returns:
+    """The tree or the map as it stands is read whenever the change needs it."""
+    del check
+    return Returns.CHANGE
+
+
+_COCHANGE_RETURNS = {"pair": Returns.MAIN, "registry": Returns.FILE}
+_JUDGEMENT_RETURNS = {"diff": Returns.ONCE, "file": Returns.FILE}
+
+#: Whether what a kind without an engine finds comes back once it is let
+#: through (ADR-044 D3), by its form or its scope where that decides. An
+#: ``engine`` rule has no entry: the check it names answers for it.
+KIND_RETURNS: dict[str, Callable[[Check], Returns]] = {
+    "cochange": lambda check: _COCHANGE_RETURNS[check.form or COCHANGE_FORMS[0]],
+    "judgement": lambda check: _JUDGEMENT_RETURNS[check.verdict_scope or VERDICT_SCOPES[0]],
+    "exists": _the_project,
+    "listed": _the_project,
+    "declared": _the_project,
+    "ranged": _the_project,
+    "approved": _the_project,
+    SEMVER_KIND: _the_project,
+}
+if _silent := {*KINDS, *DERIVED_KINDS} - {*KIND_RETURNS, *ENGINE_KINDS, "engine"}:
+    raise TypeError(f"no answer to what follows a pass (KIND_RETURNS) for {sorted(_silent)}")
+
+
+def returns_of(rule: Guideline) -> Returns:
+    """Whether what ``rule`` finds comes back once it is let through, as its
+    engine or its kind declares; never asked of an ``engine`` rule."""
+    check = rule.check
+    if check.kind in ENGINE_KINDS:
+        return engine_of(check.kind, check.engine).returns
+    return KIND_RETURNS[check.kind](check)
+
+
+# -- why a ruling on a rule is refused (ADR-044 D4) -----------------------------------------
+
+
+def _of_the_plugins(rule: Guideline, verb: str, plain: str) -> Refusal | None:
+    """A rule derived from the plugins map is the block's: the block carries
+    no exception of its rules yet, and their severity is its own
+    (DEC_ADR_033_I2)."""
+    if rule.plugin_rule is None:
+        return None
+    return Refusal(
+        f"This rule comes from the project's list of plug-ins and {plain}",
+        f"{rule.id} is derived from the plugins map, so it is not {verb} on its own",
+        f"change the plugins block in the ruleset, or record today's findings: "
+        f"{routes.record_line(rule.id)}",
+    )
+
+
+def _older_form(ruleset: Ruleset) -> Refusal | None:
+    """A ruling is a version-2 entry, which a version-1 ruleset refuses."""
+    if ruleset.version >= 2:
+        return None
+    return Refusal(
+        "The house rules are written in an older form, which keeps no ruling of yours.",
+        f"the ruleset is version {ruleset.version}, and a ruling needs version 2",
+        "set version: 2 in the ruleset first, then run it again",
+    )
+
+
+def exception_refusal(ruleset: Ruleset, rule: Guideline) -> Refusal | None:
+    """Why ``rule`` takes no exception, or ``None``: what ``guidelines except``
+    refuses, whatever path it is given."""
+    if rule.check.kind == "engine":
+        return Refusal(
+            "A checkpoint answers this rule, and no standing pass reaches that.",
+            f"{rule.id} is enforced by the rule {rule.check.rule}, which no exception reaches",
+            routes.override_line(str(rule.check.rule)),
+        )
+    return (_of_the_plugins(rule, "excepted", "takes no standing pass of its own.")
+            or _older_form(ruleset))
+
+
+def lowered_as(rule: Guideline) -> str:
+    """What ``guidelines loosen`` is given to lower ``rule``: the layer map for
+    a rule derived from it, whose severity every such rule takes."""
+    return LAYERS_KEY if rule.layer is not None else rule.id
+
+
+def severity_of(ruleset: Ruleset, target: str) -> str | None:
+    """The severity ``guidelines loosen`` lowers, of a rule or the layer map;
+    ``None`` where the ruleset has no such thing."""
+    held = ruleset.layers if target == LAYERS_KEY else ruleset.any_rule(target)
+    return None if held is None else held.severity
+
+
+def lowering_refusal(ruleset: Ruleset, target: str, level: str) -> Refusal | None:
+    """Why ``target``, a rule's id or the layer map's key, is not lowered to
+    ``level``, or ``None``: what ``guidelines loosen`` refuses."""
+    severity = severity_of(ruleset, target)
+    if severity is None:
+        if target == LAYERS_KEY:
+            return Refusal("This project has no layer map.", "the ruleset has no layer map",
+                           "nothing to loosen")
+        return Refusal("The house rules have no such rule.",
+                       f"no guideline {target!r} in the ruleset",
+                       "'invariant guidelines show' lists the guidelines")
+    rule = ruleset.any_rule(target)
+    if rule is not None:
+        plugins = _of_the_plugins(rule, "loosened", "is not lowered on its own.")
+        if plugins is not None:
+            return plugins
+        if rule.layer is not None:
+            return Refusal(
+                "This rule comes from the layer map, and only the whole map is lowered.",
+                f"{target} is derived from the layer map, whose severity every derived rule "
+                f"takes",
+                f"lower the map: {routes.lowered_line(LAYERS_KEY)}",
+            )
+    if SEVERITY_RANK.get(severity, 0) <= SEVERITY_RANK[level]:
+        return Refusal(
+            "The rule only warns already." if severity == "warn" else "The rule is off already.",
+            f"{target} is already at {severity}, not above {level}; raising a severity needs "
+            f"nothing",
+            "nothing to record",
+        )
+    stops = [] if rule is None or level != "warn" else [
+        cls for cls, outcome in rule.check.outcomes if outcome == "blocker"]
+    if stops:
+        # The severity is the ceiling of a registry rule's outcomes; paused, it
+        # is not read for one.
+        return Refusal(
+            "This rule says itself which entries stop the work, so it cannot only warn. It can "
+            "be switched off and kept; say so when you ask.",
+            f"{target} maps {_and(stops)} to blocker, which a rule at warn may not",
+            f"lower those outcomes in the ruleset first, or pause the rule: "
+            f"{routes.lowered_line(target, OFF)}",
+        )
+    return _older_form(ruleset)
+
+
+def removal_refusal(ruleset: Ruleset, rule: Guideline) -> Refusal | None:
+    """Why ``rule`` is not taken out for good, or ``None``: what ``guidelines
+    retire`` refuses."""
+    plugins = _of_the_plugins(rule, "retired", "is not removed on its own.")
+    if plugins is not None or rule.layer is None:
+        return plugins or _older_form(ruleset)
+    return Refusal(
+        "This rule comes from the layer map. Lower the map, or switch it off.",
+        f"{rule.id} is derived from the layer map, so it is not retired on its own",
+        f"pause the map: {routes.lowered_line(LAYERS_KEY, OFF)}",
+    )
+
+
+def approval_of(rule: Guideline) -> str | None:
+    """The plug-in whose approval ``rule`` asks for, or ``None``."""
+    if rule.check.kind != "approved" or rule.plugin_rule is None:
+        return None
+    return rule.plugin_rule.plugin
 
 
 def _check_summary(check: Check, code) -> str:

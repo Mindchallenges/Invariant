@@ -11,7 +11,8 @@ with it. So the page finds the request that is its own, and nobody is notified
 of what they are looking at. **One run at a time for a device.** Whoever does
 not sign within three minutes is taken as gone: the request is declined and
 the command ends. Each run is written in the audit twice, when it begins and
-when it is over.
+when it is over, under the name of what it is: a setting, or a passkey removed
+(I13). Each feature that begins such runs has its own.
 
 A run is a Command (``patterns.rst#gof.command``).
 """
@@ -95,13 +96,15 @@ class SignedRuns:
 
     def __init__(self, start: Start, desk: Requests, clock: Callable[[], float],
                  audit: Callable[[Mapping[str, Any]], None], *, variable: str,
-                 sleep: Callable[[float], None] | None = None) -> None:
+                 sleep: Callable[[float], None] | None = None, named: str = "setting") -> None:
         self._start = start
         self._desk = desk
         self._clock = clock
         self._audit = audit
         self._variable = variable
         self._sleep = sleep
+        #: What the runs are, for the audit's two lines.
+        self._named = named
         self._lock = threading.Lock()
         self._runs: dict[str, Run] = {}
         self._begun: dict[str, int] = {}
@@ -125,7 +128,7 @@ class SignedRuns:
             self._runs = {key: run for key, run in self._runs.items()
                           if run.ended is None or now - run.ended < REMEMBERED_SECONDS}
             run_id = secrets.token_hex(8)
-            self._audit({"event": "setting-begun", "device": device, "run": run_id,
+            self._audit({"event": f"{self._named}-begun", "device": device, "run": run_id,
                          "argv": list(argv)})
             run = Run(run_id, turn, device, now, about,
                       self._start(argv, {self._variable: run_id}))
@@ -219,7 +222,7 @@ class SignedRuns:
         except ValueError:
             said = None
         run.said = said if isinstance(said, dict) else {}
-        self._audit({"event": "setting-over", "device": run.device, "run": run.id,
+        self._audit({"event": f"{self._named}-over", "device": run.device, "run": run.id,
                      "status": status, "written": bool(run.said.get("written")),
                      "request": run.said.get("signed") or run.said.get("request")})
 

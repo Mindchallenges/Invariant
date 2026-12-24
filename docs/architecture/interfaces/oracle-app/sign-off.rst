@@ -2,11 +2,13 @@ A sign-off, and who can sign
 ============================
 
 Approved on 2026-12-23 (ADR-045 :ref:`ruling 36 <adr-045-ruling-36>`), in the words of :ref:`ruling
-37 <adr-045-ruling-37>`; not built. What is said here is what the screen will show; the design behind
-it is :need:`DEC_ADR_045_I13`. Until then today's page has both.
+37 <adr-045-ruling-37>`, and built: the feature ``oracle-signing``. The design behind it is
+:need:`DEC_ADR_045_I13`, how an answer travels is
+:doc:`/architecture/functions/oracle-app/a-sign-off-is-answered`. Today's page has both too, until the swap.
 
 .. ui:: The app's screens for a sign-off
    :id: UI_APP_SIGNOFF
+   :uses: COMP_APP_SIGNING
    :decided_by: DEC_ADR_045_I13, DEC_ADR_044_D8
 
    What an agent wants the user to allow, what follows from it, and every other way through; and the
@@ -22,9 +24,12 @@ it is :need:`DEC_ADR_045_I13`. Until then today's page has both.
        Declining --> Declined: Decline, with or without a note
        Declining --> SignOff: Go back
        SignOff --> AskedInstead: Ask for this instead, on another way
+       SignOff --> Over: it ended, or was answered elsewhere
        Settings --> Signers: Who can sign
        Signers --> Make: Make a passkey on this device
        Make --> Approve: it is made, and signs nothing yet
+       Signers --> Remove: Remove
+       Remove --> Signers: Sign and remove, or Go back
 
 Board 19 · What you are asked to allow
 --------------------------------------
@@ -80,7 +85,7 @@ with "Look at it". The screen, top to bottom:
 it reaches; What is not checked; Where it is recorded; How it is undone; For; Against; the field "Say more
 to the agent, if you like", with an example in it; and "Ask for this instead". Under it: "This declines the
 request above. The agent then asks you to sign this one." Asking needs no passkey. After it the button
-gives way to "Asked for “Give this file a standing pass” instead. The agent will send you a new request."
+gives way to "Asked for “Give this file a standing pass” instead." and what the agent does then (below).
 A way that is only at the Mac has the line to copy in place of the button.
 
 **After it,** a sheet:
@@ -128,3 +133,55 @@ too." with the line, "If nobody approves it, it signs nothing.", "Done".
 signed before stays signed.", "Another device of yours has to sign the removal: this iPhone can. The last
 passkey cannot be removed here, because without one nothing could be signed.", "Sign and remove" (main), "Go
 back".
+
+Where the boards say nothing
+----------------------------
+
+Each a *design reading*, the smallest that fits.
+
+**The sign-off:**
+
+- *A warning,* where the engine has one, stands directly above "Sign with your passkey" and is read out with it, as
+  :doc:`be-careful` has it.
+- *The engine has no words for what is signed:* the exact lines stand open under "What you sign", in place of the table
+  and its row. The title, the card and the table say what the signed plan is about, never what stopped the work.
+- *More than one thing at once* is said to be more (*design reading*): "Give every file that lib/** names a standing pass from
+  “Open/closed”?", "Give everything under app a standing pass …", "Give one exact text in one file …", "Make all the rules about
+  which layer may use which only warn?" "One file" stands only where it is known to be one.
+- *The Mac itself asks,* and no project: "**This Mac** asks for your sign-off".
+- *On its way:* the button says "One moment" and nothing can be tapped twice.
+- *No passkey was given:* "No passkey was given, so nothing is signed. Try again, or decline." One that could not be used:
+  "The passkey could not be used, so nothing is signed. Try again, or decline."
+- *The Mac did not answer* a yes or a no: "The Mac did not answer. Looking whether your answer arrived there." It looks until it
+  knows, and sends nothing again by itself. Then the answer's own sheet, or "The Mac did not answer, and knows of no answer of
+  yours. Nothing is written. Try again."
+- *It ended, or was answered elsewhere,* while it was open: what became of it stands in a block in the place of the buttons, in
+  the engine's words, and the keyboard goes there. The other ways and what each answer means go. What was typed and not sent is
+  shown under it: "You had written this, and it was not sent:".
+- *What comes after another way was asked for* is the engine's to say (*design reading*), since not every way brings a new request: "Asked for “Fix
+  the cause” instead. The agent fixes it now."
+- *The way asked for* is a row of what stands there after it, "Asked for instead" (*design reading*).
+- *After another way was asked for* nothing else can be asked for: the other ways say "This request is over, so nothing can be
+  asked for here."
+- *On a Mac, once it is over,* the technical details stand under what became of it, since the right side is empty then.
+- *"Done"* leads to the lines; closing the sheet leaves the screen, which says what became of it.
+- *What is typed,* for the agent or to a way, outlives a refresh, a refusal and a reload of the tab. It goes once it is sent.
+
+**Who can sign:**
+
+- *"All lines" and "Settings"* are there where the app was built with them.
+- *A key of its row* is named by the devices known to hold it, else "A passkey". Under it, once it has signed, "Last signed 3 days
+  ago."
+- *A waiting passkey whose device is not known* has "it was made" in its place, before how long ago (*design reading*).
+- *Approved:* "Ada's iPad can sign now." *Refused:* "It is gone, and it never signed anything." Both are read out.
+- *One this page cannot approve* has its line in place of the button: "It is approved at the Mac, with this line:". "It is not mine"
+  stays.
+- *Your name* is filled in where all passkeys sign with one name. An empty name makes nothing.
+- *This device signs already:* it can make another all the same; the sheet then says "This device can sign already".
+- *This device can make none:* why, in place of the button.
+- *After it, with nobody there who could approve it:* "No device signs as Ada yet, so the Mac approves it, with this line:".
+- *Removing the only passkey:* no "Remove" on its row, and under it "The last passkey cannot be removed here, because without one
+  nothing could be signed."
+- *Which device signs a removal:* "Another device of yours has to sign the removal: this one can.", or, where this device holds no
+  other passkey, "Another device of yours has to sign the removal. Your browser asks for it."
+- *After a removal:* "It is removed", "It can sign nothing any more. What it signed before stays signed.", "Done".

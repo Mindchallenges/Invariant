@@ -62,7 +62,7 @@ the machine — so it keeps a directory per USER:
        web.json            the web page loop's report: waiting or serving, where
        web.log             the web page agent's stdout and stderr
      web/                  the web page's records; NOT derived (0700)
-       devices.json        token hashes and pending pairing codes (0600)
+       devices.json        token hashes, each device's passkeys, pairing codes (0600)
        push.json           web push: the VAPID key pair and each paired
                            device's subscriptions (0600; ADR-027 inc 4)
        actions.log         what the page ran: a start and an end line each, and

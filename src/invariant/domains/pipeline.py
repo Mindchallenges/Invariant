@@ -28,7 +28,7 @@ from pathlib import Path
 from typing import Any
 
 from ..adapters import get_adapter
-from ..core import builds, git, lints, needs, suites
+from ..core import blocked, builds, git, lints, needs, routes, suites
 from ..core import steps as steps_reader
 from ..core.errors import (
     GateFailure,
@@ -48,12 +48,12 @@ from ..core.machines import (
     way_back,
 )
 from ..core.manifest import Level
+from ..core.routes import Choices, Step
 from ..core.rules import (
     AUDIT_KEY,
     DESIGN_SNAPSHOTS,
     LANDINGS_KEY,
-    MECHANICAL_GATE,
-    VERDICTS_GATE,
+    TELLING_GATES,
     AgentCopy,
     Evaluated,
     RuleContext,
@@ -1042,7 +1042,55 @@ class PipelineDomain:
             ).items()
         }
 
-    def acknowledge(self, session_id: str, rule_id: str, reason: str) -> Pipeline:
+    # -- the ways past a block (ADR-044 I1) ----------------------------
+
+    def step_held(self, session_id: str, gate: str) -> Step | None:
+        """The first step from here that ``gate`` holds, with the line that
+        pushes through it; ``None`` where it holds none."""
+        pipeline = self.current(session_id)
+        if pipeline is None:
+            return None
+        machine = self.machine_for(pipeline)
+        for target, gates in self.gates_by_destination(pipeline.state, machine).items():
+            if gate in gates:
+                return _step_into(machine, target)
+        return None
+
+    def ways_past(
+        self,
+        session_id: str,
+        verdicts: Sequence[Evaluated],
+        target: str,
+        session: dict | None = None,
+        cwd: Path | None = None,
+    ) -> tuple[Choices, ...]:
+        """The ways past what refused the step into ``target``, one answer a rule."""
+        pipeline = self.require(session_id)
+        step = _step_into(self.machine_for(pipeline), target)
+        return blocked.choices(
+            self._rule_context(pipeline, session, cwd), verdicts, lambda gate: step)
+
+    def _ack_refused(
+        self, session_id: str, rule_id: str, session: dict | None, cwd: Path | None
+    ) -> str:
+        """What stands behind a guideline gate that cannot be acknowledged: the
+        ways past what stops it now, or that nothing does."""
+        pipeline = self.current(session_id)
+        if pipeline is None:
+            return "  No pipeline is running, so nothing stops it now."
+        ctx = self._rule_context(pipeline, session, cwd)
+        found = blocked.choices(
+            ctx, evaluate([rule_id], ctx), lambda gate: self.step_held(session_id, gate))
+        return "\n".join(routes.lines(found)) or "  And nothing stops it now."
+
+    def acknowledge(
+        self,
+        session_id: str,
+        rule_id: str,
+        reason: str,
+        session: dict | None = None,
+        cwd: Path | None = None,
+    ) -> Pipeline:
         """Record a deliberate decision to proceed against an advisory gate.
 
         Refused for a gate that stops work. Allowing it there would make
@@ -1065,15 +1113,14 @@ class PipelineDomain:
 
         level = self.manifest.rule_level(rule_id)
         if level in (Level.BLOCK, Level.ASK):
+            refused = f"{rule_id} {level.value}s in this project and cannot be acknowledged.\n"
+            if rule_id in TELLING_GATES:
+                raise UsageError(refused + self._ack_refused(session_id, rule_id, session, cwd))
             try:
                 machine = self.machine_for(self.require(session_id))
             except InvariantError:
                 machine = self.machine
-            raise UsageError(
-                f"{rule_id} {level.value}s in this project and cannot be "
-                f"acknowledged.\n"
-                + _override_routes(rule_id, spec.events, machine)
-            )
+            raise UsageError(refused + _override_routes(rule_id, spec.events, machine))
         if level is Level.OFF:
             raise UsageError(f"{rule_id} is off in this project; nothing to acknowledge")
 
@@ -2442,22 +2489,17 @@ def _landing_gate(evaluated: Evaluated) -> dict[str, Any]:
     return gate
 
 
-#: What a grant naming a guideline passes at each family gate it reaches
-#: (ADR-012 ruling 4; the verdict gate since A4 increment 5).
-_GUIDELINE_GRANT_PASSES = {
-    MECHANICAL_GATE: "that guideline's new findings",
-    VERDICTS_GATE: (
-        "that guideline's missing, stale or failing verdict (a verdict the user "
-        "overturned is reworked and judged again first)"
-    ),
-}
+def _step_into(machine: Machine, target: str) -> Step:
+    """The step into ``target``, and the line that pushes through it."""
+    state = machine.states.get(target)
+    return routes.advance_to(target, landing=state is not None and LANDING_ROLE in state.roles)
 
 
 def _override_routes(rule_id: str, events: tuple[str, ...], machine: Machine) -> str:
     """The commands that can actually pass THIS rule, and only those.
 
-    This message is the one place in the library where overriding a gate that
-    stops work is discussed, and it used to name `pipeline advance --force`
+    For a gate of the engine's own, until ADR-044 increment 2 gives it a case; a
+    guideline gate answers through ``core/blocked``. This message used to name `pipeline advance --force`
     unconditionally. For a rule that fires on a TOOL CALL there is no
     transition to force — the block happened at `pre-tool-use` or at `stop` —
     so the single piece of advice on offer pointed at a command that could not
@@ -2471,25 +2513,18 @@ def _override_routes(rule_id: str, events: tuple[str, ...], machine: Machine) ->
     not exist. Where neither route is real the message says so, which is the
     one answer the old text could never give.
     """
-    routes = []
+    found = []
     if events:
-        routes.append(
-            f"    invariant override {rule_id} --reason '<why>'\n"
+        found.append(
+            f"    {routes.override_line(rule_id)}\n"
             f"      (it fires on {', '.join(events)}; one call, then it is spent)"
         )
     if rule_id in machine.gate_ids():
-        if rule_id in _GUIDELINE_GRANT_PASSES:
-            # ADR-012 ruling 4: one guideline at a time, the others in force.
-            routes.append(
-                "    invariant override <guideline-id> --reason '<why>'\n"
-                f"      (passes {_GUIDELINE_GRANT_PASSES[rule_id]} in one "
-                "evaluation; the advance it lets through spends it)"
-            )
-        routes.append(
-            "    invariant pipeline advance <state> --force --reason '<why>'\n"
+        found.append(
+            f"    {routes.forced_line()}\n"
             f"      (it gates a state of the {machine.id!r} pipeline)"
         )
-    if not routes:
+    if not found:
         return (
             f"  Nothing can override it here: it fires at no host event and "
             f"gates no state of\n  the {machine.id!r} pipeline. Satisfy it, or "
@@ -2497,7 +2532,7 @@ def _override_routes(rule_id: str, events: tuple[str, ...], machine: Machine) ->
         )
     return (
         "  Satisfy it, or record a deliberate override — where it is RECORDED:\n"
-        + "\n".join(routes)
+        + "\n".join(found)
     )
 
 

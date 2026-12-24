@@ -1,0 +1,1706 @@
+{
+ "requests": {
+  "open": {
+   "id": "000000000001",
+   "project": "/work/billing/.git",
+   "name": "Billing",
+   "tint": 0,
+   "state": "open",
+   "title": "Give “Billing keeps to itself” a one-time pass?",
+   "says": "The agent waits for your yes or no. Nothing is written until you answer, and the request ends in 23 hours if you do not.",
+   "since": 1797422400.0,
+   "ends": 1797508800.0,
+   "does": "Lets this change pass this one rule, once. The rule stays as it is. This rule, in this one landing. Every other rule still holds.",
+   "follows": {
+    "permanent": true,
+    "says": "Permanent. Each change is asked about once. After this one lands, nobody is asked about it again, and later changes are inspected only on what they change themselves.",
+    "adds": null
+   },
+   "recorded": "With the task, on this Mac, and named under Inspections once the work lands. When you sign it, the project’s log of signed rulings keeps it too. The house rules do not show it.",
+   "more": [
+    {
+     "name": "When it is right",
+     "value": "Right when the rule is right and this one change has to go first."
+    },
+    {
+     "name": "What is not checked",
+     "value": "What this rule found, or its missing or failed inspection. What nobody could read or run is never let through."
+    },
+    {
+     "name": "How it is undone",
+     "value": "Before the landing it can be taken back. After it, only a new change repairs the work."
+    },
+    {
+     "name": "For",
+     "value": "It is the smallest step: one landing, and no rule changes."
+    },
+    {
+     "name": "Against",
+     "value": "The house rules do not show it. If the rule is wrong it stays wrong and stops the next change too."
+    }
+   ],
+   "who": "An agent working in Billing asks you to sign this as Ada.",
+   "reason": "The letters go out tonight.",
+   "warning": null,
+   "signs": [
+    {
+     "name": "Rule",
+     "value": "Billing keeps to itself"
+    },
+    {
+     "name": "Pass",
+     "value": "one-time, for this one landing"
+    },
+    {
+     "name": "Project",
+     "value": "Billing"
+    },
+    {
+     "name": "Signed by",
+     "value": "Ada"
+    }
+   ],
+   "lines": [
+    "override billing.no-leak: a guideline only the user rules on",
+    "  by: Ada"
+   ],
+   "signing": {
+    "can": true,
+    "why_not": null,
+    "line": "cd <the project’s folder> && invariant override billing.no-leak --by Ada --reason 'The letters go out tonight.'"
+   },
+   "ask": {
+    "request": "000000000001",
+    "challenge": "0000000000000000000000000000000000000000002",
+    "keys": [
+     "0000000000000000000003"
+    ],
+    "rp_id": "mac.example.ts.net"
+   },
+   "others": {
+    "open": [
+     {
+      "id": "fix",
+      "title": "Fix the cause",
+      "when": "The agent fixes it. You sign nothing.",
+      "recommended": true,
+      "at_mac": false,
+      "does": "The agent changes the work until the rule holds. Nothing is let through and no rule changes.",
+      "follows": null,
+      "reach": "This change.",
+      "skips": "Nothing.",
+      "recorded": "In the change itself. No ruling is needed.",
+      "undo": "Nothing to undo.",
+      "good": "The rule keeps its meaning, and the next change starts clean.",
+      "cost": "It takes the agent more time, and sometimes a change of design.",
+      "note": null,
+      "line": null,
+      "then": "This declines the request above. The agent then fixes it."
+     },
+     {
+      "id": "line",
+      "title": "Give this line a standing pass",
+      "when": "Right when the rule is right and this one line really is different.",
+      "recommended": false,
+      "at_mac": false,
+      "does": "The rule stops asking about this exact text in this file.",
+      "follows": {
+       "permanent": true,
+       "says": "Permanent. You can take the pass out later, but the rule will not ask about this change again: it has landed by then.",
+       "adds": null
+      },
+      "reach": "This rule, this text, this file, in every change from now on, wherever in the file the text stands. If the text changes, the rule asks again.",
+      "skips": "This finding only.",
+      "recorded": "In the house rules, with your name, the date and your reason. It lands with this change.",
+      "undo": "A later change takes it out, with no signature.",
+      "good": "The narrowest pass that stays on record where everyone reads the rules.",
+      "cost": "The pass outlives its reason until somebody takes it out.",
+      "note": null,
+      "line": null,
+      "then": "This declines the request above. The agent then asks you to sign this one."
+     },
+     {
+      "id": "file",
+      "title": "Give this file a standing pass",
+      "when": "Right when the rule does not fit what this file is for.",
+      "recommended": false,
+      "at_mac": false,
+      "does": "The rule stops asking about this file.",
+      "follows": {
+       "permanent": true,
+       "says": "Permanent. You can take the pass out later, but the rule will not ask about this change again: it has landed by then.",
+       "adds": null
+      },
+      "reach": "This rule, the whole file (or every file a pattern names), in every change from now on.",
+      "skips": "Everything this rule would find there, later findings included.",
+      "recorded": "In the house rules, with your name, the date and your reason. It lands with this change.",
+      "undo": "A later change takes it out, with no signature.",
+      "good": "It says openly that the rule does not fit this file.",
+      "cost": "It also hides mistakes nobody has made yet.",
+      "note": null,
+      "line": null,
+      "then": "This declines the request above. The agent then asks you to sign this one."
+     },
+     {
+      "id": "warn",
+      "title": "Make the rule only warn",
+      "when": "Right when the rule is too strict as it stands, for this project and not only for this change.",
+      "recommended": false,
+      "at_mac": false,
+      "does": "The rule still looks and still reports, but stops nothing.",
+      "follows": {
+       "permanent": true,
+       "says": "Permanent. This holds from now on, until it is raised again, and what lands in the meantime is never asked about.",
+       "adds": null
+      },
+      "reach": "The whole project, every change from now on.",
+      "skips": "Nothing is hidden; nothing is held either.",
+      "recorded": "On the rule in the house rules, with your name, the date and your reason. It lands with this change.",
+      "undo": "Raise the rule again in a later change, with no signature.",
+      "good": "The rule keeps reporting, so you can see what it would have stopped.",
+      "cost": "Every change may now break it. A warning is easy to pass by.",
+      "note": "A rule can also be switched off and kept. To have that instead, say so when you ask.",
+      "line": null,
+      "then": "This declines the request above. The agent then asks you to sign this one."
+     },
+     {
+      "id": "retire",
+      "title": "Remove the rule",
+      "when": "Right when the rule itself is wrong for this project.",
+      "recommended": false,
+      "at_mac": false,
+      "does": "Takes the rule out of the house rules.",
+      "follows": {
+       "permanent": true,
+       "says": "Permanent. No later change is asked about this rule.",
+       "adds": null
+      },
+      "reach": "The whole project, for good.",
+      "skips": "Everything the rule asked, in every change.",
+      "recorded": "In the project’s list of removed rules, with your name, the date and your reason. It lands with this change.",
+      "undo": "Only by adding it again as a new rule.",
+      "good": "A rule that is wrong stops costing time.",
+      "cost": "Nothing asks the question any more.",
+      "note": null,
+      "line": null,
+      "then": "This declines the request above. The agent then asks you to sign this one."
+     },
+     {
+      "id": "baseline",
+      "title": "Record today’s findings as known",
+      "when": "Right when this change adds or rewrites the rule and the code is older than it.",
+      "recommended": false,
+      "at_mac": true,
+      "does": "Writes down what this rule finds today, so only new findings stop the work.",
+      "follows": {
+       "permanent": false,
+       "says": "They stay known until each is fixed. The list can only shrink.",
+       "adds": null
+      },
+      "reach": "This rule, every finding in the project today.",
+      "skips": "The findings written down, until each is fixed.",
+      "recorded": "In the project’s list of known findings. It lands with this change, and the list can only shrink after it.",
+      "undo": "Each entry goes when its finding is fixed.",
+      "good": "A new rule can start on old code without a clean-up first.",
+      "cost": "The old findings stay until somebody touches them.",
+      "note": null,
+      "line": "cd <the project’s folder> && invariant guidelines baseline --record --rule billing.no-leak",
+      "then": "Once it has run, decline the request above."
+     },
+     {
+      "id": "force",
+      "title": "Pass every checkpoint, this once",
+      "when": "Right when a checkpoint is itself broken and the work cannot wait.",
+      "recommended": false,
+      "at_mac": true,
+      "does": "Takes this one step past every checkpoint that stops it.",
+      "follows": {
+       "permanent": true,
+       "says": "Permanent. Each change is asked about once. After this one lands, nobody is asked about it again, and later changes are inspected only on what they change themselves.",
+       "adds": null
+      },
+      "reach": "Every checkpoint of this step, not only this one. The project’s own steps due there do not run at all.",
+      "skips": "All of them, also what stops this step beside this.",
+      "recorded": "With the run, on this Mac, with your reason and each checkpoint it passed, and named under Inspections once the work lands. The house rules do not show it.",
+      "undo": "None. Only a new change repairs the work.",
+      "good": "It always works, even when a checkpoint is itself broken.",
+      "cost": "It lets through what you were not asked about too.",
+      "note": null,
+      "line": "cd <the project’s folder> && invariant pipeline advance committed --force --reason '<why>'",
+      "then": "Once it has run, decline the request above."
+     }
+    ],
+    "withheld": [
+     {
+      "title": "Switch every rule off for a while",
+      "why": "It would let through far more than this."
+     },
+     {
+      "title": "Make the checkpoint of all house rules only warn",
+      "why": "No rule would stop anything any more."
+     }
+    ]
+   },
+   "said": null,
+   "technical": [
+    {
+     "name": "Request",
+     "value": "000000000001"
+    },
+    {
+     "name": "Command",
+     "value": "override"
+    },
+    {
+     "name": "Project",
+     "value": "example.org/acme/Billing"
+    },
+    {
+     "name": "House rule",
+     "value": "billing.no-leak"
+    }
+   ]
+  },
+  "model": {
+   "id": "000000000004",
+   "project": "/work/billing/.git",
+   "name": "Billing",
+   "tint": 0,
+   "state": "open",
+   "title": "Put “Round the sums” on the line, to work with Large?",
+   "says": "The agent waits for your yes or no. Nothing is written until you answer, and the request ends in 23 hours if you do not.",
+   "since": 1797422400.0,
+   "ends": 1797508800.0,
+   "does": "Puts one more task on the line, with a model you want to be asked about.",
+   "follows": null,
+   "recorded": null,
+   "more": [],
+   "who": "An agent working in Billing asks you to sign this as Ada.",
+   "reason": null,
+   "warning": null,
+   "signs": [
+    {
+     "name": "Task",
+     "value": "Round the sums"
+    },
+    {
+     "name": "Model",
+     "value": "Large"
+    },
+    {
+     "name": "Project",
+     "value": "Billing"
+    },
+    {
+     "name": "Signed by",
+     "value": "Ada"
+    }
+   ],
+   "lines": [
+    "override billing.no-leak: a guideline only the user rules on",
+    "  by: Ada"
+   ],
+   "signing": {
+    "can": true,
+    "why_not": null,
+    "line": "invariant oracle status"
+   },
+   "ask": {
+    "request": "000000000004",
+    "challenge": "0000000000000000000000000000000000000000005",
+    "keys": [
+     "0000000000000000000003"
+    ],
+    "rp_id": "mac.example.ts.net"
+   },
+   "others": null,
+   "said": null,
+   "technical": [
+    {
+     "name": "Request",
+     "value": "000000000004"
+    },
+    {
+     "name": "Command",
+     "value": "queue add"
+    },
+    {
+     "name": "Project",
+     "value": "example.org/acme/Billing"
+    }
+   ]
+  },
+  "unknown": {
+   "id": "000000000006",
+   "project": "/work/billing/.git",
+   "name": "Billing",
+   "tint": 0,
+   "state": "open",
+   "title": "Allow what an agent asks for?",
+   "says": "The agent waits for your yes or no. Nothing is written until you answer, and the request ends in 23 hours if you do not.",
+   "since": 1797422400.0,
+   "ends": 1797508800.0,
+   "does": "Writes what the lines below show, and nothing else.",
+   "follows": null,
+   "recorded": null,
+   "more": [],
+   "who": "An agent working in Billing asks you to sign this as Ada.",
+   "reason": null,
+   "warning": null,
+   "signs": [],
+   "lines": [
+    "a line",
+    "  another"
+   ],
+   "signing": {
+    "can": true,
+    "why_not": null,
+    "line": "invariant oracle status"
+   },
+   "ask": {
+    "request": "000000000006",
+    "challenge": "0000000000000000000000000000000000000000007",
+    "keys": [
+     "0000000000000000000003"
+    ],
+    "rp_id": "mac.example.ts.net"
+   },
+   "others": null,
+   "said": null,
+   "technical": [
+    {
+     "name": "Request",
+     "value": "000000000006"
+    },
+    {
+     "name": "Command",
+     "value": "something new"
+    },
+    {
+     "name": "Project",
+     "value": "example.org/acme/Billing"
+    }
+   ]
+  },
+  "layers": {
+   "id": "000000000008",
+   "project": "/work/billing/.git",
+   "name": "Billing",
+   "tint": 0,
+   "state": "open",
+   "title": "Make all the rules about which layer may use which only warn?",
+   "says": "The agent waits for your yes or no. Nothing is written until you answer, and the request ends in 23 hours if you do not.",
+   "since": 1797422400.0,
+   "ends": 1797508800.0,
+   "does": "Every rule about which layer may use which still looks and still reports, but stops nothing. The whole project, every change from now on.",
+   "follows": {
+    "permanent": true,
+    "says": "Permanent. This holds from now on, until it is raised again, and what lands in the meantime is never asked about.",
+    "adds": null
+   },
+   "recorded": "With the layers in the house rules, with your name, the date and your reason. It lands with this change.",
+   "more": [
+    {
+     "name": "When it is right",
+     "value": "Right when the layers as they are drawn are too strict for this project, and not only for this change."
+    },
+    {
+     "name": "What is not checked",
+     "value": "Nothing is hidden; nothing is held either."
+    },
+    {
+     "name": "How it is undone",
+     "value": "Raise them again in a later change, with no signature."
+    },
+    {
+     "name": "For",
+     "value": "They keep reporting, so you can see what they would have stopped."
+    },
+    {
+     "name": "Against",
+     "value": "Every change may now break the layers. A warning is easy to pass by."
+    }
+   ],
+   "who": "An agent working in Billing asks you to sign this as Ada.",
+   "reason": null,
+   "warning": null,
+   "signs": [
+    {
+     "name": "Rules",
+     "value": "every one about which layer may use which"
+    },
+    {
+     "name": "From now on",
+     "value": "they warn and stop nothing"
+    },
+    {
+     "name": "Project",
+     "value": "Billing"
+    },
+    {
+     "name": "Signed by",
+     "value": "Ada"
+    }
+   ],
+   "lines": [
+    "override billing.no-leak: a guideline only the user rules on",
+    "  by: Ada"
+   ],
+   "signing": {
+    "can": true,
+    "why_not": null,
+    "line": "cd <the project’s folder> && invariant guidelines loosen layers --level warn --by Ada --reason '<why>'"
+   },
+   "ask": {
+    "request": "000000000008",
+    "challenge": "0000000000000000000000000000000000000000009",
+    "keys": [
+     "0000000000000000000003"
+    ],
+    "rp_id": "mac.example.ts.net"
+   },
+   "others": {
+    "open": [
+     {
+      "id": "fix",
+      "title": "Fix the cause",
+      "when": "The agent fixes it. You sign nothing.",
+      "recommended": true,
+      "at_mac": false,
+      "does": "The agent changes the work until the rule holds. Nothing is let through and no rule changes.",
+      "follows": null,
+      "reach": "This change.",
+      "skips": "Nothing.",
+      "recorded": "In the change itself. No ruling is needed.",
+      "undo": "Nothing to undo.",
+      "good": "The rule keeps its meaning, and the next change starts clean.",
+      "cost": "It takes the agent more time, and sometimes a change of design.",
+      "note": null,
+      "line": null,
+      "then": "This declines the request above. The agent then fixes it."
+     },
+     {
+      "id": "once",
+      "title": "Give it a one-time pass",
+      "when": "Right when the rule is right and this one change has to go first.",
+      "recommended": false,
+      "at_mac": true,
+      "does": "Lets this change pass this one rule, once. The rule stays as it is.",
+      "follows": {
+       "permanent": true,
+       "says": "Permanent. Each change is asked about once. After this one lands, nobody is asked about it again, and later changes are inspected only on what they change themselves.",
+       "adds": null
+      },
+      "reach": "This rule, in this one landing. Every other rule still holds.",
+      "skips": "What this rule found, or its missing or failed inspection. What nobody could read or run is never let through.",
+      "recorded": "With the task, on this Mac, and named under Inspections once the work lands. When you sign it, the project’s log of signed rulings keeps it too. The house rules do not show it.",
+      "undo": "Before the landing it can be taken back. After it, only a new change repairs the work.",
+      "good": "It is the smallest step: one landing, and no rule changes.",
+      "cost": "The house rules do not show it. If the rule is wrong it stays wrong and stops the next change too.",
+      "note": null,
+      "line": "cd <the project’s folder> && invariant override billing.no-leak --by <who> --reason '<why>'",
+      "then": "Once it has run, decline the request above."
+     },
+     {
+      "id": "line",
+      "title": "Give this line a standing pass",
+      "when": "Right when the rule is right and this one line really is different.",
+      "recommended": false,
+      "at_mac": true,
+      "does": "The rule stops asking about this exact text in this file.",
+      "follows": {
+       "permanent": true,
+       "says": "Permanent. You can take the pass out later, but the rule will not ask about this change again: it has landed by then.",
+       "adds": null
+      },
+      "reach": "This rule, this text, this file, in every change from now on, wherever in the file the text stands. If the text changes, the rule asks again.",
+      "skips": "This finding only.",
+      "recorded": "In the house rules, with your name, the date and your reason. It lands with this change.",
+      "undo": "A later change takes it out, with no signature.",
+      "good": "The narrowest pass that stays on record where everyone reads the rules.",
+      "cost": "The pass outlives its reason until somebody takes it out.",
+      "note": null,
+      "line": "cd <the project’s folder> && invariant guidelines except billing.no-leak src/billing/secret_door.py --fingerprint 00000000000a --by <who> --reason '<why>'",
+      "then": "Once it has run, decline the request above."
+     },
+     {
+      "id": "file",
+      "title": "Give this file a standing pass",
+      "when": "Right when the rule does not fit what this file is for.",
+      "recommended": false,
+      "at_mac": true,
+      "does": "The rule stops asking about this file.",
+      "follows": {
+       "permanent": true,
+       "says": "Permanent. You can take the pass out later, but the rule will not ask about this change again: it has landed by then.",
+       "adds": null
+      },
+      "reach": "This rule, the whole file (or every file a pattern names), in every change from now on.",
+      "skips": "Everything this rule would find there, later findings included.",
+      "recorded": "In the house rules, with your name, the date and your reason. It lands with this change.",
+      "undo": "A later change takes it out, with no signature.",
+      "good": "It says openly that the rule does not fit this file.",
+      "cost": "It also hides mistakes nobody has made yet.",
+      "note": null,
+      "line": "cd <the project’s folder> && invariant guidelines except billing.no-leak src/billing/secret_door.py --by <who> --reason '<why>'",
+      "then": "Once it has run, decline the request above."
+     },
+     {
+      "id": "baseline",
+      "title": "Record today’s findings as known",
+      "when": "Right when this change adds or rewrites the rule and the code is older than it.",
+      "recommended": false,
+      "at_mac": true,
+      "does": "Writes down what this rule finds today, so only new findings stop the work.",
+      "follows": {
+       "permanent": false,
+       "says": "They stay known until each is fixed. The list can only shrink.",
+       "adds": null
+      },
+      "reach": "This rule, every finding in the project today.",
+      "skips": "The findings written down, until each is fixed.",
+      "recorded": "In the project’s list of known findings. It lands with this change, and the list can only shrink after it.",
+      "undo": "Each entry goes when its finding is fixed.",
+      "good": "A new rule can start on old code without a clean-up first.",
+      "cost": "The old findings stay until somebody touches them.",
+      "note": null,
+      "line": "cd <the project’s folder> && invariant guidelines baseline --record --rule billing.no-leak",
+      "then": "Once it has run, decline the request above."
+     },
+     {
+      "id": "force",
+      "title": "Pass every checkpoint, this once",
+      "when": "Right when a checkpoint is itself broken and the work cannot wait.",
+      "recommended": false,
+      "at_mac": true,
+      "does": "Takes this one step past every checkpoint that stops it.",
+      "follows": {
+       "permanent": true,
+       "says": "Permanent. Each change is asked about once. After this one lands, nobody is asked about it again, and later changes are inspected only on what they change themselves.",
+       "adds": null
+      },
+      "reach": "Every checkpoint of this step, not only this one. The project’s own steps due there do not run at all.",
+      "skips": "All of them, also what stops this step beside this.",
+      "recorded": "With the run, on this Mac, with your reason and each checkpoint it passed, and named under Inspections once the work lands. The house rules do not show it.",
+      "undo": "None. Only a new change repairs the work.",
+      "good": "It always works, even when a checkpoint is itself broken.",
+      "cost": "It lets through what you were not asked about too.",
+      "note": null,
+      "line": "cd <the project’s folder> && invariant pipeline advance committed --force --reason '<why>'",
+      "then": "Once it has run, decline the request above."
+     }
+    ],
+    "withheld": [
+     {
+      "title": "Remove the rule",
+      "why": "This rule comes from the layer map. Lower the map, or switch it off."
+     },
+     {
+      "title": "Switch every rule off for a while",
+      "why": "It would let through far more than this."
+     },
+     {
+      "title": "Make the checkpoint of all house rules only warn",
+      "why": "No rule would stop anything any more."
+     }
+    ]
+   },
+   "said": null,
+   "technical": [
+    {
+     "name": "Request",
+     "value": "000000000008"
+    },
+    {
+     "name": "Command",
+     "value": "guidelines loosen"
+    },
+    {
+     "name": "Project",
+     "value": "example.org/acme/Billing"
+    }
+   ]
+  },
+  "pattern": {
+   "id": "00000000000b",
+   "project": "/work/billing/.git",
+   "name": "Billing",
+   "tint": 0,
+   "state": "open",
+   "title": "Give every file that src/letters/** names a standing pass from “Billing keeps to itself”?",
+   "says": "The agent waits for your yes or no. Nothing is written until you answer, and the request ends in 23 hours if you do not.",
+   "since": 1797422400.0,
+   "ends": 1797508800.0,
+   "does": "The rule stops asking about every file the pattern names. This rule, every such file, in every change from now on, also in what is added later.",
+   "follows": {
+    "permanent": true,
+    "says": "Permanent. You can take the pass out later, but the rule will not ask about this change again: it has landed by then.",
+    "adds": null
+   },
+   "recorded": "In the house rules, with your name, the date and your reason. It lands with this change.",
+   "more": [
+    {
+     "name": "When it is right",
+     "value": "Right when the rule does not fit what these files are for."
+    },
+    {
+     "name": "What is not checked",
+     "value": "Everything this rule would find there, later findings included."
+    },
+    {
+     "name": "How it is undone",
+     "value": "A later change takes it out, with no signature."
+    },
+    {
+     "name": "For",
+     "value": "It says openly that the rule does not fit these files."
+    },
+    {
+     "name": "Against",
+     "value": "It also hides mistakes nobody has made yet."
+    }
+   ],
+   "who": "An agent working in Billing asks you to sign this as Ada.",
+   "reason": null,
+   "warning": null,
+   "signs": [
+    {
+     "name": "Rule",
+     "value": "Billing keeps to itself"
+    },
+    {
+     "name": "Pass",
+     "value": "standing, for every file that src/letters/** names"
+    },
+    {
+     "name": "Project",
+     "value": "Billing"
+    },
+    {
+     "name": "Signed by",
+     "value": "Ada"
+    }
+   ],
+   "lines": [
+    "override billing.no-leak: a guideline only the user rules on",
+    "  by: Ada"
+   ],
+   "signing": {
+    "can": true,
+    "why_not": null,
+    "line": "cd <the project’s folder> && invariant guidelines except billing.no-leak 'src/letters/**' --by Ada --reason '<why>'"
+   },
+   "ask": {
+    "request": "00000000000b",
+    "challenge": "000000000000000000000000000000000000000000c",
+    "keys": [
+     "0000000000000000000003"
+    ],
+    "rp_id": "mac.example.ts.net"
+   },
+   "others": {
+    "open": [
+     {
+      "id": "fix",
+      "title": "Fix the cause",
+      "when": "The agent fixes it. You sign nothing.",
+      "recommended": true,
+      "at_mac": false,
+      "does": "The agent changes the work until the rule holds. Nothing is let through and no rule changes.",
+      "follows": null,
+      "reach": "This change.",
+      "skips": "Nothing.",
+      "recorded": "In the change itself. No ruling is needed.",
+      "undo": "Nothing to undo.",
+      "good": "The rule keeps its meaning, and the next change starts clean.",
+      "cost": "It takes the agent more time, and sometimes a change of design.",
+      "note": null,
+      "line": null,
+      "then": "This declines the request above. The agent then fixes it."
+     },
+     {
+      "id": "once",
+      "title": "Give it a one-time pass",
+      "when": "Right when the rule is right and this one change has to go first.",
+      "recommended": false,
+      "at_mac": false,
+      "does": "Lets this change pass this one rule, once. The rule stays as it is.",
+      "follows": {
+       "permanent": true,
+       "says": "Permanent. Each change is asked about once. After this one lands, nobody is asked about it again, and later changes are inspected only on what they change themselves.",
+       "adds": null
+      },
+      "reach": "This rule, in this one landing. Every other rule still holds.",
+      "skips": "What this rule found, or its missing or failed inspection. What nobody could read or run is never let through.",
+      "recorded": "With the task, on this Mac, and named under Inspections once the work lands. When you sign it, the project’s log of signed rulings keeps it too. The house rules do not show it.",
+      "undo": "Before the landing it can be taken back. After it, only a new change repairs the work.",
+      "good": "It is the smallest step: one landing, and no rule changes.",
+      "cost": "The house rules do not show it. If the rule is wrong it stays wrong and stops the next change too.",
+      "note": null,
+      "line": null,
+      "then": "This declines the request above. The agent then asks you to sign this one."
+     },
+     {
+      "id": "line",
+      "title": "Give this line a standing pass",
+      "when": "Right when the rule is right and this one line really is different.",
+      "recommended": false,
+      "at_mac": false,
+      "does": "The rule stops asking about this exact text in this file.",
+      "follows": {
+       "permanent": true,
+       "says": "Permanent. You can take the pass out later, but the rule will not ask about this change again: it has landed by then.",
+       "adds": null
+      },
+      "reach": "This rule, this text, this file, in every change from now on, wherever in the file the text stands. If the text changes, the rule asks again.",
+      "skips": "This finding only.",
+      "recorded": "In the house rules, with your name, the date and your reason. It lands with this change.",
+      "undo": "A later change takes it out, with no signature.",
+      "good": "The narrowest pass that stays on record where everyone reads the rules.",
+      "cost": "The pass outlives its reason until somebody takes it out.",
+      "note": null,
+      "line": null,
+      "then": "This declines the request above. The agent then asks you to sign this one."
+     },
+     {
+      "id": "file",
+      "title": "Give this file a standing pass",
+      "when": "Right when the rule does not fit what this file is for.",
+      "recommended": false,
+      "at_mac": false,
+      "does": "The rule stops asking about this file.",
+      "follows": {
+       "permanent": true,
+       "says": "Permanent. You can take the pass out later, but the rule will not ask about this change again: it has landed by then.",
+       "adds": null
+      },
+      "reach": "This rule, the whole file (or every file a pattern names), in every change from now on.",
+      "skips": "Everything this rule would find there, later findings included.",
+      "recorded": "In the house rules, with your name, the date and your reason. It lands with this change.",
+      "undo": "A later change takes it out, with no signature.",
+      "good": "It says openly that the rule does not fit this file.",
+      "cost": "It also hides mistakes nobody has made yet.",
+      "note": null,
+      "line": null,
+      "then": "This declines the request above. The agent then asks you to sign this one."
+     },
+     {
+      "id": "warn",
+      "title": "Make the rule only warn",
+      "when": "Right when the rule is too strict as it stands, for this project and not only for this change.",
+      "recommended": false,
+      "at_mac": false,
+      "does": "The rule still looks and still reports, but stops nothing.",
+      "follows": {
+       "permanent": true,
+       "says": "Permanent. This holds from now on, until it is raised again, and what lands in the meantime is never asked about.",
+       "adds": null
+      },
+      "reach": "The whole project, every change from now on.",
+      "skips": "Nothing is hidden; nothing is held either.",
+      "recorded": "On the rule in the house rules, with your name, the date and your reason. It lands with this change.",
+      "undo": "Raise the rule again in a later change, with no signature.",
+      "good": "The rule keeps reporting, so you can see what it would have stopped.",
+      "cost": "Every change may now break it. A warning is easy to pass by.",
+      "note": "A rule can also be switched off and kept. To have that instead, say so when you ask.",
+      "line": null,
+      "then": "This declines the request above. The agent then asks you to sign this one."
+     },
+     {
+      "id": "retire",
+      "title": "Remove the rule",
+      "when": "Right when the rule itself is wrong for this project.",
+      "recommended": false,
+      "at_mac": false,
+      "does": "Takes the rule out of the house rules.",
+      "follows": {
+       "permanent": true,
+       "says": "Permanent. No later change is asked about this rule.",
+       "adds": null
+      },
+      "reach": "The whole project, for good.",
+      "skips": "Everything the rule asked, in every change.",
+      "recorded": "In the project’s list of removed rules, with your name, the date and your reason. It lands with this change.",
+      "undo": "Only by adding it again as a new rule.",
+      "good": "A rule that is wrong stops costing time.",
+      "cost": "Nothing asks the question any more.",
+      "note": null,
+      "line": null,
+      "then": "This declines the request above. The agent then asks you to sign this one."
+     },
+     {
+      "id": "baseline",
+      "title": "Record today’s findings as known",
+      "when": "Right when this change adds or rewrites the rule and the code is older than it.",
+      "recommended": false,
+      "at_mac": true,
+      "does": "Writes down what this rule finds today, so only new findings stop the work.",
+      "follows": {
+       "permanent": false,
+       "says": "They stay known until each is fixed. The list can only shrink.",
+       "adds": null
+      },
+      "reach": "This rule, every finding in the project today.",
+      "skips": "The findings written down, until each is fixed.",
+      "recorded": "In the project’s list of known findings. It lands with this change, and the list can only shrink after it.",
+      "undo": "Each entry goes when its finding is fixed.",
+      "good": "A new rule can start on old code without a clean-up first.",
+      "cost": "The old findings stay until somebody touches them.",
+      "note": null,
+      "line": "cd <the project’s folder> && invariant guidelines baseline --record --rule billing.no-leak",
+      "then": "Once it has run, decline the request above."
+     },
+     {
+      "id": "force",
+      "title": "Pass every checkpoint, this once",
+      "when": "Right when a checkpoint is itself broken and the work cannot wait.",
+      "recommended": false,
+      "at_mac": true,
+      "does": "Takes this one step past every checkpoint that stops it.",
+      "follows": {
+       "permanent": true,
+       "says": "Permanent. Each change is asked about once. After this one lands, nobody is asked about it again, and later changes are inspected only on what they change themselves.",
+       "adds": null
+      },
+      "reach": "Every checkpoint of this step, not only this one. The project’s own steps due there do not run at all.",
+      "skips": "All of them, also what stops this step beside this.",
+      "recorded": "With the run, on this Mac, with your reason and each checkpoint it passed, and named under Inspections once the work lands. The house rules do not show it.",
+      "undo": "None. Only a new change repairs the work.",
+      "good": "It always works, even when a checkpoint is itself broken.",
+      "cost": "It lets through what you were not asked about too.",
+      "note": null,
+      "line": "cd <the project’s folder> && invariant pipeline advance committed --force --reason '<why>'",
+      "then": "Once it has run, decline the request above."
+     }
+    ],
+    "withheld": [
+     {
+      "title": "Switch every rule off for a while",
+      "why": "It would let through far more than this."
+     },
+     {
+      "title": "Make the checkpoint of all house rules only warn",
+      "why": "No rule would stop anything any more."
+     }
+    ]
+   },
+   "said": null,
+   "technical": [
+    {
+     "name": "Request",
+     "value": "00000000000b"
+    },
+    {
+     "name": "Command",
+     "value": "guidelines except"
+    },
+    {
+     "name": "Project",
+     "value": "example.org/acme/Billing"
+    },
+    {
+     "name": "House rule",
+     "value": "billing.no-leak"
+    }
+   ]
+  },
+  "plain": {
+   "id": "000000000001",
+   "project": "/work/billing/.git",
+   "name": "Billing",
+   "tint": 0,
+   "state": "open",
+   "title": "Give “Billing keeps to itself” a one-time pass?",
+   "says": "The agent waits for your yes or no. Nothing is written until you answer, and the request ends in 23 hours if you do not.",
+   "since": 1797422400.0,
+   "ends": 1797508800.0,
+   "does": "Lets this change pass this one rule, once. The rule stays as it is. This rule, in this one landing. Every other rule still holds.",
+   "follows": {
+    "permanent": true,
+    "says": "Permanent. Each change is asked about once. After this one lands, nobody is asked about it again, and later changes are inspected only on what they change themselves.",
+    "adds": null
+   },
+   "recorded": "With the task, on this Mac, and named under Inspections once the work lands. When you sign it, the project’s log of signed rulings keeps it too. The house rules do not show it.",
+   "more": [
+    {
+     "name": "When it is right",
+     "value": "Right when the rule is right and this one change has to go first."
+    },
+    {
+     "name": "What is not checked",
+     "value": "What this rule found, or its missing or failed inspection. What nobody could read or run is never let through."
+    },
+    {
+     "name": "How it is undone",
+     "value": "Before the landing it can be taken back. After it, only a new change repairs the work."
+    },
+    {
+     "name": "For",
+     "value": "It is the smallest step: one landing, and no rule changes."
+    },
+    {
+     "name": "Against",
+     "value": "The house rules do not show it. If the rule is wrong it stays wrong and stops the next change too."
+    }
+   ],
+   "who": "An agent working in Billing asks you to sign this as Ada.",
+   "reason": "The letters go out tonight.",
+   "warning": null,
+   "signs": [
+    {
+     "name": "Rule",
+     "value": "Billing keeps to itself"
+    },
+    {
+     "name": "Pass",
+     "value": "one-time, for this one landing"
+    },
+    {
+     "name": "Project",
+     "value": "Billing"
+    },
+    {
+     "name": "Signed by",
+     "value": "Ada"
+    }
+   ],
+   "lines": [
+    "override billing.no-leak: a guideline only the user rules on",
+    "  by: Ada"
+   ],
+   "signing": {
+    "can": false,
+    "why_not": "This page has no secure connection, so it cannot ask for your passkey.",
+    "line": "cd <the project’s folder> && invariant override billing.no-leak --by Ada --reason 'The letters go out tonight.'"
+   },
+   "ask": null,
+   "others": {
+    "open": [
+     {
+      "id": "fix",
+      "title": "Fix the cause",
+      "when": "The agent fixes it. You sign nothing.",
+      "recommended": true,
+      "at_mac": false,
+      "does": "The agent changes the work until the rule holds. Nothing is let through and no rule changes.",
+      "follows": null,
+      "reach": "This change.",
+      "skips": "Nothing.",
+      "recorded": "In the change itself. No ruling is needed.",
+      "undo": "Nothing to undo.",
+      "good": "The rule keeps its meaning, and the next change starts clean.",
+      "cost": "It takes the agent more time, and sometimes a change of design.",
+      "note": null,
+      "line": null,
+      "then": "This declines the request above. The agent then fixes it."
+     },
+     {
+      "id": "line",
+      "title": "Give this line a standing pass",
+      "when": "Right when the rule is right and this one line really is different.",
+      "recommended": false,
+      "at_mac": false,
+      "does": "The rule stops asking about this exact text in this file.",
+      "follows": {
+       "permanent": true,
+       "says": "Permanent. You can take the pass out later, but the rule will not ask about this change again: it has landed by then.",
+       "adds": null
+      },
+      "reach": "This rule, this text, this file, in every change from now on, wherever in the file the text stands. If the text changes, the rule asks again.",
+      "skips": "This finding only.",
+      "recorded": "In the house rules, with your name, the date and your reason. It lands with this change.",
+      "undo": "A later change takes it out, with no signature.",
+      "good": "The narrowest pass that stays on record where everyone reads the rules.",
+      "cost": "The pass outlives its reason until somebody takes it out.",
+      "note": null,
+      "line": null,
+      "then": "This declines the request above. The agent then asks you to sign this one."
+     },
+     {
+      "id": "file",
+      "title": "Give this file a standing pass",
+      "when": "Right when the rule does not fit what this file is for.",
+      "recommended": false,
+      "at_mac": false,
+      "does": "The rule stops asking about this file.",
+      "follows": {
+       "permanent": true,
+       "says": "Permanent. You can take the pass out later, but the rule will not ask about this change again: it has landed by then.",
+       "adds": null
+      },
+      "reach": "This rule, the whole file (or every file a pattern names), in every change from now on.",
+      "skips": "Everything this rule would find there, later findings included.",
+      "recorded": "In the house rules, with your name, the date and your reason. It lands with this change.",
+      "undo": "A later change takes it out, with no signature.",
+      "good": "It says openly that the rule does not fit this file.",
+      "cost": "It also hides mistakes nobody has made yet.",
+      "note": null,
+      "line": null,
+      "then": "This declines the request above. The agent then asks you to sign this one."
+     },
+     {
+      "id": "warn",
+      "title": "Make the rule only warn",
+      "when": "Right when the rule is too strict as it stands, for this project and not only for this change.",
+      "recommended": false,
+      "at_mac": false,
+      "does": "The rule still looks and still reports, but stops nothing.",
+      "follows": {
+       "permanent": true,
+       "says": "Permanent. This holds from now on, until it is raised again, and what lands in the meantime is never asked about.",
+       "adds": null
+      },
+      "reach": "The whole project, every change from now on.",
+      "skips": "Nothing is hidden; nothing is held either.",
+      "recorded": "On the rule in the house rules, with your name, the date and your reason. It lands with this change.",
+      "undo": "Raise the rule again in a later change, with no signature.",
+      "good": "The rule keeps reporting, so you can see what it would have stopped.",
+      "cost": "Every change may now break it. A warning is easy to pass by.",
+      "note": "A rule can also be switched off and kept. To have that instead, say so when you ask.",
+      "line": null,
+      "then": "This declines the request above. The agent then asks you to sign this one."
+     },
+     {
+      "id": "retire",
+      "title": "Remove the rule",
+      "when": "Right when the rule itself is wrong for this project.",
+      "recommended": false,
+      "at_mac": false,
+      "does": "Takes the rule out of the house rules.",
+      "follows": {
+       "permanent": true,
+       "says": "Permanent. No later change is asked about this rule.",
+       "adds": null
+      },
+      "reach": "The whole project, for good.",
+      "skips": "Everything the rule asked, in every change.",
+      "recorded": "In the project’s list of removed rules, with your name, the date and your reason. It lands with this change.",
+      "undo": "Only by adding it again as a new rule.",
+      "good": "A rule that is wrong stops costing time.",
+      "cost": "Nothing asks the question any more.",
+      "note": null,
+      "line": null,
+      "then": "This declines the request above. The agent then asks you to sign this one."
+     },
+     {
+      "id": "baseline",
+      "title": "Record today’s findings as known",
+      "when": "Right when this change adds or rewrites the rule and the code is older than it.",
+      "recommended": false,
+      "at_mac": true,
+      "does": "Writes down what this rule finds today, so only new findings stop the work.",
+      "follows": {
+       "permanent": false,
+       "says": "They stay known until each is fixed. The list can only shrink.",
+       "adds": null
+      },
+      "reach": "This rule, every finding in the project today.",
+      "skips": "The findings written down, until each is fixed.",
+      "recorded": "In the project’s list of known findings. It lands with this change, and the list can only shrink after it.",
+      "undo": "Each entry goes when its finding is fixed.",
+      "good": "A new rule can start on old code without a clean-up first.",
+      "cost": "The old findings stay until somebody touches them.",
+      "note": null,
+      "line": "cd <the project’s folder> && invariant guidelines baseline --record --rule billing.no-leak",
+      "then": "Once it has run, decline the request above."
+     },
+     {
+      "id": "force",
+      "title": "Pass every checkpoint, this once",
+      "when": "Right when a checkpoint is itself broken and the work cannot wait.",
+      "recommended": false,
+      "at_mac": true,
+      "does": "Takes this one step past every checkpoint that stops it.",
+      "follows": {
+       "permanent": true,
+       "says": "Permanent. Each change is asked about once. After this one lands, nobody is asked about it again, and later changes are inspected only on what they change themselves.",
+       "adds": null
+      },
+      "reach": "Every checkpoint of this step, not only this one. The project’s own steps due there do not run at all.",
+      "skips": "All of them, also what stops this step beside this.",
+      "recorded": "With the run, on this Mac, with your reason and each checkpoint it passed, and named under Inspections once the work lands. The house rules do not show it.",
+      "undo": "None. Only a new change repairs the work.",
+      "good": "It always works, even when a checkpoint is itself broken.",
+      "cost": "It lets through what you were not asked about too.",
+      "note": null,
+      "line": "cd <the project’s folder> && invariant pipeline advance committed --force --reason '<why>'",
+      "then": "Once it has run, decline the request above."
+     }
+    ],
+    "withheld": [
+     {
+      "title": "Switch every rule off for a while",
+      "why": "It would let through far more than this."
+     },
+     {
+      "title": "Make the checkpoint of all house rules only warn",
+      "why": "No rule would stop anything any more."
+     }
+    ]
+   },
+   "said": null,
+   "technical": [
+    {
+     "name": "Request",
+     "value": "000000000001"
+    },
+    {
+     "name": "Command",
+     "value": "override"
+    },
+    {
+     "name": "Project",
+     "value": "example.org/acme/Billing"
+    },
+    {
+     "name": "House rule",
+     "value": "billing.no-leak"
+    }
+   ]
+  },
+  "signed": {
+   "id": "000000000001",
+   "project": "/work/billing/.git",
+   "name": "Billing",
+   "tint": 0,
+   "state": "signed",
+   "title": "Give “Billing keeps to itself” a one-time pass?",
+   "says": "You signed this.",
+   "since": 1797422400.0,
+   "ends": 1797508800.0,
+   "does": "Lets this change pass this one rule, once. The rule stays as it is. This rule, in this one landing. Every other rule still holds.",
+   "follows": {
+    "permanent": true,
+    "says": "Permanent. Each change is asked about once. After this one lands, nobody is asked about it again, and later changes are inspected only on what they change themselves.",
+    "adds": null
+   },
+   "recorded": "With the task, on this Mac, and named under Inspections once the work lands. When you sign it, the project’s log of signed rulings keeps it too. The house rules do not show it.",
+   "more": [
+    {
+     "name": "When it is right",
+     "value": "Right when the rule is right and this one change has to go first."
+    },
+    {
+     "name": "What is not checked",
+     "value": "What this rule found, or its missing or failed inspection. What nobody could read or run is never let through."
+    },
+    {
+     "name": "How it is undone",
+     "value": "Before the landing it can be taken back. After it, only a new change repairs the work."
+    },
+    {
+     "name": "For",
+     "value": "It is the smallest step: one landing, and no rule changes."
+    },
+    {
+     "name": "Against",
+     "value": "The house rules do not show it. If the rule is wrong it stays wrong and stops the next change too."
+    }
+   ],
+   "who": "An agent working in Billing asks you to sign this as Ada.",
+   "reason": "The letters go out tonight.",
+   "warning": null,
+   "signs": [
+    {
+     "name": "Rule",
+     "value": "Billing keeps to itself"
+    },
+    {
+     "name": "Pass",
+     "value": "one-time, for this one landing"
+    },
+    {
+     "name": "Project",
+     "value": "Billing"
+    },
+    {
+     "name": "Signed by",
+     "value": "Ada"
+    }
+   ],
+   "lines": [
+    "override billing.no-leak: a guideline only the user rules on",
+    "  by: Ada"
+   ],
+   "signing": {
+    "can": false,
+    "why_not": "This was signed already.",
+    "line": "cd <the project’s folder> && invariant override billing.no-leak --by Ada --reason 'The letters go out tonight.'"
+   },
+   "ask": null,
+   "others": null,
+   "said": {
+    "over": "Signed as Ada",
+    "title": "A one-time pass",
+    "says": [
+     "What you signed is written now, and the agent carries on. You need do nothing more.",
+     "Once the work has landed it is named under Inspections."
+    ],
+    "facts": [
+     {
+      "name": "Rule",
+      "value": "Billing keeps to itself"
+     },
+     {
+      "name": "Project",
+      "value": "Billing"
+     }
+    ],
+    "note": null,
+    "way": null
+   },
+   "technical": [
+    {
+     "name": "Request",
+     "value": "000000000001"
+    },
+    {
+     "name": "Command",
+     "value": "override"
+    },
+    {
+     "name": "Project",
+     "value": "example.org/acme/Billing"
+    },
+    {
+     "name": "House rule",
+     "value": "billing.no-leak"
+    }
+   ]
+  },
+  "declined": {
+   "id": "000000000004",
+   "project": "/work/billing/.git",
+   "name": "Billing",
+   "tint": 0,
+   "state": "declined",
+   "title": "Put “Round the sums” on the line, to work with Large?",
+   "says": "You declined this. Nothing was written.",
+   "since": 1797422400.0,
+   "ends": 1797508800.0,
+   "does": "Puts one more task on the line, with a model you want to be asked about.",
+   "follows": null,
+   "recorded": null,
+   "more": [],
+   "who": "An agent working in Billing asks you to sign this as Ada.",
+   "reason": null,
+   "warning": null,
+   "signs": [
+    {
+     "name": "Task",
+     "value": "Round the sums"
+    },
+    {
+     "name": "Model",
+     "value": "Large"
+    },
+    {
+     "name": "Project",
+     "value": "Billing"
+    },
+    {
+     "name": "Signed by",
+     "value": "Ada"
+    }
+   ],
+   "lines": [
+    "override billing.no-leak: a guideline only the user rules on",
+    "  by: Ada"
+   ],
+   "signing": {
+    "can": false,
+    "why_not": "This was declined already.",
+    "line": "invariant oracle status"
+   },
+   "ask": null,
+   "others": null,
+   "said": {
+    "over": "Nothing was written",
+    "title": "Declined",
+    "says": [
+     "The agent reads your note and goes on from there. You need do nothing more."
+    ],
+    "facts": [
+     {
+      "name": "Task",
+      "value": "Round the sums"
+     },
+     {
+      "name": "Model",
+      "value": "Large"
+     },
+     {
+      "name": "Project",
+      "value": "Billing"
+     }
+    ],
+    "note": "Not tonight.",
+    "way": null
+   },
+   "technical": [
+    {
+     "name": "Request",
+     "value": "000000000004"
+    },
+    {
+     "name": "Command",
+     "value": "queue add"
+    },
+    {
+     "name": "Project",
+     "value": "example.org/acme/Billing"
+    }
+   ]
+  },
+  "instead": {
+   "id": "00000000000d",
+   "project": "/work/billing/.git",
+   "name": "Billing",
+   "tint": 0,
+   "state": "declined",
+   "title": "Give one file a standing pass from “Billing keeps to itself”?",
+   "says": "You declined this. Nothing was written.",
+   "since": 1797422400.0,
+   "ends": 1797508800.0,
+   "does": "The rule stops asking about this file. This rule, the whole file, in every change from now on.",
+   "follows": {
+    "permanent": true,
+    "says": "Permanent. You can take the pass out later, but the rule will not ask about this change again: it has landed by then.",
+    "adds": null
+   },
+   "recorded": "In the house rules, with your name, the date and your reason. It lands with this change.",
+   "more": [
+    {
+     "name": "When it is right",
+     "value": "Right when the rule does not fit what this file is for."
+    },
+    {
+     "name": "What is not checked",
+     "value": "Everything this rule would find there, later findings included."
+    },
+    {
+     "name": "How it is undone",
+     "value": "A later change takes it out, with no signature."
+    },
+    {
+     "name": "For",
+     "value": "It says openly that the rule does not fit this file."
+    },
+    {
+     "name": "Against",
+     "value": "It also hides mistakes nobody has made yet."
+    }
+   ],
+   "who": "An agent working in Billing asks you to sign this as Ada.",
+   "reason": null,
+   "warning": null,
+   "signs": [
+    {
+     "name": "Rule",
+     "value": "Billing keeps to itself"
+    },
+    {
+     "name": "Pass",
+     "value": "standing, for src/letters.py"
+    },
+    {
+     "name": "Project",
+     "value": "Billing"
+    },
+    {
+     "name": "Signed by",
+     "value": "Ada"
+    }
+   ],
+   "lines": [
+    "override billing.no-leak: a guideline only the user rules on",
+    "  by: Ada"
+   ],
+   "signing": {
+    "can": false,
+    "why_not": "This was declined already.",
+    "line": "cd <the project’s folder> && invariant guidelines except billing.no-leak src/letters.py --by Ada --reason '<why>'"
+   },
+   "ask": null,
+   "others": null,
+   "said": {
+    "over": "Nothing was written",
+    "title": "Declined",
+    "says": [
+     "The agent will send you a new request."
+    ],
+    "facts": [
+     {
+      "name": "Rule",
+      "value": "Billing keeps to itself"
+     },
+     {
+      "name": "Project",
+      "value": "Billing"
+     }
+    ],
+    "note": "Only this once.",
+    "way": "Give it a one-time pass"
+   },
+   "technical": [
+    {
+     "name": "Request",
+     "value": "00000000000d"
+    },
+    {
+     "name": "Command",
+     "value": "guidelines except"
+    },
+    {
+     "name": "Project",
+     "value": "example.org/acme/Billing"
+    },
+    {
+     "name": "House rule",
+     "value": "billing.no-leak"
+    }
+   ]
+  },
+  "ended": {
+   "id": "00000000000e",
+   "project": "/work/billing/.git",
+   "name": "Billing",
+   "tint": 0,
+   "state": "ended",
+   "title": "Let a task work with Large?",
+   "says": "Nobody answered this in time. Nothing was written.",
+   "since": 1797422400.0,
+   "ends": 1797508800.0,
+   "does": "One task on the line gets a model you want to be asked about.",
+   "follows": null,
+   "recorded": null,
+   "more": [],
+   "who": "An agent working in Billing asks you to sign this as Ada.",
+   "reason": null,
+   "warning": null,
+   "signs": [],
+   "lines": [
+    "override billing.no-leak: a guideline only the user rules on",
+    "  by: Ada"
+   ],
+   "signing": {
+    "can": false,
+    "why_not": "This request has ended. Nothing was written.",
+    "line": "invariant oracle status"
+   },
+   "ask": null,
+   "others": null,
+   "said": {
+    "over": "Nothing was written",
+    "title": "It has ended",
+    "says": [
+     "Nobody answered within a day. If the agent still needs it, it asks again."
+    ],
+    "facts": [],
+    "note": null,
+    "way": null
+   },
+   "technical": [
+    {
+     "name": "Request",
+     "value": "00000000000e"
+    },
+    {
+     "name": "Command",
+     "value": "queue model"
+    },
+    {
+     "name": "Project",
+     "value": "example.org/acme/Billing"
+    }
+   ]
+  }
+ },
+ "signers": {
+  "one": {
+   "says": "No calls for you here, and nothing changes by itself.",
+   "here": {
+    "can": true,
+    "why_not": null,
+    "has": true
+   },
+   "waiting": [],
+   "keys": [
+    {
+     "signer": "000000000000000000000f",
+     "name": "Ada",
+     "devices": [
+      "Ada's iPhone"
+     ],
+     "here": true,
+     "added": "2 December",
+     "last": 1797422400.0
+    }
+   ],
+   "technical": [
+    {
+     "name": "To remove Ada’s passkey of 2 December at the Mac",
+     "value": "invariant guidelines signer revoke -- 000000000000000000000f"
+    }
+   ]
+  },
+  "waiting": {
+   "says": "One device waits for your yes. Everything else here stays as it is until you change it.",
+   "here": {
+    "can": true,
+    "why_not": null,
+    "has": true
+   },
+   "waiting": [
+    {
+     "pending": "000000000010",
+     "name": "Ada",
+     "device": "Ada's iPad",
+     "at": 1797422460.0,
+     "ask": {
+      "request": "000000000010",
+      "challenge": "0000000000000000000000000000000000000000011",
+      "keys": [
+       "000000000000000000000f"
+      ],
+      "rp_id": "mac.example.ts.net"
+     },
+     "line": "invariant guidelines signer add 000000000010"
+    }
+   ],
+   "keys": [
+    {
+     "signer": "000000000000000000000f",
+     "name": "Ada",
+     "devices": [
+      "Ada's iPhone"
+     ],
+     "here": true,
+     "added": "2 December",
+     "last": 1797422400.0
+    }
+   ],
+   "technical": [
+    {
+     "name": "To remove Ada’s passkey of 2 December at the Mac",
+     "value": "invariant guidelines signer revoke -- 000000000000000000000f"
+    }
+   ]
+  },
+  "approved": {
+   "says": "No calls for you here, and nothing changes by itself.",
+   "here": {
+    "can": true,
+    "why_not": null,
+    "has": true
+   },
+   "waiting": [],
+   "keys": [
+    {
+     "signer": "000000000000000000000f",
+     "name": "Ada",
+     "devices": [
+      "Ada's iPhone"
+     ],
+     "here": true,
+     "added": "2 December",
+     "last": 1797422640.0
+    },
+    {
+     "signer": "0000000000000000000012",
+     "name": "Ada",
+     "devices": [
+      "Ada's iPad"
+     ],
+     "here": false,
+     "added": "16 December",
+     "last": null
+    }
+   ],
+   "technical": [
+    {
+     "name": "To remove Ada’s passkey of 2 December at the Mac",
+     "value": "invariant guidelines signer revoke -- 000000000000000000000f"
+    },
+    {
+     "name": "To remove Ada’s passkey of 16 December at the Mac",
+     "value": "invariant guidelines signer revoke -- 0000000000000000000012"
+    }
+   ]
+  },
+  "plain": {
+   "says": "No calls for you here, and nothing changes by itself.",
+   "here": {
+    "can": false,
+    "why_not": "This page has no secure connection, so no passkey can be made here.",
+    "has": true
+   },
+   "waiting": [],
+   "keys": [
+    {
+     "signer": "000000000000000000000f",
+     "name": "Ada",
+     "devices": [
+      "Ada's iPhone"
+     ],
+     "here": true,
+     "added": "2 December",
+     "last": 1797422640.0
+    },
+    {
+     "signer": "0000000000000000000012",
+     "name": "Ada",
+     "devices": [
+      "Ada's iPad"
+     ],
+     "here": false,
+     "added": "16 December",
+     "last": null
+    }
+   ],
+   "technical": [
+    {
+     "name": "To remove Ada’s passkey of 2 December at the Mac",
+     "value": "invariant guidelines signer revoke -- 000000000000000000000f"
+    },
+    {
+     "name": "To remove Ada’s passkey of 16 December at the Mac",
+     "value": "invariant guidelines signer revoke -- 0000000000000000000012"
+    }
+   ]
+  }
+ },
+ "changes": {
+  "declined": {
+   "turn": "0000000000000000000000000000000000000000000000000000000000000013",
+   "state": "not_done",
+   "ask": null,
+   "says": "You went back. Nothing was changed.",
+   "holds": null,
+   "steps": []
+  },
+  "asks": {
+   "turn": "0000000000000000000000000000000000000000000000000000000000000014",
+   "state": "asks",
+   "ask": {
+    "request": "000000000015",
+    "challenge": "0000000000000000000000000000000000000000016",
+    "keys": [
+     "0000000000000000000017"
+    ],
+    "rp_id": "mac.example.ts.net"
+   },
+   "says": "It waits for your passkey.",
+   "holds": null,
+   "steps": []
+  },
+  "removed": {
+   "turn": "0000000000000000000000000000000000000000000000000000000000000014",
+   "state": "done",
+   "ask": null,
+   "says": "It can sign nothing any more.",
+   "holds": "What it signed before stays signed.",
+   "steps": []
+  }
+ }
+}

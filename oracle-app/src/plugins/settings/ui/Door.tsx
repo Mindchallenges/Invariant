@@ -1,5 +1,5 @@
+import { Line } from "../../../sdk";
 import type { Setting } from "../entities/contract";
-import { Line } from "./Line";
 import styles from "./SettingSheet.module.css";
 import { WORDS } from "./words";
 

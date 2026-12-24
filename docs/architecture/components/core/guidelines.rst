@@ -179,6 +179,13 @@
    words above the new ones; the presence registry read as one file or a list of
    them (``PluginMap.registry``) (:need:`DEC_ADR_045_I1`)
 
+   What follows when a finding is let through (:need:`DEC_ADR_044_D3`): each ``Engine`` declares its
+   ``returns``, and each other kind its own in ``KIND_RETURNS``, by its form or its scope where that
+   decides; ``returns_of(rule)`` reads either, and a kind that declares none stops the module from
+   loading. Why the user's rulings on a rule are refused (:need:`DEC_ADR_044_I1`):
+   ``exception_refusal``, ``lowering_refusal`` and ``removal_refusal``, each a ``Refusal`` or none,
+   which the commands and ``core/blocked`` ask alike
+
    **Never does:** Import ``core/rules`` (the registered ids are a parameter);
    evaluate a check; write a file (``domains/guidelines`` does), or decide
    where one goes (``core/rules``' render plan does); decide where the ruleset

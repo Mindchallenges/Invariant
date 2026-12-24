@@ -63,10 +63,24 @@ invariant pipeline
           the doc now"
        or why it could not be read. --json carries it as `design_snapshot`.
        docs.ahead_of_code judges it on entering the review state.
+       Built (ADR-044 increment 1, DEC_ADR_044_I1): an advance a guideline gate
+       refuses prints, after the gates, a block for each rule that stops it: what
+       was found, what follows if the work lands without a fix, and each way it
+       can be settled with what it reaches, costs and records, who may take it
+       and the line to type; last, the ways that are not open, each with why.
+       Rules whose ways read the same share one block. --json gives each such
+       gate `choices`: a list of {case, follows, offers, withheld}. Functions,
+       "The ways past a block", says how it is worked out.
    invariant pipeline gates [--state <id>]
        List the gates for a state and their current verdicts, without advancing.
        A step's gate is read, never run: before the advance that runs it, it
        reads "no run ... over this tree".
+       A guideline gate that would stop the step says, in one line under it,
+       which command shows how it can be settled: invariant check <gate>.
+   invariant pipeline ack <gate> --reason <why>
+       Lets a gate that only warns report as skipped, with the reason, until this
+       pipeline ends. A gate that stops the work is refused. For a guideline gate
+       the refusal is the block above, or says that nothing stops it now.
    invariant pipeline build [--ecosystem <eco>] [--json]
        Built (ADR-041 D1, increment 1, DEC_ADR_041_I1). Runs each armed
        build, one after another, in the session's tree, and records each in

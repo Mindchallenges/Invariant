@@ -39,7 +39,10 @@ Rulings, defaults and signers
        every derived rule takes; a derived rule's id is refused naming that
        route. The same terminal confirmation, in-place write and refusals as
        `except`, and refused too: a rule already at or below the level asked
-       for (raising needs nothing). A version-1 ruleset refuses `off`.
+       for (raising needs nothing), and to warn a registry rule one of whose
+       outcomes is blocker (DEC_ADR_044_I1); `off` is taken. A version-1
+       ruleset holds no ruling, so it is refused there, as `except` and
+       `retire` are, naming version: 2.
        The severity is --level (ADR-040 ruling 12, DEC_ADR_040_D4), so --to
        names the signer asked on the signed route, as on every ruling
        command. No alias keeps the old spelling: without --level, `--to warn`
@@ -126,7 +129,8 @@ Rulings, defaults and signers
        signs exactly the text that lands, and the same file over the same
        ruleset on the same day is the same plan, found again by a rerun.
        --dry-run prints the plan anywhere, files no request and writes
-       nothing; --json carries file, entry, written, signed (and dry_run).
+       nothing; --json carries file, entry, about (what it is on, as data,
+       and what a path covers: DEC_ADR_044_I4), session, written, signed (and dry_run).
 
        Refused, exit 2, nothing written, each naming its fix: no ruleset
        configured or one that does not load; a file that cannot be read, is
@@ -238,12 +242,22 @@ Adopt the defaults
        DEC_ADR_037_D31). The user may decline a ruling's request on the
        oracle page, with an optional note of at most 280 characters and no
        passkey. The wait ends at its next read: exit 1, nothing written;
-       --json carries refused "declined", `request`, `declined` ({note}) and
+       --json carries refused "declined", `request`, `declined` ({note, route}) and
        signed null; the text is "declined on the oracle page: <note>.
        Nothing was written." The declined request is not spent, so until it
        expires (24 h) the same command over the same plan answers declined
        at once, filing and pushing nothing; a changed plan is a new
        request, and after the expiry the command files afresh.
+
+       Another way (ADR-044 increment 4, DEC_ADR_044_I4). A request about
+       a rule that stops the work now carries the ways past it, as `invariant
+       check <rule>` answers them under `choices`, and which one the command
+       asks for. They are no part of what is signed. While it waits the
+       command prints them on stderr. A decline may name one of them: `route`
+       is then {id, title, command}, else null, and the text ends "The user
+       asks for “<title>” instead. Run: <command>", or for the fix "The user
+       wants it fixed." The command's reason names the declined request, so
+       running it files a new one. Nothing is written before its signature.
 
        Signed verdicts (ADR-037 rulings 12 to 14, DEC_ADR_037_D17,
        increment 5) took this route through `guidelines verdicts propose`,
@@ -278,7 +292,7 @@ Signers
        page by that name's key (DEC_ADR_037_D12); the first key of a name is
        added here.
 
-   invariant guidelines signer revoke <key-id>
+   invariant guidelines signer revoke <key-id> [--to <signer>]
        Built (ADR-037 ruling 7, DEC_ADR_037_D13, increment 3). Terminal
        only: with no terminal, or under --json, it refuses and writes nothing
        (exit 1), as `add` does. At a terminal it shows the signer's name, the
@@ -295,3 +309,10 @@ Signers
        only, and `add`, the page's approval and the user config's load
        refuse a revoked key id. A ruling it signed that has landed is not
        verified again (DEC_ADR_037_I2).
+       With --to it needs no terminal (DEC_ADR_045_I19, DEC_ADR_045_I13B):
+       the signer is asked on the oracle page, and only a key that stays can
+       sign. Refused before anybody is asked: the last key, and a user config
+       holding comments. The record goes into this Mac's own
+       signed-rulings.jsonl. --json carries `written`, `refused`, `says` and
+       `signed`; exit 1 where nothing was written. The oracle's app begins
+       this command for "Remove".

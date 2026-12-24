@@ -71,8 +71,9 @@ per repository:
      oracle/snapshot.json      the watcher's last tick; derived, safe to delete
      oracle/alerts.json        the rising-edge de-dup ledger; derived, safe to delete
      oracle/watcher.log        the launchd agent's stdout and stderr
-     web/devices.json          paired devices' token hashes and pending pairing
-                               codes for `oracle web`; a source of truth, 0600
+     web/devices.json          paired devices' token hashes, the passkeys each
+                               made or signed with, and pending pairing codes
+                               for `oracle web`; a source of truth, 0600
      web/actions.log           one line per start and end of an action from the
                                page; a record, never rewritten, 0600
      web/phone-rules.json      every "always allow" given from a phone (ADR-029

@@ -1,0 +1,34 @@
+.wanted {
+  background: var(--sheet-inset);
+  border-radius: var(--radius-card);
+  display: grid;
+  gap: var(--gap-tight);
+  overflow-wrap: anywhere;
+  padding: var(--gap-wide);
+}
+
+.dim {
+  color: var(--color-dim);
+}
+
+.new {
+  font-size: var(--type-title);
+  font-weight: var(--weight-700);
+  line-height: 1.25;
+}
+
+.said {
+  color: var(--color-bad);
+  display: grid;
+  gap: var(--gap-tight);
+  overflow-wrap: anywhere;
+}
+
+.said:empty {
+  display: none;
+}
+
+.buttons {
+  display: grid;
+  gap: var(--gap);
+}

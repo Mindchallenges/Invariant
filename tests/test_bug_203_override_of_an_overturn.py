@@ -56,6 +56,7 @@ from invariant.cli.conformance import replay
 from invariant.core import verdicts
 from invariant.core.errors import UsageError
 from invariant.core.manifest import Manifest
+from invariant.core.routes import Against
 from invariant.core.rules import (
     blocking_verdict,
     grants_over_overturn,
@@ -64,7 +65,7 @@ from invariant.core.rules import (
     standings_verdict,
     user_overturn,
 )
-from invariant.domains.pipeline import PipelineDomain, _override_routes
+from invariant.domains.pipeline import PipelineDomain
 from invariant.domains.session import SessionDomain
 
 SINGLE = "data.single-open"
@@ -164,11 +165,12 @@ class TestTheGates:
         assert f"override held for {SINGLE} (reason: {REASON}), unused here" in verdict.detail
         assert "the user overturned its verdict" in verdict.detail
 
-    def test_another_rules_fix_still_names_its_override(self, project):
+    def test_another_rule_may_still_be_passed_and_says_what_stands_against_it(self, project):
         ctx = after_overturn(project, SINGLE, then=[{"rule": EXPLAINED}])
-        fixes = " ".join(standings_verdict(read_standings(ctx)).fixes)
-        assert f"invariant override {EXPLAINED}" in fixes
-        assert f"invariant override {SINGLE}" not in fixes
+        against = {s.rule: s.against for s in standings_verdict(read_standings(ctx)).stopped}
+        assert against == {SINGLE: (Against.OVERTURNED,), EXPLAINED: (Against.STALE,)}
+        assert guideline_override_refusal(ctx, EXPLAINED) is None
+        assert guideline_override_refusal(ctx, SINGLE) is not None
 
     @pytest.mark.parametrize("judge", [blocking_verdict, standings_verdict])
     def test_the_grant_given_over_this_overturn_passes_it(self, project, judge):
@@ -207,7 +209,7 @@ class TestTheGates:
 class TestTheRefusal:
     @pytest.mark.parametrize("rule", BOTH)
     def test_it_says_why_and_names_what_to_do_next(self, project, rule):
-        why = guideline_override_refusal(after_overturn(project, rule), rule)
+        why = guideline_override_refusal(after_overturn(project, rule), rule).text
         assert "the user overturned" in why and "no override" in why
         assert NOTE in why and "rework" in why
         assert f"invariant guidelines verdict {rule}" in why
@@ -440,13 +442,6 @@ class TestWhatIsSaid:
         user_owned.override("--by", "owner")
         _code, text = run(user_owned.capsys, "session", "status")
         assert f"  override   {SRP} — {REASON} (guideline; one evaluation of" in text
-
-    def test_the_acknowledgements_refusal_says_an_overturn_is_reworked_first(self, project):
-        from invariant.core.machines import load_pipeline_machine
-
-        machine = load_pipeline_machine(Manifest.locate(project))
-        text = _override_routes("guidelines.verdicts_complete", (), machine)
-        assert "a verdict the user overturned is reworked and judged again first" in text
 
 
 # -- a new pipeline in the same session --------------------------------------------------------

@@ -35,5 +35,8 @@
    again uses the signature; a signed change may have several parts, and a
    request asked for again is found by them (:need:`DEC_ADR_045_I17`)
 
+   ``confirm`` takes ``choices``, a function that answers the ways of the case. It is called only when
+   a request is filed. ``Declined`` carries the way asked for instead (:need:`DEC_ADR_044_I4`)
+
    **Never does:** ask at a terminal or know a file (the CLI and the stores
    do); write the ruling itself

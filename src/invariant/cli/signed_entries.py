@@ -113,7 +113,7 @@ class CliEntryModels:
         if isinstance(outcome, Waiting):
             raise NotSigned(outcome.request.id, outcome.note)
         if isinstance(outcome, Declined):
-            raise SigningDeclined(outcome.request.id, outcome.note)
+            raise SigningDeclined(outcome.request.id, outcome.note, outcome.route)
         print(f"signed by {outcome.record.who}: record {outcome.record.id}", file=sys.stderr)
         return outcome.record
 
@@ -129,7 +129,7 @@ def refusal(args, exc: SigningRefused) -> int:
     """A refused signed route as a queue command prints it (D23): exit 1; a
     decline as every declined command prints it (D31)."""
     if isinstance(exc, SigningDeclined):
-        cli.emit(args, cli.declined_document(exc), f"{exc}. Nothing was written.")
+        cli.emit(args, cli.declined_document(exc), cli.declined_text(exc))
         return 1
     request: Any = getattr(exc, "request", None)
     why = "not signed yet" if isinstance(exc, NotSigned) else str(exc)

@@ -13,7 +13,7 @@ import pytest
 
 from invariant.core import settings as catalogue
 from invariant.core.settings_catalogue import LOCKS
-from invariant.oracle.contract import FEATURES, settings
+from invariant.oracle.contract import FEATURES, settings, shared
 from invariant.oracle.contract.core import document, read, schema_of, to_json
 
 RECORDED = json.loads(
@@ -31,13 +31,13 @@ TYPES = [
     (settings.SettingChoice, "value says now locked"),
     (settings.Setting, SETTING),
     (settings.Planning, "project key value everywhere"),
-    (settings.PlannedStep, "name refused"),
-    (settings.SigningOffer, "can why_not line"),
-    (settings.Planned, "turn refused where was becomes locked says warning steps signing"),
+    (shared.PlannedStep, "name refused"),
+    (shared.SigningOffer, "can why_not line"),
+    (shared.Planned, "turn refused where was becomes locked says warning steps signing"),
     (settings.Applying, "turn"),
-    (settings.SettingAsk, "request challenge keys rp_id"),
-    (settings.ChangedStep, "name ok why"),
-    (settings.Change, "turn state ask says holds steps"),
+    (shared.SettingAsk, "request challenge keys rp_id"),
+    (shared.ChangedStep, "name ok why"),
+    (shared.Change, "turn state ask says holds steps"),
     (settings.SettingSignature, "request key_id authenticator_data client_data_json signature"),
     (settings.Declining, "turn"),
 ]

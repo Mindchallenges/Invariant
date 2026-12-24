@@ -1,10 +1,10 @@
 """What only today's page can act on, as cards of the new app (ADR-045 I5).
 
-A sign-off, a prompt in a conversation, a task that stopped by itself and a
-checkpoint that failed are answered on today's page until the app has screens
-of its own for them. Their cards stand on the app's first screen all the same,
-so that it never says that nothing waits while something does; each opens
-today's page where it is answered. So do the two counts that ask for nothing,
+A prompt in a conversation, a task that stopped by itself and a checkpoint that
+failed are answered on today's page until the app has screens of its own for
+them. Their cards stand on the app's first screen all the same, so that it never
+says that nothing waits while something does; each opens today's page where it is
+answered. A sign-off has its screen, and its card is ``oracle/signoffs``' (I13). So do the two counts that ask for nothing,
 the landings and the leftovers.
 
 **What waits is today's page's to say** (``oracle/panel.group_of``), so that
@@ -54,7 +54,6 @@ FEATURE = "today"
 #: Today's page's screens, as its address names them.
 CONVERSATION = "conversation"
 DETAIL = "detail"
-SIGNATURE = "signature"
 REVIEWS = "reviews"
 
 Rows = Iterable[tuple[str, Mapping[str, Any]]]
@@ -102,41 +101,17 @@ _CAUSES: Mapping[tuple[str, str], Cause] = {
 #: These are another feature's to say: the question's own card, and the line's.
 _ELSEWHERE = frozenset({(WAITING, WAITING_FILED), (STUCK, STUCK_WINDOW)})
 
-#: What each command asks a sign-off for, in the user's words.
-_SIGNS: Mapping[str, str] = {
-    "guidelines except": "a pass on a house rule",
-    "guidelines loosen": "a looser house rule",
-    "guidelines retire": "taking a house rule away",
-    "guidelines add": "new house rules",
-    "guidelines amend": "new words for house rules",
-    "guidelines adopt": "the default house rules",
-    "guidelines plugins essential": "a part that every build must have",
-    "guidelines plugins approve": "what a part from outside may do",
-    "override": "a one-time pass for a task",
-    "queue add": "the model a new task runs on",
-    "queue model": "the model a task runs on",
-    "queue join": "several tasks done as one",
-    "oracle chain parallel": "letting tasks be under way at the same time",
-    "session next": "the model the next task runs on",
-    "config set": "a changed setting",
-}
-_ANY_SIGN = "something only you can allow"
-
 
 class TodayCards:
     """The cards and counts, from today's page's own reads.
 
-    ``document`` is the scan's document the reads were made of, ``requests`` the
-    open requests for a sign-off (``oracle/signing``), and ``landings`` the
-    reviews' read. One that raises an :class:`InvariantError` is a card of its
-    own or no count: it is then not known that nothing waits.
+    ``document`` is the scan's document the reads were made of and ``landings``
+    the reviews' read; one that raises an :class:`InvariantError` is no count.
     """
 
     def __init__(self, document: Callable[[], Mapping[str, Any]],
-                 requests: Callable[[], Iterable[Mapping[str, Any]]] = lambda: (),
                  landings: Callable[[], Mapping[str, Any]] | None = None) -> None:
         self._document = document
-        self._requests = requests
         self._landings = landings
 
     def contribution(self) -> slots.Contribution:
@@ -144,20 +119,12 @@ class TodayCards:
 
     def cards(self, reads: Reads) -> Sequence[Card]:
         document = self._document()
-        found = [*self._signatures(reads), *_oracle(document)]
+        found = list(_oracle(document))
         for key, row in _rows(document):
             card = _card(reads, key, row)
             if card is not None:
                 found.append(card)
         return found
-
-    def _signatures(self, reads: Reads) -> Iterable[Card]:
-        try:
-            requests = list(self._requests())
-        except InvariantError:
-            return [_of_the_mac("signature", "problem", "The sign-offs asked of you cannot be read.",
-                                None, "Look at it on the Mac.")]
-        return [_signature(reads, request) for request in requests if not request.get("signed")]
 
     def counts(self, reads: Reads) -> Sequence[Count]:
         found = []
@@ -238,26 +205,6 @@ def _still(project: Project, row: Mapping[str, Any]) -> str | None:
     if row.get("kind") != ROW_SESSION:
         return None
     return slots.meanwhile(project, f"Nothing else starts in {project.name} until then.")
-
-
-def _signature(reads: Reads, request: Mapping[str, Any]) -> Card:
-    """The card of one request for a sign-off. Its plan names the project as
-    whoever clones it does, so it is found by the last part of that name."""
-    name = str(request.get("project") or "").rstrip("/").rpartition("/")[2]
-    known = next((p for p in reads.projects if p.name == name), None)
-    what = _SIGNS.get(str(request.get("command") or ""), _ANY_SIGN)
-    when = request.get("when")
-    key = known.key if known is not None else slots.MACHINE
-    return Card(
-        f"{key}|today:{SIGNATURE}:{request.get('id')}", "signature",
-        known.key if known is not None else None, name or None,
-        known.tint if known is not None else None,
-        f"{name or 'An agent'} asks for your sign-off: {what}.",
-        "What it allows waits until you have signed.",
-        float(when) if isinstance(when, (int, float)) else None,
-        Action("sign", "Look at it", None,
-               Opens("today", SIGNATURE, {"key": str(request.get("id") or "")}), None),
-        None, None, ())
 
 
 def _of_the_mac(subject: str, kind: CardKind, says: str, action: Action | None,

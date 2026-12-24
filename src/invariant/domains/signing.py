@@ -48,8 +48,8 @@ class SigningDesk(Protocol):
     def find(self, digest: str, who: str) -> SigningRequest | None: ...
 
     def file(self, confirmation: Confirmation, *, who: str, keys: Sequence[str], rp_id: str,
-             now: int, parts: Sequence[Part] = (), run: str | None = None
-             ) -> SigningRequest: ...
+             now: int, parts: Sequence[Part] = (), run: str | None = None,
+             choices: Mapping[str, Any] | None = None) -> SigningRequest: ...
 
     def open_requests(self, now: int) -> list[SigningRequest]: ...
 
@@ -128,6 +128,8 @@ class Declined:
     request: SigningRequest
     #: What the user said, ``None`` when nothing.
     note: str | None = None
+    #: The way they want instead, ``None`` when they named none (ADR-044 D8).
+    route: Mapping[str, Any] | None = None
 
 
 @dataclass(frozen=True)
@@ -188,6 +190,7 @@ class RulingSigning:
     def confirm(self, confirmation: Confirmation, *, by: str | None,
                 log: SignedLog | None = None, parts: Sequence[Part] = (),
                 run: str | None = None, ready: Callable[[], str | None] | None = None,
+                choices: Callable[[], Mapping[str, Any] | None] | None = None,
                 ) -> Signed | Waiting | Declined | Held:
         """The request for ``confirmation`` found or filed, announced when new,
         and waited for until it is signed, declined (ADR-037 D29) or the wait
@@ -198,7 +201,10 @@ class RulingSigning:
         spent: a reason why nothing can be written now ends in :class:`Held`.
         A request of the oracle page's own ``run`` is not announced, since its
         user is looking at it. Without a ``log`` the record is only answered:
-        the caller keeps it, one part of it for each project."""
+        the caller keeps it, one part of it for each project.
+
+        ``choices`` answers the ways the case can be settled. It is asked only
+        for a request that is filed; a found one keeps its own (ADR-044 D7)."""
         who, keys = self.signer_keys(by)
         now = int(self.clock())
         request = self.desk.find(confirmation.digest(), who)
@@ -206,12 +212,13 @@ class RulingSigning:
         if request is not None and request.expires >= now:
             declined = self.desk.declined(request.id)
             if declined is not None:
-                return Declined(request, declined.note)
+                return Declined(request, declined.note, declined.route)
         if request is None or (request.expires < now and self.desk.signature(request.id) is None):
             request = self.desk.file(confirmation, who=who, keys=[k.key_id for k in keys],
                                      rp_id=keys[0].rp_id, now=now,
                                      **({"parts": parts} if parts else {}),
-                                     **({"run": run} if run is not None else {}))
+                                     **({"run": run} if run is not None else {}),
+                                     **({"choices": choices()} if choices is not None else {}))
             if run is None:
                 try:
                     self.announce(request)
@@ -234,7 +241,7 @@ class RulingSigning:
                 return Signed(record)
             declined = self.desk.declined(request.id)
             if declined is not None:
-                return Declined(request, declined.note)
+                return Declined(request, declined.note, declined.route)
             if self.clock() >= deadline:
                 return Waiting(request, note)
             self.sleep(self.poll_seconds)

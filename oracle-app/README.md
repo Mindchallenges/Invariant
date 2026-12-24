@@ -76,14 +76,15 @@ plug-ins that need the same get it from here.
 | From | What |
 | --- | --- |
 | `sdk/entities` | `Answer`, `Problem`, `Route` and `addressOf` (a route's address, for a picture), `agoOf`, how fresh a poll is |
-| `sdk/use-cases` | the ports (`Reader`, `Files` for a file's bytes, `Sender`, `Clock`, `Kept`, `Here`, `Passkey`, ...), `createPoll`, `createSigning`, `createWatched` |
+| `sdk/use-cases` | the ports (`Reader`, `Files` for a file's bytes, `Sender`, `Clock`, `Kept`, `Here`, `Passkey`, ...), `createPoll`, `createSigning`, `createWatched`; `createChange`: a change planned, said yes to once, signed where it is locked and followed until it is over, over the routes of whoever hands it `ChangeSteps`. A feature with one thing to sign and no plan of its own takes `createSigning` |
 | `sdk/adapters` | `createKept`: what somebody typed, which outlives a reload of the tab and nothing more. `createStored`: for good, and never what was typed. `lookOfPage` and `onNewLook`: the tokens as values, for a canvas |
-| `sdk`, reading | `usePolled` for a read of its own; `useRunning` for whatever has `start`, `stop` and `wake`. Both look again when somebody is back at the page. `useHost`, `useSender`, `usePasskey`, `useActions`, `useBusy` |
+| `sdk`, reading | `usePolled` for a read of its own; `useRunning` for whatever has `start` and `stop`, and `wake` where it has something to look at. Both look again when somebody is back at the page. `useHost`, `useSender`, `usePasskey`, `useActions`, `useBusy`; `useNow`, the time, for what is counted down |
 | `sdk`, moving | `ScreenLink` by a screen's name and query, `useHost().navigation` for a button, `useQuery` and `useHere` within the screen, `useHasScreen` for what another feature may not have brought, `TODAY` for today's page. No plug-in writes an address of the app or imports `next/link` |
-| `sdk`, over the page | `Sheet` (`over` is the small line above its title), `FullScreen`, `useDialog` for neither |
+| `sdk`, over the page | `Sheet` (`over` is the small line above its title), `Step` (what takes the place of the step before it, on a sheet or a screen, takes the keyboard too), `FullScreen`, `useDialog` for neither |
 | `sdk`, to fill in | `Choices` with `Choice` (cards, or `rows`), `Box`, `Select`, `Field` (`figures` for a number, `ref` to give it the keyboard), `Button` (`main`, `submit`, `pressed`), `LinkButton` |
-| `sdk`, to read | `Card`, `Age`, `Ago`, `Technical`, `Warning`, `DrawingFrame`, `Heard` (read out, not drawn), `DocumentBlocks` (what others put beside a document) |
-| `sdk`, words and looks | `wordsOfProblem`, `classes`, `tintOf` (a project's colour) |
+| `sdk`, to read | `Row` (opens in place; a list of them is a `ul`), `Line` (to run at the Mac, with a button that copies it), `Card`, `Age`, `Ago`, `Technical`, `Warning`, `DrawingFrame`, `Heard` (read out, not drawn), `DocumentBlocks` (what others put beside a document) |
+| `sdk`, to choose and sign | `PasskeyStep` (board 8: both values, what can go wrong, the button that asks), `Ways` (every way through, each opening in place; the feature keeps what is typed to a way, and gives the button's words, what a tap does and how it went), `Follows` (what comes of a choice; never folded, framed where it is permanent) |
+| `sdk`, words and looks | `wordsOfProblem`, `wordsOfNotSigned` (of a change; a feature that signs something else hands in its own sentences), `classes`, `tintOf` (a project's colour) |
 
 A style sheet may name every token, and from `src/ui/base.css` the gaps and
 `--sheet-side`. What stands on a sheet has `--sheet-inset` for its ground.

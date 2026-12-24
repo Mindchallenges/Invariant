@@ -1,0 +1,43 @@
+.screen {
+  display: grid;
+  gap: var(--gap);
+  grid-template-columns: minmax(0, 1fr);
+}
+
+/* On a Mac the request stands at the left and the rest at its right; one under the other on a phone. */
+/* A line to copy that stands on the page itself has the ground of a block. */
+.columns {
+  --sheet-inset: var(--color-panel);
+
+  align-items: start;
+  display: grid;
+  gap: calc(var(--gap-wide) * 2) var(--margin-side);
+  grid-template-columns: repeat(auto-fit, minmax(min(calc(var(--page-width) / 2), 100%), 1fr));
+}
+
+.column {
+  display: grid;
+  gap: var(--gap-wide);
+  grid-template-columns: minmax(0, 1fr);
+  max-width: var(--page-width);
+  min-width: 0;
+}
+
+.means {
+  display: grid;
+  gap: var(--gap-tight);
+}
+
+.heading {
+  font-size: var(--type-line-name);
+  font-weight: var(--weight-800);
+}
+
+.taken {
+  font-weight: var(--weight-700);
+}
+
+/* It is given the keyboard by the page and not by whoever uses it. */
+.taken:focus {
+  outline: none;
+}

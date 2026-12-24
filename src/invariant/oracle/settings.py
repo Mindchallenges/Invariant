@@ -21,7 +21,6 @@ from __future__ import annotations
 
 import hashlib
 import hmac
-import json
 import secrets
 import shlex
 import threading
@@ -37,7 +36,7 @@ from ..core.errors import InvariantError
 from ..core.plainwords import plain
 from ..core.settings import Facts, Found
 from ..core.settings_orders import known_unset
-from ..core.settings_values import NotAValue, read, typed
+from ..core.settings_values import NotAValue, as_typed, read, typed
 from ..core.settings_words import unit_words
 from ..core.signing import Signer, b64url
 from ..domains.settingplaces import ON_THIS_MAC, MacPlace, Place
@@ -54,9 +53,23 @@ from ..domains.settings import (
 )
 from .contract import settings as contract
 from .contract.settings import Lock
-from .contract.shared import Detail, Opens
+from .contract.shared import (
+    Change,
+    ChangedStep,
+    Detail,
+    Opens,
+    Planned,
+    PlannedStep,
+    SettingAsk,
+    SigningOffer,
+)
 from .routes import Answer, Call, Data, Endpoint, Refused, RouteGroup
 from .signedruns import Busy, Run, SignedRuns
+from .slots import Contribution
+
+#: The feature's id, in the app and here, and its one screen there.
+FEATURE = "oracle-settings"
+SCREEN = "settings"
 
 #: The most a plan may be, since a value can be a command or a mapping.
 PLAN_CAP = 16 * 1024
@@ -109,8 +122,9 @@ class Door:
     the project's. ``lines`` are what is run at the Mac, each with what it does;
     in angle brackets stands what the reader fills in. ``stands`` is said beside
     the name where the Mac gives no count. ``opens`` is the screen of today's
-    page that has it already; such a row has no sheet. ``mac`` marks what is the
-    Mac's own and no project's.
+    page that has it already; such a row has no sheet. ``screen`` is the app's own
+    screen, another feature's: the row leads there, and its sheet stays for an app
+    built without it. ``mac`` marks what is the Mac's own and no project's.
     """
 
     id: str
@@ -122,7 +136,15 @@ class Door:
     lines: tuple[Detail, ...] = ()
     stands: str | None = AT_THE_MAC
     opens: str | None = None
+    screen: str | None = None
     mac: bool = False
+
+    @property
+    def leads(self) -> Opens | None:
+        """What a tap on its row opens, else its sheet."""
+        if self.screen is not None:
+            return Opens("screen", self.screen, {})
+        return None if self.opens is None else Opens("today", self.opens, {})
 
 
 _WHO = "--by <your name> --reason <why>"
@@ -159,12 +181,12 @@ DOORS = (
          mac=True),
     Door("signers", "phones", "Passkeys that can sign", "always",
          "The passkeys whose signature counts as yours.",
-         "A new passkey is registered on today’s page, under Settings, and allowed at the Mac.",
+         "One is made where Oracle says who can sign, and approved or removed there or at the Mac.",
          (Detail("Show them all", "invariant guidelines signer list"),
           Detail("Allow a new passkey", "invariant guidelines signer add <its number in the list>"),
           Detail("Take a passkey back",
                  "invariant guidelines signer revoke <its number in the list>")),
-         mac=True),
+         screen="signers", mac=True),
 )
 #: The settings that have their row among the doors.
 _AMONG_DOORS = {"signing.signers"}
@@ -266,6 +288,10 @@ class SettingsPage:
     _plans: dict[str, tuple[str, _About]] = field(default_factory=dict)
     _lock: threading.RLock = field(default_factory=threading.RLock)
 
+    def contribution(self) -> Contribution:
+        """The feature as the host is handed it."""
+        return Contribution(FEATURE, routes=self.routes(), screens=(SCREEN,))
+
     def routes(self) -> RouteGroup:
         return RouteGroup(contract.FEATURE.id, (
             Endpoint(contract.GET_SETTINGS, self._list, packs=True),
@@ -343,7 +369,7 @@ class SettingsPage:
         rows = [contract.SettingRow(
             f"door.{door.id}", door.name,
             self._count(door, device, project) or door.stands, None, door.lock, False, True,
-            None if door.opens is None else Opens("today", door.opens, {}))
+            door.leads)
             for door in DOORS if door.group == id_]
         rows += [self._row(one, others, one.key in waits) for one in readings
                  if one.found.entry.group == id_ and one.key not in _AMONG_DOORS]
@@ -512,25 +538,24 @@ class SettingsPage:
         projects = [p for p in self.ports.projects() if asked.everywhere or p.key == project.key]
         where = "On this Mac" if mac else f"In {project.name}" if len(projects) == 1 else (
             f"In {everywhere_words(len(projects))}")
-        unread: list[contract.PlannedStep] = []
+        unread: list[PlannedStep] = []
         places: list[Place] = []
         for one in [] if mac else projects:
             try:
                 places.append(self.ports.place(one.root))
             except (InvariantError, OSError):
-                unread.append(contract.PlannedStep(one.name, UNREAD))
+                unread.append(PlannedStep(one.name, UNREAD))
         if mac:
             places.append(self.ports.mac())
         try:
             wanted = self._wanted(asked, found, standing.facts, places)
         except NotAValue as exc:
             was = standing.read(asked.key).says
-            return Data(contract.Planned(None, str(exc), where, was, None, False, None, None, (),
-                                         None))
+            return Data(Planned(None, str(exc), where, was, None, False, None, None, (), None))
         plan = self.ports.use.plan(wanted, places)
         if plan.refused is not None:
-            return Data(contract.Planned(None, plan.refused, where, plan.was_says,
-                                         plan.becomes_says, False, None, None, (), None))
+            return Data(Planned(None, plan.refused, where, plan.was_says, plan.becomes_says,
+                                False, None, None, (), None))
         argv = self._argv(wanted, found, plan, None if mac else (
             projects if asked.everywhere else [project]), asked.everywhere, call.rp_id)
         turn = turn_of(call.device.id, plan.digest, self.ports.runs.begun(call.device.id),
@@ -539,9 +564,8 @@ class SettingsPage:
             self._plans[turn] = (call.device.id, _About(plan, wanted, where, tuple(places), argv))
             while len(self._plans) > KEPT_PLANS:
                 self._plans.pop(next(iter(self._plans)))
-        steps = () if mac else (*(contract.PlannedStep(s.name, s.left_out) for s in plan.steps),
-                                *unread)
-        return Data(contract.Planned(
+        steps = () if mac else (*(PlannedStep(s.name, s.left_out) for s in plan.steps), *unread)
+        return Data(Planned(
             turn, None, where, plan.was_says, plan.becomes_says, plan.locked,
             (ALWAYS if found.entry.lock == "always" else LOOSER) if plan.locked else None,
             plan.warning, steps,
@@ -573,15 +597,16 @@ class SettingsPage:
         return [signer for signer in self.ports.signers() if signer.rp_id == rp_id]
 
     def _offer(self, wanted: Wanted, found: Found, project: Named, mac: bool, everywhere: bool,
-               rp_id: str | None) -> contract.SigningOffer:
+               rp_id: str | None) -> SigningOffer:
         why = self._cannot_ask(rp_id)
         where = [] if mac else ["--all-projects"] if everywhere else ["--project",
                                                                       shlex.quote(project.name)]
         value = _value(wanted, found)
         line = " ".join(["invariant config set", wanted.key,
-                         *(value if wanted.unset else [json.dumps(value[0], ensure_ascii=False)]),
+                         # Quoted so that no shell reads a word of it.
+                         *map(shlex.quote, value),
                          *where, "--by <your name> --reason <why>"])
-        return contract.SigningOffer(why is None, why, line)
+        return SigningOffer(why is None, why, line)
 
     def _cannot_ask(self, rp_id: str | None) -> str | None:
         """Why no passkey can be asked on this page, or ``None``."""
@@ -628,24 +653,24 @@ class SettingsPage:
 
     # -- how it stands -------------------------------------------------------------------
 
-    def _told(self, run: Run, rp_id: str | None) -> contract.Change:
+    def _told(self, run: Run, rp_id: str | None) -> Change:
         about: _About = run.about
         if not run.over:
             request = self.ports.runs.asks(run)
             if request is not None:
                 keys = {signer.key_id for signer in self._my_signers(rp_id)}
-                return contract.Change(run.turn, "asks", contract.SettingAsk(
+                return Change(run.turn, "asks", SettingAsk(
                     request.id, b64url(request.challenge()),
                     tuple(key for key in request.keys if key in keys), request.rp_id),
                     "It waits for your passkey.", None, ())
             signed = about.plan.locked and not self.ports.runs.signed(run)
-            return contract.Change(run.turn, "working", None, "Getting it ready to sign."
-                                   if signed else "Writing it down.", None, ())
-        steps = tuple(contract.ChangedStep(str(s.get("name")), bool(s.get("ok")), s.get("why"))
+            return Change(run.turn, "working", None, "Getting it ready to sign."
+                          if signed else "Writing it down.", None, ())
+        steps = tuple(ChangedStep(str(s.get("name")), bool(s.get("ok")), s.get("why"))
                       for s in run.said.get("steps") or () if "ok" in s)
         if run.said.get("written"):
             changed = [step.name for step in steps if step.ok]
-            return contract.Change(
+            return Change(
                 run.turn, "done", None, f"Changed to {about.plan.becomes_says}.",
                 f"{self._where(changed, len(steps), about)}, from the next task on.", steps)
         said = {"declined": WENT_BACK, "late": TOO_LATE}.get(run.dropped or "")
@@ -653,7 +678,7 @@ class SettingsPage:
             why = next((step.why for step in steps if step.why), None) or run.said.get("refused")
             said = str(why) if why else FAILED
             said = said if said.endswith((".", "!", "?")) else f"{said}."
-        return contract.Change(run.turn, "not_done", None, said, None, steps)
+        return Change(run.turn, "not_done", None, said, None, steps)
 
     @staticmethod
     def _where(changed: Sequence[str], count: int, about: _About) -> str:
@@ -684,9 +709,5 @@ def _offered(found: Found, facts: Facts) -> list[tuple[Any, str]]:
 
 def _value(wanted: Wanted, found: Found) -> list[str]:
     """The value as the command takes it."""
-    if wanted.unset:
-        return ["--unset"]
-    if wanted.value is None and found.entry.unset is not None:
-        return [found.entry.unset.says]
-    return [typed(found, wanted.value)]
+    return as_typed(found, wanted.value, unset=wanted.unset)
 

@@ -55,3 +55,5 @@ renumbered, and a superseded one stays, linked through ``supersedes``.
    ADR-045-the-oracle-becomes-a-next-js-app-that-draws-every-project-as
    ADR-046-a-project-s-queue-can-run-tasks-side-by-side-for-a-batch-onl
    ADR-047-documents-are-sorted-by-level-on-short-pages-from-one-templa
+   ADR-048-a-project-declares-named-parts-each-with-its-own-checks-and
+   ADR-049-rust-gets-the-checks-every-ecosystem-gets-and-every-recorded

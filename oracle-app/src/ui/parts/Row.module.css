@@ -1,0 +1,65 @@
+.row {
+  border-top: thin solid var(--color-rule);
+  justify-self: stretch;
+  min-width: 0;
+}
+
+.summary {
+  align-items: center;
+  cursor: pointer;
+  display: flex;
+  font-size: var(--type-row-most);
+  gap: var(--gap);
+  line-height: 1.375;
+  list-style: none;
+  min-height: calc(var(--target-min) * 1.25);
+  padding: var(--gap-tight) 0;
+}
+
+.summary::-webkit-details-marker {
+  display: none;
+}
+
+.names {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.title {
+  font-weight: var(--weight-700);
+}
+
+.under,
+.mark {
+  color: var(--color-dim);
+  font-size: var(--type-second-line-most);
+}
+
+.mark {
+  text-align: end;
+}
+
+.sign {
+  fill: none;
+  flex: none;
+  height: var(--type-row-least);
+  stroke: var(--color-dim);
+  stroke-width: 2;
+  width: var(--type-row-least);
+}
+
+.row[open] > .summary .sign {
+  rotate: 180deg;
+}
+
+.inside {
+  display: grid;
+  font-size: var(--type-row-least);
+  gap: var(--gap);
+  grid-template-columns: minmax(0, 1fr);
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+  padding: var(--gap-tight) 0 var(--gap-wide);
+}

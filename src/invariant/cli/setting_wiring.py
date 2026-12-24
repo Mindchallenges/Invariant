@@ -77,11 +77,12 @@ def mac_place(defaults: bool = False) -> MacPlace:
 
 
 def project_place(root: Path, committer: Callable[[Path], RecordCommitter],
-                  level: str | None = None, admit: Any = None) -> ProjectPlace:
+                  level: str | None = None, admit: Any = None, here: bool = False
+                  ) -> ProjectPlace:
     """A project's own level. One that commits to its main checkout, whose
     projects are read there and not in some session's worktree."""
     return ProjectPlace(Manifest.locate(root, env=settings_env()), facts_of, committer,
-                        level=level, admit=admit)
+                        level=level, admit=admit, here=here)
 
 
 def places_for(
@@ -98,7 +99,7 @@ def places_for(
             raise UsageError("--level user is your default for every project, so it names none")
         return [mac_place(defaults=True)], []
     if not args.project and not args.all_projects:
-        return [project_place(Path.cwd(), committer, args.level, admit)], []
+        return [project_place(Path.cwd(), committer, args.level, admit, here=True)], []
     entries = list(registered())
     if not args.all_projects:
         entries = [_named(name, entries) for name in args.project]

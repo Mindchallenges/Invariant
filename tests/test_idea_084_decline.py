@@ -295,13 +295,14 @@ class TestThePage:
         status, body = page.decline({"request": request.id, "note": "  not this path "},
                                     _Device())
         assert status == 200
-        assert body == {"declined": True, "request": request.id, "note": "not this path"}
+        assert body == {"declined": True, "request": request.id, "note": "not this path",
+                        "route": None}
         assert desk.declined(request.id).note == "not this path"
         assert page.view(RP_ID)["requests"] == []
         assert audit.lines == [{
             "event": "signing-declined", "device": "dev1", "device_name": "phone",
             "request": request.id, "command": "guidelines retire",
-            "project": "example.org/acme/widgets", "note": "not this path"}]
+            "project": "example.org/acme/widgets", "note": "not this path", "way": None}]
 
     @pytest.mark.parametrize("sent", [{}, {"note": None}, {"note": "   "}])
     def test_no_note_declines_with_none(self, desk, sent):
@@ -440,7 +441,7 @@ class TestARulingCommand:
         out = json.loads(text[text.index("{"):text.rindex("}") + 1])
         assert code == 1
         assert out["written"] is False and out["refused"] == "declined"
-        assert out["declined"] == {"note": "narrow it to app/m.py"} and out["signed"] is None
+        assert out["declined"] == {"note": "narrow it to app/m.py", "route": None} and out["signed"] is None
         assert re.fullmatch(r"[0-9a-f]{12}", out["request"])
         assert (repo / RULESET_REL).read_text() == before and _log(repo) == []
 
@@ -498,7 +499,7 @@ class TestQueueEntries:
         code, out = _run_json(capsys, "queue", "add", "design it", "--model", "fable")
         assert code == 1
         assert out["refused"] == "declined" and out["written"] is False
-        assert out["declined"] == {"note": "opus will do"} and out["signed"] is None
+        assert out["declined"] == {"note": "opus will do", "route": None} and out["signed"] is None
         assert re.fullmatch(r"[0-9a-f]{12}", out["request"])
         assert _queue(project).entries == []
 

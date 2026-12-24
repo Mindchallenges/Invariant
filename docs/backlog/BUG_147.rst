@@ -1,0 +1,41 @@
+Bugs from BUG_147
+=================
+
+.. bug:: init --force on an adopted Sphinx-needs project rewrites docs.format to markdown
+   :id: BUG_147
+   :status: fixed
+   :severity: medium
+   :priority: medium
+   :area: cli setup (init), onboarding
+   :batch: adopted-docs-project
+   :affects: COMP_CMD_SETUP, COMP_CLI_ONBOARDING, COMP_CORE_DOCFORMAT
+
+   **Symptom:** Running ``invariant init --force`` on an adopted Sphinx-needs project (one that has its own ``conf.py``) rewrites the manifest's ``docs.format`` to ``markdown``. The project's docs are rST, so every docs reader and gate then reads them with the wrong format. Found in BUG_128's review (374f784).
+
+   **Expected:** ``init --force`` on a project with its own Sphinx-needs ``conf.py`` keeps ``docs.format`` as the format the project's docs are in (rST), the same as a first ``init`` on that project would choose.
+
+   **Repro:** in a throwaway Sphinx-needs project with its own ``conf.py``, adopt it with ``invariant init``, confirm ``docs.format`` is rST, then run ``invariant init --force`` and read ``docs.format`` again. Observed by the reviewer: ``markdown``. Status stays ``filed`` until a committed test shows this.
+
+   **Suspected cause:** unknown — needs investigation; the forced path appears to rewrite ``docs.format`` from a default rather than from the project it finds.
+
+   **Affected:** :need:`COMP_CMD_SETUP` (``init``), :need:`COMP_CLI_ONBOARDING`, :need:`COMP_CORE_DOCFORMAT`.
+
+   **Batch:** adopted-docs-project — invariant assumes its own starter's shape of a Sphinx-needs project and does not check a hand-built one against it. Third member, after the ``docs venv`` and ``docs.needs_traceable`` entries.
+
+   **Related:** :need:`BUG_128 <BUG_128>`, :need:`BUG_118 <BUG_118>`.
+
+   **Repro proof:** ``tests/test_bug_147_repro.py::test_BUG_147_init_force_keeps_an_adopted_projects_docs_format``, committed ed4c7c3 (2026-11-17) — in the repository home (``--home repo``), adopts a hand-built sphinx-needs docs project as init's note says (``docs.format: sphinx``, ``docs.needs.state`` migrating), runs ``init --force``, and asserts ``docs.format`` stays ``sphinx``; it reads ``markdown``. The store home did not show the symptom in a manual run: ``--force`` there kept ``docs.format: sphinx`` in the block.
+
+   **Next step:** ``feature-architect`` designs the fix.
+
+   .. invariant-history:
+      - from: filed
+        to: reproduced
+        reason: 'red: tests/test_bug_147_repro.py, init --force rewrites docs.format sphinx -> markdown'
+        forced: false
+        evidence: ed4c7c38503dbf0bd2d580c2a6d87207177742d1
+      - from: reproduced
+        to: fixed
+        reason: null
+        forced: false
+        evidence: e51df4ddb42ba6d6cdd9173bd331b72628e39ffa

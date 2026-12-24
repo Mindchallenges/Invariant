@@ -109,6 +109,7 @@ Decisions
 - :need:`I10 <DEC_ADR_045_I10>`: ADR-045 increment 10: a photo is drawn anew in the browser, checked again by its bytes, and a drawing keeps the picture under it
 - :need:`I11 <DEC_ADR_045_I11>`: ADR-045 increment 11: read aloud by the phone, recorded as plain sound, written down on the Mac by whisper.cpp behind the Transcriber port
 - :need:`I13 <DEC_ADR_045_I13>`: ADR-045 increment 13: a sign-off's screen, one list of ways for two screens, who can sign, and the passkey step every feature uses
+- :need:`I13B <DEC_ADR_045_I13B>`: ADR-045 increment 13 as built, the engine's half: a request in plain words, which device holds a passkey, and one removed on the word of another
 - :need:`I14 <DEC_ADR_045_I14>`: ADR-045 increment 14: a task's screen from the reads, its steps and their results, and what stops it with the ways to answer
 - :need:`I15 <DEC_ADR_045_I15>`: ADR-045 increment 15: a conversation read in pieces, one send for everything typed, and a head and a foot that fold while the user reads
 - :need:`I16 <DEC_ADR_045_I16>`: ADR-045 increment 16: the catalogue of settings, what an entry says, how the orders compare, and who may ask it
@@ -130,6 +131,7 @@ Decisions
    ADR-045/I5
    ADR-045/I8
    ADR-045/I13
+   ADR-045/I13B
    ADR-045/I17
    ADR-045/I21
    ADR-045/I26

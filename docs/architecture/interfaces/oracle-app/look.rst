@@ -43,7 +43,7 @@ Every colour has a dark and a light value; the device chooses
    * - ``warn``
      - ``#FFE14D``
      - ``#7A5B00``
-     - the lock, "your call" as text
+     - the lock, "your call" as text; the frame around what is permanent, and its first words
    * - ``pick``
      - ``#FFE14D``
      - ``#C79A00``
@@ -80,6 +80,12 @@ Every colour has a dark and a light value; the device chooses
 - **Space.** Side margin 18 px on a phone, 44 on a Mac. Cards and groups have
   a radius of 14, a phone's sheet 22 at its top. Every target is at least 44
   px.
+- **A row that opens in place** has its name in bold, one line under it in ``dim``, a mark at its
+  right where it has one ("Recommended", "Only at the Mac"), and a sign that turns when it is
+  open. A line in ``rule`` stands above each, and nothing else moves.
+- **What follows** from a choice stands in a frame of its own where it is permanent, 14 px round,
+  in ``warn``, its first sentence bold and in ``warn`` too; where it comes back, it is plain text
+  whose first sentence is bold. It is never folded.
 - **Sheets.** On a phone a sheet rises from the bottom, at most 92 % of the
   height, over a dark veil. On a Mac it is a panel of 440 px at the right, with
   no veil.

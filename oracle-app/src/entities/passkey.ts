@@ -22,5 +22,19 @@ export interface Assertion {
 /** An assertion with the request it is for: what is sent. */
 export type Signed = Assertion & { readonly request: string };
 
-/** Why there is no assertion: not to be had here, not given, or gone wrong. */
+/** What a new passkey is made from, as the engine writes it, and the name it signs with. */
+export interface PasskeyMaking {
+  readonly challenge: string;
+  readonly rp_id: string;
+  readonly user_id: string;
+  readonly name: string;
+}
+
+/** What a browser says of a passkey it made. */
+export interface Attestation {
+  readonly attestation_object: string;
+  readonly client_data_json: string;
+}
+
+/** Why there is none: not to be had here, not given, or gone wrong. */
 export type PasskeyFault = "unavailable" | "not-given" | "failed";

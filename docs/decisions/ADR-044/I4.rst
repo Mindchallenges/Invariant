@@ -1,0 +1,116 @@
+ADR-044: I4
+===========
+
+.. dec:: ADR-044 increment 4 as built, but for its screen: a request carries the ways of its case, and a decline can name one
+   :id: DEC_ADR_044_I4
+   :status: accepted
+   :part_of: DEC_ADR_044
+   :amends: DEC_ADR_044_D7, DEC_ADR_044_D8, DEC_ADR_044_D12
+   :affects: COMP_CORE_ROUTES, COMP_CORE_BLOCKED, COMP_CORE_SIGNING, COMP_CORE_SIGNINGSTORE, COMP_DOMAINS_SIGNING, COMP_ORACLE_SIGNING, COMP_ORACLE_PANEL, COMP_CLI_MAIN, COMP_CLI_SIGNED_ENTRIES, COMP_DATA_AGENTS
+
+   Every item below is a *design reading*; none changes a ruling. The screen is
+   :need:`DEC_ADR_045_I13`'s.
+
+   .. mermaid::
+
+      sequenceDiagram
+          participant C as a ruling's command
+          participant F as domains/signing
+          participant B as core/blocked
+          participant H as the signing home
+          participant P as oracle/signing
+          C->>F: confirm(plan, a function that answers the ways)
+          F->>H: a request for this plan?
+          alt none open
+              F->>B: what stops the work, for the rule the command names
+              B-->>F: the case with its ways, and the one asked for, or nothing
+              F->>H: file(plan, choices beside it)
+          end
+          F-->>C: waiting: the ways of the request, printed
+          P->>H: decline(request, note, way)
+          H->>H: the way is one the request offers, and not only at the Mac
+          H-->>F: the decline, with the way's title and its line
+          F-->>C: declined: note and route
+          C-->>C: "The user asks for ... instead. Run: ..."
+
+   *The request.*
+
+   - ``SigningRequest.choices`` is ``Choices.to_dict()`` of the case, with ``way``, the id of the way
+     the command asks for. It is a field of the request's file only. The digest and the challenge are
+     made of the plan and the signed record copies the plan, so none of the three can hold it.
+   - **It is worked out only when a request is filed.** The command hands ``RulingSigning.confirm`` a
+     function, which is called when no open request answers the plan. A command run again to wait on
+     judges no gate a second time.
+   - **How.** The three gates of the house rules are judged as ``check`` judges them, and the case
+     taken is the one the command names: its rule, ``layers`` for a rule of the layer map, or the
+     plug-in (``core/blocked.asked_about``). None of them stops on it: ``choices`` is null. An error
+     while judging leaves it null too, and one line on stderr says so: what the user signs does not
+     depend on it.
+   - **A command that asks for no way of its case.** ``way`` is null and the ways are there, each of
+     them to be asked for. ``guidelines loosen --level off`` is one: the way "Make the rule only warn"
+     says that the rule still looks and reports, which is untrue of a rule that is switched off. So is a
+     standing pass for a path that is none of the case's files, or for a line it did not find: the way
+     "Give this file a standing pass" can then be asked for instead of a pattern.
+   - **The case names what stops the work, never what is signed.** A request for the layer map carries the
+     ways of the first layer rule that stops. What is signed is the plan's own to say:
+     ``payload.about``, the rule or the plug-in with its title, ``map`` for the layer map, the path with
+     what it ``covers`` (:need:`DEC_ADR_045_I13B`), the level; and ``payload.session``, the task it was asked
+     in. It is in the digest, so a request that was open before is asked for once more. ``--json``
+     of the rulings carries it.
+
+   *The decline.*
+
+   - ``way`` is refused where the request has no ways, does not offer it, offers it only at the Mac, or
+     **asks for it already**: "instead" of itself says nothing a note would not say. The page answers
+     400 with the reason. ``SigningRequest.instead`` decides it, for the page and for the store.
+   - The decline's file has ``route``, ``{id, title, command}``, where one was named. The audit line
+     has ``way``, its id or null.
+   - It is ``way`` where :need:`DEC_ADR_044_D8` had ``route`` in what the page sends, as
+     :need:`DEC_ADR_045_I13` names it, and ``route`` in what the command answers.
+
+   *The line it gives.*
+
+   - Its reason is "asked for on the oracle page, in place of request <id>". So the plan differs from
+     every plan before it, also from the first one when the user goes back to that way. The reason is
+     recorded with the ruling, as every reason is.
+   - An open ``<signer>`` is filled with the one the declined request asked.
+   - **"Make the rule only warn" gives one line, not two.** Its command has two lines, one or the
+     other (warn, off); every other way's lines are all to be run. ``Route.either`` says which. Its
+     first line is what its title says.
+   - The words are ``core/routes``': ``instead`` makes the route, ``next_step`` its sentence.
+
+   *What is drawn.*
+
+   - ``lines`` draws the plain data (``drawn``), so a request read back from its file prints the block
+     a refused step prints, under "This request asks for: <title> [<id>]". It goes to stderr with the
+     line that says what is waited for, new request or found.
+   - ``SigningPage.way(request)`` answers what is asked, in words, **from the plan alone**: the ``Deed`` of
+     ``core/routes`` that the command and ``about`` make (``taken_by``), the title of what it is about, and
+     the line that does the same at a terminal (``at_a_terminal``). A deed has a way's words where it is one,
+     and its own for a rule switched off, a pattern, everything beneath a path, an exact text in each of
+     them, and the layer map at either level; ``like`` is the way
+     whose sentence of what follows holds for it. Of the choices only that sentence is taken, and only
+     where they are of the same rule. A command that is no way, or a plan that does not say what it is
+     about, answers nothing.
+   - ``oracle/panel`` gets those words and loses its six entries for ``except``, ``loosen``,
+     ``retire``, ``override`` and the two plug-in rulings. The title is the way's with the rule's
+     behind it: "Give it a one-time pass: “Open/closed”", and the deed's alone for the layer map. Today's page
+     draws no list of ways and is not sent one.
+   - The test that looks for a way's command spelled outside ``core/routes`` reads these modules too.
+     What is left out is ``oracle/settings`` (:need:`DEC_ADR_044_I1`).
+
+   *The agents.* Step 7 of "A blocking ruling" in ``feature-architect`` and ``compliance-reviewer``
+   tells what to do with a ``route``: fix the cause, or run the line as it is printed, and wait. That
+   line may be a command the block does not name, ``invariant override`` with ``--to`` among them. It
+   says which way to take and is no signature.
+
+   *Found ready by increment 5:* ``core/blocked.choices`` for what stops a task, ``drawn`` and the
+   titles; the message it sends names a way by its title, and needs no line.
+
+   **Patterns.** ``Decline`` stays a value object (``patterns.rst#domain.value-object``).
+   ``SigningPage`` stays the Facade it is. ``Deed`` names none: a row of words.
+
+   **Arrows.** ``core/signing`` → ``core/routes`` and ``oracle/signing`` → ``core/routes``, both
+   inward or within a layer. ``oracle/panel`` gains none.
+
+   **Plug-ins.** None added; every module is host code.

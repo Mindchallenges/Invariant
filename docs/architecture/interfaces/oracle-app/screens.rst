@@ -298,6 +298,6 @@ The second round
 ----------------
 
 Boards 19 to 31 were drawn and approved after these (ADR-045 :ref:`ruling 36 <adr-045-ruling-36>`), each on a page of its own:
-:doc:`sign-off`, :doc:`task`, :doc:`conversation`, :doc:`inspections`, :doc:`leftovers`, :doc:`new-task`, :doc:`budget`,
+:doc:`sign-off`, which is built, :doc:`task`, :doc:`conversation`, :doc:`inspections`, :doc:`leftovers`, :doc:`new-task`, :doc:`budget`,
 :doc:`parallel-tracks`, :doc:`trusted-devices`, :doc:`house-rules` and :doc:`be-careful`. "Add a task", "New conversation" and
 "Parallel tracks" on a project's screen are drawn once what they open is built.

@@ -15,7 +15,7 @@ The oracle's app
 
 **Built, and served beside today's page.** The app is at ``/app/``, behind a button, "New
 app", in today's page's header, and its interface at ``/api/v1``. It has the lines, a task's
-sheet, questions, the library and the settings. Everything else opens today's page at the
+sheet, questions, sign-offs with who can sign, the library and the settings. Everything else opens today's page at the
 right place, until the list in :need:`DEC_ADR_045_D17` is true; then the app takes ``/`` and
 today's page goes.
 
@@ -34,7 +34,7 @@ the ones the words say otherwise of:
            AAD["adapters: the one client, the browser"]
            AEN["entities: values, the contract's types"]
            ASDK["sdk: what a plug-in is lent"]
-           APL["plugins: queues, questions, documents, settings"]
+           APL["plugins: queues, questions, documents, settings, signing"]
        end
        subgraph drv["oracle/: the web agent and the features' halves"]
            WEB["web: the listener, the Host, the token"]
@@ -48,6 +48,7 @@ the ones the words say otherwise of:
            OQ["questions, speech"]
            DOCS["documents: builds, kept, index, routes"]
            OSET["settings, signedruns"]
+           OSO["signoffs, signoffwords, signerkeys"]
            CONV["conversations, talkreads, talkwords"]
            AR["actionroutes, deedwords"]
            TODAY["todaycards"]
@@ -119,6 +120,10 @@ the ones the words say otherwise of:
        OSET --> CSET
        DSET --> CSET
        DSET --> DSIGN
+       OSO --> OSET
+       OSO --> SLOTS
+       OSO --> READS
+       OSO --> ROUTES
        CONV --> TALK
        CONV --> READS
        AR --> WACT
@@ -140,7 +145,7 @@ How a feature is handed in
 ``cli/main.py`` holds one table, ``_ORACLE_FEATURES``, from an id to the function that makes
 that feature's ``Contribution``: its routes and, where it has them, its cards, its counts and
 its actions on a stop. In order: ``oracle-questions``, ``oracle-queues``, ``today``,
-``oracle-documents``, ``oracle-settings``, ``oracle-sessions``. The order decides which
+``oracle-documents``, ``oracle-settings``, ``oracle-signing``, ``oracle-sessions``. The order decides which
 feature has a task's one card where two speak of it. A feature that cannot be made is said in
 the web agent's log and left out; today's page and the others are served all the same. What a
 feature does in the background is part of what it hands in, and what ``doctor`` says of it stands
@@ -182,7 +187,7 @@ What waits
 
    * - What
      - Until then
-   * - Sign-offs, a task with its conversation, inspections, leftovers, adding a task, a new
+   * - A task with its conversation, inspections, leftovers, adding a task, a new
        conversation, the week's budget, trusted devices, house rules (approved boards:
        :doc:`/architecture/interfaces/oracle-app/index`)
      - today's page. The routes of a conversation are served already, and no screen asks them

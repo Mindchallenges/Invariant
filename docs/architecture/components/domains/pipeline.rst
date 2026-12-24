@@ -78,3 +78,7 @@
    merge`` landed, and when, set on the current pipeline as
    ``evidence["landed"]`` under the record's lock, which the oracle's Recent
    reviews feed reads.
+
+   ``ways_past`` and ``step_held`` (:need:`DEC_ADR_044_I1`): the ways past what refused a step, and
+   the step a gate holds from here with the line that pushes through it; ``acknowledge`` refuses a
+   guideline gate that stops the work with the same ways.

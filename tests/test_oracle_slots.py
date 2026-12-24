@@ -2,12 +2,13 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
 from typing import get_args
 
 import pytest
 
 from invariant.oracle import slots
-from invariant.oracle.contract.shared import Action, Card, CardKind, Count
+from invariant.oracle.contract.shared import Action, Card, CardKind, Count, Opens
 from invariant.oracle.slots import Contribution, arranged
 
 
@@ -111,3 +112,51 @@ class TestTheContributions:
 
     def test_no_feature_has_nothing(self):
         assert slots.waiting((), "s") == () == slots.counts((), "s") == slots.actions((), 1, "s")
+
+    def test_one_projects_cards_are_put_together_by_themselves(self):
+        two = Contribution("one", cards=lambda reads: [card("input", 1), card("input", 2, "b")])
+        assert keys(slots.waiting([two], "s", "b")) == ["input:2"]
+
+
+class TestAScreenThatIsNotThere:
+    """A feature can be left out, and what another one opens of it goes with it
+    (ADR-045 I13)."""
+
+    @staticmethod
+    def opening(kind, to):
+        return Action("open", f"Open {to}", None, Opens(kind, to, {}), None)
+
+    def feature(self, kind="screen", to="task"):
+        opens = self.opening(kind, to)
+        return Contribution(
+            "one", cards=lambda reads: [replace(card("input", since=5.0), action=opens)],
+            counts=lambda reads: [Count("n", "3 of them", opens.opens), Count("m", "plain", None)],
+            actions=lambda subject, reads: [opens, Action("do", "Do it", "k", None, None)])
+
+    def shown(self, *features):
+        return ([a.id for a in slots.actions(features, "Q1", "s")],
+                [c.id for c in slots.counts(features, "s")])
+
+    def test_an_action_or_a_count_that_opens_it_is_left_out(self):
+        assert self.shown(self.feature()) == (["do"], ["m"])
+
+    def test_with_the_feature_that_has_it_both_are_there(self):
+        there = Contribution("two", screens=("task", "conversation"))
+        assert self.shown(self.feature(), there) == (["open", "do"], ["n", "m"])
+        (found,) = slots.waiting((self.feature(), there), "s")
+        assert (found.action.id, found.where) == ("open", None)
+
+    def test_a_card_stays_and_says_where_to_act(self):
+        """Left out, the page would say that nothing waits."""
+        (found,) = slots.waiting((self.feature(),), "s")
+        assert (found.key, found.action, found.where) == (
+            "a|input:0", None, "Look at it on the Mac.")
+
+    def test_a_card_that_says_where_already_keeps_its_words(self):
+        said = replace(card("input"), action=self.opening("screen", "gone"), where="In the hall.")
+        (found,) = slots.waiting((Contribution("one", cards=lambda reads: [said]),), "s")
+        assert (found.action, found.where) == (None, "In the hall.")
+
+    @pytest.mark.parametrize("kind, to", [("today", "detail"), ("stop", "a|stop:Q1")])
+    def test_todays_page_and_a_stop_are_no_features_screens(self, kind, to):
+        assert self.shown(self.feature(kind, to)) == (["open", "do"], ["n", "m"])

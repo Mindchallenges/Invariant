@@ -223,3 +223,8 @@ first. It decides no text and no address.
 **New words and wider places** (:need:`DEC_ADR_045_I1`): ``plan_amend`` plans what ``guidelines amend``
 writes from one file, and says whether it asks the user: a rule's new words do, places added to where a
 rule looks do not.
+
+**Why a ruling is refused** (:need:`DEC_ADR_044_I1`): ``plan_except``, ``plan_loosen`` and
+``plan_retire`` ask ``core/guidelines`` whether the rule takes one at all, and print that refusal. What
+only the arguments decide, a path outside the project or a pass that is there already, they still
+refuse themselves.

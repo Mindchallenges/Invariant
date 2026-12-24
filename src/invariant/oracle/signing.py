@@ -9,7 +9,8 @@ user adds at a terminal with ``invariant guidelines signer add``, or, for a
 further key of a name already registered, approves here with one of that
 name's keys (ADR-037 rulings 5 and 6, D12). Since increment 8 a ruling's
 request may be declined with an optional note and no passkey, audited
-(rulings 25 to 27, D30). Increment 5's verdict request, its rejections and
+(rulings 25 to 27, D30), and may name the way the user wants instead, one the
+request carries (ADR-044 D8). Increment 5's verdict request, its rejections and
 its kept set's signature were retired by ADR-040 increment 5 (D10): every
 request is a ruling's. Since ADR-043 increment 2 the read is handed to
 ``oracle/panel``, which words each request as the first Needs you card and a
@@ -34,6 +35,7 @@ from collections.abc import Callable, Mapping
 from http import HTTPStatus
 from typing import Any
 
+from ..core import routes
 from ..core.errors import StateError
 from ..core.signing import (
     CHALLENGE_SECONDS,
@@ -68,6 +70,17 @@ Answer = tuple[int, dict[str, Any]]
 def _local_date(seconds: int) -> str:
     """The Mac's local date at ``seconds``, as a signer's ``added`` is written."""
     return datetime.datetime.fromtimestamp(seconds, datetime.UTC).astimezone().date().isoformat()
+
+
+def _follows(choices: Mapping[str, Any] | None, deed: routes.Deed,
+             about: Mapping[str, Any]) -> Mapping[str, Any] | None:
+    """What comes of a deed, from the ways beside a request: of the case's own
+    rule alone, or of the layer map, whose every rule is looked up alike."""
+    given = choices or {}
+    if "rule" in about and (given.get("case") or {}).get("rule") != about["rule"]:
+        return None
+    return next((offer["follows"] for offer in given.get("offers") or ()
+                 if offer["id"] == deed.like), None)
 
 
 def _error(status: int, message: str) -> Answer:
@@ -148,8 +161,25 @@ class SigningPage:
                 "command": plan.get("command", ""), "shown": list(plan.get("shown", [])),
                 "question": plan.get("question", ""), "who": request.who,
                 "reason": reason if isinstance(reason, str) else None,
+                "way": self.way(request), "choices": request.choices,
                 "when": request.when, "expires": request.expires,
                 "signed": self.desk.signature(request.id) is not None}
+
+    def way(self, request: SigningRequest) -> dict[str, Any] | None:
+        """What ``request`` asks for in words, where that is a ruling whose plan
+        says what it is about: the words of its deed, ``name``, the title of the
+        rule or the plug-in, ``line``, the same at a terminal, and ``follows``.
+        All but the last come from the plan, which is what is signed. The ways
+        beside it say only what follows, and only of the same rule (ADR-044 I4)."""
+        command, payload = str(request.plan.get("command", "")), request.plan.get("payload") or {}
+        about = payload.get("about") or {}
+        deed = routes.taken_by(command, about)
+        if deed is None:
+            return None
+        return {**deed.to_dict(), "name": about.get("title") or None,
+                "line": routes.at_a_terminal(command, about, who=request.who,
+                                             reason=payload.get("reason") or "<why>"),
+                "follows": _follows(request.choices, deed, about)}
 
     def options(self, rp_id: str) -> Answer:
         """The creation options ``navigator.credentials.create`` takes, and
@@ -212,8 +242,9 @@ class SigningPage:
     # -- a ruling declined (ADR-037 D29, D30) ---------------------------------------------
 
     def decline(self, sent: Mapping[str, Any], device: Any = None) -> Answer:
-        """A ruling's request declined, with the user's note or none. No
-        passkey: a decline writes nothing but itself, and ends the wait."""
+        """A ruling's request declined, with the user's note or none, and the
+        ``way`` they want instead or none (ADR-044 D8). No passkey: a decline
+        writes nothing but itself, and ends the wait."""
         request = self.desk.request(str(sent.get("request", "")))
         if request is None:
             return _error(HTTPStatus.NOT_FOUND, "there is no such signing request")
@@ -224,17 +255,26 @@ class SigningPage:
         if note is not None and len(note) > MAX_NOTE:
             return _error(HTTPStatus.BAD_REQUEST,
                           f"say it in at most {MAX_NOTE} characters")
+        way, route = sent.get("way"), None
+        if way is not None:
+            if not isinstance(way, str):
+                return _error(HTTPStatus.BAD_REQUEST, "the way asked for is named by its id")
+            try:
+                route = request.instead(way)
+            except SigningRefused as exc:
+                return _error(HTTPStatus.BAD_REQUEST, str(exc))
         try:
-            self.desk.decline(request.id, note, at=self._now())
+            self.desk.decline(request.id, note, at=self._now(), way=way)
         except SigningRefused as exc:
             return _error(HTTPStatus.CONFLICT, str(exc))
         line: dict[str, Any] = {"event": "signing-declined"}
         if device is not None:
             line.update({"device": device.id, "device_name": device.name})
         line.update({"request": request.id, "command": request.plan.get("command", ""),
-                     "project": request.plan.get("project", ""), "note": note})
+                     "project": request.plan.get("project", ""), "note": note, "way": way})
         self._record(line)
-        return HTTPStatus.OK, {"declined": True, "request": request.id, "note": note}
+        return HTTPStatus.OK, {"declined": True, "request": request.id, "note": note,
+                               "route": route}
 
     # -- a further key, approved on the page (ADR-037 D12, D15) ---------------------------
 

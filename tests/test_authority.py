@@ -447,12 +447,10 @@ class TestAcknowledgeAdviceRoutesSomewhereThatCanHelp:
         assert "Nothing can override it here" in text
         assert "pipeline advance" not in text
 
-    def test_the_guidelines_family_gate_names_the_override_by_guideline_id(
-        self, tmp_path
-    ):
-        """IDEA_031 A3.7, ruling 4: one guideline's findings are passed for
-        one evaluation by naming the guideline, and the gate's other
-        guidelines stay in force. The forced advance still passes them all."""
+    def test_a_guideline_gate_that_can_judge_nothing_says_so(self, tmp_path, monkeypatch):
+        """DEC_ADR_044_I1: its ways are those of the rule that stops it, and
+        here there is no change to read, so it stops on none and no override
+        would help. ``test_adr_044_blocked`` has the refusal with a rule in it."""
         root = tmp_path / "proj"
         ruleset = root / "docs" / "guidelines" / "ruleset.yaml"
         ruleset.parent.mkdir(parents=True)
@@ -463,10 +461,11 @@ class TestAcknowledgeAdviceRoutesSomewhereThatCanHelp:
             "guidelines": {"ruleset": "docs/guidelines/ruleset.yaml"},
             "enforcement": {"profile": "strict"},
         })
+        monkeypatch.chdir(root)
         text = self._refusal(m, "guidelines.mechanical_clean")
-        assert "invariant override <guideline-id> --reason" in text
-        assert "pipeline advance" in text
-        assert "invariant override guidelines.mechanical_clean" not in text
+        told = " ".join(text.split())
+        assert "Every other way: The change cannot be compared with the main branch" in told
+        assert "invariant override" not in text
 
 
 class TestAcknowledgementReachesTheHookSurface(HookHarness):

@@ -37,5 +37,10 @@
    ``own_part`` proves a logged record is about the project that asks
    (:need:`DEC_ADR_045_I17`)
 
+   A request may carry ``choices``, the ways of its case as ``core/routes`` answers them, beside its
+   plan and so in neither digest, challenge nor record. ``SigningRequest.instead`` answers the way a
+   decline names, or refuses it, and ``Decline`` and ``SigningDeclined`` carry it as ``route``
+   (:need:`DEC_ADR_044_I4`)
+
    **Never does:** read or write a file; ask anyone anything; implement a
    cryptographic primitive (``hashlib`` and ``cryptography`` do)

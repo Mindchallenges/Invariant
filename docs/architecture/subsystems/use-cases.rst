@@ -47,6 +47,8 @@ What the use cases call, each arrow with what it carries:
            MACSETD["macsettings: accepted.json"]
        end
        CBUILDS["core: builds"]
+       CBLOCKED["core: blocked"]
+       CROUTES["core: routes"]
        CDOCFMT["core: docformat"]
        CDOCLOCK["core: doclock"]
        CGUIDE["core: guidelines"]
@@ -157,6 +159,9 @@ What the use cases call, each arrow with what it carries:
        LOOKSD -- "set_aside: the session of a task put back" --> SESSION
        PIPELINE -- "carried_over: under the record's lock (ADR-046 D17)" --> CVERD
        SESSION --> FSM
+       PIPELINE -- "choices: ways_past, and the refusal of acknowledge (ADR-044 I1)" --> CBLOCKED
+       PIPELINE -- "Step, the line that pushes through it (ADR-044 I1)" --> CROUTES
+       GDOM -- "Refusal: why a pass is refused (ADR-044 I1)" --> CROUTES
        PIPELINE --> FSM
        WORKITEM --> FSM
        SESSION -- "one lock per session record, across load and save (BUG_108)" --> STORE

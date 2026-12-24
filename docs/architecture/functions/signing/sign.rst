@@ -54,23 +54,23 @@ the signature itself before it writes.
        W->>H: issue_challenge: expired challenges dropped, the new one kept
        P->>P: the tap: navigator.credentials.create first (Face ID), with the held options
        P->>W: POST /api/signing/register {attestation, client data, name}
-       W->>H: read_registration checks it; a pending registration
+       W->>H: read_registration checks it, a pending registration
        U->>H: invariant guidelines signer add <id>: the key into the user config
-       A->>A: plan the ruling; the digest of the planned confirmation
+       A->>A: plan the ruling, the digest of the planned confirmation
        A->>H: find the open request for the digest, else file one (nonce, who, when)
        A->>N: "signature wanted": project, command
        P->>W: GET /api/state: view.signing, the request, its lines and challenge
        P->>P: navigator.credentials.get (Face ID)
        P->>W: POST /api/signing/sign {request, assertion}
-       W->>H: verify_assertion with the signer's key; the signature kept
+       W->>H: verify_assertion with the signer's key, the signature kept
        A->>H: the signature, read every 2 s for up to 10 min
-       A->>A: verify again; spend the nonce; append the record to signed-rulings.jsonl
+       A->>A: verify again, spend the nonce, append the record to signed-rulings.jsonl
        A->>A: write the ruling, ruled: {..., signed: <record id>}
        Note over P,A: or, since increment 8, the user declines instead
-       P->>W: Decline…: POST /api/signing/decline {request, note} (no passkey)
-       W->>H: the decline kept beside the request (declines/<id>.json); audit signing-declined
+       P->>W: Decline…: POST /api/signing/decline {request, note, way} (no passkey)
+       W->>H: the decline kept beside the request (declines/<id>.json), audit signing-declined
        A->>H: the decline, read with the signature every 2 s
-       A->>A: nothing written; exit 1, refused "declined", the note
+       A->>A: nothing written, exit 1, refused "declined", the note and the way asked for instead
 
 **What the page shows** (:need:`DEC_ADR_037_D9`). ``view.signing`` is
 ``null`` from a server built without a ``SigningPage``. Otherwise it says
@@ -107,6 +107,10 @@ with ``refused: "declined"`` and the note, writing nothing; the same plan
 meets the same declined request until it expires (24 h), so nothing is
 filed or pushed again.
 
+**Asking for another way** (:need:`DEC_ADR_044_I4`). ``way`` beside the note is the id of a way the
+request offers. The decline keeps that way's title and the line to run, and the command answers with
+them: :doc:`/architecture/functions/signing/ways-to-settle`, "What a request carries".
+
 **A further device's key** (ADR-037 increment 3, :need:`DEC_ADR_037_D12`,
 :need:`DEC_ADR_037_D15`). A pending registration under a name that already
 has a signer is approved on the page by a key of that name, with no
@@ -142,7 +146,7 @@ under a new name, is still added at a terminal (ruling 6).
        W->>S: approve: the registration, the name's key, verify_assertion
        S->>H: spend_nonce (one use)
        S->>C: add_signer: the new key under signing.signers
-       S->>H: drop the registration; audit signer-approved
+       S->>H: drop the registration, audit signer-approved
 
 **A revoked key** (:need:`DEC_ADR_037_D13`) is no longer among the signers,
 so it signs and approves nothing here, and the view drops it from a request's

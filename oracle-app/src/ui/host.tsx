@@ -99,8 +99,8 @@ export function usePoll<T>(poll: Poll<T>): PollState<T> {
 export interface Runs {
   start(): void;
   stop(): void;
-  /** Look now: somebody is back who has not seen the page for a while. */
-  wake(): unknown;
+  /** Look now: somebody is back who has not seen the page for a while. Left out by what looks by itself. */
+  wake?(): unknown;
 }
 
 /** Runs it for as long as the screen is there, and wakes it when the page is looked at again. */
@@ -108,7 +108,7 @@ export function useRunning(runs: Runs): void {
   const { onReturn } = useLent();
   useEffect(() => {
     runs.start();
-    const leave = onReturn(() => void runs.wake());
+    const leave = onReturn(() => void runs.wake?.());
     return () => {
       leave();
       runs.stop();

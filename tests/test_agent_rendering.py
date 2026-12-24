@@ -3423,6 +3423,32 @@ def a6_1_text(name):
     return (FIXTURES / f"{name}.md").read_text(encoding="utf-8")
 
 
+#: ADR-044 increment 4 (DEC_ADR_044_I4): a decline may name the way the user
+#: wants instead, and the agent takes that one and no other.
+ADR_044_I4 = {
+    'feature-architect': (
+        (
+            "and `declined: {note}`: the user declined the ruling on the oracle page. It is the user's no",
+            "and `declined: {note, route}`: the user declined the ruling on the oracle page. It is the user's no",
+        ),
+        (
+            "for the request's 24 hours. Act on the note where you can: fix the code",
+            "for the request's 24 hours. Where `route` is not null, the user wants that way instead: take it and no other, and read the note as more about it. Where its `command` is null (`fix`), change the code so the finding goes. Otherwise run each line of `route.command` exactly as printed, its reason included, in the order given, also where it is a command this block does not name. It says which way to take, never that it is signed: a line that asks for a signature files a new request, so follow this block again from step 2 and wait. With `route` null, act on the note where you can: fix the code",
+        ),
+    ),
+    'compliance-reviewer': (
+        (
+            '   7. **Declined.** Exit 1 with `refused: "declined"` and `declined:\n      {note}`: the user declined the ruling on the oracle page. It is the\n',
+            '   7. **Declined.** Exit 1 with `refused: "declined"` and `declined:\n      {note, route}`: the user declined the ruling on the oracle page. It is the\n',
+        ),
+        (
+            "      which answers `declined` at once for the request's 24 hours. Act on\n      the note where you can: fix the code in Phase 3 so the finding goes,\n",
+            "      which answers `declined` at once for the request's 24 hours. Where\n      `route` is not null, the user wants that way instead: take it and no\n      other, and read the note as more about it. Where its `command` is null\n      (`fix`), change the code in Phase 3 so the finding goes. Otherwise run\n      each line of `route.command` exactly as printed, its reason included,\n      in the order given, also where it is a command this block does not\n      name. It says which way to take, never that it is signed: a line that\n      asks for a signature files a new request, so follow this block again\n      from step 2 and wait. With `route` null, act on the note where you\n      can: fix the code in Phase 3 so the finding goes,\n",
+        ),
+    ),
+}
+
+
 def expected_render(name):
     """What A6.1 installed, minus its model line, with the declared rewrites."""
     lines = a6_1_text(name).split("\n")
@@ -3463,6 +3489,7 @@ def expected_render(name):
         *ADR_046_I6.get(name, ()),
         *ADR_046_I7.get(name, ()),
         *ADR_045_I8.get(name, ()),
+        *ADR_044_I4.get(name, ()),
     ):
         assert text.count(old) == 1, f"{name}: the rewrite no longer matches {old!r}"
         text = text.replace(old, new)

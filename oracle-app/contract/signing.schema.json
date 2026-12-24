@@ -1,0 +1,994 @@
+{
+  "$defs": {
+    "Answered": {
+      "additionalProperties": false,
+      "description": "What became of a request once it was answered.\n\n``over`` stands above ``title``, \"Signed as Ada\" over \"A one-time pass\". ``note`` is what the user wrote with a no and ``way`` the title of the way they asked for instead, each null where there is none.",
+      "properties": {
+        "facts": {
+          "items": {
+            "$ref": "#/$defs/Detail"
+          },
+          "type": "array"
+        },
+        "note": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "over": {
+          "type": "string"
+        },
+        "says": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "title": {
+          "type": "string"
+        },
+        "way": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "over",
+        "title",
+        "says",
+        "facts",
+        "note",
+        "way"
+      ],
+      "type": "object"
+    },
+    "Change": {
+      "additionalProperties": false,
+      "description": "A change that was begun, and how it stands.\n\n``working`` until its request is filed or it is over, ``asks`` with ``ask`` while the passkey is waited for, ``done`` once at least one project was changed, ``not_done`` where none was: it was declined, too late, or could not be written, and ``says`` why. ``says`` is one sentence in every state, \"Changed to 85 %.\" when done. ``holds`` is \"In Billing, from the next task on.\" when done, else null. ``steps`` are there once it is over.",
+      "properties": {
+        "ask": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SettingAsk"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "holds": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "says": {
+          "type": "string"
+        },
+        "state": {
+          "enum": [
+            "working",
+            "asks",
+            "done",
+            "not_done"
+          ],
+          "type": "string"
+        },
+        "steps": {
+          "items": {
+            "$ref": "#/$defs/ChangedStep"
+          },
+          "type": "array"
+        },
+        "turn": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "turn",
+        "state",
+        "ask",
+        "says",
+        "holds",
+        "steps"
+      ],
+      "type": "object"
+    },
+    "ChangedStep": {
+      "additionalProperties": false,
+      "description": "What became of one project's part. ``why`` is the reason where it was not changed, else null.",
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "ok": {
+          "type": "boolean"
+        },
+        "why": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "name",
+        "ok",
+        "why"
+      ],
+      "type": "object"
+    },
+    "Declining": {
+      "additionalProperties": false,
+      "description": "A no. ``note`` is what the agent reads, or null, and ``way`` the id of the way asked for instead, one the request offers, or null.",
+      "properties": {
+        "note": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "request": {
+          "type": "string"
+        },
+        "way": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "request",
+        "note",
+        "way"
+      ],
+      "type": "object"
+    },
+    "Detail": {
+      "additionalProperties": false,
+      "description": "A name and its value, for what is technical.",
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "value": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "value"
+      ],
+      "type": "object"
+    },
+    "Follows": {
+      "additionalProperties": false,
+      "description": "What comes of it when the work lands without a fix.\n\n``permanent`` says that nobody is asked about this again. ``says`` begins with the short of it in a sentence of its own, \"Permanent.\" or \"It comes back.\", which is drawn bold. ``adds`` is the rule's own sentence, or null.",
+      "properties": {
+        "adds": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "permanent": {
+          "type": "boolean"
+        },
+        "says": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "permanent",
+        "says",
+        "adds"
+      ],
+      "type": "object"
+    },
+    "Here": {
+      "additionalProperties": false,
+      "description": "This device: whether it can make a passkey and why not, or null, and whether it ``has`` one that can sign already.",
+      "properties": {
+        "can": {
+          "type": "boolean"
+        },
+        "has": {
+          "type": "boolean"
+        },
+        "why_not": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "can",
+        "why_not",
+        "has"
+      ],
+      "type": "object"
+    },
+    "Made": {
+      "additionalProperties": false,
+      "description": "A passkey the browser made, and the name it signs with.",
+      "properties": {
+        "attestation_object": {
+          "type": "string"
+        },
+        "challenge_id": {
+          "type": "string"
+        },
+        "client_data_json": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "challenge_id",
+        "name",
+        "attestation_object",
+        "client_data_json"
+      ],
+      "type": "object"
+    },
+    "Making": {
+      "additionalProperties": false,
+      "description": "What the browser takes to make a passkey, good until ``expires``.",
+      "properties": {
+        "challenge": {
+          "type": "string"
+        },
+        "challenge_id": {
+          "type": "string"
+        },
+        "expires": {
+          "type": "number"
+        },
+        "rp_id": {
+          "type": "string"
+        },
+        "user_id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "challenge_id",
+        "challenge",
+        "rp_id",
+        "user_id",
+        "expires"
+      ],
+      "type": "object"
+    },
+    "NewKey": {
+      "additionalProperties": false,
+      "description": "A passkey that was made and signs nothing until somebody says yes. ``device`` is null where the Mac does not know it. ``ask`` is null where this page cannot approve it; ``line`` approves it at the Mac.",
+      "properties": {
+        "ask": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SettingAsk"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "at": {
+          "type": "number"
+        },
+        "device": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "line": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "pending": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "pending",
+        "name",
+        "device",
+        "at",
+        "ask",
+        "line"
+      ],
+      "type": "object"
+    },
+    "Refusing": {
+      "additionalProperties": false,
+      "description": "\"It is not mine\": the waiting passkey goes at once.",
+      "properties": {
+        "pending": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "pending"
+      ],
+      "type": "object"
+    },
+    "Removing": {
+      "additionalProperties": false,
+      "description": "The wish to remove a passkey, which another one signs.",
+      "properties": {
+        "signer": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "signer"
+      ],
+      "type": "object"
+    },
+    "SettingAsk": {
+      "additionalProperties": false,
+      "description": "What the passkey is asked, all but ``rp_id`` as base64url text.\n\n``request`` is the request that is signed and ``keys`` the keys that may sign it. It stays the same for as long as its change asks, so one that was read a while ago is still good.",
+      "properties": {
+        "challenge": {
+          "type": "string"
+        },
+        "keys": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "request": {
+          "type": "string"
+        },
+        "rp_id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "request",
+        "challenge",
+        "keys",
+        "rp_id"
+      ],
+      "type": "object"
+    },
+    "Signature": {
+      "additionalProperties": false,
+      "description": "What the passkey gave, and the request it is for. For a new passkey that waits for a yes, ``request`` is that key's own waiting id.",
+      "properties": {
+        "authenticator_data": {
+          "type": "string"
+        },
+        "client_data_json": {
+          "type": "string"
+        },
+        "key_id": {
+          "type": "string"
+        },
+        "request": {
+          "type": "string"
+        },
+        "signature": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "request",
+        "key_id",
+        "authenticator_data",
+        "client_data_json",
+        "signature"
+      ],
+      "type": "object"
+    },
+    "Signers": {
+      "additionalProperties": false,
+      "description": "Who can sign, what waits for a yes, and what this device can do.",
+      "properties": {
+        "here": {
+          "$ref": "#/$defs/Here"
+        },
+        "keys": {
+          "items": {
+            "$ref": "#/$defs/SigningKey"
+          },
+          "type": "array"
+        },
+        "says": {
+          "type": "string"
+        },
+        "technical": {
+          "items": {
+            "$ref": "#/$defs/Detail"
+          },
+          "type": "array"
+        },
+        "waiting": {
+          "items": {
+            "$ref": "#/$defs/NewKey"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "says",
+        "here",
+        "waiting",
+        "keys",
+        "technical"
+      ],
+      "type": "object"
+    },
+    "SigningKey": {
+      "additionalProperties": false,
+      "description": "One passkey that can sign. ``devices`` are the devices known to hold it, ``here`` says that this is one. ``added`` is a day as it is read, ``last`` when it signed last, or null.",
+      "properties": {
+        "added": {
+          "type": "string"
+        },
+        "devices": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "here": {
+          "type": "boolean"
+        },
+        "last": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "name": {
+          "type": "string"
+        },
+        "signer": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "signer",
+        "name",
+        "devices",
+        "here",
+        "added",
+        "last"
+      ],
+      "type": "object"
+    },
+    "SigningOffer": {
+      "additionalProperties": false,
+      "description": "Whether the change can be signed on this page now, and why not, or null. ``line`` is the command that makes the same change at the Mac.",
+      "properties": {
+        "can": {
+          "type": "boolean"
+        },
+        "line": {
+          "type": "string"
+        },
+        "why_not": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "can",
+        "why_not",
+        "line"
+      ],
+      "type": "object"
+    },
+    "Signoff": {
+      "additionalProperties": false,
+      "description": "What an agent asks the user to sign, whole.\n\n``project``, ``name`` and ``tint`` are null for the Mac itself. ``says`` is the first line. ``follows``, ``recorded``, ``reason`` and ``warning`` are null where there is nothing to say, and ``more`` is what stands behind \"More about this choice\". ``signs`` is the plain table of what is signed, empty where the engine has no words for it, and ``lines`` the plan's own lines, always whole. ``ask`` is what the passkey is asked, null where this page cannot sign it, which ``signing`` explains. ``others`` are the other ways through, null where the request came with none. ``said`` is null while ``state`` is ``open``.",
+      "properties": {
+        "ask": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SettingAsk"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "does": {
+          "type": "string"
+        },
+        "ends": {
+          "type": "number"
+        },
+        "follows": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Follows"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "id": {
+          "type": "string"
+        },
+        "lines": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "more": {
+          "items": {
+            "$ref": "#/$defs/Detail"
+          },
+          "type": "array"
+        },
+        "name": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "others": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Ways"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "project": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "reason": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "recorded": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "said": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Answered"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "says": {
+          "type": "string"
+        },
+        "signing": {
+          "$ref": "#/$defs/SigningOffer"
+        },
+        "signs": {
+          "items": {
+            "$ref": "#/$defs/Detail"
+          },
+          "type": "array"
+        },
+        "since": {
+          "type": "number"
+        },
+        "state": {
+          "enum": [
+            "open",
+            "signed",
+            "declined",
+            "ended"
+          ],
+          "type": "string"
+        },
+        "technical": {
+          "items": {
+            "$ref": "#/$defs/Detail"
+          },
+          "type": "array"
+        },
+        "tint": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "title": {
+          "type": "string"
+        },
+        "warning": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "who": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "project",
+        "name",
+        "tint",
+        "state",
+        "title",
+        "says",
+        "since",
+        "ends",
+        "does",
+        "follows",
+        "recorded",
+        "more",
+        "who",
+        "reason",
+        "warning",
+        "signs",
+        "lines",
+        "signing",
+        "ask",
+        "others",
+        "said",
+        "technical"
+      ],
+      "type": "object"
+    },
+    "Stopping": {
+      "additionalProperties": false,
+      "description": "\"Go back\" from the passkey while a removal asks for it. The removal ends before this is answered.",
+      "properties": {
+        "turn": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "turn"
+      ],
+      "type": "object"
+    },
+    "Way": {
+      "additionalProperties": false,
+      "description": "One way through, in the words the engine has for it everywhere.\n\n``when`` stands under its title: when it is right, or for the fix who does it. The fix alone is ``recommended``, and nothing follows it, so ``follows`` is null there. ``line`` is what to run, and is there only where ``at_mac`` says that it cannot be taken from here. ``note`` says something more, or is null, and ``then`` what comes after the button.",
+      "properties": {
+        "at_mac": {
+          "type": "boolean"
+        },
+        "cost": {
+          "type": "string"
+        },
+        "does": {
+          "type": "string"
+        },
+        "follows": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Follows"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "good": {
+          "type": "string"
+        },
+        "id": {
+          "type": "string"
+        },
+        "line": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "note": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "reach": {
+          "type": "string"
+        },
+        "recommended": {
+          "type": "boolean"
+        },
+        "recorded": {
+          "type": "string"
+        },
+        "skips": {
+          "type": "string"
+        },
+        "then": {
+          "type": "string"
+        },
+        "title": {
+          "type": "string"
+        },
+        "undo": {
+          "type": "string"
+        },
+        "when": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "title",
+        "when",
+        "recommended",
+        "at_mac",
+        "does",
+        "follows",
+        "reach",
+        "skips",
+        "recorded",
+        "undo",
+        "good",
+        "cost",
+        "note",
+        "line",
+        "then"
+      ],
+      "type": "object"
+    },
+    "Ways": {
+      "additionalProperties": false,
+      "description": "Every way through one thing that stops the work, in the order they are drawn.",
+      "properties": {
+        "open": {
+          "items": {
+            "$ref": "#/$defs/Way"
+          },
+          "type": "array"
+        },
+        "withheld": {
+          "items": {
+            "$ref": "#/$defs/Withheld"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "open",
+        "withheld"
+      ],
+      "type": "object"
+    },
+    "Withheld": {
+      "additionalProperties": false,
+      "description": "A way somebody might look for and that is not possible here, and why.",
+      "properties": {
+        "title": {
+          "type": "string"
+        },
+        "why": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "title",
+        "why"
+      ],
+      "type": "object"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "x-owner": "oracle-signing",
+  "x-routes": [
+    {
+      "answer": {
+        "$ref": "#/$defs/Signoff"
+      },
+      "method": "GET",
+      "path": "/api/v1/signing/request",
+      "request": null
+    },
+    {
+      "answer": {
+        "$ref": "#/$defs/Signoff"
+      },
+      "method": "POST",
+      "path": "/api/v1/signing/sign",
+      "request": {
+        "$ref": "#/$defs/Signature"
+      }
+    },
+    {
+      "answer": {
+        "$ref": "#/$defs/Signoff"
+      },
+      "method": "POST",
+      "path": "/api/v1/signing/decline",
+      "request": {
+        "$ref": "#/$defs/Declining"
+      }
+    },
+    {
+      "answer": {
+        "$ref": "#/$defs/Signers"
+      },
+      "method": "GET",
+      "path": "/api/v1/signing/signers",
+      "request": null
+    },
+    {
+      "answer": {
+        "$ref": "#/$defs/Making"
+      },
+      "method": "POST",
+      "path": "/api/v1/signing/signers/begin",
+      "request": null
+    },
+    {
+      "answer": {
+        "$ref": "#/$defs/Signers"
+      },
+      "method": "POST",
+      "path": "/api/v1/signing/signers/add",
+      "request": {
+        "$ref": "#/$defs/Made"
+      }
+    },
+    {
+      "answer": {
+        "$ref": "#/$defs/Signers"
+      },
+      "method": "POST",
+      "path": "/api/v1/signing/signers/approve",
+      "request": {
+        "$ref": "#/$defs/Signature"
+      }
+    },
+    {
+      "answer": {
+        "$ref": "#/$defs/Signers"
+      },
+      "method": "POST",
+      "path": "/api/v1/signing/signers/refuse",
+      "request": {
+        "$ref": "#/$defs/Refusing"
+      }
+    },
+    {
+      "answer": {
+        "$ref": "#/$defs/Change"
+      },
+      "method": "POST",
+      "path": "/api/v1/signing/signers/remove",
+      "request": {
+        "$ref": "#/$defs/Removing"
+      }
+    },
+    {
+      "answer": {
+        "$ref": "#/$defs/Change"
+      },
+      "method": "GET",
+      "path": "/api/v1/signing/signers/removal",
+      "request": null
+    },
+    {
+      "answer": {
+        "$ref": "#/$defs/Change"
+      },
+      "method": "POST",
+      "path": "/api/v1/signing/signers/removal/sign",
+      "request": {
+        "$ref": "#/$defs/Signature"
+      }
+    },
+    {
+      "answer": {
+        "$ref": "#/$defs/Change"
+      },
+      "method": "POST",
+      "path": "/api/v1/signing/signers/removal/stop",
+      "request": {
+        "$ref": "#/$defs/Stopping"
+      }
+    }
+  ]
+}

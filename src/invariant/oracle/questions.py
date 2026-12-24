@@ -250,7 +250,8 @@ def heard(question: Filed, hearing: Hearing) -> contract.Heard:
 
 def contribution(page: QuestionPage) -> Contribution:
     """The feature as the host is handed it."""
-    return Contribution(FEATURE, routes=page.routes(), cards=page.cards, actions=page.actions)
+    return Contribution(FEATURE, routes=page.routes(), cards=page.cards, actions=page.actions,
+                        screens=(SCREEN,))
 
 
 class QuestionPage:

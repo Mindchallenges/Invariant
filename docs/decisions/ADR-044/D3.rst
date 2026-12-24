@@ -39,7 +39,8 @@ ADR-044: D3 to D7
         - Permanent. Once it is in the project's history, a later change
           can take it out of the file, but not out of the history.
 
-   **The guidelines**, each read in the code on 2026-12-22:
+   **The guidelines**, each read in the code on 2026-12-22, and again on 2026-12-24 for
+   increment 1 (:need:`DEC_ADR_044_I1`), which found every row as it stands:
 
    .. list-table::
       :header-rows: 1
@@ -458,6 +459,8 @@ ADR-044: D3 to D7
    :status: accepted
    :part_of: DEC_ADR_044
    :affects: COMP_CORE_SIGNING, COMP_CORE_SIGNINGSTORE, COMP_DOMAINS_SIGNING, COMP_CMD_GUIDELINES
+
+   *Built 2026-12-24 as* :need:`DEC_ADR_044_I4` *says.*
 
    *Design reading.* A request gains ``choices``, the :need:`DEC_ADR_044_D1`
    data for the case it is about, and for the route it asks for. It is not

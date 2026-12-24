@@ -143,7 +143,7 @@ passkeys may sign a ruling, written only by ``invariant guidelines signer
 add`` at a terminal or, for a further key of a name already registered, by
 the oracle page's approval (:need:`DEC_ADR_037_D12`); the keys revoked,
 written only by ``invariant guidelines signer revoke`` at a terminal
-(:need:`DEC_ADR_037_D13`); and how long a ruling command waits for a signature
+(:need:`DEC_ADR_037_D13`) or on the word of a key that stays (:need:`DEC_ADR_045_I19`); and how long a ruling command waits for a signature
 (``wait_minutes``, 10 by default, at most 120); and, since ADR-037 increment 7
 (:need:`DEC_ADR_037_D22`), the model line: a queue entry whose model stands at
 or above ``minimum_model`` on ``model_ladder`` is written only once the user

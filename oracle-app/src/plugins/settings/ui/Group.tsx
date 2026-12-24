@@ -1,5 +1,5 @@
 import { useId, useState } from "react";
-import { TODAY, addressOf } from "../../../sdk";
+import { ScreenLink, TODAY, addressOf, useHasScreen } from "../../../sdk";
 import type { Opens, SettingRow, SettingsGroup } from "../entities/contract";
 import styles from "./Group.module.css";
 import { Lock } from "./Lock";
@@ -43,6 +43,8 @@ export function Group({ group: { title, more, rows }, onOpen }: GroupProps) {
 
 function Row({ row, onOpen }: { row: SettingRow; onOpen: (key: string) => void }) {
   const under = row.mac ? WORDS.onThisMac : row.others;
+  const { opens } = row;
+  const hasScreen = useHasScreen(opens?.to ?? "");
   const inside = (
     <>
       <span className={styles.name}>
@@ -58,13 +60,24 @@ function Row({ row, onOpen }: { row: SettingRow; onOpen: (key: string) => void }
       </span>
     </>
   );
-  return row.opens === null ? (
+  if (opens?.kind === "screen" && hasScreen) {
+    return (
+      <ScreenLink screen={opens.to} query={opens.query} className={styles.whole}>
+        {inside}
+      </ScreenLink>
+    );
+  }
+  if (opens?.kind === "today") {
+    return (
+      <a className={styles.whole} href={todayAt(opens)}>
+        {inside}
+      </a>
+    );
+  }
+  // Also where the app was built without that screen: the row's sheet says where it is done.
+  return (
     <button type="button" className={styles.whole} aria-haspopup="dialog" onClick={() => onOpen(row.key)}>
       {inside}
     </button>
-  ) : (
-    <a className={styles.whole} href={todayAt(row.opens)}>
-      {inside}
-    </a>
   );
 }

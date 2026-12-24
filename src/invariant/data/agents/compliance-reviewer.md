@@ -460,10 +460,18 @@ session's worktree:
       2 (a file changed since the plan was signed): bail `[NEEDS-USER]` with
       the command's output in full; never rerun it blindly.
    7. **Declined.** Exit 1 with `refused: "declined"` and `declined:
-      {note}`: the user declined the ruling on the oracle page. It is the
+      {note, route}`: the user declined the ruling on the oracle page. It is the
       user's no, not a wait that ended: never run the same command again,
-      which answers `declined` at once for the request's 24 hours. Act on
-      the note where you can: fix the code in Phase 3 so the finding goes,
+      which answers `declined` at once for the request's 24 hours. Where
+      `route` is not null, the user wants that way instead: take it and no
+      other, and read the note as more about it. Where its `command` is null
+      (`fix`), change the code in Phase 3 so the finding goes. Otherwise run
+      each line of `route.command` exactly as printed, its reason included,
+      in the order given, also where it is a command this block does not
+      name. It says which way to take, never that it is signed: a line that
+      asks for a signature files a new request, so follow this block again
+      from step 2 and wait. With `route` null, act on the note where you
+      can: fix the code in Phase 3 so the finding goes,
       or change the proposal it objects to (another path, fingerprint,
       reason or rule), which is another plan and so another request, and
       follow this block again from step 2. With no note, or one you cannot

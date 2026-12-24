@@ -31,5 +31,8 @@
    A request may carry its parts and the run of the page that filed it; both
    stay on this Mac (:need:`DEC_ADR_045_I17`, :need:`DEC_ADR_045_I18`)
 
+   It keeps the ways a request carries as they were when it was filed, and with a decline the way the
+   user wants instead, once the request answers for it (:need:`DEC_ADR_044_I4`)
+
    **Never does:** verify a signature (``core/signing`` does); decide when a
    request is filed or a record written (``domains/signing`` does)

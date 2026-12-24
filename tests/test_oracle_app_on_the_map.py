@@ -1,7 +1,7 @@
 """The Oracle app's features on this project's map of plug-ins
 (DEC_ADR_045_I4B): what each holds, by which file it is loaded, and what of the
 host it may import. The rules the map derives are asked over every file of the
-four and over the two composition roots, not only over a change's own.
+five and over the two composition roots, not only over a change's own.
 """
 
 from __future__ import annotations
@@ -30,6 +30,7 @@ ENTRIES = {
     "oracle-documents": f"{ORACLE}/documents/feature.py",
     "oracle-settings": f"{ORACLE}/settings.py",
     "oracle-questions": f"{ORACLE}/questions.py",
+    "oracle-signing": f"{ORACLE}/signoffs.py",
 }
 
 
@@ -95,8 +96,13 @@ def test_every_module_of_the_lines_is_theirs(block):
     assert all([p.id for p in block.holders(rel)] == ["oracle-queues"] for rel in named)
 
 
+def test_every_module_of_the_sign_offs_is_theirs(block):
+    assert [rel for rel in held_by(block, "oracle-signing") if rel.startswith(ORACLE)] == [
+        f"{ORACLE}/{name}.py" for name in ("signerkeys", "signoffs", "signoffwords")]
+
+
 @pytest.mark.parametrize("module", [
-    "speech", "questionstep", "signedruns", "reads", "slots", "todaycards", "conversations"])
+    "speech", "questionstep", "signedruns", "signing", "devices", "reads", "slots", "todaycards", "conversations"])
 def test_what_others_need_too_stays_the_hosts(block, module):
     assert block.holders(f"{ORACLE}/{module}.py") == ()
 
@@ -150,7 +156,7 @@ def test_no_file_of_a_feature_or_a_root_imports_past_the_map(ruleset, block, ref
     named = tuple(f"plugins.{plugin_id}." for plugin_id in ENTRIES)
     rules = [rule for rule in ruleset.rules if rule.id.startswith(
         (*named, "plugins.host-imports", "plugins.composition-root", "plugins.presence"))]
-    assert len(rules) == 4 * 4 + 3
+    assert len(rules) == 5 * 4 + 3
     held = [rel for plugin_id in ENTRIES for rel in held_by(block, plugin_id)]
     assert len(held) > 150
     host = [rel for rel in files_under("oracle-app/src", ORACLE, "src/invariant/cli")

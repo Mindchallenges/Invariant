@@ -140,37 +140,12 @@ def test_a_row_of_a_project_the_reads_do_not_have_is_passed_over():
     assert TodayCards(lambda: machine.document).cards(reads) == []
 
 
-# -- a sign-off, and Oracle itself -----------------------------------------------------------
+# -- Oracle itself ---------------------------------------------------------------------------
 
 
-REQUEST = {"id": "a1b2", "project": "example.org/acme/Billing", "command": "override",
-           "when": NOW - 60, "signed": False}
-
-
-def test_a_sign_off_opens_its_screen_and_says_for_what():
-    requests = [REQUEST, {**REQUEST, "id": "c3", "project": "example.org/acme/Website",
-                          "command": "something new", "when": None},
-                {**REQUEST, "id": "d4", "signed": True}]
-    known, other = cards(billing(), requests=lambda: requests)
-    assert (known.kind, known.project, known.name, known.tint) == (
-        "signature", BILLING, "Billing", 0)
-    assert known.says == "Billing asks for your sign-off: a one-time pass for a task."
-    assert known.action.opens == Opens("today", "signature", {"key": "a1b2"})
-    assert known.since == NOW - 60 and known.session is None
-    assert (other.project, other.name, other.tint, other.since) == (None, "Website", None, None)
-    assert "something only you can allow" in other.says
-
-
-def test_sign_offs_that_cannot_be_read_are_said():
-    def broken():
-        raise StateError("no")
-
-    (card,) = cards(billing(), requests=broken)
-    assert (card.kind, card.where) == ("problem", "Look at it on the Mac.")
-
-
-def test_every_command_that_files_a_request_has_its_words():
-    assert set(panel._RULINGS) <= set(todaycards._SIGNS)
+def test_a_sign_off_is_no_card_of_these():
+    """It has a screen in the app, whose own feature draws its card (I13)."""
+    assert "signature" not in {cause.kind for cause in todaycards._CAUSES.values()}
 
 
 def test_oracle_being_older_than_the_mac_has_it_is_a_card():
@@ -211,8 +186,7 @@ def test_it_is_the_hosts_own_contribution():
 
 
 def test_no_word_the_app_left_behind_is_in_it():
-    commands = set(todaycards._SIGNS)
-    assert [t for t in old_words(in_the_source_of(todaycards)) if t not in commands] == []
+    assert old_words(in_the_source_of(todaycards)) == []
 
 
 def test_two_projects_keep_their_own_colours():

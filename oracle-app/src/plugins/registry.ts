@@ -6,10 +6,12 @@ import documents from "./documents";
 import questions from "./questions";
 import queues from "./queues";
 import settings from "./settings";
+import signing from "./signing";
 
 export const registry: Readonly<Record<string, Plugin>> = {
   "oracle-queues": queues,
   "oracle-documents": documents,
   "oracle-settings": settings,
   "oracle-questions": questions,
+  "oracle-signing": signing,
 };

@@ -45,6 +45,9 @@ from ..core.manifest import (
     project_relative,
     read_in_repo,
 )
+from ..core.routes import drawn as ways_drawn
+from ..core.routes import lines as way_lines
+from ..core.routes import next_step, withdraw_line
 from ..core.rules import (
     HELD_OUT_OF_STANDDOWN,
     RuleContext,
@@ -144,20 +147,36 @@ def worth_reporting(verdict, verbose: bool) -> bool:
     return True
 
 
-def report_verdicts(verdicts, args) -> None:
+def report_verdicts(verdicts, args, choices=()) -> None:
+    """The verdicts a reader is owed, then the ways past what stops the work
+    where ``choices`` has them (ADR-044 I1)."""
     if getattr(args, "json", False):
         return
     verbose = getattr(args, "verbose", False)
     for verdict in verdicts:
         if worth_reporting(verdict, verbose):
-            print(verdict.render(), file=sys.stderr)
+            print(verdict_text(verdict, choices), file=sys.stderr)
+    if choices:
+        print("\n".join(["", *way_lines(choices)]), file=sys.stderr)
 
 
-def verdicts_payload(verdicts) -> list[dict]:
-    return [_verdict_payload(v) for v in verdicts]
+def verdict_text(verdict, choices=()) -> str:
+    """A verdict as a terminal prints it. Where ``choices`` tells how it can be
+    settled its fix lines stand there; where nobody told it, one line leads to
+    the command that does."""
+    if any(verdict.rule_id in found.case.gates for found in choices):
+        return replace(verdict, verdict=replace(verdict.verdict, fixes=())).render()
+    if verdict.blocks and verdict.verdict.stopped:
+        return (f"{verdict.render()}\n"
+                f"        to see how it can be settled: invariant check {verdict.rule_id}")
+    return verdict.render()
 
 
-def _verdict_payload(v) -> dict:
+def verdicts_payload(verdicts, choices=()) -> list[dict]:
+    return [_verdict_payload(v, choices) for v in verdicts]
+
+
+def _verdict_payload(v, choices=()) -> dict:
     payload = {
         "rule": v.rule_id,
         "level": v.level.value,
@@ -170,6 +189,10 @@ def _verdict_payload(v) -> dict:
     # Only a rule that computes findings carries them (ADR-012 D5, DN-16).
     if v.verdict.findings is not None:
         payload["findings"] = [dict(record) for record in v.verdict.findings]
+    # Only a gate whose ways past were asked for carries them (ADR-044 D6).
+    told = [found.to_dict() for found in choices if v.rule_id in found.case.gates]
+    if told:
+        payload["choices"] = told
     return payload
 
 
@@ -5456,9 +5479,18 @@ def cmd_override(args) -> int:
             # was shown, never one made while they were asked (BUG_203).
             shown.append(f"  over your overturn of its verdict: {overturn.note}")
             over = overturn.name
-        payload = {"rule": args.rule, "reason": args.reason, "by": name}
+        from ..core.rules import load_ruleset
+
+        ruleset, _failed = load_ruleset(rc)
+        rule = ruleset.any_rule(args.rule) if ruleset is not None else None
+        # What is signed says what it is on, a finding of the user's own among it.
+        about = {"rule": args.rule, "title": rule.title if rule is not None else "",
+                 **({"over": overturn.note} if overturn is not None else {})}
+        payload = {"rule": args.rule, "reason": args.reason, "by": name, "session": session.id,
+                   "about": about}
         confirmed = _confirmed(args, shown, payload, "Grant this override?", ctx=ctx,
-                               command="override", by=name)
+                               command="override", by=name,
+                               choices=_ways_about(ctx, args.rule, "once"))
         if confirmed is None:
             return 1
         by = confirmed.who or name
@@ -7603,7 +7635,8 @@ def cmd_pipeline_start(args) -> int:
 def cmd_pipeline_ack(args) -> int:
     ctx = Context(session_id=args.id)
     session = ctx.require_session()
-    pipeline = ctx.pipelines.acknowledge(session.id, args.rule, args.reason)
+    pipeline = ctx.pipelines.acknowledge(
+        session.id, args.rule, args.reason, session=session.to_dict(), cwd=ctx.cwd)
     return emit(
         args,
         pipeline.to_dict(),
@@ -7773,7 +7806,7 @@ def cmd_pipeline_gates(args) -> int:
         verdicts = ctx.pipelines.evaluate_gates(
             session.id, target=args.state, session=session.to_dict(), cwd=ctx.cwd
         )
-        text = "\n".join(v.render() for v in verdicts) or "no gates on this transition"
+        text = "\n".join(verdict_text(v) for v in verdicts) or "no gates on this transition"
         text += f"\n\n{summarise(verdicts)}"
         return emit(args, {"gates": verdicts_payload(verdicts)}, text)
 
@@ -7787,8 +7820,8 @@ def cmd_pipeline_gates(args) -> int:
     )
     blocks = []
     for target, verdicts in by_target.items():
-        rendered = "\n".join("  " + v.render() for v in verdicts) or "  (ungated)"
-        blocks.append(f"to {target}:\n{rendered}")
+        told = "\n".join("  " + verdict_text(v) for v in verdicts) or "  (ungated)"
+        blocks.append(f"to {target}:\n{told}")
     flat = [v for verdicts in by_target.values() for v in verdicts]
     seen: dict[str, object] = {}
     for verdict in flat:
@@ -7821,9 +7854,12 @@ def cmd_pipeline_advance(args) -> int:
             cwd=ctx.cwd,
         )
     except GateFailure as exc:
-        report_verdicts(exc.verdicts, args)
+        choices = ctx.pipelines.ways_past(
+            session.id, exc.verdicts, args.state, session=session.to_dict(), cwd=ctx.cwd)
+        report_verdicts(exc.verdicts, args, choices)
         if getattr(args, "json", False):
-            print(json.dumps({"advanced": False, "gates": verdicts_payload(exc.verdicts)}, indent=2))
+            print(json.dumps(
+                {"advanced": False, "gates": verdicts_payload(exc.verdicts, choices)}, indent=2))
         _record_cli_refusal(ctx, session, exc.verdicts)
         raise
     _lift_cli_refusal(ctx, session)
@@ -7892,7 +7928,7 @@ def _spend_guideline_overrides(ctx, session, verdicts) -> None:
                 print(
                     f"[override] {guideline}: passed deliberately, and still held: the "
                     f"session's record is busy, so it could not be marked spent; withdraw "
-                    f"it with invariant override {guideline} --clear",
+                    f"it with {withdraw_line(guideline)}",
                     file=sys.stderr,
                 )
                 continue
@@ -9648,7 +9684,7 @@ def _signing_sleep(seconds: float) -> None:
 def _confirmed(
     args, shown: list[str], payload: dict, question: str, *, ctx: Context, command: str,
     files: Sequence = (), by: str | None = None, log_rel: str | None = None, log=None,
-    refused: str | None = None,
+    refused: str | None = None, choices: Callable[[], dict | None] | None = None,
 ) -> _Confirmed | None:
     """The user's confirmation of a ruling (ADR-032 D7, ADR-037 ruling 1).
 
@@ -9657,7 +9693,8 @@ def _confirmed(
     planned confirmation is signed on the oracle page (:func:`_signed`).
     ``None`` (the refusal or the decline printed) when there is no yes. ``log`` keeps
     the signed record in place of the project's own, and ``refused`` is said where nobody
-    can be asked: both for a yes that rules on no guideline (ADR-046 D10)."""
+    can be asked: both for a yes that rules on no guideline (ADR-046 D10).
+    ``choices`` answers the ways of the case ruled on (:func:`_ways_about`)."""
     if not getattr(args, "json", False) and _stdin_is_terminal():
         print("\n".join(shown))
         try:
@@ -9676,11 +9713,43 @@ def _confirmed(
              "\n".join([*shown, refused or _NOT_AT_A_TERMINAL]))
         return None
     return _signed(args, shown, payload, question, config, ctx=ctx, command=command,
-                   files=files, by=by, log_rel=log_rel, log=log)
+                   files=files, by=by, log_rel=log_rel, log=log, choices=choices)
+
+
+def _ways_about(ctx: Context, target: str, way: str | None,
+                **on: str | None) -> Callable[[], dict | None]:
+    """What a signing request for a ruling on ``target`` carries beside its plan
+    (ADR-044 D7): the ways past what stops the work on it, judged as ``check``
+    judges it, when it is asked. ``on`` is what a pass is for, its path and its
+    fingerprint: the way is named only where it offers that. It answers ``None``,
+    and says so, where that cannot be judged: what the user signs does not rest on it."""
+    from ..core.blocked import asked_about
+    from ..core.rules import TELLING_GATES
+
+    def ways() -> dict | None:
+        try:
+            rule_ctx = ctx.rule_context()
+            found = _choices_here(ctx, rule_ctx, evaluate(sorted(TELLING_GATES), rule_ctx))
+        except InvariantError as exc:
+            print(f"the other ways cannot be shown: {exc}", file=sys.stderr)
+            return None
+        return asked_about(found, target, way, **on)
+
+    return ways
+
+
+def _ways_shown(request) -> list[str]:
+    """The ways a signing request carries, as a refused step prints them, and
+    which of them it asks for."""
+    if request.choices is None:
+        return []
+    asked = [f"This request asks for: {way['title']} [{way['id']}]"
+             for way in request.choices["offers"] if way["id"] == request.choices["way"]]
+    return ["", *ways_drawn([request.choices]), "", *asked]
 
 
 def _signed(args, shown, payload, question, config, *, ctx, command, files, by, log_rel,
-            log=None):
+            log=None, choices=None):
     """The signed route (ADR-037 D1): the request filed or found, announced,
     waited for, verified and logged by ``domains/signing``; declined on the
     oracle page, nothing is written (D31)."""
@@ -9696,7 +9765,7 @@ def _signed(args, shown, payload, question, config, *, ctx, command, files, by, 
 
     def waiting(request) -> None:
         print("\n".join([
-            *shown,
+            *shown, *_ways_shown(request),
             (f"waiting for a signature: request {request.id} asks {request.who} to sign "
              f"it on the oracle page (up to {minutes:g} min)"),
         ]), file=sys.stderr, flush=True)
@@ -9705,7 +9774,8 @@ def _signed(args, shown, payload, question, config, *, ctx, command, files, by, 
                          clock=_signing_clock, sleep=_signing_sleep,
                          wait_seconds=minutes * 60, waiting=waiting)
     try:
-        outcome = flow.confirm(confirmation, by=by, log=log or _ruling_log(ctx, log_rel))
+        outcome = flow.confirm(confirmation, by=by, log=log or _ruling_log(ctx, log_rel),
+                               choices=choices)
     except SigningRefused as exc:
         emit(args, {**payload, "written": False, "refused": str(exc), "signed": None},
              "\n".join([*shown, f"refused: {exc}. Nothing was written."]))
@@ -9719,8 +9789,8 @@ def _signed(args, shown, payload, question, config, *, ctx, command, files, by, 
              f"nothing was written.")
         return None
     if isinstance(outcome, Declined):
-        declined = SigningDeclined(outcome.request.id, outcome.note)
-        emit(args, {**payload, **declined_document(declined)}, f"{declined}. Nothing was written.")
+        declined = SigningDeclined(outcome.request.id, outcome.note, outcome.route)
+        emit(args, {**payload, **declined_document(declined)}, declined_text(declined))
         return None
     print(f"signed by {outcome.record.who}: record {outcome.record.id}", file=sys.stderr)
     return _Confirmed(outcome.record.id, outcome.record.who)
@@ -9754,9 +9824,16 @@ def _the_users_yes(args, root: str, command: str):
 
 def declined_document(declined) -> dict:
     """What a command declined on the oracle page prints under --json
-    (ADR-037 ruling 28, D31): nothing written, the request and the note."""
+    (ADR-037 ruling 28, D31): nothing written, the request, the note and the
+    way the user wants instead (ADR-044 D8)."""
     return {"written": False, "refused": "declined", "request": declined.request,
-            "declined": {"note": declined.note}, "signed": None}
+            "declined": {"note": declined.note, "route": declined.route}, "signed": None}
+
+
+def declined_text(declined) -> str:
+    """The same as a sentence, ending with the next step where there is one."""
+    said = f"{declined}. Nothing was written."
+    return said if declined.route is None else f"{said} {next_step(declined.route)}"
 
 
 def _signing_announce(request) -> None:
@@ -9815,7 +9892,15 @@ def _ruling_shown(edit) -> list[str]:
     ]
 
 
-def _write_ruling_edit(args, ctx: Context, plan, question: str, *, command: str) -> int:
+def _task_here(ctx: Context) -> str | None:
+    """The task a ruling is asked in, or ``None``: its tree is the one it is written
+    in, so a plan names it and the same ruling can be typed anywhere."""
+    session = ctx.current_session(strict=False)
+    return session.id if session is not None else None
+
+
+def _write_ruling_edit(args, ctx: Context, plan, question: str, *, command: str,
+                       choices: Callable[[], dict | None] | None = None) -> int:
     """Confirm and write one ruling. ``plan(by, signed)`` plans it: once with
     the name the route gives (:func:`_ruler`) and no ``signed``, which is
     shown and signed, and once more with the signer and the record's id when
@@ -9828,10 +9913,12 @@ def _write_ruling_edit(args, ctx: Context, plan, question: str, *, command: str)
         return 1
     edit = plan(by, None)
     shown = _ruling_shown(edit)
-    payload = {"file": edit.relpath, "entry": edit.entry}
+    payload = {"file": edit.relpath, "entry": edit.entry, "reason": args.reason,
+               "about": dict(edit.about), "session": _task_here(ctx)}
     confirmed = _confirmed(
         args, shown, payload, question, ctx=ctx, command=command, by=by,
-        files=(_file_change(ctx, edit.path, edit.before, edit.after),), log_rel=edit.relpath)
+        files=(_file_change(ctx, edit.path, edit.before, edit.after),), log_rel=edit.relpath,
+        choices=choices)
     if confirmed is None:
         return 1
     if edit.after is None:
@@ -9862,7 +9949,9 @@ def cmd_guidelines_except(args) -> int:
             args.rule, args.path, fingerprint=args.fingerprint, by=by,
             reason=args.reason, today=_today(), signed=signed,
         ),
-        "Record this exception?", command="guidelines except")
+        "Record this exception?", command="guidelines except",
+        choices=_ways_about(ctx, args.rule, "file" if args.fingerprint is None else "line",
+                            path=args.path, fingerprint=args.fingerprint))
 
 
 def _loosen_level(args) -> str:
@@ -9892,7 +9981,9 @@ def cmd_guidelines_loosen(args) -> int:
             args.target, level=level, by=by, reason=args.reason, today=_today(),
             signed=signed,
         ),
-        "Record this ruling?", command="guidelines loosen")
+        "Record this ruling?", command="guidelines loosen",
+        # Switched off, the rule no longer warns: that is no way of its own.
+        choices=_ways_about(ctx, args.target, "warn" if level == "warn" else None))
 
 
 def cmd_guidelines_retire(args) -> int:
@@ -9905,7 +9996,8 @@ def cmd_guidelines_retire(args) -> int:
         lambda by, signed: domain.plan_retire(
             args.rule, by=by, reason=args.reason, today=_today(), signed=signed
         ),
-        "Retire this rule?", command="guidelines retire")
+        "Retire this rule?", command="guidelines retire",
+        choices=_ways_about(ctx, args.rule, "retire"))
 
 
 def _read_rulings_file(path: str, holds: str) -> str:
@@ -9986,7 +10078,8 @@ def cmd_guidelines_plugins_essential(args) -> int:
         lambda by, signed: domain.plan_essential(
             args.plugin, by=by, reason=args.reason, today=_today(), signed=signed
         ),
-        "Mark this plug-in essential?", command="guidelines plugins essential")
+        "Mark this plug-in essential?", command="guidelines plugins essential",
+        choices=_ways_about(ctx, args.plugin, "essential"))
 
 
 def cmd_guidelines_plugins_approve(args) -> int:
@@ -9999,7 +10092,8 @@ def cmd_guidelines_plugins_approve(args) -> int:
         lambda by, signed: domain.plan_approve(
             args.plugin, by=by, reason=args.reason, today=_today(), signed=signed
         ),
-        "Approve these capabilities?", command="guidelines plugins approve")
+        "Approve these capabilities?", command="guidelines plugins approve",
+        choices=_ways_about(ctx, args.plugin, "approve"))
 
 
 #: What ``guidelines signer add`` says when it may not ask (ADR-037 ruling 2).
@@ -10090,13 +10184,25 @@ _REVOKE_NOT_AT_A_TERMINAL = (
 
 
 def cmd_guidelines_signer_revoke(args) -> int:
-    """Revoke a signer's key at a terminal only, and remember it (ADR-037
-    ruling 7, D13): it verifies nothing from then on."""
+    """Revoke a signer's key and remember it (ADR-037 ruling 7, D13): it
+    verifies nothing from then on. Confirmed at a terminal, or with ``--to``
+    signed on the oracle page by a key that stays (ADR-045 I19)."""
     from ..core.home import load_user_config, revoke_signer, revoked_of, signers_of
     from ..core.signing import SigningRefused
     from ..domains.signing import revocable
-    from .setting_wiring import wrote_in_mac_file
+    from .setting_wiring import RUN_ENV, wrote_in_mac_file
 
+    if args.to is not None:
+        from . import signer_removal
+
+        done = signer_removal.remove(args.key, args.to, announce=_signing_announce,
+                                     clock=_signing_clock, sleep=_signing_sleep,
+                                     run=os.environ.get(RUN_ENV) or None)
+        emit(args, done, (
+            f"written: key {args.key} revoked; it verifies nothing from now on (signed: "
+            f"{done['signed']})" if done["written"] else
+            f"refused: {done['refused']}. Nothing was written."))
+        return EXIT_OK if done["written"] else 1
     if getattr(args, "json", False) or not _stdin_is_terminal():
         print(_REVOKE_NOT_AT_A_TERMINAL)
         return 1
@@ -10222,6 +10328,8 @@ def cmd_guidelines_adopt(args) -> int:
                   "catalogue": plan.catalogue_rel},
         "standings": [{"rule": s.id, "standing": s.standing} for s in plan.standings],
         "updated": list(plan.updated), "settings": dict(plan.settings),
+        "asked": {"layer": list(args.layer or ()), "update": list(args.update or ())},
+        "session": _task_here(ctx),
     }
     if plan.status == "nothing" or args.dry_run:
         return emit(args, {**payload, "written": False}, "\n".join(lines))
@@ -10458,7 +10566,7 @@ def cmd_guidelines_verdicts_show(args) -> int:
         if read.unused:
             lines.append("grants on judgement guidelines that pass nothing here:")
             lines.extend(f"  {u.describe()}" for u in read.unused)
-        lines.append(gate.render())
+        lines.append(verdict_text(gate))
         text = "\n".join(lines)
     return emit(args, {
         "status": read.status,
@@ -10708,15 +10816,33 @@ def _write_ruling_plan(args, manifest, plan, what: str, lines: list[str]) -> int
     return EXIT_OK
 
 
+def _choices_here(ctx: Context, rule_ctx: RuleContext, verdicts) -> tuple:
+    """The ways past what ``check`` found to stop the work, with the step each
+    gate holds from here where a pipeline runs."""
+    from ..core import blocked
+
+    session = rule_ctx.session or {}
+
+    def step_of(gate: str):
+        return ctx.pipelines.step_held(str(session["id"]), gate) if session.get("id") else None
+
+    return blocked.choices(rule_ctx, verdicts, step_of)
+
+
 def cmd_check(args) -> int:
     ctx = Context(session_id=args.id)
     rule_ids = args.rules or [spec.id for spec in rules_for(ctx.manifest)]
-    verdicts = evaluate(rule_ids, ctx.rule_context())
+    rule_ctx = ctx.rule_context()
+    verdicts = evaluate(rule_ids, rule_ctx)
+    # Every way past is told for a gate named on the line; a list of all of
+    # them leads there (ADR-044 D6).
+    choices = _choices_here(ctx, rule_ctx, verdicts) if args.rules else ()
     verbose = getattr(args, "verbose", False)
-    text = "\n".join(
-        v.render() for v in verdicts if worth_reporting(v, verbose)
-    )
-    emit(args, {"verdicts": verdicts_payload(verdicts)}, text or "  nothing to report")
+    told = [verdict_text(v, choices) for v in verdicts if worth_reporting(v, verbose)]
+    if choices:
+        told += ["", *way_lines(choices)]
+    emit(args, {"verdicts": verdicts_payload(verdicts, choices)},
+         "\n".join(told) or "  nothing to report")
     return 1 if any(v.blocks for v in verdicts) else EXIT_OK
 
 
@@ -13008,12 +13134,10 @@ def _lines_feature(parts: _OracleParts):
 
 def _documents_feature(parts: _OracleParts):
     from ..oracle.documents.feature import Library
-    from ..oracle.slots import Contribution
 
-    builds = _oracle_builds(parts.index, parts.reader)
-    library = Library(parts.index.home, builds, lambda: _library_projects(parts.index),
-                      _library_tasks(parts.reader))
-    return Contribution("oracle-documents", routes=library.group(), background=builds)
+    return Library(parts.index.home, _oracle_builds(parts.index, parts.reader),
+                   lambda: _library_projects(parts.index),
+                   _library_tasks(parts.reader)).contribution()
 
 
 def _documents_checks() -> list[tuple[str, bool, str]]:
@@ -13037,7 +13161,6 @@ def _sessions_feature(parts: _OracleParts):
 def _settings_feature(parts: _OracleParts):
     from ..core.rules import load_ruleset
     from ..oracle import settings
-    from ..oracle.slots import Contribution
     from ..oracle.webactions import AuditLog
     from .setting_wiring import settings_page
 
@@ -13053,18 +13176,29 @@ def _settings_feature(parts: _OracleParts):
             return None
         return "0" if ruleset is None else str(len(ruleset.rules))
 
-    page = settings_page(
+    return settings_page(
         settings, registered=parts.index.list, committer=CheckoutCommitter, signing=parts.signing,
         audit=lambda line: AuditLog(parts.index.home).record(dict(line)), clock=time.time,
-        door=door)
-    return Contribution("oracle-settings", routes=page.routes())
+        door=door).contribution()
+
+
+def _signoffs_feature(parts: _OracleParts):
+    """What an agent asks the user to sign, and who can sign (ADR-045 I13)."""
+    from ..oracle import signoffs
+    from ..oracle.webactions import AuditLog
+    from .signoff_wiring import signoff_page
+
+    return signoff_page(
+        signoffs, signing=parts.signing, devices=parts.devices,
+        audit=lambda line: AuditLog(parts.index.home).record(dict(line)), clock=time.time,
+        reads=parts.reader.read, registered=parts.index.list).contribution()
 
 
 def _today_feature(parts: _OracleParts):
     from ..oracle.todaycards import TodayCards
 
     return TodayCards(
-        parts.document.last, lambda: parts.signing.view(None)["requests"],
+        parts.document.last,
         lambda: parts.reviews.read(parts.document.last())).contribution()
 
 
@@ -13086,6 +13220,8 @@ _ORACLE_FEATURES = {
     "today": _OracleFeature(_today_feature),
     "oracle-documents": _OracleFeature(_documents_feature, checks=_documents_checks),
     "oracle-settings": _OracleFeature(_settings_feature),
+    # After the settings: each says which requests its own page is looking at.
+    "oracle-signing": _OracleFeature(_signoffs_feature),
     "oracle-sessions": _OracleFeature(_sessions_feature),
 }
 
@@ -15301,10 +15437,13 @@ def build_parser(without: Collection[str] = ()) -> argparse.ArgumentParser:
     q.set_defaults(func=cmd_guidelines_signer_list)
     q = signers.add_parser(
         "revoke",
-        help="revoke a signer's key, confirmed at a terminal only; it verifies nothing "
-        "after (ADR-037 ruling 7)",
+        help="revoke a signer's key, confirmed at a terminal or signed with a key that "
+        "stays; it verifies nothing after (ADR-037 ruling 7, ADR-045 I19)",
     )
     q.add_argument("key", help="the key's id, as guidelines signer list shows it")
+    q.add_argument("--to", metavar="SIGNER",
+                   help="ask this signer on the oracle page instead, with a key that stays "
+                   "(ADR-045 I19)")
     q.set_defaults(func=cmd_guidelines_signer_revoke)
     q = guide.add_parser(
         "adopt",

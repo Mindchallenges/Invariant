@@ -28,6 +28,7 @@ from typing import Any
 
 import yaml
 
+from . import routes
 from .errors import ManifestError
 from .home import user_config_path
 from .inplace import NotInPlace, Put, edited
@@ -114,7 +115,7 @@ class Loosening:
     def command(self) -> str:
         """The command that records this loosening's ruling (D7)."""
         to = "" if self.kind == "machine" else f" --to {self.value}"
-        return f"invariant rules loosen {self.key}{to} --by <who> --reason <why>"
+        return f"{routes.RULES_LOOSEN} {self.key}{to} {routes.RULED_BY}"
 
 
 # -- what a configuration loosens -----------------------------------------------
@@ -263,7 +264,7 @@ def judge(manifest) -> None:
                 f"enforcement.rulings is set at the user level ({label[len('user:'):]}): "
                 f"a ruling records one project's decision, and the user level is "
                 f"every project's default (ADR-021 D6). Remove it there, and record "
-                f"each ruling in the project with 'invariant rules loosen'."
+                f"each ruling in the project with '{routes.RULES_LOOSEN}'."
             )
     for key, ruling in rulings.items():
         _check_ruling(str(key), ruling)
@@ -565,7 +566,7 @@ def _rule_edit(manifest, key: str, to: str | None) -> list:
         raise RulingRefused(
             f"{key} cannot be set below block here, and no ruling lowers it "
             f"(ADR-018 ruling 19, ADR-021 ruling 1). To pass one change, use "
-            f"'invariant override', 'pipeline advance --force --reason' or "
+            f"'{routes.ONCE}', 'pipeline advance --force --reason' or "
             f"'invariant standdown'."
         )
     baseline = _load_profile(BASELINE).get(key, Level.WARN.value)

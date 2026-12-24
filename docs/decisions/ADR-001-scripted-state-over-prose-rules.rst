@@ -11,6 +11,8 @@ ADR-001 — Scripted state over prose rules
    - **Status:** Accepted
    - **Date:** 2026-08-08
    - **Supersedes:** nothing (foundational)
+   - **Amended 2026-12-25 for BUG_138** by :need:`DEC_ADR_001_B138`: force
+     passes a gate or a missing edge, never the list of states a machine declares
 
 Context
 -------
@@ -125,11 +127,13 @@ rejected and why.
 - :need:`D23 <DEC_ADR_001_D23>`: Coverage paths resolve against the session's worktree first, with suffix matching behind it, and an …
 - :need:`D24 <DEC_ADR_001_D24>`: The privacy exemption marker is block-scoped when it owns its line, and line-scoped when it does not
 - :need:`D25 <DEC_ADR_001_D25>`: The operator is the final authority, and may override any rule temporarily or permanently. Every gate …
+- :need:`B138 <DEC_ADR_001_B138>`: BUG_138: force passes a gate or a missing edge, never the machine's vocabulary, and it is the way back from an undeclared state
 
 .. toctree::
    :maxdepth: 1
 
    ADR-001/D1
+   ADR-001/B138
 
 Consequences
 ------------

@@ -5,7 +5,7 @@
  */
 
 import type { Answer } from "../entities/answer";
-import type { Assertion, PasskeyAsk, PasskeyFault } from "../entities/passkey";
+import type { Assertion, Attestation, PasskeyAsk, PasskeyFault, PasskeyMaking } from "../entities/passkey";
 import type { Body, Bytes, Route } from "../entities/route";
 
 /** Takes back what was scheduled. Taking it back twice does nothing. */
@@ -83,6 +83,8 @@ export interface Passkey {
    * waited for between the tap and this.
    */
   assert(ask: PasskeyAsk): Promise<Assertion | PasskeyFault>;
+  /** Makes a new one, at once and only inside the tap, as `assert` asks. */
+  create(making: PasskeyMaking): Promise<Attestation | PasskeyFault>;
 }
 
 /** The page the app runs in, as far as loading it again goes. */

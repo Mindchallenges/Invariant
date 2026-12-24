@@ -13,6 +13,9 @@ nothing.
   as a credential. A token is that random, so a fast hash is enough; the
   code's hash is weaker, which is why a code is single-use and short-lived.
 * **Revoking** one device removes its hash and leaves the others alone.
+* **Its passkeys.** With a device stand the ids of the passkeys it made or signed
+  with, and when it signed last (ADR-045 I13), so that a passkey can go by the
+  name of the device that has it. They open nothing.
 
 The store is ``<oracle home>/web/devices.json``. It is a source of truth, not
 derived state, so it lives outside the watcher's ``oracle/`` directory, which
@@ -77,12 +80,22 @@ class Pairing:
 
 
 @dataclass(frozen=True)
+class HeldKey:
+    """A passkey a device made or signed with (a value): its id, and when that
+    device signed with it last, or ``None``."""
+
+    id: str
+    used: float | None
+
+
+@dataclass(frozen=True)
 class Device:
     """One paired device. The token's hash never leaves the store."""
 
     id: str
     name: str
     paired: str
+    keys: tuple[HeldKey, ...] = ()
 
     def to_dict(self) -> dict[str, str]:
         return {"id": self.id, "name": self.name, "paired": self.paired}
@@ -212,6 +225,19 @@ class DeviceStore:
             raise PairingError(outcome["error"])
         return outcome["device"], outcome["token"]
 
+    def keep_key(self, device_id: str, key_id: str, used: float | None) -> None:
+        """Remember that a device has the passkey ``key_id``: it signed with it at
+        ``used``, or only made it where that is ``None``. One that is no longer
+        paired has nothing to remember it with."""
+        if not any(device.id == device_id for device in self.devices()):
+            return
+        with self._locked() as document:
+            for row in _checked(document).get("devices", []):
+                if row.get("id") == device_id:
+                    kept = {key.id: key.used for key in _held(row)}
+                    kept[key_id] = kept.get(key_id) if used is None else used
+                    row["keys"] = kept
+
     def revoke(self, device_id: str) -> Device:
         """Forget one device. Its token stops working at its next request."""
         removed: list[dict[str, Any]] = []
@@ -239,7 +265,17 @@ def _live(document: dict[str, Any], now: float) -> list[dict[str, Any]]:
 
 def _device(row: dict[str, Any]) -> Device:
     return Device(id=str(row.get("id", "")), name=str(row.get("name", "")),
-                  paired=str(row.get("paired", "")))
+                  paired=str(row.get("paired", "")), keys=_held(row))
+
+
+def _held(row: dict[str, Any]) -> tuple[HeldKey, ...]:
+    """A row's passkeys. They only name a device, so a shape this build does not
+    know says none of them and locks nobody out."""
+    kept = row.get("keys")
+    if not isinstance(kept, dict):
+        return ()
+    return tuple(HeldKey(str(key), float(used) if isinstance(used, (int, float))
+                         and not isinstance(used, bool) else None) for key, used in kept.items())
 
 
 def _checked(document: Any) -> dict[str, Any]:

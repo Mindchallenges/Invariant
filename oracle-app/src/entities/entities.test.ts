@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { answered, failed } from "./answer";
 import { opened } from "./envelope";
+import { leadOf } from "./follows";
 import { UNREAD, after, freshnessOf, pauseAfter } from "./poll";
 import { addressOf } from "./route";
 
@@ -43,5 +44,16 @@ describe("an address", () => {
     const route = { method: "GET", path: "/api/v1/lines/<project>" } as const;
     expect(addressOf(route, { project: "a/b" }, { q: "x y" })).toBe("/api/v1/lines/a%2Fb?q=x+y");
     expect(() => addressOf(route)).toThrow("project");
+  });
+});
+
+describe("what follows from a choice", () => {
+  it("has its first sentence apart, or is one", () => {
+    expect(leadOf("Permanent. Each change is asked about once. Then never.")).toEqual({
+      lead: "Permanent.",
+      rest: " Each change is asked about once. Then never.",
+    });
+    expect(leadOf("Stays until somebody takes it out; then the rule asks again.").rest).toBe("");
+    expect(leadOf("No end")).toEqual({ lead: "No end", rest: "" });
   });
 });

@@ -1,0 +1,38 @@
+ADR-010: D11
+============
+
+.. dec:: This project's sweep runs on weeknights, from a LaunchAgent the project keeps itself
+   :id: DEC_ADR_010_D11
+   :status: accepted
+   :part_of: DEC_ADR_010
+   :affects: COMP_DOMAINS_SWEEP
+
+   Until now nothing started this project's sweep but a person: the second one
+   ran on 2026-12-03, and by 2026-12-24 it was 21 days old under a cadence of
+   one day.
+
+   *The user's rulings:*
+
+   - 2026-11-21: the sweep runs nightly from a LaunchAgent, and ``sweep.fresh``
+     keeps to a warning (ruling 10).
+   - 2026-11-27: Monday to Friday only, at two in the morning, local time, and not
+     before the queue (:need:`DEC_ADR_035`) and the backlog (IDEA_081,
+     :need:`DEC_ADR_036`) stopped leaving tracked changes in the main checkout,
+     which a sweep refuses (ruling 11). Both have landed.
+
+   *Settled here, none a ruling of the user's:*
+
+   - **The agent is this project's, installed by hand, and invariant gains no
+     command for it.** :need:`DEC_ADR_010_D4` leaves the schedule to the project, and
+     one project on one Mac is no reason to change that. The property list and
+     its steps are on
+     :doc:`/architecture/deployment/this-project-s-weeknight-sweep`. Its label
+     starts with ``local.``, so it is never taken for one of the
+     ``dev.invariant.`` agents that invariant installs and removes.
+   - **A start on a weekend, or between six in the morning and six in the
+     evening, does nothing.** launchd makes up for a start it missed as soon as
+     the Mac wakes; without the check a whole-suite run could begin in working
+     hours, which :need:`DEC_ADR_010_D10` rules out. The window opens in the evening so that a
+     person can start the agent by hand then.
+   - **A missed night is not made up for.** ``sweep.fresh`` already says when the
+     last sweep is too old.

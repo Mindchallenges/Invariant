@@ -7,7 +7,11 @@ invariant check
                                     to no particular event.
        With --json, each verdict is {rule, level, ok, skipped, message, detail,
        fixes}. A rule that computes findings adds "findings", and today that is
-       guidelines.mechanical_clean alone (ADR-012 D5, A3 increments 3 and 4):
+       guidelines.mechanical_clean alone (ADR-012 D5, A3 increments 3 and 4).
+       A guideline gate that stops the work adds "choices", the ways it can be
+       settled (ADR-044 increment 1, DEC_ADR_044_I1). As text they are printed
+       in full where the gate is named on the line; a bare check prints one
+       line that leads there. guidelines.mechanical_clean and its findings:
 
          invariant check guidelines.mechanical_clean [--json]
 
@@ -98,11 +102,11 @@ invariant check
        the detail names each with the grant's reason, and a fail at warn passed
        this way is named as deciding nothing. A grant passing nothing (a
        current pass, the engine's N/A, a rule not owed) is named as unused. A
-       blocking rule's fixes name `invariant override <rule> --reason '<why>'`
-       beside the verdict, except for a rule the user overturned: its fix is
-       the rework alone, and a grant not given over that overturn is named
-       as unused with the reason (DEC_ADR_040_B203). Every other guideline
-       stays in force.
+       blocking rule's fixes say only how it is answered; an override is one of
+       the ways in `choices`, where it is open (DEC_ADR_044_I1). A rule the
+       user overturned has the rework as its fix, and a grant not given over
+       that overturn is named as unused with the reason (DEC_ADR_040_B203).
+       Every other guideline stays in force.
 
          invariant check guidelines.blocking_verdicts [--json]
 

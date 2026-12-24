@@ -168,7 +168,7 @@ Looked for, compared, answered
 .. comp:: ``documents/routes``, ``reading``, ``said`` and ``why``
    :id: COMP_ORACLE_DOCUMENTS_ROUTES
    :part_of: COMP_ORACLE_DOCUMENTS
-   :uses: COMP_ORACLE_DOCUMENTS_BUILDS, COMP_ORACLE_DOCUMENTS_KEPT, COMP_ORACLE_DOCUMENTS_INDEX, COMP_ORACLE_DOCUMENTS_LOOKED, COMP_CORE_NEEDVIEWS, COMP_ORACLE_CONTRACT, COMP_ORACLE_ROUTES
+   :uses: COMP_ORACLE_DOCUMENTS_BUILDS, COMP_ORACLE_DOCUMENTS_KEPT, COMP_ORACLE_DOCUMENTS_INDEX, COMP_ORACLE_DOCUMENTS_LOOKED, COMP_CORE_NEEDVIEWS, COMP_ORACLE_CONTRACT, COMP_ORACLE_ROUTES, COMP_ORACLE_SLOTS
 
    **Owns:** the eight routes under ``/documents``: ``Library``, a Facade
    (``patterns.rst#gof.facade``), answers from what is kept and asks for a build of the draft

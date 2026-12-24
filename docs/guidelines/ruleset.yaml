@@ -278,6 +278,11 @@ plugins:
       root: "oracle-app/src/plugins/questions"
       paths: ["oracle-app/src/plugins/questions/**", "src/invariant/oracle/questions.py"]
       entry: ["oracle-app/src/plugins/questions/index.ts", "src/invariant/oracle/questions.py"]
+    - id: "oracle-signing"
+      title: "the Oracle app's sign-offs"
+      root: "oracle-app/src/plugins/signing"
+      paths: ["oracle-app/src/plugins/signing/**", "src/invariant/oracle/signoffs.py", "src/invariant/oracle/signoffwords.py", "src/invariant/oracle/signerkeys.py"]
+      entry: ["oracle-app/src/plugins/signing/index.ts", "src/invariant/oracle/signoffs.py"]
 rules:
   - id: layers.only-the-cli-imports-the-oracle
     section: layers

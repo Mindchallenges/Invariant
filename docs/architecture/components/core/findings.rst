@@ -71,6 +71,9 @@
    a file that cannot be read is one finding, after which nothing is called
    missing
 
+   Which files a standing pass has to name so that nothing of a rule's findings is left
+   (``clearing_files``, :need:`DEC_ADR_044_I1`), decided by how the rule's strategy is asked.
+
    **Never does:** Read a file, list the tree, call ``git``, or ask an adapter
    directly: the bytes, the file list, the mask, the references and the
    change's history (``History``) arrive as callables. Give a cochange finding a fingerprint (DN-4). Decide a
